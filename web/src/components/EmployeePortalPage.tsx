@@ -88,7 +88,7 @@ export default function EmployeePortalPage({
             </div>
             <h1 className="text-xl font-bold text-[#1D2129]">今天想让哪位企业数字员工帮你干活？</h1>
             <p className="text-xs text-[#4E5969]">
-              已按部门权限自动过滤可用智能体、企业技能包与 `/` 快捷指令；点击任意卡片即刻进入沙箱与 RAG 工作台。
+              已按部门权限自动过滤可用智能体、企业技能包与 / 快捷指令；点击任意卡片即刻进入沙箱与 RAG 工作台。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -214,7 +214,7 @@ export default function EmployeePortalPage({
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
               <Star className="h-4 w-4 text-amber-500" />
-              企业精选技能推荐（一键 `@` 挂载）
+              企业精选技能推荐（一键 @ 挂载）
             </h2>
             <span className="text-[11px] text-[#86909C]">{shownFeatured.length} 项精选</span>
           </div>
@@ -255,7 +255,7 @@ export default function EmployeePortalPage({
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
               <Slash className="h-4 w-4 text-[#165DFF]" />
-              团队高频 `/` 快捷指令模板
+              团队高频 / 快捷指令模板
             </h2>
             <span className="text-[11px] text-[#86909C]">{commands.length} 条可用</span>
           </div>

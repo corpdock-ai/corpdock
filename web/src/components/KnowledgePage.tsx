@@ -1727,9 +1727,9 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#1D2129]">企业知识库中心 (Agentic RAG · v0.4 精装版)</h1>
+          <h1 className="text-lg font-semibold text-[#1D2129]">企业知识库中心 (Agentic RAG · v1.0 全功能版)</h1>
           <p className="mt-0.5 max-w-2xl text-xs text-[#86909C]">
-            单机 PG17 原生实现 pgvector + pg_trgm 中文混合检索、标题重叠切片、RRF+MMR 与 FAQ 加权；大客户可一键外接 Rerank / RAGFlow。
+            单机 PG17 原生实现 pgvector + pg_trgm 中文混合检索、FAQ 相似问/反例问隔离、Web URL 抓取、邻域上下文扩展与纯 PG 轻量知识图谱；大客户可一键外接 Rerank / RAGFlow。
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">

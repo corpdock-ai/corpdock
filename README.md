@@ -30,12 +30,16 @@
 
 ## 核心特性
 
-- **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、断点持久化与人工审批中断（HITL），用 `SKILL.md` 沉淀企业 SOP。
-- **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸与 SSRF 防护）中完成，密钥零入箱。
-- **小机极轻精装 Agentic RAG（v0.4）**：单机 3 容器总内存仅 **~61 MiB**，原生基于 PostgreSQL 17 `pgvector` + `pg_trgm` 实现中文混合检索、标题层级重叠切片、RRF + MMR 多样性去重、FAQ `1.25x` 精准加权、在线切片编辑与实时切分预览；Eino 内置 `kb_list_docs` / `kb_search` / `kb_read_doc` 三件套；大客户可在模块空间一键外接 **BGE-Reranker** 或重型 **RAGFlow**。
-- **三端无感融合 + 独立 Web 工作台**：同时支持 **飞书（长连接） / 钉钉（Stream） / 企业微信（AIBot 长连接）** 免公网 IP 接入，以及独立现代 React Web 工作台。
+- **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、多轮指代改写、跨会话长期记忆（`memory_save`）、断点持久化与人工审批中断（HITL）。
+- **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸、10 规则静态恶意技能拦截与 SSRF/DLP 脱敏防线）中完成，密钥零入箱。
+- **全面对标 WorkBuddy 企业版 + WeKnora v0.9（v1.0.0 全功能版）**：
+  - **超轻 3 容器底座**：单机 `corpdock-postgres` + `corpdock-server` + `corpdock-web` 总空闲内存仅 **~58 MiB**（零 Redis/Neo4j/ES/MinIO 负担），2C4G 小机 3 分钟跑通。
+  - **企业技能 2.0**：标准多文件技能包（`SKILL.md`/`manifest.yaml`/`scripts/`/`references/`/`assets/`）、安全 ZIP 导入导出（Zip-Slip 防护）、10 规则静态扫描与风险特批审计、二级分类、精选技能、统一策略引擎（`屏蔽 > 限定交集 > 可见范围` + 权限查询）、调用统计与真实沙箱 `/workspace/skills/<slug>/` 挂载执行。
+  - **WeKnora 级精装 RAG + 纯 PG17 轻量知识图谱**：原生 `pgvector` + `pg_trgm` 中文混合检索、标题重叠/自定义分隔符一键重切、RRF+MMR、专用 FAQ 工作台（标准问/相似问/**反例问精准防误召回** + SHA-256 去重干跑导入 + CSV/JSON 导出）、SSRF 安全 Web URL 导入、文档标签筛选、邻域上下文扩展 (`#k±1`) 与纯 PG17 实体-关系图谱；大客户可一键热切 **BGE-Reranker / RAGFlow**。
+  - **旗舰对话与企业门户**：员工 AI 应用广场、对话 `@知识库/@文档/@技能` 提及、`/` 企业自定义指令、可点击 `[1][2]` 引用溯源抽屉、会话分叉/回滚/置顶/跨会话搜索/导出 Markdown、回答一键存入知识库、👍/👎 Trace 反馈、HMAC-SHA256 签名自动化 Webhook、以及免登录 Token+限流保护的 **Web 网页嵌入渠道（`/embed/{id}`）**。
+- **三端无感融合 + 独立 Web 工作台**：同时支持 **飞书（长连接） / 钉钉（Stream） / 企业微信（AIBot 长连接）** 免公网 IP 接入，以及独立现代 React Web 工作台与网页嵌入挂件。
 - **全链路 6 大可插拔接口**：`AgentEngine`、`SandboxRuntime`、`KnowledgeEngine`、`DocParser`、`EmbeddingProvider`、`ChannelAdapter` 全部面向 Go Interface 设计，随时可热替换 RAGFlow / OpenSandbox / E2B / MinerU / LightRAG / ACP 容器。
-- **企业级治理与观测开箱即用**：部门树 RBAC、离职秒停、企业主积分池与按人月度额度熔断、真实 Streamable HTTP MCP 网关、高危动作人工审批卡片、OpenTelemetry OTLP / Langfuse 异步追踪与全链路审计日志。
+- **四类模型中心与企业治理**：统一托管 `Chat / Embedding / Rerank / VLM` 四类模型 + 排序 + 部门策略管控、部门树 RBAC、离职秒停、企业主积分池与按人月度额度熔断、Streamable HTTP MCP 网关、安全中心（DLP 脱敏/高危技能拦截）、OpenTelemetry OTLP / Langfuse 追踪与全链路审计日志。
 
 ---
 

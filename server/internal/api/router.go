@@ -262,7 +262,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":   "ok",
 		"service":  "corpdock-server",
-		"version":  "0.4.0",
+		"version":  "1.0.0",
 		"database": dbStatus,
 		"time":     time.Now().UTC().Format(time.RFC3339),
 	})

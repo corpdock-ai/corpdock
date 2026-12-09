@@ -1,22 +1,20 @@
-# WorkBuddy Enterprise (WMA) vs CorpDock 功能逐项对齐核对矩阵
+# WorkBuddy Enterprise + WeKnora v0.9 vs CorpDock v1.0.0 全量功能对齐核对矩阵
 
-> 基于 2026-12-09 实时抓取的 WorkBuddy Managed Agents 官方全部非 OpenAPI 章节与界面截图逐项核对（不含纯外部 OpenAPI 文档，聚焦控制台与企业端完整闭环）。
+> 基于 WorkBuddy Enterprise 官方全部非 OpenAPI 章节（36 份文档）与 WeKnora v0.9.1 核心特性逐项核对，同时坚守 CorpDock「**100 人以下中小企业 · 单机 3 容器 ~58 MiB 内存 · 全链路可插拔**」定位。
 
-| 模块分组 | WorkBuddy Enterprise / WMA 功能点 | CorpDock 实现策略 | 对齐状态 |
+| 模块分组 | 对标功能点（WorkBuddy Enterprise / WeKnora） | CorpDock v1.0.0 落地实现 | 对齐状态 |
 | --- | --- | --- | --- |
-| **智能体构建 · Agents** | Agents 列表（头像、名称/复制ID、模型、状态、Session数、复制/删除） | 完整复刻浅色企业表格 + 创建弹窗（名称/头像色/描述/企业可见范围） | ✅ 已对齐 |
-| **Agent 详情 · Agent 配置** | 左栏版本选择 + `基础配置`(模型/提示词/欢迎语/预设问题) + `技能、连接器` + `网络与沙箱` + 右栏 `效果测试` 实时对话调试 | 双栏专业配置工作台，右侧内置实时 SSE 对话、可点击 Tool Inspector 与产物预览下载 | ✅ 已对齐 |
-| **Agent 详情 · 版本管理** | 多版本并存（V1.0/V2.0）、创建版本快照、配置流量路由比例、版本对比 Diff、复制/删除 | `agent_versions` 表 + Manifest v2.0 快照 + 流量权重配置与 Diff 对比弹窗 | ✅ 已对齐 |
-| **Agent 详情 · 渠道配置** | 单 Agent 维度绑定 飞书 / 钉钉 / 企业微信 / 独立 Web，支持「跟随最新 / 指定版本」路由 | 完整支持三端 IM 绑定与版本路由策略切换 | ✅ 已对齐 |
-| **Agent 详情 · 接入配置** | 公网 API 开关、VPC 内网私有访问地址、A2A 开关与 Agent Card 发现文档 | `access_config` 持久化 + 真实 `GET /api/v1/agents/{id}/agent-card.json` | ✅ 已对齐 |
-| **Agent 详情 · 实时监控** | 用户流量/成本/耗时/质量标签 + 5大 KPI 卡片 + 会话量/对话量趋势图 + Top10 工具调用分布 | 真实聚合 PostgreSQL `traces` & `session_events` + Recharts 浅色专业图表 | ✅ 已对齐 |
-| **智能体构建 · 技能** | 技能列表（名称/分类/绑定Agent数/策略/状态）、新建 `SKILL.md`、双层黑白名单下发 | 完整支持 + 与 Agent 双向绑定展示 | ✅ 已对齐 |
-| **智能体构建 · 连接器** | MCP 连接器列表、接入 MCP 服务（无认证/API Key/OAuth 2.0）、凭证绑定、高危审批清单 | 完整支持 + 高危写操作 HITL 拦截标记 | ✅ 已对齐 |
-| **智能体构建 · 凭证管理** | 集中托管 API Key / OAuth 2.0 / Bearer、脱敏显示、状态（活跃/过期/停用）、密钥轮换 | AES-256-GCM 加密存库 + 一键轮换接口 + 容器永不见明文 | ✅ 已对齐 |
-| **智能体运行 · 渠道接入** | 全局管理飞书长连接 / 钉钉 Stream / 企微 AIBot 通道、换绑 Agent、版本路由策略 | 三端统一通道配置中心（M2 接通实时长连接收发） | ✅ 配置层对齐 |
-| **智能体运行 · 自动化任务** | Cron 定时规则、每次执行独立 Session 留痕、多端推送、立即试跑 | 完整 CRUD + 一键「立即试跑」生成真实 Session 与 Trace | ✅ 已对齐 |
-| **智能体运行 · 对话记录 / 会话追踪** | `Trace (单轮对话)` 与 `Session (任务会话)` 切换、多维筛选、KPI 概览、点击下钻 **Span 瀑布图轨迹详情**（时间轴 + 树形节点 + 右侧输入输出详情） | `traces` 表 + 专业 OpenTelemetry 风格 Waterfall Trace 详情页 | ✅ 已对齐 |
-| **智能体管理 · 模型管理** | BYOK 多模型部署（DeepSeek/Qwen/OpenAI/Claude/Ollama）、AES 加密、一键连通测试 | 完整 CRUD + 真实 `/test` 耗时测试 | ✅ 已对齐 |
-| **智能体管理 · 产物文件** | 多维筛选（Agent / 会话 / 文件名）、在线预览（HTML/代码）、下载、一键跳转来源会话 | 集中产物档案中心 + 在线预览弹窗 + 跳来源 Trace | ✅ 已对齐 |
-| **智能体管理 · 沙箱与模块空间** | Docker Runtime 实例观测/销毁 + **CorpDock 独有优势：6 大可插拔模块热切换（Eino/Docker/PG/MarkItDown↔MinerU/Embedding）** | 完整实现，超越闭源黑盒底座 | ✅ 超越对齐 |
-| **企业治理 · 知识库与企业下发** | 企业部门隔离 RAG（PG `pgvector`）+ Agent 企业可见范围下发（全员/指定部门/不可见）+ 三端 IM 统一账号绑定 + 离职一键停权 + 操作审计 | 专为 100 人以下小公司打造，补齐 WorkBuddy 企业后台全部核心治理 | ✅ 已对齐 |
+| **员工门户 · 应用广场** | 企业已发布数字员工广场、按部门视角过滤、精选技能推荐、快捷指令直达 | `EmployeePortalPage.tsx` + `/api/v1/portal/overview` 一键带 Agent/Skill/KB 直达对话 | ✅ 已对齐 |
+| **智能体构建 · Agents** | Agents 列表、双栏配置与实时测试、Manifest v2.0 多版本流量路由与 Diff、渠道与 VPC/A2A 接入、Recharts 监控大盘 | `AgentsWorkbench.tsx` + `agent_versions` + `agent-card.json` + 真实指标聚合 | ✅ 已对齐 |
+| **智能体构建 · 技能 2.0** | 多文件技能包（`SKILL.md`/`manifest.yaml`/`scripts/`/`references/`）、ZIP 导入导出、高危扫描与特批、二级分类、精选技能、限定/屏蔽下发策略、调用统计与沙箱挂载 | 6-Tab `SkillsPage.tsx` + 10 规则静态扫描器（Zip-Slip 防护）+ `/workspace/skills/<slug>/` 真实挂载 + `skill_read_file` | ✅ 已对齐 |
+| **智能体构建 · 连接器 2.0** | 三步向导接入 MCP、认证与凭据保险库、企业网关路由预览、工具发现与试调、高危写操作 HITL 审批队列、部门下发策略与调用统计 | 4-Tab `ConnectorsPage.tsx` + Streamable HTTP MCP 客户端 + 实时策略评估与调用统计 | ✅ 已对齐 |
+| **智能体构建 · 凭证管理 2.0** | AES 加密托管 API Key / OAuth / Bearer、掩码展示、一键轮换与删除、沙箱零明文 | `credentials` AES-256-GCM 保险库 + 轮换/删除与审计留痕 | ✅ 已对齐 |
+| **智能体构建 · 指令与记忆** | 企业 `/` 自定义斜杠指令模板（可绑定知识库）、跨会话员工长期记忆（增删改/采纳/从其他 AI 迁移导入/导出） | `CommandsMemoryPage.tsx` + Eino 自动注入记忆 + `memory_save` 工具 | ✅ 已对齐 |
+| **智能体运行 · 渠道与网页嵌入** | 飞书/钉钉/企微三端长连接配置 + WeKnora 免登录网页嵌入渠道（`em_` 凭证轮换、服务端锁定 Agent、限流、`<iframe>` 代码与独立窗口） | `EnterprisePage.tsx` + `EmbedWidgetView.tsx` (`/embed/{id}`) | ✅ 已对齐 |
+| **智能体运行 · 自动化与 Webhook** | 可视化定时策略、立即试跑、完整 `automation_runs` 运行流水、WorkBuddy 标准 HMAC-SHA256 签名 Webhook（含 SSRF 拦截） | `AutomationsPage.tsx` + `gov/scheduler.go` + `gov/webhook.go` | ✅ 已对齐 |
+| **智能体运行 · 对话与追踪** | `Trace`/`Session` 追踪瀑布图、OTLP/Langfuse 导出、👍/👎 员工反馈闭环 | `TracesPage.tsx` + Eino Callbacks + `/api/v1/traces/{id}/feedback` | ✅ 已对齐 |
+| **旗舰对话工作台** | `@知识库/@文档/@技能` 提及、`/` 指令浮层、默认/完全访问权限切换、可点击 `[1][2]` 引用溯源抽屉、分叉/回滚/置顶/跨会话搜索/导出 MD、回答存入知识库 | `AgentChatPanel.tsx` + `ChatWorkbench.tsx` + `chat_v9_handlers.go` | ✅ 超越对齐 |
+| **智能体管理 · 四类模型中心** | `Chat / Embedding / Rerank / VLM` 四类模型独立托管、拖拽/按钮排序、连通测试、统一可见/限定/屏蔽策略与权限查询 | `ModelsPage.tsx` + `PolicyManagerPanel.tsx` + 专用 Embedding 自动路由 | ✅ 已对齐 |
+| **智能体管理 · WeKnora 精装 RAG** | `pgvector`+`pg_trgm` 中文混合、标题/自定义分隔符一键重切、RRF+MMR、专用 FAQ 工作台（相似问 + **反例问精准防误召回** + SHA-256 去重 + CSV/JSON 导出）、Web URL 安全导入、文档标签、邻域上下文扩展 (`#k±1`)、多轮指代改写、**纯 PG17 轻量知识图谱**、外接 Rerank / RAGFlow | 6-Tab `KnowledgePage.tsx` + `KBFAQWorkbench.tsx` + `KBGraphPanel.tsx`（零 Neo4j / 零 ES） | ✅ 超越对齐 |
+| **智能体管理 · 产物与模块空间** | 产物多维筛选、HTML/代码语法在线预览与 Trace 溯源；6 大底层接口热插拔 | `AssetsPage.tsx` + `/api/v1/artifacts/{id}/preview` + 模块空间 | ✅ 超越对齐 |
+| **企业治理 · 安全中心与计费** | 统一权限策略引擎（`屏蔽 > 限定交集 > 可见范围`）、高危技能禁装、DLP 敏感数据脱敏、企业积分池与月度额度熔断、离职三端秒停、全链路审计 | `SecurityCenterPage.tsx` + `BillingPage.tsx` + `gov/policy_engine.go` | ✅ 已对齐 |

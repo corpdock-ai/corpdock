@@ -663,7 +663,7 @@ export default function AgentChatPanel({
                       {agent?.name ?? 'CorpDock 企业智能体'}
                     </div>
                     <div className="mt-0.5 text-xs text-[#4E5969]">
-                      {agent?.welcome_message || '你好！输入 `@` 可限定知识库/文档/技能，输入 `/` 可唤起团队快捷指令。'}
+                      {agent?.welcome_message || '你好！输入 @ 可限定知识库/文档/技能，输入 / 可唤起团队快捷指令。'}
                     </div>
                   </div>
                 </div>
@@ -915,8 +915,8 @@ export default function AgentChatPanel({
                 <div className="mb-2 flex items-center justify-between border-b border-[#F2F3F5] pb-1.5">
                   <span className="font-semibold text-[#165DFF]">
                     {pickerMode === 'command'
-                      ? '选择企业 `/` 快捷指令模板'
-                      : '通过 `@` 显式限定本轮知识库、具体文档或企业技能'}
+                      ? '选择企业 / 快捷指令模板'
+                      : '通过 @ 显式限定本轮知识库、具体文档或企业技能'}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <input
@@ -1178,7 +1178,7 @@ export default function AgentChatPanel({
                 value={prompt}
                 onChange={(e) => handlePromptChange(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
-                placeholder="输入问题，或输入 `@` 提及知识库/技能、`/` 唤起企业指令..."
+                placeholder="输入问题，或输入 @ 提及知识库/技能、/ 唤起企业指令..."
                 className="flex-1 bg-transparent text-sm text-[#1D2129] placeholder-[#86909C] outline-none"
               />
               <button

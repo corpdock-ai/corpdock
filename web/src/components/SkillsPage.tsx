@@ -433,7 +433,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
         <div>
           <h1 className="text-lg font-semibold text-[#1D2129]">企业技能管理中心（Skills 2.0 · 沙箱挂载与策略管控）</h1>
           <p className="mt-0.5 max-w-3xl text-xs text-[#86909C]">
-            支持标准多文件技能包（SKILL.md / manifest.yaml / scripts/ / references/）ZIP 导入导出、实时静态安全扫描与风险特批、二级分类、限定/屏蔽下发策略及 Docker 沙箱真实挂载执行。
+            支持标准多文件技能包（SKILL.md · manifest.yaml · scripts/ · references/）ZIP 导入导出、实时静态安全扫描与风险特批、二级分类、限定/屏蔽下发策略及 Docker 沙箱真实挂载执行。
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">

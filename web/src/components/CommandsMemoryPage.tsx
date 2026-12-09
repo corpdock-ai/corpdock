@@ -228,9 +228,9 @@ export default function CommandsMemoryPage({ kbs }: Props) {
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#1D2129]">自定义指令（`/`）与跨会话长期记忆</h1>
+          <h1 className="text-lg font-semibold text-[#1D2129]">自定义指令（/）与跨会话长期记忆</h1>
           <p className="mt-0.5 text-xs text-[#86909C]">
-            对标 WorkBuddy 自定义指令中心与跨会话 Memory：沉淀团队高频 `/` 快捷模板并自动绑定知识库，让智能体长期记住员工习惯且可审可删。
+            对标 WorkBuddy 自定义指令中心与跨会话 Memory：沉淀团队高频 / 快捷模板并自动绑定知识库，让智能体长期记住员工习惯且可审可删。
           </p>
         </div>
         {toast && (
@@ -253,7 +253,7 @@ export default function CommandsMemoryPage({ kbs }: Props) {
             }`}
           >
             <Slash className="h-3.5 w-3.5" />
-            企业 `/` 自定义指令 ({commands.length})
+            企业 / 自定义指令 ({commands.length})
           </button>
           <button
             onClick={() => setTab('memories')}
@@ -275,7 +275,7 @@ export default function CommandsMemoryPage({ kbs }: Props) {
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3 text-xs font-medium text-white hover:bg-[#0E42D2]"
             >
               <Plus className="h-3.5 w-3.5" />
-              新建 `/` 指令
+              新建 / 指令
             </button>
           ) : (
             <>
@@ -469,7 +469,7 @@ export default function CommandsMemoryPage({ kbs }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
-              <h2 className="text-sm font-semibold text-[#1D2129]">{editCmdId ? '编辑 `/` 指令' : '新建 `/` 自定义指令'}</h2>
+              <h2 className="text-sm font-semibold text-[#1D2129]">{editCmdId ? '编辑 / 指令' : '新建 / 自定义指令'}</h2>
               <button onClick={() => setCmdModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>

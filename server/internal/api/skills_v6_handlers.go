@@ -571,7 +571,8 @@ func (s *Server) handleImportSkillZip(w http.ResponseWriter, r *http.Request) {
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id": id, "slug": slug, "name": name, "file_count": len(parsed.Files),
-		"sha256": parsed.SHA256, "scan_report": rep,
+		"sha256": parsed.SHA256, "scan_status": rep.Status, "scan_risk_level": rep.RiskLevel,
+		"scan_report": rep,
 	})
 }
 

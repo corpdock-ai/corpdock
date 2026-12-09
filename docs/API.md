@@ -60,3 +60,40 @@
 - `POST / DELETE /api/v1/users/{id}/im-bindings`：**飞书 / 钉钉 / 企业微信三端外部账号统一绑定**
 - `GET /api/v1/channels`、`PUT /api/v1/channels/{platform}`：三端 IM 长连接凭证配置（加密存库）
 - `GET /api/v1/audit/logs`：企业操作审计追踪（精确到秒）
+
+
+## v0.5 → v1.0 新增企业级核心接口
+
+### 统一资源策略引擎与安全中心（v0.5）
+- `GET/POST/PUT/DELETE /api/v1/policies`：统一管理模型/技能/连接器/智能体的 `restrict`（限定）与 `block`（屏蔽）策略
+- `GET /api/v1/policies/evaluate?resource_type=skill&user_id=...`：实时按 `屏蔽 > 限定交集 > 可见范围` 验算单员工有效权限
+- `PUT /api/v1/models/reorder`：调整模型列表展示与优先排序
+- `GET/PUT /api/v1/security/settings`：安全中心开关（高危技能拦截、默认权限模式、DLP 敏感数据脱敏、长期记忆总开关）
+
+### 企业技能 2.0（v0.6）
+- `GET/POST/PUT/DELETE /api/v1/skills`、`GET /api/v1/skills/{id}`：多文件技能包 CRUD 与详情
+- `PUT/DELETE /api/v1/skills/{id}/files`：技能包内文件（`SKILL.md`/`manifest.yaml`/`scripts/`/`references/`）在线编辑与自动复扫
+- `POST /api/v1/skills/import-zip`、`GET /api/v1/skills/{id}/export-zip`：带 Zip-Slip 防护的 ZIP 技能包导入导出
+- `POST /api/v1/skills/{id}/scan`、`POST /api/v1/skills/{id}/override-risk`、`GET /api/v1/skills/{id}/scan-report`：10 规则静态安全扫描、风险特批审计与 `.md/.json` 报告下载
+- `POST /api/v1/skills/batch`、`GET /api/v1/skills/stats`（支持 `?export=csv`）、`GET/POST/PUT/DELETE /api/v1/skill-categories`
+
+### 连接器 2.0、自动化签名 Webhook、自定义指令、长期记忆与网页嵌入（v0.7）
+- `GET/POST/PUT/DELETE /api/v1/connectors`、`GET /api/v1/connectors/stats`、`DELETE /api/v1/credentials/{id}`
+- `GET/POST/PUT/DELETE /api/v1/automations`、`GET /api/v1/automations/{id}/runs`、`POST /api/v1/automations/{id}/webhook-test`
+- `GET/POST/PUT/DELETE /api/v1/commands`：企业 `/` 自定义斜杠指令管理
+- `GET/POST/PUT/DELETE /api/v1/memories`、`POST /api/v1/memories/import`、`GET /api/v1/memories/export`
+- `GET/POST/PUT/DELETE /api/v1/embed-channels`、`POST /api/v1/embed-channels/{id}/rotate-token`
+- `GET /api/v1/embed/{id}/config`、`POST /api/v1/embed/{id}/chat`（需 `Authorization: Embed em_...`，服务端锁定 Agent 并限流）
+
+### WeKnora 级精装 RAG 与轻量 PG17 知识图谱（v0.8）
+- `GET/POST/PUT/DELETE /api/v1/knowledge-bases/{id}/faq/entries`：结构化 FAQ（相似问 + 反例问隔离 + SHA-256 去重）
+- `POST /api/v1/knowledge-bases/{id}/faq/batch`（支持 `append|replace` + `dry_run`）、`GET /api/v1/knowledge-bases/{id}/faq/export?format=csv|json`
+- `POST /api/v1/knowledge-bases/{id}/import-url`：SSRF 安全校验网页抓取转 Markdown 入库
+- `PUT /api/v1/knowledge-bases/{id}/documents/{docId}/tags`、`POST /api/v1/knowledge-bases/{id}/documents/{docId}/rechunk`
+- `POST /api/v1/knowledge-bases/{id}/graph/extract`、`GET /api/v1/knowledge-bases/{id}/graph`
+
+### 旗舰对话、引用溯源、分叉回滚、反馈与员工门户（v0.9 → v1.0）
+- `GET /api/v1/portal/overview`：员工门户与 `@` 提及自动补全数据源
+- `GET /api/v1/sessions/search?q=...`、`PATCH/DELETE /api/v1/sessions/{id}`、`POST /api/v1/sessions/{id}/fork`、`POST /api/v1/sessions/{id}/rewind`
+- `POST /api/v1/traces/{id}/feedback`（`rating: up|down`）
+- `GET /api/v1/artifacts/{id}/preview`：代码/Markdown/CSV/JSON 语法高亮在线预览

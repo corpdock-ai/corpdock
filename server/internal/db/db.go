@@ -334,11 +334,16 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		`UPDATE skills SET source='builtin', category_id='cat-l2-data', scan_status='builtin_exempt', scan_risk_level='low', is_featured=TRUE, featured_order=10,
 		 manifest_yaml=E'name: excel-data-report\nversion: v1.0.0\ncategory: 数据分析\nauthor: corpdock-builtin\ndescription: 读取 Excel/CSV 自动清洗并交付可视化 HTML 与多 Sheet 报表\nenv_vars:\n  - REPORT_BRAND_NAME\n'
 		 WHERE id='skill-excel-report' AND manifest_yaml=''`,
-		`UPDATE skills SET source='custom', category_id='cat-l2-legal', scan_status='passed', scan_risk_level='low', is_featured=TRUE, featured_order=20, scanned_at=NOW(),
-		 manifest_yaml=E'name: contract-risk-audit\nversion: v1.0.0\ncategory: 法务合规\nauthor: enterprise-admin\ndescription: 按企业采购红线逐条核对付款账期、违约金与知识产权条款\n'
-		 WHERE id='skill-contract-audit' AND manifest_yaml=''`,
+		`UPDATE skills SET source='builtin', category_id='cat-l2-office', scan_status='builtin_exempt', scan_risk_level='low', is_featured=TRUE, featured_order=15,
+		 manifest_yaml=E'name: enterprise-policy-qa\nversion: v1.0.0\ncategory: 效率办公\nauthor: corpdock-builtin\ndescription: 结合部门隔离知识库精准回答规章制度并给出 [1][2] 引用出处\n'
+		 WHERE id='skill-policy-qa' AND manifest_yaml=''`,
 
 		`INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, policy_mode, allowed_dept_ids, scan_status, scan_risk_level, scanned_at, is_featured, featured_order, enabled) VALUES
+			('skill-contract-audit', 'contract-risk-audit', '采购与销售合同红线审查', '法务合规', 'cat-l2-legal', 'custom', 'v1.0.0', 'enterprise-admin',
+			 '按企业采购红线逐条核对付款账期、违约金与知识产权条款，输出红线风险对照表与修改建议。',
+			 E'# Skill: 采购与销售合同红线审查\n\n## 触发时机\n当员工上传合同、报价单或要求排查法务条款风险时调用。\n\n## 审查步骤\n1. 先读取 references/redlines.md 载入公司最新法务红线清单。\n2. 逐条输出风险等级（高/中/低）、原文摘录与修改建议措辞。\n',
+			 E'name: contract-risk-audit\nversion: v1.0.0\ncategory: 法务合规\nauthor: enterprise-admin\ndescription: 按企业采购红线逐条核对付款账期、违约金与知识产权条款\n',
+			 'default_allow', ARRAY['dept-root'], 'passed', 'low', NOW(), TRUE, 20, TRUE),
 			('skill-weekly-report', 'weekly-report-gen', '部门周报自动汇总与交付', '效率办公', 'cat-l2-office', 'builtin', 'v1.2.0', 'corpdock-builtin',
 			 '自动读取团队本周工作要点或表格，按「本周产出 / 关键指标 / 风险阻塞 / 下周计划」结构生成 Markdown 与 HTML 周报。',
 			 E'# Skill: 部门周报自动汇总与交付\n\n## 适用场景\n当员工要求整理周报、月度复盘或管理层汇报时触发本技能。\n\n## 执行步骤\n1. 先读取 references/weekly_template.md 确认公司统一周报结构。\n2. 如需输出精美汇报页，可运行 python3 /workspace/skills/weekly-report-gen/scripts/build_report.py 生成 HTML 交付到 /workspace/outputs/。\n',
@@ -347,16 +352,21 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		 ON CONFLICT (id) DO NOTHING`,
 
 		// Seed real multi-file skill bundle entries (SKILL.md + manifest.yaml + scripts/ + references/)
-		`INSERT INTO skill_files (id, skill_id, path, content, size_bytes) VALUES
+		`INSERT INTO skill_files (id, skill_id, path, content, size_bytes)
+		 SELECT v.id, v.skill_id, v.path, v.content, v.size_bytes
+		 FROM (VALUES
 			('sf-excel-md', 'skill-excel-report', 'SKILL.md', E'# Skill: Excel 数据清洗与可视化报表\n\n## 触发时机\n当用户上传 Excel / CSV 或要求生成经营分析报表、图表、多 Sheet 汇总时使用。\n\n## 执行步骤\n1. 使用 sandbox_bash 检查 /workspace/uploads/ 中的输入数据。\n2. 优先复用 /workspace/skills/excel-data-report/scripts/analyze_excel.py 脚手架进行统计。\n3. 参考 references/chart_style.md 配色规范，生成带图表的 HTML 与 Excel 输出到 /workspace/outputs/。\n', 420),
 			('sf-excel-yaml', 'skill-excel-report', 'manifest.yaml', E'name: excel-data-report\nversion: v1.0.0\ncategory: 数据分析\nauthor: corpdock-builtin\ndescription: 读取 Excel/CSV 自动清洗并交付可视化 HTML 与多 Sheet 报表\nenv_vars:\n  - REPORT_BRAND_NAME\n', 195),
 			('sf-excel-py', 'skill-excel-report', 'scripts/analyze_excel.py', E'#!/usr/bin/env python3\n"""CorpDock Enterprise Excel/CSV quick summary helper."""\nimport sys, json, os\n\ndef summarize_csv(path: str):\n    import pandas as pd\n    df = pd.read_csv(path) if path.endswith(".csv") else pd.read_excel(path)\n    info = {\n        "rows": int(len(df)),\n        "columns": list(df.columns),\n        "numeric_summary": json.loads(df.describe().to_json()),\n    }\n    print(json.dumps(info, ensure_ascii=False, indent=2))\n\nif __name__ == "__main__":\n    if len(sys.argv) < 2:\n        print("Usage: python3 analyze_excel.py <input.csv|xlsx>")\n        sys.exit(1)\n    summarize_csv(sys.argv[1])\n', 560),
 			('sf-excel-ref', 'skill-excel-report', 'references/chart_style.md', E'# CorpDock 企业报表视觉规范\n- 主色：#165DFF（企坞蓝）\n- 辅助色：#00B42A（正向增长）、#FF7D00（风险提示）、#F53F3F（超标告警）\n- 字体：Inter, PingFang SC, Microsoft YaHei\n- 输出约定：所有最终交付物必须写入 /workspace/outputs/。\n', 260),
+			('sf-policy-md', 'skill-policy-qa', 'SKILL.md', E'# Skill: 企业制度精准问答与引用溯源\n\n## 核心原则\n1. 先调用 kb_search 或 kb_list_docs 核查最新制度，禁止凭记忆编造金额或审批人。\n2. 回答正文必须保留 [1][2] 引用标记并附来源章节。\n', 180),
 			('sf-contract-md', 'skill-contract-audit', 'SKILL.md', E'# Skill: 采购与销售合同红线审查\n\n## 触发时机\n当员工上传合同、报价单或要求排查法务条款风险时调用。\n\n## 审查步骤\n1. 先读取 references/redlines.md 载入公司最新法务红线清单。\n2. 逐条输出风险等级（高/中/低）、原文摘录、修改建议措辞。\n', 290),
 			('sf-contract-ref', 'skill-contract-audit', 'references/redlines.md', E'# 企业合同法务审查红线清单（2026 版）\n1. **付款账期**：采购预付款原则上不超过 30%，尾款须验收合格后支付。\n2. **违约责任**：单方违约金上限不得超过合同总额 20%，拒绝无限连带赔偿条款。\n3. **知识产权**：委托定制开发的源码与文档著作权归我司所有。\n4. **争议解决**：优先约定原告所在地或上海浦东新区人民法院管辖。\n', 330),
 			('sf-weekly-md', 'skill-weekly-report', 'SKILL.md', E'# Skill: 部门周报自动汇总与交付\n\n## 适用场景\n整理个人/部门周报、复盘报告与管理层汇总 HTML。\n\n## 步骤\n1. 读取 references/weekly_template.md。\n2. 调用 scripts/build_report.py 渲染简洁明亮的企业风格 HTML 到 /workspace/outputs/。\n', 270),
 			('sf-weekly-ref', 'skill-weekly-report', 'references/weekly_template.md', E'# 企坞标准周报结构\n1. **核心结论（3 句话内）**\n2. **本周关键交付与量化指标**\n3. **阻塞风险与需协调事项**\n4. **下周 Top 3 优先级目标**\n', 165),
 			('sf-weekly-py', 'skill-weekly-report', 'scripts/build_report.py', E'#!/usr/bin/env python3\nimport sys, html\nfrom pathlib import Path\n\ndef build(title: str, body: str, out_path: str):\n    doc = f"<!doctype html><meta charset=utf-8><title>{html.escape(title)}</title><body style=font-family:sans-serif;max-width:860px;margin:32px auto;padding:24px><h1>{html.escape(title)}</h1><pre style=white-space:pre-wrap;line-height:1.7>{html.escape(body)}</pre></body>"\n    Path(out_path).write_text(doc, encoding="utf-8")\n    print(f"Wrote {out_path}")\n\nif __name__ == "__main__":\n    build(sys.argv[1] if len(sys.argv)>1 else "周报", sys.argv[2] if len(sys.argv)>2 else "", sys.argv[3] if len(sys.argv)>3 else "/workspace/outputs/weekly_report.html")\n', 580)
+		 ) AS v(id, skill_id, path, content, size_bytes)
+		 WHERE EXISTS (SELECT 1 FROM skills s WHERE s.id = v.skill_id)
 		 ON CONFLICT (id) DO NOTHING`,
 
 		// Seed starter Custom Slash Commands (WorkBuddy 自定义指令 /)

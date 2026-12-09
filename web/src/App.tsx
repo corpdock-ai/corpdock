@@ -134,7 +134,7 @@ const NAV_TITLE: Record<NavId, string> = {
   skills: '技能管理',
   connectors: 'MCP 连接器 2.0',
   credentials: '凭证管理',
-  commands: '自定义 `/` 指令与跨会话记忆',
+  commands: '自定义 / 指令与跨会话记忆',
   channels: '渠道接入与网页嵌入',
   automations: '自动化任务与签名 Webhook',
   traces: '对话记录与会话追踪',
@@ -370,7 +370,7 @@ export default function App() {
               {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
             </span>
             <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v0.9.0 · Apache-2.0
+              v1.0.0 · Apache-2.0
             </span>
           </div>
         </header>

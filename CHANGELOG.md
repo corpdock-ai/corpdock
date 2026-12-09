@@ -10,6 +10,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [1.0.0] - 2026-12-09
+
+### Added
+- **Four-Category Model Hub, Unified WorkBuddy Resource Policy Engine & Security Center (`v0.5.0`)**:
+  - Migration `005_enterprise_parity_v5.sql` covering 4-category models (`chat` / `embedding` / `rerank` / `vlm`), `resource_policies`, multi-file `skill_files` / `skill_categories` / `skill_usage_logs`, `connectors` v2, `automation_runs`, `custom_commands`, `user_memories`, `embed_channels`, FAQ dedup/anti-match metadata, pure-PG17 `kb_entities` / `kb_relations`, session fork/pin/permission_mode, and trace feedback
+  - Exact WorkBuddy precedence policy engine (`gov/policy_engine.go`: `Block > Restrict(intersection) > Scope + Enabled`) with live **权限查询** (`GET /api/v1/policies/evaluate`) across Models, Skills & Connectors
+  - **Security Center (`SecurityCenterPage.tsx`)**: high-risk skill install gate, default permission mode, file backup toggle, output **DLP sensitive data redaction** (`RedactSensitiveText`), and cross-session memory toggle
+- **Enterprise Skills 2.0 (`v0.6.0`)**:
+  - Multi-file Skill bundles (`SKILL.md`, `manifest.yaml`, `scripts/`, `references/`, `assets/`), safe ZIP import/export with Zip-Slip & size/count guards, **10-rule static security scanner** (`gov/skill_scanner.go`) with risk override + mandatory audit + `.md`/`.json` scan report download
+  - 6-Tab `SkillsPage.tsx` (Skill List + Multi-file IDE modal + Security Scan modal + Featured Skills + 2-level Categories + Policy Engine + Usage Analytics & UTF-8 BOM CSV export)
+  - Real Docker Sandbox skill mounting at `/workspace/skills/<slug>/` + `skill_read_file` Eino tool + real invoke logging
+- **WorkBuddy Deep Parity & WeKnora Web Embed (`v0.7.0`)**:
+  - **Connectors 2.0 (`ConnectorsPage.tsx`)**: 3-step creation wizard, enterprise gateway route preview (`/gateway/mcp/<slug>`), policy engine, usage stats, and Credentials 2.0 delete
+  - **Automations 2.0 & Signed Webhooks (`AutomationsPage.tsx`, `gov/webhook.go`)**: visual cron presets, `automation_runs` history drawer with Trace deep-links, and HMAC-SHA256 signed `X-Webhook-Signature` event delivery with SSRF guard
+  - **Custom `/` Commands & Cross-Session Long-Term Memory (`CommandsMemoryPage.tsx`)**: `/` slash prompt templates with KB bindings + per-user cross-session memories auto-injected into Eino prompt + `memory_save` tool + "Import from ChatGPT/Claude/DeepSeek" migration wizard + JSON export
+  - **WeKnora-Style Web Embed Channels (`EmbedWidgetView.tsx`, `/embed/{id}`)**: server-locked Agent ID, `em_` publish token auth & rotation, per-minute sliding-window rate limiter, one-click `<iframe>` embed code copy, and standalone chat widget
+- **Deep WeKnora RAG Power-Ups (`v0.8.0`)**:
+  - **Dedicated FAQ Workbench (`KBFAQWorkbench.tsx`)**: `standard_question`, `similar_questions[]`, **`negative_questions[]` exact anti-match suppression (never embedded into vectors!)**, SHA-256 content-hash dedup (`409 Conflict` + `dry_run` batch preview), and UTF-8 BOM CSV/JSON export
+  - **SSRF-Safe Web URL Import (`POST .../import-url`)**, Document Tags & Tag-Filtered Search, **One-Click Re-Chunk with custom separator**, **Neighbor Chunk Context Expansion (`#k±1`)**, and **Multi-Turn Query Rewriter** (`RewriteFollowUpQuery`)
+  - **Pure-PG17 Lightweight Knowledge Graph (`KBGraphPanel.tsx`)**: deterministic entity & relation triple extraction stored directly in PostgreSQL 17 (`kb_entities` / `kb_relations`) with zero Neo4j overhead
+- **Flagship Chat Workbench & Employee Portal (`v0.9.0` → `v1.0.0`)**:
+  - **Employee AI App Store (`EmployeePortalPage.tsx`)**: department-filtered published Agents, Featured Skills carousel, and team `/` commands quick-launch
+  - **Flagship `AgentChatPanel.tsx` & `ChatWorkbench.tsx`**: `@` mention popover (`@知识库/@文档/@技能`), `/` slash command picker, Default-Safe vs Full-Access permission mode toggle, clickable `[1][2]` **Citation Source Side-Drawer**, Session **Fork / Rewind / Pin / Cross-Session Search / Export Markdown**, **Save Answer to Knowledge Base**, **👍/👎 Feedback** persisted to `traces`, and syntax-highlighted **Artifact Text/Code Preview** (`GET /api/v1/artifacts/{id}/preview`)
+
+### Verified (v1.0.0 Production Release)
+- **3-Container Low-Memory Footprint**: `corpdock-postgres` (38.4 MiB) + `corpdock-server` (10.2 MiB) + `corpdock-web` (9.7 MiB) = **~58.3 MiB total idle RAM**
+- **17 Go Unit Tests + 26/26 Live E2E Tests (real `deepseek-v4-flash-0731` + real Docker Sandbox) + 12-Page Chrome DevTools Visual Audit (0 console errors)**
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

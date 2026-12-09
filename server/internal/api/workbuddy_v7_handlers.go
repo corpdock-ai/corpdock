@@ -83,7 +83,8 @@ func (s *Server) handleListConnectorsV7(w http.ResponseWriter, r *http.Request) 
 				"source": src, "auth_type": authType, "auth_config": authCfg,
 				"homepage_url": homepage, "custom_headers": customH, "timeout_sec": timeoutSec,
 				"allowed_dept_ids": depts, "allowed_user_ids": users, "enabled": enabled,
-				"call_count": callCnt, "gateway": buildGatewayPreview(slug, ep, authType),
+				"call_count": callCnt, "invoke_count": callCnt,
+				"gateway_route": "/gateway/mcp/" + slug, "gateway": buildGatewayPreview(slug, ep, authType),
 			})
 		}
 	}
@@ -292,7 +293,7 @@ func (s *Server) handleDeleteCredential(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleListAutomationsV7(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT t.id, t.name, COALESCE(t.agent_id,''), COALESCE(a.name,''), t.cron_expr, COALESCE(t.schedule_preset,'custom'),
-		       t.prompt, t.target_channel, COALESCE(t.webhook_targets,'[]'::jsonb), t.enabled,
+		       t.prompt, COALESCE(t.push_channels,'["web"]'::jsonb), COALESCE(t.webhook_targets,'[]'::jsonb), t.enabled,
 		       t.last_run_at, COALESCE(t.last_status,'idle'), t.next_run_at,
 		       (SELECT COUNT(*) FROM automation_runs r WHERE r.automation_id = t.id) AS run_count
 		FROM automation_tasks t
@@ -307,16 +308,16 @@ func (s *Server) handleListAutomationsV7(w http.ResponseWriter, r *http.Request)
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, name, aid, aname, expr, preset, prompt, tch, lstat string
-		var whRaw json.RawMessage
+		var id, name, aid, aname, expr, preset, prompt, lstat string
+		var pushChRaw, whRaw json.RawMessage
 		var enabled bool
 		var lrun, nrun *time.Time
 		var runCnt int
-		if rows.Scan(&id, &name, &aid, &aname, &expr, &preset, &prompt, &tch, &whRaw, &enabled, &lrun, &lstat, &nrun, &runCnt) == nil {
+		if rows.Scan(&id, &name, &aid, &aname, &expr, &preset, &prompt, &pushChRaw, &whRaw, &enabled, &lrun, &lstat, &nrun, &runCnt) == nil {
 			items = append(items, map[string]any{
 				"id": id, "name": name, "agent_id": aid, "agent_name": aname,
 				"cron_expr": expr, "schedule_preset": preset, "prompt": prompt,
-				"target_channel": tch, "webhook_targets": whRaw, "enabled": enabled,
+				"push_channels": pushChRaw, "webhook_targets": whRaw, "enabled": enabled,
 				"last_run_at": lrun, "last_status": lstat, "next_run_at": nrun, "run_count": runCnt,
 			})
 		}
@@ -331,8 +332,9 @@ func (s *Server) handleCreateAutomationV7(w http.ResponseWriter, r *http.Request
 		CronExpr       string              `json:"cron_expr"`
 		SchedulePreset string              `json:"schedule_preset"`
 		Prompt         string              `json:"prompt"`
-		TargetChannel  string              `json:"target_channel"`
+		PushChannels   []string            `json:"push_channels"`
 		WebhookTargets []gov.WebhookTarget `json:"webhook_targets"`
+		Enabled        *bool               `json:"enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" || body.Prompt == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name and prompt are required"})
@@ -344,18 +346,23 @@ func (s *Server) handleCreateAutomationV7(w http.ResponseWriter, r *http.Request
 	if body.SchedulePreset == "" {
 		body.SchedulePreset = "custom"
 	}
-	if body.TargetChannel == "" {
-		body.TargetChannel = "web"
+	if len(body.PushChannels) == 0 {
+		body.PushChannels = []string{"web"}
 	}
+	pcJSON, _ := json.Marshal(body.PushChannels)
 	whJSON, _ := json.Marshal(body.WebhookTargets)
 	if len(whJSON) == 0 || string(whJSON) == "null" {
 		whJSON = []byte("[]")
 	}
+	en := true
+	if body.Enabled != nil {
+		en = *body.Enabled
+	}
 	id := "auto-" + uuid.NewString()[:8]
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO automation_tasks (id, name, agent_id, cron_expr, schedule_preset, prompt, target_channel, webhook_targets, enabled)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,TRUE)
-	`, id, body.Name, body.AgentID, body.CronExpr, body.SchedulePreset, body.Prompt, body.TargetChannel, string(whJSON))
+		INSERT INTO automation_tasks (id, name, agent_id, cron_expr, schedule_preset, prompt, push_channels, webhook_targets, enabled)
+		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9)
+	`, id, body.Name, body.AgentID, body.CronExpr, body.SchedulePreset, body.Prompt, string(pcJSON), string(whJSON), en)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -375,7 +382,7 @@ func (s *Server) handleUpdateAutomationV7(w http.ResponseWriter, r *http.Request
 		CronExpr       string              `json:"cron_expr"`
 		SchedulePreset string              `json:"schedule_preset"`
 		Prompt         string              `json:"prompt"`
-		TargetChannel  string              `json:"target_channel"`
+		PushChannels   []string            `json:"push_channels"`
 		WebhookTargets []gov.WebhookTarget `json:"webhook_targets"`
 		Enabled        *bool               `json:"enabled"`
 	}
@@ -383,7 +390,12 @@ func (s *Server) handleUpdateAutomationV7(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	var whPtr *string
+	var pcPtr, whPtr *string
+	if body.PushChannels != nil {
+		b, _ := json.Marshal(body.PushChannels)
+		str := string(b)
+		pcPtr = &str
+	}
 	if body.WebhookTargets != nil {
 		b, _ := json.Marshal(body.WebhookTargets)
 		str := string(b)
@@ -396,11 +408,11 @@ func (s *Server) handleUpdateAutomationV7(w http.ResponseWriter, r *http.Request
 		    cron_expr=COALESCE(NULLIF($4,''), cron_expr),
 		    schedule_preset=COALESCE(NULLIF($5,''), schedule_preset),
 		    prompt=COALESCE(NULLIF($6,''), prompt),
-		    target_channel=COALESCE(NULLIF($7,''), target_channel),
+		    push_channels=COALESCE($7::jsonb, push_channels),
 		    webhook_targets=COALESCE($8::jsonb, webhook_targets),
 		    enabled=COALESCE($9, enabled)
 		WHERE id=$1
-	`, id, body.Name, body.AgentID, body.CronExpr, body.SchedulePreset, body.Prompt, body.TargetChannel, whPtr, body.Enabled)
+	`, id, body.Name, body.AgentID, body.CronExpr, body.SchedulePreset, body.Prompt, pcPtr, whPtr, body.Enabled)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
