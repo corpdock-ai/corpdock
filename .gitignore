@@ -1,0 +1,26 @@
+# OS & Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Env & Secrets
+.env
+.env.local
+*.pem
+*.key
+
+# Go backend
+server/bin/
+server/coverage.out
+*.exe
+*.test
+
+# React frontend
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Local data volumes
+data/
+tmp/

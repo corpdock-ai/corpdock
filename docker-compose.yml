@@ -1,0 +1,48 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: corpdock-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: corpdock
+      POSTGRES_PASSWORD: corpdock
+      POSTGRES_DB: corpdock
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U corpdock -d corpdock"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: ./server
+    container_name: corpdock-server
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CORPDOCK_PORT: 8080
+      DATABASE_URL: postgres://corpdock:corpdock@postgres:5432/corpdock?sslmode=disable
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+    container_name: corpdock-web
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - server
+
+volumes:
+  pgdata:

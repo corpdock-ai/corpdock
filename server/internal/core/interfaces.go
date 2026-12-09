@@ -1,0 +1,110 @@
+package core
+
+import (
+	"context"
+	"io"
+	"time"
+)
+
+// EventType identifies streaming events emitted during an autonomous Agent run.
+type EventType string
+
+const (
+	EventThinking         EventType = "thinking"
+	EventToolCall         EventType = "tool_call"
+	EventToolResult       EventType = "tool_result"
+	EventApprovalRequired EventType = "approval_required"
+	EventArtifact         EventType = "artifact"
+	EventMessage          EventType = "message"
+	EventDone             EventType = "done"
+	EventError            EventType = "error"
+)
+
+// AgentEvent is the unified event envelope streamed to Web SSE and IM channels.
+type AgentEvent struct {
+	Type      EventType      `json:"type"`
+	Content   string         `json:"content,omitempty"`
+	Metadata  map[string]any `json:"metadata,omitempty"`
+	Timestamp time.Time      `json:"timestamp"`
+}
+
+// RunRequest represents a user task submitted from Web or Feishu/DingTalk/WeCom.
+type RunRequest struct {
+	SessionID    string
+	UserID       string
+	DepartmentID string
+	Channel      string // web | feishu | dingtalk | wecom
+	Prompt       string
+	Attachments  []string
+}
+
+// 1. AgentEngine abstracts the autonomous Agent Loop (default: CloudWeGo Eino; swappable: ADK-Go, ACP).
+type AgentEngine interface {
+	Name() string
+	Run(ctx context.Context, req RunRequest) (<-chan AgentEvent, error)
+	Resume(ctx context.Context, checkpointID string, approved bool, reviewerID string) (<-chan AgentEvent, error)
+}
+
+// ExecResult captures command output inside an isolated sandbox.
+type ExecResult struct {
+	ExitCode int
+	Stdout   string
+	Stderr   string
+}
+
+// 2. SandboxRuntime abstracts isolated execution (default: Docker SDK; swappable: OpenSandbox, E2B).
+type SandboxRuntime interface {
+	Name() string
+	Create(ctx context.Context, sessionID string, image string) (runtimeID string, err error)
+	Exec(ctx context.Context, runtimeID string, cmd []string) (ExecResult, error)
+	UploadFile(ctx context.Context, runtimeID string, remotePath string, content io.Reader) error
+	DownloadFile(ctx context.Context, runtimeID string, remotePath string) (io.ReadCloser, error)
+	ListOutputs(ctx context.Context, runtimeID string) ([]string, error)
+	Destroy(ctx context.Context, runtimeID string) error
+}
+
+// KnowledgeHit is a permission-scoped retrieval chunk.
+type KnowledgeHit struct {
+	DocumentID string
+	Title      string
+	Content    string
+	Score      float64
+}
+
+// 3. KnowledgeEngine abstracts enterprise RAG with department RBAC (default: PG pgvector; swappable: LightRAG, RAGFlow).
+type KnowledgeEngine interface {
+	Name() string
+	IndexMarkdown(ctx context.Context, kbID string, docID string, markdown string, deptIDs []string) error
+	Search(ctx context.Context, query string, userDeptIDs []string, topK int) ([]KnowledgeHit, error)
+}
+
+// 4. DocParser abstracts office/PDF to Markdown parsing (default: MarkItDown; swappable: MinerU, Docling).
+type DocParser interface {
+	Name() string
+	ParseToMarkdown(ctx context.Context, filename string, content io.Reader) (string, error)
+}
+
+// 5. EmbeddingProvider abstracts text vectorization (default: OpenAI-compatible API; swappable: BGE-M3, Qwen, Ollama).
+type EmbeddingProvider interface {
+	Name() string
+	Dimensions() int
+	Embed(ctx context.Context, texts []string) ([][]float32, error)
+}
+
+// ApprovalCard defines an interactive human-in-the-loop approval prompt sent to IM or Web.
+type ApprovalCard struct {
+	ApprovalID  string
+	Title       string
+	Description string
+	ActionName  string
+	RequesterID string
+}
+
+// 5. ChannelAdapter abstracts Feishu / DingTalk / WeCom long-connection channels.
+type ChannelAdapter interface {
+	Name() string
+	Start(ctx context.Context) error
+	SendText(ctx context.Context, chatID string, text string) error
+	SendFile(ctx context.Context, chatID string, filename string, content io.Reader) error
+	SendApprovalCard(ctx context.Context, approverID string, card ApprovalCard) error
+}
