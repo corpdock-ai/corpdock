@@ -36,6 +36,9 @@ type AdvancedSearchRequest struct {
 	DeptID              string   `json:"dept_id,omitempty"`
 	UserDeptIDs         []string `json:"user_dept_ids"`
 	KBIDs               []string `json:"kb_ids"`
+	DocIDs              []string `json:"doc_ids,omitempty"`
+	Tags                []string `json:"tags,omitempty"`
+	NeighborWindow      int      `json:"neighbor_window,omitempty"`
 	RetrievalMode       string   `json:"retrieval_mode"` // hybrid | vector | keyword
 	TopK                int      `json:"top_k"`
 	VectorWeight        float64  `json:"vector_weight"`
@@ -558,12 +561,19 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 				`
 				args := []any{vecStr, req.UserDeptIDs}
 				if len(req.KBIDs) > 0 {
-					sqlV += ` AND kb.id = ANY($3::text[]) ORDER BY vscore DESC LIMIT $4`
-					args = append(args, req.KBIDs, candLimit)
-				} else {
-					sqlV += ` ORDER BY vscore DESC LIMIT $3`
-					args = append(args, candLimit)
+					args = append(args, req.KBIDs)
+					sqlV += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
 				}
+				if len(req.DocIDs) > 0 {
+					args = append(args, req.DocIDs)
+					sqlV += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(args))
+				}
+				if len(req.Tags) > 0 {
+					args = append(args, req.Tags)
+					sqlV += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(args), len(args))
+				}
+				args = append(args, candLimit)
+				sqlV += fmt.Sprintf(` ORDER BY vscore DESC LIMIT $%d`, len(args))
 				if rows, err := p.store.Pool.Query(ctx, sqlV, args...); err == nil {
 					for rows.Next() {
 						var h RankedHit
@@ -596,12 +606,19 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		`
 		args := []any{q, req.UserDeptIDs}
 		if len(req.KBIDs) > 0 {
-			sqlK += ` AND kb.id = ANY($3::text[]) ORDER BY kscore DESC, c.chunk_index ASC LIMIT $4`
-			args = append(args, req.KBIDs, candLimit)
-		} else {
-			sqlK += ` ORDER BY kscore DESC, c.chunk_index ASC LIMIT $3`
-			args = append(args, candLimit)
+			args = append(args, req.KBIDs)
+			sqlK += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
 		}
+		if len(req.DocIDs) > 0 {
+			args = append(args, req.DocIDs)
+			sqlK += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(args))
+		}
+		if len(req.Tags) > 0 {
+			args = append(args, req.Tags)
+			sqlK += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(args), len(args))
+		}
+		args = append(args, candLimit)
+		sqlK += fmt.Sprintf(` ORDER BY kscore DESC, c.chunk_index ASC LIMIT $%d`, len(args))
 		if rows, err := p.store.Pool.Query(ctx, sqlK, args...); err == nil {
 			for rows.Next() {
 				var h RankedHit
@@ -625,12 +642,19 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 				`
 				kwArgs := []any{kw, req.UserDeptIDs}
 				if len(req.KBIDs) > 0 {
-					kwSQL += ` AND kb.id = ANY($3::text[]) LIMIT $4`
-					kwArgs = append(kwArgs, req.KBIDs, candLimit)
-				} else {
-					kwSQL += ` LIMIT $3`
-					kwArgs = append(kwArgs, candLimit)
+					kwArgs = append(kwArgs, req.KBIDs)
+					kwSQL += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(kwArgs))
 				}
+				if len(req.DocIDs) > 0 {
+					kwArgs = append(kwArgs, req.DocIDs)
+					kwSQL += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(kwArgs))
+				}
+				if len(req.Tags) > 0 {
+					kwArgs = append(kwArgs, req.Tags)
+					kwSQL += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(kwArgs), len(kwArgs))
+				}
+				kwArgs = append(kwArgs, candLimit)
+				kwSQL += fmt.Sprintf(` LIMIT $%d`, len(kwArgs))
 				if r2, err := p.store.Pool.Query(ctx, kwSQL, kwArgs...); err == nil {
 					for r2.Next() {
 						var h RankedHit
@@ -647,8 +671,9 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		}
 	}
 
-	// 3. Weighted RRF Fusion + FAQ Priority Boost
+	// 3. Weighted RRF Fusion + FAQ Priority Boost + WeKnora Negative-Question Anti-Match Filter
 	fused := FuseRRF(vecHits, kwHits, req.VectorWeight, req.KeywordWeight, req.FAQBoost)
+	fused = p.filterNegativeFAQHits(ctx, q, fused)
 
 	// 4. Optional External Reranker (/rerank API)
 	reranked := false
@@ -679,6 +704,9 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	}
 	if finalHits == nil {
 		finalHits = make([]RankedHit, 0)
+	}
+	if req.NeighborWindow > 0 {
+		p.enrichNeighborContext(ctx, finalHits, req.NeighborWindow)
 	}
 
 	engineLabel := "pgvector+pg_trgm (RRF)"

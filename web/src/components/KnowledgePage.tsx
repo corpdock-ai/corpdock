@@ -8,9 +8,11 @@ import {
   Eye,
   FileText,
   FileUp,
+  Globe,
   HelpCircle,
   Layers,
   Lock,
+  Network,
   Plug,
   Plus,
   RefreshCw,
@@ -19,6 +21,7 @@ import {
   Search,
   Sliders,
   Sparkles,
+  Tag,
   Trash2,
   X,
   Zap,
@@ -32,6 +35,8 @@ import {
   RankedHitItem,
   apiJSON,
 } from '../lib/api'
+import KBFAQWorkbench from './KBFAQWorkbench'
+import KBGraphPanel from './KBGraphPanel'
 
 interface Props {
   departments: DepartmentItem[]
@@ -52,7 +57,7 @@ const SAMPLE_CHUNK_MD = `# 2026 差旅与采购报销规范
 export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
   const [kbs, setKbs] = useState<KBItem[]>([])
   const [selectedKbId, setSelectedKbId] = useState<string | null>(null)
-  const [detailTab, setDetailTab] = useState<'docs' | 'search' | 'settings' | 'plugins'>('docs')
+  const [detailTab, setDetailTab] = useState<'docs' | 'faq' | 'graph' | 'search' | 'settings' | 'plugins'>('docs')
   const [toast, setToast] = useState('')
   const [reindexing, setReindexing] = useState(false)
 
@@ -83,6 +88,25 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
   const [faqRawText, setFaqRawText] = useState(
     'Q: 年假怎么申请，有多少天？\nA: 入职满 1 年享 5 天带薪年假，需提前 3 天在飞书/钉钉发起请假审批。\n\nQ: 采购办公设备找谁？\nA: 5000 元以下联系行政部采购，5000 元及以上需提交 IT+财务双审批。',
   )
+
+  // v0.8 URL import + Document Tags + One-Click Re-Chunk modal
+  const [showURLModal, setShowURLModal] = useState(false)
+  const [importURL, setImportURL] = useState('')
+  const [importURLTags, setImportURLTags] = useState('')
+  const [importingURL, setImportingURL] = useState(false)
+
+  const [rechunkDoc, setRechunkDoc] = useState<KBDocItem | null>(null)
+  const [rechunkSize, setRechunkSize] = useState(600)
+  const [rechunkOverlap, setRechunkOverlap] = useState(100)
+  const [rechunkSep, setRechunkSep] = useState('')
+  const [rechunking, setRechunking] = useState(false)
+
+  const [tagEditDoc, setTagEditDoc] = useState<KBDocItem | null>(null)
+  const [tagInput, setTagInput] = useState('')
+
+  // Retrieval v0.8 controls
+  const [testTags, setTestTags] = useState('')
+  const [testNeighborWindow, setTestNeighborWindow] = useState(true)
 
   // Chunk Inspector Modal
   const [inspectDoc, setInspectDoc] = useState<KBDocItem | null>(null)
@@ -341,6 +365,11 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             use_mmr: testMMR,
             mmr_lambda: testMMRLambda,
             use_rerank: testRerank,
+            tags: testTags
+              .split(/[,，\s]+/)
+              .map((x) => x.trim())
+              .filter(Boolean),
+            neighbor_window: testNeighborWindow ? 1 : 0,
           }),
         },
       )
@@ -648,12 +677,14 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
           </div>
         </div>
 
-        {/* 4 Horizontal Underline Tabs */}
-        <div className="flex items-center gap-6 border-b border-[#E5E7EB]">
+        {/* 6 Horizontal Underline Tabs */}
+        <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB]">
           {[
             { id: 'docs', label: `文档与切片 (${docs.length})`, icon: FileText },
+            { id: 'faq', label: 'FAQ 问答工作台', icon: HelpCircle },
+            { id: 'graph', label: '轻量知识图谱 (PG17)', icon: Network },
             { id: 'search', label: '召回与 RBAC 调试台', icon: Search },
-            { id: 'settings', label: '切片与检索配置 (含实时调试)', icon: Sliders },
+            { id: 'settings', label: '切片与检索配置', icon: Sliders },
             { id: 'plugins', label: 'Rerank 与 RAGFlow 插件', icon: Plug },
           ].map((t) => {
             const Icon = t.icon
@@ -705,11 +736,18 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 粘贴新建文档
               </button>
               <button
+                onClick={() => setShowURLModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                导入网页 URL
+              </button>
+              <button
                 onClick={() => setShowFAQModal(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-100"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
-                批量导入 FAQ (CSV / Q&A)
+                快速导入 FAQ
               </button>
             </div>
 
@@ -742,6 +780,23 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                           {d.summary && (
                             <div className="mt-1 line-clamp-1 text-[11px] text-[#86909C]">{d.summary}</div>
                           )}
+                          {(d.tags?.length || d.source_url) && (
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              {(d.tags || []).map((tg) => (
+                                <span
+                                  key={tg}
+                                  className="rounded bg-[#EDF2FE] px-1.5 py-0.5 text-[10px] font-medium text-[#165DFF]"
+                                >
+                                  #{tg}
+                                </span>
+                              ))}
+                              {d.source_url && (
+                                <span className="truncate font-mono text-[10px] text-indigo-600">
+                                  URL: {d.source_url}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5">
                           <span
@@ -766,13 +821,35 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                           <div className="text-[10px]">{new Date(d.created_at).toLocaleString()}</div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                          <div className="inline-flex items-center gap-3 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2.5 whitespace-nowrap">
                             <button
                               onClick={() => openChunkInspector(d)}
                               className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#165DFF] hover:underline"
                             >
                               <Eye className="h-3.5 w-3.5" />
-                              查看/编辑切片
+                              切片
+                            </button>
+                            <button
+                              onClick={() => {
+                                setTagEditDoc(d)
+                                setTagInput((d.tags || []).join(', '))
+                              }}
+                              className="inline-flex items-center gap-1 whitespace-nowrap text-[#4E5969] hover:text-[#165DFF]"
+                            >
+                              <Tag className="h-3 w-3" />
+                              标签
+                            </button>
+                            <button
+                              onClick={() => {
+                                setRechunkDoc(d)
+                                setRechunkSize(selectedKB.chunk_size || 600)
+                                setRechunkOverlap(selectedKB.chunk_overlap || 100)
+                                setRechunkSep(d.custom_separator || '')
+                              }}
+                              className="inline-flex items-center gap-1 whitespace-nowrap text-indigo-600 hover:underline"
+                            >
+                              <Scissors className="h-3 w-3" />
+                              重切
                             </button>
                             <button
                               onClick={() => deleteDoc(d.id)}
@@ -790,6 +867,21 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             </div>
           </div>
         )}
+
+        {/* TAB 1B: WEKNORA DEDICATED FAQ WORKBENCH */}
+        {detailTab === 'faq' && (
+          <KBFAQWorkbench
+            kbId={selectedKB.id}
+            onNotify={notify}
+            onChanged={() => {
+              loadDocs(selectedKB.id)
+              refreshKBs()
+            }}
+          />
+        )}
+
+        {/* TAB 1C: LIGHTWEIGHT PG17 KNOWLEDGE GRAPH */}
+        {detailTab === 'graph' && <KBGraphPanel kbId={selectedKB.id} onNotify={notify} />}
 
         {/* TAB 2: RETRIEVAL & RBAC PLAYGROUND */}
         {detailTab === 'search' && (
@@ -899,12 +991,30 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 <label className="flex items-center gap-2 text-[#1D2129]">
                   <input
                     type="checkbox"
+                    checked={testNeighborWindow}
+                    onChange={(e) => setTestNeighborWindow(e.target.checked)}
+                    className="accent-[#165DFF]"
+                  />
+                  启用邻域上下文扩展（自动拼接前后切片 #k±1）
+                </label>
+                <label className="flex items-center gap-2 text-[#1D2129]">
+                  <input
+                    type="checkbox"
                     checked={testScopeOnlyCurrent}
                     onChange={(e) => setTestScopeOnlyCurrent(e.target.checked)}
                     className="accent-[#165DFF]"
                   />
                   仅检索当前知识库（取消则跨所有授权库）
                 </label>
+                <div className="pt-1">
+                  <label className="mb-1 block font-medium text-[#4E5969]">按标签过滤（逗号分隔，可选）</label>
+                  <input
+                    value={testTags}
+                    onChange={(e) => setTestTags(e.target.value)}
+                    placeholder="如：差旅报销, 2026制度"
+                    className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 text-xs"
+                  />
+                </div>
               </div>
               <button
                 onClick={runRetrievalTest}
@@ -965,6 +1075,12 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                       </span>
                     </div>
                     <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#4E5969]">{h.content}</p>
+                    {h.neighbor_context && (
+                      <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-2.5 text-[11px] leading-relaxed text-[#4E5969] whitespace-pre-wrap">
+                        <div className="mb-1 font-semibold text-indigo-700">邻域扩展上下文 (#k±1)</div>
+                        {h.neighbor_context}
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center gap-3 border-t border-[#F2F3F5] pt-2 font-mono text-[10px] text-[#86909C]">
                       <span>向量分: {h.vector_score.toFixed(3)}</span>
                       <span>关键词(pg_trgm): {h.keyword_score.toFixed(3)}</span>
@@ -1359,6 +1475,205 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 </button>
                 <button onClick={uploadPasteDoc} className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white">
                   切片并入库
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== URL IMPORT MODAL (SSRF-GUARDED) ==================== */}
+        {showURLModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+            <div className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#1D2129]">网页 URL 安全抓取导入</h3>
+                  <p className="text-[11px] text-[#86909C]">
+                    自动拦截内网/云元数据 SSRF 地址，正文去噪转 Markdown 并完成标题重叠切片 + 向量化
+                  </p>
+                </div>
+                <button onClick={() => setShowURLModal(false)} className="text-[#86909C]">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-3 p-5 text-xs">
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">目标公开网页 URL *</label>
+                  <input
+                    value={importURL}
+                    onChange={(e) => setImportURL(e.target.value)}
+                    placeholder="https://docs.example.com/policy"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">文档标签（逗号分隔，可选）</label>
+                  <input
+                    value={importURLTags}
+                    onChange={(e) => setImportURLTags(e.target.value)}
+                    placeholder="官方文档, 2026"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+                <button onClick={() => setShowURLModal(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
+                  取消
+                </button>
+                <button
+                  disabled={importingURL || !importURL.trim()}
+                  onClick={async () => {
+                    setImportingURL(true)
+                    try {
+                      const tags = importURLTags
+                        .split(/[,，]/)
+                        .map((x) => x.trim())
+                        .filter(Boolean)
+                      const res = await apiJSON<{ filename: string; chars: number }>(
+                        `/api/v1/knowledge-bases/${selectedKB.id}/import-url`,
+                        { method: 'POST', body: JSON.stringify({ url: importURL.trim(), tags }) },
+                      )
+                      setShowURLModal(false)
+                      setImportURL('')
+                      setImportURLTags('')
+                      notify(`网页抓取入库成功：${res.filename} (${res.chars} 字)`)
+                      loadDocs(selectedKB.id)
+                      refreshKBs()
+                    } catch (e: any) {
+                      notify(`抓取失败或被安全拦截：${e.message}`)
+                    } finally {
+                      setImportingURL(false)
+                    }
+                  }}
+                  className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                >
+                  {importingURL ? '安全抓取解析中...' : '抓取并切片入库'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== DOCUMENT TAGS MODAL ==================== */}
+        {tagEditDoc && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
+            <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+                <h3 className="text-sm font-semibold text-[#1D2129]">编辑文档标签 · {tagEditDoc.filename}</h3>
+                <button onClick={() => setTagEditDoc(null)} className="text-[#86909C]">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="p-5 text-xs">
+                <label className="mb-1 block font-medium text-[#4E5969]">标签（逗号分隔）</label>
+                <input
+                  value={tagInput}
+                  onChange={(e) => setTagInput(e.target.value)}
+                  placeholder="财务制度, 2026新版, 全员必读"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3">
+                <button onClick={() => setTagEditDoc(null)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
+                  取消
+                </button>
+                <button
+                  onClick={async () => {
+                    const tags = tagInput
+                      .split(/[,，]/)
+                      .map((x) => x.trim())
+                      .filter(Boolean)
+                    await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${tagEditDoc.id}/tags`, {
+                      method: 'PUT',
+                      body: JSON.stringify({ tags }),
+                    })
+                    setTagEditDoc(null)
+                    notify('文档标签已更新')
+                    loadDocs(selectedKB.id)
+                  }}
+                  className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white"
+                >
+                  保存标签
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== ONE-CLICK RE-CHUNK MODAL ==================== */}
+        {rechunkDoc && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
+            <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+                <h3 className="text-sm font-semibold text-[#1D2129]">按新参数一键重切 · {rechunkDoc.filename}</h3>
+                <button onClick={() => setRechunkDoc(null)} className="text-[#86909C]">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-3 p-5 text-xs">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">切片字数</label>
+                    <input
+                      type="number"
+                      value={rechunkSize}
+                      onChange={(e) => setRechunkSize(Number(e.target.value) || 600)}
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">重叠字数</label>
+                    <input
+                      type="number"
+                      value={rechunkOverlap}
+                      onChange={(e) => setRechunkOverlap(Number(e.target.value) || 100)}
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">
+                    自定义分隔符（选填，如 <code>---</code> 或 <code>\n\n</code>；留空则按 Markdown 标题切分）
+                  </label>
+                  <input
+                    value={rechunkSep}
+                    onChange={(e) => setRechunkSep(e.target.value)}
+                    placeholder="---"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3">
+                <button onClick={() => setRechunkDoc(null)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
+                  取消
+                </button>
+                <button
+                  disabled={rechunking}
+                  onClick={async () => {
+                    setRechunking(true)
+                    try {
+                      const res = await apiJSON<{ chunk_count: number }>(
+                        `/api/v1/knowledge-bases/${selectedKB.id}/documents/${rechunkDoc.id}/rechunk`,
+                        {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            chunk_size: rechunkSize,
+                            chunk_overlap: rechunkOverlap,
+                            custom_separator: rechunkSep,
+                          }),
+                        },
+                      )
+                      setRechunkDoc(null)
+                      notify(`文档一键重切完成：生成 ${res.chunk_count} 个新切片并已重新向量化`)
+                      loadDocs(selectedKB.id)
+                      refreshKBs()
+                    } finally {
+                      setRechunking(false)
+                    }
+                  }}
+                  className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                >
+                  {rechunking ? '重切向量化中...' : '立即重切'}
                 </button>
               </div>
             </div>

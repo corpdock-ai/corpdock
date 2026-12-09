@@ -1,0 +1,634 @@
+package api
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
+	"github.com/google/uuid"
+)
+
+// ==================== 1. WEKNORA DEDICATED FAQ WORKBENCH (CRUD + DEDUP + NEGATIVES + EXPORT) ====================
+
+func (s *Server) ensureFAQParentDoc(r *http.Request, kbID string) string {
+	var docID string
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT id FROM kb_documents WHERE kb_id=$1 AND doc_type='faq' ORDER BY created_at ASC LIMIT 1
+	`, kbID).Scan(&docID)
+	if docID != "" {
+		return docID
+	}
+	docID = "doc-faq-main-" + uuid.NewString()[:6]
+	_, _ = s.store.Pool.Exec(r.Context(), `
+		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, chunk_count, status, doc_type, summary, headings)
+		VALUES ($1,$2,'企业标准 FAQ 问答库','','faq-workbench',0,'indexed','faq','结构化 FAQ 问答库（支持相似问与反例问隔离）','[]'::jsonb)
+	`, docID, kbID)
+	return docID
+}
+
+func (s *Server) handleListFAQEntries(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	tagFilter := strings.TrimSpace(r.URL.Query().Get("tag"))
+	kw := strings.TrimSpace(r.URL.Query().Get("q"))
+
+	q := `
+		SELECT c.id, c.kb_id, c.doc_id, c.content, COALESCE(c.metadata,'{}'::jsonb),
+		       COALESCE(c.tag_name,'未分类'), COALESCE(c.is_recommended,TRUE), c.enabled,
+		       COALESCE(c.content_hash,''), (c.embedding IS NOT NULL), c.created_at
+		FROM kb_chunks c
+		JOIN kb_documents d ON d.id = c.doc_id
+		WHERE c.kb_id=$1 AND (d.doc_type='faq' OR (c.metadata->>'doc_type')='faq')
+	`
+	args := []any{kbID}
+	if tagFilter != "" {
+		args = append(args, tagFilter)
+		q += fmt.Sprintf(` AND COALESCE(c.tag_name,'未分类') = $%d`, len(args))
+	}
+	if kw != "" {
+		args = append(args, kw)
+		q += fmt.Sprintf(` AND c.content ILIKE '%%' || $%d || '%%'`, len(args))
+	}
+	q += ` ORDER BY c.created_at DESC LIMIT 500`
+
+	rows, err := s.store.Pool.Query(r.Context(), q, args...)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	entries := make([]drivers.FAQEntry, 0)
+	tagCounts := map[string]int{}
+	for rows.Next() {
+		var id, kID, dID, content, tagName, hash string
+		var metaRaw json.RawMessage
+		var isRec, en, hasVec bool
+		var ts time.Time
+		if rows.Scan(&id, &kID, &dID, &content, &metaRaw, &tagName, &isRec, &en, &hash, &hasVec, &ts) != nil {
+			continue
+		}
+		var meta map[string]any
+		_ = json.Unmarshal(metaRaw, &meta)
+		stdQ := strFromMap(meta, "standard_question")
+		if stdQ == "" {
+			stdQ = strFromMap(meta, "question")
+		}
+		simQs := strSliceFromMap(meta, "similar_questions")
+		negQs := strSliceFromMap(meta, "negative_questions")
+		answers := strSliceFromMap(meta, "answers")
+		if len(answers) == 0 {
+			if a := strFromMap(meta, "answer"); a != "" {
+				answers = []string{a}
+			}
+		}
+		strat := strFromMap(meta, "answer_strategy")
+		if strat == "" {
+			strat = "all"
+		}
+		if stdQ == "" {
+			stdQ = strings.SplitN(content, "\n", 2)[0]
+		}
+		tagCounts[tagName]++
+		entries = append(entries, drivers.FAQEntry{
+			ID:                id,
+			KBID:              kID,
+			DocID:             dID,
+			StandardQuestion:  stdQ,
+			SimilarQuestions:  nonNilSlice(simQs),
+			NegativeQuestions: nonNilSlice(negQs),
+			Answers:           nonNilSlice(answers),
+			AnswerStrategy:    strat,
+			TagName:           tagName,
+			IsRecommended:     isRec,
+			Enabled:           en,
+			ContentHash:       hash,
+			HasVector:         hasVec,
+			CreatedAt:         ts,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": entries, "tags": tagCounts, "total": len(entries)})
+}
+
+func (s *Server) handleCreateFAQEntry(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	var body struct {
+		StandardQuestion  string   `json:"standard_question"`
+		SimilarQuestions  []string `json:"similar_questions"`
+		NegativeQuestions []string `json:"negative_questions"`
+		Answers           []string `json:"answers"`
+		AnswerStrategy    string   `json:"answer_strategy"`
+		TagName           string   `json:"tag_name"`
+		IsRecommended     *bool    `json:"is_recommended"`
+		Enabled           *bool    `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.StandardQuestion) == "" || len(body.Answers) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "标准问和至少一条标准回答不能为空"})
+		return
+	}
+	if body.AnswerStrategy != "random" {
+		body.AnswerStrategy = "all"
+	}
+	if strings.TrimSpace(body.TagName) == "" {
+		body.TagName = "未分类"
+	}
+	isRec := true
+	if body.IsRecommended != nil {
+		isRec = *body.IsRecommended
+	}
+	en := true
+	if body.Enabled != nil {
+		en = *body.Enabled
+	}
+
+	hash := drivers.FAQContentHash(body.StandardQuestion, body.SimilarQuestions, body.Answers)
+	var existsID string
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT id FROM kb_chunks WHERE kb_id=$1 AND content_hash=$2 LIMIT 1`, kbID, hash).Scan(&existsID)
+	if existsID != "" {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "已存在完全相同的 FAQ 问答条目（内容哈希去重命中）", "existing_id": existsID})
+		return
+	}
+
+	docID := s.ensureFAQParentDoc(r, kbID)
+	chunkID := "faq-" + uuid.NewString()[:8]
+	content := drivers.BuildFAQEmbeddingText(body.StandardQuestion, body.SimilarQuestions, body.Answers)
+	metaB, _ := json.Marshal(map[string]any{
+		"doc_type":           "faq",
+		"standard_question":  body.StandardQuestion,
+		"question":           body.StandardQuestion,
+		"similar_questions":  nonNilSlice(body.SimilarQuestions),
+		"negative_questions": nonNilSlice(body.NegativeQuestions),
+		"answers":            nonNilSlice(body.Answers),
+		"answer":             strings.Join(body.Answers, "\n"),
+		"answer_strategy":    body.AnswerStrategy,
+	})
+	var nextIdx int
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(MAX(chunk_index), -1)+1 FROM kb_chunks WHERE doc_id=$1`, docID).Scan(&nextIdx)
+
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled, content_hash, is_recommended, tag_name)
+		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)
+	`, chunkID, kbID, docID, nextIdx, "FAQ: "+body.StandardQuestion, content, string(metaB), en, hash, isRec, body.TagName)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	// Compute 1024d pgvector embedding (automatically excluding negative_questions!)
+	if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
+		_ = pgk.UpdateChunkContent(r.Context(), chunkID, content, en)
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET chunk_count=(SELECT COUNT(*) FROM kb_chunks WHERE doc_id=$1) WHERE id=$1`, docID)
+	s.audit(r.Context(), r, "create_faq_entry", "kb_chunk", chunkID, map[string]any{"kb_id": kbID, "tag": body.TagName})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": chunkID, "content_hash": hash})
+}
+
+func (s *Server) handleUpdateFAQEntry(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	entryID := r.PathValue("entryId")
+	var body struct {
+		StandardQuestion  string   `json:"standard_question"`
+		SimilarQuestions  []string `json:"similar_questions"`
+		NegativeQuestions []string `json:"negative_questions"`
+		Answers           []string `json:"answers"`
+		AnswerStrategy    string   `json:"answer_strategy"`
+		TagName           string   `json:"tag_name"`
+		IsRecommended     *bool    `json:"is_recommended"`
+		Enabled           *bool    `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if body.AnswerStrategy != "random" {
+		body.AnswerStrategy = "all"
+	}
+	if strings.TrimSpace(body.TagName) == "" {
+		body.TagName = "未分类"
+	}
+	isRec := true
+	if body.IsRecommended != nil {
+		isRec = *body.IsRecommended
+	}
+	en := true
+	if body.Enabled != nil {
+		en = *body.Enabled
+	}
+
+	content := drivers.BuildFAQEmbeddingText(body.StandardQuestion, body.SimilarQuestions, body.Answers)
+	hash := drivers.FAQContentHash(body.StandardQuestion, body.SimilarQuestions, body.Answers)
+	metaB, _ := json.Marshal(map[string]any{
+		"doc_type":           "faq",
+		"standard_question":  body.StandardQuestion,
+		"question":           body.StandardQuestion,
+		"similar_questions":  nonNilSlice(body.SimilarQuestions),
+		"negative_questions": nonNilSlice(body.NegativeQuestions),
+		"answers":            nonNilSlice(body.Answers),
+		"answer":             strings.Join(body.Answers, "\n"),
+		"answer_strategy":    body.AnswerStrategy,
+	})
+	_, err := s.store.Pool.Exec(r.Context(), `
+		UPDATE kb_chunks
+		SET heading_path=$2, content=$3, metadata=$4::jsonb, enabled=$5, content_hash=$6, is_recommended=$7, tag_name=$8
+		WHERE id=$1 AND kb_id=$9
+	`, entryID, "FAQ: "+body.StandardQuestion, content, string(metaB), en, hash, isRec, body.TagName, kbID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
+		_ = pgk.UpdateChunkContent(r.Context(), entryID, content, en)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": entryID, "status": "updated"})
+}
+
+func (s *Server) handleDeleteFAQEntry(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	entryID := r.PathValue("entryId")
+	var docID string
+	_ = s.store.Pool.QueryRow(r.Context(), `DELETE FROM kb_chunks WHERE id=$1 AND kb_id=$2 RETURNING doc_id`, entryID, kbID).Scan(&docID)
+	if docID != "" {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET chunk_count=(SELECT COUNT(*) FROM kb_chunks WHERE doc_id=$1) WHERE id=$1`, docID)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": entryID})
+}
+
+func (s *Server) handleBatchImportFAQ(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	var body struct {
+		Mode    string `json:"mode"` // append | replace
+		DryRun  bool   `json:"dry_run"`
+		Entries []struct {
+			StandardQuestion  string   `json:"standard_question"`
+			SimilarQuestions  []string `json:"similar_questions"`
+			NegativeQuestions []string `json:"negative_questions"`
+			Answers           []string `json:"answers"`
+			AnswerStrategy    string   `json:"answer_strategy"`
+			TagName           string   `json:"tag_name"`
+			IsRecommended     bool     `json:"is_recommended"`
+		} `json:"entries"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if body.Mode == "" {
+		body.Mode = "append"
+	}
+
+	existing := map[string]bool{}
+	if body.Mode != "replace" {
+		if rows, err := s.store.Pool.Query(r.Context(), `SELECT content_hash FROM kb_chunks WHERE kb_id=$1 AND content_hash <> ''`, kbID); err == nil {
+			for rows.Next() {
+				var h string
+				if rows.Scan(&h) == nil {
+					existing[h] = true
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	toAdd := 0
+	dups := 0
+	seenBatch := map[string]bool{}
+	for _, e := range body.Entries {
+		if strings.TrimSpace(e.StandardQuestion) == "" || len(e.Answers) == 0 {
+			continue
+		}
+		h := drivers.FAQContentHash(e.StandardQuestion, e.SimilarQuestions, e.Answers)
+		if existing[h] || seenBatch[h] {
+			dups++
+			continue
+		}
+		seenBatch[h] = true
+		toAdd++
+	}
+	if body.DryRun {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"dry_run": true, "mode": body.Mode, "would_add": toAdd, "duplicates": dups, "total": len(body.Entries),
+		})
+		return
+	}
+
+	if body.Mode == "replace" {
+		_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM kb_chunks WHERE kb_id=$1 AND (metadata->>'doc_type')='faq'`, kbID)
+	}
+	docID := s.ensureFAQParentDoc(r, kbID)
+	pgk, _ := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	added := 0
+	seenInsert := map[string]bool{}
+	for i, e := range body.Entries {
+		if strings.TrimSpace(e.StandardQuestion) == "" || len(e.Answers) == 0 {
+			continue
+		}
+		h := drivers.FAQContentHash(e.StandardQuestion, e.SimilarQuestions, e.Answers)
+		if (body.Mode != "replace" && existing[h]) || seenInsert[h] {
+			continue
+		}
+		seenInsert[h] = true
+		tag := e.TagName
+		if strings.TrimSpace(tag) == "" {
+			tag = "未分类"
+		}
+		strat := e.AnswerStrategy
+		if strat != "random" {
+			strat = "all"
+		}
+		content := drivers.BuildFAQEmbeddingText(e.StandardQuestion, e.SimilarQuestions, e.Answers)
+		metaB, _ := json.Marshal(map[string]any{
+			"doc_type":           "faq",
+			"standard_question":  e.StandardQuestion,
+			"question":           e.StandardQuestion,
+			"similar_questions":  nonNilSlice(e.SimilarQuestions),
+			"negative_questions": nonNilSlice(e.NegativeQuestions),
+			"answers":            nonNilSlice(e.Answers),
+			"answer":             strings.Join(e.Answers, "\n"),
+			"answer_strategy":    strat,
+		})
+		cid := "faq-" + uuid.NewString()[:8]
+		if _, err := s.store.Pool.Exec(r.Context(), `
+			INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled, content_hash, is_recommended, tag_name)
+			VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE,$8,$9,$10)
+		`, cid, kbID, docID, i, "FAQ: "+e.StandardQuestion, content, string(metaB), h, true, tag); err == nil {
+			added++
+			if pgk != nil {
+				_ = pgk.UpdateChunkContent(r.Context(), cid, content, true)
+			}
+		}
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET chunk_count=(SELECT COUNT(*) FROM kb_chunks WHERE doc_id=$1) WHERE id=$1`, docID)
+	writeJSON(w, http.StatusCreated, map[string]any{"added": added, "duplicates": dups, "mode": body.Mode})
+}
+
+func (s *Server) handleExportFAQ(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	format := r.URL.Query().Get("format")
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT COALESCE(c.tag_name,'未分类'), COALESCE(c.metadata,'{}'::jsonb), COALESCE(c.is_recommended,TRUE), c.enabled
+		FROM kb_chunks c
+		JOIN kb_documents d ON d.id = c.doc_id
+		WHERE c.kb_id=$1 AND (d.doc_type='faq' OR (c.metadata->>'doc_type')='faq')
+		ORDER BY c.created_at DESC
+	`, kbID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	var items []map[string]any
+	for rows.Next() {
+		var tag string
+		var raw json.RawMessage
+		var isRec, en bool
+		if rows.Scan(&tag, &raw, &isRec, &en) != nil {
+			continue
+		}
+		var m map[string]any
+		_ = json.Unmarshal(raw, &m)
+		stdQ := strFromMap(m, "standard_question")
+		if stdQ == "" {
+			stdQ = strFromMap(m, "question")
+		}
+		answers := strSliceFromMap(m, "answers")
+		if len(answers) == 0 {
+			if a := strFromMap(m, "answer"); a != "" {
+				answers = []string{a}
+			}
+		}
+		items = append(items, map[string]any{
+			"tag_name":           tag,
+			"standard_question":  stdQ,
+			"similar_questions":  strSliceFromMap(m, "similar_questions"),
+			"negative_questions": strSliceFromMap(m, "negative_questions"),
+			"answers":            answers,
+			"answer_strategy":    strFromMap(m, "answer_strategy"),
+			"is_recommended":     isRec,
+			"enabled":            en,
+		})
+	}
+
+	if format == "json" {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="faq-%s.json"`, kbID))
+		_ = json.NewEncoder(w).Encode(items)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="faq-%s.csv"`, kbID))
+	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"分类标签", "标准问题", "相似问法(竖线分隔)", "反例问题(竖线分隔)", "标准回答", "回答策略", "是否推荐", "状态"})
+	for _, it := range items {
+		sim, _ := it["similar_questions"].([]string)
+		neg, _ := it["negative_questions"].([]string)
+		ans, _ := it["answers"].([]string)
+		_ = cw.Write([]string{
+			fmt.Sprint(it["tag_name"]),
+			fmt.Sprint(it["standard_question"]),
+			strings.Join(sim, " | "),
+			strings.Join(neg, " | "),
+			strings.Join(ans, "\n"),
+			fmt.Sprint(it["answer_strategy"]),
+			fmt.Sprint(it["is_recommended"]),
+			fmt.Sprint(it["enabled"]),
+		})
+	}
+	cw.Flush()
+}
+
+// ==================== 2. SSRF-SAFE WEB URL IMPORT ====================
+
+func (s *Server) handleImportKBURL(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	var body struct {
+		URL  string   `json:"url"`
+		Tags []string `json:"tags"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.URL) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url is required"})
+		return
+	}
+	if err := security.ValidateExternalURL(r.Context(), body.URL, false); err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error(), "ssrf_blocked": "true"})
+		return
+	}
+	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, body.URL, nil)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	req.Header.Set("User-Agent", "CorpDock-RAG-Crawler/0.8")
+	client := security.NewSafeHTTPClient(15*time.Second, false)
+	resp, err := client.Do(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "抓取网页失败: " + err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+	rawBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	title, md := drivers.CleanHTMLToMarkdown(string(rawBytes))
+	if strings.TrimSpace(md) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "未从该网页提取到有效正文内容"})
+		return
+	}
+	if title == "" {
+		if u, err := url.Parse(body.URL); err == nil {
+			title = u.Host + u.Path
+		} else {
+			title = "web-page"
+		}
+	}
+	filename := title
+	if len([]rune(filename)) > 60 {
+		filename = string([]rune(filename)[:60])
+	}
+	if !strings.HasSuffix(strings.ToLower(filename), ".md") {
+		filename += ".md"
+	}
+
+	docID := "doc-url-" + uuid.NewString()[:8]
+	_, err = s.store.Pool.Exec(r.Context(), `
+		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, status, doc_type, tags, source_url)
+		VALUES ($1,$2,$3,$4,'url-crawler','indexing','document',$5,$6)
+	`, docID, kbID, filename, md, nonNilSlice(body.Tags), body.URL)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := s.registry.Knowledge.IndexMarkdown(r.Context(), kbID, docID, md, nil); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "import_kb_url", "kb_document", docID, map[string]any{"kb_id": kbID, "url": body.URL})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id": docID, "filename": filename, "source_url": body.URL, "chars": len([]rune(md)),
+	})
+}
+
+// ==================== 3. DOCUMENT TAGS & ONE-CLICK RE-CHUNK ====================
+
+func (s *Server) handleUpdateDocTags(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	docID := r.PathValue("docId")
+	var body struct {
+		Tags []string `json:"tags"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET tags=$3 WHERE id=$1 AND kb_id=$2`, docID, kbID, nonNilSlice(body.Tags))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": docID, "tags": nonNilSlice(body.Tags)})
+}
+
+func (s *Server) handleRechunkDoc(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	docID := r.PathValue("docId")
+	var body struct {
+		ChunkSize       int    `json:"chunk_size"`
+		ChunkOverlap    int    `json:"chunk_overlap"`
+		CustomSeparator string `json:"custom_separator"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "pgvector engine required"})
+		return
+	}
+	cnt, err := pgk.RechunkDocument(r.Context(), kbID, docID, body.ChunkSize, body.ChunkOverlap, body.CustomSeparator)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "rechunk_kb_doc", "kb_document", docID, map[string]any{"chunk_count": cnt, "separator": body.CustomSeparator})
+	writeJSON(w, http.StatusOK, map[string]any{"id": docID, "chunk_count": cnt})
+}
+
+// ==================== 4. LIGHTWEIGHT PG17 KNOWLEDGE GRAPH ====================
+
+func (s *Server) handleExtractKBGraph(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "pgvector engine required"})
+		return
+	}
+	ents, rels, err := pgk.ExtractKBGraph(r.Context(), kbID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "extract_kb_graph", "knowledge_base", kbID, map[string]any{"entities": ents, "relations": rels})
+	writeJSON(w, http.StatusOK, map[string]any{"kb_id": kbID, "entities_count": ents, "relations_count": rels})
+}
+
+func (s *Server) handleGetKBGraph(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	entities := make([]drivers.KGEntity, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, kb_id, doc_id, name, entity_type, description
+		FROM kb_entities WHERE kb_id=$1 ORDER BY entity_type ASC, name ASC LIMIT 300
+	`, kbID); err == nil {
+		for rows.Next() {
+			var e drivers.KGEntity
+			if rows.Scan(&e.ID, &e.KBID, &e.DocID, &e.Name, &e.EntityType, &e.Description) == nil {
+				entities = append(entities, e)
+			}
+		}
+		rows.Close()
+	}
+
+	relations := make([]drivers.KGRelation, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, kb_id, doc_id, source_entity, relation, target_entity, evidence
+		FROM kb_relations WHERE kb_id=$1 ORDER BY created_at DESC LIMIT 400
+	`, kbID); err == nil {
+		for rows.Next() {
+			var rel drivers.KGRelation
+			if rows.Scan(&rel.ID, &rel.KBID, &rel.DocID, &rel.SourceEntity, &rel.Relation, &rel.TargetEntity, &rel.Evidence) == nil {
+				relations = append(relations, rel)
+			}
+		}
+		rows.Close()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"kb_id":           kbID,
+		"entities":        entities,
+		"relations":       relations,
+		"entities_count":  len(entities),
+		"relations_count": len(relations),
+	})
+}
+
+func strFromMap(m map[string]any, key string) string {
+	if v, ok := m[key].(string); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
+}
+
+func strSliceFromMap(m map[string]any, key string) []string {
+	raw, ok := m[key].([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	for _, x := range raw {
+		if s, ok := x.(string); ok && strings.TrimSpace(s) != "" {
+			out = append(out, strings.TrimSpace(s))
+		}
+	}
+	return out
+}

@@ -29,8 +29,10 @@ type RankedHit struct {
 	RRFScore      float64 `json:"rrf_score"`
 	RerankScore   float64 `json:"rerank_score"`
 	Score         float64 `json:"score"`
-	MatchType     string  `json:"match_type"` // hybrid | vector | keyword | reranked | ragflow
-	FAQBoosted    bool    `json:"faq_boosted"`
+	MatchType       string  `json:"match_type"` // hybrid | vector | keyword | reranked | ragflow
+	FAQBoosted      bool    `json:"faq_boosted"`
+	ChunkIndex      int     `json:"chunk_index,omitempty"`
+	NeighborContext string  `json:"neighbor_context,omitempty"`
 }
 
 // FuseRRF merges vector and keyword candidate lists via weighted Reciprocal Rank Fusion (k=60),

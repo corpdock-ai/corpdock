@@ -360,6 +360,9 @@ export interface KBDocItem {
   char_count: number
   summary: string
   headings: string[]
+  tags?: string[]
+  source_url?: string
+  custom_separator?: string
   status: string
   created_at: string
 }
@@ -393,6 +396,44 @@ export interface RankedHitItem {
   score: number
   match_type: string
   faq_boosted: boolean
+  chunk_index?: number
+  neighbor_context?: string
+}
+
+export interface FAQEntryItem {
+  id: string
+  kb_id: string
+  doc_id: string
+  standard_question: string
+  similar_questions: string[]
+  negative_questions: string[]
+  answers: string[]
+  answer_strategy: 'all' | 'random' | string
+  tag_name: string
+  is_recommended: boolean
+  enabled: boolean
+  content_hash: string
+  has_vector: boolean
+  created_at: string
+}
+
+export interface KGEntityItem {
+  id: string
+  kb_id: string
+  doc_id: string
+  name: string
+  entity_type: string
+  description: string
+}
+
+export interface KGRelationItem {
+  id: string
+  kb_id: string
+  doc_id: string
+  source_entity: string
+  relation: string
+  target_entity: string
+  evidence: string
 }
 
 export interface RAGPluginsConfig {

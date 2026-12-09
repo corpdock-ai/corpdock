@@ -866,7 +866,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				spanKind = "MCP"
 			}
 			tSpanIdx := recorder.BeginSpan(spanKind, toolName, argsJSON)
-			resultStr, resultMeta := e.executeTool(ctx, req, ag, userDepts, toolName, argsJSON, mcpTools)
+			resultStr, resultMeta := e.executeTool(ctx, req, ag, lm, priorHistory, userDepts, toolName, argsJSON, mcpTools)
 			tStatus := "ok"
 			if okVal, exists := resultMeta["ok"].(bool); exists && !okVal {
 				tStatus = "error"
@@ -909,7 +909,7 @@ func (e *EinoAgentEngine) runLocalEnterpriseClosedLoop(
 		args, _ := json.Marshal(map[string]any{"query": req.Prompt, "departments": userDepts})
 		emit(core.EventToolCall, "kb_search", map[string]any{"tool": "kb_search", "args": string(args), "step": 1})
 		spIdx := recorder.BeginSpan("TOOL", "kb_search", string(args))
-		res, meta := e.executeTool(ctx, req, ag, userDepts, "kb_search", string(args), nil)
+		res, meta := e.executeTool(ctx, req, ag, loadedModel{}, nil, userDepts, "kb_search", string(args), nil)
 		recorder.EndSpan(spIdx, "ok", res, "", 0, 0, 0)
 		emit(core.EventToolResult, res, map[string]any{"tool": "kb_search", "meta": meta})
 
@@ -940,7 +940,7 @@ print(f"SUCCESS: Generated Excel & HTML | Total={total:.1f}万元")
 		args, _ := json.Marshal(map[string]any{"command": "python3 --version && python3 -c \"import pandas, openpyxl, docx, pptx, matplotlib, markitdown; print('ALL OFFICE & RAG LIBRARIES READY')\""})
 		emit(core.EventToolCall, "sandbox_bash", map[string]any{"tool": "sandbox_bash", "args": string(args), "step": 1})
 		spIdx := recorder.BeginSpan("TOOL", "sandbox_bash", string(args))
-		res, meta := e.executeTool(ctx, req, ag, userDepts, "sandbox_bash", string(args), nil)
+		res, meta := e.executeTool(ctx, req, ag, loadedModel{}, nil, userDepts, "sandbox_bash", string(args), nil)
 		recorder.EndSpan(spIdx, "ok", res, "", 0, 0, 0)
 		emit(core.EventToolResult, res, map[string]any{"tool": "sandbox_bash", "meta": meta})
 		emit(core.EventMessage, fmt.Sprintf("已在隔离 Docker 容器中完成环境实测：\n\n```text\n%s\n```", res), nil)
@@ -951,14 +951,14 @@ print(f"SUCCESS: Generated Excel & HTML | Total={total:.1f}万元")
 	writeArgs, _ := json.Marshal(map[string]any{"path": "generate_report.py", "content": pyScript})
 	emit(core.EventToolCall, "sandbox_write_file", map[string]any{"tool": "sandbox_write_file", "args": string(writeArgs), "step": 1})
 	sp1 := recorder.BeginSpan("TOOL", "sandbox_write_file", string(writeArgs))
-	wRes, wMeta := e.executeTool(ctx, req, ag, userDepts, "sandbox_write_file", string(writeArgs), nil)
+	wRes, wMeta := e.executeTool(ctx, req, ag, loadedModel{}, nil, userDepts, "sandbox_write_file", string(writeArgs), nil)
 	recorder.EndSpan(sp1, "ok", wRes, "", 0, 0, 0)
 	emit(core.EventToolResult, wRes, map[string]any{"tool": "sandbox_write_file", "meta": wMeta})
 
 	execArgs, _ := json.Marshal(map[string]any{"command": "python3 /workspace/generate_report.py && ls -lh /workspace/outputs/"})
 	emit(core.EventToolCall, "sandbox_bash", map[string]any{"tool": "sandbox_bash", "args": string(execArgs), "step": 2})
 	sp2 := recorder.BeginSpan("TOOL", "sandbox_bash", string(execArgs))
-	eRes, eMeta := e.executeTool(ctx, req, ag, userDepts, "sandbox_bash", string(execArgs), nil)
+	eRes, eMeta := e.executeTool(ctx, req, ag, loadedModel{}, nil, userDepts, "sandbox_bash", string(execArgs), nil)
 	recorder.EndSpan(sp2, "ok", eRes, "", 0, 0, 0)
 	emit(core.EventToolResult, eRes, map[string]any{"tool": "sandbox_bash", "meta": eMeta})
 
@@ -1086,6 +1086,8 @@ func (e *EinoAgentEngine) executeTool(
 	ctx context.Context,
 	req core.RunRequest,
 	ag loadedAgent,
+	lm loadedModel,
+	priorHistory []*schema.Message,
 	userDepts []string,
 	toolName string,
 	argsJSON string,
@@ -1161,29 +1163,59 @@ func (e *EinoAgentEngine) executeTool(
 
 	case "kb_search":
 		q, _ := args["query"].(string)
+		rewrittenQ := RewriteFollowUpQuery(ctx, lm, priorHistory, q)
 		if pgk, ok := e.knowledge.(*PGKnowledgeEngine); ok {
 			resp, err := pgk.AdvancedSearch(ctx, AdvancedSearchRequest{
-				Query:       q,
-				UserDeptIDs: userDepts,
-				KBIDs:       ag.KBIDs,
-				TopK:        5,
+				Query:          rewrittenQ,
+				UserDeptIDs:    userDepts,
+				KBIDs:          ag.KBIDs,
+				TopK:           5,
+				NeighborWindow: 1,
 			})
 			if err != nil {
 				return "知识库检索出错: " + err.Error(), map[string]any{"ok": false}
 			}
 			if len(resp.Items) == 0 {
-				return "在当前部门及智能体授权知识库中未检索到匹配内容。", map[string]any{"ok": true, "hits": 0, "engine": resp.EngineUsed}
+				return "在当前部门及智能体授权知识库中未检索到匹配内容。", map[string]any{"ok": true, "hits": 0, "engine": resp.EngineUsed, "rewritten_query": rewrittenQ}
 			}
 			var b strings.Builder
+			if rewrittenQ != q {
+				fmt.Fprintf(&b, "多轮指代改写查询: 「%s」 → 「%s」\n", q, rewrittenQ)
+			}
 			fmt.Fprintf(&b, "检索引擎: %s（耗时 %dms），共命中 %d 条授权片段（回答请使用 [1][2] 标注引用出处）：\n\n", resp.EngineUsed, resp.LatencyMs, len(resp.Items))
+			citations := make([]map[string]any, 0, len(resp.Items))
 			for i, h := range resp.Items {
 				sec := h.Title
 				if h.HeadingPath != "" {
 					sec = fmt.Sprintf("%s § %s", h.Title, h.HeadingPath)
 				}
-				fmt.Fprintf(&b, "[%d] 《%s》 (doc_id=%s, score=%.2f, match=%s)\n%s\n\n", i+1, sec, h.DocumentID, h.Score, h.MatchType, h.Content)
+				fmt.Fprintf(&b, "[%d] 《%s》 (doc_id=%s, score=%.2f, match=%s)\n%s\n", i+1, sec, h.DocumentID, h.Score, h.MatchType, h.Content)
+				if h.NeighborContext != "" {
+					fmt.Fprintf(&b, "  [邻域上下文] %s\n", h.NeighborContext)
+				}
+				b.WriteString("\n")
+				citations = append(citations, map[string]any{
+					"index":        i + 1,
+					"chunk_id":     h.ChunkID,
+					"document_id":  h.DocumentID,
+					"kb_id":        h.KBID,
+					"kb_name":      h.KBName,
+					"title":        h.Title,
+					"heading_path": h.HeadingPath,
+					"content":      h.Content,
+					"neighbor":     h.NeighborContext,
+					"score":        h.Score,
+					"match_type":   h.MatchType,
+				})
 			}
-			return b.String(), map[string]any{"ok": true, "hits": len(resp.Items), "engine": resp.EngineUsed, "latency_ms": resp.LatencyMs}
+			return b.String(), map[string]any{
+				"ok":              true,
+				"hits":            len(resp.Items),
+				"engine":          resp.EngineUsed,
+				"latency_ms":      resp.LatencyMs,
+				"rewritten_query": rewrittenQ,
+				"citations":       citations,
+			}
 		}
 		hits, err := e.knowledge.Search(ctx, q, userDepts, 5)
 		if err != nil {
