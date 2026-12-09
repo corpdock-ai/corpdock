@@ -101,10 +101,25 @@ func NewServer(
 
 	mux.HandleFunc("GET /api/v1/knowledge-bases", s.handleListKBs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases", s.handleCreateKB)
+	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}", s.handleUpdateKB)
+	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}", s.handleDeleteKB)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents", s.handleListKBDocs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents", s.handleUploadKBDoc)
+	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}/documents/{docId}", s.handleDeleteKBDoc)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents/{docId}/chunks", s.handleListDocChunks)
+	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/chunks/{chunkId}", s.handleUpdateChunk)
+	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}/chunks/{chunkId}", s.handleDeleteChunk)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/faq/import", s.handleImportFAQ)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/upload", s.handleUploadKBFile)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/reindex", s.handleReindexKBs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/search", s.handleSearchKB)
+
+	// v0.4 RAG Chunk Preview Debugger, Rerank & External RAGFlow Plugin APIs
+	mux.HandleFunc("POST /api/v1/rag/chunk-preview", s.handleChunkPreview)
+	mux.HandleFunc("GET /api/v1/rag/plugins", s.handleGetRAGPlugins)
+	mux.HandleFunc("PUT /api/v1/rag/plugins", s.handleUpdateRAGPlugins)
+	mux.HandleFunc("POST /api/v1/rag/rerank/test", s.handleTestRerank)
+	mux.HandleFunc("POST /api/v1/rag/ragflow/test", s.handleTestRAGFlow)
 
 	// Billing, Credits & Observability
 	mux.HandleFunc("GET /api/v1/billing/summary", s.handleBillingSummary)
@@ -169,7 +184,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":   "ok",
 		"service":  "corpdock-server",
-		"version":  "0.3.0",
+		"version":  "0.4.0",
 		"database": dbStatus,
 		"time":     time.Now().UTC().Format(time.RFC3339),
 	})

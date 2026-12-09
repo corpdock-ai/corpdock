@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/google/uuid"
 )
 
@@ -465,8 +466,14 @@ func (s *Server) handleCreateCredential(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT kb.id, kb.name, kb.description, kb.allowed_dept_ids, kb.parser_driver, kb.embedding_driver, kb.embedding_model, kb.embedding_dimensions,
-		       (SELECT COUNT(*) FROM kb_documents d WHERE d.kb_id = kb.id) AS doc_count
+		SELECT kb.id, kb.name, kb.description, COALESCE(kb.kb_type,'document'), kb.allowed_dept_ids,
+		       kb.parser_driver, kb.embedding_driver, kb.embedding_model, kb.embedding_dimensions,
+		       kb.chunk_size, kb.chunk_overlap, kb.retrieval_mode, kb.vector_weight, kb.keyword_weight,
+		       kb.similarity_threshold, kb.rerank_enabled, kb.mmr_enabled, kb.mmr_lambda,
+		       kb.faq_score_boost, COALESCE(kb.external_dataset_id,''),
+		       (SELECT COUNT(*) FROM kb_documents d WHERE d.kb_id = kb.id) AS doc_count,
+		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id) AS chunk_count,
+		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id AND c.embedding IS NOT NULL) AS vector_count
 		FROM knowledge_bases kb ORDER BY kb.created_at ASC
 	`)
 	if err != nil {
@@ -477,14 +484,22 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, name, desc, pd, ed, em string
+		var id, name, desc, kbType, pd, ed, em, rMode, extDS string
 		var depts []string
-		var dims, cnt int
-		if rows.Scan(&id, &name, &desc, &depts, &pd, &ed, &em, &dims, &cnt) == nil {
+		var dims, cSize, cOver, docCnt, chkCnt, vecCnt int
+		var vW, kW, thresh, mmrL, faqB float64
+		var rerankOn, mmrOn bool
+		if rows.Scan(&id, &name, &desc, &kbType, &depts, &pd, &ed, &em, &dims,
+			&cSize, &cOver, &rMode, &vW, &kW, &thresh, &rerankOn, &mmrOn, &mmrL, &faqB, &extDS,
+			&docCnt, &chkCnt, &vecCnt) == nil {
 			items = append(items, map[string]any{
-				"id": id, "name": name, "description": desc, "allowed_dept_ids": depts,
-				"parser_driver": pd, "embedding_driver": ed, "embedding_model": em,
-				"embedding_dimensions": dims, "doc_count": cnt,
+				"id": id, "name": name, "description": desc, "kb_type": kbType, "allowed_dept_ids": depts,
+				"parser_driver": pd, "embedding_driver": ed, "embedding_model": em, "embedding_dimensions": dims,
+				"chunk_size": cSize, "chunk_overlap": cOver, "retrieval_mode": rMode,
+				"vector_weight": vW, "keyword_weight": kW, "similarity_threshold": thresh,
+				"rerank_enabled": rerankOn, "mmr_enabled": mmrOn, "mmr_lambda": mmrL,
+				"faq_score_boost": faqB, "external_dataset_id": extDS,
+				"doc_count": docCnt, "chunk_count": chkCnt, "vector_count": vecCnt,
 			})
 		}
 	}
@@ -495,16 +510,23 @@ func (s *Server) handleCreateKB(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name            string   `json:"name"`
 		Description     string   `json:"description"`
+		KBType          string   `json:"kb_type"`
 		AllowedDeptIDs  []string `json:"allowed_dept_ids"`
 		ParserDriver    string   `json:"parser_driver"`
 		EmbeddingDriver string   `json:"embedding_driver"`
 		EmbeddingModel  string   `json:"embedding_model"`
+		ChunkSize       int      `json:"chunk_size"`
+		ChunkOverlap    int      `json:"chunk_overlap"`
+		RetrievalMode   string   `json:"retrieval_mode"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
 		return
 	}
 	id := "kb-" + uuid.NewString()[:8]
+	if body.KBType == "" {
+		body.KBType = "document"
+	}
 	if len(body.AllowedDeptIDs) == 0 {
 		body.AllowedDeptIDs = []string{"dept-root"}
 	}
@@ -515,17 +537,26 @@ func (s *Server) handleCreateKB(w http.ResponseWriter, r *http.Request) {
 		body.EmbeddingDriver = "openai-compat"
 	}
 	if body.EmbeddingModel == "" {
-		body.EmbeddingModel = "BAAI/bge-m3"
+		body.EmbeddingModel = "text-embedding-3-small"
+	}
+	if body.ChunkSize < 100 {
+		body.ChunkSize = 600
+	}
+	if body.ChunkOverlap < 0 {
+		body.ChunkOverlap = 100
+	}
+	if body.RetrievalMode == "" {
+		body.RetrievalMode = "hybrid"
 	}
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO knowledge_bases (id, name, description, allowed_dept_ids, parser_driver, embedding_driver, embedding_model)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
-	`, id, body.Name, body.Description, body.AllowedDeptIDs, body.ParserDriver, body.EmbeddingDriver, body.EmbeddingModel)
+		INSERT INTO knowledge_bases (id, name, description, kb_type, allowed_dept_ids, parser_driver, embedding_driver, embedding_model, chunk_size, chunk_overlap, retrieval_mode)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	`, id, body.Name, body.Description, body.KBType, body.AllowedDeptIDs, body.ParserDriver, body.EmbeddingDriver, body.EmbeddingModel, body.ChunkSize, body.ChunkOverlap, body.RetrievalMode)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "create_kb", "knowledge_base", id, map[string]any{"name": body.Name, "parser": body.ParserDriver})
+	s.audit(r.Context(), r, "create_kb", "knowledge_base", id, map[string]any{"name": body.Name, "kb_type": body.KBType, "parser": body.ParserDriver})
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name})
 }
 
@@ -562,13 +593,18 @@ func (s *Server) handleUploadKBDoc(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSearchKB(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Query       string   `json:"query"`
-		UserDeptIDs []string `json:"user_dept_ids"`
-		TopK        int      `json:"top_k"`
-	}
+	var body drivers.AdvancedSearchRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
+		resp, err := pgk.AdvancedSearch(r.Context(), body)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	hits, err := s.registry.Knowledge.Search(r.Context(), body.Query, body.UserDeptIDs, body.TopK)

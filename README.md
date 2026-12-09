@@ -30,11 +30,12 @@
 
 ## 核心特性
 
-- **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、断点持久化与人工审批中断（HITL），用 `SKILL.md` 沉淀企业 SOP。
-- **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`）中完成，密钥零入箱。
+- **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、断点持久化与人工审批中断（HITL），用 `SKILL.md` 沉淀企业 SOP。
+- **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸与 SSRF 防护）中完成，密钥零入箱。
+- **小机极轻精装 Agentic RAG（v0.4）**：单机 3 容器总内存仅 **~61 MiB**，原生基于 PostgreSQL 17 `pgvector` + `pg_trgm` 实现中文混合检索、标题层级重叠切片、RRF + MMR 多样性去重、FAQ `1.25x` 精准加权、在线切片编辑与实时切分预览；Eino 内置 `kb_list_docs` / `kb_search` / `kb_read_doc` 三件套；大客户可在模块空间一键外接 **BGE-Reranker** 或重型 **RAGFlow**。
 - **三端无感融合 + 独立 Web 工作台**：同时支持 **飞书（长连接） / 钉钉（Stream） / 企业微信（AIBot 长连接）** 免公网 IP 接入，以及独立现代 React Web 工作台。
-- **全链路 5 大可插拔接口**：`AgentEngine`、`SandboxRuntime`、`KnowledgeEngine`、`DocParser`、`ChannelAdapter` 全部面向 Go Interface 设计，随时可热替换 OpenSandbox / E2B / MinerU / LightRAG / ACP 容器。
-- **企业级治理开箱即用**：部门树 RBAC、离职秒停、BYOK 按人月度额度熔断、私有知识库（PostgreSQL `pgvector` SQL 级部门硬隔离）、高危动作 IM 卡片审批与全链路审计日志。
+- **全链路 6 大可插拔接口**：`AgentEngine`、`SandboxRuntime`、`KnowledgeEngine`、`DocParser`、`EmbeddingProvider`、`ChannelAdapter` 全部面向 Go Interface 设计，随时可热替换 RAGFlow / OpenSandbox / E2B / MinerU / LightRAG / ACP 容器。
+- **企业级治理与观测开箱即用**：部门树 RBAC、离职秒停、企业主积分池与按人月度额度熔断、真实 Streamable HTTP MCP 网关、高危动作人工审批卡片、OpenTelemetry OTLP / Langfuse 异步追踪与全链路审计日志。
 
 ---
 
@@ -76,7 +77,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | `AgentEngine` | **CloudWeGo Eino** | Google ADK-Go / ACP | 多轮思考、断点持久化与审批暂停 |
 | `SandboxRuntime` | **Docker SDK 轻量容器** | OpenSandbox / E2B | 隔离跑脚本、生成 Excel/Word/PPT/图表 |
-| `KnowledgeEngine` | **PG pgvector + 混合检索** | LightRAG / RAGFlow | 部门级权限硬隔离企业知识库 |
+| `KnowledgeEngine` | **PG17 pgvector + pg_trgm (RRF/MMR/FAQ)** | **RAGFlow（已内置适配器）** / LightRAG | 部门 SQL 硬隔离 + Agentic RAG 三件套 + 外部精排 |
 | `DocParser` | **MarkItDown（免 GPU）** | Docling / MinerU | 解析 PDF / Word / Excel 表格 |
 | `EmbeddingProvider` | **OpenAI 兼容（BGE-M3 / Qwen）** | Ollama / vLLM 本地模型 | 文档与查询文本向量化，按库可换 |
 | `ChannelAdapter` | **飞书 + 钉钉 + 企微** | Slack / Telegram / Web | 员工聊天窗零安装无感干活 |

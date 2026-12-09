@@ -291,12 +291,85 @@ export interface KBItem {
   id: string
   name: string
   description: string
+  kb_type?: 'document' | 'faq' | string
   allowed_dept_ids: string[]
   parser_driver: string
   embedding_driver: string
   embedding_model: string
   embedding_dimensions: number
+  chunk_size?: number
+  chunk_overlap?: number
+  retrieval_mode?: string
+  vector_weight?: number
+  keyword_weight?: number
+  similarity_threshold?: number
+  rerank_enabled?: boolean
+  mmr_enabled?: boolean
+  mmr_lambda?: number
+  faq_score_boost?: number
+  external_dataset_id?: string
   doc_count: number
+  chunk_count?: number
+  vector_count?: number
+}
+
+export interface KBDocItem {
+  id: string
+  kb_id: string
+  filename: string
+  doc_type: string
+  parser_used: string
+  chunk_count: number
+  vector_count: number
+  char_count: number
+  summary: string
+  headings: string[]
+  status: string
+  created_at: string
+}
+
+export interface KBChunkItem {
+  id: string
+  kb_id: string
+  doc_id: string
+  chunk_index: number
+  heading_path: string
+  content: string
+  char_count: number
+  has_vector: boolean
+  enabled: boolean
+  created_at: string
+}
+
+export interface RankedHitItem {
+  chunk_id: string
+  document_id: string
+  kb_id: string
+  kb_name: string
+  title: string
+  heading_path: string
+  content: string
+  doc_type: string
+  vector_score: number
+  keyword_score: number
+  rrf_score: number
+  rerank_score: number
+  score: number
+  match_type: string
+  faq_boosted: boolean
+}
+
+export interface RAGPluginsConfig {
+  rerank_enabled: boolean
+  rerank_base_url: string
+  rerank_model: string
+  rerank_has_key: boolean
+  rerank_masked_key: string
+  ragflow_enabled: boolean
+  ragflow_base_url: string
+  ragflow_has_key: boolean
+  ragflow_masked_key: string
+  ragflow_default_dataset_id: string
 }
 
 export interface DepartmentItem {

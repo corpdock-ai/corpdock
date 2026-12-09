@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.3）
+# CorpDock REST & SSE API 参考（v0.4）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off`），保障 SSE 思考与工具流式推送实时到达。
 
@@ -28,27 +28,32 @@
 - `PUT /api/v1/agents/{id}/traffic`：多版本灰度流量路由权重分配（权重总和强制校验 = 100%）
 - `GET /api/v1/agents/{id}/metrics`：实时监控聚合（会话数、DAU、Token/积分消耗、TTFT & 耗时 P50/P90/P99、24 小时趋势与 Top10 工具分布）
 - `GET /api/v1/traces`、`GET /api/v1/traces/{id}`：对话记录全链路追踪（支持多维筛选与 OpenTelemetry 风格 Span Waterfall 详情下钻）
-- `GET /api/v1/runtimes`、`DELETE /api/v1/runtimes/{id}`：查看活跃 Docker 沙箱容器并支持一键销毁
+- `GET /api/v1/runtimes`、`POST /api/v1/runtimes/sweep`、`DELETE /api/v1/runtimes/{id}`：查看活跃 Docker 沙箱容器、手动清理闲置沙箱或一键销毁
 - `GET / POST /api/v1/skills`：企业私有 `SKILL.md` 与下发策略管理
 - `GET / POST /api/v1/connectors`、`POST /api/v1/connectors/{id}/sync`、`POST /api/v1/connectors/{id}/call`：MCP 连接器管理、实时 `tools/list` 同步与在线 `tools/call` 试调
 - `GET /api/v1/approvals`、`POST /api/v1/approvals/{id}/decision`：高危 MCP 工具 HITL 人工审批队列与批准/拒绝执行恢复
 - `GET / POST /api/v1/credentials`、`POST /api/v1/credentials/{id}/rotate`：AES-256-GCM 加密凭据保险库与一键密钥轮换（接口永远仅返回脱敏掩码）
 - `GET / POST /api/v1/automations`、`POST /api/v1/automations/{id}/run`：定时自动化任务（`robfig/cron` 后台真调度）与一键「立即试跑」
 
-## 4. 企业部门硬隔离知识库（Agentic RAG）
-- `GET / POST /api/v1/knowledge-bases`：创建与查询知识库（独立绑定部门权限、Parser 与 Embedding 模型）
-- `POST /api/v1/knowledge-bases/{id}/documents`：写入纯文本/Markdown 并自动切块向量化
+## 4. 企业部门硬隔离知识库（v0.4 Agentic RAG + 插件扩展）
+- `GET / POST /api/v1/knowledge-bases`、`PUT / DELETE /api/v1/knowledge-bases/{id}`：知识库全生命周期管理（含类型 `document/faq`、部门 SQL 硬隔离、切片大小/重叠窗口、混合权重、MMR、Rerank、FAQ 加权与外接 `external_dataset_id`）
+- `GET /api/v1/knowledge-bases/{id}/documents`、`DELETE /api/v1/knowledge-bases/{id}/documents/{docId}`：查询文档列表（含自动目录 TOC、摘要与向量覆盖）或删除文档
+- `POST /api/v1/knowledge-bases/{id}/documents`：写入纯文本/Markdown，按标题层级重叠切块并 1024 维向量化入库
 - `POST /api/v1/knowledge-bases/{id}/upload`：上传真实 `.pdf`/`.docx`/`.xlsx`/`.pptx`/`.md` 文件，由隔离沙箱内 MarkItDown 解析并 1024 维 `pgvector` 入库
-- `POST /api/v1/knowledge-bases/reindex`：对现有知识切片批量生成 1024 维 `pgvector` 向量
-- `POST /api/v1/knowledge-bases/search`：按 `user_dept_ids` + Agent `kb_ids` 在 PostgreSQL SQL 层强制前置过滤的向量+全文混合检索
+- `POST /api/v1/knowledge-bases/{id}/faq/import`：批量导入标准 FAQ 问答对（支持 `Q:/A:` Markdown 与 CSV），自动享有 `1.25x` 精准优先加权
+- `GET /api/v1/knowledge-bases/{id}/documents/{docId}/chunks`、`PUT / DELETE /api/v1/knowledge-bases/{id}/chunks/{chunkId}`：切片浏览器查询、在线编辑正文（自动重算 1024 维向量）、启用/停用或删除单条切片
+- `POST /api/v1/knowledge-bases/reindex`：对缺失向量的知识切片批量生成 1024 维 `pgvector` 向量
+- `POST /api/v1/knowledge-bases/search`：PostgreSQL 17 `pgvector` + `pg_trgm` 中文混合检索（支持 `user_dept_ids`/`dept_id` SQL 部门硬隔离、RRF 融合、FAQ 加权、MMR 去重、阈值自动降级、外接 Rerank 与 RAGFlow 热切路由）
+- `POST /api/v1/rag/chunk-preview`：实时切片预览调试器（输入示例 Markdown 与滑块参数，即时返回目录 TOC 与带 `# 章节面包屑` 的预览切片）
+- `GET / PUT /api/v1/rag/plugins`、`POST /api/v1/rag/rerank/test`、`POST /api/v1/rag/ragflow/test`：全局外部 Rerank 精排与 RAGFlow REST 适配器配置（AES-256-GCM 加密存库 + 云元数据 SSRF 拦截 + 连通与 Dataset 探测）
 
-## 5. 企业计费、积分池与外部可观测性（v0.3 新增）
+## 5. 企业计费、积分池与外部可观测性
 - `GET /api/v1/billing/summary`：企业主积分池余额、真实 Token 统计、按员工/模型成本分解与不可篡改计费流水
 - `POST /api/v1/billing/recharge`：企业积分池充值并记录流水
 - `PUT /api/v1/billing/settings`：调整 USD→积分折算汇率（默认 `1000 积分 = $1`）与余额告警水位
 - `GET / PUT /api/v1/observability/settings`、`POST /api/v1/observability/test`：配置并连通测试 OpenTelemetry OTLP（本地 Jaeger / Arize Phoenix）与私有化 Langfuse 异步导出
 
-## 5. 企业治理（BYOK 模型、组织三端绑定、通道与审计）
+## 6. 企业治理（BYOK 模型、组织三端绑定、通道与审计）
 - `GET / POST /api/v1/models`、`PUT / DELETE /api/v1/models/{id}`、`POST /api/v1/models/{id}/test`：模型管理与真实连通耗时测试
 - `GET / POST /api/v1/departments`：部门树管理
 - `GET / POST /api/v1/users`、`PATCH /api/v1/users/{id}`：员工、角色、月度预算上限及**离职一键停权**

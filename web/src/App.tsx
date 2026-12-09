@@ -326,7 +326,7 @@ export default function App() {
               {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
             </span>
             <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v0.3.0 · Apache-2.0
+              v0.4.0 · Apache-2.0
             </span>
           </div>
         </header>

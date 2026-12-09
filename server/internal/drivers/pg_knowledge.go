@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -17,8 +18,61 @@ import (
 	"github.com/google/uuid"
 )
 
-// PGKnowledgeEngine implements core.KnowledgeEngine using PostgreSQL 17 (pgvector cosine + tsvector hybrid)
-// with SQL-enforced department RBAC & Agent KB-scope pre-filtering.
+// RAGPluginSettings persists global Rerank API & external RAGFlow server configurations (keys AES-encrypted).
+type RAGPluginSettings struct {
+	RerankEnabled          bool   `json:"rerank_enabled"`
+	RerankBaseURL          string `json:"rerank_base_url"`
+	RerankModel            string `json:"rerank_model"`
+	RerankAPIKeyEncrypted  string `json:"rerank_api_key_encrypted,omitempty"`
+	RAGFlowEnabled         bool   `json:"ragflow_enabled"`
+	RAGFlowBaseURL         string `json:"ragflow_base_url"`
+	RAGFlowAPIKeyEncrypted string `json:"ragflow_api_key_encrypted,omitempty"`
+	RAGFlowDefaultDataset  string `json:"ragflow_default_dataset_id"`
+}
+
+// AdvancedSearchRequest supports WeKnora-grade retrieval tuning & diagnostics.
+type AdvancedSearchRequest struct {
+	Query               string   `json:"query"`
+	DeptID              string   `json:"dept_id,omitempty"`
+	UserDeptIDs         []string `json:"user_dept_ids"`
+	KBIDs               []string `json:"kb_ids"`
+	RetrievalMode       string   `json:"retrieval_mode"` // hybrid | vector | keyword
+	TopK                int      `json:"top_k"`
+	VectorWeight        float64  `json:"vector_weight"`
+	KeywordWeight       float64  `json:"keyword_weight"`
+	SimilarityThreshold float64  `json:"similarity_threshold"`
+	UseMMR              *bool    `json:"use_mmr"`
+	MMRLambda           float64  `json:"mmr_lambda"`
+	UseRerank           *bool    `json:"use_rerank"`
+	FAQBoost            float64  `json:"faq_score_boost"`
+}
+
+type AdvancedSearchResponse struct {
+	Items      []RankedHit `json:"items"`
+	EngineUsed string      `json:"engine_used"`
+	Reranked   bool        `json:"reranked"`
+	MMREnabled bool        `json:"mmr_enabled"`
+	LatencyMs  int64       `json:"latency_ms"`
+}
+
+type DocSummaryItem struct {
+	ID         string   `json:"id"`
+	KBID       string   `json:"kb_id"`
+	KBName     string   `json:"kb_name"`
+	Filename   string   `json:"filename"`
+	DocType    string   `json:"doc_type"`
+	ParserUsed string   `json:"parser_used"`
+	ChunkCount int      `json:"chunk_count"`
+	CharCount  int      `json:"char_count"`
+	Summary    string   `json:"summary"`
+	Headings   []string `json:"headings"`
+	Status     string   `json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// PGKnowledgeEngine implements core.KnowledgeEngine using PostgreSQL 17 (pgvector + pg_trgm Chinese hybrid)
+// with RRF fusion, WeKnora-style MMR diversity, FAQ priority boost, pluggable external Reranker,
+// and hot-swappable RAGFlow REST delegation when enabled in Module Space.
 type PGKnowledgeEngine struct {
 	store     *db.Store
 	vault     *crypto.Vault
@@ -34,7 +88,34 @@ func (p *PGKnowledgeEngine) WithVault(v *crypto.Vault) *PGKnowledgeEngine {
 	return p
 }
 
-func (p *PGKnowledgeEngine) Name() string { return "pgvector (PostgreSQL 17 Hybrid Vector + FTS)" }
+func (p *PGKnowledgeEngine) Name() string {
+	return "pgvector+pg_trgm (Hybrid RRF/MMR + Pluggable Rerank/RAGFlow)"
+}
+
+func (p *PGKnowledgeEngine) LoadRAGPluginSettings(ctx context.Context) RAGPluginSettings {
+	def := RAGPluginSettings{
+		RerankBaseURL:  "https://api.siliconflow.cn/v1/rerank",
+		RerankModel:    "BAAI/bge-reranker-v2-m3",
+		RAGFlowBaseURL: "http://127.0.0.1:9380",
+	}
+	if p == nil || p.store == nil {
+		return def
+	}
+	var raw json.RawMessage
+	if err := p.store.Pool.QueryRow(ctx, `SELECT value FROM system_settings WHERE key='rag_plugins'`).Scan(&raw); err == nil {
+		_ = json.Unmarshal(raw, &def)
+	}
+	return def
+}
+
+func (p *PGKnowledgeEngine) isRAGFlowModuleActive(ctx context.Context) bool {
+	if p == nil || p.store == nil {
+		return false
+	}
+	var active string
+	_ = p.store.Pool.QueryRow(ctx, `SELECT COALESCE(value->'knowledge_engine'->>'active','pgvector') FROM system_settings WHERE key='pluggable_modules'`).Scan(&active)
+	return active == "ragflow"
+}
 
 // resolveEmbedding builds an active EmbeddingProvider from env or falls back to the active OpenAI-compatible
 // model provider API key stored in PostgreSQL (using text-embedding-3-small @ 1024 dims).
@@ -63,40 +144,148 @@ func (p *PGKnowledgeEngine) resolveEmbedding(ctx context.Context) core.Embedding
 	return p.embedding
 }
 
+// IndexMarkdown satisfies core.KnowledgeEngine and delegates to Header-Aware Overlapping Chunking using KB settings.
 func (p *PGKnowledgeEngine) IndexMarkdown(ctx context.Context, kbID string, docID string, markdown string, deptIDs []string) error {
-	chunks := chunkMarkdown(markdown, 600)
+	chunkSize, chunkOverlap := 600, 100
+	filename := docID
+	_ = p.store.Pool.QueryRow(ctx, `SELECT chunk_size, chunk_overlap FROM knowledge_bases WHERE id=$1`, kbID).Scan(&chunkSize, &chunkOverlap)
+	_ = p.store.Pool.QueryRow(ctx, `SELECT filename FROM kb_documents WHERE id=$1`, docID).Scan(&filename)
+	return p.IndexStructured(ctx, kbID, docID, filename, markdown, chunkSize, chunkOverlap)
+}
+
+// IndexStructured chunks Markdown with #/## heading breadcrumbs + overlap, extracts TOC/summary, and embeds 1024d pgvector.
+func (p *PGKnowledgeEngine) IndexStructured(ctx context.Context, kbID, docID, filename, markdown string, chunkSize, chunkOverlap int) error {
+	chunks, headings, summary := ChunkMarkdownHeaderAware(filename, markdown, chunkSize, chunkOverlap)
 	if len(chunks) == 0 {
 		return nil
 	}
 
+	texts := make([]string, len(chunks))
+	for i, c := range chunks {
+		texts[i] = c.Content
+	}
 	var vectors [][]float32
 	if emb := p.resolveEmbedding(ctx); emb != nil {
-		if vecs, err := emb.Embed(ctx, chunks); err == nil && len(vecs) == len(chunks) {
+		if vecs, err := emb.Embed(ctx, texts); err == nil && len(vecs) == len(chunks) {
 			vectors = vecs
 		}
 	}
 
 	for i, c := range chunks {
 		chunkID := "chk-" + uuid.NewString()[:8]
+		metaJSON, _ := json.Marshal(c.Metadata)
 		if len(vectors) == len(chunks) && len(vectors[i]) == 1024 {
-			vecStr := formatVector(vectors[i])
-			_, err := p.store.Pool.Exec(ctx,
-				`INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, content, embedding) VALUES ($1,$2,$3,$4,$5,$6::vector)`,
-				chunkID, kbID, docID, i, c, vecStr)
+			_, err := p.store.Pool.Exec(ctx, `
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, embedding, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,$7::vector,$8::jsonb,TRUE)
+			`, chunkID, kbID, docID, i, c.HeadingPath, c.Content, formatVector(vectors[i]), string(metaJSON))
 			if err != nil {
 				return err
 			}
 		} else {
-			_, err := p.store.Pool.Exec(ctx,
-				`INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, content) VALUES ($1,$2,$3,$4,$5)`,
-				chunkID, kbID, docID, i, c)
+			_, err := p.store.Pool.Exec(ctx, `
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE)
+			`, chunkID, kbID, docID, i, c.HeadingPath, c.Content, string(metaJSON))
 			if err != nil {
 				return err
 			}
 		}
 	}
 
-	_, err := p.store.Pool.Exec(ctx, `UPDATE kb_documents SET chunk_count=$1, status='indexed' WHERE id=$2`, len(chunks), docID)
+	if headings == nil {
+		headings = []string{}
+	}
+	headingsJSON, _ := json.Marshal(headings)
+	_, err := p.store.Pool.Exec(ctx, `
+		UPDATE kb_documents
+		SET chunk_count=$1, status='indexed', summary=$2, headings=$3::jsonb, char_count=$4
+		WHERE id=$5
+	`, len(chunks), summary, string(headingsJSON), len([]rune(markdown)), docID)
+	return err
+}
+
+// ImportFAQ ingests structured Q&A pairs as high-priority FAQ chunks with 1024d pgvector embeddings.
+func (p *PGKnowledgeEngine) ImportFAQ(ctx context.Context, kbID, filename string, pairs []FAQPair) (string, int, error) {
+	if len(pairs) == 0 {
+		return "", 0, fmt.Errorf("未解析到有效的 FAQ 问答对")
+	}
+	if filename == "" {
+		filename = fmt.Sprintf("FAQ导入-%s.csv", time.Now().Format("0102-1504"))
+	}
+	docID := "doc-faq-" + uuid.NewString()[:8]
+
+	var rawMD strings.Builder
+	headings := make([]string, 0, min(20, len(pairs)))
+	texts := make([]string, len(pairs))
+	for i, pr := range pairs {
+		content := fmt.Sprintf("【FAQ 问】%s\n【FAQ 答】%s", pr.Question, pr.Answer)
+		texts[i] = content
+		fmt.Fprintf(&rawMD, "Q: %s\nA: %s\n\n", pr.Question, pr.Answer)
+		if i < 20 {
+			headings = append(headings, pr.Question)
+		}
+	}
+	summary := fmt.Sprintf("共导入 %d 条结构化企业 FAQ 问答（含：%s）。", len(pairs), strings.Join(headings[:min(3, len(headings))], "、"))
+	headingsJSON, _ := json.Marshal(headings)
+
+	_, err := p.store.Pool.Exec(ctx, `
+		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, chunk_count, status, doc_type, summary, headings, char_count)
+		VALUES ($1,$2,$3,$4,'faq-import',$5,'indexing','faq',$6,$7::jsonb,$8)
+	`, docID, kbID, filename, rawMD.String(), len(pairs), summary, string(headingsJSON), len([]rune(rawMD.String())))
+	if err != nil {
+		return "", 0, err
+	}
+
+	var vectors [][]float32
+	if emb := p.resolveEmbedding(ctx); emb != nil {
+		if vecs, err := emb.Embed(ctx, texts); err == nil && len(vecs) == len(pairs) {
+			vectors = vecs
+		}
+	}
+
+	for i, pr := range pairs {
+		chunkID := "chk-" + uuid.NewString()[:8]
+		metaJSON, _ := json.Marshal(map[string]any{
+			"doc_type": "faq",
+			"question": pr.Question,
+			"answer":   pr.Answer,
+			"category": pr.Category,
+		})
+		hp := "FAQ: " + pr.Question
+		if len(vectors) == len(pairs) && len(vectors[i]) == 1024 {
+			_, err = p.store.Pool.Exec(ctx, `
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, embedding, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,$7::vector,$8::jsonb,TRUE)
+			`, chunkID, kbID, docID, i, hp, texts[i], formatVector(vectors[i]), string(metaJSON))
+		} else {
+			_, err = p.store.Pool.Exec(ctx, `
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE)
+			`, chunkID, kbID, docID, i, hp, texts[i], string(metaJSON))
+		}
+		if err != nil {
+			return docID, i, err
+		}
+	}
+	_, _ = p.store.Pool.Exec(ctx, `UPDATE kb_documents SET status='indexed' WHERE id=$1`, docID)
+	return docID, len(pairs), nil
+}
+
+// UpdateChunkContent edits a chunk's text/enabled state and automatically recomputes its 1024d pgvector embedding.
+func (p *PGKnowledgeEngine) UpdateChunkContent(ctx context.Context, chunkID, content string, enabled bool) error {
+	if strings.TrimSpace(content) == "" {
+		_, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET enabled=$2 WHERE id=$1`, chunkID, enabled)
+		return err
+	}
+	if emb := p.resolveEmbedding(ctx); emb != nil {
+		if vecs, err := emb.Embed(ctx, []string{content}); err == nil && len(vecs) == 1 && len(vecs[0]) == 1024 {
+			_, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET content=$2, enabled=$3, embedding=$4::vector WHERE id=$1`,
+				chunkID, content, enabled, formatVector(vecs[0]))
+			return err
+		}
+	}
+	_, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET content=$2, enabled=$3 WHERE id=$1`, chunkID, content, enabled)
 	return err
 }
 
@@ -106,10 +295,10 @@ func (p *PGKnowledgeEngine) ReindexKB(ctx context.Context, kbID string) (int, er
 	if emb == nil {
 		return 0, fmt.Errorf("未配置可用的 Embedding API Key")
 	}
-	q := `SELECT id, content FROM kb_chunks`
+	q := `SELECT id, content FROM kb_chunks WHERE enabled=TRUE`
 	var args []any
 	if kbID != "" {
-		q += ` WHERE kb_id=$1`
+		q += ` AND kb_id=$1`
 		args = append(args, kbID)
 	}
 	rows, err := p.store.Pool.Query(ctx, q, args...)
@@ -129,151 +318,391 @@ func (p *PGKnowledgeEngine) ReindexKB(ctx context.Context, kbID string) (int, er
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	vecs, err := emb.Embed(ctx, texts)
-	if err != nil {
-		return 0, err
-	}
+	// Batch embed in slices of 32
 	updated := 0
-	for i := range ids {
-		if i < len(vecs) && len(vecs[i]) == 1024 {
-			_, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET embedding=$2::vector WHERE id=$1`, ids[i], formatVector(vecs[i]))
-			if err == nil {
-				updated++
+	for start := 0; start < len(ids); start += 32 {
+		end := min(len(ids), start+32)
+		vecs, err := emb.Embed(ctx, texts[start:end])
+		if err != nil {
+			return updated, err
+		}
+		for i := range vecs {
+			if len(vecs[i]) == 1024 {
+				if _, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET embedding=$2::vector WHERE id=$1`, ids[start+i], formatVector(vecs[i])); err == nil {
+					updated++
+				}
 			}
 		}
 	}
 	return updated, nil
 }
 
-// Search enforces department RBAC pre-filtering at the SQL layer with true pgvector + lexical hybrid ranking.
-func (p *PGKnowledgeEngine) Search(ctx context.Context, query string, userDeptIDs []string, topK int) ([]core.KnowledgeHit, error) {
-	return p.SearchScoped(ctx, query, userDeptIDs, nil, topK)
-}
-
-// SearchScoped enforces BOTH department RBAC (kb.allowed_dept_ids && userDeptIDs) AND optional Agent KB binding (kb_ids).
-func (p *PGKnowledgeEngine) SearchScoped(ctx context.Context, query string, userDeptIDs []string, allowedKBIDs []string, topK int) ([]core.KnowledgeHit, error) {
-	if topK <= 0 {
-		topK = 5
-	}
+// ListDocumentsScoped returns authorized documents (department RBAC ∩ Agent kb_ids) for kb_list_docs & UI.
+func (p *PGKnowledgeEngine) ListDocumentsScoped(ctx context.Context, userDeptIDs, allowedKBIDs []string) ([]DocSummaryItem, error) {
 	if len(userDeptIDs) == 0 {
 		userDeptIDs = []string{"dept-root"}
 	}
-
-	q := strings.TrimSpace(query)
-	hits := make([]core.KnowledgeHit, 0)
-
-	// 1. Try TRUE hybrid pgvector cosine similarity + lexical ranking when embedding is available
-	if q != "" {
-		if emb := p.resolveEmbedding(ctx); emb != nil {
-			if vecs, err := emb.Embed(ctx, []string{q}); err == nil && len(vecs) == 1 && len(vecs[0]) == 1024 {
-				vecStr := formatVector(vecs[0])
-				sqlQ := `
-					SELECT d.id, d.filename, c.content,
-					       (COALESCE(1.0 - (c.embedding <=> $1::vector), 0.0) * 0.7
-					        + (CASE WHEN c.content ILIKE '%' || $2 || '%' THEN 0.3 ELSE 0.0 END)
-					        + ts_rank(c.tsv, plainto_tsquery('simple', $2)) * 0.2) AS score
-					FROM kb_chunks c
-					JOIN kb_documents d ON d.id = c.doc_id
-					JOIN knowledge_bases kb ON kb.id = c.kb_id
-					WHERE kb.allowed_dept_ids && $3::text[]
-					  AND c.embedding IS NOT NULL
-				`
-				args := []any{vecStr, q, userDeptIDs}
-				if len(allowedKBIDs) > 0 {
-					sqlQ += ` AND kb.id = ANY($4::text[]) ORDER BY score DESC LIMIT $5`
-					args = append(args, allowedKBIDs, topK)
-				} else {
-					sqlQ += ` ORDER BY score DESC LIMIT $4`
-					args = append(args, topK)
-				}
-				rows, err := p.store.Pool.Query(ctx, sqlQ, args...)
-				if err == nil {
-					for rows.Next() {
-						var h core.KnowledgeHit
-						if rows.Scan(&h.DocumentID, &h.Title, &h.Content, &h.Score) == nil && h.Score > 0.22 {
-							hits = append(hits, h)
-						}
-					}
-					rows.Close()
-				}
-				if len(hits) > 0 {
-					return hits, nil
-				}
-			}
-		}
-	}
-
-	// 2. Full-text + ILIKE fallback (always works offline / before embeddings are backfilled)
-	sqlQ := `
-		SELECT d.id, d.filename, c.content,
-		       (CASE WHEN c.content ILIKE '%' || $1 || '%' THEN 1.0 ELSE 0.0 END
-		        + ts_rank(c.tsv, plainto_tsquery('simple', $1))) AS score
-		FROM kb_chunks c
-		JOIN kb_documents d ON d.id = c.doc_id
-		JOIN knowledge_bases kb ON kb.id = c.kb_id
-		WHERE kb.allowed_dept_ids && $2::text[]
-		  AND (c.content ILIKE '%' || $1 || '%' OR c.tsv @@ plainto_tsquery('simple', $1) OR $1 = '')
+	q := `
+		SELECT d.id, d.kb_id, kb.name, d.filename, COALESCE(d.doc_type,'document'),
+		       d.parser_used, d.chunk_count, COALESCE(d.char_count, length(d.raw_markdown)),
+		       COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb), d.status, d.created_at
+		FROM kb_documents d
+		JOIN knowledge_bases kb ON kb.id = d.kb_id
+		WHERE kb.allowed_dept_ids && $1::text[]
 	`
-	args := []any{q, userDeptIDs}
+	args := []any{userDeptIDs}
 	if len(allowedKBIDs) > 0 {
-		sqlQ += ` AND kb.id = ANY($3::text[]) ORDER BY score DESC, c.chunk_index ASC LIMIT $4`
-		args = append(args, allowedKBIDs, topK)
-	} else {
-		sqlQ += ` ORDER BY score DESC, c.chunk_index ASC LIMIT $3`
-		args = append(args, topK)
+		q += ` AND kb.id = ANY($2::text[])`
+		args = append(args, allowedKBIDs)
 	}
+	q += ` ORDER BY d.created_at DESC LIMIT 100`
 
-	rows, err := p.store.Pool.Query(ctx, sqlQ, args...)
+	rows, err := p.store.Pool.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
+	items := make([]DocSummaryItem, 0)
 	for rows.Next() {
-		var h core.KnowledgeHit
-		if err := rows.Scan(&h.DocumentID, &h.Title, &h.Content, &h.Score); err != nil {
-			return nil, err
+		var it DocSummaryItem
+		var hRaw json.RawMessage
+		if rows.Scan(&it.ID, &it.KBID, &it.KBName, &it.Filename, &it.DocType, &it.ParserUsed, &it.ChunkCount, &it.CharCount, &it.Summary, &hRaw, &it.Status, &it.CreatedAt) == nil {
+			_ = json.Unmarshal(hRaw, &it.Headings)
+			if it.Headings == nil {
+				it.Headings = []string{}
+			}
+			items = append(items, it)
 		}
-		hits = append(hits, h)
+	}
+	return items, nil
+}
+
+// ReadDocumentScoped reads ordered chunks of a single authorized document (strict SQL dept RBAC + kb_ids guard!).
+func (p *PGKnowledgeEngine) ReadDocumentScoped(ctx context.Context, docID string, userDeptIDs, allowedKBIDs []string, startChunk, maxChunks int) (filename string, totalChunks int, text string, err error) {
+	if len(userDeptIDs) == 0 {
+		userDeptIDs = []string{"dept-root"}
+	}
+	if startChunk < 0 {
+		startChunk = 0
+	}
+	if maxChunks <= 0 || maxChunks > 20 {
+		maxChunks = 8
 	}
 
-	// 3. Fuzzy Chinese keyword match when user asks a full natural-language sentence
-	if len(hits) == 0 && len([]rune(q)) >= 2 {
-		keywords := extractKeywords(q)
-		for _, kw := range keywords {
-			kwQ := `
-				SELECT d.id, d.filename, c.content, 0.75::float8 AS score
-				FROM kb_chunks c
-				JOIN kb_documents d ON d.id = c.doc_id
-				JOIN knowledge_bases kb ON kb.id = c.kb_id
-				WHERE kb.allowed_dept_ids && $2::text[]
-				  AND c.content ILIKE '%' || $1 || '%'
-			`
-			kwArgs := []any{kw, userDeptIDs}
-			if len(allowedKBIDs) > 0 {
-				kwQ += ` AND kb.id = ANY($3::text[]) LIMIT $4`
-				kwArgs = append(kwArgs, allowedKBIDs, topK)
-			} else {
-				kwQ += ` LIMIT $3`
-				kwArgs = append(kwArgs, topK)
+	// Verify authorization FIRST
+	checkQ := `
+		SELECT d.filename, d.chunk_count
+		FROM kb_documents d
+		JOIN knowledge_bases kb ON kb.id = d.kb_id
+		WHERE d.id = $1 AND kb.allowed_dept_ids && $2::text[]
+	`
+	args := []any{docID, userDeptIDs}
+	if len(allowedKBIDs) > 0 {
+		checkQ += ` AND kb.id = ANY($3::text[])`
+		args = append(args, allowedKBIDs)
+	}
+	if err = p.store.Pool.QueryRow(ctx, checkQ, args...).Scan(&filename, &totalChunks); err != nil {
+		return "", 0, "", fmt.Errorf("无权访问该文档或文档不存在 (%s)", docID)
+	}
+
+	rows, err := p.store.Pool.Query(ctx, `
+		SELECT chunk_index, COALESCE(heading_path,''), content
+		FROM kb_chunks
+		WHERE doc_id=$1 AND enabled=TRUE AND chunk_index >= $2
+		ORDER BY chunk_index ASC LIMIT $3
+	`, docID, startChunk, maxChunks)
+	if err != nil {
+		return filename, totalChunks, "", err
+	}
+	defer rows.Close()
+
+	var b strings.Builder
+	for rows.Next() {
+		var idx int
+		var hp, content string
+		if rows.Scan(&idx, &hp, &content) == nil {
+			fmt.Fprintf(&b, "--- [Chunk #%d | %s] ---\n%s\n\n", idx, hp, content)
+		}
+	}
+	return filename, totalChunks, strings.TrimSpace(b.String()), nil
+}
+
+// Search satisfies core.KnowledgeEngine.
+func (p *PGKnowledgeEngine) Search(ctx context.Context, query string, userDeptIDs []string, topK int) ([]core.KnowledgeHit, error) {
+	return p.SearchScoped(ctx, query, userDeptIDs, nil, topK)
+}
+
+// SearchScoped returns standard KnowledgeHits powered by AdvancedSearch (RRF + pg_trgm + pgvector + MMR + Rerank/RAGFlow).
+func (p *PGKnowledgeEngine) SearchScoped(ctx context.Context, query string, userDeptIDs []string, allowedKBIDs []string, topK int) ([]core.KnowledgeHit, error) {
+	resp, err := p.AdvancedSearch(ctx, AdvancedSearchRequest{
+		Query:       query,
+		UserDeptIDs: userDeptIDs,
+		KBIDs:       allowedKBIDs,
+		TopK:        topK,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]core.KnowledgeHit, 0, len(resp.Items))
+	for _, it := range resp.Items {
+		title := it.Title
+		if it.HeadingPath != "" {
+			title = fmt.Sprintf("%s § %s", it.Title, it.HeadingPath)
+		}
+		out = append(out, core.KnowledgeHit{
+			DocumentID: it.DocumentID,
+			Title:      title,
+			Content:    it.Content,
+			Score:      it.Score,
+		})
+	}
+	return out, nil
+}
+
+// AdvancedSearch executes the full WeKnora-grade hybrid pipeline:
+// Optional RAGFlow hot-route -> Leg 1 (pgvector cosine) + Leg 2 (pg_trgm Chinese + FTS) -> RRF -> FAQ Boost -> Optional External Rerank -> Threshold Degradation -> MMR Diversity!
+func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSearchRequest) (*AdvancedSearchResponse, error) {
+	start := time.Now()
+	if req.TopK <= 0 {
+		req.TopK = 5
+	}
+	if len(req.UserDeptIDs) == 0 && req.DeptID != "" {
+		req.UserDeptIDs = []string{req.DeptID}
+	}
+	if len(req.UserDeptIDs) == 0 {
+		req.UserDeptIDs = []string{"dept-root"}
+	}
+	if req.RetrievalMode == "" {
+		req.RetrievalMode = "hybrid"
+	}
+	if req.VectorWeight <= 0 && req.KeywordWeight <= 0 {
+		req.VectorWeight, req.KeywordWeight = 0.65, 0.35
+	}
+	if req.SimilarityThreshold <= 0 {
+		req.SimilarityThreshold = 0.16
+	}
+	if req.MMRLambda <= 0 {
+		req.MMRLambda = 0.7
+	}
+	if req.FAQBoost <= 0 {
+		req.FAQBoost = 1.25
+	}
+	useMMR := true
+	if req.UseMMR != nil {
+		useMMR = *req.UseMMR
+	}
+
+	plugCfg := p.LoadRAGPluginSettings(ctx)
+	useRerank := plugCfg.RerankEnabled
+	if req.UseRerank != nil {
+		useRerank = *req.UseRerank
+	}
+
+	// 0. Check if external RAGFlow plugin is enabled AND selected in Module Space
+	if plugCfg.RAGFlowEnabled && p.isRAGFlowModuleActive(ctx) && p.vault != nil {
+		apiKey, _ := p.vault.Decrypt(plugCfg.RAGFlowAPIKeyEncrypted)
+		dsIDs := p.collectAuthorizedRAGFlowDatasets(ctx, req.UserDeptIDs, req.KBIDs, plugCfg.RAGFlowDefaultDataset)
+		if apiKey != "" && len(dsIDs) > 0 {
+			rfHits, err := NewRAGFlowClient(plugCfg.RAGFlowBaseURL, apiKey).Retrieve(ctx, req.Query, dsIDs, req.TopK, req.SimilarityThreshold)
+			if err == nil && len(rfHits) > 0 {
+				return &AdvancedSearchResponse{
+					Items:      rfHits,
+					EngineUsed: "ragflow-external",
+					Reranked:   false,
+					MMREnabled: false,
+					LatencyMs:  time.Since(start).Milliseconds(),
+				}, nil
 			}
-			r2, err := p.store.Pool.Query(ctx, kwQ, kwArgs...)
-			if err == nil {
-				for r2.Next() {
-					var h core.KnowledgeHit
-					if err := r2.Scan(&h.DocumentID, &h.Title, &h.Content, &h.Score); err == nil {
-						hits = append(hits, h)
-					}
+		}
+	}
+
+	q := strings.TrimSpace(req.Query)
+	candLimit := max(20, req.TopK*4)
+	var vecHits, kwHits []RankedHit
+
+	// Leg 1: pgvector 1024d Cosine Similarity
+	if (req.RetrievalMode == "hybrid" || req.RetrievalMode == "vector") && q != "" {
+		if emb := p.resolveEmbedding(ctx); emb != nil {
+			if vecs, err := emb.Embed(ctx, []string{q}); err == nil && len(vecs) == 1 && len(vecs[0]) == 1024 {
+				vecStr := formatVector(vecs[0])
+				sqlV := `
+					SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
+					       COALESCE(d.doc_type,'document'), GREATEST(0, 1.0 - (c.embedding <=> $1::vector)) AS vscore
+					FROM kb_chunks c
+					JOIN kb_documents d ON d.id = c.doc_id
+					JOIN knowledge_bases kb ON kb.id = c.kb_id
+					WHERE c.enabled = TRUE AND c.embedding IS NOT NULL
+					  AND kb.allowed_dept_ids && $2::text[]
+				`
+				args := []any{vecStr, req.UserDeptIDs}
+				if len(req.KBIDs) > 0 {
+					sqlV += ` AND kb.id = ANY($3::text[]) ORDER BY vscore DESC LIMIT $4`
+					args = append(args, req.KBIDs, candLimit)
+				} else {
+					sqlV += ` ORDER BY vscore DESC LIMIT $3`
+					args = append(args, candLimit)
 				}
-				r2.Close()
-			}
-			if len(hits) >= topK {
-				break
+				if rows, err := p.store.Pool.Query(ctx, sqlV, args...); err == nil {
+					for rows.Next() {
+						var h RankedHit
+						if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.VectorScore) == nil {
+							vecHits = append(vecHits, h)
+						}
+					}
+					rows.Close()
+				}
 			}
 		}
 	}
 
-	return hits, nil
+	// Leg 2: PostgreSQL 17 pg_trgm Chinese word_similarity + tsvector + ILIKE + Keyword fallback
+	if req.RetrievalMode == "hybrid" || req.RetrievalMode == "keyword" {
+		sqlK := `
+			SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
+			       COALESCE(d.doc_type,'document'),
+			       LEAST(1.0,
+			         COALESCE(word_similarity($1, c.content), 0) * 0.75
+			         + (CASE WHEN c.content ILIKE '%' || $1 || '%' THEN 0.55 ELSE 0.0 END)
+			         + COALESCE(ts_rank(c.tsv, plainto_tsquery('simple', $1)), 0) * 0.35
+			       ) AS kscore
+			FROM kb_chunks c
+			JOIN kb_documents d ON d.id = c.doc_id
+			JOIN knowledge_bases kb ON kb.id = c.kb_id
+			WHERE c.enabled = TRUE
+			  AND kb.allowed_dept_ids && $2::text[]
+			  AND ($1 = '' OR c.content ILIKE '%' || $1 || '%' OR word_similarity($1, c.content) > 0.12 OR c.tsv @@ plainto_tsquery('simple', $1))
+		`
+		args := []any{q, req.UserDeptIDs}
+		if len(req.KBIDs) > 0 {
+			sqlK += ` AND kb.id = ANY($3::text[]) ORDER BY kscore DESC, c.chunk_index ASC LIMIT $4`
+			args = append(args, req.KBIDs, candLimit)
+		} else {
+			sqlK += ` ORDER BY kscore DESC, c.chunk_index ASC LIMIT $3`
+			args = append(args, candLimit)
+		}
+		if rows, err := p.store.Pool.Query(ctx, sqlK, args...); err == nil {
+			for rows.Next() {
+				var h RankedHit
+				if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.KeywordScore) == nil {
+					kwHits = append(kwHits, h)
+				}
+			}
+			rows.Close()
+		}
+
+		// Secondary keyword split fallback when query is a long natural-language Chinese sentence
+		if len(kwHits) == 0 && len([]rune(q)) >= 2 {
+			for _, kw := range extractKeywords(q) {
+				kwSQL := `
+					SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
+					       COALESCE(d.doc_type,'document'), 0.68::float8 AS kscore
+					FROM kb_chunks c
+					JOIN kb_documents d ON d.id = c.doc_id
+					JOIN knowledge_bases kb ON kb.id = c.kb_id
+					WHERE c.enabled = TRUE AND kb.allowed_dept_ids && $2::text[] AND c.content ILIKE '%' || $1 || '%'
+				`
+				kwArgs := []any{kw, req.UserDeptIDs}
+				if len(req.KBIDs) > 0 {
+					kwSQL += ` AND kb.id = ANY($3::text[]) LIMIT $4`
+					kwArgs = append(kwArgs, req.KBIDs, candLimit)
+				} else {
+					kwSQL += ` LIMIT $3`
+					kwArgs = append(kwArgs, candLimit)
+				}
+				if r2, err := p.store.Pool.Query(ctx, kwSQL, kwArgs...); err == nil {
+					for r2.Next() {
+						var h RankedHit
+						if r2.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.KeywordScore) == nil {
+							kwHits = append(kwHits, h)
+						}
+					}
+					r2.Close()
+				}
+				if len(kwHits) >= req.TopK {
+					break
+				}
+			}
+		}
+	}
+
+	// 3. Weighted RRF Fusion + FAQ Priority Boost
+	fused := FuseRRF(vecHits, kwHits, req.VectorWeight, req.KeywordWeight, req.FAQBoost)
+
+	// 4. Optional External Reranker (/rerank API)
+	reranked := false
+	if useRerank && len(fused) > 1 && p.vault != nil {
+		rKey, _ := p.vault.Decrypt(plugCfg.RerankAPIKeyEncrypted)
+		if rKey != "" && plugCfg.RerankBaseURL != "" {
+			reranker := &ExternalReranker{
+				BaseURL: plugCfg.RerankBaseURL,
+				APIKey:  rKey,
+				Model:   plugCfg.RerankModel,
+			}
+			if rr, err := reranker.Rerank(ctx, q, fused[:min(20, len(fused))], min(20, len(fused))); err == nil {
+				fused = rr
+				reranked = true
+			}
+		}
+	}
+
+	// 5. Threshold Filtering with WeKnora-style graceful degradation
+	filtered := FilterWithDegradation(fused, req.SimilarityThreshold)
+
+	// 6. MMR Diversity Selection (or direct TopK)
+	var finalHits []RankedHit
+	if useMMR {
+		finalHits = SelectMMR(filtered, req.TopK, req.MMRLambda)
+	} else {
+		finalHits = filtered[:min(req.TopK, len(filtered))]
+	}
+	if finalHits == nil {
+		finalHits = make([]RankedHit, 0)
+	}
+
+	engineLabel := "pgvector+pg_trgm (RRF)"
+	if len(vecHits) == 0 && len(kwHits) > 0 {
+		engineLabel = "pg_trgm+fts (Keyword)"
+	} else if len(vecHits) > 0 && len(kwHits) == 0 {
+		engineLabel = "pgvector (Semantic)"
+	}
+	if reranked {
+		engineLabel += "+Rerank"
+	}
+	if useMMR {
+		engineLabel += "+MMR"
+	}
+
+	return &AdvancedSearchResponse{
+		Items:      finalHits,
+		EngineUsed: engineLabel,
+		Reranked:   reranked,
+		MMREnabled: useMMR,
+		LatencyMs:  time.Since(start).Milliseconds(),
+	}, nil
+}
+
+func (p *PGKnowledgeEngine) collectAuthorizedRAGFlowDatasets(ctx context.Context, userDeptIDs, allowedKBIDs []string, fallback string) []string {
+	q := `SELECT external_dataset_id FROM knowledge_bases WHERE external_dataset_id <> '' AND allowed_dept_ids && $1::text[]`
+	args := []any{userDeptIDs}
+	if len(allowedKBIDs) > 0 {
+		q += ` AND id = ANY($2::text[])`
+		args = append(args, allowedKBIDs)
+	}
+	var ids []string
+	if rows, err := p.store.Pool.Query(ctx, q, args...); err == nil {
+		for rows.Next() {
+			var ds string
+			if rows.Scan(&ds) == nil && ds != "" {
+				ids = append(ids, ds)
+			}
+		}
+		rows.Close()
+	}
+	if len(ids) == 0 && fallback != "" {
+		ids = append(ids, fallback)
+	}
+	return ids
 }
 
 // PluggableDocParser routes document parsing to MarkItDown (via isolated sandbox container for PDF/Office)
@@ -299,7 +728,6 @@ func (p *PluggableDocParser) ParseToMarkdown(ctx context.Context, filename strin
 	}
 	ext := strings.ToLower(filepath.Ext(filename))
 
-	// If external MinerU or Docling endpoint is configured, forward to HTTP sidecar
 	if (p.Driver == "mineru" || p.Driver == "docling") && p.Endpoint != "" {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.Endpoint, bytes.NewReader(raw))
 		if err == nil {
@@ -313,7 +741,6 @@ func (p *PluggableDocParser) ParseToMarkdown(ctx context.Context, filename strin
 		}
 	}
 
-	// For binary Office / PDF files, invoke MarkItDown inside isolated Docker sandbox container!
 	if p.Sandbox != nil && (ext == ".pdf" || ext == ".docx" || ext == ".xlsx" || ext == ".pptx") {
 		parseSess := "kb-parse-" + uuid.NewString()[:6]
 		rel := filepath.Join("uploads", filepath.Base(filename))
@@ -332,7 +759,6 @@ func (p *PluggableDocParser) ParseToMarkdown(ctx context.Context, filename strin
 		}
 	}
 
-	// Plain text / Markdown / CSV passthrough
 	return string(raw), nil
 }
 
@@ -361,7 +787,7 @@ func (e *OpenAICompatEmbedding) Dimensions() int {
 
 func (e *OpenAICompatEmbedding) Embed(ctx context.Context, texts []string) ([][]float32, error) {
 	if e.APIKey == "" || e.BaseURL == "" {
-		return nil, fmt.Errorf("embedding api key not configured; falling back to full-text index")
+		return nil, fmt.Errorf("embedding api key not configured; falling back to pg_trgm full-text index")
 	}
 	modelName := e.Model
 	if modelName == "" {
@@ -404,7 +830,16 @@ func (e *OpenAICompatEmbedding) Embed(ctx context.Context, texts []string) ([][]
 	return out, nil
 }
 
+// Legacy helper retained for unit test compatibility
 func chunkMarkdown(md string, maxRunes int) []string {
+	chs, _, _ := ChunkMarkdownHeaderAware("", md, max(120, maxRunes), 0)
+	if len(chs) >= 2 {
+		out := make([]string, len(chs))
+		for i, c := range chs {
+			out[i] = c.Content
+		}
+		return out
+	}
 	paras := strings.Split(strings.TrimSpace(md), "\n\n")
 	var chunks []string
 	var cur strings.Builder
@@ -442,17 +877,18 @@ func formatVector(v []float32) string {
 }
 
 func extractKeywords(q string) []string {
-	terms := []string{"住宿", "报销", "餐补", "出差", "审批", "高铁", "飞机", "财务", "考勤", "采购", "制度", "发票", "税"}
+	terms := []string{"住宿", "报销", "餐补", "出差", "审批", "高铁", "飞机", "财务", "考勤", "采购", "制度", "发票", "税号", "抬头", "WiFi", "VPN", "请假", "年假"}
 	var found []string
 	for _, t := range terms {
-		if strings.Contains(q, t) {
+		if strings.Contains(strings.ToLower(q), strings.ToLower(t)) {
 			found = append(found, t)
 		}
 	}
 	if len(found) == 0 {
 		runes := []rune(q)
-		if len(runes) >= 2 {
-			found = append(found, string(runes[:min(4, len(runes))]))
+		for i := 0; i < len(runes)-1 && len(found) < 4; i += 2 {
+			end := int(math.Min(float64(len(runes)), float64(i+3)))
+			found = append(found, string(runes[i:end]))
 		}
 	}
 	return found

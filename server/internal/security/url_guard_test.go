@@ -35,4 +35,25 @@ func TestURLGuardBlocksPrivateAndMetadataTargets(t *testing.T) {
 	if !IsRestrictedIP(net.ParseIP("169.254.169.254")) {
 		t.Errorf("expected AWS/GCP metadata IP to be restricted")
 	}
+
+	// Admin plugin endpoints: allow enterprise self-hosted LAN, always block cloud metadata
+	for _, bad := range []string{
+		"http://169.254.169.254/latest/meta-data",
+		"http://100.100.100.200/latest/meta-data",
+		"http://metadata.google.internal/computeMetadata/v1/",
+		"file:///etc/passwd",
+	} {
+		if err := ValidateServiceEndpointURL(bad); err == nil {
+			t.Errorf("expected ValidateServiceEndpointURL to block %s", bad)
+		}
+	}
+	for _, okURL := range []string{
+		"https://api.siliconflow.cn/v1/rerank",
+		"http://192.168.1.50:9380",
+		"http://ragflow:9380",
+	} {
+		if err := ValidateServiceEndpointURL(okURL); err != nil {
+			t.Errorf("expected ValidateServiceEndpointURL to allow %s, got %v", okURL, err)
+		}
+	}
 }

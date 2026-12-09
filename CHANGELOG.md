@@ -10,6 +10,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.4.0] - 2026-12-09
+
+### Added
+- **Enterprise-Grade Agentic RAG Engine (`server/internal/drivers/rag_chunker.go`, `rag_reranker.go`, `pg_knowledge.go`)**:
+  - **Header-Aware Overlapping Markdown Chunker**: Tracks `# / ## / ###` heading hierarchy breadcrumbs (`heading_path`), configurable `chunk_size` & `chunk_overlap`, plus automatic document TOC (`headings`) and summary extraction
+  - **PostgreSQL 17 `pg_trgm` Chinese Hybrid Retrieval + RRF + WeKnora-style MMR Diversity**: Migration `004_enterprise_rag_v4.sql` enables `pg_trgm` with GIN trigram index on `kb_chunks.content`, fusing 1024d `pgvector` cosine + `word_similarity` via weighted RRF (`k=60`), applying FAQ `1.25x` priority boost, threshold auto-degradation (`0.7x` floor), and bilingual Jaccard MMR deduplication (`lambda=0.7`)
+  - **Agentic RAG Tool Trio in CloudWeGo Eino (`eino_agent.go`)**: Agents autonomously compose `kb_list_docs` (directory + TOC overview), `kb_search` (hybrid RRF/MMR with `[1][2]` citations), and `kb_read_doc` (paginated full-document reading), all strictly scoped by SQL department RBAC ∩ Agent `kb_ids`
+  - **Pluggable External Rerank API & Real RAGFlow REST Adapter (`ragflow_knowledge.go`)**: Supports SiliconFlow / Alibaba Bailian / Jina / vLLM `/rerank` endpoints and hot-swappable external RAGFlow `ListDatasets` + `Retrieve` with AES-256-GCM encrypted key storage and per-KB `external_dataset_id` mapping
+  - **FAQ Structured Batch Import & Chunk Lifecycle APIs (`rag_v4_handlers.go`)**: CSV & `Q:/A:` Markdown batch import, chunk inspection/inline editing with automatic 1024d re-embedding, chunk enable/disable/delete, live chunk preview debugger (`POST /api/v1/rag/chunk-preview`), and seeded `kb-faq` enterprise FAQ base
+- **4-Tab WeKnora+WorkBuddy Knowledge Workbench (`web/src/components/KnowledgePage.tsx`)**:
+  - Tab 1 (`文档与切片`): Upload binary docs / paste Markdown / batch import FAQ + full-screen **Chunk Inspector modal** (inline edit + auto re-embed, toggle, delete)
+  - Tab 2 (`召回与 RBAC 调试台`): Department simulator, retrieval mode, vector/keyword weight & threshold sliders, MMR/Rerank toggles, and per-hit score breakdown (`vector_score`, `keyword_score`, `rrf_score`, `faq_boosted`)
+  - Tab 3 (`切片与检索配置`): Per-KB chunking/retrieval/RBAC settings paired with live **Chunk Preview Debugger** showing extracted TOC & `# heading` breadcrumbs
+  - Tab 4 (`Rerank 与 RAGFlow 插件`): Global Rerank & RAGFlow configuration with live connectivity test & Dataset discovery
+
+### Security & Hardening
+- **SSRF Protection (`server/internal/security/url_guard.go`)**: Added `ValidateExternalURL` / `NewSafeHTTPClient` (blocking private/loopback/DNS-rebinding for agent `web_fetch`) and `ValidateServiceEndpointURL` (instant `<1ms` block of AWS/GCP/Azure `169.254.169.254` and Alibaba Cloud `100.100.100.200` metadata endpoints on Rerank/RAGFlow plugin routes while permitting enterprise self-hosted LAN services)
+- **Sandbox Memory & Escape Guards (`docker_sandbox.go`)**: Added background `IdleSweeper` (15m TTL), startup `OrphanReaper`, and symlink-escape-safe `safeJoinNoSymlink`
+- **Long-Conversation Auto-Compaction (`eino_agent.go`)**: Automatic context summarization + rolling window when multi-turn session history exceeds threshold
+- **3-Container Low-Memory Footprint**: Full production stack (`corpdock-postgres` + `corpdock-server` + `corpdock-web`) idles at **~61 MiB total RAM**, easily deployable on 2C4G SMB hosts
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

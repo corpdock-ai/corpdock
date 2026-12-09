@@ -933,10 +933,24 @@ print(f"SUCCESS: Generated Excel & HTML | Total={total:.1f}万元")
 func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]boundMCPTool) []*schema.ToolInfo {
 	tools := []*schema.ToolInfo{
 		{
+			Name: "kb_list_docs",
+			Desc: "列出当前员工部门及本智能体有权访问的企业知识库文档目录（返回 doc_id、文件名、类型、章节目录与摘要）。当用户询问“有哪些制度/文件”或需要总结整份文档时优先调用。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{}),
+		},
+		{
 			Name: "kb_search",
-			Desc: "检索当前员工所属部门及本智能体有权访问的企业私有知识库（PostgreSQL pgvector + 全文混合检索，SQL 层部门硬隔离）。",
+			Desc: "在授权企业知识库中执行混合检索（pgvector 语义 + pg_trgm 中文关键词 + RRF/MMR + FAQ 优先加权），返回带引用编号 [1][2] 与 doc_id 的精准片段。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 				"query": {Type: schema.String, Desc: "检索关键词或自然语言问题", Required: true},
+			}),
+		},
+		{
+			Name: "kb_read_doc",
+			Desc: "按 doc_id 精读指定授权文档的完整正文或分页切片（严格校验部门 RBAC 权限）。当需要全文总结、核对完整条款或对比两份制度时调用。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"doc_id":      {Type: schema.String, Desc: "文档 ID（可先通过 kb_list_docs 或 kb_search 获取）", Required: true},
+				"start_chunk": {Type: schema.Integer, Desc: "起始切片序号（默认 0）", Required: false},
+				"max_chunks":  {Type: schema.Integer, Desc: "最多读取切片数（默认 8，上限 20）", Required: false},
 			}),
 		},
 	}
@@ -1040,15 +1054,77 @@ func (e *EinoAgentEngine) executeTool(
 
 	// 2. Built-in Enterprise Tools
 	switch toolName {
+	case "kb_list_docs":
+		pgk, ok := e.knowledge.(*PGKnowledgeEngine)
+		if !ok {
+			return "当前知识库引擎不支持目录浏览。", map[string]any{"ok": false}
+		}
+		docs, err := pgk.ListDocumentsScoped(ctx, userDepts, ag.KBIDs)
+		if err != nil {
+			return "列出文档目录失败: " + err.Error(), map[string]any{"ok": false}
+		}
+		if len(docs) == 0 {
+			return "当前部门及智能体授权范围内暂无已索引文档。", map[string]any{"ok": true, "count": 0}
+		}
+		var b strings.Builder
+		for i, d := range docs {
+			fmt.Fprintf(&b, "%d. doc_id=%s | 《%s》 (库:%s | 类型:%s | %d切片)\n   摘要: %s\n",
+				i+1, d.ID, d.Filename, d.KBName, d.DocType, d.ChunkCount, d.Summary)
+			if len(d.Headings) > 0 {
+				fmt.Fprintf(&b, "   目录: %s\n", strings.Join(d.Headings[:min(8, len(d.Headings))], " / "))
+			}
+		}
+		return b.String(), map[string]any{"ok": true, "count": len(docs)}
+
+	case "kb_read_doc":
+		pgk, ok := e.knowledge.(*PGKnowledgeEngine)
+		if !ok {
+			return "当前知识库引擎不支持全文精读。", map[string]any{"ok": false}
+		}
+		docID, _ := args["doc_id"].(string)
+		startChunk := 0
+		if v, ok := args["start_chunk"].(float64); ok {
+			startChunk = int(v)
+		}
+		maxChunks := 8
+		if v, ok := args["max_chunks"].(float64); ok && int(v) > 0 {
+			maxChunks = int(v)
+		}
+		fname, total, text, err := pgk.ReadDocumentScoped(ctx, docID, userDepts, ag.KBIDs, startChunk, maxChunks)
+		if err != nil {
+			return err.Error(), map[string]any{"ok": false}
+		}
+		return fmt.Sprintf("《%s》(doc_id=%s, 共 %d 切片，本次读取从 #%d 起):\n\n%s", fname, docID, total, startChunk, text), map[string]any{
+			"ok": true, "doc_id": docID, "filename": fname, "total_chunks": total,
+		}
+
 	case "kb_search":
 		q, _ := args["query"].(string)
-		var hits []core.KnowledgeHit
-		var err error
 		if pgk, ok := e.knowledge.(*PGKnowledgeEngine); ok {
-			hits, err = pgk.SearchScoped(ctx, q, userDepts, ag.KBIDs, 5)
-		} else {
-			hits, err = e.knowledge.Search(ctx, q, userDepts, 5)
+			resp, err := pgk.AdvancedSearch(ctx, AdvancedSearchRequest{
+				Query:       q,
+				UserDeptIDs: userDepts,
+				KBIDs:       ag.KBIDs,
+				TopK:        5,
+			})
+			if err != nil {
+				return "知识库检索出错: " + err.Error(), map[string]any{"ok": false}
+			}
+			if len(resp.Items) == 0 {
+				return "在当前部门及智能体授权知识库中未检索到匹配内容。", map[string]any{"ok": true, "hits": 0, "engine": resp.EngineUsed}
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "检索引擎: %s（耗时 %dms），共命中 %d 条授权片段（回答请使用 [1][2] 标注引用出处）：\n\n", resp.EngineUsed, resp.LatencyMs, len(resp.Items))
+			for i, h := range resp.Items {
+				sec := h.Title
+				if h.HeadingPath != "" {
+					sec = fmt.Sprintf("%s § %s", h.Title, h.HeadingPath)
+				}
+				fmt.Fprintf(&b, "[%d] 《%s》 (doc_id=%s, score=%.2f, match=%s)\n%s\n\n", i+1, sec, h.DocumentID, h.Score, h.MatchType, h.Content)
+			}
+			return b.String(), map[string]any{"ok": true, "hits": len(resp.Items), "engine": resp.EngineUsed, "latency_ms": resp.LatencyMs}
 		}
+		hits, err := e.knowledge.Search(ctx, q, userDepts, 5)
 		if err != nil {
 			return "知识库检索出错: " + err.Error(), map[string]any{"ok": false}
 		}
@@ -1057,7 +1133,7 @@ func (e *EinoAgentEngine) executeTool(
 		}
 		var b strings.Builder
 		for i, h := range hits {
-			fmt.Fprintf(&b, "%d. 【%s】(相关度 %.2f) %s\n", i+1, h.Title, h.Score, h.Content)
+			fmt.Fprintf(&b, "[%d] 【%s】(相关度 %.2f) %s\n", i+1, h.Title, h.Score, h.Content)
 		}
 		return b.String(), map[string]any{"ok": true, "hits": len(hits), "kb_scope": ag.KBIDs}
 

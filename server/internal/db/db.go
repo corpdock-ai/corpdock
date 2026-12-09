@@ -18,6 +18,9 @@ var paritySQL string
 //go:embed migrations/003_real_runtime_billing_mcp.sql
 var v3SQL string
 
+//go:embed migrations/004_enterprise_rag_v4.sql
+var v4SQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -66,6 +69,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if _, err := s.Pool.Exec(ctx, v3SQL); err != nil {
 		return fmt.Errorf("run 003_real_runtime_billing_mcp.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v4SQL); err != nil {
+		return fmt.Errorf("run 004_enterprise_rag_v4.sql migration: %w", err)
 	}
 	return nil
 }
@@ -232,8 +238,51 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 				"langfuse_host": "http://127.0.0.1:3000",
 				"langfuse_public_key": "",
 				"langfuse_secret_key": ""
+			}'::jsonb),
+			('rag_plugins', '{
+				"rerank_enabled": false,
+				"rerank_base_url": "https://api.siliconflow.cn/v1/rerank",
+				"rerank_model": "BAAI/bge-reranker-v2-m3",
+				"rerank_api_key_encrypted": "",
+				"ragflow_enabled": false,
+				"ragflow_base_url": "http://127.0.0.1:9380",
+				"ragflow_api_key_encrypted": "",
+				"ragflow_default_dataset_id": ""
 			}'::jsonb)
 		 ON CONFLICT (key) DO NOTHING`,
+
+		`UPDATE kb_documents
+		 SET summary = '规范公司一线/二线城市出差住宿上限、交通舱位、餐补标准以及 2000 元上下分层审批权限。',
+		     headings = '["2026 差旅与日常报销制度", "1. 住宿标准", "2. 交通与餐补", "3. 审批权限"]'::jsonb,
+		     char_count = length(raw_markdown)
+		 WHERE id = 'doc-reimburse' AND summary = ''`,
+
+		`UPDATE kb_chunks SET heading_path = '2026 差旅与日常报销制度 > 1. 住宿标准' WHERE id = 'chk-1' AND heading_path = ''`,
+		`UPDATE kb_chunks SET heading_path = '2026 差旅与日常报销制度 > 2. 交通与餐补' WHERE id = 'chk-2' AND heading_path = ''`,
+		`UPDATE kb_chunks SET heading_path = '2026 差旅与日常报销制度 > 3. 审批权限' WHERE id = 'chk-3' AND heading_path = ''`,
+
+		`INSERT INTO knowledge_bases (id, name, description, kb_type, allowed_dept_ids, parser_driver, embedding_driver, embedding_model, embedding_dimensions, faq_score_boost) VALUES
+			('kb-faq', '企业高频行政与 IT 问答库 (FAQ)', '标准一问一答知识库，享有 1.25x 精准优先加权，覆盖 WiFi、VPN、请假、开票抬头等高频问答。', 'faq', ARRAY['dept-root'], 'markitdown', 'openai-compat', 'text-embedding-3-small', 1024, 1.25)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		`INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, chunk_count, status, doc_type, summary, headings, char_count) VALUES
+			('doc-faq-it', 'kb-faq', '员工高频行政与IT-FAQ.csv',
+			 E'Q: 公司开票抬头和税号是什么？\nA: 公司全称：企坞科技有限公司；纳税人识别号：91310115MA1K8888XX；开户行：招商银行上海张江支行。\n\nQ: 办公室 WiFi 和内网 VPN 怎么申请？\nA: 办公 WiFi 为 CorpDock-5G（入职邮箱自动下发）；内网 VPN 需在飞书/钉钉「IT服务台」提交工单，30 分钟内开通。',
+			 'faq-import', 2, 'indexed', 'faq', '覆盖企业开票抬头税号、办公 WiFi 与内网 VPN 申请流程的标准 FAQ。', '["开票抬头与税号", "WiFi 与 VPN 申请"]'::jsonb, 180)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		`INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata) VALUES
+			('chk-faq-1', 'kb-faq', 'doc-faq-it', 0, 'FAQ: 公司开票抬头和税号是什么？',
+			 E'【FAQ 问】公司开票抬头和税号是什么？\n【FAQ 答】公司全称：企坞科技有限公司；纳税人识别号：91310115MA1K8888XX；开户行：招商银行上海张江支行。',
+			 '{"doc_type":"faq","question":"公司开票抬头和税号是什么？","answer":"公司全称：企坞科技有限公司；纳税人识别号：91310115MA1K8888XX；开户行：招商银行上海张江支行。"}'::jsonb),
+			('chk-faq-2', 'kb-faq', 'doc-faq-it', 1, 'FAQ: 办公室 WiFi 和内网 VPN 怎么申请？',
+			 E'【FAQ 问】办公室 WiFi 和内网 VPN 怎么申请？\n【FAQ 答】办公 WiFi 为 CorpDock-5G（入职邮箱自动下发）；内网 VPN 需在飞书/钉钉「IT服务台」提交工单，30 分钟内开通。',
+			 '{"doc_type":"faq","question":"办公室 WiFi 和内网 VPN 怎么申请？","answer":"办公 WiFi 为 CorpDock-5G（入职邮箱自动下发）；内网 VPN 需在飞书/钉钉「IT服务台」提交工单，30 分钟内开通。"}'::jsonb)
+		 ON CONFLICT (id) DO NOTHING`,
+		`UPDATE kb_chunks SET content = replace(content, '\n', E'\n') WHERE id IN ('chk-faq-1','chk-faq-2') AND position('\n' in content) > 0`,
+
+		`UPDATE agents SET kb_ids = array_append(kb_ids, 'kb-faq') WHERE id IN ('agent-analyst', 'agent-hr-policy') AND NOT ('kb-faq' = ANY(kb_ids))`,
+		`UPDATE agent_versions SET kb_ids = array_append(kb_ids, 'kb-faq') WHERE id IN ('ver-analyst-v2', 'ver-hr-v1') AND NOT ('kb-faq' = ANY(kb_ids))`,
 	}
 
 	for _, q := range stmts {

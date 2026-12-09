@@ -330,7 +330,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
               {
                 key: 'knowledge_engine',
                 title: '3. KnowledgeEngine（企业 RAG 引擎）',
-                desc: '默认 PostgreSQL pgvector SQL 部门硬隔离，可按需切 LightRAG / RAGFlow。',
+                desc: '默认 PostgreSQL 17 pgvector + pg_trgm RRF/MMR + Agentic RAG（SQL 部门硬隔离），已内置真实 RAGFlow REST 适配器可一键热切。',
               },
               {
                 key: 'doc_parser',

@@ -1,0 +1,319 @@
+package drivers
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// RankedHit carries full retrieval & reranking score diagnostics (WeKnora-grade transparency).
+type RankedHit struct {
+	ChunkID       string  `json:"chunk_id"`
+	DocumentID    string  `json:"document_id"`
+	KBID          string  `json:"kb_id"`
+	KBName        string  `json:"kb_name"`
+	Title         string  `json:"title"`
+	HeadingPath   string  `json:"heading_path"`
+	Content       string  `json:"content"`
+	DocType       string  `json:"doc_type"` // document | faq
+	VectorScore   float64 `json:"vector_score"`
+	KeywordScore  float64 `json:"keyword_score"`
+	RRFScore      float64 `json:"rrf_score"`
+	RerankScore   float64 `json:"rerank_score"`
+	Score         float64 `json:"score"`
+	MatchType     string  `json:"match_type"` // hybrid | vector | keyword | reranked | ragflow
+	FAQBoosted    bool    `json:"faq_boosted"`
+}
+
+// FuseRRF merges vector and keyword candidate lists via weighted Reciprocal Rank Fusion (k=60),
+// normalizes scores to [0, 1], and applies WeKnora-inspired FAQ priority boosting.
+func FuseRRF(vecHits, kwHits []RankedHit, vecWeight, kwWeight, faqBoost float64) []RankedHit {
+	const rrfK = 60.0
+	if vecWeight <= 0 && kwWeight <= 0 {
+		vecWeight, kwWeight = 0.65, 0.35
+	}
+	if faqBoost < 1.0 {
+		faqBoost = 1.0
+	}
+
+	merged := make(map[string]*RankedHit)
+	for rank, h := range vecHits {
+		cp := h
+		cp.RRFScore += vecWeight / (rrfK + float64(rank+1))
+		cp.MatchType = "vector"
+		merged[h.ChunkID] = &cp
+	}
+	for rank, h := range kwHits {
+		if ex, ok := merged[h.ChunkID]; ok {
+			ex.KeywordScore = math.Max(ex.KeywordScore, h.KeywordScore)
+			ex.RRFScore += kwWeight / (rrfK + float64(rank+1))
+			ex.MatchType = "hybrid"
+		} else {
+			cp := h
+			cp.RRFScore += kwWeight / (rrfK + float64(rank+1))
+			cp.MatchType = "keyword"
+			merged[h.ChunkID] = &cp
+		}
+	}
+
+	out := make([]RankedHit, 0, len(merged))
+	maxPossible := (vecWeight + kwWeight) / (rrfK + 1.0)
+	if maxPossible <= 0 {
+		maxPossible = 1.0
+	}
+
+	for _, h := range merged {
+		// Combine normalized RRF rank score with raw vector/keyword confidence so [0, 1] scale is intuitive
+		normRRF := math.Min(1.0, h.RRFScore/maxPossible)
+		rawSignal := math.Max(h.VectorScore, h.KeywordScore)
+		composite := 0.55*normRRF + 0.45*rawSignal
+		if h.DocType == "faq" && faqBoost > 1.0 {
+			composite = math.Min(1.0, composite*faqBoost)
+			h.FAQBoosted = true
+		}
+		h.RRFScore = round4(normRRF)
+		h.VectorScore = round4(h.VectorScore)
+		h.KeywordScore = round4(h.KeywordScore)
+		h.Score = round4(composite)
+		out = append(out, *h)
+	}
+
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].Score > out[j].Score
+	})
+	return out
+}
+
+// SelectMMR applies Maximal Marginal Relevance (borrowed from WeKnora internal/reranking/mmr.go)
+// using bilingual word + CJK bigram Jaccard overlap to eliminate near-duplicate top-K chunks.
+func SelectMMR(candidates []RankedHit, topK int, lambda float64) []RankedHit {
+	if topK <= 0 || len(candidates) == 0 {
+		return []RankedHit{}
+	}
+	if len(candidates) <= 1 || topK == 1 {
+		limit := min(topK, len(candidates))
+		return append([]RankedHit(nil), candidates[:limit]...)
+	}
+	if lambda <= 0 || lambda > 1 {
+		lambda = 0.7
+	}
+
+	sets := make([]map[string]struct{}, len(candidates))
+	for i, c := range candidates {
+		sets[i] = tokenizeBilingual(c.Content)
+	}
+
+	selected := make([]RankedHit, 0, min(topK, len(candidates)))
+	taken := make([]bool, len(candidates))
+	maxRedundancy := make([]float64, len(candidates))
+
+	for len(selected) < topK {
+		bestIdx := -1
+		bestMMR := math.Inf(-1)
+		for i, c := range candidates {
+			if taken[i] {
+				continue
+			}
+			mmr := lambda*c.Score - (1.0-lambda)*maxRedundancy[i]
+			if mmr > bestMMR {
+				bestMMR = mmr
+				bestIdx = i
+			}
+		}
+		if bestIdx < 0 {
+			break
+		}
+		taken[bestIdx] = true
+		selected = append(selected, candidates[bestIdx])
+
+		for i := range candidates {
+			if taken[i] {
+				continue
+			}
+			sim := jaccardSim(sets[i], sets[bestIdx])
+			if sim > maxRedundancy[i] {
+				maxRedundancy[i] = sim
+			}
+		}
+	}
+	return selected
+}
+
+// FilterWithDegradation filters candidates by similarity threshold, gracefully degrading (WeKnora pattern)
+// if a strict threshold eliminates all hits while still refusing garbage (< 0.12).
+func FilterWithDegradation(candidates []RankedHit, threshold float64) []RankedHit {
+	if len(candidates) == 0 || threshold <= 0 {
+		return candidates
+	}
+	keep := func(th float64) []RankedHit {
+		var out []RankedHit
+		for _, c := range candidates {
+			if c.Score >= th {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	if res := keep(threshold); len(res) > 0 {
+		return res
+	}
+	// Degrade once at 0.7x (down to 0.12 floor)
+	degraded := math.Max(0.12, threshold*0.7)
+	if res := keep(degraded); len(res) > 0 {
+		return res
+	}
+	if candidates[0].Score >= 0.12 {
+		return candidates[:1]
+	}
+	return []RankedHit{}
+}
+
+// ExternalReranker calls any standard /rerank API (SiliconFlow BGE-Reranker, Jina, Cohere, Bailian, vLLM/TEI).
+type ExternalReranker struct {
+	BaseURL string
+	APIKey  string
+	Model   string
+	HTTP    *http.Client
+}
+
+func (r *ExternalReranker) Rerank(ctx context.Context, query string, candidates []RankedHit, topN int) ([]RankedHit, error) {
+	if r == nil || strings.TrimSpace(r.BaseURL) == "" || strings.TrimSpace(r.APIKey) == "" || len(candidates) == 0 {
+		return candidates, fmt.Errorf("reranker not configured")
+	}
+	if topN <= 0 || topN > len(candidates) {
+		topN = len(candidates)
+	}
+	docs := make([]string, len(candidates))
+	for i, c := range candidates {
+		docs[i] = c.Content
+	}
+	modelName := r.Model
+	if modelName == "" {
+		modelName = "BAAI/bge-reranker-v2-m3"
+	}
+	payload, _ := json.Marshal(map[string]any{
+		"model":            modelName,
+		"query":            query,
+		"documents":        docs,
+		"top_n":            topN,
+		"return_documents": false,
+	})
+	url := strings.TrimRight(r.BaseURL, "/")
+	if !strings.HasSuffix(url, "/rerank") {
+		url += "/rerank"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	if err != nil {
+		return candidates, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+r.APIKey)
+
+	client := r.HTTP
+	if client == nil {
+		client = &http.Client{Timeout: 12 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return candidates, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return candidates, fmt.Errorf("rerank HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	}
+
+	var parsed struct {
+		Results []struct {
+			Index          int     `json:"index"`
+			RelevanceScore float64 `json:"relevance_score"`
+		} `json:"results"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return candidates, err
+	}
+	if len(parsed.Results) == 0 {
+		return candidates, fmt.Errorf("empty rerank results")
+	}
+
+	out := make([]RankedHit, 0, len(parsed.Results))
+	for _, item := range parsed.Results {
+		if item.Index < 0 || item.Index >= len(candidates) {
+			continue
+		}
+		h := candidates[item.Index]
+		h.RerankScore = round4(item.RelevanceScore)
+		h.Score = round4(0.75*item.RelevanceScore + 0.25*h.Score)
+		h.MatchType = "reranked"
+		out = append(out, h)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		return out[i].Score > out[j].Score
+	})
+	return out, nil
+}
+
+// tokenizeBilingual builds a token set of lowercase Latin words + CJK character bigrams for accurate Jaccard MMR.
+func tokenizeBilingual(s string) map[string]struct{} {
+	set := make(map[string]struct{})
+	var word []rune
+	var prevCJK rune
+	for _, r := range strings.ToLower(s) {
+		if unicode.Is(unicode.Han, r) {
+			if len(word) > 0 {
+				set[string(word)] = struct{}{}
+				word = word[:0]
+			}
+			set[string(r)] = struct{}{}
+			if prevCJK != 0 {
+				set[string([]rune{prevCJK, r})] = struct{}{}
+			}
+			prevCJK = r
+		} else if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			prevCJK = 0
+			word = append(word, r)
+		} else {
+			prevCJK = 0
+			if len(word) > 0 {
+				set[string(word)] = struct{}{}
+				word = word[:0]
+			}
+		}
+	}
+	if len(word) > 0 {
+		set[string(word)] = struct{}{}
+	}
+	return set
+}
+
+func jaccardSim(a, b map[string]struct{}) float64 {
+	if len(a) == 0 || len(b) == 0 {
+		return 0
+	}
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	inter := 0
+	for k := range a {
+		if _, ok := b[k]; ok {
+			inter++
+		}
+	}
+	union := len(a) + len(b) - inter
+	if union == 0 {
+		return 0
+	}
+	return float64(inter) / float64(union)
+}
+
+func round4(v float64) float64 {
+	return math.Round(v*10000) / 10000
+}

@@ -94,6 +94,40 @@ func ValidateExternalURL(ctx context.Context, rawURL string, allowPrivate bool) 
 	return nil
 }
 
+// ValidateServiceEndpointURL validates admin-configured plugin endpoints (such as self-hosted RAGFlow or vLLM Rerank):
+// it allows enterprise LAN/self-hosted hosts while ALWAYS blocking non-http(s) schemes and cloud metadata services
+// (AWS/GCP/Azure 169.254.169.254, Alibaba Cloud 100.100.100.200, metadata.google.internal, link-local ranges).
+func ValidateServiceEndpointURL(rawURL string) error {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return fmt.Errorf("非法服务地址: %w", err)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("SSRF 防护拦截：仅允许 http/https 协议，拒绝 %q", u.Scheme)
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	if host == "" {
+		return fmt.Errorf("SSRF 防护拦截：缺少目标主机名")
+	}
+	if host == "metadata.google.internal" || host == "metadata.azure.internal" || host == "metadata" ||
+		host == "169.254.169.254" || host == "100.100.100.200" {
+		return fmt.Errorf("SSRF 防护拦截：禁止访问云厂商元数据服务 %q", host)
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		if v4 := ip.To4(); v4 != nil {
+			ip = v4
+		}
+		if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+			return fmt.Errorf("SSRF 防护拦截：禁止访问链路本地/保留地址 %s", ip.String())
+		}
+		if linkLocalIPv6 != nil && linkLocalIPv6.Contains(ip) {
+			return fmt.Errorf("SSRF 防护拦截：禁止访问 IPv6 链路本地地址 %s", ip.String())
+		}
+	}
+	return nil
+}
+
 // NewSafeHTTPClient returns an http.Client hardened against SSRF, DNS rebinding, and redirect bypasses.
 func NewSafeHTTPClient(timeout time.Duration, allowPrivate bool) *http.Client {
 	if !allowPrivate && strings.EqualFold(os.Getenv("CORPDOCK_ALLOW_PRIVATE_FETCH"), "true") {
