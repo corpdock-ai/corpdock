@@ -117,18 +117,39 @@ func (p *PGKnowledgeEngine) isRAGFlowModuleActive(ctx context.Context) bool {
 	return active == "ragflow"
 }
 
-// resolveEmbedding builds an active EmbeddingProvider from env or falls back to the active OpenAI-compatible
-// model provider API key stored in PostgreSQL (using text-embedding-3-small @ 1024 dims).
+// resolveEmbedding builds an active EmbeddingProvider:
+//  1. Explicit configured env EmbeddingProvider
+//  2. Active 'embedding' model in model_providers (with own API key)
+//  3. Active 'chat' default model in model_providers (fallback using text-embedding-3-small @ 1024d)
 func (p *PGKnowledgeEngine) resolveEmbedding(ctx context.Context) core.EmbeddingProvider {
 	if oe, ok := p.embedding.(*OpenAICompatEmbedding); ok && oe != nil && oe.APIKey != "" && oe.BaseURL != "" {
 		return oe
 	}
 	if p.store != nil && p.vault != nil {
-		var baseURL, encKey string
+		// Prefer dedicated enabled embedding model with API key first
+		var baseURL, encKey, modelID string
+		var dims int
 		err := p.store.Pool.QueryRow(ctx, `
+			SELECT base_url, api_key_encrypted, model_id, COALESCE(NULLIF(dimensions,0),1024)
+			FROM model_providers
+			WHERE enabled=TRUE AND model_type='embedding' AND api_key_encrypted <> ''
+			ORDER BY is_default DESC, sort_order ASC, created_at ASC LIMIT 1
+		`).Scan(&baseURL, &encKey, &modelID, &dims)
+		if err == nil && encKey != "" {
+			if dec, err := p.vault.Decrypt(encKey); err == nil && dec != "" {
+				return &OpenAICompatEmbedding{
+					BaseURL: baseURL,
+					APIKey:  dec,
+					Model:   modelID,
+					Dims:    dims,
+				}
+			}
+		}
+		// Fallback to default enabled chat provider key using text-embedding-3-small @ 1024 dims
+		err = p.store.Pool.QueryRow(ctx, `
 			SELECT base_url, api_key_encrypted FROM model_providers
-			WHERE enabled=TRUE AND api_key_encrypted <> ''
-			ORDER BY is_default DESC, created_at DESC LIMIT 1
+			WHERE enabled=TRUE AND model_type='chat' AND api_key_encrypted <> ''
+			ORDER BY is_default DESC, sort_order ASC, created_at DESC LIMIT 1
 		`).Scan(&baseURL, &encKey)
 		if err == nil && encKey != "" {
 			if dec, err := p.vault.Decrypt(encKey); err == nil && dec != "" {

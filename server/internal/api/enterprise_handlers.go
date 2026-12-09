@@ -9,16 +9,29 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
 func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, name, provider_type, base_url, api_key_encrypted, model_id, is_default,
+	mType := strings.TrimSpace(r.URL.Query().Get("model_type"))
+	q := `
+		SELECT id, name, provider_type, COALESCE(model_type,'chat'), COALESCE(source,'custom'),
+		       base_url, api_key_encrypted, model_id, COALESCE(dimensions,1024), is_default,
+		       COALESCE(description,''), COALESCE(capabilities,'{}'::jsonb),
 		       input_price_per_1m, output_price_per_1m, cached_input_price_per_1m,
-		       allowed_dept_ids, enabled, updated_at
-		FROM model_providers ORDER BY is_default DESC, created_at ASC
-	`)
+		       allowed_dept_ids, COALESCE(visible_channels, ARRAY['web','feishu','dingtalk','wecom']),
+		       COALESCE(sort_order,100), enabled, updated_at
+		FROM model_providers
+	`
+	var args []any
+	if mType != "" {
+		q += ` WHERE model_type=$1`
+		args = append(args, mType)
+	}
+	q += ` ORDER BY sort_order ASC, is_default DESC, created_at ASC`
+
+	rows, err := s.store.Pool.Query(r.Context(), q, args...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -27,19 +40,22 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, name, ptype, baseURL, encKey, modelID string
+		var id, name, ptype, modelType, source, baseURL, encKey, modelID, desc string
+		var dims, sortOrder int
 		var isDef, enabled bool
+		var caps json.RawMessage
 		var inP, outP, cacheP float64
-		var depts []string
+		var depts, channels []string
 		var ts time.Time
-		if rows.Scan(&id, &name, &ptype, &baseURL, &encKey, &modelID, &isDef, &inP, &outP, &cacheP, &depts, &enabled, &ts) == nil {
+		if rows.Scan(&id, &name, &ptype, &modelType, &source, &baseURL, &encKey, &modelID, &dims, &isDef, &desc, &caps, &inP, &outP, &cacheP, &depts, &channels, &sortOrder, &enabled, &ts) == nil {
 			dec, _ := s.vault.Decrypt(encKey)
 			items = append(items, map[string]any{
-				"id": id, "name": name, "provider_type": ptype, "base_url": baseURL,
-				"has_api_key": dec != "", "masked_api_key": crypto.Mask(dec),
-				"model_id": modelID, "is_default": isDef,
-				"input_price_per_1m": inP, "output_price_per_1m": outP, "cached_input_price_per_1m": cacheP,
-				"allowed_dept_ids": depts, "enabled": enabled, "updated_at": ts,
+				"id": id, "name": name, "provider_type": ptype, "model_type": modelType, "source": source,
+				"base_url": baseURL, "has_api_key": dec != "", "masked_api_key": crypto.Mask(dec),
+				"model_id": modelID, "dimensions": dims, "is_default": isDef, "description": desc,
+				"capabilities": caps, "input_price_per_1m": inP, "output_price_per_1m": outP,
+				"cached_input_price_per_1m": cacheP, "allowed_dept_ids": depts,
+				"visible_channels": channels, "sort_order": sortOrder, "enabled": enabled, "updated_at": ts,
 			})
 		}
 	}
@@ -48,19 +64,29 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name             string   `json:"name"`
-		ProviderType     string   `json:"provider_type"`
-		BaseURL          string   `json:"base_url"`
-		APIKey           string   `json:"api_key"`
-		ModelID          string   `json:"model_id"`
-		IsDefault        bool     `json:"is_default"`
-		InputPricePer1M  float64  `json:"input_price_per_1m"`
-		OutputPricePer1M float64  `json:"output_price_per_1m"`
-		CachedPricePer1M float64  `json:"cached_input_price_per_1m"`
-		AllowedDeptIDs   []string `json:"allowed_dept_ids"`
+		Name             string          `json:"name"`
+		ProviderType     string          `json:"provider_type"`
+		ModelType        string          `json:"model_type"` // chat | embedding | rerank | vlm
+		Source           string          `json:"source"`
+		BaseURL          string          `json:"base_url"`
+		APIKey           string          `json:"api_key"`
+		ModelID          string          `json:"model_id"`
+		Dimensions       int             `json:"dimensions"`
+		Description      string          `json:"description"`
+		Capabilities     json.RawMessage `json:"capabilities"`
+		IsDefault        bool            `json:"is_default"`
+		InputPricePer1M  float64         `json:"input_price_per_1m"`
+		OutputPricePer1M float64         `json:"output_price_per_1m"`
+		CachedPricePer1M float64         `json:"cached_input_price_per_1m"`
+		AllowedDeptIDs   []string        `json:"allowed_dept_ids"`
+		VisibleChannels  []string        `json:"visible_channels"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" || body.BaseURL == "" || body.ModelID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name, base_url and model_id are required"})
+		return
+	}
+	if err := security.ValidateServiceEndpointURL(body.BaseURL); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	enc, err := s.vault.Encrypt(body.APIKey)
@@ -72,8 +98,24 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 	if body.ProviderType == "" {
 		body.ProviderType = "openai_compat"
 	}
+	if body.ModelType == "" {
+		body.ModelType = "chat"
+	}
+	if body.Source == "" {
+		body.Source = "custom"
+	}
+	if body.Dimensions <= 0 && body.ModelType == "embedding" {
+		body.Dimensions = 1024
+	}
 	if len(body.AllowedDeptIDs) == 0 {
 		body.AllowedDeptIDs = []string{"dept-root"}
+	}
+	if len(body.VisibleChannels) == 0 {
+		body.VisibleChannels = []string{"web", "feishu", "dingtalk", "wecom"}
+	}
+	caps := string(body.Capabilities)
+	if strings.TrimSpace(caps) == "" {
+		caps = `{"supports_vision":false,"supports_thinking":false,"max_context_tokens":128000,"max_output_tokens":8192}`
 	}
 	if body.InputPricePer1M <= 0 {
 		body.InputPricePer1M = 0.28
@@ -85,65 +127,107 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 		body.CachedPricePer1M = body.InputPricePer1M * 0.1
 	}
 	if body.IsDefault {
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE model_providers SET is_default=FALSE`)
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE model_providers SET is_default=FALSE WHERE model_type=$1`, body.ModelType)
 	}
 	_, err = s.store.Pool.Exec(r.Context(), `
-		INSERT INTO model_providers (id, name, provider_type, base_url, api_key_encrypted, model_id, is_default, input_price_per_1m, output_price_per_1m, cached_input_price_per_1m, allowed_dept_ids)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-	`, id, body.Name, body.ProviderType, body.BaseURL, enc, body.ModelID, body.IsDefault, body.InputPricePer1M, body.OutputPricePer1M, body.CachedPricePer1M, body.AllowedDeptIDs)
+		INSERT INTO model_providers (id, name, provider_type, model_type, source, base_url, api_key_encrypted, model_id, dimensions, is_default, description, capabilities, input_price_per_1m, output_price_per_1m, cached_input_price_per_1m, allowed_dept_ids, visible_channels)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17)
+	`, id, body.Name, body.ProviderType, body.ModelType, body.Source, body.BaseURL, enc, body.ModelID, body.Dimensions, body.IsDefault, body.Description, caps, body.InputPricePer1M, body.OutputPricePer1M, body.CachedPricePer1M, body.AllowedDeptIDs, body.VisibleChannels)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "create_model", "model_provider", id, map[string]any{"name": body.Name, "model_id": body.ModelID})
-	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name})
+	s.audit(r.Context(), r, "create_model", "model_provider", id, map[string]any{"name": body.Name, "model_type": body.ModelType, "model_id": body.ModelID})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name, "model_type": body.ModelType})
 }
 
 func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
-		Name             string   `json:"name"`
-		BaseURL          string   `json:"base_url"`
-		APIKey           string   `json:"api_key"`
-		ModelID          string   `json:"model_id"`
-		IsDefault        bool     `json:"is_default"`
-		Enabled          bool     `json:"enabled"`
-		InputPricePer1M  *float64 `json:"input_price_per_1m"`
-		OutputPricePer1M *float64 `json:"output_price_per_1m"`
+		Name             string          `json:"name"`
+		ModelType        string          `json:"model_type"`
+		BaseURL          string          `json:"base_url"`
+		APIKey           string          `json:"api_key"`
+		ModelID          string          `json:"model_id"`
+		Dimensions       *int            `json:"dimensions"`
+		Description      *string         `json:"description"`
+		Capabilities     json.RawMessage `json:"capabilities"`
+		AllowedDeptIDs   []string        `json:"allowed_dept_ids"`
+		VisibleChannels  []string        `json:"visible_channels"`
+		SortOrder        *int            `json:"sort_order"`
+		IsDefault        *bool           `json:"is_default"`
+		Enabled          *bool           `json:"enabled"`
+		InputPricePer1M  *float64        `json:"input_price_per_1m"`
+		OutputPricePer1M *float64        `json:"output_price_per_1m"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	if body.IsDefault {
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE model_providers SET is_default=FALSE`)
+	if body.BaseURL != "" {
+		if err := security.ValidateServiceEndpointURL(body.BaseURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 	}
+	if body.IsDefault != nil && *body.IsDefault {
+		mType := body.ModelType
+		if mType == "" {
+			_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(model_type,'chat') FROM model_providers WHERE id=$1`, id).Scan(&mType)
+		}
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE model_providers SET is_default=FALSE WHERE model_type=$1`, mType)
+	}
+	var capsPtr *string
+	if len(body.Capabilities) > 0 {
+		str := string(body.Capabilities)
+		capsPtr = &str
+	}
+	var encPtr *string
 	if body.APIKey != "" {
 		enc, _ := s.vault.Encrypt(body.APIKey)
-		_, err := s.store.Pool.Exec(r.Context(), `
-			UPDATE model_providers SET name=COALESCE(NULLIF($2,''),name), base_url=COALESCE(NULLIF($3,''),base_url),
-			       api_key_encrypted=$4, model_id=COALESCE(NULLIF($5,''),model_id), is_default=$6, enabled=$7,
-			       input_price_per_1m=COALESCE($8, input_price_per_1m), output_price_per_1m=COALESCE($9, output_price_per_1m), updated_at=NOW()
-			WHERE id=$1
-		`, id, body.Name, body.BaseURL, enc, body.ModelID, body.IsDefault, body.Enabled, body.InputPricePer1M, body.OutputPricePer1M)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
-	} else {
-		_, err := s.store.Pool.Exec(r.Context(), `
-			UPDATE model_providers SET name=COALESCE(NULLIF($2,''),name), base_url=COALESCE(NULLIF($3,''),base_url),
-			       model_id=COALESCE(NULLIF($4,''),model_id), is_default=$5, enabled=$6,
-			       input_price_per_1m=COALESCE($7, input_price_per_1m), output_price_per_1m=COALESCE($8, output_price_per_1m), updated_at=NOW()
-			WHERE id=$1
-		`, id, body.Name, body.BaseURL, body.ModelID, body.IsDefault, body.Enabled, body.InputPricePer1M, body.OutputPricePer1M)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-			return
-		}
+		encPtr = &enc
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `
+		UPDATE model_providers
+		SET name=COALESCE(NULLIF($2,''), name),
+		    model_type=COALESCE(NULLIF($3,''), model_type),
+		    base_url=COALESCE(NULLIF($4,''), base_url),
+		    api_key_encrypted=COALESCE($5, api_key_encrypted),
+		    model_id=COALESCE(NULLIF($6,''), model_id),
+		    dimensions=COALESCE($7, dimensions),
+		    description=COALESCE($8, description),
+		    capabilities=COALESCE($9::jsonb, capabilities),
+		    allowed_dept_ids=COALESCE($10, allowed_dept_ids),
+		    visible_channels=COALESCE($11, visible_channels),
+		    sort_order=COALESCE($12, sort_order),
+		    is_default=COALESCE($13, is_default),
+		    enabled=COALESCE($14, enabled),
+		    input_price_per_1m=COALESCE($15, input_price_per_1m),
+		    output_price_per_1m=COALESCE($16, output_price_per_1m),
+		    updated_at=NOW()
+		WHERE id=$1
+	`, id, body.Name, body.ModelType, body.BaseURL, encPtr, body.ModelID, body.Dimensions, body.Description, capsPtr, body.AllowedDeptIDs, body.VisibleChannels, body.SortOrder, body.IsDefault, body.Enabled, body.InputPricePer1M, body.OutputPricePer1M)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
 	}
 	s.audit(r.Context(), r, "update_model", "model_provider", id, map[string]any{"name": body.Name, "model_id": body.ModelID})
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
+}
+
+func (s *Server) handleReorderModels(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		OrderedIDs []string `json:"ordered_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.OrderedIDs) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ordered_ids required"})
+		return
+	}
+	for idx, mid := range body.OrderedIDs {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE model_providers SET sort_order=$2, updated_at=NOW() WHERE id=$1`, mid, (idx+1)*10)
+	}
+	s.audit(r.Context(), r, "reorder_models", "model_provider", "batch", map[string]any{"count": len(body.OrderedIDs)})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "reordered", "count": len(body.OrderedIDs)})
 }
 
 func (s *Server) handleDeleteModel(w http.ResponseWriter, r *http.Request) {
@@ -159,25 +243,40 @@ func (s *Server) handleDeleteModel(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var baseURL, encKey, modelID string
+	var baseURL, encKey, modelID, modelType string
 	if err := s.store.Pool.QueryRow(r.Context(),
-		`SELECT base_url, api_key_encrypted, model_id FROM model_providers WHERE id=$1`, id).
-		Scan(&baseURL, &encKey, &modelID); err != nil {
+		`SELECT base_url, api_key_encrypted, model_id, COALESCE(model_type,'chat') FROM model_providers WHERE id=$1`, id).
+		Scan(&baseURL, &encKey, &modelID, &modelType); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "model not found"})
+		return
+	}
+	if err := security.ValidateServiceEndpointURL(baseURL); err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
 	apiKey, _ := s.vault.Decrypt(encKey)
 	if apiKey == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "该模型尚未配置 API Key"})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "该模型尚未配置 API Key"})
 		return
 	}
-	payload, _ := json.Marshal(map[string]any{
-		"model":      modelID,
-		"max_tokens": 16,
-		"messages":   []map[string]string{{"role": "user", "content": "ping"}},
-	})
-	url := strings.TrimRight(baseURL, "/") + "/chat/completions"
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, url, bytes.NewReader(payload))
+	var payload []byte
+	var endpoint string
+	switch modelType {
+	case "embedding":
+		payload, _ = json.Marshal(map[string]any{"model": modelID, "input": []string{"hello corpdock"}, "dimensions": 1024})
+		endpoint = strings.TrimRight(baseURL, "/") + "/embeddings"
+	case "rerank":
+		payload, _ = json.Marshal(map[string]any{"model": modelID, "query": "差旅住宿标准", "documents": []string{"一线城市550元/晚", "WiFi密码找IT"}, "top_n": 2})
+		endpoint = strings.TrimRight(baseURL, "/")
+		if !strings.HasSuffix(endpoint, "/rerank") {
+			endpoint += "/rerank"
+		}
+	default:
+		payload, _ = json.Marshal(map[string]any{"model": modelID, "max_tokens": 16, "messages": []map[string]string{{"role": "user", "content": "ping"}}})
+		endpoint = strings.TrimRight(baseURL, "/") + "/chat/completions"
+	}
+
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint, bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
@@ -193,7 +292,7 @@ func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "status_code": resp.StatusCode, "latency_ms": latency, "error": fmt.Sprintf("HTTP %d", resp.StatusCode)})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "latency_ms": latency, "model": modelID})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "latency_ms": latency, "model": modelID, "model_type": modelType})
 }
 
 func (s *Server) handleListDepartments(w http.ResponseWriter, r *http.Request) {

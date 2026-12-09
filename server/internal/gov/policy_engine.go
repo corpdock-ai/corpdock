@@ -1,0 +1,245 @@
+package gov
+
+import (
+	"regexp"
+	"strings"
+)
+
+// PolicyItem mirrors WorkBuddy Enterprise's restrict/block policy record.
+type PolicyItem struct {
+	ID                string   `json:"id"`
+	ResourceType      string   `json:"resource_type"` // skill | model | connector | agent
+	Name              string   `json:"name"`
+	PolicyType        string   `json:"policy_type"` // restrict | block
+	TargetResourceIDs []string `json:"target_resource_ids"`
+	ScopeDeptIDs      []string `json:"scope_dept_ids"`
+	ScopeUserIDs      []string `json:"scope_user_ids"`
+	Enabled           bool     `json:"enabled"`
+}
+
+// ResourceDescriptor describes an enterprise asset subject to visibility + policy evaluation.
+type ResourceDescriptor struct {
+	ID                      string   `json:"id"`
+	Name                    string   `json:"name"`
+	Enabled                 bool     `json:"enabled"`
+	AllowedDeptIDs          []string `json:"allowed_dept_ids"`
+	AllowedUserIDs          []string `json:"allowed_user_ids"`
+	CategoryAllowedDeptIDs  []string `json:"category_allowed_dept_ids,omitempty"`
+	CategoryAllowedUserIDs  []string `json:"category_allowed_user_ids,omitempty"`
+	ScanBlocked             bool     `json:"scan_blocked,omitempty"`
+}
+
+// ResourceAccessVerdict explains WHY a user can or cannot use a resource (WorkBuddy 权限查询).
+type ResourceAccessVerdict struct {
+	ResourceID       string   `json:"resource_id"`
+	ResourceName     string   `json:"resource_name"`
+	Allowed          bool     `json:"allowed"`
+	ReasonCode       string   `json:"reason_code"`  // allowed | disabled | scan_blocked | category_hidden | scope_hidden | not_in_restrict | blocked_by_policy
+	ReasonLabel      string   `json:"reason_label"` // Human-readable Chinese reason
+	MatchedPolicies  []string `json:"matched_policies"`
+}
+
+// UserPrincipal represents the evaluated employee's identity & department membership.
+type UserPrincipal struct {
+	UserID       string
+	DepartmentID string // primary dept
+	DeptChain    []string
+}
+
+func containsStr(list []string, target string) bool {
+	for _, s := range list {
+		if s == target {
+			return true
+		}
+	}
+	return false
+}
+
+func intersectsStr(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	set := make(map[string]struct{}, len(b))
+	for _, s := range b {
+		set[s] = struct{}{}
+	}
+	for _, s := range a {
+		if _, ok := set[s]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func userMatchesScope(u UserPrincipal, deptIDs, userIDs []string) bool {
+	if len(deptIDs) == 0 && len(userIDs) == 0 {
+		return true // empty means all members
+	}
+	if containsStr(userIDs, u.UserID) {
+		return true
+	}
+	if containsStr(deptIDs, "dept-root") {
+		return true
+	}
+	if u.DepartmentID != "" && containsStr(deptIDs, u.DepartmentID) {
+		return true
+	}
+	return intersectsStr(deptIDs, u.DeptChain)
+}
+
+func policyAppliesToUser(u UserPrincipal, p PolicyItem) bool {
+	if !p.Enabled {
+		return false
+	}
+	if len(p.ScopeDeptIDs) == 0 && len(p.ScopeUserIDs) == 0 {
+		return false
+	}
+	if containsStr(p.ScopeUserIDs, u.UserID) {
+		return true
+	}
+	if containsStr(p.ScopeDeptIDs, "dept-root") {
+		return true
+	}
+	if u.DepartmentID != "" && containsStr(p.ScopeDeptIDs, u.DepartmentID) {
+		return true
+	}
+	return intersectsStr(p.ScopeDeptIDs, u.DeptChain)
+}
+
+// EvaluateResourceAccess implements WorkBuddy Enterprise's exact precedence model:
+//  1. Resource enabled & not scan-blocked
+//  2. Category visibility scope (if any) -> orange indicator when missed
+//  3. Resource own visibility scope -> gray indicator when missed
+//  4. All matching Restrict ('限定') policies -> INTERSECTION (must appear in every matched restrict policy)
+//  5. All matching Block ('屏蔽') policies -> UNION DENY (Block ALWAYS overrides Restrict & Default Allow)
+func EvaluateResourceAccess(u UserPrincipal, resources []ResourceDescriptor, policies []PolicyItem) []ResourceAccessVerdict {
+	var restrictPolicies []PolicyItem
+	var blockPolicies []PolicyItem
+	for _, p := range policies {
+		if !policyAppliesToUser(u, p) {
+			continue
+		}
+		switch strings.ToLower(p.PolicyType) {
+		case "restrict", "whitelist":
+			restrictPolicies = append(restrictPolicies, p)
+		case "block", "blacklist":
+			blockPolicies = append(blockPolicies, p)
+		}
+	}
+
+	verdicts := make([]ResourceAccessVerdict, 0, len(resources))
+	for _, r := range resources {
+		v := ResourceAccessVerdict{
+			ResourceID:      r.ID,
+			ResourceName:    r.Name,
+			Allowed:         true,
+			ReasonCode:      "allowed",
+			ReasonLabel:     "允许使用",
+			MatchedPolicies: []string{},
+		}
+		if r.ScanBlocked {
+			v.Allowed = false
+			v.ReasonCode = "scan_blocked"
+			v.ReasonLabel = "安全扫描风险阻断"
+			verdicts = append(verdicts, v)
+			continue
+		}
+		if !r.Enabled {
+			v.Allowed = false
+			v.ReasonCode = "disabled"
+			v.ReasonLabel = "管理员已停用"
+			verdicts = append(verdicts, v)
+			continue
+		}
+		if (len(r.CategoryAllowedDeptIDs) > 0 || len(r.CategoryAllowedUserIDs) > 0) &&
+			!userMatchesScope(u, r.CategoryAllowedDeptIDs, r.CategoryAllowedUserIDs) {
+			v.Allowed = false
+			v.ReasonCode = "category_hidden"
+			v.ReasonLabel = "未命中分类可见范围"
+			verdicts = append(verdicts, v)
+			continue
+		}
+		if !userMatchesScope(u, r.AllowedDeptIDs, r.AllowedUserIDs) {
+			v.Allowed = false
+			v.ReasonCode = "scope_hidden"
+			v.ReasonLabel = "未命中资源可见范围"
+			verdicts = append(verdicts, v)
+			continue
+		}
+
+		// Apply Block policies first (highest precedence: 屏蔽 > 限定)
+		blocked := false
+		for _, bp := range blockPolicies {
+			if containsStr(bp.TargetResourceIDs, r.ID) {
+				blocked = true
+				v.MatchedPolicies = append(v.MatchedPolicies, "屏蔽:"+bp.Name)
+			}
+		}
+		if blocked {
+			v.Allowed = false
+			v.ReasonCode = "blocked_by_policy"
+			v.ReasonLabel = "被屏蔽策略禁止"
+			verdicts = append(verdicts, v)
+			continue
+		}
+
+		// Apply Restrict policies (exclusive intersection across all matched restrict policies)
+		if len(restrictPolicies) > 0 {
+			for _, rp := range restrictPolicies {
+				if containsStr(rp.TargetResourceIDs, r.ID) {
+					v.MatchedPolicies = append(v.MatchedPolicies, "限定放行:"+rp.Name)
+				} else {
+					v.Allowed = false
+					v.ReasonCode = "not_in_restrict"
+					v.ReasonLabel = "不在限定策略白名单内"
+					v.MatchedPolicies = append(v.MatchedPolicies, "限定排他:"+rp.Name)
+				}
+			}
+		}
+
+		verdicts = append(verdicts, v)
+	}
+	return verdicts
+}
+
+// ==================== SENSITIVE DATA REDACTOR (Security Center) ====================
+
+var (
+	reCNPhone     = regexp.MustCompile(`(?m)(^|[^0-9])(1[3-9]\d)(\d{4})(\d{4})([^0-9]|$)`)
+	reCNIDCard    = regexp.MustCompile(`(?m)(^|[^0-9])([1-9]\d{5})(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(\d{3}[\dXx])([^0-9]|$)`)
+	reSecretToken = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b`)
+	rePrivKey     = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]+PRIVATE KEY-----.*?-----END [A-Z ]+PRIVATE KEY-----`)
+)
+
+// RedactSensitiveText masks PII (Chinese phone/ID card) and leaked secrets/private keys.
+func RedactSensitiveText(s string) (string, int) {
+	count := 0
+	out := rePrivKey.ReplaceAllStringFunc(s, func(string) string {
+		count++
+		return "[REDACTED_PRIVATE_KEY]"
+	})
+	out = reSecretToken.ReplaceAllStringFunc(out, func(m string) string {
+		count++
+		if len(m) > 8 {
+			return m[:4] + "****" + m[len(m)-4:]
+		}
+		return "[REDACTED_TOKEN]"
+	})
+	out = reCNIDCard.ReplaceAllStringFunc(out, func(m string) string {
+		count++
+		sub := reCNIDCard.FindStringSubmatch(m)
+		if len(sub) >= 8 {
+			return sub[1] + sub[2] + "********" + sub[6] + sub[7]
+		}
+		return "[REDACTED_ID]"
+	})
+	out = reCNPhone.ReplaceAllStringFunc(out, func(m string) string {
+		count++
+		sub := reCNPhone.FindStringSubmatch(m)
+		if len(sub) >= 6 {
+			return sub[1] + sub[2] + "****" + sub[4] + sub[5]
+		}
+		return "[REDACTED_PHONE]"
+	})
+	return out, count
+}

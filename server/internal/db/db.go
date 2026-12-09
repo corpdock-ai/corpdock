@@ -21,6 +21,9 @@ var v3SQL string
 //go:embed migrations/004_enterprise_rag_v4.sql
 var v4SQL string
 
+//go:embed migrations/005_enterprise_parity_v5.sql
+var v5SQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -72,6 +75,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if _, err := s.Pool.Exec(ctx, v4SQL); err != nil {
 		return fmt.Errorf("run 004_enterprise_rag_v4.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v5SQL); err != nil {
+		return fmt.Errorf("run 005_enterprise_parity_v5.sql migration: %w", err)
 	}
 	return nil
 }
@@ -283,6 +289,97 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 
 		`UPDATE agents SET kb_ids = array_append(kb_ids, 'kb-faq') WHERE id IN ('agent-analyst', 'agent-hr-policy') AND NOT ('kb-faq' = ANY(kb_ids))`,
 		`UPDATE agent_versions SET kb_ids = array_append(kb_ids, 'kb-faq') WHERE id IN ('ver-analyst-v2', 'ver-hr-v1') AND NOT ('kb-faq' = ANY(kb_ids))`,
+
+		// ==================== v0.5 -> v1.0 Enterprise Parity Seeds ====================
+		`INSERT INTO system_settings (key, value) VALUES
+			('security_center', '{
+				"block_high_risk_skill_install": true,
+				"default_permission_mode": "default_safe",
+				"sandbox_file_backup": true,
+				"sensitive_data_redaction": false,
+				"new_builtin_skill_default_enabled": true,
+				"new_builtin_model_default_enabled": true,
+				"member_custom_skill_policy": {"mode": "restrict", "dept_ids": ["dept-eng"], "user_ids": ["user-admin"]},
+				"member_custom_model_policy": {"mode": "deny_all", "dept_ids": [], "user_ids": []},
+				"member_custom_connector_policy": {"mode": "restrict", "dept_ids": ["dept-eng"], "user_ids": ["user-admin"]},
+				"mcp_hub_url": "https://mcp.corpdock.local/catalog",
+				"featured_skills_enabled": true,
+				"featured_skills_limit": 8,
+				"memory_enabled": true,
+				"memory_write_mode": "explicit_only"
+			}'::jsonb)
+		 ON CONFLICT (key) DO NOTHING`,
+
+		// Four-category starter models (Embedding + Rerank alongside existing Chat models)
+		`UPDATE model_providers SET model_type='chat', source='custom', sort_order=10, description='高性价比主力企业对话与工具调用模型', capabilities='{"supports_vision":false,"supports_thinking":true,"max_context_tokens":128000,"max_output_tokens":8192}'::jsonb WHERE id='model-deepseek' AND description=''`,
+		`UPDATE model_providers SET model_type='chat', source='builtin', sort_order=20, description='通义千问旗舰长文本中文对话模型', capabilities='{"supports_vision":true,"supports_thinking":true,"max_context_tokens":128000,"max_output_tokens":8192}'::jsonb WHERE id='model-qwen' AND description=''`,
+		`INSERT INTO model_providers (id, name, provider_type, model_type, source, base_url, api_key_encrypted, model_id, dimensions, is_default, description, capabilities, allowed_dept_ids, sort_order, enabled) VALUES
+			('model-emb-bge', 'Text-Embedding-3-Small (1024d 向量)', 'openai_compat', 'embedding', 'builtin', 'https://api.openai.com/v1', '', 'text-embedding-3-small', 1024, FALSE, '企业知识库默认 1024 维向量模型，未填专用 Key 时自动复用主力对话通道。', '{"supports_vision":false,"supports_thinking":false,"max_context_tokens":8192,"max_output_tokens":0}'::jsonb, ARRAY['dept-root'], 30, TRUE),
+			('model-rerank-bge', 'BGE-Reranker-v2-M3 (硅基流动/百炼)', 'openai_compat', 'rerank', 'builtin', 'https://api.siliconflow.cn/v1/rerank', '', 'BAAI/bge-reranker-v2-m3', 0, FALSE, '中英文双语高精度 Cross-Encoder 重排模型，用于对 RRF 召回结果二次精排。', '{"supports_vision":false,"supports_thinking":false,"max_context_tokens":8192,"max_output_tokens":0}'::jsonb, ARRAY['dept-root'], 40, TRUE)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		// WorkBuddy-spec 2-level Skill Categories (4 fixed L1 + starter L2)
+		`INSERT INTO skill_categories (id, level, parent_source, name, name_en, description, sort_order, visible, allowed_dept_ids) VALUES
+			('cat-l1-builtin', 1, 'builtin', '内置', 'Built-in', '平台预置官方能力技能，内置免扫开箱即用', 10, TRUE, ARRAY['dept-root']),
+			('cat-l1-custom', 1, 'custom', '企业技能', 'Enterprise Skills', '企业管理员上传与维护的私有 SOP 技能包', 20, TRUE, ARRAY['dept-root']),
+			('cat-l1-skillhub', 1, 'skillhub', 'SkillHub', 'SkillHub', '外部开放社区技能市场精选', 30, TRUE, ARRAY['dept-root']),
+			('cat-l1-suite', 1, 'suite', '套件', 'Suite', '企业办公套件集成技能', 40, TRUE, ARRAY['dept-root']),
+			('cat-l2-data', 2, 'custom', '数据分析', 'Data Analysis', 'Excel 清洗、财务对账、图表绘制与 HTML 报告交付', 10, TRUE, ARRAY['dept-root']),
+			('cat-l2-legal', 2, 'custom', '法务合规', 'Legal & Compliance', '采购合同红线审查、制度问答与合规核对', 20, TRUE, ARRAY['dept-root']),
+			('cat-l2-office', 2, 'builtin', '效率办公', 'Office Productivity', '周报生成、会议纪要整理与公文润色', 30, TRUE, ARRAY['dept-root']),
+			('cat-l2-eng', 2, 'custom', '研发效能', 'Engineering', '代码安全审查、故障排障与发布核对（限研发部）', 40, TRUE, ARRAY['dept-eng'])
+		 ON CONFLICT (id) DO NOTHING`,
+
+		// Enrich starter skills with full WorkBuddy multi-file bundles + featured flags
+		`UPDATE skills SET source='builtin', category_id='cat-l2-data', scan_status='builtin_exempt', scan_risk_level='low', is_featured=TRUE, featured_order=10,
+		 manifest_yaml=E'name: excel-data-report\nversion: v1.0.0\ncategory: 数据分析\nauthor: corpdock-builtin\ndescription: 读取 Excel/CSV 自动清洗并交付可视化 HTML 与多 Sheet 报表\nenv_vars:\n  - REPORT_BRAND_NAME\n'
+		 WHERE id='skill-excel-report' AND manifest_yaml=''`,
+		`UPDATE skills SET source='custom', category_id='cat-l2-legal', scan_status='passed', scan_risk_level='low', is_featured=TRUE, featured_order=20, scanned_at=NOW(),
+		 manifest_yaml=E'name: contract-risk-audit\nversion: v1.0.0\ncategory: 法务合规\nauthor: enterprise-admin\ndescription: 按企业采购红线逐条核对付款账期、违约金与知识产权条款\n'
+		 WHERE id='skill-contract-audit' AND manifest_yaml=''`,
+
+		`INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, policy_mode, allowed_dept_ids, scan_status, scan_risk_level, scanned_at, is_featured, featured_order, enabled) VALUES
+			('skill-weekly-report', 'weekly-report-gen', '部门周报自动汇总与交付', '效率办公', 'cat-l2-office', 'builtin', 'v1.2.0', 'corpdock-builtin',
+			 '自动读取团队本周工作要点或表格，按「本周产出 / 关键指标 / 风险阻塞 / 下周计划」结构生成 Markdown 与 HTML 周报。',
+			 E'# Skill: 部门周报自动汇总与交付\n\n## 适用场景\n当员工要求整理周报、月度复盘或管理层汇报时触发本技能。\n\n## 执行步骤\n1. 先读取 references/weekly_template.md 确认公司统一周报结构。\n2. 如需输出精美汇报页，可运行 python3 /workspace/skills/weekly-report-gen/scripts/build_report.py 生成 HTML 交付到 /workspace/outputs/。\n',
+			 E'name: weekly-report-gen\nversion: v1.2.0\ncategory: 效率办公\nauthor: corpdock-builtin\ndescription: 部门周报结构化汇总与 HTML 交付\n',
+			 'default_allow', ARRAY['dept-root'], 'builtin_exempt', 'low', NOW(), TRUE, 30, TRUE)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		// Seed real multi-file skill bundle entries (SKILL.md + manifest.yaml + scripts/ + references/)
+		`INSERT INTO skill_files (id, skill_id, path, content, size_bytes) VALUES
+			('sf-excel-md', 'skill-excel-report', 'SKILL.md', E'# Skill: Excel 数据清洗与可视化报表\n\n## 触发时机\n当用户上传 Excel / CSV 或要求生成经营分析报表、图表、多 Sheet 汇总时使用。\n\n## 执行步骤\n1. 使用 sandbox_bash 检查 /workspace/uploads/ 中的输入数据。\n2. 优先复用 /workspace/skills/excel-data-report/scripts/analyze_excel.py 脚手架进行统计。\n3. 参考 references/chart_style.md 配色规范，生成带图表的 HTML 与 Excel 输出到 /workspace/outputs/。\n', 420),
+			('sf-excel-yaml', 'skill-excel-report', 'manifest.yaml', E'name: excel-data-report\nversion: v1.0.0\ncategory: 数据分析\nauthor: corpdock-builtin\ndescription: 读取 Excel/CSV 自动清洗并交付可视化 HTML 与多 Sheet 报表\nenv_vars:\n  - REPORT_BRAND_NAME\n', 195),
+			('sf-excel-py', 'skill-excel-report', 'scripts/analyze_excel.py', E'#!/usr/bin/env python3\n"""CorpDock Enterprise Excel/CSV quick summary helper."""\nimport sys, json, os\n\ndef summarize_csv(path: str):\n    import pandas as pd\n    df = pd.read_csv(path) if path.endswith(".csv") else pd.read_excel(path)\n    info = {\n        "rows": int(len(df)),\n        "columns": list(df.columns),\n        "numeric_summary": json.loads(df.describe().to_json()),\n    }\n    print(json.dumps(info, ensure_ascii=False, indent=2))\n\nif __name__ == "__main__":\n    if len(sys.argv) < 2:\n        print("Usage: python3 analyze_excel.py <input.csv|xlsx>")\n        sys.exit(1)\n    summarize_csv(sys.argv[1])\n', 560),
+			('sf-excel-ref', 'skill-excel-report', 'references/chart_style.md', E'# CorpDock 企业报表视觉规范\n- 主色：#165DFF（企坞蓝）\n- 辅助色：#00B42A（正向增长）、#FF7D00（风险提示）、#F53F3F（超标告警）\n- 字体：Inter, PingFang SC, Microsoft YaHei\n- 输出约定：所有最终交付物必须写入 /workspace/outputs/。\n', 260),
+			('sf-contract-md', 'skill-contract-audit', 'SKILL.md', E'# Skill: 采购与销售合同红线审查\n\n## 触发时机\n当员工上传合同、报价单或要求排查法务条款风险时调用。\n\n## 审查步骤\n1. 先读取 references/redlines.md 载入公司最新法务红线清单。\n2. 逐条输出风险等级（高/中/低）、原文摘录、修改建议措辞。\n', 290),
+			('sf-contract-ref', 'skill-contract-audit', 'references/redlines.md', E'# 企业合同法务审查红线清单（2026 版）\n1. **付款账期**：采购预付款原则上不超过 30%，尾款须验收合格后支付。\n2. **违约责任**：单方违约金上限不得超过合同总额 20%，拒绝无限连带赔偿条款。\n3. **知识产权**：委托定制开发的源码与文档著作权归我司所有。\n4. **争议解决**：优先约定原告所在地或上海浦东新区人民法院管辖。\n', 330),
+			('sf-weekly-md', 'skill-weekly-report', 'SKILL.md', E'# Skill: 部门周报自动汇总与交付\n\n## 适用场景\n整理个人/部门周报、复盘报告与管理层汇总 HTML。\n\n## 步骤\n1. 读取 references/weekly_template.md。\n2. 调用 scripts/build_report.py 渲染简洁明亮的企业风格 HTML 到 /workspace/outputs/。\n', 270),
+			('sf-weekly-ref', 'skill-weekly-report', 'references/weekly_template.md', E'# 企坞标准周报结构\n1. **核心结论（3 句话内）**\n2. **本周关键交付与量化指标**\n3. **阻塞风险与需协调事项**\n4. **下周 Top 3 优先级目标**\n', 165),
+			('sf-weekly-py', 'skill-weekly-report', 'scripts/build_report.py', E'#!/usr/bin/env python3\nimport sys, html\nfrom pathlib import Path\n\ndef build(title: str, body: str, out_path: str):\n    doc = f"<!doctype html><meta charset=utf-8><title>{html.escape(title)}</title><body style=font-family:sans-serif;max-width:860px;margin:32px auto;padding:24px><h1>{html.escape(title)}</h1><pre style=white-space:pre-wrap;line-height:1.7>{html.escape(body)}</pre></body>"\n    Path(out_path).write_text(doc, encoding="utf-8")\n    print(f"Wrote {out_path}")\n\nif __name__ == "__main__":\n    build(sys.argv[1] if len(sys.argv)>1 else "周报", sys.argv[2] if len(sys.argv)>2 else "", sys.argv[3] if len(sys.argv)>3 else "/workspace/outputs/weekly_report.html")\n', 580)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		// Seed starter Custom Slash Commands (WorkBuddy 自定义指令 /)
+		`INSERT INTO custom_commands (id, name, description, prompt_template, kb_ids, include_files, enabled) VALUES
+			('cmd-reimburse', 'reimburse', '按公司最新制度快速核算差旅报销额度与审批链', '请先检索公司 2026 差旅与日常报销制度，根据我提供的出差城市、天数和费用明细，逐项核对是否超标，并列出需要谁审批以及是否需要发票。', ARRAY['kb-company','kb-faq'], FALSE, TRUE),
+			('cmd-weekly', 'weekly', '将零散工作记录一键整理为企业标准周报并导出 HTML', '请调用部门周报规范，把下面零散的工作记录整理为「核心结论 / 本周产出 / 风险阻塞 / 下周计划」四段式专业周报，并按需导出精美 HTML 到 /workspace/outputs/：', ARRAY[]::text[], TRUE, TRUE),
+			('cmd-contract', 'contract-check', '依据企业法务红线审查合同条款并输出修改建议表', '请结合企业合同红线清单，逐条检查以下合同文本中的付款账期、违约金上限、知识产权归属与管辖法院风险，输出 Markdown 风险对照表：', ARRAY['kb-company'], TRUE, TRUE),
+			('cmd-review', 'review', '资深工程师视角审查代码逻辑、并发与安全风险', '你是一名资深架构师，请从 1.逻辑缺陷 2.并发与性能 3.安全与越权风险 4.可读性改进 四个维度审查以下内容，每条给出具体修复方案：', ARRAY[]::text[], TRUE, TRUE)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		// Seed starter cross-session user memory
+		`INSERT INTO user_memories (id, user_id, category, content, status, source) VALUES
+			('mem-leo-1', 'user-admin', 'preference', '回答优先给出简明核心结论，复杂流程辅以结构化要点或表格，代码与命令给出可直接复现的步骤。', 'active', 'manual')
+		 ON CONFLICT (id) DO NOTHING`,
+
+		// Seed starter Web Embed Channel (WeKnora 网页嵌入渠道)
+		`INSERT INTO embed_channels (id, name, agent_id, publish_token, allowed_origins, primary_color, page_title, welcome_message, widget_position, rate_limit_per_min, enabled) VALUES
+			('emb-portal-hr', '企业内网行政与制度问答挂件', 'agent-hr-policy', 'em_corpdock_hr_portal_demo_token_01', '["*"]'::jsonb, '#165DFF', '企坞制度问答助手', '你好！我可以帮你查询差旅报销标准、开票税号、WiFi 与 VPN 申请流程。', 'bottom-right', 30, TRUE)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		// Enrich DeepWiki starter connector with v0.5 auth_type & source
+		`UPDATE connectors SET source='builtin', auth_type='none', homepage_url='https://deepwiki.com', allowed_dept_ids=ARRAY['dept-root'] WHERE id='conn-deepwiki' AND homepage_url=''`,
+		`UPDATE connectors SET source='custom', auth_type='api_key', auth_config='{"header_name":"Authorization","key_prefix":"Bearer "}'::jsonb, allowed_dept_ids=ARRAY['dept-sales','dept-fin'] WHERE id='conn-erp' AND auth_type='none'`,
 	}
 
 	for _, q := range stmts {

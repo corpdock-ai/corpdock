@@ -132,9 +132,19 @@ func NewServer(
 	// Enterprise Governance: Models, Org/RBAC, Multi-IM Bindings, Channels, Automations, Audit
 	mux.HandleFunc("GET /api/v1/models", s.handleListModels)
 	mux.HandleFunc("POST /api/v1/models", s.handleCreateModel)
+	mux.HandleFunc("PUT /api/v1/models/reorder", s.handleReorderModels)
 	mux.HandleFunc("PUT /api/v1/models/{id}", s.handleUpdateModel)
 	mux.HandleFunc("DELETE /api/v1/models/{id}", s.handleDeleteModel)
 	mux.HandleFunc("POST /api/v1/models/{id}/test", s.handleTestModel)
+
+	// Unified WorkBuddy Enterprise Policy Engine (Restrict / Block + Permission Lookup) & Security Center
+	mux.HandleFunc("GET /api/v1/policies", s.handleListPolicies)
+	mux.HandleFunc("POST /api/v1/policies", s.handleCreatePolicy)
+	mux.HandleFunc("PUT /api/v1/policies/{id}", s.handleUpdatePolicy)
+	mux.HandleFunc("DELETE /api/v1/policies/{id}", s.handleDeletePolicy)
+	mux.HandleFunc("GET /api/v1/policies/evaluate", s.handleEvaluatePolicies)
+	mux.HandleFunc("GET /api/v1/security/settings", s.handleGetSecuritySettings)
+	mux.HandleFunc("PUT /api/v1/security/settings", s.handleUpdateSecuritySettings)
 
 	mux.HandleFunc("GET /api/v1/departments", s.handleListDepartments)
 	mux.HandleFunc("POST /api/v1/departments", s.handleCreateDepartment)

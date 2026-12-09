@@ -39,6 +39,8 @@ import BillingPage from './components/BillingPage'
 import ChatWorkbench from './components/ChatWorkbench'
 import EnterprisePage from './components/EnterprisePage'
 import KnowledgePage from './components/KnowledgePage'
+import ModelsPage from './components/ModelsPage'
+import SecurityCenterPage from './components/SecurityCenterPage'
 import TracesPage from './components/TracesPage'
 
 type NavId =
@@ -57,6 +59,7 @@ type NavId =
   | 'modules'
   | 'org'
   | 'billing'
+  | 'security'
   | 'audit'
 
 interface NavGroup {
@@ -107,7 +110,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'org', label: '组织与三端账号', icon: Users },
       { id: 'billing', label: '计费与积分中心', icon: Coins },
-      { id: 'audit', label: '安全审计日志', icon: ShieldCheck },
+      { id: 'security', label: '安全中心', icon: ShieldCheck },
+      { id: 'audit', label: '安全审计日志', icon: FileText },
     ],
   },
 ]
@@ -128,6 +132,7 @@ const NAV_TITLE: Record<NavId, string> = {
   modules: '模块空间',
   org: '组织与三端账号',
   billing: '计费与企业积分中心',
+  security: '安全中心 · 综合管理',
   audit: '安全审计日志',
 }
 
@@ -326,7 +331,7 @@ export default function App() {
               {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
             </span>
             <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v0.4.0 · Apache-2.0
+              v0.5.0 · Apache-2.0
             </span>
           </div>
         </header>
@@ -389,10 +394,15 @@ export default function App() {
             <KnowledgePage departments={departments} onReloadGlobal={loadGlobal} />
           )}
 
+          {nav === 'models' && (
+            <ModelsPage models={models} departments={departments} onReloadGlobal={loadGlobal} />
+          )}
+
+          {nav === 'security' && <SecurityCenterPage />}
+
           {nav === 'billing' && <BillingPage />}
 
-          {(nav === 'models' ||
-            nav === 'modules' ||
+          {(nav === 'modules' ||
             nav === 'channels' ||
             nav === 'org' ||
             nav === 'audit') && (

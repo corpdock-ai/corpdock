@@ -132,10 +132,22 @@ export interface ModelItem {
   id: string
   name: string
   provider_type: string
+  model_type?: 'chat' | 'embedding' | 'rerank' | 'vlm'
+  source?: 'builtin' | 'custom'
   base_url: string
   has_api_key: boolean
   masked_api_key: string
   model_id: string
+  dimensions?: number
+  description?: string
+  capabilities?: {
+    supports_vision?: boolean
+    supports_thinking?: boolean
+    max_context_tokens?: number
+    max_output_tokens?: number
+  }
+  visible_channels?: string[]
+  sort_order?: number
   is_default: boolean
   input_price_per_1m?: number
   output_price_per_1m?: number
