@@ -355,7 +355,7 @@ func (s *Server) handleDeleteIMBinding(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListChannels(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, platform, name, mode, app_id, encrypted_secret, COALESCE(default_agent_id,''), enabled, status, updated_at
+		SELECT id, platform, name, mode, app_id, encrypted_secret, COALESCE(default_agent_id,''), version_policy, pinned_version, enabled, status, updated_at
 		FROM channel_configs ORDER BY platform ASC
 	`)
 	if err != nil {
@@ -365,15 +365,16 @@ func (s *Server) handleListChannels(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, plat, name, mode, appID, enc, aid, status string
+		var id, plat, name, mode, appID, enc, aid, vpol, pver, status string
 		var enabled bool
 		var ts time.Time
-		if rows.Scan(&id, &plat, &name, &mode, &appID, &enc, &aid, &enabled, &status, &ts) == nil {
+		if rows.Scan(&id, &plat, &name, &mode, &appID, &enc, &aid, &vpol, &pver, &enabled, &status, &ts) == nil {
 			dec, _ := s.vault.Decrypt(enc)
 			items = append(items, map[string]any{
 				"id": id, "platform": plat, "name": name, "mode": mode,
 				"app_id": appID, "has_secret": dec != "", "masked_secret": crypto.Mask(dec),
-				"default_agent_id": aid, "enabled": enabled, "status": status, "updated_at": ts,
+				"default_agent_id": aid, "version_policy": vpol, "pinned_version": pver,
+				"enabled": enabled, "status": status, "updated_at": ts,
 			})
 		}
 	}
@@ -386,11 +387,16 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		AppID          string `json:"app_id"`
 		AppSecret      string `json:"app_secret"`
 		DefaultAgentID string `json:"default_agent_id"`
+		VersionPolicy  string `json:"version_policy"`
+		PinnedVersion  string `json:"pinned_version"`
 		Enabled        bool   `json:"enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
+	}
+	if body.VersionPolicy == "" {
+		body.VersionPolicy = "follow_latest"
 	}
 	status := "configured"
 	if body.Enabled && body.AppID != "" {
@@ -403,16 +409,16 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 	if body.AppSecret != "" {
 		enc, _ := s.vault.Encrypt(body.AppSecret)
 		_, _ = s.store.Pool.Exec(r.Context(), `
-			UPDATE channel_configs SET app_id=$2, encrypted_secret=$3, default_agent_id=$4, enabled=$5, status=$6, updated_at=NOW()
+			UPDATE channel_configs SET app_id=$2, encrypted_secret=$3, default_agent_id=$4, version_policy=$5, pinned_version=$6, enabled=$7, status=$8, updated_at=NOW()
 			WHERE platform=$1
-		`, plat, body.AppID, enc, aid, body.Enabled, status)
+		`, plat, body.AppID, enc, aid, body.VersionPolicy, body.PinnedVersion, body.Enabled, status)
 	} else {
 		_, _ = s.store.Pool.Exec(r.Context(), `
-			UPDATE channel_configs SET app_id=$2, default_agent_id=$3, enabled=$4, status=$5, updated_at=NOW()
+			UPDATE channel_configs SET app_id=$2, default_agent_id=$3, version_policy=$4, pinned_version=$5, enabled=$6, status=$7, updated_at=NOW()
 			WHERE platform=$1
-		`, plat, body.AppID, aid, body.Enabled, status)
+		`, plat, body.AppID, aid, body.VersionPolicy, body.PinnedVersion, body.Enabled, status)
 	}
-	s.audit(r.Context(), r, "update_channel", "channel", plat, map[string]any{"enabled": body.Enabled})
+	s.audit(r.Context(), r, "update_channel", "channel", plat, map[string]any{"enabled": body.Enabled, "version_policy": body.VersionPolicy})
 	writeJSON(w, http.StatusOK, map[string]any{"platform": plat, "status": status})
 }
 

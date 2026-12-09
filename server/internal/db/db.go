@@ -12,6 +12,9 @@ import (
 //go:embed migrations/001_init.sql
 var initSQL string
 
+//go:embed migrations/002_wma_parity.sql
+var paritySQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -54,6 +57,9 @@ func (s *Store) Close() {
 func (s *Store) Migrate(ctx context.Context) error {
 	if _, err := s.Pool.Exec(ctx, initSQL); err != nil {
 		return fmt.Errorf("run 001_init.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, paritySQL); err != nil {
+		return fmt.Errorf("run 002_wma_parity.sql migration: %w", err)
 	}
 	return nil
 }
@@ -155,6 +161,46 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 				"embedding_provider": {"active": "openai-compat", "base_url": "https://api.siliconflow.cn/v1", "model": "BAAI/bge-m3", "dimensions": 1024, "options": ["openai-compat", "ollama", "vllm"]}
 			}'::jsonb)
 		 ON CONFLICT (key) DO NOTHING`,
+
+		`UPDATE agents SET avatar_color='#2563EB' WHERE id='agent-analyst'`,
+		`UPDATE agents SET avatar_color='#0EA5E9' WHERE id='agent-hr-policy'`,
+
+		`INSERT INTO agent_versions (id, agent_id, version_tag, traffic_weight, description, model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids, manifest, published_by) VALUES
+			('ver-analyst-v2', 'agent-analyst', 'V2.0', 100, '接入隔离 Docker 沙箱与 Excel/HTML 双产物交付，优化工具调用准确率', 'model-deepseek',
+			 '你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用 sandbox_bash、sandbox_write_file、sandbox_list_outputs 与 kb_search 工具，直接交付可执行验证的真实文件产物（写入 /workspace/outputs/），不要只给空洞建议。回答简洁专业、先给结论再列步骤。',
+			 '你好！我是 CorpDock 企业数据分析专家。把数据需求或表格发给我，我会在隔离沙箱中写代码跑完，并把最终报告文件直接交给你。',
+			 '["在沙箱中生成一份 Q4 模拟销售数据 Excel 和可视化 HTML 报告","查询公司 2026 年北京出差住宿和餐补报销标准","帮我列出当前沙箱环境里预装了哪些 Python 数据分析库"]'::jsonb,
+			 ARRAY['skill-excel-report', 'skill-policy-qa'], ARRAY['conn-erp-demo'], ARRAY['kb-company'],
+			 '{"version":"2.0","system_prompt":"CorpDock 企业数据分析专家","skills":[{"type":"skill","id":"skill-excel-report","version":"v1.0.0"}],"mcp_servers":[{"id":"conn-erp-demo"}]}'::jsonb,
+			 'Leo (企业超管)'),
+			('ver-analyst-v1', 'agent-analyst', 'V1.0', 0, '初始版本，支持基础数据分析问答与报表建议', 'model-deepseek',
+			 '你是企业数据分析助手，帮助团队解读销售报表。',
+			 '你好！请问需要分析什么数据？',
+			 '["帮我分析本月销售趋势"]'::jsonb,
+			 ARRAY['skill-excel-report'], ARRAY[]::TEXT[], ARRAY['kb-company'],
+			 '{"version":"2.0","system_prompt":"初始版本","skills":[{"type":"skill","id":"skill-excel-report","version":"v1.0.0"}]}'::jsonb,
+			 'Leo (企业超管)'),
+			('ver-hr-v1', 'agent-hr-policy', 'V1.0', 100, '初始发布版本，绑定公司通用制度与员工手册 RAG 知识库', 'model-deepseek',
+			 '你是企业制度与合规专家。回答前必须先调用 kb_search 工具检索企业知识库，严格依据检索到的原文条款作答并标注出处。',
+			 '你好！我是企业制度与合规助手。请直接向我提问公司报销、考勤或审批流程。',
+			 '["北京出差住酒店上限是多少钱？餐补怎么算？","单笔 3500 元的采购报销需要谁审批？"]'::jsonb,
+			 ARRAY['skill-policy-qa'], ARRAY[]::TEXT[], ARRAY['kb-company'],
+			 '{"version":"2.0","system_prompt":"企业制度与合规专家","skills":[{"type":"skill","id":"skill-policy-qa","version":"v1.0.0"}]}'::jsonb,
+			 'Leo (企业超管)')
+		 ON CONFLICT (id) DO NOTHING`,
+
+		`INSERT INTO sessions (id, agent_id, user_id, channel, title, status) VALUES
+			('sess-seed-policy', 'agent-hr-policy', 'user-sales1', 'feishu', '查询北京出差住宿和餐补报销标准', 'active')
+		 ON CONFLICT (id) DO NOTHING`,
+
+		`INSERT INTO traces (id, session_id, agent_id, user_id, channel, input_text, output_text, status, duration_ms, first_token_ms, tokens_used, cost_credits, spans, created_at) VALUES
+			('trc-seed-001', 'sess-seed-policy', 'agent-hr-policy', 'user-sales1', 'feishu',
+			 '从知识库查一下北京出差住宿和餐补的报销标准',
+			 '一线城市（北上广深）住宿标准上限 550 元/晚；出差餐补统一按 100 元/天随单发放，无需发票。来源：《2026差旅与日常报销制度.md》',
+			 'success', 2480, 620, 1420, 0.42,
+			 '[{"id":"sp-1","kind":"USER","name":"current_input","start_ms":0,"duration_ms":2,"status":"ok","input":"从知识库查一下北京出差住宿和餐补的报销标准","output":""},{"id":"sp-2","kind":"SYSTEM","name":"prompt.0","start_ms":2,"duration_ms":3,"status":"ok","input":"你是企业制度与合规专家。回答前必须先调用 kb_search 工具检索企业知识库...","output":""},{"id":"sp-3","kind":"LLM","name":"eino.plan","start_ms":5,"duration_ms":615,"status":"ok","input":"决定调用 kb_search 检索差旅报销条款","output":"tool_call: kb_search(query=北京出差住宿标准)"},{"id":"sp-4","kind":"TOOL","name":"kb_search","start_ms":620,"duration_ms":180,"status":"ok","input":"{\"query\":\"北京出差住宿标准\",\"departments\":[\"dept-root\",\"dept-sales\"]}","output":"命中 2 条授权制度片段：一线城市住宿上限 550 元/晚，餐补 100 元/天"},{"id":"sp-5","kind":"LLM","name":"eino.synthesize","start_ms":800,"duration_ms":1680,"status":"ok","input":"基于 2 条原文片段生成带引用的精准回复","output":"一线城市（北上广深）住宿标准上限 550 元/晚；出差餐补统一按 100 元/天随单发放。"}]'::jsonb,
+			 NOW() - INTERVAL '25 minutes')
+		 ON CONFLICT (id) DO NOTHING`,
 	}
 
 	for _, q := range stmts {

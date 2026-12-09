@@ -67,10 +67,14 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, slug, name, avatar, description, welcome_message, starter_prompts,
-		       COALESCE(model_provider_id,''), system_prompt, skill_ids, connector_ids, kb_ids,
-		       channels, sandbox_enabled, network_policy, version, allowed_dept_ids, enabled, updated_at
-		FROM agents ORDER BY created_at ASC
+		SELECT a.id, a.slug, a.name, a.avatar, a.avatar_color, a.description, a.welcome_message, a.starter_prompts,
+		       COALESCE(a.model_provider_id,''), COALESCE(m.name, m.model_id, '默认模型'), a.system_prompt, a.skill_ids,
+		       a.connector_ids, a.kb_ids, a.channels, a.sandbox_enabled, a.network_policy, a.version,
+		       a.publish_scope, a.access_config, a.allowed_dept_ids, a.enabled, a.updated_at,
+		       (SELECT COUNT(*) FROM sessions s WHERE s.agent_id = a.id) AS session_count
+		FROM agents a
+		LEFT JOIN model_providers m ON m.id = a.model_provider_id
+		ORDER BY a.created_at ASC
 	`)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -80,18 +84,20 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, slug, name, avatar, desc, welcome, mid, sysPrompt, netPol, ver string
-		var starters, channels json.RawMessage
+		var id, slug, name, avatar, color, desc, welcome, mid, mname, sysPrompt, netPol, ver, pubScope string
+		var starters, channels, accessCfg json.RawMessage
 		var skills, conns, kbs, depts []string
 		var sbEnabled, enabled bool
 		var updated time.Time
-		if rows.Scan(&id, &slug, &name, &avatar, &desc, &welcome, &starters, &mid, &sysPrompt, &skills, &conns, &kbs, &channels, &sbEnabled, &netPol, &ver, &depts, &enabled, &updated) == nil {
+		var sessCnt int
+		if rows.Scan(&id, &slug, &name, &avatar, &color, &desc, &welcome, &starters, &mid, &mname, &sysPrompt, &skills, &conns, &kbs, &channels, &sbEnabled, &netPol, &ver, &pubScope, &accessCfg, &depts, &enabled, &updated, &sessCnt) == nil {
 			items = append(items, map[string]any{
-				"id": id, "slug": slug, "name": name, "avatar": avatar, "description": desc,
-				"welcome_message": welcome, "starter_prompts": starters, "model_provider_id": mid,
+				"id": id, "slug": slug, "name": name, "avatar": avatar, "avatar_color": color, "description": desc,
+				"welcome_message": welcome, "starter_prompts": starters, "model_provider_id": mid, "model_name": mname,
 				"system_prompt": sysPrompt, "skill_ids": skills, "connector_ids": conns, "kb_ids": kbs,
 				"channels": channels, "sandbox_enabled": sbEnabled, "network_policy": netPol,
-				"version": ver, "allowed_dept_ids": depts, "enabled": enabled, "updated_at": updated,
+				"version": ver, "publish_scope": pubScope, "access_config": accessCfg,
+				"allowed_dept_ids": depts, "enabled": enabled, "updated_at": updated, "session_count": sessCnt,
 			})
 		}
 	}
@@ -156,12 +162,17 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name            string   `json:"name"`
 		Description     string   `json:"description"`
+		WelcomeMessage  string   `json:"welcome_message"`
+		StarterPrompts  []string `json:"starter_prompts"`
 		SystemPrompt    string   `json:"system_prompt"`
 		ModelProviderID string   `json:"model_provider_id"`
 		SandboxEnabled  bool     `json:"sandbox_enabled"`
+		NetworkPolicy   string   `json:"network_policy"`
 		Enabled         bool     `json:"enabled"`
 		SkillIDs        []string `json:"skill_ids"`
+		ConnectorIDs    []string `json:"connector_ids"`
 		KBIDs           []string `json:"kb_ids"`
+		Channels        []string `json:"channels"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -171,10 +182,24 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	if body.ModelProviderID != "" {
 		mid = &body.ModelProviderID
 	}
+	if body.NetworkPolicy == "" {
+		body.NetworkPolicy = "none"
+	}
+	startersJSON, _ := json.Marshal(body.StarterPrompts)
+	if len(body.StarterPrompts) == 0 {
+		startersJSON = []byte("[]")
+	}
+	chJSON, _ := json.Marshal(body.Channels)
+	if len(body.Channels) == 0 {
+		chJSON = []byte(`["web"]`)
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `
-		UPDATE agents SET name=$2, description=$3, system_prompt=$4, model_provider_id=$5, sandbox_enabled=$6, enabled=$7, skill_ids=$8, kb_ids=$9, updated_at=NOW()
+		UPDATE agents
+		SET name=$2, description=$3, welcome_message=$4, starter_prompts=$5::jsonb, system_prompt=$6,
+		    model_provider_id=$7, sandbox_enabled=$8, network_policy=$9, enabled=$10,
+		    skill_ids=$11, connector_ids=$12, kb_ids=$13, channels=$14::jsonb, updated_at=NOW()
 		WHERE id=$1
-	`, id, body.Name, body.Description, body.SystemPrompt, mid, body.SandboxEnabled, body.Enabled, body.SkillIDs, body.KBIDs)
+	`, id, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), body.SystemPrompt, mid, body.SandboxEnabled, body.NetworkPolicy, body.Enabled, body.SkillIDs, body.ConnectorIDs, body.KBIDs, string(chJSON))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -373,7 +398,7 @@ func (s *Server) handleCreateConnector(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListCredentials(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, name, cred_type, encrypted_payload, description, allowed_dept_ids, created_at
+		SELECT id, name, cred_type, encrypted_payload, description, allowed_dept_ids, status, rotated_at, created_at
 		FROM credentials ORDER BY created_at DESC
 	`)
 	if err != nil {
@@ -384,14 +409,15 @@ func (s *Server) handleListCredentials(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, name, ctype, enc, desc string
+		var id, name, ctype, enc, desc, status string
 		var depts []string
-		var ts time.Time
-		if rows.Scan(&id, &name, &ctype, &enc, &desc, &depts, &ts) == nil {
+		var rotated, ts time.Time
+		if rows.Scan(&id, &name, &ctype, &enc, &desc, &depts, &status, &rotated, &ts) == nil {
 			dec, _ := s.vault.Decrypt(enc)
 			items = append(items, map[string]any{
 				"id": id, "name": name, "cred_type": ctype, "masked_secret": crypto.Mask(dec),
-				"description": desc, "allowed_dept_ids": depts, "created_at": ts,
+				"description": desc, "allowed_dept_ids": depts, "status": status,
+				"rotated_at": rotated, "created_at": ts,
 			})
 		}
 	}

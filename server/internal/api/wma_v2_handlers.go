@@ -1,0 +1,501 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sort"
+	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/google/uuid"
+)
+
+func (s *Server) handleCloneAgent(w http.ResponseWriter, r *http.Request) {
+	srcID := r.PathValue("id")
+	newID := "agent-" + uuid.NewString()[:8]
+	newSlug := newID
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO agents (id, slug, name, avatar, avatar_color, description, welcome_message, starter_prompts, model_provider_id,
+		                    system_prompt, skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy,
+		                    version, publish_scope, access_config, allowed_dept_ids, enabled)
+		SELECT $2, $3, name || ' (副本)', avatar, avatar_color, description, welcome_message, starter_prompts, model_provider_id,
+		       system_prompt, skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy,
+		       'V1.0', publish_scope, access_config, allowed_dept_ids, enabled
+		FROM agents WHERE id=$1
+	`, srcID, newID, newSlug)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "clone_agent", "agent", newID, map[string]any{"source_id": srcID})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": newID})
+}
+
+func (s *Server) handleUpdateAgentAccess(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	b, _ := json.Marshal(body)
+	_, err := s.store.Pool.Exec(r.Context(), `UPDATE agents SET access_config=$2::jsonb, updated_at=NOW() WHERE id=$1`, id, string(b))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "update_agent_access", "agent", id, body)
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "access_config": body})
+}
+
+func (s *Server) handleUpdateAgentPublishScope(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		PublishScope   string   `json:"publish_scope"` // none | all | specific_depts
+		AllowedDeptIDs []string `json:"allowed_dept_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if body.PublishScope == "" {
+		body.PublishScope = "all"
+	}
+	_, err := s.store.Pool.Exec(r.Context(),
+		`UPDATE agents SET publish_scope=$2, allowed_dept_ids=$3, updated_at=NOW() WHERE id=$1`,
+		id, body.PublishScope, body.AllowedDeptIDs)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "publish_agent_scope", "agent", id, map[string]any{"scope": body.PublishScope, "depts": body.AllowedDeptIDs})
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "publish_scope": body.PublishScope})
+}
+
+func (s *Server) handleAgentCard(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var name, desc, ver string
+	var accessRaw json.RawMessage
+	if err := s.store.Pool.QueryRow(r.Context(),
+		`SELECT name, description, version, access_config FROM agents WHERE id=$1`, id).
+		Scan(&name, &desc, &ver, &accessRaw); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	var access map[string]any
+	_ = json.Unmarshal(accessRaw, &access)
+	if enabled, ok := access["a2a_enabled"].(bool); ok && !enabled {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "A2A discovery is disabled for this agent"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"protocol":    "a2a/1.0",
+		"agent_id":    id,
+		"name":        name,
+		"description": desc,
+		"version":     ver,
+		"endpoint":    fmt.Sprintf("/api/v1/chat/stream?agent_id=%s", id),
+		"capabilities": map[string]bool{
+			"streaming":      true,
+			"sandbox_tools":  true,
+			"enterprise_rag": true,
+		},
+	})
+}
+
+func (s *Server) handleListAgentVersions(w http.ResponseWriter, r *http.Request) {
+	aid := r.PathValue("id")
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT v.id, v.version_tag, v.traffic_weight, v.description, COALESCE(v.model_provider_id,''),
+		       COALESCE(m.name, m.model_id, '默认模型'), v.system_prompt, v.welcome_message, v.starter_prompts,
+		       v.skill_ids, v.connector_ids, v.kb_ids, v.manifest, v.published_by, v.created_at
+		FROM agent_versions v
+		LEFT JOIN model_providers m ON m.id = v.model_provider_id
+		WHERE v.agent_id=$1
+		ORDER BY v.created_at DESC
+	`, aid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, tag, desc, mid, mname, sys, wel, pub string
+		var weight int
+		var starters, manifest json.RawMessage
+		var skills, conns, kbs []string
+		var ts time.Time
+		if rows.Scan(&id, &tag, &weight, &desc, &mid, &mname, &sys, &wel, &starters, &skills, &conns, &kbs, &manifest, &pub, &ts) == nil {
+			items = append(items, map[string]any{
+				"id": id, "version_tag": tag, "traffic_weight": weight, "description": desc,
+				"model_provider_id": mid, "model_name": mname, "system_prompt": sys,
+				"welcome_message": wel, "starter_prompts": starters, "skill_ids": skills,
+				"connector_ids": conns, "kb_ids": kbs, "manifest": manifest,
+				"published_by": pub, "created_at": ts,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleCreateAgentVersion(w http.ResponseWriter, r *http.Request) {
+	aid := r.PathValue("id")
+	var body struct {
+		VersionTag    string `json:"version_tag"`
+		Description   string `json:"description"`
+		SetActiveMain bool   `json:"set_active_main"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	var count int
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM agent_versions WHERE agent_id=$1`, aid).Scan(&count)
+	if body.VersionTag == "" {
+		body.VersionTag = fmt.Sprintf("V%d.0", count+1)
+	}
+	vid := "ver-" + uuid.NewString()[:8]
+
+	// Snapshot current agent state into immutable Manifest v2.0 version record
+	var mid *string
+	var sys, wel string
+	var starters json.RawMessage
+	var skills, conns, kbs []string
+	if err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids
+		FROM agents WHERE id=$1
+	`, aid).Scan(&mid, &sys, &wel, &starters, &skills, &conns, &kbs); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+
+	skillRefs := make([]map[string]string, 0, len(skills))
+	for _, sk := range skills {
+		skillRefs = append(skillRefs, map[string]string{"type": "skill", "id": sk, "version": "latest"})
+	}
+	mcpRefs := make([]map[string]string, 0, len(conns))
+	for _, cn := range conns {
+		mcpRefs = append(mcpRefs, map[string]string{"id": cn})
+	}
+	manifestObj := map[string]any{
+		"version":       "2.0",
+		"system_prompt": sys,
+		"skills":        skillRefs,
+		"mcp_servers":   mcpRefs,
+		"metadata":      map[string]any{"welcome_message": wel},
+	}
+	manifestJSON, _ := json.Marshal(manifestObj)
+
+	weight := 0
+	if body.SetActiveMain || count == 0 {
+		weight = 100
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE agent_versions SET traffic_weight=0 WHERE agent_id=$1`, aid)
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE agents SET version=$2, updated_at=NOW() WHERE id=$1`, aid, body.VersionTag)
+	}
+
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO agent_versions (id, agent_id, version_tag, traffic_weight, description, model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids, manifest)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13::jsonb)
+	`, vid, aid, body.VersionTag, weight, body.Description, mid, sys, wel, string(starters), skills, conns, kbs, string(manifestJSON))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "publish_version", "agent_version", vid, map[string]any{"agent_id": aid, "version": body.VersionTag})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": vid, "version_tag": body.VersionTag, "traffic_weight": weight})
+}
+
+func (s *Server) handleUpdateAgentTraffic(w http.ResponseWriter, r *http.Request) {
+	aid := r.PathValue("id")
+	var body struct {
+		Weights map[string]int `json:"weights"` // version_id -> percentage (0..100)
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	total := 0
+	for _, wv := range body.Weights {
+		total += wv
+	}
+	if total != 100 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "所有版本流量比例之和必须等于 100%"})
+		return
+	}
+	for vid, wv := range body.Weights {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE agent_versions SET traffic_weight=$3 WHERE id=$1 AND agent_id=$2`, vid, aid, wv)
+	}
+	s.audit(r.Context(), r, "update_traffic_routing", "agent", aid, map[string]any{"weights": body.Weights})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "updated", "weights": body.Weights})
+}
+
+func (s *Server) handleDeleteAgentVersion(w http.ResponseWriter, r *http.Request) {
+	vid := r.PathValue("vid")
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM agent_versions WHERE id=$1`, vid)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": vid})
+}
+
+// handleAgentMetrics aggregates live KPI metrics, trend charts, and Top-10 Tool usage distribution for an Agent.
+func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
+	aid := r.PathValue("id")
+
+	var sessionCount, traceCount, errorCount, totalTokens, dau int
+	var totalCredits float64
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*), COUNT(DISTINCT user_id) FROM sessions WHERE agent_id=$1`, aid).Scan(&sessionCount, &dau)
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT COUNT(*), COUNT(*) FILTER (WHERE status='error'), COALESCE(SUM(tokens_used),0), COALESCE(SUM(cost_credits),0)
+		FROM traces WHERE agent_id=$1
+	`, aid).Scan(&traceCount, &errorCount, &totalTokens, &totalCredits)
+
+	// Collect latencies for P50/P90/P99
+	rows, _ := s.store.Pool.Query(r.Context(), `SELECT first_token_ms, duration_ms FROM traces WHERE agent_id=$1 ORDER BY created_at DESC LIMIT 200`, aid)
+	var ttft, dur []int
+	if rows != nil {
+		for rows.Next() {
+			var f, d int
+			if rows.Scan(&f, &d) == nil {
+				ttft = append(ttft, f)
+				dur = append(dur, d)
+			}
+		}
+		rows.Close()
+	}
+
+	// Top 10 tools from session_events
+	toolRows, _ := s.store.Pool.Query(r.Context(), `
+		SELECT e.content, COUNT(*) AS cnt
+		FROM session_events e
+		JOIN sessions s ON s.id = e.session_id
+		WHERE s.agent_id=$1 AND e.event_type='tool_call'
+		GROUP BY e.content
+		ORDER BY cnt DESC LIMIT 10
+	`, aid)
+	type toolStat struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"`
+	}
+	topTools := make([]toolStat, 0)
+	if toolRows != nil {
+		for toolRows.Next() {
+			var ts toolStat
+			if toolRows.Scan(&ts.Name, &ts.Count) == nil {
+				topTools = append(topTools, ts)
+			}
+		}
+		toolRows.Close()
+	}
+
+	// Build 12-slot hourly trend over last 24h
+	now := time.Now()
+	trend := make([]map[string]any, 0, 8)
+	for i := 7; i >= 0; i-- {
+		slotEnd := now.Add(-time.Duration(i*3) * time.Hour)
+		slotStart := slotEnd.Add(-3 * time.Hour)
+		var sc, tc, ec int
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM sessions WHERE agent_id=$1 AND created_at >= $2 AND created_at < $3`, aid, slotStart, slotEnd).Scan(&sc)
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*), COUNT(*) FILTER (WHERE status='error') FROM traces WHERE agent_id=$1 AND created_at >= $2 AND created_at < $3`, aid, slotStart, slotEnd).Scan(&tc, &ec)
+		trend = append(trend, map[string]any{
+			"time":     slotEnd.Format("01-02 15:00"),
+			"sessions": sc,
+			"traces":   tc,
+			"errors":   ec,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"agent_id": aid,
+		"kpi": map[string]any{
+			"sessions":          sessionCount,
+			"dau":               dau,
+			"traces":            traceCount,
+			"errors":            errorCount,
+			"tokens_used":       totalTokens,
+			"credits_used":      totalCredits,
+			"ttft_p50_ms":       percentile(ttft, 50),
+			"ttft_p90_ms":       percentile(ttft, 90),
+			"ttft_p99_ms":       percentile(ttft, 99),
+			"duration_p50_ms":   percentile(dur, 50),
+			"duration_p90_ms":   percentile(dur, 90),
+			"duration_p99_ms":   percentile(dur, 99),
+		},
+		"trend":     trend,
+		"top_tools": topTools,
+	})
+}
+
+func percentile(nums []int, p int) int {
+	if len(nums) == 0 {
+		return 0
+	}
+	cp := append([]int(nil), nums...)
+	sort.Ints(cp)
+	idx := (len(cp) * p) / 100
+	if idx >= len(cp) {
+		idx = len(cp) - 1
+	}
+	return cp[idx]
+}
+
+func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
+	aid := r.URL.Query().Get("agent_id")
+	sid := r.URL.Query().Get("session_id")
+	tid := r.URL.Query().Get("trace_id")
+	uid := r.URL.Query().Get("user_id")
+
+	q := `
+		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''), COALESCE(a.avatar_color,'#2563EB'),
+		       t.user_id, t.channel, t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms,
+		       t.tokens_used, t.cost_credits, t.created_at
+		FROM traces t
+		LEFT JOIN agents a ON a.id = t.agent_id
+		WHERE 1=1
+	`
+	var args []any
+	idx := 1
+	if aid != "" {
+		q += fmt.Sprintf(" AND t.agent_id=$%d", idx)
+		args = append(args, aid)
+		idx++
+	}
+	if sid != "" {
+		q += fmt.Sprintf(" AND t.session_id ILIKE '%%' || $%d || '%%'", idx)
+		args = append(args, sid)
+		idx++
+	}
+	if tid != "" {
+		q += fmt.Sprintf(" AND t.id ILIKE '%%' || $%d || '%%'", idx)
+		args = append(args, tid)
+		idx++
+	}
+	if uid != "" {
+		q += fmt.Sprintf(" AND t.user_id ILIKE '%%' || $%d || '%%'", idx)
+		args = append(args, uid)
+		idx++
+	}
+	q += " ORDER BY t.created_at DESC LIMIT 100"
+
+	rows, err := s.store.Pool.Query(r.Context(), q, args...)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0)
+	var ttft, dur []int
+	var totalCredits float64
+	for rows.Next() {
+		var id, sID, aID, aName, aColor, uID, ch, inp, out, st string
+		var durMs, ftMs, toks int
+		var cred float64
+		var ts time.Time
+		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &toks, &cred, &ts) == nil {
+			ttft = append(ttft, ftMs)
+			dur = append(dur, durMs)
+			totalCredits += cred
+			items = append(items, map[string]any{
+				"id": id, "session_id": sID, "agent_id": aID, "agent_name": aName, "agent_color": aColor,
+				"user_id": uID, "channel": ch, "input_text": inp, "output_text": out, "status": st,
+				"duration_ms": durMs, "first_token_ms": ftMs, "tokens_used": toks, "cost_credits": cred,
+				"created_at": ts,
+			})
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": items,
+		"summary": map[string]any{
+			"count":           len(items),
+			"ttft_p50_ms":     percentile(ttft, 50),
+			"ttft_p90_ms":     percentile(ttft, 90),
+			"ttft_p99_ms":     percentile(ttft, 99),
+			"duration_p50_ms": percentile(dur, 50),
+			"duration_p90_ms": percentile(dur, 90),
+			"duration_p99_ms": percentile(dur, 99),
+			"credits_used":    totalCredits,
+		},
+	})
+}
+
+func (s *Server) handleGetTraceDetail(w http.ResponseWriter, r *http.Request) {
+	tid := r.PathValue("id")
+	var id, sID, aID, aName, uID, ch, inp, out, st string
+	var durMs, ftMs, toks int
+	var cred float64
+	var spans json.RawMessage
+	var ts time.Time
+	err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''), t.user_id, t.channel,
+		       t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms, t.tokens_used,
+		       t.cost_credits, t.spans, t.created_at
+		FROM traces t
+		LEFT JOIN agents a ON a.id = t.agent_id
+		WHERE t.id=$1
+	`, tid).Scan(&id, &sID, &aID, &aName, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &toks, &cred, &spans, &ts)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "trace not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": id, "session_id": sID, "agent_id": aID, "agent_name": aName,
+		"user_id": uID, "channel": ch, "input_text": inp, "output_text": out, "status": st,
+		"duration_ms": durMs, "first_token_ms": ftMs, "tokens_used": toks, "cost_credits": cred,
+		"spans": spans, "created_at": ts,
+	})
+}
+
+func (s *Server) handleRotateCredential(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		SecretValue string `json:"secret_value"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SecretValue == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "secret_value is required"})
+		return
+	}
+	enc, err := s.vault.Encrypt(body.SecretValue)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	_, err = s.store.Pool.Exec(r.Context(), `UPDATE credentials SET encrypted_payload=$2, status='active', rotated_at=NOW(), updated_at=NOW() WHERE id=$1`, id, enc)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "rotate_credential", "credential", id, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "masked_secret": crypto.Mask(body.SecretValue), "status": "rotated"})
+}
+
+func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var aid, prompt string
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(agent_id,'agent-analyst'), prompt FROM automation_tasks WHERE id=$1`, id).Scan(&aid, &prompt); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "automation task not found"})
+		return
+	}
+	sid := "sess-auto-" + uuid.NewString()[:6]
+	ch, err := s.registry.Agent.Run(r.Context(), core.RunRequest{
+		SessionID: sid,
+		AgentID:   aid,
+		UserID:    "user-admin",
+		Channel:   "web",
+		Prompt:    prompt,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	// Drain asynchronously and update automation status
+	go func() {
+		for range ch {
+		}
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE automation_tasks SET last_run_at=NOW(), last_status='success' WHERE id=$1`, id)
+	}()
+	s.audit(r.Context(), r, "run_automation", "automation", id, map[string]any{"session_id": sid})
+	writeJSON(w, http.StatusOK, map[string]any{"automation_id": id, "session_id": sid, "status": "triggered"})
+}

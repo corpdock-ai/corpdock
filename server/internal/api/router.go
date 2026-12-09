@@ -46,11 +46,23 @@ func NewServer(cfg config.Config, store *db.Store, vault *crypto.Vault, reg *cor
 	mux.HandleFunc("GET /api/v1/artifacts", s.handleListArtifacts)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/download", s.handleDownloadArtifact)
 
-	// WMA: Agents, Runtimes, Skills, Connectors, Credentials, Knowledge Bases
+	// WMA: Agents, Versions, Access, Metrics, Traces, Runtimes, Skills, Connectors, Credentials, Knowledge Bases
 	mux.HandleFunc("GET /api/v1/agents", s.handleListAgents)
 	mux.HandleFunc("POST /api/v1/agents", s.handleCreateAgent)
 	mux.HandleFunc("PUT /api/v1/agents/{id}", s.handleUpdateAgent)
 	mux.HandleFunc("DELETE /api/v1/agents/{id}", s.handleDeleteAgent)
+	mux.HandleFunc("POST /api/v1/agents/{id}/clone", s.handleCloneAgent)
+	mux.HandleFunc("PUT /api/v1/agents/{id}/access", s.handleUpdateAgentAccess)
+	mux.HandleFunc("PUT /api/v1/agents/{id}/publish-scope", s.handleUpdateAgentPublishScope)
+	mux.HandleFunc("GET /api/v1/agents/{id}/agent-card.json", s.handleAgentCard)
+	mux.HandleFunc("GET /api/v1/agents/{id}/versions", s.handleListAgentVersions)
+	mux.HandleFunc("POST /api/v1/agents/{id}/versions", s.handleCreateAgentVersion)
+	mux.HandleFunc("PUT /api/v1/agents/{id}/traffic", s.handleUpdateAgentTraffic)
+	mux.HandleFunc("DELETE /api/v1/agents/{id}/versions/{vid}", s.handleDeleteAgentVersion)
+	mux.HandleFunc("GET /api/v1/agents/{id}/metrics", s.handleAgentMetrics)
+
+	mux.HandleFunc("GET /api/v1/traces", s.handleListTraces)
+	mux.HandleFunc("GET /api/v1/traces/{id}", s.handleGetTraceDetail)
 
 	mux.HandleFunc("GET /api/v1/runtimes", s.handleListRuntimes)
 	mux.HandleFunc("DELETE /api/v1/runtimes/{id}", s.handleDestroyRuntime)
@@ -63,6 +75,7 @@ func NewServer(cfg config.Config, store *db.Store, vault *crypto.Vault, reg *cor
 
 	mux.HandleFunc("GET /api/v1/credentials", s.handleListCredentials)
 	mux.HandleFunc("POST /api/v1/credentials", s.handleCreateCredential)
+	mux.HandleFunc("POST /api/v1/credentials/{id}/rotate", s.handleRotateCredential)
 
 	mux.HandleFunc("GET /api/v1/knowledge-bases", s.handleListKBs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases", s.handleCreateKB)
@@ -89,6 +102,7 @@ func NewServer(cfg config.Config, store *db.Store, vault *crypto.Vault, reg *cor
 
 	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomations)
 	mux.HandleFunc("POST /api/v1/automations", s.handleCreateAutomation)
+	mux.HandleFunc("POST /api/v1/automations/{id}/run", s.handleRunAutomationNow)
 
 	mux.HandleFunc("GET /api/v1/audit/logs", s.handleListAuditLogs)
 
