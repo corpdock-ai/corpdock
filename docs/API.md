@@ -1,0 +1,40 @@
+# CorpDock REST & SSE API 参考（v0.1）
+
+所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off`），保障 SSE 思考与工具流式推送实时到达。
+
+## 1. 系统与可插拔模块空间
+- `GET /api/v1/health`：服务与 PostgreSQL 连通性健康检查
+- `GET /api/v1/system/drivers`：查看当前已挂载的 6 大核心 Go Driver
+- `GET /api/v1/system/modules`：读取数据库中的模块空间热插拔配置
+- `PUT /api/v1/system/modules`：更新 `agent_engine` / `sandbox_runtime` / `knowledge_engine` / `doc_parser` / `embedding_provider` 策略
+
+## 2. 独立对话工作台、文件上传与产物交付
+- `POST /api/v1/chat/stream`：SSE 流式发起自主 Agent 任务
+  - 请求体：`{ "session_id", "agent_id", "model_provider_id", "user_id", "prompt", "channel" }`
+  - 事件流：`session` → `thinking` → `tool_call` → `tool_result` → `artifact` → `message` → `done`
+- `POST /api/v1/sessions/{id}/upload`：上传附件至该会话隔离沙箱 `/workspace/uploads/`（`multipart/form-data`, field=`file`）
+- `GET /api/v1/sessions`：列出最近会话历史
+- `GET /api/v1/sessions/{id}/events`：按序回放 `Session-as-Event-Log` 全量事件
+- `GET /api/v1/artifacts`：集中查询沙箱交付产物列表（支持 `?session_id=` 过滤）
+- `GET /api/v1/artifacts/{id}/download`：下载产物文件（追加 `?inline=1` 可用于浏览器在线预览 HTML/图片）
+
+## 3. Managed Agents（WMA）与企业 AI 资产
+- `GET / POST /api/v1/agents`、`PUT / DELETE /api/v1/agents/{id}`：企业智能体全生命周期管理
+- `GET /api/v1/runtimes`、`DELETE /api/v1/runtimes/{id}`：查看活跃 Docker 沙箱容器并支持一键销毁
+- `GET / POST /api/v1/skills`：企业私有 `SKILL.md` 与下发策略管理
+- `GET / POST /api/v1/connectors`：MCP 连接器、工具白名单与高危审批清单管理
+- `GET / POST /api/v1/credentials`：AES-256-GCM 加密凭据保险库（接口永远仅返回脱敏掩码）
+- `GET / POST /api/v1/automations`：定时自动化任务与三端推送配置
+
+## 4. 企业部门硬隔离知识库（Agentic RAG）
+- `GET / POST /api/v1/knowledge-bases`：创建与查询知识库（独立绑定部门权限、Parser 与 Embedding 模型）
+- `POST /api/v1/knowledge-bases/{id}/documents`：写入并经由可插拔 `DocParser` + `EmbeddingProvider` 自动切块入库
+- `POST /api/v1/knowledge-bases/search`：按 `user_dept_ids` 在 PostgreSQL SQL 层强制前置过滤的混合检索
+
+## 5. 企业治理（BYOK 模型、组织三端绑定、通道与审计）
+- `GET / POST /api/v1/models`、`PUT / DELETE /api/v1/models/{id}`、`POST /api/v1/models/{id}/test`：模型管理与真实连通耗时测试
+- `GET / POST /api/v1/departments`：部门树管理
+- `GET / POST /api/v1/users`、`PATCH /api/v1/users/{id}`：员工、角色、月度预算上限及**离职一键停权**
+- `POST / DELETE /api/v1/users/{id}/im-bindings`：**飞书 / 钉钉 / 企业微信三端外部账号统一绑定**
+- `GET /api/v1/channels`、`PUT /api/v1/channels/{platform}`：三端 IM 长连接凭证配置（加密存库）
+- `GET /api/v1/audit/logs`：企业操作审计追踪（精确到秒）

@@ -81,7 +81,7 @@ flowchart TD
 | `EmbeddingProvider` | **OpenAI 兼容（BGE-M3 / Qwen）** | Ollama / vLLM 本地模型 | 文档与查询文本向量化，按库可换 |
 | `ChannelAdapter` | **飞书 + 钉钉 + 企微** | Slack / Telegram / Web | 员工聊天窗零安装无感干活 |
 
-> 更多接口定义、数据模型与模块拆分请查看 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 更多接口定义、数据模型与模块拆分请查看 [ARCHITECTURE.md](./ARCHITECTURE.md)、[API 文档](./docs/API.md) 与 [可插拔驱动开发指南](./docs/PLUGINS.md)。
 
 ---
 

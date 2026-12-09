@@ -10,6 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.1.0-alpha.3] - 2026-12-09
+
+### Added
+- **Interactive AI Agent Chat UI (`web/src/components/ChatWorkbench.tsx`)**: Session history Event-Log replay, Agent & BYOK model picker, `/workspace/uploads/` file uploader, collapsible Thinking block, **clickable expandable Tool-Call Inspector (Arguments + Stdout/Output tabs)**, Markdown rendering, and Artifact delivery cards with inline HTML Preview modal & Download
+- **Enterprise Pages (`web/src/components/`)**:
+  - Managed Agents (WMA) & Live Docker Runtime inspector (`AgentsPage.tsx`)
+  - AI Assets & Automations (`AssetsPage.tsx`: Skills, MCP Connectors, AES Credentials Vault, Artifacts archive, Cron Automations)
+  - Department-Scoped RAG Knowledge Bases with live SQL RBAC search tester (`KnowledgePage.tsx`)
+  - Enterprise Governance Console (`EnterprisePage.tsx`: BYOK Models + Connectivity Test, 6 Pluggable Module Space switcher, Org & Feishu/DingTalk/WeCom unified account bindings + one-click offboarding, Multi-IM channel config, Audit Logs)
+- **Documentation**: Added `docs/API.md` and `docs/PLUGINS.md`
+
 ## [0.1.0-alpha.2] - 2026-12-09
 
 ### Added
