@@ -93,7 +93,7 @@ func (p *PGKnowledgeEngine) Search(ctx context.Context, query string, userDeptID
 	}
 	defer rows.Close()
 
-	var hits []core.KnowledgeHit
+	hits := make([]core.KnowledgeHit, 0)
 	for rows.Next() {
 		var h core.KnowledgeHit
 		if err := rows.Scan(&h.DocumentID, &h.Title, &h.Content, &h.Score); err != nil {

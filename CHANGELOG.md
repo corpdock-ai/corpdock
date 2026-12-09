@@ -10,6 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.1.0] - 2026-12-09
+
+### Added
+- Completed end-to-end verified M1 closed loop: PostgreSQL 17 (`pgvector`) + CloudWeGo Eino v0.9 + Docker SDK isolated sandbox (`corpdock/sandbox:latest`) + React 19 Enterprise Workbench
+- Added HTTP API unit tests (`server/internal/api/router_test.go`) alongside Vault AES-256-GCM and Sandbox path safety tests
+
+### Fixed
+- Configured `sandbox/Dockerfile` to default to Tsinghua PyPI mirror (`PIP_INDEX_URL`) with 120s timeout, cutting sandbox image build time to ~25s in China networks
+- Returned empty JSON array `[]` instead of `null` when department RBAC knowledge search yields zero unauthorized hits
+- Added inline SVG favicon in `web/index.html` for zero browser console errors
+
 ## [0.1.0-alpha.3] - 2026-12-09
 
 ### Added
