@@ -13,10 +13,12 @@ import (
 
 func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT s.id, COALESCE(s.agent_id,''), COALESCE(a.name,''), COALESCE(s.user_id,''), s.channel, s.title, s.status, s.created_at, s.updated_at
+		SELECT s.id, COALESCE(s.agent_id,''), COALESCE(a.name,''), COALESCE(s.user_id,''), s.channel, s.title, s.status,
+		       COALESCE(s.pinned,FALSE), COALESCE(s.parent_session_id,''), COALESCE(s.permission_mode,'default_safe'),
+		       s.created_at, s.updated_at
 		FROM sessions s
 		LEFT JOIN agents a ON a.id = s.agent_id
-		ORDER BY s.updated_at DESC LIMIT 50
+		ORDER BY COALESCE(s.pinned,FALSE) DESC, s.updated_at DESC LIMIT 80
 	`)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -26,12 +28,14 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, aid, aname, uid, ch, title, status string
+		var id, aid, aname, uid, ch, title, status, parentID, perm string
+		var pinned bool
 		var created, updated time.Time
-		if rows.Scan(&id, &aid, &aname, &uid, &ch, &title, &status, &created, &updated) == nil {
+		if rows.Scan(&id, &aid, &aname, &uid, &ch, &title, &status, &pinned, &parentID, &perm, &created, &updated) == nil {
 			items = append(items, map[string]any{
 				"id": id, "agent_id": aid, "agent_name": aname, "user_id": uid,
-				"channel": ch, "title": title, "status": status,
+				"channel": ch, "title": title, "status": status, "pinned": pinned,
+				"parent_session_id": parentID, "permission_mode": perm,
 				"created_at": created, "updated_at": updated,
 			})
 		}

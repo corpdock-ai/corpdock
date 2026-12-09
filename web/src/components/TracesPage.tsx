@@ -724,8 +724,20 @@ export default function TracesPage({
                           </span>
                           <span className="line-clamp-1 text-[#4E5969]">{tr.output_text}</span>
                         </div>
-                        <div className="mt-1 font-mono text-[10px] text-[#86909C]">
-                          {tr.id} · {tr.session_id}
+                        <div className="mt-1 flex items-center gap-2 font-mono text-[10px] text-[#86909C]">
+                          <span>
+                            {tr.id} · {tr.session_id}
+                          </span>
+                          {tr.feedback_rating === 'up' && (
+                            <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-sans font-medium text-emerald-700">
+                              👍 员工点赞
+                            </span>
+                          )}
+                          {tr.feedback_rating === 'down' && (
+                            <span className="rounded bg-rose-50 px-1.5 py-0.5 font-sans font-medium text-rose-700">
+                              👎 员工反馈待改进
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3">

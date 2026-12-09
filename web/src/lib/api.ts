@@ -124,8 +124,24 @@ export interface TraceItem {
   tokens_used: number
   cost_usd?: number
   cost_credits: number
+  feedback_rating?: 'up' | 'down' | '' | string
+  feedback_note?: string
   spans?: TraceSpan[]
   created_at: string
+}
+
+export interface CitationItem {
+  index: number
+  chunk_id: string
+  document_id: string
+  kb_id: string
+  kb_name: string
+  title: string
+  heading_path: string
+  content: string
+  neighbor?: string
+  score: number
+  match_type: string
 }
 
 export interface ModelItem {
@@ -164,6 +180,9 @@ export interface SessionItem {
   channel: string
   title: string
   status: string
+  pinned?: boolean
+  parent_session_id?: string
+  permission_mode?: string
   created_at: string
   updated_at: string
 }

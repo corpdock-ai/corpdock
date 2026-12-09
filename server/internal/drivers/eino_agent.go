@@ -459,6 +459,33 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 
 	ag, lm := e.loadAgentAndModel(ctx, req.AgentID, req.ModelProviderID, req.UserID)
 
+	// If user @mentioned specific skills in chat, also evaluate and load them via WorkBuddy Policy Engine!
+	if len(req.PreferredSkillSlugs) > 0 && e.store != nil {
+		if srows, serr := e.store.Pool.Query(ctx, `SELECT id FROM skills WHERE slug = ANY($1::text[])`, req.PreferredSkillSlugs); serr == nil {
+			var extraIDs []string
+			for srows.Next() {
+				var sid string
+				if srows.Scan(&sid) == nil {
+					extraIDs = append(extraIDs, sid)
+				}
+			}
+			srows.Close()
+			if len(extraIDs) > 0 {
+				extra := e.loadAuthorizedSkills(ctx, extraIDs, req.UserID)
+				seen := map[string]bool{}
+				for _, sk := range ag.Skills {
+					seen[sk.ID] = true
+				}
+				for _, sk := range extra {
+					if !seen[sk.ID] {
+						ag.Skills = append(ag.Skills, sk)
+						seen[sk.ID] = true
+					}
+				}
+			}
+		}
+	}
+
 	// Materialize authorized multi-file Skills into /workspace/skills/<slug>/ so sandbox scripts & references work directly!
 	if ag.SandboxEnabled && e.sandbox != nil && len(ag.Skills) > 0 {
 		for _, sk := range ag.Skills {
@@ -498,6 +525,7 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 		if meta == nil {
 			meta = map[string]any{}
 		}
+		meta["seq"] = seq
 		ev := core.AgentEvent{
 			Type:      evType,
 			Content:   content,
@@ -773,6 +801,16 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		sysPrompt += sb.String()
 	}
 
+	if len(req.ScopedKBIDs) > 0 || len(req.ScopedDocIDs) > 0 {
+		sysPrompt += fmt.Sprintf("\n\n## 本轮 @提及检索限定\n用户已通过 `@` 显式限定检索范围（kb_ids=%v, doc_ids=%v）。请优先调用 `kb_search` 检索上述范围并在回答正文使用 `[1][2]` 标注引用出处。", req.ScopedKBIDs, req.ScopedDocIDs)
+	}
+	if len(req.PreferredSkillSlugs) > 0 {
+		sysPrompt += fmt.Sprintf("\n\n## 本轮 @提及优先技能\n用户点名使用技能：%v，请优先查阅其 `SKILL.md` / `references/` / `scripts/` 并严格按技能规范交付。", req.PreferredSkillSlugs)
+	}
+	if req.ThinkingEffort == "high" {
+		sysPrompt += "\n\n> 当前已开启深度思考模式，请分步骤严谨推演并核对关键数字与出处。"
+	}
+
 	messages := []*schema.Message{schema.SystemMessage(sysPrompt)}
 	messages = append(messages, priorHistory...)
 	messages = append(messages, schema.UserMessage(req.Prompt))
@@ -785,6 +823,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		Component: "ChatModel",
 	}, cbHandler)
 
+	var turnCitations []map[string]any
 	const maxSteps = 8
 	for step := 1; step <= maxSteps; step++ {
 		// CloudWeGo Eino native Callback Handler automatically records millisecond-exact LLM spans & token usage!
@@ -810,12 +849,16 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			if e.isRedactionEnabled(ctx) {
 				outText, redactedCnt = gov.RedactSensitiveText(outText)
 			}
-			emit(core.EventMessage, outText, map[string]any{
+			msgMeta := map[string]any{
 				"steps":          step,
 				"model":          lm.ModelID,
 				"version":        ag.VersionTag,
 				"redacted_count": redactedCnt,
-			})
+			}
+			if len(turnCitations) > 0 {
+				msgMeta["citations"] = turnCitations
+			}
+			emit(core.EventMessage, outText, msgMeta)
 			emit(core.EventDone, "", nil)
 			return
 		}
@@ -867,6 +910,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			}
 			tSpanIdx := recorder.BeginSpan(spanKind, toolName, argsJSON)
 			resultStr, resultMeta := e.executeTool(ctx, req, ag, lm, priorHistory, userDepts, toolName, argsJSON, mcpTools)
+			if cits, ok := resultMeta["citations"].([]map[string]any); ok && len(cits) > 0 {
+				turnCitations = cits
+			}
 			tStatus := "ok"
 			if okVal, exists := resultMeta["ok"].(bool); exists && !okVal {
 				tStatus = "error"
@@ -1164,11 +1210,16 @@ func (e *EinoAgentEngine) executeTool(
 	case "kb_search":
 		q, _ := args["query"].(string)
 		rewrittenQ := RewriteFollowUpQuery(ctx, lm, priorHistory, q)
+		effectiveKBs := ag.KBIDs
+		if len(req.ScopedKBIDs) > 0 {
+			effectiveKBs = req.ScopedKBIDs
+		}
 		if pgk, ok := e.knowledge.(*PGKnowledgeEngine); ok {
 			resp, err := pgk.AdvancedSearch(ctx, AdvancedSearchRequest{
 				Query:          rewrittenQ,
 				UserDeptIDs:    userDepts,
-				KBIDs:          ag.KBIDs,
+				KBIDs:          effectiveKBs,
+				DocIDs:         req.ScopedDocIDs,
 				TopK:           5,
 				NeighborWindow: 1,
 			})

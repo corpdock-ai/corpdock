@@ -1,0 +1,315 @@
+package api
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// ==================== 1. SESSION POWER APIS (SEARCH / PATCH / DELETE / FORK / REWIND) ====================
+
+func (s *Server) handleSearchSessions(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		s.handleListSessions(w, r)
+		return
+	}
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT DISTINCT s.id, COALESCE(s.agent_id,''), COALESCE(a.name,''), COALESCE(s.user_id,''),
+		       s.channel, s.title, s.status, COALESCE(s.pinned,FALSE), COALESCE(s.parent_session_id,''),
+		       COALESCE(s.permission_mode,'default_safe'), s.created_at, s.updated_at
+		FROM sessions s
+		LEFT JOIN agents a ON a.id = s.agent_id
+		LEFT JOIN session_events e ON e.session_id = s.id
+		WHERE s.title ILIKE '%' || $1 || '%' OR e.content ILIKE '%' || $1 || '%'
+		ORDER BY s.updated_at DESC LIMIT 50
+	`, q)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, aid, aname, uid, ch, title, status, parentID, perm string
+		var pinned bool
+		var created, updated time.Time
+		if rows.Scan(&id, &aid, &aname, &uid, &ch, &title, &status, &pinned, &parentID, &perm, &created, &updated) == nil {
+			items = append(items, map[string]any{
+				"id": id, "agent_id": aid, "agent_name": aname, "user_id": uid,
+				"channel": ch, "title": title, "status": status, "pinned": pinned,
+				"parent_session_id": parentID, "permission_mode": perm,
+				"created_at": created, "updated_at": updated,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Title          *string `json:"title"`
+		Pinned         *bool   `json:"pinned"`
+		PermissionMode *string `json:"permission_mode"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if body.Title != nil {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE sessions SET title=$2, updated_at=NOW() WHERE id=$1`, id, strings.TrimSpace(*body.Title))
+	}
+	if body.Pinned != nil {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE sessions SET pinned=$2, updated_at=NOW() WHERE id=$1`, id, *body.Pinned)
+	}
+	if body.PermissionMode != nil {
+		pm := *body.PermissionMode
+		if pm != "full_access" {
+			pm = "default_safe"
+		}
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE sessions SET permission_mode=$2, updated_at=NOW() WHERE id=$1`, id, pm)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
+}
+
+func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM sessions WHERE id=$1`, id)
+	s.audit(r.Context(), r, "delete_session", "session", id, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+}
+
+func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
+	srcID := r.PathValue("id")
+	var body struct {
+		UpToSeq int    `json:"up_to_seq"`
+		Title   string `json:"title"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+
+	var aid, uid, ch, srcTitle, perm string
+	if err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT COALESCE(agent_id,''), COALESCE(user_id,'user-admin'), channel, title, COALESCE(permission_mode,'default_safe')
+		FROM sessions WHERE id=$1
+	`, srcID).Scan(&aid, &uid, &ch, &srcTitle, &perm); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "源会话不存在"})
+		return
+	}
+	newID := "sess-fork-" + uuid.NewString()[:8]
+	newTitle := strings.TrimSpace(body.Title)
+	if newTitle == "" {
+		newTitle = "[分支] " + srcTitle
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO sessions (id, agent_id, user_id, channel, title, status, parent_session_id, permission_mode)
+		VALUES ($1,$2,$3,$4,$5,'active',$6,$7)
+	`, newID, aid, uid, ch, newTitle, srcID, perm)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	evQ := `SELECT seq, event_type, content, metadata FROM session_events WHERE session_id=$1`
+	var args []any = []any{srcID}
+	if body.UpToSeq > 0 {
+		evQ += ` AND seq <= $2`
+		args = append(args, body.UpToSeq)
+	}
+	evQ += ` ORDER BY seq ASC`
+	copied := 0
+	if rows, err := s.store.Pool.Query(r.Context(), evQ, args...); err == nil {
+		for rows.Next() {
+			var seq int
+			var et, content string
+			var meta json.RawMessage
+			if rows.Scan(&seq, &et, &content, &meta) == nil {
+				_, _ = s.store.Pool.Exec(r.Context(), `
+					INSERT INTO session_events (id, session_id, seq, event_type, content, metadata)
+					VALUES ($1,$2,$3,$4,$5,$6::jsonb)
+				`, "ev-"+uuid.NewString()[:8], newID, seq, et, content, string(meta))
+				copied++
+			}
+		}
+		rows.Close()
+	}
+	s.audit(r.Context(), r, "fork_session", "session", newID, map[string]any{"parent_session_id": srcID, "copied_events": copied})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id":                newID,
+		"parent_session_id": srcID,
+		"title":             newTitle,
+		"copied_events":     copied,
+	})
+}
+
+func (s *Server) handleRewindSession(w http.ResponseWriter, r *http.Request) {
+	sid := r.PathValue("id")
+	var body struct {
+		UpToSeq int `json:"up_to_seq"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.UpToSeq <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "up_to_seq > 0 is required"})
+		return
+	}
+	tag, err := s.store.Pool.Exec(r.Context(), `DELETE FROM session_events WHERE session_id=$1 AND seq > $2`, sid, body.UpToSeq)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE sessions SET updated_at=NOW() WHERE id=$1`, sid)
+	s.audit(r.Context(), r, "rewind_session", "session", sid, map[string]any{"up_to_seq": body.UpToSeq, "removed": tag.RowsAffected()})
+	writeJSON(w, http.StatusOK, map[string]any{"id": sid, "up_to_seq": body.UpToSeq, "removed": tag.RowsAffected()})
+}
+
+// ==================== 2. TRACE FEEDBACK (THUMBS UP / DOWN) ====================
+
+func (s *Server) handleTraceFeedback(w http.ResponseWriter, r *http.Request) {
+	tid := r.PathValue("id")
+	var body struct {
+		Rating string `json:"rating"` // up | down | ""
+		Note   string `json:"note"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if body.Rating != "up" && body.Rating != "down" && body.Rating != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "rating must be up, down, or empty"})
+		return
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `UPDATE traces SET feedback_rating=$2, feedback_note=$3 WHERE id=$1`, tid, body.Rating, body.Note)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "trace_feedback", "trace", tid, map[string]any{"rating": body.Rating})
+	writeJSON(w, http.StatusOK, map[string]any{"id": tid, "feedback_rating": body.Rating, "feedback_note": body.Note})
+}
+
+// ==================== 3. ARTIFACT SYNTAX-HIGHLIGHT TEXT PREVIEW ====================
+
+func (s *Server) handlePreviewArtifact(w http.ResponseWriter, r *http.Request) {
+	artID := r.PathValue("id")
+	var sid, fn, rp, mt string
+	var sz int64
+	if err := s.store.Pool.QueryRow(r.Context(),
+		`SELECT session_id, filename, rel_path, mime_type, size_bytes FROM artifacts WHERE id=$1`, artID).
+		Scan(&sid, &fn, &rp, &mt, &sz); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact not found"})
+		return
+	}
+	rc, err := s.registry.Sandbox.DownloadFile(r.Context(), sid, rp)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact file missing on disk"})
+		return
+	}
+	defer rc.Close()
+
+	ext := strings.ToLower(filepath.Ext(fn))
+	langMap := map[string]string{
+		".py": "python", ".go": "go", ".ts": "typescript", ".tsx": "tsx", ".js": "javascript",
+		".json": "json", ".md": "markdown", ".csv": "csv", ".html": "html", ".htm": "html",
+		".yaml": "yaml", ".yml": "yaml", ".sql": "sql", ".sh": "bash", ".txt": "text", ".xml": "xml",
+	}
+	lang, isText := langMap[ext]
+	if !isText && !strings.HasPrefix(mt, "text/") && !strings.Contains(mt, "json") {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"id": artID, "filename": fn, "mime_type": mt, "size_bytes": sz,
+			"previewable": false, "language": "binary",
+			"content": "该文件为二进制格式（如 Excel/PDF/图片），请点击下载按钮查看。",
+		})
+		return
+	}
+	const maxBytes = 64 * 1024
+	raw, _ := io.ReadAll(io.LimitReader(rc, maxBytes+1))
+	truncated := len(raw) > maxBytes
+	if truncated {
+		raw = raw[:maxBytes]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": artID, "filename": fn, "mime_type": mt, "size_bytes": sz,
+		"previewable": true, "language": lang, "truncated": truncated, "content": string(raw),
+	})
+}
+
+// ==================== 4. EMPLOYEE PORTAL & @MENTION AUTOCOMPLETE FEED ====================
+
+func (s *Server) handlePortalOverview(w http.ResponseWriter, r *http.Request) {
+	deptID := strings.TrimSpace(r.URL.Query().Get("dept_id"))
+	if deptID == "" {
+		deptID = "dept-root"
+	}
+	depts := []string{deptID}
+	if deptID != "dept-root" {
+		depts = append(depts, "dept-root")
+	}
+
+	// Mentionable docs
+	docs := make([]map[string]any, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT d.id, d.kb_id, kb.name, d.filename, COALESCE(d.doc_type,'document')
+		FROM kb_documents d
+		JOIN knowledge_bases kb ON kb.id = d.kb_id
+		WHERE kb.allowed_dept_ids && $1::text[]
+		ORDER BY d.created_at DESC LIMIT 80
+	`, depts); err == nil {
+		for rows.Next() {
+			var id, kbID, kbName, fn, dt string
+			if rows.Scan(&id, &kbID, &kbName, &fn, &dt) == nil {
+				docs = append(docs, map[string]any{
+					"id": id, "kb_id": kbID, "kb_name": kbName, "filename": fn, "doc_type": dt,
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// Featured skills
+	featuredSkills := make([]map[string]any, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, slug, name, category, description, version
+		FROM skills WHERE enabled=TRUE AND is_featured=TRUE
+		ORDER BY featured_order ASC, updated_at DESC LIMIT 12
+	`); err == nil {
+		for rows.Next() {
+			var id, slug, name, cat, desc, ver string
+			if rows.Scan(&id, &slug, &name, &cat, &desc, &ver) == nil {
+				featuredSkills = append(featuredSkills, map[string]any{
+					"id": id, "slug": slug, "name": name, "category": cat, "description": desc, "version": ver,
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// Enabled commands
+	cmds := make([]map[string]any, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, name, description, prompt_template, kb_ids, include_files
+		FROM custom_commands WHERE enabled=TRUE ORDER BY name ASC
+	`); err == nil {
+		for rows.Next() {
+			var id, name, desc, tmpl string
+			var kbIDs []string
+			var inc bool
+			if rows.Scan(&id, &name, &desc, &tmpl, &kbIDs, &inc) == nil {
+				cmds = append(cmds, map[string]any{
+					"id": id, "name": name, "description": desc, "prompt_template": tmpl,
+					"kb_ids": nonNilSlice(kbIDs), "include_files": inc,
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"docs":            docs,
+		"featured_skills": featuredSkills,
+		"commands":        cmds,
+	})
+}

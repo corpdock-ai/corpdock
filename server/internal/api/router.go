@@ -54,13 +54,20 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/system/modules", s.handleGetModules)
 	mux.HandleFunc("PUT /api/v1/system/modules", s.handleUpdateModules)
 
-	// Workspace Chat SSE, File Upload & Artifacts
+	// Workspace Chat SSE, File Upload, Session Fork/Rewind/Search, Trace Feedback, Artifacts & Employee Portal
 	mux.HandleFunc("POST /api/v1/chat/stream", s.handleChatStream)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/upload", s.handleSessionUpload)
 	mux.HandleFunc("GET /api/v1/sessions", s.handleListSessions)
+	mux.HandleFunc("GET /api/v1/sessions/search", s.handleSearchSessions)
+	mux.HandleFunc("PATCH /api/v1/sessions/{id}", s.handlePatchSession)
+	mux.HandleFunc("DELETE /api/v1/sessions/{id}", s.handleDeleteSession)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/fork", s.handleForkSession)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/rewind", s.handleRewindSession)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/events", s.handleSessionEvents)
 	mux.HandleFunc("GET /api/v1/artifacts", s.handleListArtifacts)
+	mux.HandleFunc("GET /api/v1/artifacts/{id}/preview", s.handlePreviewArtifact)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/download", s.handleDownloadArtifact)
+	mux.HandleFunc("GET /api/v1/portal/overview", s.handlePortalOverview)
 
 	// WMA: Agents, Versions, Access, Metrics, Traces, Runtimes, Skills, Connectors, Credentials, Knowledge Bases
 	mux.HandleFunc("GET /api/v1/agents", s.handleListAgents)
@@ -79,6 +86,7 @@ func NewServer(
 
 	mux.HandleFunc("GET /api/v1/traces", s.handleListTraces)
 	mux.HandleFunc("GET /api/v1/traces/{id}", s.handleGetTraceDetail)
+	mux.HandleFunc("POST /api/v1/traces/{id}/feedback", s.handleTraceFeedback)
 
 	mux.HandleFunc("GET /api/v1/runtimes", s.handleListRuntimes)
 	mux.HandleFunc("POST /api/v1/runtimes/sweep", s.handleSweepRuntimes)
@@ -300,12 +308,18 @@ func (s *Server) handleUpdateModules(w http.ResponseWriter, r *http.Request) {
 }
 
 type chatStreamReq struct {
-	SessionID       string `json:"session_id"`
-	AgentID         string `json:"agent_id"`
-	ModelProviderID string `json:"model_provider_id"`
-	UserID          string `json:"user_id"`
-	Prompt          string `json:"prompt"`
-	Channel         string `json:"channel"`
+	SessionID           string   `json:"session_id"`
+	AgentID             string   `json:"agent_id"`
+	ModelProviderID     string   `json:"model_provider_id"`
+	UserID              string   `json:"user_id"`
+	Prompt              string   `json:"prompt"`
+	Channel             string   `json:"channel"`
+	ScopedKBIDs         []string `json:"scoped_kb_ids"`
+	ScopedDocIDs        []string `json:"scoped_doc_ids"`
+	PreferredSkillSlugs []string `json:"preferred_skill_slugs"`
+	PermissionMode      string   `json:"permission_mode"`
+	ThinkingEffort      string   `json:"thinking_effort"`
+	EnableWebSearch     *bool    `json:"enable_web_search"`
 }
 
 func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
@@ -334,12 +348,18 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-CorpDock-Session-ID", req.SessionID)
 
 	events, err := s.registry.Agent.Run(r.Context(), core.RunRequest{
-		SessionID:       req.SessionID,
-		AgentID:         req.AgentID,
-		ModelProviderID: req.ModelProviderID,
-		UserID:          req.UserID,
-		Channel:         req.Channel,
-		Prompt:          req.Prompt,
+		SessionID:           req.SessionID,
+		AgentID:             req.AgentID,
+		ModelProviderID:     req.ModelProviderID,
+		UserID:              req.UserID,
+		Channel:             req.Channel,
+		Prompt:              req.Prompt,
+		ScopedKBIDs:         req.ScopedKBIDs,
+		ScopedDocIDs:        req.ScopedDocIDs,
+		PreferredSkillSlugs: req.PreferredSkillSlugs,
+		PermissionMode:      req.PermissionMode,
+		ThinkingEffort:      req.ThinkingEffort,
+		EnableWebSearch:     req.EnableWebSearch,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

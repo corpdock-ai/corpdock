@@ -59,6 +59,13 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [previewSkill, setPreviewSkill] = useState<SkillItem | null>(null)
   const [previewArtifact, setPreviewArtifact] = useState<ArtifactItem | null>(null)
+  const [previewTextData, setPreviewTextData] = useState<{
+    previewable: boolean
+    language: string
+    content: string
+    truncated?: boolean
+  } | null>(null)
+  const [artTypeFilter, setArtTypeFilter] = useState<'all' | 'office' | 'code' | 'web'>('all')
   const [rotateTarget, setRotateTarget] = useState<CredentialItem | null>(null)
   const [rotateSecret, setRotateSecret] = useState('')
   const [runningAutoId, setRunningAutoId] = useState('')
@@ -655,98 +662,140 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
 
       {/* ==================== ARTIFACTS ==================== */}
       {section === 'artifacts' && (
-        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
-              <tr>
-                <th className="px-4 py-3 font-medium">产物文件名</th>
-                <th className="px-4 py-3 font-medium">来源会话</th>
-                <th className="px-4 py-3 font-medium">文件大小 / MIME</th>
-                <th className="px-4 py-3 font-medium">生成时间</th>
-                <th className="px-4 py-3 text-right font-medium">操作</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F2F3F5]">
-              {filteredArtifacts.length === 0 ? (
+        <div className="space-y-3">
+          {/* Multi-filter strip (File type pills) */}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-4 py-2.5 text-xs">
+            {[
+              { id: 'all' as const, label: '全部产物' },
+              { id: 'office' as const, label: '表格 / Office (.xlsx/.csv/.pdf/.docx)' },
+              { id: 'web' as const, label: '报告网页 / 文档 (.html/.md)' },
+              { id: 'code' as const, label: '代码 / 数据 (.py/.json/.sql/.txt)' },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setArtTypeFilter(t.id)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  artTypeFilter === t.id
+                    ? 'bg-[#EDF2FE] text-[#165DFF]'
+                    : 'text-[#4E5969] hover:bg-[#F7F8FA]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-xs text-[#86909C]">
-                    暂无沙箱交付产物；去「独立工作台」或「智能体 → 效果测试」运行数据分析任务生成 Excel / HTML 报告即可在此归档。
-                  </td>
+                  <th className="px-4 py-3 font-medium">产物文件名</th>
+                  <th className="px-4 py-3 font-medium">来源会话</th>
+                  <th className="px-4 py-3 font-medium">文件大小 / MIME</th>
+                  <th className="px-4 py-3 font-medium">生成时间</th>
+                  <th className="px-4 py-3 text-right font-medium">操作</th>
                 </tr>
-              ) : (
-                filteredArtifacts.map((a) => {
-                  const isExcel = a.filename.endsWith('.xlsx') || a.filename.endsWith('.csv')
-                  const canPreview =
-                    a.filename.endsWith('.html') ||
-                    a.filename.endsWith('.md') ||
-                    a.filename.endsWith('.txt') ||
-                    a.filename.endsWith('.json') ||
-                    a.mime_type?.startsWith('image/')
-                  return (
-                    <tr key={a.id} className="hover:bg-[#F7F8FA]/80">
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <div
-                            className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-                              isExcel ? 'bg-emerald-50 text-emerald-600' : 'bg-[#EDF2FE] text-[#165DFF]'
-                            }`}
-                          >
-                            {isExcel ? (
-                              <FileSpreadsheet className="h-4 w-4" />
-                            ) : (
-                              <FileText className="h-4 w-4" />
+              </thead>
+              <tbody className="divide-y divide-[#F2F3F5]">
+                {(() => {
+                  const list = filteredArtifacts.filter((a) => {
+                    const fn = a.filename.toLowerCase()
+                    if (artTypeFilter === 'office') return /\.(xlsx|xls|csv|pdf|docx|pptx)$/.test(fn)
+                    if (artTypeFilter === 'web') return /\.(html|htm|md|svg|png|jpg)$/.test(fn)
+                    if (artTypeFilter === 'code') return /\.(py|js|ts|tsx|go|json|yaml|yml|sql|sh|txt)$/.test(fn)
+                    return true
+                  })
+                  if (list.length === 0) {
+                    return (
+                      <tr>
+                        <td colSpan={5} className="py-12 text-center text-xs text-[#86909C]">
+                          暂无符合筛选条件的沙箱交付产物。
+                        </td>
+                      </tr>
+                    )
+                  }
+                  return list.map((a) => {
+                    const isExcel = a.filename.endsWith('.xlsx') || a.filename.endsWith('.csv')
+                    const canPreview =
+                      /\.(html|htm|md|txt|json|csv|py|go|ts|js|yaml|yml|sql|sh)$/i.test(a.filename) ||
+                      a.mime_type?.startsWith('image/')
+                    return (
+                      <tr key={a.id} className="hover:bg-[#F7F8FA]/80">
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center gap-2.5">
+                            <div
+                              className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                                isExcel ? 'bg-emerald-50 text-emerald-600' : 'bg-[#EDF2FE] text-[#165DFF]'
+                              }`}
+                            >
+                              {isExcel ? (
+                                <FileSpreadsheet className="h-4 w-4" />
+                              ) : (
+                                <FileText className="h-4 w-4" />
+                              )}
+                            </div>
+                            <div>
+                              <div className="font-semibold text-[#1D2129]">{a.filename}</div>
+                              <div className="font-mono text-[10px] text-[#86909C]">{a.rel_path}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-[11px] text-[#4E5969]">{a.session_id}</td>
+                        <td className="px-4 py-3.5">
+                          <div className="font-mono text-[#1D2129]">{formatBytes(a.size_bytes)}</div>
+                          <div className="text-[10px] text-[#86909C]">{a.mime_type}</div>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-[11px] text-[#86909C]">
+                          {new Date(a.created_at).toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3.5 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            {canPreview && (
+                              <button
+                                onClick={async () => {
+                                  setPreviewArtifact(a)
+                                  setPreviewTextData(null)
+                                  if (!a.filename.toLowerCase().endsWith('.html') && !a.mime_type?.startsWith('image/')) {
+                                    try {
+                                      const data = await apiJSON<any>(`/api/v1/artifacts/${a.id}/preview`)
+                                      setPreviewTextData(data)
+                                    } catch {
+                                      // fallback to iframe
+                                    }
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                              >
+                                <Eye className="h-3 w-3" />
+                                预览
+                              </button>
                             )}
-                          </div>
-                          <div>
-                            <div className="font-semibold text-[#1D2129]">{a.filename}</div>
-                            <div className="font-mono text-[10px] text-[#86909C]">{a.rel_path}</div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-[11px] text-[#4E5969]">{a.session_id}</td>
-                      <td className="px-4 py-3.5">
-                        <div className="font-mono text-[#1D2129]">{formatBytes(a.size_bytes)}</div>
-                        <div className="text-[10px] text-[#86909C]">{a.mime_type}</div>
-                      </td>
-                      <td className="px-4 py-3.5 font-mono text-[11px] text-[#86909C]">
-                        {new Date(a.created_at).toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-2">
-                          {canPreview && (
-                            <button
-                              onClick={() => setPreviewArtifact(a)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                            {onJumpToSessionTrace && (
+                              <button
+                                onClick={() => onJumpToSessionTrace(a.session_id)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                              >
+                                <ExternalLink className="h-3 w-3" />
+                                溯源
+                              </button>
+                            )}
+                            <a
+                              href={a.download_url}
+                              download={a.filename}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0E42D2]"
                             >
-                              <Eye className="h-3 w-3" />
-                              预览
-                            </button>
-                          )}
-                          {onJumpToSessionTrace && (
-                            <button
-                              onClick={() => onJumpToSessionTrace(a.session_id)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
-                            >
-                              <ExternalLink className="h-3 w-3" />
-                              溯源
-                            </button>
-                          )}
-                          <a
-                            href={a.download_url}
-                            download={a.filename}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0E42D2]"
-                          >
-                            <Download className="h-3 w-3" />
-                            下载
-                          </a>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
+                              <Download className="h-3 w-3" />
+                              下载
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })
+                })()}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -1241,11 +1290,22 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 </button>
               </div>
             </div>
-            <iframe
-              src={previewArtifact.download_url}
-              title={previewArtifact.filename}
-              className="flex-1 w-full bg-white"
-            />
+            {previewTextData ? (
+              <div className="flex-1 overflow-auto bg-[#0F172A] p-5 font-mono text-xs leading-relaxed text-slate-100">
+                <div className="mb-3 flex items-center justify-between border-b border-slate-700 pb-2 text-[11px] text-slate-400">
+                  <span>语法视图：{previewTextData.language || 'text'}</span>
+                  {previewTextData.truncated && <span className="text-amber-400">已截取前 64KB 预览</span>}
+                </div>
+                <pre className="whitespace-pre-wrap">{previewTextData.content}</pre>
+              </div>
+            ) : (
+              <iframe
+                src={`${previewArtifact.download_url}?inline=1`}
+                title={previewArtifact.filename}
+                sandbox="allow-scripts"
+                className="flex-1 w-full bg-white"
+              />
+            )}
           </div>
         </div>
       )}

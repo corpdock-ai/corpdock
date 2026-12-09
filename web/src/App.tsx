@@ -14,6 +14,7 @@ import {
   FileText,
   KeyRound,
   Layers,
+  LayoutGrid,
   MessageSquare,
   MessageSquareText,
   PanelLeftClose,
@@ -42,6 +43,7 @@ import ChatWorkbench from './components/ChatWorkbench'
 import CommandsMemoryPage from './components/CommandsMemoryPage'
 import ConnectorsPage from './components/ConnectorsPage'
 import EmbedWidgetView from './components/EmbedWidgetView'
+import EmployeePortalPage from './components/EmployeePortalPage'
 import EnterprisePage from './components/EnterprisePage'
 import KnowledgePage from './components/KnowledgePage'
 import ModelsPage from './components/ModelsPage'
@@ -50,6 +52,7 @@ import SkillsPage from './components/SkillsPage'
 import TracesPage from './components/TracesPage'
 
 type NavId =
+  | 'portal'
   | 'chat'
   | 'agents'
   | 'skills'
@@ -125,6 +128,7 @@ const NAV_GROUPS: NavGroup[] = [
 ]
 
 const NAV_TITLE: Record<NavId, string> = {
+  portal: '员工 AI 应用广场',
   chat: '独立对话工作台',
   agents: 'Agents 管理',
   skills: '技能管理',
@@ -177,7 +181,13 @@ export default function App() {
 
   // Cross-page navigation context
   const [jumpTraceSession, setJumpTraceSession] = useState<string>('')
-  const [jumpChatCtx, setJumpChatCtx] = useState<{ sessionId: string; agentId: string } | null>(null)
+  const [jumpChatCtx, setJumpChatCtx] = useState<{
+    sessionId?: string
+    agentId?: string
+    prompt?: string
+    skillSlug?: string
+    kbIds?: string[]
+  } | null>(null)
 
   async function loadGlobal() {
     try {
@@ -233,8 +243,20 @@ export default function App() {
           )}
         </div>
 
-        {/* Standalone Chat Shortcut */}
-        <div className="px-2.5 pt-3 pb-2">
+        {/* Employee Portal + Standalone Chat Shortcuts */}
+        <div className="space-y-1.5 px-2.5 pt-3 pb-2">
+          <button
+            onClick={() => setNav('portal')}
+            title="员工 AI 应用广场"
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+              nav === 'portal'
+                ? 'bg-[#165DFF] text-white shadow-xs'
+                : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#1D2129] hover:border-[#165DFF]/40 hover:bg-[#EDF2FE]/50 hover:text-[#165DFF]'
+            }`}
+          >
+            <LayoutGrid className="h-4 w-4 shrink-0" />
+            {!collapsed && <span className="truncate">员工应用广场</span>}
+          </button>
           <button
             onClick={() => setNav('chat')}
             title="独立对话工作台"
@@ -348,19 +370,42 @@ export default function App() {
               {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
             </span>
             <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v0.7.0 · Apache-2.0
+              v0.9.0 · Apache-2.0
             </span>
           </div>
         </header>
 
         {/* Scrollable Content View */}
         <main className="min-h-0 flex-1 overflow-y-auto">
+          {nav === 'portal' && (
+            <EmployeePortalPage
+              agents={agents}
+              skills={skills}
+              kbs={kbs}
+              departments={departments}
+              onLaunchChat={(opts) => {
+                setJumpChatCtx({
+                  agentId: opts.agentId,
+                  prompt: opts.prompt,
+                  skillSlug: opts.skillSlug,
+                  kbIds: opts.kbIds,
+                })
+                setNav('chat')
+              }}
+            />
+          )}
+
           {nav === 'chat' && (
             <ChatWorkbench
               agents={agents}
               models={models}
+              kbs={kbs}
+              skills={skills}
               initialSessionId={jumpChatCtx?.sessionId}
               initialAgentId={jumpChatCtx?.agentId}
+              initialPrompt={jumpChatCtx?.prompt}
+              initialSkillSlug={jumpChatCtx?.skillSlug}
+              initialKbIds={jumpChatCtx?.kbIds}
               onClearInitial={() => setJumpChatCtx(null)}
               onArtifactsUpdated={loadGlobal}
             />

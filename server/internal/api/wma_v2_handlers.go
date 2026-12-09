@@ -349,7 +349,8 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''), COALESCE(a.avatar_color,'#2563EB'),
 		       COALESCE(t.version_tag,'V1.0'), COALESCE(t.model_id,''),
 		       t.user_id, t.channel, t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms,
-		       t.prompt_tokens, t.completion_tokens, t.tokens_used, t.cost_usd, t.cost_credits, t.created_at
+		       t.prompt_tokens, t.completion_tokens, t.tokens_used, t.cost_usd, t.cost_credits,
+		       COALESCE(t.feedback_rating,''), COALESCE(t.feedback_note,''), t.created_at
 		FROM traces t
 		LEFT JOIN agents a ON a.id = t.agent_id
 		WHERE 1=1
@@ -389,11 +390,11 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 	var ttft, dur []int
 	var totalCredits float64
 	for rows.Next() {
-		var id, sID, aID, aName, aColor, vTag, mID, uID, ch, inp, out, st string
+		var id, sID, aID, aName, aColor, vTag, mID, uID, ch, inp, out, st, fbRate, fbNote string
 		var durMs, ftMs, pTok, cTok, toks int
 		var costUSD, cred float64
 		var ts time.Time
-		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &ts) == nil {
+		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &fbRate, &fbNote, &ts) == nil {
 			ttft = append(ttft, ftMs)
 			dur = append(dur, durMs)
 			totalCredits += cred
@@ -403,7 +404,8 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 				"user_id": uID, "channel": ch, "input_text": inp, "output_text": out, "status": st,
 				"duration_ms": durMs, "first_token_ms": ftMs,
 				"prompt_tokens": pTok, "completion_tokens": cTok, "tokens_used": toks,
-				"cost_usd": costUSD, "cost_credits": cred, "created_at": ts,
+				"cost_usd": costUSD, "cost_credits": cred,
+				"feedback_rating": fbRate, "feedback_note": fbNote, "created_at": ts,
 			})
 		}
 	}

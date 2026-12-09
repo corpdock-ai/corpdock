@@ -3,25 +3,44 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   AlertCircle,
+  AtSign,
+  BookMarked,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Copy,
   Cpu,
+  Database,
   Download,
   Eye,
   FileSpreadsheet,
   FileText,
+  GitFork,
   Paperclip,
+  RotateCcw,
   Send,
   ShieldAlert,
+  ShieldCheck,
+  Slash,
   Sparkles,
   Terminal,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   X,
 } from 'lucide-react'
-import { AgentEvent, AgentItem, formatBytes } from '../lib/api'
+import {
+  AgentEvent,
+  AgentItem,
+  CitationItem,
+  CustomCommandItem,
+  KBItem,
+  SkillItem,
+  apiJSON,
+  formatBytes,
+} from '../lib/api'
 
 interface Props {
   agent?: AgentItem
@@ -31,8 +50,15 @@ interface Props {
   events: AgentEvent[]
   onEventsChange: React.Dispatch<React.SetStateAction<AgentEvent[]>>
   onCompleted?: () => void
+  onForkedSession?: (newSessionId: string) => void
   compact?: boolean
   headerTitle?: string
+  kbs?: KBItem[]
+  skills?: SkillItem[]
+  prefillPrompt?: string
+  prefillSkillSlug?: string
+  prefillKbIds?: string[]
+  onConsumedPrefill?: () => void
 }
 
 type ToolBlock = {
@@ -45,20 +71,31 @@ type ToolBlock = {
 }
 
 type DisplayBlock =
-  | { kind: 'user'; content: string }
+  | { kind: 'user'; content: string; seq?: number }
   | { kind: 'thinking'; content: string }
   | ToolBlock
   | { kind: 'approval'; content: string; meta: Record<string, any> }
   | { kind: 'artifact'; artifact: Record<string, any> }
-  | { kind: 'message'; content: string; meta?: Record<string, any> }
+  | {
+      kind: 'message'
+      content: string
+      meta?: Record<string, any>
+      seq?: number
+      traceId?: string
+      citations?: CitationItem[]
+    }
   | { kind: 'done_meta'; meta: Record<string, any> }
   | { kind: 'error'; content: string }
 
 function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
   const blocks: DisplayBlock[] = []
+  let pendingCitations: CitationItem[] = []
+
   for (const ev of events) {
+    const seq = ev.seq ?? (typeof ev.metadata?.seq === 'number' ? ev.metadata.seq : undefined)
     if (ev.type === 'user' && ev.content) {
-      blocks.push({ kind: 'user', content: ev.content })
+      pendingCitations = []
+      blocks.push({ kind: 'user', content: ev.content, seq })
     } else if (ev.type === 'thinking' && ev.content) {
       blocks.push({ kind: 'thinking', content: ev.content })
     } else if (ev.type === 'approval_required') {
@@ -71,6 +108,10 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
         step: Number(ev.metadata?.step ?? 0) || undefined,
       })
     } else if (ev.type === 'tool_result') {
+      const cits = ev.metadata?.meta?.citations || ev.metadata?.citations
+      if (Array.isArray(cits) && cits.length > 0) {
+        pendingCitations = cits
+      }
       let attached = false
       for (let i = blocks.length - 1; i >= 0; i--) {
         const b = blocks[i]
@@ -93,8 +134,27 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
     } else if (ev.type === 'artifact' && ev.metadata) {
       blocks.push({ kind: 'artifact', artifact: ev.metadata })
     } else if (ev.type === 'message' && ev.content) {
-      blocks.push({ kind: 'message', content: ev.content, meta: ev.metadata })
+      const msgCits = Array.isArray(ev.metadata?.citations)
+        ? (ev.metadata.citations as CitationItem[])
+        : pendingCitations
+      blocks.push({
+        kind: 'message',
+        content: ev.content,
+        meta: ev.metadata,
+        seq,
+        citations: msgCits.length > 0 ? msgCits : undefined,
+      })
+      pendingCitations = []
     } else if (ev.type === 'done' && ev.metadata && ev.metadata.trace_id) {
+      // Attach trace_id to the immediately preceding message block so feedback buttons work!
+      for (let i = blocks.length - 1; i >= 0; i--) {
+        const b = blocks[i]
+        if (b.kind === 'message') {
+          b.traceId = String(ev.metadata.trace_id)
+          if (seq && (!b.seq || seq > b.seq)) b.seq = seq
+          break
+        }
+      }
       blocks.push({ kind: 'done_meta', meta: ev.metadata })
     } else if (ev.type === 'error' && ev.content) {
       blocks.push({ kind: 'error', content: ev.content })
@@ -314,16 +374,99 @@ export default function AgentChatPanel({
   events,
   onEventsChange,
   onCompleted,
+  onForkedSession,
   compact = false,
   headerTitle,
+  kbs: propKBs,
+  skills: propSkills,
+  prefillPrompt,
+  prefillSkillSlug,
+  prefillKbIds,
+  onConsumedPrefill,
 }: Props) {
   const [prompt, setPrompt] = useState('')
   const [running, setRunning] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([])
   const [previewUrl, setPreviewUrl] = useState<{ title: string; url: string } | null>(null)
+  const [actionToast, setActionToast] = useState('')
+
+  // v0.9 Mentions (@KB/@Doc/@Skill) & Slash Commands (/)
+  const [allKBs, setAllKBs] = useState<KBItem[]>(propKBs || [])
+  const [allSkills, setAllSkills] = useState<SkillItem[]>(propSkills || [])
+  const [allDocs, setAllDocs] = useState<Array<{ id: string; kb_id: string; kb_name: string; filename: string }>>([])
+  const [allCommands, setAllCommands] = useState<CustomCommandItem[]>([])
+
+  const [scopedKBs, setScopedKBs] = useState<Array<{ id: string; name: string }>>([])
+  const [scopedDocs, setScopedDocs] = useState<Array<{ id: string; name: string }>>([])
+  const [scopedSkills, setScopedSkills] = useState<Array<{ slug: string; name: string }>>([])
+  const [pickerMode, setPickerMode] = useState<'none' | 'mention' | 'command'>('none')
+  const [pickerFilter, setPickerFilter] = useState('')
+
+  // v0.9 Permission Mode & Thinking Effort
+  const [permMode, setPermMode] = useState<'default_safe' | 'full_access'>('default_safe')
+  const [confirmFullModal, setConfirmFullModal] = useState(false)
+  const [deepThinking, setDeepThinking] = useState(false)
+
+  // v0.9 Citation Drawer, Feedback, Save-to-KB modal
+  const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
+  const [feedbackMap, setFeedbackMap] = useState<Record<string, 'up' | 'down'>>({})
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
+  const [saveKbContent, setSaveKbContent] = useState<string | null>(null)
+  const [saveKbTargetId, setSaveKbTargetId] = useState('')
+  const [saveKbFilename, setSaveKbFilename] = useState('')
+
   const fileInputRef = useRef<HTMLInputElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+
+  function showToast(msg: string) {
+    setActionToast(msg)
+    setTimeout(() => setActionToast(''), 3000)
+  }
+
+  useEffect(() => {
+    if (propKBs) setAllKBs(propKBs)
+  }, [propKBs])
+
+  useEffect(() => {
+    if (propSkills) setAllSkills(propSkills)
+  }, [propSkills])
+
+  useEffect(() => {
+    apiJSON<{ docs: any[]; commands: CustomCommandItem[] }>('/api/v1/portal/overview')
+      .then((res) => {
+        setAllDocs(res.docs || [])
+        setAllCommands(res.commands || [])
+      })
+      .catch(() => {})
+    if (!propKBs) {
+      apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases')
+        .then((r) => setAllKBs(r.items || []))
+        .catch(() => {})
+    }
+    if (!propSkills) {
+      apiJSON<{ items: SkillItem[] }>('/api/v1/skills')
+        .then((r) => setAllSkills(r.items || []))
+        .catch(() => {})
+    }
+  }, [])
+
+  // Handle prefill from Employee Portal
+  useEffect(() => {
+    if (prefillPrompt || prefillSkillSlug || (prefillKbIds && prefillKbIds.length > 0)) {
+      if (prefillPrompt) setPrompt(prefillPrompt)
+      if (prefillSkillSlug) {
+        const sk = allSkills.find((s) => s.slug === prefillSkillSlug)
+        setScopedSkills([{ slug: prefillSkillSlug, name: sk?.name || prefillSkillSlug }])
+      }
+      if (prefillKbIds && prefillKbIds.length > 0) {
+        setScopedKBs(
+          prefillKbIds.map((id) => ({ id, name: allKBs.find((k) => k.id === id)?.name || id })),
+        )
+      }
+      onConsumedPrefill?.()
+    }
+  }, [prefillPrompt, prefillSkillSlug, prefillKbIds])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -350,6 +493,7 @@ export default function AgentChatPanel({
     const text = (overridePrompt ?? prompt).trim()
     if (!text || running) return
     setRunning(true)
+    setPickerMode('none')
     if (!overridePrompt) setPrompt('')
 
     const sid = sessionId || `sess-${Date.now().toString(36)}`
@@ -373,6 +517,11 @@ export default function AgentChatPanel({
           model_provider_id: modelProviderId || '',
           prompt: enrichedPrompt,
           channel: 'web',
+          scoped_kb_ids: scopedKBs.map((k) => k.id),
+          scoped_doc_ids: scopedDocs.map((d) => d.id),
+          preferred_skill_slugs: scopedSkills.map((s) => s.slug),
+          permission_mode: permMode,
+          thinking_effort: deepThinking ? 'high' : 'auto',
         }),
       })
       const reader = res.body?.getReader()
@@ -408,267 +557,793 @@ export default function AgentChatPanel({
     }
   }
 
+  async function submitFeedback(traceId: string, rating: 'up' | 'down') {
+    await apiJSON(`/api/v1/traces/${traceId}/feedback`, {
+      method: 'POST',
+      body: JSON.stringify({ rating }),
+    })
+    setFeedbackMap((prev) => ({ ...prev, [traceId]: rating }))
+    showToast(rating === 'up' ? '已记录点赞反馈至 Trace' : '已记录踩反馈至 Trace')
+  }
+
+  async function forkAtSeq(seq?: number) {
+    if (!sessionId) return
+    const res = await apiJSON<{ id: string; title: string }>(`/api/v1/sessions/${sessionId}/fork`, {
+      method: 'POST',
+      body: JSON.stringify({ up_to_seq: seq || 0 }),
+    })
+    showToast(`已创建分支会话：${res.title}`)
+    onForkedSession?.(res.id)
+  }
+
+  async function rewindToSeq(seq?: number) {
+    if (!sessionId || !seq) return
+    if (!confirm('确认将当前会话回滚到此轮回复？该轮之后的消息将被移除。')) return
+    await apiJSON(`/api/v1/sessions/${sessionId}/rewind`, {
+      method: 'POST',
+      body: JSON.stringify({ up_to_seq: seq }),
+    })
+    const evRes = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${sessionId}/events`)
+    onEventsChange(evRes.items || [])
+    showToast('会话已回滚至指定轮次')
+  }
+
+  async function saveAnswerToKB() {
+    if (!saveKbContent || !saveKbTargetId) return
+    const fn = (saveKbFilename.trim() || `AI精选沉淀-${new Date().toISOString().slice(0, 10)}`) + '.md'
+    await apiJSON(`/api/v1/knowledge-bases/${saveKbTargetId}/documents`, {
+      method: 'POST',
+      body: JSON.stringify({ filename: fn, content: saveKbContent }),
+    })
+    setSaveKbContent(null)
+    showToast(`回答已切片向量化并存入知识库：${fn}`)
+  }
+
+  function handlePromptChange(v: string) {
+    setPrompt(v)
+    if (v.startsWith('/') && !v.includes(' ')) {
+      setPickerMode('command')
+      setPickerFilter(v.slice(1).toLowerCase())
+    } else if (v.endsWith('@')) {
+      setPickerMode('mention')
+      setPickerFilter('')
+    } else if (pickerMode === 'command' && !v.startsWith('/')) {
+      setPickerMode('none')
+    }
+  }
+
   const blocks = buildDisplayBlocks(events)
 
   return (
-    <div className="flex h-full flex-col bg-white">
-      {headerTitle && (
-        <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-[#1D2129]">{headerTitle}</span>
-            {sessionId && (
-              <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#86909C]">
-                {sessionId}
-              </span>
-            )}
+    <div className="relative flex h-full bg-white">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {headerTitle && (
+          <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-semibold text-[#1D2129]">{headerTitle}</span>
+              {sessionId && (
+                <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#86909C]">
+                  {sessionId}
+                </span>
+              )}
+            </div>
+            <button
+              onClick={() => {
+                onSessionChange('')
+                onEventsChange([])
+              }}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              清空对话
+            </button>
           </div>
-          <button
-            onClick={() => {
-              onSessionChange('')
-              onEventsChange([])
-            }}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            清空对话
-          </button>
+        )}
+
+        {actionToast && (
+          <div className="border-b border-emerald-200 bg-emerald-50 px-4 py-1.5 text-center text-xs font-medium text-emerald-700">
+            {actionToast}
+          </div>
+        )}
+
+        {/* Messages Scroll Area */}
+        <div className="flex-1 overflow-y-auto bg-[#FAFBFC] px-4 py-5">
+          <div className={`mx-auto space-y-3.5 ${compact ? 'max-w-full' : 'max-w-3xl'}`}>
+            {blocks.length === 0 ? (
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+                <div className="flex items-center gap-3">
+                  <div
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
+                    style={{ backgroundColor: agent?.avatar_color || '#165DFF' }}
+                  >
+                    {(agent?.name || 'AI').slice(0, 1)}
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold text-[#1D2129]">
+                      {agent?.name ?? 'CorpDock 企业智能体'}
+                    </div>
+                    <div className="mt-0.5 text-xs text-[#4E5969]">
+                      {agent?.welcome_message || '你好！输入 `@` 可限定知识库/文档/技能，输入 `/` 可唤起团队快捷指令。'}
+                    </div>
+                  </div>
+                </div>
+                <div className={`mt-4 grid gap-2 ${compact ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
+                  {(agent?.starter_prompts?.length
+                    ? agent.starter_prompts
+                    : [
+                        '在沙箱中生成一份 Q4 模拟销售数据 Excel 和可视化 HTML 报告',
+                        '查询公司 2026 年北京出差住宿和餐补报销标准',
+                      ]
+                  ).map((sp, i) => (
+                    <button
+                      key={i}
+                      onClick={() => handleSend(sp)}
+                      className="flex items-start gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2.5 text-left text-xs text-[#1D2129] transition hover:border-[#165DFF]/50 hover:bg-[#EDF2FE]/50"
+                    >
+                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#165DFF]" />
+                      <span>{sp}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              blocks.map((b, idx) => {
+                if (b.kind === 'user') {
+                  return (
+                    <div key={idx} className="flex justify-end">
+                      <div className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[#DBEAFE] px-4 py-2.5 text-sm leading-relaxed text-[#1E3A8A] whitespace-pre-wrap">
+                        {b.content}
+                      </div>
+                    </div>
+                  )
+                }
+                if (b.kind === 'thinking') {
+                  return <ThinkingCard key={idx} content={b.content} />
+                }
+                if (b.kind === 'tool') {
+                  return <ToolInspectorCard key={idx} block={b} />
+                }
+                if (b.kind === 'artifact') {
+                  const art = b.artifact
+                  const isHtml = String(art.filename || '').endsWith('.html')
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-center justify-between rounded-xl border border-[#B7EB8F] bg-[#F6FFED] px-4 py-3"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#00B42A]/10 text-[#00B42A]">
+                          {String(art.filename).endsWith('.xlsx') ? (
+                            <FileSpreadsheet className="h-5 w-5" />
+                          ) : (
+                            <FileText className="h-5 w-5" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium text-[#1D2129]">{art.filename}</div>
+                          <div className="text-[11px] text-[#4E5969]">
+                            隔离沙箱产物 · {formatBytes(Number(art.size_bytes || 0))}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {isHtml && (
+                          <button
+                            onClick={() =>
+                              setPreviewUrl({ title: art.filename, url: `${art.download_url}?inline=1` })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            预览
+                          </button>
+                        )}
+                        <a
+                          href={art.download_url}
+                          download={art.filename}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          下载
+                        </a>
+                      </div>
+                    </div>
+                  )
+                }
+                if (b.kind === 'approval') {
+                  return <ApprovalCard key={idx} content={b.content} meta={b.meta} onResolved={onCompleted} />
+                }
+                if (b.kind === 'done_meta') {
+                  return (
+                    <div key={idx} className="flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]">
+                      <span className="rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[#4E5969]">
+                        {String(b.meta.version || 'V1.0')} · {String(b.meta.model || 'local')}
+                      </span>
+                      <span className="font-mono">
+                        Tokens: {Number(b.meta.total_tokens || 0)} ({Number(b.meta.prompt_tokens || 0)} in /{' '}
+                        {Number(b.meta.completion_tokens || 0)} out)
+                      </span>
+                      <span className="font-mono text-[#165DFF]">
+                        消耗 {Number(b.meta.cost_credits || 0).toFixed(4)} 积分
+                      </span>
+                      <span className="font-mono">Trace: {String(b.meta.trace_id)}</span>
+                    </div>
+                  )
+                }
+                if (b.kind === 'error') {
+                  return (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2 rounded-xl border border-[#FFCCC7] bg-[#FFF2F0] p-3 text-xs text-[#CF1322]"
+                    >
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span>{b.content}</span>
+                    </div>
+                  )
+                }
+
+                // Assistant Message with Citations + Flagship Action Toolbar
+                const fb = b.traceId ? feedbackMap[b.traceId] : undefined
+                return (
+                  <div key={idx} className="space-y-1.5">
+                    <div className="flex items-center gap-2 text-[11px] font-medium text-[#86909C]">
+                      <span>{agent?.name || 'AI 智能助理'}</span>
+                      {Number(b.meta?.redacted_count || 0) > 0 && (
+                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">
+                          DLP 已脱敏 {b.meta?.redacted_count} 处敏感信息
+                        </span>
+                      )}
+                    </div>
+                    <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+                      <div className="prose prose-sm max-w-none prose-pre:border prose-pre:border-[#E5E7EB] prose-pre:bg-[#F7F8FA] prose-pre:text-[#1D2129]">
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{b.content}</ReactMarkdown>
+                      </div>
+
+                      {/* Clickable [1][2] Citation Badges */}
+                      {b.citations && b.citations.length > 0 && (
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F2F3F5] pt-2.5">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#86909C]">
+                            <BookOpen className="h-3 w-3 text-[#165DFF]" />
+                            引用溯源：
+                          </span>
+                          {b.citations.map((c, ci) => (
+                            <button
+                              key={c.chunk_id || ci}
+                              onClick={() => setActiveCitations({ list: b.citations!, selectedIdx: ci })}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#D4E3FC] bg-[#F0F6FF] px-2 py-0.5 text-[11px] font-medium text-[#165DFF] transition hover:bg-[#EDF2FE]"
+                            >
+                              <span className="font-mono font-bold">[{c.index}]</span>
+                              <span className="max-w-[160px] truncate">{c.title}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Answer Action Toolbar (Copy / Feedback / Save-to-KB / Fork / Rewind) */}
+                      {!compact && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F2F3F5] pt-2 text-[11px] text-[#86909C]">
+                          <button
+                            onClick={() => {
+                              navigator.clipboard?.writeText(b.content)
+                              setCopiedIdx(idx)
+                              setTimeout(() => setCopiedIdx(null), 1500)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+                          >
+                            {copiedIdx === idx ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                            {copiedIdx === idx ? '已复制' : '复制'}
+                          </button>
+
+                          {b.traceId && (
+                            <>
+                              <button
+                                onClick={() => submitFeedback(b.traceId!, 'up')}
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${
+                                  fb === 'up'
+                                    ? 'bg-emerald-50 font-medium text-emerald-700'
+                                    : 'hover:bg-[#F2F3F5] hover:text-[#1D2129]'
+                                }`}
+                                title="点赞此回答"
+                              >
+                                <ThumbsUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                onClick={() => submitFeedback(b.traceId!, 'down')}
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${
+                                  fb === 'down'
+                                    ? 'bg-rose-50 font-medium text-rose-600'
+                                    : 'hover:bg-[#F2F3F5] hover:text-[#1D2129]'
+                                }`}
+                                title="反馈回答不准确"
+                              >
+                                <ThumbsDown className="h-3 w-3" />
+                              </button>
+                            </>
+                          )}
+
+                          <button
+                            onClick={() => {
+                              setSaveKbContent(b.content)
+                              setSaveKbTargetId(allKBs[0]?.id || '')
+                              setSaveKbFilename(`知识沉淀-${new Date().toISOString().slice(0, 10)}`)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#165DFF]"
+                          >
+                            <BookMarked className="h-3 w-3" />
+                            存入知识库
+                          </button>
+
+                          {sessionId && (
+                            <>
+                              <button
+                                onClick={() => forkAtSeq(b.seq)}
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#165DFF]"
+                                title="从此轮回复分叉出新会话"
+                              >
+                                <GitFork className="h-3 w-3" />
+                                分叉会话
+                              </button>
+                              {b.seq && (
+                                <button
+                                  onClick={() => rewindToSeq(b.seq)}
+                                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-amber-700"
+                                  title="回滚到此轮回复"
+                                >
+                                  <RotateCcw className="h-3 w-3" />
+                                  回滚到此轮
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })
+            )}
+            <div ref={bottomRef} />
+          </div>
+        </div>
+
+        {/* Composer with @Mentions, /Commands, Permission Mode & Deep Thinking */}
+        <div className="relative border-t border-[#E5E7EB] bg-white p-3.5">
+          <div className={`mx-auto ${compact ? 'max-w-full' : 'max-w-3xl'}`}>
+            {/* Floating @Mention or /Command Popover */}
+            {pickerMode !== 'none' && (
+              <div className="mb-2 max-h-60 overflow-y-auto rounded-xl border border-[#D4E3FC] bg-white p-2.5 text-xs shadow-lg">
+                <div className="mb-2 flex items-center justify-between border-b border-[#F2F3F5] pb-1.5">
+                  <span className="font-semibold text-[#165DFF]">
+                    {pickerMode === 'command'
+                      ? '选择企业 `/` 快捷指令模板'
+                      : '通过 `@` 显式限定本轮知识库、具体文档或企业技能'}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      value={pickerFilter}
+                      onChange={(e) => setPickerFilter(e.target.value)}
+                      placeholder="筛选..."
+                      className="h-6 w-32 rounded border border-[#E5E7EB] px-2 text-[11px]"
+                    />
+                    <button onClick={() => setPickerMode('none')} className="text-[#86909C] hover:text-[#1D2129]">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {pickerMode === 'command' ? (
+                  <div className="space-y-1">
+                    {allCommands
+                      .filter(
+                        (c) =>
+                          !pickerFilter ||
+                          c.name.toLowerCase().includes(pickerFilter) ||
+                          c.description.toLowerCase().includes(pickerFilter),
+                      )
+                      .map((c) => (
+                        <button
+                          key={c.id}
+                          onClick={() => {
+                            setPrompt(c.prompt_template)
+                            if (c.kb_ids?.length) {
+                              setScopedKBs(
+                                c.kb_ids.map((id) => ({
+                                  id,
+                                  name: allKBs.find((k) => k.id === id)?.name || id,
+                                })),
+                              )
+                            }
+                            setPickerMode('none')
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#EDF2FE]"
+                        >
+                          <div>
+                            <span className="font-mono font-semibold text-[#165DFF]">/{c.name}</span>
+                            <span className="ml-2 text-[#4E5969]">{c.description}</span>
+                          </div>
+                          <span className="text-[10px] text-[#86909C]">点击填充</span>
+                        </button>
+                      ))}
+                  </div>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <div className="mb-1 font-semibold text-[#4E5969]">@知识库</div>
+                      <div className="space-y-1">
+                        {allKBs
+                          .filter((k) => !pickerFilter || k.name.toLowerCase().includes(pickerFilter))
+                          .map((k) => (
+                            <button
+                              key={k.id}
+                              onClick={() => {
+                                if (!scopedKBs.some((x) => x.id === k.id)) {
+                                  setScopedKBs((p) => [...p, { id: k.id, name: k.name }])
+                                }
+                                setPrompt((p) => p.replace(/@$/, ''))
+                                setPickerMode('none')
+                              }}
+                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-[#EDF2FE] hover:text-[#165DFF]"
+                            >
+                              <Database className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{k.name}</span>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1 font-semibold text-[#4E5969]">@具体文档</div>
+                      <div className="space-y-1">
+                        {allDocs
+                          .filter((d) => !pickerFilter || d.filename.toLowerCase().includes(pickerFilter))
+                          .slice(0, 8)
+                          .map((d) => (
+                            <button
+                              key={d.id}
+                              onClick={() => {
+                                if (!scopedDocs.some((x) => x.id === d.id)) {
+                                  setScopedDocs((p) => [...p, { id: d.id, name: d.filename }])
+                                }
+                                setPrompt((p) => p.replace(/@$/, ''))
+                                setPickerMode('none')
+                              }}
+                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-[#EDF2FE] hover:text-[#165DFF]"
+                            >
+                              <FileText className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{d.filename}</span>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1 font-semibold text-[#4E5969]">@企业技能</div>
+                      <div className="space-y-1">
+                        {allSkills
+                          .filter(
+                            (s) =>
+                              s.enabled &&
+                              (!pickerFilter ||
+                                s.name.toLowerCase().includes(pickerFilter) ||
+                                s.slug.toLowerCase().includes(pickerFilter)),
+                          )
+                          .slice(0, 8)
+                          .map((s) => (
+                            <button
+                              key={s.id}
+                              onClick={() => {
+                                if (!scopedSkills.some((x) => x.slug === s.slug)) {
+                                  setScopedSkills((p) => [...p, { slug: s.slug, name: s.name }])
+                                }
+                                setPrompt((p) => p.replace(/@$/, ''))
+                                setPickerMode('none')
+                              }}
+                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-violet-50 hover:text-violet-700"
+                            >
+                              <Sparkles className="h-3 w-3 shrink-0" />
+                              <span className="truncate">{s.name}</span>
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Active Mention & Upload Chips */}
+            {(scopedKBs.length > 0 || scopedDocs.length > 0 || scopedSkills.length > 0 || uploadedFiles.length > 0) && (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {scopedKBs.map((k) => (
+                  <span
+                    key={k.id}
+                    className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700"
+                  >
+                    <Database className="h-3 w-3" />@{k.name}
+                    <button onClick={() => setScopedKBs((p) => p.filter((x) => x.id !== k.id))}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+                {scopedDocs.map((d) => (
+                  <span
+                    key={d.id}
+                    className="inline-flex items-center gap-1 rounded-md border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[11px] text-cyan-800"
+                  >
+                    <FileText className="h-3 w-3" />@{d.name}
+                    <button onClick={() => setScopedDocs((p) => p.filter((x) => x.id !== d.id))}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+                {scopedSkills.map((s) => (
+                  <span
+                    key={s.slug}
+                    className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] text-violet-700"
+                  >
+                    <Sparkles className="h-3 w-3" />@{s.name}
+                    <button onClick={() => setScopedSkills((p) => p.filter((x) => x.slug !== s.slug))}>
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+                {uploadedFiles.map((f, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#165DFF]/30 bg-[#EDF2FE] px-2 py-0.5 text-[11px] text-[#165DFF]"
+                  >
+                    <Paperclip className="h-3 w-3" />
+                    /workspace/uploads/{f}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Mode Control Strip */}
+            {!compact && (
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => setPickerMode(pickerMode === 'mention' ? 'none' : 'mention')}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                  >
+                    <AtSign className="h-3 w-3" />
+                    @知识库 / 技能
+                  </button>
+                  <button
+                    onClick={() => setPickerMode(pickerMode === 'command' ? 'none' : 'command')}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                  >
+                    <Slash className="h-3 w-3" />
+                    /快捷指令
+                  </button>
+                  <button
+                    onClick={() => setDeepThinking((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                      deepThinking
+                        ? 'border-indigo-300 bg-indigo-50 font-medium text-indigo-700'
+                        : 'border-[#E5E7EB] text-[#4E5969]'
+                    }`}
+                  >
+                    <Cpu className="h-3 w-3" />
+                    深度思考{deepThinking ? ' ON' : ''}
+                  </button>
+                </div>
+
+                <button
+                  onClick={() => {
+                    if (permMode === 'default_safe') setConfirmFullModal(true)
+                    else setPermMode('default_safe')
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium ${
+                    permMode === 'full_access'
+                      ? 'border-amber-300 bg-amber-50 text-amber-800'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  {permMode === 'full_access' ? (
+                    <>
+                      <ShieldAlert className="h-3 w-3" />
+                      允许完全访问 (点击切回默认)
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="h-3 w-3" />
+                      默认安全权限
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {/* Main Input Box */}
+            <div className="flex items-center gap-2 rounded-xl border border-[#D9DEE8] bg-white px-2.5 py-1.5 focus-within:border-[#165DFF] focus-within:ring-2 focus-within:ring-[#165DFF]/10">
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) handleFileUpload(file)
+                  e.target.value = ''
+                }}
+              />
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading}
+                title="上传附件到沙箱 /workspace/uploads/"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#165DFF]"
+              >
+                <Paperclip className="h-4 w-4" />
+              </button>
+              <input
+                value={prompt}
+                onChange={(e) => handlePromptChange(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
+                placeholder="输入问题，或输入 `@` 提及知识库/技能、`/` 唤起企业指令..."
+                className="flex-1 bg-transparent text-sm text-[#1D2129] placeholder-[#86909C] outline-none"
+              />
+              <button
+                onClick={() => handleSend()}
+                disabled={running}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white transition hover:bg-[#0E42D2] disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {running ? '运行中' : '发送'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Right-Side Clickable Citation Source Drawer */}
+      {activeCitations && (
+        <aside className="flex w-96 shrink-0 flex-col border-l border-[#E5E7EB] bg-white shadow-lg">
+          <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
+              <BookOpen className="h-4 w-4 text-[#165DFF]" />
+              知识库引用溯源 ({activeCitations.list.length} 条)
+            </div>
+            <button
+              onClick={() => setActiveCitations(null)}
+              className="rounded p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
+            {activeCitations.list.map((c, i) => {
+              const selected = activeCitations.selectedIdx === i
+              return (
+                <div
+                  key={c.chunk_id || i}
+                  onClick={() => setActiveCitations({ ...activeCitations, selectedIdx: i })}
+                  className={`cursor-pointer space-y-2 rounded-xl border p-3.5 transition ${
+                    selected ? 'border-[#165DFF] bg-[#F7FAFF]' : 'border-[#E5E7EB] bg-white hover:border-[#165DFF]/40'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-[#165DFF]">[{c.index}] {c.title}</span>
+                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700">
+                      {c.score.toFixed(2)} · {c.match_type}
+                    </span>
+                  </div>
+                  {c.heading_path && (
+                    <div className="rounded bg-[#F2F3F5] px-2 py-0.5 text-[10px] text-[#4E5969]">
+                      章节：§ {c.heading_path}
+                    </div>
+                  )}
+                  <div className="whitespace-pre-wrap leading-relaxed text-[#1D2129]">{c.content}</div>
+                  {c.neighbor && (
+                    <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-2 text-[11px] text-[#4E5969] whitespace-pre-wrap">
+                      <div className="mb-0.5 font-semibold text-indigo-700">邻域上下文 (#k±1)</div>
+                      {c.neighbor}
+                    </div>
+                  )}
+                  <div className="text-[10px] text-[#86909C]">知识库：{c.kb_name} · doc_id: {c.document_id}</div>
+                </div>
+              )
+            })}
+          </div>
+        </aside>
+      )}
+
+      {/* Save Answer to KB Modal */}
+      {saveKbContent !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-[#1D2129]">将优质回答存入企业知识库</h3>
+              <button onClick={() => setSaveKbContent(null)} className="text-[#86909C]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-xs">
+              <div>
+                <label className="mb-1 block font-medium text-[#4E5969]">目标知识库</label>
+                <select
+                  value={saveKbTargetId}
+                  onChange={(e) => setSaveKbTargetId(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+                >
+                  {allKBs.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[#4E5969]">文档标题</label>
+                <input
+                  value={saveKbFilename}
+                  onChange={(e) => setSaveKbFilename(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
+              <button onClick={() => setSaveKbContent(null)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
+                取消
+              </button>
+              <button
+                onClick={saveAnswerToKB}
+                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white"
+              >
+                立即切片入库
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-4 py-5 bg-[#FAFBFC]">
-        <div className={`mx-auto space-y-3.5 ${compact ? 'max-w-full' : 'max-w-3xl'}`}>
-          {blocks.length === 0 ? (
-            <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
-              <div className="flex items-center gap-3">
-                <div
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                  style={{ backgroundColor: agent?.avatar_color || '#165DFF' }}
-                >
-                  {(agent?.name || 'AI').slice(0, 1)}
-                </div>
-                <div>
-                  <div className="text-sm font-semibold text-[#1D2129]">
-                    {agent?.name ?? 'CorpDock 企业智能体'}
-                  </div>
-                  <div className="mt-0.5 text-xs text-[#4E5969]">
-                    {agent?.welcome_message || '你好！请直接输入任务或点击下方示例开始测试。'}
-                  </div>
-                </div>
-              </div>
-              <div className={`mt-4 grid gap-2 ${compact ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
-                {(agent?.starter_prompts?.length
-                  ? agent.starter_prompts
-                  : [
-                      '在沙箱中生成一份 Q4 模拟销售数据 Excel 和可视化 HTML 报告',
-                      '查询公司 2026 年北京出差住宿和餐补报销标准',
-                    ]
-                ).map((sp, i) => (
-                  <button
-                    key={i}
-                    onClick={() => handleSend(sp)}
-                    className="flex items-start gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2.5 text-left text-xs text-[#1D2129] transition hover:border-[#165DFF]/50 hover:bg-[#EDF2FE]/50"
-                  >
-                    <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#165DFF]" />
-                    <span>{sp}</span>
-                  </button>
-                ))}
-              </div>
+      {/* WorkBuddy Full-Access Risk Confirmation Modal */}
+      {confirmFullModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-3.5 text-sm font-semibold text-amber-900">
+              <ShieldAlert className="h-4 w-4 text-amber-600" />
+              切换至「允许完全访问」模式确认
             </div>
-          ) : (
-            blocks.map((b, idx) => {
-              if (b.kind === 'user') {
-                return (
-                  <div key={idx} className="flex justify-end">
-                    <div className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[#DBEAFE] px-4 py-2.5 text-sm leading-relaxed text-[#1E3A8A] whitespace-pre-wrap">
-                      {b.content}
-                    </div>
-                  </div>
-                )
-              }
-              if (b.kind === 'thinking') {
-                return <ThinkingCard key={idx} content={b.content} />
-              }
-              if (b.kind === 'tool') {
-                return <ToolInspectorCard key={idx} block={b} />
-              }
-              if (b.kind === 'artifact') {
-                const art = b.artifact
-                const isHtml = String(art.filename || '').endsWith('.html')
-                return (
-                  <div
-                    key={idx}
-                    className="flex items-center justify-between rounded-xl border border-[#B7EB8F] bg-[#F6FFED] px-4 py-3"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#00B42A]/10 text-[#00B42A]">
-                        {String(art.filename).endsWith('.xlsx') ? (
-                          <FileSpreadsheet className="h-5 w-5" />
-                        ) : (
-                          <FileText className="h-5 w-5" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium text-[#1D2129]">
-                          {art.filename}
-                        </div>
-                        <div className="text-[11px] text-[#4E5969]">
-                          隔离沙箱产物 · {formatBytes(Number(art.size_bytes || 0))}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {isHtml && (
-                        <button
-                          onClick={() =>
-                            setPreviewUrl({
-                              title: art.filename,
-                              url: `${art.download_url}?inline=1`,
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                          预览
-                        </button>
-                      )}
-                      <a
-                        href={art.download_url}
-                        download={art.filename}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        下载
-                      </a>
-                    </div>
-                  </div>
-                )
-              }
-              if (b.kind === 'approval') {
-                return <ApprovalCard key={idx} content={b.content} meta={b.meta} onResolved={onCompleted} />
-              }
-              if (b.kind === 'done_meta') {
-                return (
-                  <div
-                    key={idx}
-                    className="flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]"
-                  >
-                    <span className="rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[#4E5969]">
-                      {String(b.meta.version || 'V1.0')} · {String(b.meta.model || 'local')}
-                    </span>
-                    <span className="font-mono">
-                      Tokens: {Number(b.meta.total_tokens || 0)} ({Number(b.meta.prompt_tokens || 0)} in / {Number(b.meta.completion_tokens || 0)} out)
-                    </span>
-                    <span className="font-mono text-[#165DFF]">
-                      消耗 {Number(b.meta.cost_credits || 0).toFixed(4)} 积分
-                    </span>
-                    <span className="font-mono">Trace: {String(b.meta.trace_id)}</span>
-                  </div>
-                )
-              }
-              if (b.kind === 'error') {
-                return (
-                  <div
-                    key={idx}
-                    className="flex items-start gap-2 rounded-xl border border-[#FFCCC7] bg-[#FFF2F0] p-3 text-xs text-[#CF1322]"
-                  >
-                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                    <span>{b.content}</span>
-                  </div>
-                )
-              }
-              return (
-                <div key={idx} className="space-y-1">
-                  <div className="text-[11px] font-medium text-[#86909C]">
-                    {agent?.name || 'AI 智能助理'}
-                  </div>
-                  <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
-                    <div className="prose prose-sm max-w-none prose-pre:bg-[#F7F8FA] prose-pre:text-[#1D2129] prose-pre:border prose-pre:border-[#E5E7EB]">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{b.content}</ReactMarkdown>
-                    </div>
-                  </div>
-                </div>
-              )
-            })
-          )}
-          <div ref={bottomRef} />
-        </div>
-      </div>
-
-      {/* Composer */}
-      <div className="border-t border-[#E5E7EB] bg-white p-3.5">
-        <div className={`mx-auto ${compact ? 'max-w-full' : 'max-w-3xl'}`}>
-          {uploadedFiles.length > 0 && (
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {uploadedFiles.map((f, i) => (
-                <span
-                  key={i}
-                  className="inline-flex items-center gap-1 rounded-md border border-[#165DFF]/30 bg-[#EDF2FE] px-2 py-0.5 text-[11px] text-[#165DFF]"
-                >
-                  <Paperclip className="h-3 w-3" />
-                  /workspace/uploads/{f}
-                </span>
-              ))}
+            <div className="space-y-2 p-5 text-xs leading-relaxed text-[#4E5969]">
+              <p>
+                开启后，智能体在本会话的 Docker 隔离沙箱内可更积极执行多步脚本与文件读写；外部高危写入 MCP 连接器仍受企业管理员策略与审计日志约束。
+              </p>
+              <p className="font-medium text-amber-800">请确认你了解当前会话的自主执行边界。</p>
             </div>
-          )}
-          <div className="flex items-center gap-2 rounded-xl border border-[#D9DEE8] bg-white px-2.5 py-1.5 focus-within:border-[#165DFF] focus-within:ring-2 focus-within:ring-[#165DFF]/10">
-            <input
-              ref={fileInputRef}
-              type="file"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                if (file) handleFileUpload(file)
-                e.target.value = ''
-              }}
-            />
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              title="上传附件到沙箱 /workspace/uploads/"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#165DFF]"
-            >
-              <Paperclip className="h-4 w-4" />
-            </button>
-            <input
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
-              placeholder="输入测试消息，或上传 Excel/CSV 让沙箱自动执行..."
-              className="flex-1 bg-transparent text-sm text-[#1D2129] placeholder-[#86909C] outline-none"
-            />
-            <button
-              onClick={() => handleSend()}
-              disabled={running}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white transition hover:bg-[#0E42D2] disabled:opacity-50"
-            >
-              <Send className="h-3.5 w-3.5" />
-              {running ? '运行中' : '发送'}
-            </button>
+            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
+              <button onClick={() => setConfirmFullModal(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
+                保持默认安全模式
+              </button>
+              <button
+                onClick={() => {
+                  setPermMode('full_access')
+                  setConfirmFullModal(false)
+                  if (sessionId) {
+                    apiJSON(`/api/v1/sessions/${sessionId}`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ permission_mode: 'full_access' }),
+                    }).catch(() => {})
+                  }
+                }}
+                className="rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
+              >
+                确认切换
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Inline HTML Preview Modal */}
       {previewUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6 backdrop-blur-[2px]">
           <div className="flex h-[84vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3">
-              <span className="text-sm font-semibold text-[#1D2129]">
-                产物在线预览 · {previewUrl.title}
-              </span>
-              <button
-                onClick={() => setPreviewUrl(null)}
-                className="rounded-lg p-1 text-[#4E5969] hover:bg-[#F2F3F5]"
-              >
+              <span className="text-sm font-semibold text-[#1D2129]">产物在线预览 · {previewUrl.title}</span>
+              <button onClick={() => setPreviewUrl(null)} className="rounded-lg p-1 text-[#4E5969] hover:bg-[#F2F3F5]">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <iframe
-              src={previewUrl.url}
-              title={previewUrl.title}
-              sandbox="allow-scripts"
-              className="flex-1 bg-white"
-            />
+            <iframe src={previewUrl.url} title={previewUrl.title} sandbox="allow-scripts" className="flex-1 bg-white" />
           </div>
         </div>
       )}
