@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS connector_usage_logs (
 CREATE INDEX IF NOT EXISTS idx_connector_usage_ts ON connector_usage_logs (connector_id, created_at DESC);
 
 -- ==================== 5. AUTOMATIONS 2.0 + EXECUTION LOGS + SIGNED WEBHOOKS ====================
-ALTER TABLE automations
+ALTER TABLE automation_tasks
     ADD COLUMN IF NOT EXISTS schedule_preset TEXT NOT NULL DEFAULT 'custom',
     ADD COLUMN IF NOT EXISTS webhook_targets JSONB NOT NULL DEFAULT '[]'::jsonb,
     ADD COLUMN IF NOT EXISTS last_status TEXT NOT NULL DEFAULT 'idle',
@@ -123,7 +123,7 @@ ALTER TABLE automations
 
 CREATE TABLE IF NOT EXISTS automation_runs (
     id TEXT PRIMARY KEY,
-    automation_id TEXT NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+    automation_id TEXT NOT NULL REFERENCES automation_tasks(id) ON DELETE CASCADE,
     agent_id TEXT NOT NULL DEFAULT '',
     session_id TEXT NOT NULL DEFAULT '',
     trace_id TEXT NOT NULL DEFAULT '',

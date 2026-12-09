@@ -225,13 +225,23 @@ export interface ConnectorItem {
   id: string
   slug: string
   name: string
+  source?: string
   description: string
   transport: string
   endpoint_url: string
+  auth_type?: string
+  auth_config?: Record<string, any>
+  homepage_url?: string
+  custom_headers?: Record<string, any>
+  timeout_sec?: number
   credential_id: string
   tool_allowlist: string[]
   require_approval_tools: string[]
   discovered_tools?: Array<{ name: string; description: string; inputSchema?: Record<string, any> }>
+  allowed_dept_ids?: string[]
+  allowed_user_ids?: string[]
+  gateway_route?: string
+  invoke_count?: number
   last_status?: string
   last_error?: string
   last_synced_at?: string | null
@@ -440,15 +450,93 @@ export interface ChannelConfigItem {
   status: string
 }
 
+export interface WebhookTargetItem {
+  id?: string
+  name: string
+  url: string
+  secret?: string
+  events: string[]
+  enabled: boolean
+}
+
 export interface AutomationItem {
   id: string
   name: string
   agent_id: string
   cron_expr: string
+  schedule_preset?: string
   prompt: string
   push_channels: string[]
+  webhook_targets?: WebhookTargetItem[]
   enabled: boolean
   last_status: string
+  last_run_at?: string | null
+  next_run_at?: string | null
+  run_count?: number
+}
+
+export interface AutomationRunItem {
+  id: string
+  automation_id: string
+  agent_id: string
+  session_id: string
+  trace_id: string
+  trigger_type: string
+  status: string
+  duration_ms: number
+  result_summary: string
+  error_msg: string
+  webhook_status: string
+  webhook_detail: Array<{
+    target_name?: string
+    url?: string
+    status_code?: number
+    ok?: boolean
+    duration_ms?: number
+    error?: string
+  }>
+  created_at: string
+  finished_at?: string | null
+}
+
+export interface CustomCommandItem {
+  id: string
+  name: string
+  description: string
+  prompt_template: string
+  kb_ids: string[]
+  include_files: boolean
+  enabled: boolean
+  updated_at: string
+}
+
+export interface UserMemoryItem {
+  id: string
+  user_id: string
+  category: 'profile' | 'preference' | 'fact' | 'todo' | 'interest' | string
+  content: string
+  status: 'active' | 'pending' | 'rejected' | string
+  source: 'manual' | 'auto' | 'imported' | string
+  created_at: string
+  updated_at: string
+}
+
+export interface EmbedChannelItem {
+  id: string
+  name: string
+  agent_id: string
+  agent_name?: string
+  publish_token: string
+  allowed_origins: string[]
+  primary_color: string
+  page_title: string
+  welcome_message: string
+  widget_position: string
+  rate_limit_per_min: number
+  enabled: boolean
+  total_sessions: number
+  total_messages: number
+  created_at: string
 }
 
 export interface AuditLogItem {

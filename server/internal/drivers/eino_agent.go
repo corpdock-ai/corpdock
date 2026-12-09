@@ -199,9 +199,9 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 			}
 		}
 
-		// Load mounted MCP Connectors (+ decrypt Vault credentials + auto-discover tools if uncached)
+		// Load mounted MCP Connectors (+ WorkBuddy Policy Engine check + decrypt Vault credentials + auto-discover tools)
 		if len(ag.ConnectorIDs) > 0 {
-			ag.Connectors = e.loadConnectors(ctx, ag.ConnectorIDs)
+			ag.Connectors = e.loadConnectorsForUser(ctx, ag.ConnectorIDs, userID)
 		}
 	}
 
@@ -753,6 +753,12 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 
 	sysPrompt := ag.SystemPrompt
+	// Cross-Session Long-Term Memory Injection (if enabled in Security Center)
+	if e.isMemoryEnabled(ctx) {
+		if memText := e.loadActiveUserMemories(ctx, req.UserID); memText != "" {
+			sysPrompt += "\n\n## 员工长期记忆（跨会话个性化上下文，回答时自然参考）\n" + memText + "\n> 若用户在对话中明确透露了长期有效的岗位、偏好、规则或待办，可调用 `memory_save` 持久化记忆。"
+		}
+	}
 	if len(ag.Skills) > 0 {
 		var sb strings.Builder
 		sb.WriteString("\n\n## 已挂载企业 Skills（已通过安全扫描与部门权限校验）\n")
@@ -985,6 +991,16 @@ func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]bou
 			}),
 		},
 	}
+	if e.isMemoryEnabled(context.Background()) {
+		tools = append(tools, &schema.ToolInfo{
+			Name: "memory_save",
+			Desc: "保存一条跨会话长期有效的用户偏好、个人画像、工作事实或待办事项（例如回复风格偏好、常用报表格式、负责业务线），后续新会话将自动注入。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"category": {Type: schema.String, Desc: "分类：profile（画像）| preference（偏好）| fact（事实）| todo（待办）| interest（关注点）", Required: true},
+				"content":  {Type: schema.String, Desc: "简明记忆内容（建议 10~80 字）", Required: true},
+			}),
+		})
+	}
 	if len(ag.Skills) > 0 {
 		tools = append(tools, &schema.ToolInfo{
 			Name: "skill_read_file",
@@ -1080,17 +1096,21 @@ func (e *EinoAgentEngine) executeTool(
 
 	// 1. Dynamic External MCP Tool Call
 	if bm, ok := mcpTools[toolName]; ok {
+		startMCP := time.Now()
 		client := NewMCPClient(bm.Connector.EndpointURL, bm.Connector.AuthToken)
 		out, err := client.CallTool(ctx, bm.ToolName, args)
+		durMs := int(time.Since(startMCP).Milliseconds())
 		if err != nil {
+			e.recordConnectorUsage(bm.Connector.ID, bm.ToolName, req.UserID, firstOrDefault(userDepts, "dept-root"), "error", durMs)
 			return fmt.Sprintf("MCP 工具 [%s/%s] 调用失败: %v", bm.Connector.Name, bm.ToolName, err), map[string]any{
 				"ok": false, "connector": bm.Connector.Name, "mcp_tool": bm.ToolName,
 			}
 		}
+		e.recordConnectorUsage(bm.Connector.ID, bm.ToolName, req.UserID, firstOrDefault(userDepts, "dept-root"), "ok", durMs)
 		if len([]rune(out)) > 6000 {
 			out = string([]rune(out)[:6000]) + "\n...(已截断)"
 		}
-		return out, map[string]any{"ok": true, "connector": bm.Connector.Name, "mcp_tool": bm.ToolName}
+		return out, map[string]any{"ok": true, "connector": bm.Connector.Name, "mcp_tool": bm.ToolName, "duration_ms": durMs}
 	}
 
 	// 2. Built-in Enterprise Tools
@@ -1225,6 +1245,26 @@ func (e *EinoAgentEngine) executeTool(
 			return "当前 /workspace/outputs/ 为空。", map[string]any{"ok": true, "count": 0}
 		}
 		return "产物文件列表: " + strings.Join(files, ", "), map[string]any{"ok": true, "files": files}
+
+	case "memory_save":
+		cat, _ := args["category"].(string)
+		content, _ := args["content"].(string)
+		content = strings.TrimSpace(content)
+		if content == "" {
+			return "记忆内容不能为空", map[string]any{"ok": false}
+		}
+		if cat == "" {
+			cat = "preference"
+		}
+		memID := "mem-" + uuid.NewString()[:8]
+		_, err := e.store.Pool.Exec(ctx, `
+			INSERT INTO user_memories (id, user_id, category, content, status, source)
+			VALUES ($1,$2,$3,$4,'active','auto')
+		`, memID, req.UserID, cat, content)
+		if err != nil {
+			return "保存记忆失败: " + err.Error(), map[string]any{"ok": false}
+		}
+		return fmt.Sprintf("已将长期记忆存入企业记忆库（id=%s, 分类=%s）：%s", memID, cat, content), map[string]any{"ok": true, "memory_id": memID, "category": cat}
 
 	case "skill_read_file":
 		slug, _ := args["slug"].(string)
@@ -1442,6 +1482,100 @@ func (e *EinoAgentEngine) isRedactionEnabled(ctx context.Context) bool {
 	var enabled bool
 	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE((value->>'sensitive_data_redaction')::boolean, FALSE) FROM system_settings WHERE key='security_center'`).Scan(&enabled)
 	return enabled
+}
+
+func (e *EinoAgentEngine) isMemoryEnabled(ctx context.Context) bool {
+	if e.store == nil {
+		return true
+	}
+	var enabled bool = true
+	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE((value->>'memory_enabled')::boolean, TRUE) FROM system_settings WHERE key='security_center'`).Scan(&enabled)
+	return enabled
+}
+
+func (e *EinoAgentEngine) loadActiveUserMemories(ctx context.Context, userID string) string {
+	if e.store == nil {
+		return ""
+	}
+	if userID == "" {
+		userID = "user-admin"
+	}
+	rows, err := e.store.Pool.Query(ctx, `
+		SELECT category, content FROM user_memories
+		WHERE user_id=$1 AND status='active'
+		ORDER BY updated_at DESC LIMIT 20
+	`, userID)
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	var sb strings.Builder
+	for rows.Next() {
+		var cat, content string
+		if rows.Scan(&cat, &content) == nil && strings.TrimSpace(content) != "" {
+			fmt.Fprintf(&sb, "- [%s] %s\n", cat, content)
+		}
+	}
+	return sb.String()
+}
+
+func (e *EinoAgentEngine) loadConnectorsForUser(ctx context.Context, connIDs []string, userID string) []loadedConnector {
+	all := e.loadConnectors(ctx, connIDs)
+	if len(all) == 0 || e.store == nil {
+		return all
+	}
+	deptID := "dept-root"
+	if userID != "" {
+		_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(department_id,'dept-root') FROM users WHERE id=$1`, userID).Scan(&deptID)
+	}
+	chain := []string{deptID}
+	if deptID != "dept-root" {
+		chain = append(chain, "dept-root")
+	}
+	principal := gov.UserPrincipal{UserID: userID, DepartmentID: deptID, DeptChain: chain}
+
+	var policies []gov.PolicyItem
+	if prows, perr := e.store.Pool.Query(ctx, `
+		SELECT id, resource_type, name, policy_type, target_resource_ids, scope_dept_ids, scope_user_ids, enabled
+		FROM resource_policies WHERE resource_type='connector' AND enabled=TRUE
+	`); perr == nil {
+		for prows.Next() {
+			var p gov.PolicyItem
+			if prows.Scan(&p.ID, &p.ResourceType, &p.Name, &p.PolicyType, &p.TargetResourceIDs, &p.ScopeDeptIDs, &p.ScopeUserIDs, &p.Enabled) == nil {
+				policies = append(policies, p)
+			}
+		}
+		prows.Close()
+	}
+
+	var descs []gov.ResourceDescriptor
+	byID := map[string]loadedConnector{}
+	for _, c := range all {
+		byID[c.ID] = c
+		var ad, au []string
+		_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(allowed_dept_ids,'{}'), COALESCE(allowed_user_ids,'{}') FROM connectors WHERE id=$1`, c.ID).Scan(&ad, &au)
+		descs = append(descs, gov.ResourceDescriptor{
+			ID: c.ID, Name: c.Name, Enabled: true, AllowedDeptIDs: ad, AllowedUserIDs: au,
+		})
+	}
+	verdicts := gov.EvaluateResourceAccess(principal, descs, policies)
+	out := make([]loadedConnector, 0, len(all))
+	for _, v := range verdicts {
+		if v.Allowed {
+			out = append(out, byID[v.ResourceID])
+		}
+	}
+	return out
+}
+
+func (e *EinoAgentEngine) recordConnectorUsage(connID, toolName, userID, deptID, status string, durMs int) {
+	if e.store == nil || connID == "" {
+		return
+	}
+	_, _ = e.store.Pool.Exec(context.Background(), `
+		INSERT INTO connector_usage_logs (id, connector_id, tool_name, user_id, dept_id, status, duration_ms)
+		VALUES ($1,$2,$3,$4,$5,$6,$7)
+	`, "cu-"+uuid.NewString()[:8], connID, toolName, userID, deptID, status, durMs)
 }
 
 func firstOrDefault(list []string, def string) string {

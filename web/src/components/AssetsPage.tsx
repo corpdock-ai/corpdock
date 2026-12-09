@@ -621,16 +621,29 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                       )}
                     </td>
                     <td className="px-4 py-3.5 text-right">
-                      <button
-                        onClick={() => {
-                          setRotateTarget(cr)
-                          setRotateSecret('')
-                        }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
-                      >
-                        <RotateCw className="h-3 w-3" />
-                        轮换密钥
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => {
+                            setRotateTarget(cr)
+                            setRotateSecret('')
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+                        >
+                          <RotateCw className="h-3 w-3" />
+                          轮换密钥
+                        </button>
+                        <button
+                          onClick={async () => {
+                            if (!confirm(`确认永久删除凭据「${cr.name}」？关联连接器将立即失效。`)) return
+                            await apiJSON(`/api/v1/credentials/${cr.id}`, { method: 'DELETE' })
+                            notify('凭据已删除')
+                            refreshAll()
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-xs text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))

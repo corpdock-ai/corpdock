@@ -1,0 +1,937 @@
+import { useEffect, useState } from 'react'
+import {
+  Activity,
+  BarChart3,
+  CheckCircle2,
+  ChevronRight,
+  ExternalLink,
+  Pencil,
+  Play,
+  Plug,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+  X,
+} from 'lucide-react'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { ConnectorItem, CredentialItem, DepartmentItem, UserItem, apiJSON } from '../lib/api'
+import PolicyManagerPanel from './PolicyManagerPanel'
+
+interface Props {
+  departments: DepartmentItem[]
+  onReloadGlobal: () => void
+}
+
+type ConnTab = 'list' | 'policies' | 'stats' | 'approvals'
+
+interface ApprovalItem {
+  id: string
+  session_id: string
+  agent_id: string
+  user_id: string
+  connector_id: string
+  connector_name: string
+  tool_name: string
+  tool_args: string
+  status: string
+  tool_output: string
+  created_at: string
+}
+
+const AUTH_LABELS: Record<string, string> = {
+  none: '无认证 (None)',
+  api_key: 'API Key',
+  bearer: 'Bearer Token',
+  oauth2: 'OAuth 2.0 (托管凭据)',
+  custom_header: '自定义 Header',
+}
+
+export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
+  const [tab, setTab] = useState<ConnTab>('list')
+  const [connectors, setConnectors] = useState<ConnectorItem[]>([])
+  const [credentials, setCredentials] = useState<CredentialItem[]>([])
+  const [users, setUsers] = useState<UserItem[]>([])
+  const [approvals, setApprovals] = useState<ApprovalItem[]>([])
+  const [stats, setStats] = useState<any>(null)
+  const [keyword, setKeyword] = useState('')
+  const [toast, setToast] = useState('')
+  const [syncingId, setSyncingId] = useState('')
+
+  // 3-step creation/edit wizard
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1)
+  const [editingId, setEditingId] = useState('')
+  const [fName, setFName] = useState('')
+  const [fSlug, setFSlug] = useState('')
+  const [fSource, setFSource] = useState('custom')
+  const [fDesc, setFDesc] = useState('')
+  const [fHomepage, setFHomepage] = useState('')
+  const [fTransport, setFTransport] = useState('streamable_http')
+  const [fEndpoint, setFEndpoint] = useState('')
+  const [fAuthType, setFAuthType] = useState('none')
+  const [fCredId, setFCredId] = useState('')
+  const [fTimeout, setFTimeout] = useState(30)
+  const [fAllowlist, setFAllowlist] = useState('')
+  const [fApprovalTools, setFApprovalTools] = useState('')
+  const [fAllowedDepts, setFAllowedDepts] = useState<string[]>(['dept-root'])
+  const [fEnabled, setFEnabled] = useState(true)
+
+  // Live tool call modal
+  const [testConn, setTestConn] = useState<ConnectorItem | null>(null)
+  const [testToolName, setTestToolName] = useState('')
+  const [testToolArgs, setTestToolArgs] = useState('{}')
+  const [testToolOut, setTestToolOut] = useState('')
+  const [callingTool, setCallingTool] = useState(false)
+
+  function notify(msg: string) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3500)
+  }
+
+  async function loadAll() {
+    const [c, cr, ap, us] = await Promise.all([
+      apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
+      apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials'),
+      apiJSON<{ items: ApprovalItem[] }>('/api/v1/approvals').catch(() => ({ items: [] })),
+      apiJSON<{ items: UserItem[] }>('/api/v1/users').catch(() => ({ items: [] })),
+    ])
+    setConnectors(c.items || [])
+    setCredentials(cr.items || [])
+    setApprovals(ap.items || [])
+    setUsers(us.items || [])
+  }
+
+  async function loadStats() {
+    const s = await apiJSON<any>('/api/v1/connectors/stats')
+    setStats(s)
+  }
+
+  useEffect(() => {
+    loadAll().catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (tab === 'stats') loadStats().catch(() => {})
+  }, [tab])
+
+  function openCreateWizard() {
+    setEditingId('')
+    setWizardStep(1)
+    setFName('')
+    setFSlug('')
+    setFSource('custom')
+    setFDesc('')
+    setFHomepage('')
+    setFTransport('streamable_http')
+    setFEndpoint('')
+    setFAuthType('none')
+    setFCredId('')
+    setFTimeout(30)
+    setFAllowlist('')
+    setFApprovalTools('')
+    setFAllowedDepts(['dept-root'])
+    setFEnabled(true)
+    setWizardOpen(true)
+  }
+
+  function openEditWizard(c: ConnectorItem) {
+    setEditingId(c.id)
+    setWizardStep(1)
+    setFName(c.name)
+    setFSlug(c.slug)
+    setFSource(c.source || 'custom')
+    setFDesc(c.description || '')
+    setFHomepage(c.homepage_url || '')
+    setFTransport(c.transport || 'streamable_http')
+    setFEndpoint(c.endpoint_url || '')
+    setFAuthType(c.auth_type || 'none')
+    setFCredId(c.credential_id || '')
+    setFTimeout(c.timeout_sec || 30)
+    setFAllowlist((c.tool_allowlist || []).join(', '))
+    setFApprovalTools((c.require_approval_tools || []).join(', '))
+    setFAllowedDepts(c.allowed_dept_ids?.length ? c.allowed_dept_ids : ['dept-root'])
+    setFEnabled(c.enabled)
+    setWizardOpen(true)
+  }
+
+  async function saveConnector() {
+    if (!fName.trim() || !fEndpoint.trim()) {
+      notify('请填写连接器名称与 MCP 服务端点 URL')
+      return
+    }
+    const splitCSV = (v: string) =>
+      v
+        .split(/[,，\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    const payload = {
+      name: fName.trim(),
+      slug: fSlug.trim(),
+      source: fSource,
+      description: fDesc.trim(),
+      homepage_url: fHomepage.trim(),
+      transport: fTransport,
+      endpoint_url: fEndpoint.trim(),
+      auth_type: fAuthType,
+      credential_id: fCredId,
+      timeout_sec: fTimeout,
+      tool_allowlist: splitCSV(fAllowlist),
+      require_approval_tools: splitCSV(fApprovalTools),
+      allowed_dept_ids: fAllowedDepts,
+      enabled: fEnabled,
+    }
+    if (editingId) {
+      await apiJSON(`/api/v1/connectors/${editingId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      })
+      notify('连接器配置已更新')
+    } else {
+      await apiJSON('/api/v1/connectors', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+      notify('企业连接器已创建并注册网关路由')
+    }
+    setWizardOpen(false)
+    loadAll()
+    onReloadGlobal()
+  }
+
+  async function deleteConnector(c: ConnectorItem) {
+    if (!confirm(`确认删除连接器「${c.name}」？`)) return
+    await apiJSON(`/api/v1/connectors/${c.id}`, { method: 'DELETE' })
+    notify('连接器已删除')
+    loadAll()
+    onReloadGlobal()
+  }
+
+  async function toggleEnabled(c: ConnectorItem) {
+    await apiJSON(`/api/v1/connectors/${c.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled: !c.enabled }),
+    })
+    loadAll()
+    onReloadGlobal()
+  }
+
+  async function syncConnector(c: ConnectorItem) {
+    setSyncingId(c.id)
+    try {
+      const res = await apiJSON<{ ok: boolean; count?: number; server?: string; error?: string }>(
+        `/api/v1/connectors/${c.id}/sync`,
+        { method: 'POST' },
+      )
+      notify(res.ok ? `已同步 ${res.server || c.name}：发现 ${res.count ?? 0} 个实时 MCP 工具` : `同步失败：${res.error}`)
+      loadAll()
+    } finally {
+      setSyncingId('')
+    }
+  }
+
+  async function callConnectorTool() {
+    if (!testConn || !testToolName) return
+    setCallingTool(true)
+    setTestToolOut('')
+    try {
+      let parsed: Record<string, any> = {}
+      try {
+        parsed = JSON.parse(testToolArgs || '{}')
+      } catch {
+        setTestToolOut('参数 JSON 格式不正确')
+        return
+      }
+      const res = await apiJSON<{ ok: boolean; output?: string; error?: string }>(
+        `/api/v1/connectors/${testConn.id}/call`,
+        { method: 'POST', body: JSON.stringify({ tool_name: testToolName, arguments: parsed }) },
+      )
+      setTestToolOut(res.ok ? res.output || '(无输出)' : `调用失败: ${res.error || ''}\n${res.output || ''}`)
+    } finally {
+      setCallingTool(false)
+    }
+  }
+
+  async function resolveApproval(id: string, approved: boolean) {
+    await apiJSON(`/api/v1/approvals/${id}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ approved }),
+    })
+    notify(approved ? '已批准高危 MCP 工具执行' : '已拒绝该高危操作请求')
+    loadAll()
+  }
+
+  const filtered = connectors.filter(
+    (c) =>
+      !keyword.trim() ||
+      c.name.toLowerCase().includes(keyword.toLowerCase()) ||
+      c.slug.toLowerCase().includes(keyword.toLowerCase()) ||
+      c.endpoint_url.toLowerCase().includes(keyword.toLowerCase()),
+  )
+  const pendingCount = approvals.filter((a) => a.status === 'pending').length
+  const slugPreview =
+    fSlug.trim() ||
+    `enterprise_${fName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '') || 'custom_mcp'}`
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-[#1D2129]">连接器管理 · MCP Connectors 2.0</h1>
+          <p className="mt-0.5 text-xs text-[#86909C]">
+            对标 WorkBuddy 企业连接器网关：支持 Streamable HTTP / SSE 协议、凭据保险库加密注入、高危写操作人工审批拦截与部门策略管控。
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {toast && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {toast}
+            </span>
+          )}
+          <button
+            onClick={openCreateWizard}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white shadow-xs hover:bg-[#0E42D2]"
+          >
+            <Plus className="h-4 w-4" />
+            三步向导新建连接器
+          </button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB]">
+        <div className="flex gap-1">
+          {[
+            { id: 'list' as ConnTab, label: `连接器列表 (${connectors.length})`, icon: Plug },
+            { id: 'policies' as ConnTab, label: '可见策略与权限查询', icon: ShieldCheck },
+            { id: 'stats' as ConnTab, label: '调用统计', icon: BarChart3 },
+            {
+              id: 'approvals' as ConnTab,
+              label: `高危审批队列${pendingCount > 0 ? ` (${pendingCount})` : ''}`,
+              icon: ShieldAlert,
+            },
+          ].map((t) => {
+            const Icon = t.icon
+            const active = tab === t.id
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-medium transition ${
+                  active
+                    ? 'border-[#165DFF] text-[#165DFF]'
+                    : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {t.label}
+              </button>
+            )
+          })}
+        </div>
+        {tab === 'list' && (
+          <input
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            placeholder="搜索名称 / slug / MCP 端点..."
+            className="mb-1.5 h-8 w-64 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129]"
+          />
+        )}
+      </div>
+
+      {/* TAB 1: LIST */}
+      {tab === 'list' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {filtered.map((c) => {
+            const tools = c.discovered_tools || []
+            const statusOnline = c.last_status === 'online'
+            return (
+              <div
+                key={c.id}
+                className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#165DFF]/40"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-semibold text-[#1D2129]">{c.name}</h3>
+                        <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                          {c.slug}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            statusOnline
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : c.last_status === 'error'
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {statusOnline ? '在线已同步' : c.last_status === 'error' ? '同步异常' : '待同步'}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-[#4E5969]">{c.description || '企业级 MCP 外部业务连接器'}</p>
+                    </div>
+                    <button
+                      onClick={() => toggleEnabled(c)}
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                        c.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {c.enabled ? '已启用' : '已停用'}
+                    </button>
+                  </div>
+
+                  {/* Gateway route & metadata */}
+                  <div className="rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] p-2.5 font-mono text-[11px] text-[#4E5969] space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate">端点：{c.endpoint_url}</span>
+                      <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] text-[#165DFF]">
+                        {c.transport}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#86909C]">
+                      <span>网关路由：{c.gateway_route || `/gateway/mcp/${c.slug}`}</span>
+                      <span>
+                        认证：{AUTH_LABELS[c.auth_type || 'none'] || c.auth_type} · 超时 {c.timeout_sec || 30}s · 累计{' '}
+                        {c.invoke_count ?? 0} 次
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Tool chips */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {tools.length > 0 ? (
+                      tools.slice(0, 8).map((t) => {
+                        const needAppr = (c.require_approval_tools || []).includes(t.name)
+                        return (
+                          <span
+                            key={t.name}
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[10px] ${
+                              needAppr
+                                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                : 'border-[#E5E7EB] bg-white text-[#4E5969]'
+                            }`}
+                          >
+                            {needAppr && <ShieldAlert className="h-2.5 w-2.5 text-amber-600" />}
+                            {t.name}
+                          </span>
+                        )
+                      })
+                    ) : (
+                      <span className="text-[11px] text-[#86909C]">
+                        白名单：{(c.tool_allowlist || []).join(', ') || '全部放行'} · 高危审批：
+                        {(c.require_approval_tools || []).join(', ') || '无'}
+                      </span>
+                    )}
+                    {tools.length > 8 && (
+                      <span className="text-[10px] text-[#86909C]">+{tools.length - 8} 个工具</span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Action bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F3F5] pt-3">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => syncConnector(c)}
+                      disabled={syncingId === c.id}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF] disabled:opacity-50"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${syncingId === c.id ? 'animate-spin' : ''}`} />
+                      发现工具
+                    </button>
+                    <button
+                      onClick={() => {
+                        setTestConn(c)
+                        const firstTool = c.discovered_tools?.[0]?.name || c.tool_allowlist?.[0] || ''
+                        setTestToolName(firstTool)
+                        setTestToolArgs('{}')
+                        setTestToolOut('')
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+                    >
+                      <Play className="h-3 w-3" />
+                      在线试调
+                    </button>
+                    {c.homepage_url && (
+                      <a
+                        href={c.homepage_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2 py-1.5 text-[11px] text-[#4E5969] hover:text-[#165DFF]"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        文档
+                      </a>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => openEditWizard(c)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      配置
+                    </button>
+                    <button
+                      onClick={() => deleteConnector(c)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+          {filtered.length === 0 && (
+            <div className="col-span-2 rounded-xl border border-dashed border-[#E5E7EB] bg-white py-12 text-center text-xs text-[#86909C]">
+              暂无符合条件的 MCP 连接器，点击右上角「三步向导新建连接器」接入企业系统。
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: POLICY ENGINE */}
+      {tab === 'policies' && (
+        <PolicyManagerPanel
+          resourceType="connector"
+          resourceLabel="连接器"
+          resources={connectors.map((c) => ({ id: c.id, name: `${c.name} (${c.slug})`, enabled: c.enabled }))}
+          departments={departments}
+          users={users}
+        />
+      )}
+
+      {/* TAB 3: USAGE STATS */}
+      {tab === 'stats' && (
+        <div className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className="text-xs text-[#86909C]">已接入连接器</div>
+              <div className="mt-1 text-2xl font-bold text-[#1D2129]">{connectors.length}</div>
+            </div>
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className="text-xs text-[#86909C]">近 30 天 MCP 工具总调用</div>
+              <div className="mt-1 text-2xl font-bold text-[#165DFF]">{stats?.total_calls ?? 0}</div>
+            </div>
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className="text-xs text-[#86909C]">活跃调用成员数</div>
+              <div className="mt-1 text-2xl font-bold text-emerald-600">
+                {(stats?.items || []).reduce((acc: number, it: any) => acc + (it.active_users || 0), 0)}
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+              <Activity className="h-4 w-4 text-[#165DFF]" />
+              连接器调用排行与平均延迟
+            </div>
+            {stats?.items?.length > 0 ? (
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={stats.items}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F2F3F5" />
+                    <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar dataKey="call_count" name="调用次数" fill="#165DFF" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="avg_duration_ms" name="平均耗时(ms)" fill="#10B981" radius={[6, 6, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="py-12 text-center text-xs text-[#86909C]">
+                暂无 MCP 工具调用记录；在对话工作台触发任意外部连接器后将自动汇总。
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: HITL APPROVALS */}
+      {tab === 'approvals' && (
+        <div className="space-y-3">
+          {approvals.map((ap) => (
+            <div
+              key={ap.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4"
+            >
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-semibold text-[#1D2129]">{ap.tool_name}</span>
+                  <span className="rounded bg-[#F2F3F5] px-2 py-0.5 text-[10px] text-[#4E5969]">
+                    {ap.connector_name || ap.connector_id}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      ap.status === 'pending'
+                        ? 'bg-amber-50 text-amber-700'
+                        : ap.status === 'approved'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-rose-50 text-rose-700'
+                    }`}
+                  >
+                    {ap.status === 'pending' ? '待审批' : ap.status === 'approved' ? '已批准' : '已拒绝'}
+                  </span>
+                </div>
+                <div className="truncate font-mono text-[11px] text-[#4E5969]">参数：{ap.tool_args}</div>
+                {ap.tool_output && (
+                  <div className="truncate text-[11px] text-[#86909C]">执行结果：{ap.tool_output}</div>
+                )}
+              </div>
+              {ap.status === 'pending' && (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => resolveApproval(ap.id, true)}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700"
+                  >
+                    批准执行
+                  </button>
+                  <button
+                    onClick={() => resolveApproval(ap.id, false)}
+                    className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                  >
+                    拒绝
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+          {approvals.length === 0 && (
+            <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-white py-12 text-center text-xs text-[#86909C]">
+              当前没有待审批的高危写入操作。
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3-STEP WIZARD MODAL */}
+      {wizardOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-2xl rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
+              <div>
+                <h2 className="text-sm font-semibold text-[#1D2129]">
+                  {editingId ? '编辑 MCP 连接器' : '三步向导新建企业连接器'}
+                </h2>
+                <div className="mt-1 flex items-center gap-2 text-[11px] text-[#86909C]">
+                  {[
+                    { n: 1 as const, t: '1. 基本信息' },
+                    { n: 2 as const, t: '2. 端点与认证网关' },
+                    { n: 3 as const, t: '3. 工具白名单与审批' },
+                  ].map((s, idx) => (
+                    <span key={s.n} className="inline-flex items-center gap-1">
+                      <button
+                        onClick={() => setWizardStep(s.n)}
+                        className={`rounded-full px-2 py-0.5 font-medium ${
+                          wizardStep === s.n ? 'bg-[#EDF2FE] text-[#165DFF]' : 'text-[#86909C]'
+                        }`}
+                      >
+                        {s.t}
+                      </button>
+                      {idx < 2 && <ChevronRight className="h-3 w-3" />}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <button onClick={() => setWizardOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4 p-6 text-xs">
+              {wizardStep === 1 && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#4E5969]">连接器名称 *</label>
+                      <input
+                        value={fName}
+                        onChange={(e) => setFName(e.target.value)}
+                        placeholder="如：金蝶 ERP 订单查询"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#4E5969]">唯一标识 Slug（自动加 enterprise_ 前缀）</label>
+                      <input
+                        value={fSlug}
+                        onChange={(e) => setFSlug(e.target.value)}
+                        placeholder="enterprise_erp_orders"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#4E5969]">来源分类</label>
+                      <select
+                        value={fSource}
+                        onChange={(e) => setFSource(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
+                      >
+                        <option value="custom">企业自定义 (custom)</option>
+                        <option value="builtin">内置官方 (builtin)</option>
+                        <option value="hub">MCP Hub 广场 (hub)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#4E5969]">文档主页 URL（可选）</label>
+                      <input
+                        value={fHomepage}
+                        onChange={(e) => setFHomepage(e.target.value)}
+                        placeholder="https://docs.example.com/mcp"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">功能描述</label>
+                    <textarea
+                      value={fDesc}
+                      onChange={(e) => setFDesc(e.target.value)}
+                      rows={3}
+                      placeholder="说明该 MCP 服务提供的核心查询或业务写入能力..."
+                      className="w-full rounded-lg border border-[#E5E7EB] p-3"
+                    />
+                  </div>
+                </>
+              )}
+
+              {wizardStep === 2 && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#4E5969]">传输协议</label>
+                      <select
+                        value={fTransport}
+                        onChange={(e) => setFTransport(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
+                      >
+                        <option value="streamable_http">Streamable HTTP (推荐)</option>
+                        <option value="sse">SSE</option>
+                      </select>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block font-medium text-[#4E5969]">MCP 服务端点 URL *</label>
+                      <input
+                        value={fEndpoint}
+                        onChange={(e) => setFEndpoint(e.target.value)}
+                        placeholder="https://mcp.company.internal/mcp"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#4E5969]">认证方式</label>
+                      <select
+                        value={fAuthType}
+                        onChange={(e) => setFAuthType(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
+                      >
+                        <option value="none">无认证</option>
+                        <option value="bearer">Bearer Token</option>
+                        <option value="api_key">API Key</option>
+                        <option value="oauth2">OAuth 2.0</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#4E5969]">绑定托管凭据（AES-256-GCM）</label>
+                      <select
+                        value={fCredId}
+                        onChange={(e) => setFCredId(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
+                      >
+                        <option value="">不绑定凭据</option>
+                        {credentials.map((cr) => (
+                          <option key={cr.id} value={cr.id}>
+                            {cr.name} ({cr.cred_type})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#4E5969]">请求超时 (秒)</label>
+                      <input
+                        type="number"
+                        min={5}
+                        max={120}
+                        value={fTimeout}
+                        onChange={(e) => setFTimeout(parseInt(e.target.value, 10) || 30)}
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                      />
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-[#EDF2FE] bg-[#F7FAFF] p-3 text-[11px] text-[#1D2129]">
+                    <div className="font-semibold text-[#165DFF]">企业网关代理路由预览</div>
+                    <div className="mt-1 font-mono text-[#4E5969]">
+                      POST /gateway/mcp/{slugPreview} → {fEndpoint || 'https://...'}
+                    </div>
+                    <div className="mt-0.5 text-[#86909C]">
+                      沙箱容器与员工终端永不接触真实 Token，所有 MCP 流量经企坞控制面验权、记录耗时并注入凭据。
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {wizardStep === 3 && (
+                <>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">
+                      允许调用的工具白名单（英文逗号分隔；留空表示允许全部已发现工具）
+                    </label>
+                    <input
+                      value={fAllowlist}
+                      onChange={(e) => setFAllowlist(e.target.value)}
+                      placeholder="query_orders, update_price, create_invoice"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">
+                      高危写入工具（触发 HITL 人工审批拦截，英文逗号分隔）
+                    </label>
+                    <input
+                      value={fApprovalTools}
+                      onChange={(e) => setFApprovalTools(e.target.value)}
+                      placeholder="update_price, delete_record"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block font-medium text-[#4E5969]">基础可见部门范围</label>
+                    <div className="flex flex-wrap gap-2">
+                      {departments.map((d) => {
+                        const checked = fAllowedDepts.includes(d.id)
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            onClick={() =>
+                              setFAllowedDepts((prev) =>
+                                prev.includes(d.id) ? prev.filter((x) => x !== d.id) : [...prev, d.id],
+                              )
+                            }
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] ${
+                              checked
+                                ? 'border-[#165DFF] bg-[#EDF2FE] font-medium text-[#165DFF]'
+                                : 'border-[#E5E7EB] text-[#4E5969]'
+                            }`}
+                          >
+                            {d.name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 pt-1 font-medium text-[#1D2129]">
+                    <input
+                      type="checkbox"
+                      checked={fEnabled}
+                      onChange={(e) => setFEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-[#165DFF]"
+                    />
+                    保存后立即启用连接器
+                  </label>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-[#E5E7EB] px-6 py-3.5">
+              <button
+                onClick={() => (wizardStep > 1 ? setWizardStep((wizardStep - 1) as 1 | 2 | 3) : setWizardOpen(false))}
+                className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969] hover:bg-[#F7F8FA]"
+              >
+                {wizardStep > 1 ? '上一步' : '取消'}
+              </button>
+              {wizardStep < 3 ? (
+                <button
+                  onClick={() => setWizardStep((wizardStep + 1) as 1 | 2 | 3)}
+                  className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                >
+                  下一步
+                </button>
+              ) : (
+                <button
+                  onClick={saveConnector}
+                  className="rounded-lg bg-[#165DFF] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                >
+                  {editingId ? '保存修改' : '确认创建连接器'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* LIVE TOOL TEST MODAL */}
+      {testConn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-[#1D2129]">在线试调 MCP 工具 · {testConn.name}</h3>
+              <button onClick={() => setTestConn(null)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-xs">
+              <div>
+                <label className="mb-1 block font-medium text-[#4E5969]">工具名</label>
+                <input
+                  value={testToolName}
+                  onChange={(e) => setTestToolName(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[#4E5969]">JSON 参数</label>
+                <textarea
+                  value={testToolArgs}
+                  onChange={(e) => setTestToolArgs(e.target.value)}
+                  rows={4}
+                  className="w-full rounded-lg border border-[#E5E7EB] p-3 font-mono"
+                />
+              </div>
+              {testToolOut && (
+                <pre className="max-h-48 overflow-auto rounded-lg bg-[#111827] p-3 font-mono text-[11px] text-emerald-300">
+                  {testToolOut}
+                </pre>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
+              <button onClick={() => setTestConn(null)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
+                关闭
+              </button>
+              <button
+                onClick={callConnectorTool}
+                disabled={callingTool}
+                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+              >
+                {callingTool ? '调用中...' : '发送 MCP JSON-RPC 请求'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

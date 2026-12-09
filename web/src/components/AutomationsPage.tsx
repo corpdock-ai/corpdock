@@ -1,0 +1,604 @@
+import { useEffect, useState } from 'react'
+import {
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  History,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Send,
+  Trash2,
+  Webhook,
+  X,
+} from 'lucide-react'
+import {
+  AgentItem,
+  AutomationItem,
+  AutomationRunItem,
+  WebhookTargetItem,
+  apiJSON,
+  formatMs,
+} from '../lib/api'
+
+interface Props {
+  agents: AgentItem[]
+  onJumpToSessionTrace: (sessionId: string) => void
+}
+
+const CRON_PRESETS = [
+  { id: 'daily_9am', label: '每日早 09:00', cron: '0 9 * * *' },
+  { id: 'weekday_9am', label: '工作日早 09:00', cron: '0 9 * * 1-5' },
+  { id: 'weekly_mon', label: '每周一早 09:00', cron: '0 9 * * 1' },
+  { id: 'hourly', label: '每小时整点', cron: '0 * * * *' },
+  { id: 'every_15m', label: '每 15 分钟', cron: '*/15 * * * *' },
+  { id: 'custom', label: '自定义 Cron', cron: '' },
+]
+
+export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props) {
+  const [items, setItems] = useState<AutomationItem[]>([])
+  const [toast, setToast] = useState('')
+  const [runningId, setRunningId] = useState('')
+
+  // Modal create/edit
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingId, setEditingId] = useState('')
+  const [fName, setFName] = useState('')
+  const [fAgentId, setFAgentId] = useState('')
+  const [fPreset, setFPreset] = useState('daily_9am')
+  const [fCron, setFCron] = useState('0 9 * * *')
+  const [fPrompt, setFPrompt] = useState('')
+  const [fChannels, setFChannels] = useState<string[]>(['web', 'feishu'])
+  const [fWebhooks, setFWebhooks] = useState<WebhookTargetItem[]>([])
+  const [fEnabled, setFEnabled] = useState(true)
+
+  // Runs history drawer
+  const [runsTarget, setRunsTarget] = useState<AutomationItem | null>(null)
+  const [runs, setRuns] = useState<AutomationRunItem[]>([])
+  const [loadingRuns, setLoadingRuns] = useState(false)
+
+  function notify(msg: string) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3500)
+  }
+
+  async function loadAll() {
+    const res = await apiJSON<{ items: AutomationItem[] }>('/api/v1/automations')
+    setItems(res.items || [])
+  }
+
+  useEffect(() => {
+    loadAll().catch(() => {})
+  }, [])
+
+  function openCreate() {
+    setEditingId('')
+    setFName('')
+    setFAgentId(agents[0]?.id || '')
+    setFPreset('daily_9am')
+    setFCron('0 9 * * *')
+    setFPrompt('')
+    setFChannels(['web', 'feishu', 'dingtalk', 'wecom'])
+    setFWebhooks([])
+    setFEnabled(true)
+    setModalOpen(true)
+  }
+
+  function openEdit(a: AutomationItem) {
+    setEditingId(a.id)
+    setFName(a.name)
+    setFAgentId(a.agent_id || agents[0]?.id || '')
+    setFPreset(a.schedule_preset || 'custom')
+    setFCron(a.cron_expr || '0 9 * * *')
+    setFPrompt(a.prompt)
+    setFChannels(a.push_channels || ['web'])
+    setFWebhooks(a.webhook_targets || [])
+    setFEnabled(a.enabled)
+    setModalOpen(true)
+  }
+
+  async function saveAutomation() {
+    if (!fName.trim() || !fPrompt.trim()) {
+      notify('请填写任务名称与触发指令 Prompt')
+      return
+    }
+    const payload = {
+      name: fName.trim(),
+      agent_id: fAgentId || agents[0]?.id || '',
+      schedule_preset: fPreset,
+      cron_expr: fCron.trim() || '0 9 * * *',
+      prompt: fPrompt.trim(),
+      push_channels: fChannels,
+      webhook_targets: fWebhooks.filter((w) => w.url.trim() !== ''),
+      enabled: fEnabled,
+    }
+    if (editingId) {
+      await apiJSON(`/api/v1/automations/${editingId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      })
+      notify('自动化定时任务已更新并重新注册调度器')
+    } else {
+      await apiJSON('/api/v1/automations', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+      notify('自动化定时任务已创建')
+    }
+    setModalOpen(false)
+    loadAll()
+  }
+
+  async function toggleEnable(a: AutomationItem) {
+    await apiJSON(`/api/v1/automations/${a.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled: !a.enabled }),
+    })
+    notify(a.enabled ? '定时任务已暂停' : '定时任务已恢复运行')
+    loadAll()
+  }
+
+  async function removeAutomation(a: AutomationItem) {
+    if (!confirm(`确认删除自动化任务「${a.name}」？`)) return
+    await apiJSON(`/api/v1/automations/${a.id}`, { method: 'DELETE' })
+    notify('定时任务已删除')
+    loadAll()
+  }
+
+  async function runNow(a: AutomationItem) {
+    setRunningId(a.id)
+    try {
+      const res = await apiJSON<{ status: string; trace_id?: string }>(`/api/v1/automations/${a.id}/run`, {
+        method: 'POST',
+      })
+      notify(`试跑完成：${res.status}${res.trace_id ? ` (Trace ${res.trace_id})` : ''}`)
+      loadAll()
+      if (runsTarget?.id === a.id) openRuns(a)
+    } catch (e: any) {
+      notify(`试跑失败：${e.message}`)
+    } finally {
+      setRunningId('')
+    }
+  }
+
+  async function testWebhook(a: AutomationItem) {
+    try {
+      const res = await apiJSON<{ status: string; results: any[] }>(`/api/v1/automations/${a.id}/webhook-test`, {
+        method: 'POST',
+      })
+      notify(`Webhook HMAC-SHA256 签名测试完成：状态 ${res.status}（目标数 ${res.results?.length ?? 0}）`)
+    } catch (e: any) {
+      notify(`Webhook 测试失败：${e.message}`)
+    }
+  }
+
+  async function openRuns(a: AutomationItem) {
+    setRunsTarget(a)
+    setLoadingRuns(true)
+    try {
+      const res = await apiJSON<{ items: AutomationRunItem[] }>(`/api/v1/automations/${a.id}/runs`)
+      setRuns(res.items || [])
+    } finally {
+      setLoadingRuns(false)
+    }
+  }
+
+  function addWebhookRow() {
+    setFWebhooks((prev) => [
+      ...prev,
+      {
+        name: `业务 Webhook #${prev.length + 1}`,
+        url: '',
+        secret: '',
+        events: ['task.completed', 'task.failed'],
+        enabled: true,
+      },
+    ])
+  }
+
+  const agentName = (id: string) => agents.find((a) => a.id === id)?.name || id
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-[#1D2129]">自动化任务 · Automations 2.0 & 签名 Webhook</h1>
+          <p className="mt-0.5 text-xs text-[#86909C]">
+            支持可视化定时策略、一键试跑、完整执行流水追溯，以及对标 WorkBuddy 标准的 HMAC-SHA256 签名 Webhook 事件推送（带 SSRF 安全校验）。
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {toast && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {toast}
+            </span>
+          )}
+          <button
+            onClick={openCreate}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+          >
+            <Plus className="h-4 w-4" />
+            新建定时任务
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {items.map((a) => (
+          <div
+            key={a.id}
+            className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5"
+          >
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-[#1D2129]">{a.name}</h3>
+                    <span className="rounded bg-[#EDF2FE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#165DFF]">
+                      {a.cron_expr}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        a.last_status === 'success'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : a.last_status === 'failed'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      最近：{a.last_status || '待触发'}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-[11px] text-[#86909C]">
+                    执行智能体：<span className="font-medium text-[#1D2129]">{agentName(a.agent_id)}</span> · 已运行{' '}
+                    {a.run_count ?? 0} 次 · Webhook {(a.webhook_targets || []).length} 个
+                  </div>
+                </div>
+                <button
+                  onClick={() => toggleEnable(a)}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                    a.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {a.enabled ? <Clock className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+                  {a.enabled ? '调度中' : '已暂停'}
+                </button>
+              </div>
+
+              <div className="rounded-lg bg-[#F7F8FA] p-3 text-xs leading-relaxed text-[#4E5969] line-clamp-3">
+                {a.prompt}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                {(a.push_channels || []).map((c) => (
+                  <span key={c} className="rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[#4E5969]">
+                    推送：{c}
+                  </span>
+                ))}
+                {(a.webhook_targets || []).map((w, i) => (
+                  <span
+                    key={i}
+                    className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-indigo-700"
+                  >
+                    <Webhook className="h-2.5 w-2.5" />
+                    {w.name || w.url}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F3F5] pt-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  onClick={() => runNow(a)}
+                  disabled={runningId === a.id}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+                >
+                  <Play className="h-3 w-3" />
+                  {runningId === a.id ? '执行中...' : '立即试跑'}
+                </button>
+                <button
+                  onClick={() => openRuns(a)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+                >
+                  <History className="h-3 w-3" />
+                  运行日志 ({a.run_count ?? 0})
+                </button>
+                {(a.webhook_targets || []).length > 0 && (
+                  <button
+                    onClick={() => testWebhook(a)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                  >
+                    <Send className="h-3 w-3" />
+                    测 Webhook
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => openEdit(a)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                >
+                  <Pencil className="h-3 w-3" />
+                  编辑
+                </button>
+                <button
+                  onClick={() => removeAutomation(a)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+        {items.length === 0 && (
+          <div className="col-span-2 rounded-xl border border-dashed border-[#E5E7EB] bg-white py-12 text-center text-xs text-[#86909C]">
+            暂无自动化定时任务，点击右上角「新建定时任务」配置自动日报/巡检/Webhook 回调。
+          </div>
+        )}
+      </div>
+
+      {/* CREATE / EDIT MODAL */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
+              <h2 className="text-sm font-semibold text-[#1D2129]">
+                {editingId ? '编辑自动化定时任务' : '新建自动化定时任务'}
+              </h2>
+              <button onClick={() => setModalOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-4 p-6 text-xs">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">任务名称 *</label>
+                  <input
+                    value={fName}
+                    onChange={(e) => setFName(e.target.value)}
+                    placeholder="如：每日销售经营早报推送"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">执行智能体</label>
+                  <select
+                    value={fAgentId}
+                    onChange={(e) => setFAgentId(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
+                  >
+                    {agents.map((ag) => (
+                      <option key={ag.id} value={ag.id}>
+                        {ag.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block font-medium text-[#4E5969]">可视化定时周期</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {CRON_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setFPreset(p.id)
+                        if (p.cron) setFCron(p.cron)
+                      }}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] ${
+                        fPreset === p.id
+                          ? 'border-[#165DFF] bg-[#EDF2FE] font-medium text-[#165DFF]'
+                          : 'border-[#E5E7EB] text-[#4E5969]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  value={fCron}
+                  onChange={(e) => {
+                    setFCron(e.target.value)
+                    setFPreset('custom')
+                  }}
+                  placeholder="0 9 * * *"
+                  className="mt-2 h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium text-[#4E5969]">自动触发指令 (Prompt) *</label>
+                <textarea
+                  value={fPrompt}
+                  onChange={(e) => setFPrompt(e.target.value)}
+                  rows={3}
+                  placeholder="例如：请检索昨日经营数据并生成 Markdown 摘要，重点标出异常项。"
+                  className="w-full rounded-lg border border-[#E5E7EB] p-3"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block font-medium text-[#4E5969]">推送渠道</label>
+                <div className="flex flex-wrap gap-2">
+                  {['web', 'feishu', 'dingtalk', 'wecom'].map((ch) => {
+                    const active = fChannels.includes(ch)
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() =>
+                          setFChannels((prev) =>
+                            prev.includes(ch) ? prev.filter((x) => x !== ch) : [...prev, ch],
+                          )
+                        }
+                        className={`rounded-lg border px-3 py-1 text-[11px] ${
+                          active
+                            ? 'border-[#165DFF] bg-[#EDF2FE] font-medium text-[#165DFF]'
+                            : 'border-[#E5E7EB] text-[#4E5969]'
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Signed Webhook Targets */}
+              <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-semibold text-[#1D2129]">事件回调 Webhook（HMAC-SHA256 签名）</div>
+                    <div className="text-[11px] text-[#86909C]">
+                      任务完成/失败后向业务系统发送带 <code>X-Webhook-Signature: sha256=...</code> 验签头的 JSON 通知。
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addWebhookRow}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#165DFF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#165DFF]"
+                  >
+                    <Plus className="h-3 w-3" />
+                    添加目标
+                  </button>
+                </div>
+                {fWebhooks.map((wh, idx) => (
+                  <div key={idx} className="grid gap-2 rounded-lg border border-[#E5E7EB] bg-white p-3 sm:grid-cols-12">
+                    <input
+                      value={wh.name}
+                      onChange={(e) => {
+                        const next = [...fWebhooks]
+                        next[idx] = { ...wh, name: e.target.value }
+                        setFWebhooks(next)
+                      }}
+                      placeholder="名称"
+                      className="h-8 rounded border border-[#E5E7EB] px-2 sm:col-span-3"
+                    />
+                    <input
+                      value={wh.url}
+                      onChange={(e) => {
+                        const next = [...fWebhooks]
+                        next[idx] = { ...wh, url: e.target.value }
+                        setFWebhooks(next)
+                      }}
+                      placeholder="https://hooks.company.com/corpdock"
+                      className="h-8 rounded border border-[#E5E7EB] px-2 font-mono sm:col-span-5"
+                    />
+                    <input
+                      value={wh.secret || ''}
+                      onChange={(e) => {
+                        const next = [...fWebhooks]
+                        next[idx] = { ...wh, secret: e.target.value }
+                        setFWebhooks(next)
+                      }}
+                      placeholder="签名 Secret (可选)"
+                      className="h-8 rounded border border-[#E5E7EB] px-2 font-mono sm:col-span-3"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFWebhooks((prev) => prev.filter((_, i) => i !== idx))}
+                      className="flex h-8 items-center justify-center rounded border border-rose-200 text-rose-600 hover:bg-rose-50 sm:col-span-1"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-6 py-3.5">
+              <button onClick={() => setModalOpen(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
+                取消
+              </button>
+              <button
+                onClick={saveAutomation}
+                className="rounded-lg bg-[#165DFF] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                保存自动化任务
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RUN HISTORY DRAWER */}
+      {runsTarget && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/35">
+          <div className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
+              <div>
+                <h2 className="text-sm font-semibold text-[#1D2129]">运行日志 · {runsTarget.name}</h2>
+                <p className="text-[11px] text-[#86909C]">Cron: {runsTarget.cron_expr} · 每次触发全链路可溯源</p>
+              </div>
+              <button onClick={() => setRunsTarget(null)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+              {loadingRuns && <div className="text-center text-xs text-[#86909C]">加载中...</div>}
+              {!loadingRuns && runs.length === 0 && (
+                <div className="rounded-xl border border-dashed border-[#E5E7EB] py-12 text-center text-xs text-[#86909C]">
+                  暂无历史运行记录，点击任务卡片上的「立即试跑」即可产生第一条执行流水。
+                </div>
+              )}
+              {runs.map((r) => (
+                <div key={r.id} className="space-y-2 rounded-xl border border-[#E5E7EB] p-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          r.status === 'success'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : r.status === 'failed'
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {r.status}
+                      </span>
+                      <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                        {r.trigger_type}
+                      </span>
+                      <span className="text-[11px] text-[#86909C]">{formatMs(r.duration_ms)}</span>
+                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-700">
+                        Webhook: {r.webhook_status}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-[#86909C]">
+                      <span>{new Date(r.created_at).toLocaleString()}</span>
+                      {r.session_id && (
+                        <button
+                          onClick={() => {
+                            setRunsTarget(null)
+                            onJumpToSessionTrace(r.session_id)
+                          }}
+                          className="inline-flex items-center gap-1 font-medium text-[#165DFF] hover:underline"
+                        >
+                          查看 Trace <ExternalLink className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {r.result_summary && (
+                    <div className="rounded-lg bg-[#F7F8FA] p-2.5 text-[11px] leading-relaxed text-[#1D2129]">
+                      {r.result_summary}
+                    </div>
+                  )}
+                  {r.error_msg && (
+                    <div className="rounded-lg bg-rose-50 p-2.5 font-mono text-[11px] text-rose-700">{r.error_msg}</div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -104,8 +104,12 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/skill-categories/{id}", s.handleUpdateSkillCategory)
 	mux.HandleFunc("DELETE /api/v1/skill-categories/{id}", s.handleDeleteSkillCategory)
 
-	mux.HandleFunc("GET /api/v1/connectors", s.handleListConnectors)
-	mux.HandleFunc("POST /api/v1/connectors", s.handleCreateConnector)
+	// Connectors 2.0 (Gateway preview + Policy + Stats) & Credentials 2.0
+	mux.HandleFunc("GET /api/v1/connectors", s.handleListConnectorsV7)
+	mux.HandleFunc("POST /api/v1/connectors", s.handleCreateConnectorV7)
+	mux.HandleFunc("GET /api/v1/connectors/stats", s.handleConnectorStats)
+	mux.HandleFunc("PUT /api/v1/connectors/{id}", s.handleUpdateConnectorV7)
+	mux.HandleFunc("DELETE /api/v1/connectors/{id}", s.handleDeleteConnectorV7)
 	mux.HandleFunc("POST /api/v1/connectors/{id}/sync", s.handleSyncConnector)
 	mux.HandleFunc("POST /api/v1/connectors/{id}/call", s.handleCallConnectorTool)
 
@@ -115,6 +119,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/credentials", s.handleListCredentials)
 	mux.HandleFunc("POST /api/v1/credentials", s.handleCreateCredential)
 	mux.HandleFunc("POST /api/v1/credentials/{id}/rotate", s.handleRotateCredential)
+	mux.HandleFunc("DELETE /api/v1/credentials/{id}", s.handleDeleteCredential)
 
 	mux.HandleFunc("GET /api/v1/knowledge-bases", s.handleListKBs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases", s.handleCreateKB)
@@ -174,9 +179,36 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/channels", s.handleListChannels)
 	mux.HandleFunc("PUT /api/v1/channels/{platform}", s.handleUpdateChannel)
 
-	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomations)
-	mux.HandleFunc("POST /api/v1/automations", s.handleCreateAutomation)
+	// Automations 2.0 (Visual Schedule + Run Logs + Signed Webhooks)
+	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomationsV7)
+	mux.HandleFunc("POST /api/v1/automations", s.handleCreateAutomationV7)
+	mux.HandleFunc("PUT /api/v1/automations/{id}", s.handleUpdateAutomationV7)
+	mux.HandleFunc("DELETE /api/v1/automations/{id}", s.handleDeleteAutomationV7)
 	mux.HandleFunc("POST /api/v1/automations/{id}/run", s.handleRunAutomationNow)
+	mux.HandleFunc("GET /api/v1/automations/{id}/runs", s.handleListAutomationRuns)
+	mux.HandleFunc("POST /api/v1/automations/{id}/webhook-test", s.handleTestAutomationWebhook)
+
+	// Enterprise Custom Slash Commands (/) & Cross-Session Long-Term Memory
+	mux.HandleFunc("GET /api/v1/commands", s.handleListCommands)
+	mux.HandleFunc("POST /api/v1/commands", s.handleCreateCommand)
+	mux.HandleFunc("PUT /api/v1/commands/{id}", s.handleUpdateCommand)
+	mux.HandleFunc("DELETE /api/v1/commands/{id}", s.handleDeleteCommand)
+
+	mux.HandleFunc("GET /api/v1/memories", s.handleListMemories)
+	mux.HandleFunc("POST /api/v1/memories", s.handleCreateMemory)
+	mux.HandleFunc("POST /api/v1/memories/import", s.handleImportMemories)
+	mux.HandleFunc("GET /api/v1/memories/export", s.handleExportMemories)
+	mux.HandleFunc("PUT /api/v1/memories/{id}", s.handleUpdateMemory)
+	mux.HandleFunc("DELETE /api/v1/memories/{id}", s.handleDeleteMemory)
+
+	// WeKnora-style Web Embed Channels (Admin + Public Token-Gated Widget API)
+	mux.HandleFunc("GET /api/v1/embed-channels", s.handleListEmbedChannels)
+	mux.HandleFunc("POST /api/v1/embed-channels", s.handleCreateEmbedChannel)
+	mux.HandleFunc("PUT /api/v1/embed-channels/{id}", s.handleUpdateEmbedChannel)
+	mux.HandleFunc("DELETE /api/v1/embed-channels/{id}", s.handleDeleteEmbedChannel)
+	mux.HandleFunc("POST /api/v1/embed-channels/{id}/rotate-token", s.handleRotateEmbedToken)
+	mux.HandleFunc("GET /api/v1/embed/{id}/config", s.handleEmbedPublicConfig)
+	mux.HandleFunc("POST /api/v1/embed/{id}/chat", s.handleEmbedPublicChat)
 
 	mux.HandleFunc("GET /api/v1/audit/logs", s.handleListAuditLogs)
 

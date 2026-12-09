@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
+  Code2,
+  Copy,
   Cpu,
+  ExternalLink,
+  Globe,
   Layers,
   Link2,
   MessageSquare,
   Plus,
+  RotateCw,
   Save,
   Search,
   ShieldCheck,
+  Trash2,
   UserX,
   Zap,
 } from 'lucide-react'
@@ -17,6 +23,7 @@ import {
   AuditLogItem,
   ChannelConfigItem,
   DepartmentItem,
+  EmbedChannelItem,
   ModelItem,
   UserItem,
   apiJSON,
@@ -35,10 +42,20 @@ interface Props {
 export default function EnterprisePage({ section, agents, models, departments, onReloadGlobal }: Props) {
   const [users, setUsers] = useState<UserItem[]>([])
   const [channels, setChannels] = useState<ChannelConfigItem[]>([])
+  const [embedChannels, setEmbedChannels] = useState<EmbedChannelItem[]>([])
   const [audits, setAudits] = useState<AuditLogItem[]>([])
   const [modules, setModules] = useState<Record<string, any>>({})
   const [toast, setToast] = useState('')
   const [auditKeyword, setAuditKeyword] = useState('')
+
+  // New Embed channel form
+  const [embName, setEmbName] = useState('')
+  const [embAgentId, setEmbAgentId] = useState('')
+  const [embColor, setEmbColor] = useState('#165DFF')
+  const [embTitle, setEmbTitle] = useState('企业 AI 客服助手')
+  const [embWelcome, setEmbWelcome] = useState('你好！我是企业智能助手，请问有什么可以帮您？')
+  const [embRate, setEmbRate] = useState(30)
+  const [codePreviewChannel, setCodePreviewChannel] = useState<EmbedChannelItem | null>(null)
 
   // Model form
   const [mName, setMName] = useState('')
@@ -60,16 +77,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
   }
 
   async function loadEnterpriseData() {
-    const [u, ch, au, mod] = await Promise.all([
+    const [u, ch, au, mod, emb] = await Promise.all([
       apiJSON<{ items: UserItem[] }>('/api/v1/users'),
       apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels'),
       apiJSON<{ items: AuditLogItem[] }>('/api/v1/audit/logs'),
       apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules'),
+      apiJSON<{ items: EmbedChannelItem[] }>('/api/v1/embed-channels').catch(() => ({ items: [] })),
     ])
     setUsers(u.items || [])
     setChannels(ch.items || [])
     setAudits(au.items || [])
     setModules(mod.modules || {})
+    setEmbedChannels(emb.items || [])
   }
 
   useEffect(() => {
@@ -396,96 +415,298 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
       {/* ==================== CHANNELS ==================== */}
       {section === 'channels' && (
-        <div className="grid gap-4 md:grid-cols-3">
-          {channels.map((ch, idx) => (
-            <div key={ch.id} className="flex flex-col justify-between space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
-                      <MessageSquare className="h-4 w-4" />
+        <div className="space-y-6">
+          <div className="grid gap-4 md:grid-cols-3">
+            {channels.map((ch, idx) => (
+              <div key={ch.id} className="flex flex-col justify-between space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+                        <MessageSquare className="h-4 w-4" />
+                      </div>
+                      <span className="text-sm font-semibold text-[#1D2129]">{ch.name}</span>
                     </div>
-                    <span className="text-sm font-semibold text-[#1D2129]">{ch.name}</span>
+                    <span className="rounded-full bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                      {ch.mode}
+                    </span>
                   </div>
-                  <span className="rounded-full bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                    {ch.mode}
-                  </span>
-                </div>
-                <p className="text-[11px] leading-relaxed text-[#86909C]">
-                  员工直接在 {ch.name} 群聊或私聊 @数字员工 即可无感调用企业知识库与隔离沙箱，零客户端安装成本。
-                </p>
+                  <p className="text-[11px] leading-relaxed text-[#86909C]">
+                    员工直接在 {ch.name} 群聊或私聊 @数字员工 即可无感调用企业知识库与隔离沙箱，零客户端安装成本。
+                  </p>
 
-                <div className="space-y-2.5 text-xs">
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">App ID / Bot ID</label>
-                    <input
-                      value={ch.app_id}
-                      onChange={(e) => {
-                        const next = [...channels]
-                        next[idx] = { ...ch, app_id: e.target.value }
-                        setChannels(next)
-                      }}
-                      placeholder="cli_a1b2c3... / dingxxxx"
-                      className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
-                    />
+                  <div className="space-y-2.5 text-xs">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">App ID / Bot ID</label>
+                      <input
+                        value={ch.app_id}
+                        onChange={(e) => {
+                          const next = [...channels]
+                          next[idx] = { ...ch, app_id: e.target.value }
+                          setChannels(next)
+                        }}
+                        placeholder="cli_a1b2c3... / dingxxxx"
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认响应智能体</label>
+                      <select
+                        value={ch.default_agent_id || ''}
+                        onChange={(e) => {
+                          const next = [...channels]
+                          next[idx] = { ...ch, default_agent_id: e.target.value }
+                          setChannels(next)
+                        }}
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
+                      >
+                        {agents.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">版本路由策略</label>
+                      <select
+                        value={ch.version_policy || 'follow_latest'}
+                        onChange={(e) => {
+                          const next = [...channels]
+                          next[idx] = { ...ch, version_policy: e.target.value }
+                          setChannels(next)
+                        }}
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
+                      >
+                        <option value="follow_latest">跟随最新正式版本 (follow_latest)</option>
+                        <option value="pinned">锁定固定版本 (pinned)</option>
+                      </select>
+                    </div>
+                    <label className="flex items-center gap-2 pt-1 text-xs font-medium text-[#1D2129]">
+                      <input
+                        type="checkbox"
+                        checked={ch.enabled}
+                        onChange={(e) => {
+                          const next = [...channels]
+                          next[idx] = { ...ch, enabled: e.target.checked }
+                          setChannels(next)
+                        }}
+                        className="h-4 w-4 rounded accent-[#165DFF]"
+                      />
+                      启用该 IM 渠道接入
+                    </label>
                   </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认响应智能体</label>
-                    <select
-                      value={ch.default_agent_id || ''}
-                      onChange={(e) => {
-                        const next = [...channels]
-                        next[idx] = { ...ch, default_agent_id: e.target.value }
-                        setChannels(next)
-                      }}
-                      className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
-                    >
-                      {agents.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">版本路由策略</label>
-                    <select
-                      value={ch.version_policy || 'follow_latest'}
-                      onChange={(e) => {
-                        const next = [...channels]
-                        next[idx] = { ...ch, version_policy: e.target.value }
-                        setChannels(next)
-                      }}
-                      className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
-                    >
-                      <option value="follow_latest">跟随最新正式版本 (follow_latest)</option>
-                      <option value="pinned">锁定固定版本 (pinned)</option>
-                    </select>
-                  </div>
-                  <label className="flex items-center gap-2 pt-1 text-xs font-medium text-[#1D2129]">
-                    <input
-                      type="checkbox"
-                      checked={ch.enabled}
-                      onChange={(e) => {
-                        const next = [...channels]
-                        next[idx] = { ...ch, enabled: e.target.checked }
-                        setChannels(next)
-                      }}
-                      className="h-4 w-4 rounded accent-[#165DFF]"
-                    />
-                    启用该 IM 渠道接入
-                  </label>
+                </div>
+
+                <button
+                  onClick={() => saveChannel(ch)}
+                  className="w-full rounded-lg bg-[#165DFF] py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                >
+                  保存通道配置
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* WeKnora-Style Web Embed Channels */}
+          <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                  <Globe className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-[#1D2129]">
+                    网页嵌入渠道 · Web Embed Widget（对标 WeKnora 免登录嵌入）
+                  </h2>
+                  <p className="text-[11px] text-[#86909C]">
+                    一键生成带独立 <code>em_</code> 凭证、服务端锁定智能体与每分钟限流的网页聊天挂件，可直接嵌入企业官网、OA 或内部门户。
+                  </p>
                 </div>
               </div>
+            </div>
 
-              <button
-                onClick={() => saveChannel(ch)}
-                className="w-full rounded-lg bg-[#165DFF] py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+            {/* Quick create embed channel */}
+            <div className="grid gap-2.5 rounded-xl border border-[#F2F3F5] bg-[#F7F8FA] p-3.5 text-xs sm:grid-cols-6">
+              <input
+                value={embName}
+                onChange={(e) => setEmbName(e.target.value)}
+                placeholder="渠道名（如：官网售前助手）"
+                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+              />
+              <select
+                value={embAgentId || agents[0]?.id || ''}
+                onChange={(e) => setEmbAgentId(e.target.value)}
+                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2"
               >
-                保存通道配置
+                {agents.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={embTitle}
+                onChange={(e) => setEmbTitle(e.target.value)}
+                placeholder="挂件标题"
+                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+              />
+              <input
+                value={embWelcome}
+                onChange={(e) => setEmbWelcome(e.target.value)}
+                placeholder="欢迎语"
+                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+              />
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="color"
+                  value={embColor}
+                  onChange={(e) => setEmbColor(e.target.value)}
+                  className="h-8 w-10 cursor-pointer rounded border border-[#E5E7EB] bg-white p-0.5"
+                />
+                <input
+                  type="number"
+                  min={5}
+                  max={300}
+                  value={embRate}
+                  onChange={(e) => setEmbRate(parseInt(e.target.value, 10) || 30)}
+                  title="每分钟限流次数"
+                  className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono"
+                />
+              </div>
+              <button
+                onClick={async () => {
+                  if (!embName.trim()) return
+                  await apiJSON('/api/v1/embed-channels', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      name: embName.trim(),
+                      agent_id: embAgentId || agents[0]?.id || '',
+                      primary_color: embColor,
+                      page_title: embTitle.trim() || embName.trim(),
+                      welcome_message: embWelcome.trim(),
+                      rate_limit_per_min: embRate,
+                    }),
+                  })
+                  setEmbName('')
+                  notify('网页嵌入渠道已创建并生成 em_ 凭证')
+                  loadEnterpriseData()
+                }}
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-[#165DFF] px-3 font-medium text-white hover:bg-[#0E42D2]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新建嵌入渠道
               </button>
             </div>
-          ))}
+
+            {/* Embed channel cards */}
+            <div className="grid gap-3 md:grid-cols-2">
+              {embedChannels.map((ec) => {
+                const previewUrl = `${window.location.origin}/embed/${ec.id}?token=${encodeURIComponent(ec.publish_token)}`
+                return (
+                  <div key={ec.id} className="space-y-2.5 rounded-xl border border-[#E5E7EB] p-4 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-3 w-3 rounded-full"
+                          style={{ backgroundColor: ec.primary_color || '#165DFF' }}
+                        />
+                        <span className="font-semibold text-[#1D2129]">{ec.name}</span>
+                        <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                          {ec.id}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-[#86909C]">
+                        限流 {ec.rate_limit_per_min}/min · 会话 {ec.total_sessions} · 消息 {ec.total_messages}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#4E5969]">
+                      锁定智能体：<span className="font-medium text-[#1D2129]">{ec.agent_name || ec.agent_id}</span> · 凭证：
+                      <code className="ml-1 rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[10px] text-emerald-700">
+                        {ec.publish_token}
+                      </code>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <a
+                        href={previewUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0E42D2]"
+                      >
+                        <ExternalLink className="h-3 w-3" />
+                        打开独立窗口实测
+                      </a>
+                      <button
+                        onClick={() => setCodePreviewChannel(ec)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-[11px] font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+                      >
+                        <Code2 className="h-3 w-3" />
+                        嵌入代码
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await apiJSON(`/api/v1/embed-channels/${ec.id}/rotate-token`, { method: 'POST' })
+                          notify('em_ 嵌入凭证已轮换，旧凭证立即失效')
+                          loadEnterpriseData()
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2 py-1 text-[11px] text-[#4E5969] hover:text-[#165DFF]"
+                      >
+                        <RotateCw className="h-3 w-3" />
+                        轮换 Token
+                      </button>
+                      <button
+                        onClick={async () => {
+                          if (!confirm(`确认删除嵌入渠道「${ec.name}」？`)) return
+                          await apiJSON(`/api/v1/embed-channels/${ec.id}`, { method: 'DELETE' })
+                          notify('嵌入渠道已删除')
+                          loadEnterpriseData()
+                        }}
+                        className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {codePreviewChannel && (
+              <div className="rounded-xl border border-[#165DFF]/30 bg-[#111827] p-4 text-xs text-slate-200">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-semibold text-white">
+                    一键复制嵌入代码 · {codePreviewChannel.name}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        const snippet = `<iframe src="${window.location.origin}/embed/${codePreviewChannel.id}?token=${codePreviewChannel.publish_token}" width="420" height="640" style="border:none;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,0.12);" allow="clipboard-write"></iframe>`
+                        navigator.clipboard.writeText(snippet)
+                        notify('iframe 嵌入代码已复制')
+                      }}
+                      className="inline-flex items-center gap-1 rounded bg-[#165DFF] px-2.5 py-1 text-[11px] text-white"
+                    >
+                      <Copy className="h-3 w-3" />
+                      复制代码
+                    </button>
+                    <button
+                      onClick={() => setCodePreviewChannel(null)}
+                      className="rounded bg-white/10 px-2 py-1 text-[11px] text-slate-300 hover:text-white"
+                    >
+                      关闭
+                    </button>
+                  </div>
+                </div>
+                <pre className="overflow-x-auto font-mono text-[11px] text-emerald-300">
+{`<iframe
+  src="${window.location.origin}/embed/${codePreviewChannel.id}?token=${codePreviewChannel.publish_token}"
+  width="420" height="640"
+  style="border:none;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,0.12);"
+></iframe>`}
+                </pre>
+              </div>
+            )}
+          </div>
         </div>
       )}
 

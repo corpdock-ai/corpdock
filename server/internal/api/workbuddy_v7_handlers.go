@@ -1,0 +1,987 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
+	"github.com/google/uuid"
+)
+
+// ==================== 1. CONNECTORS 2.0 (WorkBuddy 3-Step Wizard + Gateway Preview + Stats) ====================
+
+func buildGatewayPreview(slug, endpointURL, authType string) map[string]any {
+	u, err := url.Parse(strings.TrimSpace(endpointURL))
+	host, proto, p := "", "https", "/"
+	if err == nil && u != nil {
+		host = u.Host
+		if u.Scheme != "" {
+			proto = u.Scheme
+		}
+		if u.Path != "" {
+			p = u.Path
+		}
+	}
+	inj := "none"
+	switch authType {
+	case "api_key":
+		inj = "header_api_key"
+	case "oauth2_code":
+		inj = "oauth2_bearer"
+	case "mcp_oauth21":
+		inj = "mcp_oauth21_auto"
+	case "self_app":
+		inj = "enterprise_oidc_exchange"
+	}
+	return map[string]any{
+		"module_name":   slug,
+		"upstream_host": host,
+		"proto":         proto,
+		"path_prefix":   p,
+		"injector_type": inj,
+	}
+}
+
+func (s *Server) handleListConnectorsV7(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT c.id, c.slug, c.name, c.description, c.transport, c.endpoint_url, COALESCE(c.credential_id,''),
+		       c.tool_allowlist, c.require_approval_tools, c.discovered_tools, c.last_status, c.last_error, c.last_synced_at,
+		       COALESCE(c.source,'custom'), COALESCE(c.auth_type,'none'), COALESCE(c.auth_config,'{}'::jsonb),
+		       COALESCE(c.homepage_url,''), COALESCE(c.custom_headers,'{}'::jsonb), COALESCE(c.timeout_sec,30),
+		       COALESCE(c.allowed_dept_ids, ARRAY['dept-root']), COALESCE(c.allowed_user_ids, '{}'), c.enabled,
+		       (SELECT COUNT(*) FROM connector_usage_logs u WHERE u.connector_id = c.id) AS call_count
+		FROM connectors c ORDER BY c.created_at DESC
+	`)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, slug, name, desc, tr, ep, cid, lstat, lerr, src, authType, homepage string
+		var allow, hitl, disc, authCfg, customH json.RawMessage
+		var lsync *time.Time
+		var timeoutSec, callCnt int
+		var depts, users []string
+		var enabled bool
+		if rows.Scan(&id, &slug, &name, &desc, &tr, &ep, &cid, &allow, &hitl, &disc, &lstat, &lerr, &lsync,
+			&src, &authType, &authCfg, &homepage, &customH, &timeoutSec, &depts, &users, &enabled, &callCnt) == nil {
+			items = append(items, map[string]any{
+				"id": id, "slug": slug, "name": name, "description": desc, "transport": tr,
+				"endpoint_url": ep, "credential_id": cid, "tool_allowlist": allow,
+				"require_approval_tools": hitl, "discovered_tools": disc,
+				"last_status": lstat, "last_error": lerr, "last_synced_at": lsync,
+				"source": src, "auth_type": authType, "auth_config": authCfg,
+				"homepage_url": homepage, "custom_headers": customH, "timeout_sec": timeoutSec,
+				"allowed_dept_ids": depts, "allowed_user_ids": users, "enabled": enabled,
+				"call_count": callCnt, "gateway": buildGatewayPreview(slug, ep, authType),
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleCreateConnectorV7(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name                 string          `json:"name"`
+		Slug                 string          `json:"slug"`
+		Description          string          `json:"description"`
+		HomepageURL          string          `json:"homepage_url"`
+		Transport            string          `json:"transport"`
+		EndpointURL          string          `json:"endpoint_url"`
+		AuthType             string          `json:"auth_type"`
+		AuthConfig           json.RawMessage `json:"auth_config"`
+		CredentialID         string          `json:"credential_id"`
+		CustomHeaders        json.RawMessage `json:"custom_headers"`
+		TimeoutSec           int             `json:"timeout_sec"`
+		ToolAllowlist        []string        `json:"tool_allowlist"`
+		RequireApprovalTools []string        `json:"require_approval_tools"`
+		AllowedDeptIDs       []string        `json:"allowed_dept_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
+		return
+	}
+	if body.EndpointURL != "" {
+		if err := security.ValidateServiceEndpointURL(body.EndpointURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	id := "conn-" + uuid.NewString()[:8]
+	slug := strings.TrimSpace(body.Slug)
+	if slug == "" {
+		slug = "enterprise_" + id[5:]
+	} else if !strings.HasPrefix(slug, "enterprise_") {
+		slug = "enterprise_" + slug
+	}
+	if body.Transport == "" || body.Transport == "http" {
+		body.Transport = "streamable_http"
+	}
+	if body.AuthType == "" {
+		body.AuthType = "none"
+	}
+	if body.TimeoutSec <= 0 {
+		body.TimeoutSec = 30
+	}
+	if len(body.AllowedDeptIDs) == 0 {
+		body.AllowedDeptIDs = []string{"dept-root"}
+	}
+	allowJSON, _ := json.Marshal(nonNilSlice(body.ToolAllowlist))
+	hitlJSON, _ := json.Marshal(nonNilSlice(body.RequireApprovalTools))
+	authCfg := defaultJSONObj(body.AuthConfig)
+	customH := defaultJSONObj(body.CustomHeaders)
+	var cid *string
+	if body.CredentialID != "" {
+		cid = &body.CredentialID
+	}
+
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO connectors (id, slug, name, description, homepage_url, transport, endpoint_url, source, auth_type, auth_config, credential_id, custom_headers, timeout_sec, tool_allowlist, require_approval_tools, allowed_dept_ids)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'custom',$8,$9::jsonb,$10,$11::jsonb,$12,$13::jsonb,$14::jsonb,$15)
+	`, id, slug, body.Name, body.Description, body.HomepageURL, body.Transport, body.EndpointURL, body.AuthType, authCfg, cid, customH, body.TimeoutSec, string(allowJSON), string(hitlJSON), body.AllowedDeptIDs)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "create_connector", "connector", id, map[string]any{"name": body.Name, "slug": slug, "auth_type": body.AuthType})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "slug": slug, "name": body.Name, "gateway": buildGatewayPreview(slug, body.EndpointURL, body.AuthType)})
+}
+
+func (s *Server) handleUpdateConnectorV7(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Name                 string          `json:"name"`
+		Description          *string         `json:"description"`
+		HomepageURL          *string         `json:"homepage_url"`
+		Transport            string          `json:"transport"`
+		EndpointURL          string          `json:"endpoint_url"`
+		AuthType             string          `json:"auth_type"`
+		AuthConfig           json.RawMessage `json:"auth_config"`
+		CredentialID         *string         `json:"credential_id"`
+		CustomHeaders        json.RawMessage `json:"custom_headers"`
+		TimeoutSec           *int            `json:"timeout_sec"`
+		ToolAllowlist        []string        `json:"tool_allowlist"`
+		RequireApprovalTools []string        `json:"require_approval_tools"`
+		AllowedDeptIDs       []string        `json:"allowed_dept_ids"`
+		Enabled              *bool           `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if body.EndpointURL != "" {
+		if err := security.ValidateServiceEndpointURL(body.EndpointURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	var allowPtr, hitlPtr, authPtr, hdrPtr *string
+	if body.ToolAllowlist != nil {
+		b, _ := json.Marshal(body.ToolAllowlist)
+		str := string(b)
+		allowPtr = &str
+	}
+	if body.RequireApprovalTools != nil {
+		b, _ := json.Marshal(body.RequireApprovalTools)
+		str := string(b)
+		hitlPtr = &str
+	}
+	if len(body.AuthConfig) > 0 {
+		str := string(body.AuthConfig)
+		authPtr = &str
+	}
+	if len(body.CustomHeaders) > 0 {
+		str := string(body.CustomHeaders)
+		hdrPtr = &str
+	}
+	var cid any
+	if body.CredentialID != nil {
+		if *body.CredentialID == "" {
+			cid = nil
+		} else {
+			cid = *body.CredentialID
+		}
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `
+		UPDATE connectors
+		SET name=COALESCE(NULLIF($2,''), name),
+		    description=COALESCE($3, description),
+		    homepage_url=COALESCE($4, homepage_url),
+		    transport=COALESCE(NULLIF($5,''), transport),
+		    endpoint_url=COALESCE(NULLIF($6,''), endpoint_url),
+		    auth_type=COALESCE(NULLIF($7,''), auth_type),
+		    auth_config=COALESCE($8::jsonb, auth_config),
+		    credential_id=CASE WHEN $9 THEN $10 ELSE credential_id END,
+		    custom_headers=COALESCE($11::jsonb, custom_headers),
+		    timeout_sec=COALESCE($12, timeout_sec),
+		    tool_allowlist=COALESCE($13::jsonb, tool_allowlist),
+		    require_approval_tools=COALESCE($14::jsonb, require_approval_tools),
+		    allowed_dept_ids=COALESCE($15, allowed_dept_ids),
+		    enabled=COALESCE($16, enabled),
+		    updated_at=NOW()
+		WHERE id=$1
+	`, id, body.Name, body.Description, body.HomepageURL, body.Transport, body.EndpointURL, body.AuthType, authPtr, body.CredentialID != nil, cid, hdrPtr, body.TimeoutSec, allowPtr, hitlPtr, body.AllowedDeptIDs, body.Enabled)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "update_connector", "connector", id, map[string]any{"enabled": body.Enabled})
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
+}
+
+func (s *Server) handleDeleteConnectorV7(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM connectors WHERE id=$1`, id)
+	s.audit(r.Context(), r, "delete_connector", "connector", id, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+}
+
+func (s *Server) handleConnectorStats(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT c.id, c.name, COALESCE(c.source,'custom'), c.auth_type,
+		       COUNT(u.id) AS call_count,
+		       COUNT(DISTINCT u.user_id) AS unique_users,
+		       COALESCE(AVG(u.duration_ms)::int, 0) AS avg_ms
+		FROM connectors c
+		LEFT JOIN connector_usage_logs u ON u.connector_id = c.id
+		GROUP BY c.id, c.name, c.source, c.auth_type
+		ORDER BY call_count DESC
+	`)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	totalCalls := 0
+	for rows.Next() {
+		var id, name, src, at string
+		var cnt, uniq, avgMs int
+		if rows.Scan(&id, &name, &src, &at, &cnt, &uniq, &avgMs) == nil {
+			totalCalls += cnt
+			items = append(items, map[string]any{
+				"connector_id": id, "connector_name": name, "source": src, "auth_type": at,
+				"call_count": cnt, "unique_users": uniq, "avg_duration_ms": avgMs,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"total_calls": totalCalls, "items": items})
+}
+
+// ==================== 2. CREDENTIALS 2.0 (Usage References + Delete + Status) ====================
+
+func (s *Server) handleDeleteCredential(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM credentials WHERE id=$1`, id)
+	s.audit(r.Context(), r, "delete_credential", "credential", id, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+}
+
+// ==================== 3. AUTOMATIONS 2.0 (Update / Delete / Run Logs / Signed Webhook Test) ====================
+
+func (s *Server) handleListAutomationsV7(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT t.id, t.name, COALESCE(t.agent_id,''), COALESCE(a.name,''), t.cron_expr, COALESCE(t.schedule_preset,'custom'),
+		       t.prompt, t.target_channel, COALESCE(t.webhook_targets,'[]'::jsonb), t.enabled,
+		       t.last_run_at, COALESCE(t.last_status,'idle'), t.next_run_at,
+		       (SELECT COUNT(*) FROM automation_runs r WHERE r.automation_id = t.id) AS run_count
+		FROM automation_tasks t
+		LEFT JOIN agents a ON a.id = t.agent_id
+		ORDER BY t.created_at DESC
+	`)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, name, aid, aname, expr, preset, prompt, tch, lstat string
+		var whRaw json.RawMessage
+		var enabled bool
+		var lrun, nrun *time.Time
+		var runCnt int
+		if rows.Scan(&id, &name, &aid, &aname, &expr, &preset, &prompt, &tch, &whRaw, &enabled, &lrun, &lstat, &nrun, &runCnt) == nil {
+			items = append(items, map[string]any{
+				"id": id, "name": name, "agent_id": aid, "agent_name": aname,
+				"cron_expr": expr, "schedule_preset": preset, "prompt": prompt,
+				"target_channel": tch, "webhook_targets": whRaw, "enabled": enabled,
+				"last_run_at": lrun, "last_status": lstat, "next_run_at": nrun, "run_count": runCnt,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleCreateAutomationV7(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name           string              `json:"name"`
+		AgentID        string              `json:"agent_id"`
+		CronExpr       string              `json:"cron_expr"`
+		SchedulePreset string              `json:"schedule_preset"`
+		Prompt         string              `json:"prompt"`
+		TargetChannel  string              `json:"target_channel"`
+		WebhookTargets []gov.WebhookTarget `json:"webhook_targets"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" || body.Prompt == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name and prompt are required"})
+		return
+	}
+	if body.CronExpr == "" {
+		body.CronExpr = "0 9 * * 1-5"
+	}
+	if body.SchedulePreset == "" {
+		body.SchedulePreset = "custom"
+	}
+	if body.TargetChannel == "" {
+		body.TargetChannel = "web"
+	}
+	whJSON, _ := json.Marshal(body.WebhookTargets)
+	if len(whJSON) == 0 || string(whJSON) == "null" {
+		whJSON = []byte("[]")
+	}
+	id := "auto-" + uuid.NewString()[:8]
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO automation_tasks (id, name, agent_id, cron_expr, schedule_preset, prompt, target_channel, webhook_targets, enabled)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,TRUE)
+	`, id, body.Name, body.AgentID, body.CronExpr, body.SchedulePreset, body.Prompt, body.TargetChannel, string(whJSON))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if s.scheduler != nil {
+		_ = s.scheduler.Reload(r.Context())
+	}
+	s.audit(r.Context(), r, "create_automation", "automation", id, map[string]any{"name": body.Name, "cron": body.CronExpr})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name})
+}
+
+func (s *Server) handleUpdateAutomationV7(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Name           string              `json:"name"`
+		AgentID        string              `json:"agent_id"`
+		CronExpr       string              `json:"cron_expr"`
+		SchedulePreset string              `json:"schedule_preset"`
+		Prompt         string              `json:"prompt"`
+		TargetChannel  string              `json:"target_channel"`
+		WebhookTargets []gov.WebhookTarget `json:"webhook_targets"`
+		Enabled        *bool               `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	var whPtr *string
+	if body.WebhookTargets != nil {
+		b, _ := json.Marshal(body.WebhookTargets)
+		str := string(b)
+		whPtr = &str
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `
+		UPDATE automation_tasks
+		SET name=COALESCE(NULLIF($2,''), name),
+		    agent_id=COALESCE(NULLIF($3,''), agent_id),
+		    cron_expr=COALESCE(NULLIF($4,''), cron_expr),
+		    schedule_preset=COALESCE(NULLIF($5,''), schedule_preset),
+		    prompt=COALESCE(NULLIF($6,''), prompt),
+		    target_channel=COALESCE(NULLIF($7,''), target_channel),
+		    webhook_targets=COALESCE($8::jsonb, webhook_targets),
+		    enabled=COALESCE($9, enabled)
+		WHERE id=$1
+	`, id, body.Name, body.AgentID, body.CronExpr, body.SchedulePreset, body.Prompt, body.TargetChannel, whPtr, body.Enabled)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if s.scheduler != nil {
+		_ = s.scheduler.Reload(r.Context())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
+}
+
+func (s *Server) handleDeleteAutomationV7(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM automation_tasks WHERE id=$1`, id)
+	if s.scheduler != nil {
+		_ = s.scheduler.Reload(r.Context())
+	}
+	s.audit(r.Context(), r, "delete_automation", "automation", id, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+}
+
+func (s *Server) handleListAutomationRuns(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, automation_id, agent_id, session_id, trace_id, trigger_type, status, duration_ms,
+		       result_summary, error_msg, webhook_status, webhook_detail, created_at, finished_at
+		FROM automation_runs WHERE automation_id=$1 ORDER BY created_at DESC LIMIT 50
+	`, id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var rid, aid, agid, sid, tid, trig, st, sum, emsg, whst string
+		var dur int
+		var whDet json.RawMessage
+		var cts time.Time
+		var fts *time.Time
+		if rows.Scan(&rid, &aid, &agid, &sid, &tid, &trig, &st, &dur, &sum, &emsg, &whst, &whDet, &cts, &fts) == nil {
+			items = append(items, map[string]any{
+				"id": rid, "automation_id": aid, "agent_id": agid, "session_id": sid, "trace_id": tid,
+				"trigger_type": trig, "status": st, "duration_ms": dur, "result_summary": sum,
+				"error_msg": emsg, "webhook_status": whst, "webhook_detail": whDet,
+				"created_at": cts, "finished_at": fts,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleTestAutomationWebhook(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URL    string            `json:"url"`
+		Secret string            `json:"secret"`
+		Headers map[string]string `json:"headers"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.URL == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url is required"})
+		return
+	}
+	st, det := gov.DeliverAutomationWebhooks(r.Context(), []gov.WebhookTarget{
+		{Type: "webhook", URL: body.URL, Secret: body.Secret, Events: []string{"success"}, Headers: body.Headers},
+	}, gov.WebhookPayload{
+		Event: "task_success", TaskID: "test-ping", TaskName: "CorpDock Webhook 连通测试", RunID: "run-ping",
+		Status: "success", Result: "CorpDock HMAC-SHA256 签名投递测试成功", DurationMs: 42, Timestamp: time.Now().UnixMilli(),
+	}, false)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": st == "success", "status": st, "details": det})
+}
+
+// ==================== 4. CUSTOM SLASH COMMANDS (/指令) ====================
+
+func (s *Server) handleListCommands(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, name, description, prompt_template, kb_ids, include_files, enabled, updated_at
+		FROM custom_commands ORDER BY name ASC
+	`)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, name, desc, prompt string
+		var kbIDs []string
+		var incFiles, enabled bool
+		var ts time.Time
+		if rows.Scan(&id, &name, &desc, &prompt, &kbIDs, &incFiles, &enabled, &ts) == nil {
+			if kbIDs == nil {
+				kbIDs = []string{}
+			}
+			items = append(items, map[string]any{
+				"id": id, "name": name, "description": desc, "prompt_template": prompt,
+				"kb_ids": kbIDs, "include_files": incFiles, "enabled": enabled, "updated_at": ts,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleCreateCommand(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name           string   `json:"name"`
+		Description    string   `json:"description"`
+		PromptTemplate string   `json:"prompt_template"`
+		KBIDs          []string `json:"kb_ids"`
+		IncludeFiles   bool     `json:"include_files"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" || strings.TrimSpace(body.PromptTemplate) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "指令名称和提示词模板必填"})
+		return
+	}
+	name := strings.TrimPrefix(strings.TrimSpace(body.Name), "/")
+	id := "cmd-" + uuid.NewString()[:8]
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO custom_commands (id, name, description, prompt_template, kb_ids, include_files, enabled)
+		VALUES ($1,$2,$3,$4,$5,$6,TRUE)
+	`, id, name, body.Description, body.PromptTemplate, nonNilSlice(body.KBIDs), body.IncludeFiles)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "create_command", "custom_command", id, map[string]any{"name": name})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": name})
+}
+
+func (s *Server) handleUpdateCommand(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Name           string   `json:"name"`
+		Description    *string  `json:"description"`
+		PromptTemplate string   `json:"prompt_template"`
+		KBIDs          []string `json:"kb_ids"`
+		IncludeFiles   *bool    `json:"include_files"`
+		Enabled        *bool    `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	name := strings.TrimPrefix(strings.TrimSpace(body.Name), "/")
+	_, err := s.store.Pool.Exec(r.Context(), `
+		UPDATE custom_commands
+		SET name=COALESCE(NULLIF($2,''), name),
+		    description=COALESCE($3, description),
+		    prompt_template=COALESCE(NULLIF($4,''), prompt_template),
+		    kb_ids=COALESCE($5, kb_ids),
+		    include_files=COALESCE($6, include_files),
+		    enabled=COALESCE($7, enabled),
+		    updated_at=NOW()
+		WHERE id=$1
+	`, id, name, body.Description, body.PromptTemplate, body.KBIDs, body.IncludeFiles, body.Enabled)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
+}
+
+func (s *Server) handleDeleteCommand(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM custom_commands WHERE id=$1`, id)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+}
+
+// ==================== 5. CROSS-SESSION LONG-TERM MEMORY (WorkBuddy + WeKnora) ====================
+
+func (s *Server) handleListMemories(w http.ResponseWriter, r *http.Request) {
+	uid := strings.TrimSpace(r.URL.Query().Get("user_id"))
+	if uid == "" {
+		uid = "user-admin"
+	}
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, user_id, category, content, status, source, updated_at
+		FROM user_memories WHERE user_id=$1 AND status <> 'rejected'
+		ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, updated_at DESC
+	`, uid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, u, cat, content, st, src string
+		var ts time.Time
+		if rows.Scan(&id, &u, &cat, &content, &st, &src, &ts) == nil {
+			items = append(items, map[string]any{
+				"id": id, "user_id": u, "category": cat, "content": content, "status": st, "source": src, "updated_at": ts,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleCreateMemory(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		UserID   string `json:"user_id"`
+		Category string `json:"category"`
+		Content  string `json:"content"`
+		Source   string `json:"source"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Content) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "content is required"})
+		return
+	}
+	if body.UserID == "" {
+		body.UserID = "user-admin"
+	}
+	if body.Category == "" {
+		body.Category = "preference"
+	}
+	if body.Source == "" {
+		body.Source = "manual"
+	}
+	id := "mem-" + uuid.NewString()[:8]
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO user_memories (id, user_id, category, content, status, source)
+		VALUES ($1,$2,$3,$4,'active',$5)
+	`, id, body.UserID, body.Category, strings.TrimSpace(body.Content), body.Source)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+}
+
+func (s *Server) handleUpdateMemory(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Category string `json:"category"`
+		Content  string `json:"content"`
+		Status   string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `
+		UPDATE user_memories
+		SET category=COALESCE(NULLIF($2,''), category),
+		    content=COALESCE(NULLIF($3,''), content),
+		    status=COALESCE(NULLIF($4,''), status),
+		    updated_at=NOW()
+		WHERE id=$1
+	`, id, body.Category, body.Content, body.Status)
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
+}
+
+func (s *Server) handleDeleteMemory(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM user_memories WHERE id=$1`, id)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+}
+
+func (s *Server) handleImportMemories(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		UserID  string `json:"user_id"`
+		RawText string `json:"raw_text"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.RawText) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "raw_text is required"})
+		return
+	}
+	if body.UserID == "" {
+		body.UserID = "user-admin"
+	}
+	count := 0
+	for _, line := range strings.Split(body.RawText, "\n") {
+		line = strings.TrimSpace(strings.TrimLeft(line, "-*•0123456789. "))
+		if len([]rune(line)) < 4 {
+			continue
+		}
+		_, err := s.store.Pool.Exec(r.Context(), `
+			INSERT INTO user_memories (id, user_id, category, content, status, source)
+			VALUES ($1,$2,'preference',$3,'active','imported')
+		`, "mem-"+uuid.NewString()[:8], body.UserID, line)
+		if err == nil {
+			count++
+		}
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"imported": count})
+}
+
+func (s *Server) handleExportMemories(w http.ResponseWriter, r *http.Request) {
+	uid := strings.TrimSpace(r.URL.Query().Get("user_id"))
+	if uid == "" {
+		uid = "user-admin"
+	}
+	rows, _ := s.store.Pool.Query(r.Context(), `SELECT id, category, content, status, source, updated_at FROM user_memories WHERE user_id=$1 ORDER BY updated_at DESC`, uid)
+	items := make([]map[string]any, 0)
+	if rows != nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id, cat, content, st, src string
+			var ts time.Time
+			if rows.Scan(&id, &cat, &content, &st, &src, &ts) == nil {
+				items = append(items, map[string]any{"id": id, "category": cat, "content": content, "status": st, "source": src, "updated_at": ts})
+			}
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="corpdock-memories-%s.json"`, uid))
+	_ = json.NewEncoder(w).Encode(map[string]any{"user_id": uid, "exported_at": time.Now().UTC(), "memories": items})
+}
+
+// ==================== 6. WEKNORA-STYLE WEB EMBED CHANNELS (/embed/{id}) ====================
+
+var (
+	embedRateMu      sync.Mutex
+	embedRateBuckets = map[string][]time.Time{}
+)
+
+func allowEmbedRate(key string, limitPerMin int) bool {
+	if limitPerMin <= 0 {
+		limitPerMin = 30
+	}
+	embedRateMu.Lock()
+	defer embedRateMu.Unlock()
+	now := time.Now()
+	cutoff := now.Add(-time.Minute)
+	var kept []time.Time
+	for _, ts := range embedRateBuckets[key] {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) >= limitPerMin {
+		embedRateBuckets[key] = kept
+		return false
+	}
+	embedRateBuckets[key] = append(kept, now)
+	return true
+}
+
+func (s *Server) handleListEmbedChannels(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT e.id, e.name, COALESCE(e.agent_id,''), COALESCE(a.name,''), e.publish_token,
+		       e.allowed_origins, e.primary_color, e.page_title, e.welcome_message,
+		       e.widget_position, e.rate_limit_per_min, e.enabled, e.total_sessions, e.total_messages, e.updated_at
+		FROM embed_channels e
+		LEFT JOIN agents a ON a.id = e.agent_id
+		ORDER BY e.created_at DESC
+	`)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, name, aid, aname, tok, color, title, welcome, pos string
+		var origins json.RawMessage
+		var rlm, tsess, tmsg int
+		var enabled bool
+		var ts time.Time
+		if rows.Scan(&id, &name, &aid, &aname, &tok, &origins, &color, &title, &welcome, &pos, &rlm, &enabled, &tsess, &tmsg, &ts) == nil {
+			items = append(items, map[string]any{
+				"id": id, "name": name, "agent_id": aid, "agent_name": aname, "publish_token": tok,
+				"allowed_origins": origins, "primary_color": color, "page_title": title,
+				"welcome_message": welcome, "widget_position": pos, "rate_limit_per_min": rlm,
+				"enabled": enabled, "total_sessions": tsess, "total_messages": tmsg, "updated_at": ts,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleCreateEmbedChannel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name            string   `json:"name"`
+		AgentID         string   `json:"agent_id"`
+		AllowedOrigins  []string `json:"allowed_origins"`
+		PrimaryColor    string   `json:"primary_color"`
+		PageTitle       string   `json:"page_title"`
+		WelcomeMessage  string   `json:"welcome_message"`
+		WidgetPosition  string   `json:"widget_position"`
+		RateLimitPerMin int      `json:"rate_limit_per_min"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
+		return
+	}
+	if body.AgentID == "" {
+		body.AgentID = "agent-hr-policy"
+	}
+	if len(body.AllowedOrigins) == 0 {
+		body.AllowedOrigins = []string{"*"}
+	}
+	if body.PrimaryColor == "" {
+		body.PrimaryColor = "#165DFF"
+	}
+	if body.PageTitle == "" {
+		body.PageTitle = body.Name
+	}
+	if body.WelcomeMessage == "" {
+		body.WelcomeMessage = "你好！请问有什么可以帮你？"
+	}
+	if body.WidgetPosition == "" {
+		body.WidgetPosition = "bottom-right"
+	}
+	if body.RateLimitPerMin <= 0 {
+		body.RateLimitPerMin = 30
+	}
+	origJSON, _ := json.Marshal(body.AllowedOrigins)
+	id := "emb-" + uuid.NewString()[:8]
+	tok := "em_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO embed_channels (id, name, agent_id, publish_token, allowed_origins, primary_color, page_title, welcome_message, widget_position, rate_limit_per_min, enabled)
+		VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,TRUE)
+	`, id, body.Name, body.AgentID, tok, string(origJSON), body.PrimaryColor, body.PageTitle, body.WelcomeMessage, body.WidgetPosition, body.RateLimitPerMin)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "create_embed_channel", "embed_channel", id, map[string]any{"name": body.Name, "agent_id": body.AgentID})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "publish_token": tok})
+}
+
+func (s *Server) handleUpdateEmbedChannel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Name            string   `json:"name"`
+		AgentID         string   `json:"agent_id"`
+		AllowedOrigins  []string `json:"allowed_origins"`
+		PrimaryColor    string   `json:"primary_color"`
+		PageTitle       string   `json:"page_title"`
+		WelcomeMessage  string   `json:"welcome_message"`
+		RateLimitPerMin *int     `json:"rate_limit_per_min"`
+		Enabled         *bool    `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	var origPtr *string
+	if body.AllowedOrigins != nil {
+		b, _ := json.Marshal(body.AllowedOrigins)
+		str := string(b)
+		origPtr = &str
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `
+		UPDATE embed_channels
+		SET name=COALESCE(NULLIF($2,''), name),
+		    agent_id=COALESCE(NULLIF($3,''), agent_id),
+		    allowed_origins=COALESCE($4::jsonb, allowed_origins),
+		    primary_color=COALESCE(NULLIF($5,''), primary_color),
+		    page_title=COALESCE(NULLIF($6,''), page_title),
+		    welcome_message=COALESCE(NULLIF($7,''), welcome_message),
+		    rate_limit_per_min=COALESCE($8, rate_limit_per_min),
+		    enabled=COALESCE($9, enabled),
+		    updated_at=NOW()
+		WHERE id=$1
+	`, id, body.Name, body.AgentID, origPtr, body.PrimaryColor, body.PageTitle, body.WelcomeMessage, body.RateLimitPerMin, body.Enabled)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
+}
+
+func (s *Server) handleRotateEmbedToken(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	tok := "em_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE embed_channels SET publish_token=$2, updated_at=NOW() WHERE id=$1`, id, tok)
+	s.audit(r.Context(), r, "rotate_embed_token", "embed_channel", id, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "publish_token": tok})
+}
+
+func (s *Server) handleDeleteEmbedChannel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM embed_channels WHERE id=$1`, id)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+}
+
+// Public Embed Config + Token-Gated Chat (WeKnora Embed Security Model: server locks Agent, ignores client overrides!)
+func (s *Server) handleEmbedPublicConfig(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var name, aid, color, title, welcome, pos string
+	var enabled bool
+	var starters json.RawMessage
+	err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT e.name, COALESCE(e.agent_id,''), e.primary_color, e.page_title, e.welcome_message,
+		       e.widget_position, e.enabled, COALESCE(a.starter_prompts,'[]'::jsonb)
+		FROM embed_channels e LEFT JOIN agents a ON a.id = e.agent_id WHERE e.id=$1
+	`, id).Scan(&name, &aid, &color, &title, &welcome, &pos, &enabled, &starters)
+	if err != nil || !enabled {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "嵌入渠道不存在或已关闭"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": id, "name": name, "primary_color": color, "page_title": title,
+		"welcome_message": welcome, "widget_position": pos, "starter_prompts": starters,
+	})
+}
+
+func (s *Server) handleEmbedPublicChat(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var agentID, publishTok string
+	var enabled bool
+	var rateLimit int
+	if err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT COALESCE(agent_id,'agent-hr-policy'), publish_token, enabled, rate_limit_per_min
+		FROM embed_channels WHERE id=$1
+	`, id).Scan(&agentID, &publishTok, &enabled, &rateLimit); err != nil || !enabled {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "嵌入渠道无效或已禁用"})
+		return
+	}
+	authHdr := strings.TrimSpace(r.Header.Get("Authorization"))
+	tok := strings.TrimPrefix(authHdr, "Embed ")
+	tok = strings.TrimPrefix(tok, "Bearer ")
+	if tok == "" || tok != publishTok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "嵌入凭证无效（需要 Authorization: Embed em_...）"})
+		return
+	}
+	if !allowEmbedRate(id+":"+r.RemoteAddr, rateLimit) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "请求过于频繁，已触发嵌入渠道限流"})
+		return
+	}
+	var body struct {
+		SessionID string `json:"session_id"`
+		Prompt    string `json:"prompt"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Prompt) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "prompt is required"})
+		return
+	}
+	isNew := false
+	if body.SessionID == "" {
+		body.SessionID = "sess-emb-" + uuid.NewString()[:8]
+		isNew = true
+	}
+
+	if isNew {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE embed_channels SET total_sessions=total_sessions+1, total_messages=total_messages+1 WHERE id=$1`, id)
+	} else {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE embed_channels SET total_messages=total_messages+1 WHERE id=$1`, id)
+	}
+
+	// Strictly bound to channel's locked Agent — client cannot override agent_id, model, or kb_ids!
+	ch, err := s.registry.Agent.Run(r.Context(), core.RunRequest{
+		SessionID: body.SessionID,
+		AgentID:   agentID,
+		UserID:    "user-admin",
+		Channel:   "embed:" + id,
+		Prompt:    body.Prompt,
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	var answer string
+	var toolCalls []string
+	for ev := range ch {
+		if ev.Type == core.EventToolCall {
+			toolCalls = append(toolCalls, ev.Content)
+		}
+		if ev.Type == core.EventMessage {
+			answer = ev.Content
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id": body.SessionID,
+		"answer":     answer,
+		"tools":      toolCalls,
+	})
+}
+
+func nonNilSlice(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func defaultJSONObj(raw json.RawMessage) string {
+	s := strings.TrimSpace(string(raw))
+	if s == "" || s == "null" {
+		return "{}"
+	}
+	return s
+}

@@ -3,6 +3,7 @@ import {
   Activity,
   Bot,
   Box,
+  Brain,
   Building2,
   ChevronDown,
   ChevronRight,
@@ -35,8 +36,12 @@ import {
 } from './lib/api'
 import AgentsWorkbench from './components/AgentsWorkbench'
 import AssetsPage from './components/AssetsPage'
+import AutomationsPage from './components/AutomationsPage'
 import BillingPage from './components/BillingPage'
 import ChatWorkbench from './components/ChatWorkbench'
+import CommandsMemoryPage from './components/CommandsMemoryPage'
+import ConnectorsPage from './components/ConnectorsPage'
+import EmbedWidgetView from './components/EmbedWidgetView'
 import EnterprisePage from './components/EnterprisePage'
 import KnowledgePage from './components/KnowledgePage'
 import ModelsPage from './components/ModelsPage'
@@ -50,6 +55,7 @@ type NavId =
   | 'skills'
   | 'connectors'
   | 'credentials'
+  | 'commands'
   | 'channels'
   | 'automations'
   | 'traces'
@@ -80,6 +86,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'skills', label: '技能', icon: Sparkles },
       { id: 'connectors', label: '连接器', icon: Plug },
       { id: 'credentials', label: '凭证管理', icon: KeyRound },
+      { id: 'commands', label: '指令与记忆', icon: Brain },
     ],
   },
   {
@@ -121,10 +128,11 @@ const NAV_TITLE: Record<NavId, string> = {
   chat: '独立对话工作台',
   agents: 'Agents 管理',
   skills: '技能管理',
-  connectors: 'MCP 连接器',
+  connectors: 'MCP 连接器 2.0',
   credentials: '凭证管理',
-  channels: '渠道接入',
-  automations: '自动化任务',
+  commands: '自定义 `/` 指令与跨会话记忆',
+  channels: '渠道接入与网页嵌入',
+  automations: '自动化任务与签名 Webhook',
   traces: '对话记录与会话追踪',
   models: '模型管理',
   artifacts: '产物文件中心',
@@ -138,6 +146,14 @@ const NAV_TITLE: Record<NavId, string> = {
 }
 
 export default function App() {
+  // Standalone WeKnora-style Web Embed Widget Route (/embed/<channelId>?token=em_...)
+  const embedPathMatch = window.location.pathname.match(/^\/embed\/([^/]+)$/)
+  const urlParams = new URLSearchParams(window.location.search)
+  const embedChannelId = embedPathMatch?.[1] || urlParams.get('embed') || ''
+  if (embedChannelId) {
+    return <EmbedWidgetView channelId={embedChannelId} initialToken={urlParams.get('token') || ''} />
+  }
+
   const [nav, setNav] = useState<NavId>('agents')
   const [collapsed, setCollapsed] = useState(false)
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
@@ -332,7 +348,7 @@ export default function App() {
               {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
             </span>
             <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v0.6.0 · Apache-2.0
+              v0.7.0 · Apache-2.0
             </span>
           </div>
         </header>
@@ -364,11 +380,21 @@ export default function App() {
 
           {nav === 'skills' && <SkillsPage departments={departments} onReloadGlobal={loadGlobal} />}
 
-          {(nav === 'connectors' ||
-            nav === 'credentials' ||
-            nav === 'artifacts' ||
-            nav === 'automations' ||
-            nav === 'runtimes') && (
+          {nav === 'connectors' && <ConnectorsPage departments={departments} onReloadGlobal={loadGlobal} />}
+
+          {nav === 'commands' && <CommandsMemoryPage kbs={kbs} />}
+
+          {nav === 'automations' && (
+            <AutomationsPage
+              agents={agents}
+              onJumpToSessionTrace={(sid) => {
+                setJumpTraceSession(sid)
+                setNav('traces')
+              }}
+            />
+          )}
+
+          {(nav === 'credentials' || nav === 'artifacts' || nav === 'runtimes') && (
             <AssetsPage
               section={nav}
               agents={agents}
