@@ -6,11 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Planned (M1)
-- PostgreSQL 17 (`pgvector`) full enterprise schema & auto-migrations
-- Real `CloudWeGo Eino` autonomous Agent engine + AES-256-GCM BYOK model management
-- Real `Docker SDK` persistent workspace sandbox (`uploads/` -> `outputs/`)
-- Full-featured enterprise React workbench with clickable Tool-Call & Artifact inspector
+### Planned (M2)
+- Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
+- Interactive IM HITL approval cards
+
+## [0.1.0-alpha.2] - 2026-12-09
+
+### Added
+- **Database (`server/internal/db`)**: PostgreSQL 17 (`pgvector`) 20-table enterprise schema with auto-migrations and idempotent enterprise seed data (departments, users, multi-IM bindings, BYOK models, agents, skills, KBs, connectors, channels, automations, pluggable module settings, audit logs)
+- **Vault (`server/internal/crypto`)**: AES-256-GCM authenticated encryption for BYOK model API keys and MCP credentials
+- **Agent Engine (`server/internal/drivers/eino_agent.go`)**: Real `CloudWeGo Eino v0.9.23` autonomous ToolCalling ReAct loop with Session-as-Event-Log persistence and zero-config local sandbox closed-loop mode
+- **Sandbox Runtime (`server/internal/drivers/docker_sandbox.go`)**: Real Docker Go SDK v28 persistent workspace runtime (`/workspace/uploads` -> `/workspace/outputs`), `NetworkMode: none`, non-root, CPU/RAM/PID limits
+- **Enterprise RAG (`server/internal/drivers/pg_knowledge.go`)**: SQL department RBAC pre-filtered hybrid search + pluggable `DocParser` (`MarkItDown` / `MinerU` / `Docling`) & `EmbeddingProvider` (`BGE-M3` / `Qwen` / `OpenAI` / `Ollama`)
+- **REST/SSE APIs (`server/internal/api`)**: Complete CRUD & runtime endpoints for Agents, Runtimes, Sessions, Artifacts, Skills, Connectors, Credentials, KBs, Models (+connectivity test), Org/Users/Multi-IM bindings, Channels, Automations, Pluggable Modules, and Audit Logs
 
 ## [0.1.0-alpha.1] - 2026-12-09
 

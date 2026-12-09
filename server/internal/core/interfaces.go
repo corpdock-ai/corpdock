@@ -30,12 +30,14 @@ type AgentEvent struct {
 
 // RunRequest represents a user task submitted from Web or Feishu/DingTalk/WeCom.
 type RunRequest struct {
-	SessionID    string
-	UserID       string
-	DepartmentID string
-	Channel      string // web | feishu | dingtalk | wecom
-	Prompt       string
-	Attachments  []string
+	SessionID       string
+	AgentID         string
+	ModelProviderID string
+	UserID          string
+	DepartmentID    string
+	Channel         string // web | feishu | dingtalk | wecom
+	Prompt          string
+	Attachments     []string
 }
 
 // 1. AgentEngine abstracts the autonomous Agent Loop (default: CloudWeGo Eino; swappable: ADK-Go, ACP).

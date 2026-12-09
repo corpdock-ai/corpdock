@@ -1,33 +1,131 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"path/filepath"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/config"
 	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/corpdock-ai/corpdock/server/internal/db"
+	"github.com/google/uuid"
 )
 
 type Server struct {
+	cfg      config.Config
+	store    *db.Store
+	vault    *crypto.Vault
 	registry *core.Registry
 }
 
-func NewServer(reg *core.Registry) http.Handler {
-	s := &Server{registry: reg}
+func NewServer(cfg config.Config, store *db.Store, vault *crypto.Vault, reg *core.Registry) http.Handler {
+	s := &Server{
+		cfg:      cfg,
+		store:    store,
+		vault:    vault,
+		registry: reg,
+	}
 	mux := http.NewServeMux()
+
+	// Health & Pluggable Module Space
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	mux.HandleFunc("GET /api/v1/system/drivers", s.handleDrivers)
+	mux.HandleFunc("GET /api/v1/system/modules", s.handleGetModules)
+	mux.HandleFunc("PUT /api/v1/system/modules", s.handleUpdateModules)
+
+	// Workspace Chat SSE, File Upload & Artifacts
 	mux.HandleFunc("POST /api/v1/chat/stream", s.handleChatStream)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/upload", s.handleSessionUpload)
+	mux.HandleFunc("GET /api/v1/sessions", s.handleListSessions)
+	mux.HandleFunc("GET /api/v1/sessions/{id}/events", s.handleSessionEvents)
+	mux.HandleFunc("GET /api/v1/artifacts", s.handleListArtifacts)
+	mux.HandleFunc("GET /api/v1/artifacts/{id}/download", s.handleDownloadArtifact)
+
+	// WMA: Agents, Runtimes, Skills, Connectors, Credentials, Knowledge Bases
+	mux.HandleFunc("GET /api/v1/agents", s.handleListAgents)
+	mux.HandleFunc("POST /api/v1/agents", s.handleCreateAgent)
+	mux.HandleFunc("PUT /api/v1/agents/{id}", s.handleUpdateAgent)
+	mux.HandleFunc("DELETE /api/v1/agents/{id}", s.handleDeleteAgent)
+
+	mux.HandleFunc("GET /api/v1/runtimes", s.handleListRuntimes)
+	mux.HandleFunc("DELETE /api/v1/runtimes/{id}", s.handleDestroyRuntime)
+
+	mux.HandleFunc("GET /api/v1/skills", s.handleListSkills)
+	mux.HandleFunc("POST /api/v1/skills", s.handleCreateSkill)
+
+	mux.HandleFunc("GET /api/v1/connectors", s.handleListConnectors)
+	mux.HandleFunc("POST /api/v1/connectors", s.handleCreateConnector)
+
+	mux.HandleFunc("GET /api/v1/credentials", s.handleListCredentials)
+	mux.HandleFunc("POST /api/v1/credentials", s.handleCreateCredential)
+
+	mux.HandleFunc("GET /api/v1/knowledge-bases", s.handleListKBs)
+	mux.HandleFunc("POST /api/v1/knowledge-bases", s.handleCreateKB)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents", s.handleUploadKBDoc)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/search", s.handleSearchKB)
+
+	// Enterprise Governance: Models, Org/RBAC, Multi-IM Bindings, Channels, Automations, Audit
+	mux.HandleFunc("GET /api/v1/models", s.handleListModels)
+	mux.HandleFunc("POST /api/v1/models", s.handleCreateModel)
+	mux.HandleFunc("PUT /api/v1/models/{id}", s.handleUpdateModel)
+	mux.HandleFunc("DELETE /api/v1/models/{id}", s.handleDeleteModel)
+	mux.HandleFunc("POST /api/v1/models/{id}/test", s.handleTestModel)
+
+	mux.HandleFunc("GET /api/v1/departments", s.handleListDepartments)
+	mux.HandleFunc("POST /api/v1/departments", s.handleCreateDepartment)
+	mux.HandleFunc("GET /api/v1/users", s.handleListUsers)
+	mux.HandleFunc("POST /api/v1/users", s.handleCreateUser)
+	mux.HandleFunc("PATCH /api/v1/users/{id}", s.handlePatchUser)
+	mux.HandleFunc("POST /api/v1/users/{id}/im-bindings", s.handleCreateIMBinding)
+	mux.HandleFunc("DELETE /api/v1/users/{id}/im-bindings/{bindId}", s.handleDeleteIMBinding)
+
+	mux.HandleFunc("GET /api/v1/channels", s.handleListChannels)
+	mux.HandleFunc("PUT /api/v1/channels/{platform}", s.handleUpdateChannel)
+
+	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomations)
+	mux.HandleFunc("POST /api/v1/automations", s.handleCreateAutomation)
+
+	mux.HandleFunc("GET /api/v1/audit/logs", s.handleListAuditLogs)
+
 	return withCORS(mux)
 }
 
+func (s *Server) audit(ctx context.Context, r *http.Request, action, resType, resID string, detail map[string]any) {
+	if s.store == nil {
+		return
+	}
+	b, _ := json.Marshal(detail)
+	if len(b) == 0 || string(b) == "null" {
+		b = []byte("{}")
+	}
+	ip := r.RemoteAddr
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		ip = xff
+	}
+	_, _ = s.store.Pool.Exec(ctx, `
+		INSERT INTO audit_logs (id, actor_user_id, actor_name, channel, action, resource_type, resource_id, detail, ip_addr)
+		VALUES ($1, 'user-admin', 'Leo (企业超管)', 'web', $2, $3, $4, $5::jsonb, $6)
+	`, "aud-"+uuid.NewString()[:8], action, resType, resID, string(b), ip)
+}
+
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	dbStatus := "disconnected"
+	if s.store != nil {
+		if err := s.store.Pool.Ping(r.Context()); err == nil {
+			dbStatus = "ok"
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":  "ok",
-		"service": "corpdock-server",
-		"version": "0.1.0-dev",
-		"time":    time.Now().UTC().Format(time.RFC3339),
+		"status":   "ok",
+		"service":  "corpdock-server",
+		"version":  "0.1.0",
+		"database": dbStatus,
+		"time":     time.Now().UTC().Format(time.RFC3339),
 	})
 }
 
@@ -38,10 +136,45 @@ func (s *Server) handleDrivers(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleGetModules(w http.ResponseWriter, r *http.Request) {
+	var raw json.RawMessage
+	err := s.store.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='pluggable_modules'`).Scan(&raw)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"modules": map[string]any{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"modules": raw,
+		"active":  s.registry.Summary(),
+	})
+}
+
+func (s *Server) handleUpdateModules(w http.ResponseWriter, r *http.Request) {
+	var body map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	b, _ := json.Marshal(body)
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO system_settings (key, value, updated_at) VALUES ('pluggable_modules', $1::jsonb, NOW())
+		ON CONFLICT (key) DO UPDATE SET value=$1::jsonb, updated_at=NOW()
+	`, string(b))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "update_pluggable_modules", "system_settings", "pluggable_modules", body)
+	writeJSON(w, http.StatusOK, map[string]any{"status": "saved", "modules": body})
+}
+
 type chatStreamReq struct {
-	SessionID string `json:"session_id"`
-	Prompt    string `json:"prompt"`
-	Channel   string `json:"channel"`
+	SessionID       string `json:"session_id"`
+	AgentID         string `json:"agent_id"`
+	ModelProviderID string `json:"model_provider_id"`
+	UserID          string `json:"user_id"`
+	Prompt          string `json:"prompt"`
+	Channel         string `json:"channel"`
 }
 
 func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
@@ -54,7 +187,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		req.Channel = "web"
 	}
 	if req.SessionID == "" {
-		req.SessionID = fmt.Sprintf("sess-%d", time.Now().UnixMilli())
+		req.SessionID = "sess-" + uuid.NewString()[:8]
 	}
 
 	flusher, ok := w.(http.Flusher)
@@ -67,22 +200,124 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Set("X-CorpDock-Session-ID", req.SessionID)
 
 	events, err := s.registry.Agent.Run(r.Context(), core.RunRequest{
-		SessionID: req.SessionID,
-		Channel:   req.Channel,
-		Prompt:    req.Prompt,
+		SessionID:       req.SessionID,
+		AgentID:         req.AgentID,
+		ModelProviderID: req.ModelProviderID,
+		UserID:          req.UserID,
+		Channel:         req.Channel,
+		Prompt:          req.Prompt,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 
+	s.audit(r.Context(), r, "agent_run", "session", req.SessionID, map[string]any{"agent_id": req.AgentID, "channel": req.Channel})
+
+	// Emit session handshake first so frontend binds session_id cleanly
+	metaEv, _ := json.Marshal(map[string]any{"type": "session", "content": req.SessionID})
+	fmt.Fprintf(w, "event: session\ndata: %s\n\n", metaEv)
+	flusher.Flush()
+
 	for ev := range events {
 		payload, _ := json.Marshal(ev)
 		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, payload)
 		flusher.Flush()
 	}
+}
+
+func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
+	sessionID := r.PathValue("id")
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid multipart form"})
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "file field is required"})
+		return
+	}
+	defer file.Close()
+
+	cleanName := filepath.Base(header.Filename)
+	relPath := filepath.Join("uploads", cleanName)
+	if err := s.registry.Sandbox.UploadFile(r.Context(), sessionID, relPath, file); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "upload_file", "session", sessionID, map[string]any{"filename": cleanName})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id": sessionID,
+		"filename":   cleanName,
+		"sandbox_path": "/workspace/" + relPath,
+	})
+}
+
+func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
+	sessionFilter := r.URL.Query().Get("session_id")
+	q := `SELECT id, session_id, COALESCE(agent_id,''), filename, rel_path, mime_type, size_bytes, created_at FROM artifacts`
+	var args []any
+	if sessionFilter != "" {
+		q += ` WHERE session_id=$1`
+		args = append(args, sessionFilter)
+	}
+	q += ` ORDER BY created_at DESC LIMIT 100`
+
+	rows, err := s.store.Pool.Query(r.Context(), q, args...)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, sid, aid, fn, rp, mt string
+		var sz int64
+		var ts time.Time
+		if rows.Scan(&id, &sid, &aid, &fn, &rp, &mt, &sz, &ts) == nil {
+			items = append(items, map[string]any{
+				"id":           id,
+				"session_id":   sid,
+				"agent_id":     aid,
+				"filename":     fn,
+				"rel_path":     rp,
+				"mime_type":    mt,
+				"size_bytes":   sz,
+				"created_at":   ts,
+				"download_url": fmt.Sprintf("/api/v1/artifacts/%s/download", id),
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleDownloadArtifact(w http.ResponseWriter, r *http.Request) {
+	artID := r.PathValue("id")
+	var sid, fn, rp, mt string
+	err := s.store.Pool.QueryRow(r.Context(),
+		`SELECT session_id, filename, rel_path, mime_type FROM artifacts WHERE id=$1`, artID).
+		Scan(&sid, &fn, &rp, &mt)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact not found"})
+		return
+	}
+
+	rc, err := s.registry.Sandbox.DownloadFile(r.Context(), sid, rp)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact file missing on disk"})
+		return
+	}
+	defer rc.Close()
+
+	w.Header().Set("Content-Type", mt)
+	if r.URL.Query().Get("inline") != "1" {
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fn))
+	}
+	_, _ = io.Copy(w, rc)
 }
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
@@ -95,7 +330,8 @@ func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Expose-Headers", "X-CorpDock-Session-ID")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
