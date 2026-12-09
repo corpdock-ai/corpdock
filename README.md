@@ -140,9 +140,9 @@ make dev-web
 
 ## 路线图（Roadmap）
 
-- [x] **M0**：确定架构与 5 大可插拔核心接口，落地前后端分离 Monorepo 与 Docker Compose 编排
-- [ ] **M1（v0.1）**：独立 Web 对话工作台 + CloudWeGo Eino Agent Loop + Docker 持久化沙箱文件交付（Excel/PPT/HTML）
-- [ ] **M2（v0.2）**：飞书 / 钉钉 / 企业微信三端长连接无感接入 + 跨 IM 统一账号与离职秒停
+- [x] **M0**：确定架构与 6 大可插拔核心接口，落地前后端分离 Monorepo 与 Docker Compose 编排
+- [x] **M1（v0.1.0）**：独立 Web 对话工作台（可点击 Tool 详情 & 产物在线预览）+ CloudWeGo Eino Agent Loop + Docker 持久化沙箱文件交付（Excel/PPT/HTML）+ PG17 部门隔离 RAG + 企业控制台
+- [ ] **M2（v0.2.0）**：飞书 / 钉钉 / 企业微信三端长连接无感接入 + 跨 IM 统一账号实时同步与离职秒停
 - [ ] **M3（v0.3）**：企业知识库（PG `pgvector` 部门隔离）+ 私有 `SKILL.md` / Playbook 下发 + MCP 凭据网关 + IM 高危审批卡片
 - [ ] **M4（v0.4）**：定时任务三端推送 + OpenSandbox / E2B / MinerU 可插拔进阶驱动
 
