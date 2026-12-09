@@ -28,6 +28,11 @@ services:
     environment:
       CORPDOCK_PORT: 8080
       DATABASE_URL: postgres://corpdock:corpdock@postgres:5432/corpdock?sslmode=disable
+      CORPDOCK_WORKSPACE_ROOT: /tmp/corpdock-workspaces
+      CORPDOCK_SANDBOX_IMAGE: corpdock/sandbox:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/corpdock-workspaces:/tmp/corpdock-workspaces
     ports:
       - "8080:8080"
     depends_on:

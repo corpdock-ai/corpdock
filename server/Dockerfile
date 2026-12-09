@@ -1,6 +1,7 @@
 FROM golang:1.26-alpine AS builder
 WORKDIR /app
-COPY go.mod ./
+ENV GOPROXY=https://goproxy.cn,direct
+COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /corpdock ./cmd/corpdock
