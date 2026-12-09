@@ -20,7 +20,7 @@ func newTestHandler() http.Handler {
 	reg.Knowledge = &drivers.PGVectorStub{}
 	reg.Parser = &drivers.MarkItDownStub{}
 	reg.Embedding = &drivers.OpenAIEmbeddingStub{}
-	return NewServer(config.Load(), nil, crypto.NewVault("test"), reg)
+	return NewServer(config.Load(), nil, crypto.NewVault("test"), reg, nil, nil, nil)
 }
 
 func TestHealthAndDriversEndpoints(t *testing.T) {

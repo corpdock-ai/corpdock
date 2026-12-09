@@ -15,6 +15,7 @@ import {
   FileText,
   Paperclip,
   Send,
+  ShieldAlert,
   Sparkles,
   Terminal,
   Trash2,
@@ -47,8 +48,10 @@ type DisplayBlock =
   | { kind: 'user'; content: string }
   | { kind: 'thinking'; content: string }
   | ToolBlock
+  | { kind: 'approval'; content: string; meta: Record<string, any> }
   | { kind: 'artifact'; artifact: Record<string, any> }
   | { kind: 'message'; content: string; meta?: Record<string, any> }
+  | { kind: 'done_meta'; meta: Record<string, any> }
   | { kind: 'error'; content: string }
 
 function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
@@ -58,6 +61,8 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
       blocks.push({ kind: 'user', content: ev.content })
     } else if (ev.type === 'thinking' && ev.content) {
       blocks.push({ kind: 'thinking', content: ev.content })
+    } else if (ev.type === 'approval_required') {
+      blocks.push({ kind: 'approval', content: ev.content || '', meta: ev.metadata || {} })
     } else if (ev.type === 'tool_call') {
       blocks.push({
         kind: 'tool',
@@ -89,11 +94,95 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
       blocks.push({ kind: 'artifact', artifact: ev.metadata })
     } else if (ev.type === 'message' && ev.content) {
       blocks.push({ kind: 'message', content: ev.content, meta: ev.metadata })
+    } else if (ev.type === 'done' && ev.metadata && ev.metadata.trace_id) {
+      blocks.push({ kind: 'done_meta', meta: ev.metadata })
     } else if (ev.type === 'error' && ev.content) {
       blocks.push({ kind: 'error', content: ev.content })
     }
   }
   return blocks
+}
+
+function ApprovalCard({
+  content,
+  meta,
+  onResolved,
+}: {
+  content: string
+  meta: Record<string, any>
+  onResolved?: () => void
+}) {
+  const [status, setStatus] = useState<'pending' | 'approved' | 'rejected'>('pending')
+  const [busy, setBusy] = useState(false)
+  const [resultText, setResultText] = useState('')
+  const approvalId = String(meta.approval_id || '')
+
+  async function decide(approved: boolean) {
+    if (!approvalId || busy) return
+    setBusy(true)
+    try {
+      const res = await fetch(`/api/v1/approvals/${approvalId}/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved, reviewer_id: 'Leo (企业超管)' }),
+      })
+      const data = await res.json()
+      setStatus(approved ? 'approved' : 'rejected')
+      setResultText(String(data.output || data.message || '已处理'))
+      onResolved?.()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2 font-semibold text-amber-800">
+          <ShieldAlert className="h-4 w-4 text-amber-600" />
+          高危工具人工审批拦截 (HITL)
+        </div>
+        <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] text-amber-700">
+          {String(meta.tool_name || 'mcp_tool')}
+        </span>
+      </div>
+      <p className="mt-1.5 text-[#4E5969]">{content}</p>
+      {meta.args && (
+        <pre className="mt-2 max-h-28 overflow-auto rounded-lg border border-amber-200/80 bg-white p-2 font-mono text-[11px] text-[#1D2129]">
+          {String(meta.args)}
+        </pre>
+      )}
+      {status === 'pending' ? (
+        <div className="mt-3 flex items-center gap-2">
+          <button
+            onClick={() => decide(true)}
+            disabled={busy}
+            className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {busy ? '执行中...' : '批准执行'}
+          </button>
+          <button
+            onClick={() => decide(false)}
+            disabled={busy}
+            className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+          >
+            拒绝拦截
+          </button>
+        </div>
+      ) : (
+        <div className="mt-2.5 rounded-lg border border-[#E5E7EB] bg-white p-2.5">
+          <div className={`font-semibold ${status === 'approved' ? 'text-emerald-700' : 'text-rose-600'}`}>
+            {status === 'approved' ? '✓ 管理员已批准并执行' : '✕ 管理员已拒绝执行'}
+          </div>
+          {resultText && (
+            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#4E5969]">
+              {resultText}
+            </pre>
+          )}
+        </div>
+      )}
+    </div>
+  )
 }
 
 function ThinkingCard({ content }: { content: string }) {
@@ -451,6 +540,28 @@ export default function AgentChatPanel({
                         下载
                       </a>
                     </div>
+                  </div>
+                )
+              }
+              if (b.kind === 'approval') {
+                return <ApprovalCard key={idx} content={b.content} meta={b.meta} onResolved={onCompleted} />
+              }
+              if (b.kind === 'done_meta') {
+                return (
+                  <div
+                    key={idx}
+                    className="flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]"
+                  >
+                    <span className="rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[#4E5969]">
+                      {String(b.meta.version || 'V1.0')} · {String(b.meta.model || 'local')}
+                    </span>
+                    <span className="font-mono">
+                      Tokens: {Number(b.meta.total_tokens || 0)} ({Number(b.meta.prompt_tokens || 0)} in / {Number(b.meta.completion_tokens || 0)} out)
+                    </span>
+                    <span className="font-mono text-[#165DFF]">
+                      消耗 {Number(b.meta.cost_credits || 0).toFixed(4)} 积分
+                    </span>
+                    <span className="font-mono">Trace: {String(b.meta.trace_id)}</span>
                   </div>
                 )
               }

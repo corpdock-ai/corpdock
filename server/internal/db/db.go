@@ -15,6 +15,9 @@ var initSQL string
 //go:embed migrations/002_wma_parity.sql
 var paritySQL string
 
+//go:embed migrations/003_real_runtime_billing_mcp.sql
+var v3SQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -60,6 +63,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if _, err := s.Pool.Exec(ctx, paritySQL); err != nil {
 		return fmt.Errorf("run 002_wma_parity.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v3SQL); err != nil {
+		return fmt.Errorf("run 003_real_runtime_billing_mcp.sql migration: %w", err)
 	}
 	return nil
 }
@@ -201,6 +207,33 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 			 '[{"id":"sp-1","kind":"USER","name":"current_input","start_ms":0,"duration_ms":2,"status":"ok","input":"从知识库查一下北京出差住宿和餐补的报销标准","output":""},{"id":"sp-2","kind":"SYSTEM","name":"prompt.0","start_ms":2,"duration_ms":3,"status":"ok","input":"你是企业制度与合规专家。回答前必须先调用 kb_search 工具检索企业知识库...","output":""},{"id":"sp-3","kind":"LLM","name":"eino.plan","start_ms":5,"duration_ms":615,"status":"ok","input":"决定调用 kb_search 检索差旅报销条款","output":"tool_call: kb_search(query=北京出差住宿标准)"},{"id":"sp-4","kind":"TOOL","name":"kb_search","start_ms":620,"duration_ms":180,"status":"ok","input":"{\"query\":\"北京出差住宿标准\",\"departments\":[\"dept-root\",\"dept-sales\"]}","output":"命中 2 条授权制度片段：一线城市住宿上限 550 元/晚，餐补 100 元/天"},{"id":"sp-5","kind":"LLM","name":"eino.synthesize","start_ms":800,"duration_ms":1680,"status":"ok","input":"基于 2 条原文片段生成带引用的精准回复","output":"一线城市（北上广深）住宿标准上限 550 元/晚；出差餐补统一按 100 元/天随单发放。"}]'::jsonb,
 			 NOW() - INTERVAL '25 minutes')
 		 ON CONFLICT (id) DO NOTHING`,
+
+		`INSERT INTO enterprise_wallets (id, name, balance_credits, total_recharged_credits, total_consumed_credits, credits_per_usd, low_balance_alert) VALUES
+			('wallet-default', '企业主积分池（1 USD = 1000 积分）', 10000.0, 10000.0, 0.0, 1000.0, 500.0)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		`INSERT INTO billing_ledger (id, wallet_id, tx_type, user_id, department_id, credits_delta, balance_after, note) VALUES
+			('led-init-001', 'wallet-default', 'recharge', 'user-admin', 'dept-root', 10000.0, 10000.0, '初始化企业试用积分包（10,000 积分 = $10.00）')
+		 ON CONFLICT (id) DO NOTHING`,
+
+		`INSERT INTO connectors (id, slug, name, description, transport, endpoint_url, tool_allowlist, require_approval_tools, enabled) VALUES
+			('conn-deepwiki', 'deepwiki', 'DeepWiki 公开代码库知识 MCP（免鉴权真连）', '官方公开 Streamable HTTP MCP 服务，可实时检索任意 GitHub 开源仓库（如 cloudwego/eino、facebook/react）的文档结构与源码问答。', 'streamable_http', 'https://mcp.deepwiki.com/mcp', '["read_wiki_structure","read_wiki_contents","ask_wiki_question"]'::jsonb, '[]'::jsonb, TRUE)
+		 ON CONFLICT (id) DO NOTHING`,
+
+		`UPDATE agents SET connector_ids = array_append(connector_ids, 'conn-deepwiki') WHERE id='agent-analyst' AND NOT ('conn-deepwiki' = ANY(connector_ids))`,
+		`UPDATE agent_versions SET connector_ids = array_append(connector_ids, 'conn-deepwiki') WHERE id='ver-analyst-v2' AND NOT ('conn-deepwiki' = ANY(connector_ids))`,
+
+		`INSERT INTO system_settings (key, value) VALUES
+			('observability', '{
+				"otlp_enabled": false,
+				"otlp_endpoint": "http://127.0.0.1:4318",
+				"otlp_service_name": "corpdock-server",
+				"langfuse_enabled": false,
+				"langfuse_host": "http://127.0.0.1:3000",
+				"langfuse_public_key": "",
+				"langfuse_secret_key": ""
+			}'::jsonb)
+		 ON CONFLICT (key) DO NOTHING`,
 	}
 
 	for _, q := range stmts {

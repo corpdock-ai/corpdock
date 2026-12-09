@@ -1,0 +1,34 @@
+# Optional Local Observability Stack for CorpDock (One-Command Self-Hosted AI Tracing)
+# Usage:
+#   1) Start local Arize Phoenix (AI-native LLM Trace UI on :6006, OTLP on :4318) + Jaeger (:16686):
+#      docker compose -f docker-compose.observability.yml up -d
+#   2) In CorpDock UI -> 「对话记录」->「外部监控接入」:
+#      Enable OTLP and set endpoint to:
+#        - Arize Phoenix (AI Trace UI): http://127.0.0.1:6006
+#        - Jaeger All-in-One:           http://127.0.0.1:4318
+
+services:
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    container_name: corpdock-phoenix
+    restart: unless-stopped
+    ports:
+      - "6006:6006"   # Web UI & OTLP HTTP (/v1/traces)
+      - "4317:4317"   # OTLP gRPC
+    environment:
+      PHOENIX_WORKING_DIR: /phoenix-data
+    volumes:
+      - phoenix_data:/phoenix-data
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: corpdock-jaeger
+    restart: unless-stopped
+    ports:
+      - "16686:16686" # Jaeger Web UI
+      - "4318:4318"   # OTLP HTTP (/v1/traces)
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+
+volumes:
+  phoenix_data:

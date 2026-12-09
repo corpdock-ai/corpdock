@@ -13,22 +13,38 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
+	"github.com/corpdock-ai/corpdock/server/internal/observability"
 	"github.com/google/uuid"
 )
 
 type Server struct {
-	cfg      config.Config
-	store    *db.Store
-	vault    *crypto.Vault
-	registry *core.Registry
+	cfg       config.Config
+	store     *db.Store
+	vault     *crypto.Vault
+	registry  *core.Registry
+	billing   *gov.BillingEngine
+	exporter  *observability.Exporter
+	scheduler *gov.AutomationScheduler
 }
 
-func NewServer(cfg config.Config, store *db.Store, vault *crypto.Vault, reg *core.Registry) http.Handler {
+func NewServer(
+	cfg config.Config,
+	store *db.Store,
+	vault *crypto.Vault,
+	reg *core.Registry,
+	billing *gov.BillingEngine,
+	exporter *observability.Exporter,
+	scheduler *gov.AutomationScheduler,
+) http.Handler {
 	s := &Server{
-		cfg:      cfg,
-		store:    store,
-		vault:    vault,
-		registry: reg,
+		cfg:       cfg,
+		store:     store,
+		vault:     vault,
+		registry:  reg,
+		billing:   billing,
+		exporter:  exporter,
+		scheduler: scheduler,
 	}
 	mux := http.NewServeMux()
 
@@ -72,6 +88,11 @@ func NewServer(cfg config.Config, store *db.Store, vault *crypto.Vault, reg *cor
 
 	mux.HandleFunc("GET /api/v1/connectors", s.handleListConnectors)
 	mux.HandleFunc("POST /api/v1/connectors", s.handleCreateConnector)
+	mux.HandleFunc("POST /api/v1/connectors/{id}/sync", s.handleSyncConnector)
+	mux.HandleFunc("POST /api/v1/connectors/{id}/call", s.handleCallConnectorTool)
+
+	mux.HandleFunc("GET /api/v1/approvals", s.handleListApprovals)
+	mux.HandleFunc("POST /api/v1/approvals/{id}/decision", s.handleApprovalDecision)
 
 	mux.HandleFunc("GET /api/v1/credentials", s.handleListCredentials)
 	mux.HandleFunc("POST /api/v1/credentials", s.handleCreateCredential)
@@ -80,7 +101,17 @@ func NewServer(cfg config.Config, store *db.Store, vault *crypto.Vault, reg *cor
 	mux.HandleFunc("GET /api/v1/knowledge-bases", s.handleListKBs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases", s.handleCreateKB)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents", s.handleUploadKBDoc)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/upload", s.handleUploadKBFile)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/reindex", s.handleReindexKBs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/search", s.handleSearchKB)
+
+	// Billing, Credits & Observability
+	mux.HandleFunc("GET /api/v1/billing/summary", s.handleBillingSummary)
+	mux.HandleFunc("POST /api/v1/billing/recharge", s.handleBillingRecharge)
+	mux.HandleFunc("PUT /api/v1/billing/settings", s.handleBillingSettings)
+	mux.HandleFunc("GET /api/v1/observability/settings", s.handleGetObservability)
+	mux.HandleFunc("PUT /api/v1/observability/settings", s.handleUpdateObservability)
+	mux.HandleFunc("POST /api/v1/observability/test", s.handleTestObservability)
 
 	// Enterprise Governance: Models, Org/RBAC, Multi-IM Bindings, Channels, Automations, Audit
 	mux.HandleFunc("GET /api/v1/models", s.handleListModels)
@@ -137,7 +168,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":   "ok",
 		"service":  "corpdock-server",
-		"version":  "0.1.0",
+		"version":  "0.3.0",
 		"database": dbStatus,
 		"time":     time.Now().UTC().Format(time.RFC3339),
 	})

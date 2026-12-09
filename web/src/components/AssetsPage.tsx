@@ -62,6 +62,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
   const [rotateTarget, setRotateTarget] = useState<CredentialItem | null>(null)
   const [rotateSecret, setRotateSecret] = useState('')
   const [runningAutoId, setRunningAutoId] = useState('')
+  const [syncingConnId, setSyncingConnId] = useState('')
+  const [testConn, setTestConn] = useState<ConnectorItem | null>(null)
+  const [testToolName, setTestToolName] = useState('')
+  const [testToolArgs, setTestToolArgs] = useState('{}')
+  const [testToolOut, setTestToolOut] = useState('')
+  const [callingTool, setCallingTool] = useState(false)
 
   // Form fields
   const [skillName, setSkillName] = useState('')
@@ -223,6 +229,45 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
       notify(`试跑失败：${e.message}`)
     } finally {
       setRunningAutoId('')
+    }
+  }
+
+  async function syncConnector(c: ConnectorItem) {
+    setSyncingConnId(c.id)
+    try {
+      const res = await apiJSON<{ ok: boolean; count?: number; server?: string; error?: string }>(
+        `/api/v1/connectors/${c.id}/sync`,
+        { method: 'POST' },
+      )
+      notify(res.ok ? `已同步 ${res.server || c.name}：发现 ${res.count ?? 0} 个实时 MCP 工具` : `同步失败：${res.error}`)
+      refreshAll()
+    } finally {
+      setSyncingConnId('')
+    }
+  }
+
+  async function callConnectorTool() {
+    if (!testConn || !testToolName) return
+    setCallingTool(true)
+    setTestToolOut('')
+    try {
+      let parsedArgs: Record<string, any> = {}
+      try {
+        parsedArgs = JSON.parse(testToolArgs || '{}')
+      } catch {
+        setTestToolOut('参数 JSON 格式不正确')
+        return
+      }
+      const res = await apiJSON<{ ok: boolean; output?: string; error?: string }>(
+        `/api/v1/connectors/${testConn.id}/call`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ tool_name: testToolName, arguments: parsedArgs }),
+        },
+      )
+      setTestToolOut(res.ok ? (res.output || '(无输出)') : `调用失败: ${res.error || ''}\n${res.output || ''}`)
+    } finally {
+      setCallingTool(false)
     }
   }
 
@@ -405,68 +450,103 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
               <tr>
                 <th className="px-4 py-3 font-medium">连接器名称</th>
                 <th className="px-4 py-3 font-medium">协议 / 端点地址</th>
-                <th className="px-4 py-3 font-medium">白名单工具</th>
+                <th className="px-4 py-3 font-medium">已发现 / 白名单工具</th>
                 <th className="px-4 py-3 font-medium">高危审批拦截</th>
-                <th className="px-4 py-3 text-right font-medium">状态</th>
+                <th className="px-4 py-3 text-right font-medium">状态与操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F2F3F5]">
-              {filteredConnectors.map((c) => (
-                <tr key={c.id} className="hover:bg-[#F7F8FA]/80">
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
-                        <Plug className="h-4 w-4" />
+              {filteredConnectors.map((c) => {
+                const discTools = c.discovered_tools || []
+                const displayTools = discTools.length > 0 ? discTools.map((t) => t.name) : (c.tool_allowlist || [])
+                const statusColor =
+                  c.last_status === 'online'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : c.last_status === 'offline'
+                      ? 'bg-rose-50 text-rose-700'
+                      : 'bg-[#F2F3F5] text-[#4E5969]'
+                return (
+                  <tr key={c.id} className="hover:bg-[#F7F8FA]/80">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+                          <Plug className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <div className="font-semibold text-[#1D2129]">{c.name}</div>
+                          <div className="text-[11px] text-[#86909C]">{c.description}</div>
+                        </div>
                       </div>
-                      <div>
-                        <div className="font-semibold text-[#1D2129]">{c.name}</div>
-                        <div className="text-[11px] text-[#86909C]">{c.description}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#4E5969]">
-                      {c.transport || 'streamable_http'}
-                    </span>
-                    <div className="mt-1 font-mono text-[11px] text-[#165DFF]">{c.endpoint_url}</div>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <div className="flex flex-wrap gap-1">
-                      {(c.tool_allowlist || []).map((t) => (
-                        <span
-                          key={t}
-                          className="rounded border border-[#E5E7EB] bg-[#FAFAFB] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <div className="flex flex-wrap gap-1">
-                      {(c.require_approval_tools || []).length === 0 ? (
-                        <span className="text-[#86909C]">无需人工审批</span>
-                      ) : (
-                        c.require_approval_tools.map((t) => (
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#4E5969]">
+                        {c.transport || 'streamable_http'}
+                      </span>
+                      <div className="mt-1 font-mono text-[11px] text-[#165DFF]">{c.endpoint_url}</div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex flex-wrap gap-1">
+                        {displayTools.map((t) => (
                           <span
                             key={t}
-                            className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700"
+                            className="rounded border border-[#E5E7EB] bg-[#FAFAFB] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]"
                           >
-                            <ShieldAlert className="h-3 w-3" />
                             {t}
                           </span>
-                        ))
+                        ))}
+                      </div>
+                      {discTools.length > 0 && (
+                        <div className="mt-1 text-[10px] text-emerald-700">
+                          已通过 tools/list 实测发现 {discTools.length} 个工具
+                        </div>
                       )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 text-right">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      已就绪
-                    </span>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex flex-wrap gap-1">
+                        {(c.require_approval_tools || []).length === 0 ? (
+                          <span className="text-[#86909C]">无需人工审批</span>
+                        ) : (
+                          c.require_approval_tools.map((t) => (
+                            <span
+                              key={t}
+                              className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700"
+                            >
+                              <ShieldAlert className="h-3 w-3" />
+                              {t}
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${statusColor}`}>
+                          {c.last_status === 'online' ? '在线' : c.last_status === 'offline' ? '离线' : '未同步'}
+                        </span>
+                        <button
+                          onClick={() => syncConnector(c)}
+                          disabled={syncingConnId === c.id}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE] disabled:opacity-50"
+                        >
+                          <RefreshCw className={`h-3 w-3 ${syncingConnId === c.id ? 'animate-spin' : ''}`} />
+                          同步工具
+                        </button>
+                        <button
+                          onClick={() => {
+                            setTestConn(c)
+                            setTestToolName(displayTools[0] || '')
+                            setTestToolArgs(displayTools[0] === 'read_wiki_structure' ? '{"repoName":"cloudwego/eino"}' : '{}')
+                            setTestToolOut('')
+                          }}
+                          className="rounded-lg bg-[#165DFF] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                        >
+                          试调
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -1049,6 +1129,56 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
             <pre className="flex-1 overflow-auto whitespace-pre-wrap bg-[#F7F8FA] p-5 font-mono text-xs leading-relaxed text-[#1D2129]">
               {previewSkill.content_md}
             </pre>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MCP TOOL TEST MODAL ==================== */}
+      {testConn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+              <div>
+                <h3 className="text-sm font-semibold text-[#1D2129]">在线试调 MCP 工具 · {testConn.name}</h3>
+                <div className="font-mono text-[11px] text-[#86909C]">{testConn.endpoint_url}</div>
+              </div>
+              <button onClick={() => setTestConn(null)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-3 overflow-y-auto p-5 text-xs">
+              <div>
+                <label className="mb-1 block font-medium text-[#1D2129]">选择工具</label>
+                <input
+                  value={testToolName}
+                  onChange={(e) => setTestToolName(e.target.value)}
+                  placeholder="例如：read_wiki_structure"
+                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[#1D2129]">JSON 参数 (arguments)</label>
+                <textarea
+                  rows={3}
+                  value={testToolArgs}
+                  onChange={(e) => setTestToolArgs(e.target.value)}
+                  className="w-full rounded-lg border border-[#E5E7EB] p-2.5 font-mono text-[#1D2129]"
+                />
+              </div>
+              <button
+                onClick={callConnectorTool}
+                disabled={callingTool}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+              >
+                <Play className="h-3.5 w-3.5" />
+                {callingTool ? '正在调用远端 MCP...' : '立即发送 JSON-RPC tools/call'}
+              </button>
+              {testToolOut && (
+                <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] p-3 font-mono text-[11px] text-[#1D2129]">
+                  {testToolOut}
+                </pre>
+              )}
+            </div>
           </div>
         </div>
       )}

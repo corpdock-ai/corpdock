@@ -16,6 +16,8 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
+	"github.com/corpdock-ai/corpdock/server/internal/observability"
 )
 
 func main() {
@@ -48,11 +50,18 @@ func main() {
 		Dims:    1024,
 	}
 	parser := &drivers.PluggableDocParser{
-		Driver:   cfg.ParserDriver,
-		Endpoint: os.Getenv("DOC_PARSER_ENDPOINT"),
+		Driver:       cfg.ParserDriver,
+		Endpoint:     os.Getenv("DOC_PARSER_ENDPOINT"),
+		Sandbox:      sb,
+		SandboxImage: cfg.SandboxImage,
 	}
-	kb := drivers.NewPGKnowledgeEngine(store, emb)
-	agentEngine := drivers.NewEinoAgentEngine(cfg, store, vault, sb, kb)
+	kb := drivers.NewPGKnowledgeEngine(store, emb).WithVault(vault)
+	billing := gov.NewBillingEngine(store)
+	exporter := observability.NewExporter(store)
+	agentEngine := drivers.NewEinoAgentEngine(cfg, store, vault, sb, kb, billing, exporter)
+	scheduler := gov.NewAutomationScheduler(store, agentEngine)
+	scheduler.Start(ctx)
+	defer scheduler.Stop()
 
 	reg := core.NewRegistry()
 	reg.Agent = agentEngine
@@ -63,12 +72,12 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           api.NewServer(cfg, store, vault, reg),
+		Handler:           api.NewServer(cfg, store, vault, reg, billing, exporter, scheduler),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	go func() {
-		log.Printf("CorpDock server listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s)",
+		log.Printf("CorpDock v0.3.0 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s)",
 			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Parser.Name())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)

@@ -1,0 +1,417 @@
+import { useEffect, useState } from 'react'
+import {
+  CheckCircle2,
+  Coins,
+  Cpu,
+  DollarSign,
+  PlusCircle,
+  RefreshCw,
+  Settings2,
+  TrendingUp,
+  Users,
+  X,
+} from 'lucide-react'
+import { BillingSummaryResp, apiJSON } from '../lib/api'
+
+export default function BillingPage() {
+  const [data, setData] = useState<BillingSummaryResp | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [toast, setToast] = useState('')
+
+  const [showRecharge, setShowRecharge] = useState(false)
+  const [rechargeAmount, setRechargeAmount] = useState('5000')
+  const [rechargeNote, setRechargeNote] = useState('企业月度算力积分补充')
+
+  const [showSettings, setShowSettings] = useState(false)
+  const [rateInput, setRateInput] = useState('1000')
+  const [alertInput, setAlertInput] = useState('500')
+
+  function notify(msg: string) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3000)
+  }
+
+  async function load() {
+    setLoading(true)
+    try {
+      const res = await apiJSON<BillingSummaryResp>('/api/v1/billing/summary')
+      setData(res)
+      setRateInput(String(res.wallet.credits_per_usd))
+      setAlertInput(String(res.wallet.low_balance_alert))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    load().catch(() => {})
+  }, [])
+
+  async function handleRecharge() {
+    const amt = parseFloat(rechargeAmount)
+    if (!amt || amt <= 0) return
+    await apiJSON('/api/v1/billing/recharge', {
+      method: 'POST',
+      body: JSON.stringify({ amount_credits: amt, note: rechargeNote }),
+    })
+    setShowRecharge(false)
+    notify(`成功充值 ${amt.toLocaleString()} 积分`)
+    load()
+  }
+
+  async function handleSaveSettings() {
+    const rate = parseFloat(rateInput)
+    const alertVal = parseFloat(alertInput)
+    if (!rate || rate <= 0) return
+    await apiJSON('/api/v1/billing/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ credits_per_usd: rate, low_balance_alert: alertVal || 0 }),
+    })
+    setShowSettings(false)
+    notify('积分兑换汇率与预警阈值已更新')
+    load()
+  }
+
+  const wallet = data?.wallet
+  const totals = data?.totals
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-[#1D2129]">计费与企业积分中心</h1>
+          <p className="mt-0.5 text-xs text-[#86909C]">
+            基于真实大模型返回的 Prompt / Completion Token 数量与模型单价自动精算 USD 与企业积分，实时扣减主积分池并驱动员工月度预算熔断。
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {toast && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {toast}
+            </span>
+          )}
+          <button
+            onClick={() => load()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            刷新账单
+          </button>
+          <button
+            onClick={() => setShowSettings(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+            汇率配置
+          </button>
+          <button
+            onClick={() => setShowRecharge(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0E42D2]"
+          >
+            <PlusCircle className="h-3.5 w-3.5" />
+            充值积分
+          </button>
+        </div>
+      </div>
+
+      {/* 4 KPI Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+          <div className="flex items-center justify-between text-xs text-[#86909C]">
+            <span>企业主积分池余额</span>
+            <Coins className="h-4 w-4 text-[#165DFF]" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#165DFF]">
+            {(wallet?.balance_credits ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+          </div>
+          <div className="mt-1 text-[11px] text-[#86909C]">
+            约合 ${((wallet?.balance_credits ?? 0) / Math.max(wallet?.credits_per_usd || 1000, 1)).toFixed(2)} USD · 预警线 {wallet?.low_balance_alert ?? 500}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+          <div className="flex items-center justify-between text-xs text-[#86909C]">
+            <span>累计真实 Token 消耗</span>
+            <TrendingUp className="h-4 w-4 text-emerald-600" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#1D2129]">
+            {(totals?.total_tokens ?? 0).toLocaleString()}
+          </div>
+          <div className="mt-1 font-mono text-[11px] text-[#86909C]">
+            输入 {(totals?.prompt_tokens ?? 0).toLocaleString()} / 输出 {(totals?.completion_tokens ?? 0).toLocaleString()}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+          <div className="flex items-center justify-between text-xs text-[#86909C]">
+            <span>累计模型实付成本 (USD)</span>
+            <DollarSign className="h-4 w-4 text-amber-500" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#1D2129]">
+            ${(totals?.cost_usd ?? 0).toFixed(5)}
+          </div>
+          <div className="mt-1 text-[11px] text-[#86909C]">
+            已扣减 {(totals?.credits_consumed ?? 0).toFixed(3)} 企业积分
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+          <div className="flex items-center justify-between text-xs text-[#86909C]">
+            <span>积分折算规则</span>
+            <Cpu className="h-4 w-4 text-violet-600" />
+          </div>
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#1D2129]">
+            {wallet?.credits_per_usd ?? 1000} / $1
+          </div>
+          <div className="mt-1 text-[11px] text-[#86909C]">
+            单价在「模型管理」按 $/1M tokens 独立设定
+          </div>
+        </div>
+      </div>
+
+      {/* Breakdown Grid */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {/* By User */}
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+          <div className="flex items-center gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
+            <Users className="h-4 w-4 text-[#165DFF]" />
+            按员工 / 部门预算使用明细（超额自动熔断）
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">员工 / 部门</th>
+                <th className="px-4 py-2.5 font-medium">真实 Tokens</th>
+                <th className="px-4 py-2.5 font-medium">消耗积分</th>
+                <th className="px-4 py-2.5 text-right font-medium">月度额度进度</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F2F3F5]">
+              {(data?.by_user || []).map((u) => {
+                const pct = Math.min(100, (u.used_budget_usd / Math.max(u.monthly_budget_usd, 0.01)) * 100)
+                return (
+                  <tr key={u.user_id} className="hover:bg-[#F7F8FA]/80">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-[#1D2129]">{u.display_name}</div>
+                      <div className="text-[11px] text-[#86909C]">{u.department_name}</div>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-[#4E5969]">{u.total_tokens.toLocaleString()}</td>
+                    <td className="px-4 py-3 font-mono font-medium text-[#165DFF]">{u.credits_used.toFixed(3)}</td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="font-mono text-[11px] text-[#1D2129]">
+                        ${u.used_budget_usd.toFixed(4)} / ${u.monthly_budget_usd.toFixed(0)}
+                      </div>
+                      <div className="ml-auto mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-[#F2F3F5]">
+                        <div
+                          className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : 'bg-[#165DFF]'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* By Model */}
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+          <div className="flex items-center gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
+            <Cpu className="h-4 w-4 text-violet-600" />
+            按模型真实调用成本统计
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">Model ID</th>
+                <th className="px-4 py-2.5 font-medium">调用次数</th>
+                <th className="px-4 py-2.5 font-medium">输入 / 输出 Tokens</th>
+                <th className="px-4 py-2.5 text-right font-medium">成本 (USD / 积分)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F2F3F5]">
+              {(data?.by_model || []).length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-10 text-center text-xs text-[#86909C]">
+                    暂无真实模型调用记录；发起任意对话后将自动按精确 Token 记账。
+                  </td>
+                </tr>
+              ) : (
+                (data?.by_model || []).map((m) => (
+                  <tr key={m.model_id} className="hover:bg-[#F7F8FA]/80">
+                    <td className="px-4 py-3 font-mono font-medium text-[#1D2129]">{m.model_id}</td>
+                    <td className="px-4 py-3 font-mono text-[#4E5969]">{m.calls} 次</td>
+                    <td className="px-4 py-3 font-mono text-[#4E5969]">
+                      {m.prompt_tokens.toLocaleString()} / {m.completion_tokens.toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono">
+                      <span className="text-[#1D2129]">${m.cost_usd.toFixed(5)}</span>
+                      <span className="ml-1.5 text-[#165DFF]">({m.credits_used.toFixed(3)})</span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Immutable Billing Ledger */}
+      <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+        <div className="border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
+          不可篡改积分计费流水 (Billing Ledger)
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">时间</th>
+                <th className="px-4 py-2.5 font-medium">类型</th>
+                <th className="px-4 py-2.5 font-medium">操作人 / 模型</th>
+                <th className="px-4 py-2.5 font-medium">明细说明</th>
+                <th className="px-4 py-2.5 text-right font-medium">积分变动</th>
+                <th className="px-4 py-2.5 text-right font-medium">变动后余额</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F2F3F5]">
+              {(data?.ledger || []).map((l) => (
+                <tr key={l.id} className="hover:bg-[#F7F8FA]/80">
+                  <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-[#86909C]">
+                    {new Date(l.created_at).toLocaleString()}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-2.5">
+                    <span
+                      className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        l.tx_type === 'recharge'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-[#EDF2FE] text-[#165DFF]'
+                      }`}
+                    >
+                      {l.tx_type === 'recharge' ? '积分充值' : '调用扣费'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="font-medium text-[#1D2129]">{l.user_name || l.user_id}</div>
+                    {l.model_id && <div className="font-mono text-[10px] text-[#86909C]">{l.model_id}</div>}
+                  </td>
+                  <td className="px-4 py-2.5 text-[#4E5969]">
+                    <div>{l.note}</div>
+                    {l.trace_id && <div className="font-mono text-[10px] text-[#86909C]">Trace: {l.trace_id}</div>}
+                  </td>
+                  <td
+                    className={`whitespace-nowrap px-4 py-2.5 text-right font-mono font-semibold ${
+                      l.credits_delta >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                    }`}
+                  >
+                    {l.credits_delta >= 0 ? '+' : ''}
+                    {l.credits_delta.toFixed(4)}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-2.5 text-right font-mono text-[#1D2129]">
+                    {l.balance_after.toFixed(2)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Recharge Modal */}
+      {showRecharge && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+              <h3 className="text-sm font-semibold text-[#1D2129]">充值企业主积分池</h3>
+              <button onClick={() => setShowRecharge(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-xs">
+              <div>
+                <label className="mb-1 block font-medium text-[#1D2129]">充值积分数</label>
+                <input
+                  type="number"
+                  value={rechargeAmount}
+                  onChange={(e) => setRechargeAmount(e.target.value)}
+                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[#1D2129]">备注说明</label>
+                <input
+                  value={rechargeNote}
+                  onChange={(e) => setRechargeNote(e.target.value)}
+                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+              <button
+                onClick={() => setShowRecharge(false)}
+                className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleRecharge}
+                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                确认入账
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Settings Modal */}
+      {showSettings && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+              <h3 className="text-sm font-semibold text-[#1D2129]">配置企业积分汇率与预警线</h3>
+              <button onClick={() => setShowSettings(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-xs">
+              <div>
+                <label className="mb-1 block font-medium text-[#1D2129]">1 USD 折合多少企业积分 (credits_per_usd)</label>
+                <input
+                  type="number"
+                  value={rateInput}
+                  onChange={(e) => setRateInput(e.target.value)}
+                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[#1D2129]">余额低水位告警阈值（积分）</label>
+                <input
+                  type="number"
+                  value={alertInput}
+                  onChange={(e) => setAlertInput(e.target.value)}
+                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+              <button
+                onClick={() => setShowSettings(false)}
+                className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleSaveSettings}
+                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                保存配置
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

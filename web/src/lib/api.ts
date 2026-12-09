@@ -91,13 +91,17 @@ export interface AgentMetricsResp {
 
 export interface TraceSpan {
   id: string
-  kind: 'USER' | 'SYSTEM' | 'LLM' | 'TOOL' | string
+  kind: 'USER' | 'SYSTEM' | 'LLM' | 'TOOL' | 'MCP' | 'APPROVAL' | string
   name: string
   start_ms: number
   duration_ms: number
   status: string
   input: string
   output: string
+  model?: string
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
 }
 
 export interface TraceItem {
@@ -106,6 +110,8 @@ export interface TraceItem {
   agent_id: string
   agent_name: string
   agent_color?: string
+  version_tag?: string
+  model_id?: string
   user_id: string
   channel: string
   input_text: string
@@ -113,7 +119,10 @@ export interface TraceItem {
   status: string
   duration_ms: number
   first_token_ms: number
+  prompt_tokens?: number
+  completion_tokens?: number
   tokens_used: number
+  cost_usd?: number
   cost_credits: number
   spans?: TraceSpan[]
   created_at: string
@@ -128,6 +137,9 @@ export interface ModelItem {
   masked_api_key: string
   model_id: string
   is_default: boolean
+  input_price_per_1m?: number
+  output_price_per_1m?: number
+  cached_input_price_per_1m?: number
   allowed_dept_ids: string[]
   enabled: boolean
 }
@@ -193,7 +205,75 @@ export interface ConnectorItem {
   credential_id: string
   tool_allowlist: string[]
   require_approval_tools: string[]
+  discovered_tools?: Array<{ name: string; description: string; inputSchema?: Record<string, any> }>
+  last_status?: string
+  last_error?: string
+  last_synced_at?: string | null
   enabled: boolean
+}
+
+export interface BillingSummaryResp {
+  wallet: {
+    id: string
+    name: string
+    balance_credits: number
+    total_recharged_credits: number
+    total_consumed_credits: number
+    credits_per_usd: number
+    low_balance_alert: number
+  }
+  totals: {
+    prompt_tokens: number
+    completion_tokens: number
+    total_tokens: number
+    cost_usd: number
+    credits_consumed: number
+  }
+  by_user: Array<{
+    user_id: string
+    display_name: string
+    department_name: string
+    monthly_budget_usd: number
+    used_budget_usd: number
+    total_tokens: number
+    credits_used: number
+  }>
+  by_model: Array<{
+    model_id: string
+    calls: number
+    prompt_tokens: number
+    completion_tokens: number
+    cost_usd: number
+    credits_used: number
+  }>
+  ledger: Array<{
+    id: string
+    tx_type: 'consumption' | 'recharge'
+    trace_id: string
+    session_id: string
+    user_id: string
+    user_name: string
+    agent_id: string
+    model_id: string
+    prompt_tokens: number
+    completion_tokens: number
+    total_tokens: number
+    cost_usd: number
+    credits_delta: number
+    balance_after: number
+    note: string
+    created_at: string
+  }>
+}
+
+export interface ObservabilitySettings {
+  otlp_enabled: boolean
+  otlp_endpoint: string
+  otlp_service_name: string
+  langfuse_enabled: boolean
+  langfuse_host: string
+  langfuse_public_key: string
+  langfuse_secret_key: string
 }
 
 export interface CredentialItem {

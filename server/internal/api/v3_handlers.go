@@ -1,0 +1,404 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"path/filepath"
+	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/corpdock-ai/corpdock/server/internal/observability"
+	"github.com/google/uuid"
+)
+
+// ==================== 1. ENTERPRISE BILLING & CREDITS ====================
+
+func (s *Server) handleBillingSummary(w http.ResponseWriter, r *http.Request) {
+	wallet := map[string]any{
+		"id":                      "wallet-default",
+		"name":                    "企业主积分池",
+		"balance_credits":         0.0,
+		"total_recharged_credits": 0.0,
+		"total_consumed_credits":  0.0,
+		"credits_per_usd":         1000.0,
+		"low_balance_alert":       500.0,
+	}
+	var wID, wName string
+	var bal, rech, cons, rate, alert float64
+	if err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT id, name, balance_credits, total_recharged_credits, total_consumed_credits, credits_per_usd, low_balance_alert
+		FROM enterprise_wallets WHERE id='wallet-default'
+	`).Scan(&wID, &wName, &bal, &rech, &cons, &rate, &alert); err == nil {
+		wallet = map[string]any{
+			"id": wID, "name": wName, "balance_credits": bal,
+			"total_recharged_credits": rech, "total_consumed_credits": cons,
+			"credits_per_usd": rate, "low_balance_alert": alert,
+		}
+	}
+
+	var totPrompt, totComp, totTok int
+	var totUSD, totCred float64
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(completion_tokens),0), COALESCE(SUM(total_tokens),0),
+		       COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
+		FROM billing_ledger WHERE tx_type='consumption'
+	`).Scan(&totPrompt, &totComp, &totTok, &totUSD, &totCred)
+
+	// Breakdown by User
+	byUser := make([]map[string]any, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT u.id, u.display_name, COALESCE(d.name,'总公司'), u.monthly_budget_usd, u.used_budget_usd,
+		       COALESCE(SUM(l.total_tokens),0), COALESCE(SUM(-l.credits_delta),0)
+		FROM users u
+		LEFT JOIN departments d ON d.id = u.department_id
+		LEFT JOIN billing_ledger l ON l.user_id = u.id AND l.tx_type='consumption'
+		GROUP BY u.id, u.display_name, d.name, u.monthly_budget_usd, u.used_budget_usd
+		ORDER BY u.used_budget_usd DESC
+	`); err == nil {
+		for rows.Next() {
+			var uid, uname, dname string
+			var budget, used, cred float64
+			var toks int
+			if rows.Scan(&uid, &uname, &dname, &budget, &used, &toks, &cred) == nil {
+				byUser = append(byUser, map[string]any{
+					"user_id": uid, "display_name": uname, "department_name": dname,
+					"monthly_budget_usd": budget, "used_budget_usd": used,
+					"total_tokens": toks, "credits_used": cred,
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// Breakdown by Model
+	byModel := make([]map[string]any, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT COALESCE(NULLIF(model_id,''), 'unknown'), COUNT(*), COALESCE(SUM(prompt_tokens),0),
+		       COALESCE(SUM(completion_tokens),0), COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
+		FROM billing_ledger WHERE tx_type='consumption'
+		GROUP BY 1 ORDER BY 5 DESC
+	`); err == nil {
+		for rows.Next() {
+			var mid string
+			var cnt, pt, ct int
+			var usd, cred float64
+			if rows.Scan(&mid, &cnt, &pt, &ct, &usd, &cred) == nil {
+				byModel = append(byModel, map[string]any{
+					"model_id": mid, "calls": cnt, "prompt_tokens": pt,
+					"completion_tokens": ct, "cost_usd": usd, "credits_used": cred,
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// Recent immutable ledger
+	ledger := make([]map[string]any, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT l.id, l.tx_type, l.trace_id, l.session_id, l.user_id, COALESCE(u.display_name, l.user_id),
+		       l.agent_id, l.model_id, l.prompt_tokens, l.completion_tokens, l.total_tokens,
+		       l.cost_usd, l.credits_delta, l.balance_after, l.note, l.created_at
+		FROM billing_ledger l
+		LEFT JOIN users u ON u.id = l.user_id
+		ORDER BY l.created_at DESC LIMIT 80
+	`); err == nil {
+		for rows.Next() {
+			var id, txType, tid, sid, uid, uname, aid, mid, note string
+			var pt, ct, tt int
+			var usd, delta, balAfter float64
+			var ts time.Time
+			if rows.Scan(&id, &txType, &tid, &sid, &uid, &uname, &aid, &mid, &pt, &ct, &tt, &usd, &delta, &balAfter, &note, &ts) == nil {
+				ledger = append(ledger, map[string]any{
+					"id": id, "tx_type": txType, "trace_id": tid, "session_id": sid,
+					"user_id": uid, "user_name": uname, "agent_id": aid, "model_id": mid,
+					"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt,
+					"cost_usd": usd, "credits_delta": delta, "balance_after": balAfter,
+					"note": note, "created_at": ts,
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"wallet": wallet,
+		"totals": map[string]any{
+			"prompt_tokens":     totPrompt,
+			"completion_tokens": totComp,
+			"total_tokens":      totTok,
+			"cost_usd":          totUSD,
+			"credits_consumed":  totCred,
+		},
+		"by_user":  byUser,
+		"by_model": byModel,
+		"ledger":   ledger,
+	})
+}
+
+func (s *Server) handleBillingRecharge(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		AmountCredits float64 `json:"amount_credits"`
+		Note          string  `json:"note"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.AmountCredits <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "amount_credits must be > 0"})
+		return
+	}
+	bal, err := s.billing.Recharge(r.Context(), body.AmountCredits, "user-admin", body.Note)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "billing_recharge", "wallet", "wallet-default", map[string]any{"amount_credits": body.AmountCredits, "balance_after": bal})
+	writeJSON(w, http.StatusOK, map[string]any{"balance_credits": bal, "status": "recharged"})
+}
+
+func (s *Server) handleBillingSettings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		CreditsPerUSD   float64 `json:"credits_per_usd"`
+		LowBalanceAlert float64 `json:"low_balance_alert"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.CreditsPerUSD <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "credits_per_usd must be > 0"})
+		return
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `
+		UPDATE enterprise_wallets SET credits_per_usd=$1, low_balance_alert=$2, updated_at=NOW() WHERE id='wallet-default'
+	`, body.CreditsPerUSD, body.LowBalanceAlert)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "update_billing_settings", "wallet", "wallet-default", map[string]any{"credits_per_usd": body.CreditsPerUSD})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "updated"})
+}
+
+// ==================== 2. REAL MCP CONNECTOR SYNC & TEST ====================
+
+func (s *Server) handleSyncConnector(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var endpoint, encCred string
+	if err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT c.endpoint_url, COALESCE(cr.encrypted_payload,'')
+		FROM connectors c
+		LEFT JOIN credentials cr ON cr.id = c.credential_id
+		WHERE c.id=$1
+	`, id).Scan(&endpoint, &encCred); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
+		return
+	}
+	token := ""
+	if encCred != "" {
+		token, _ = s.vault.Decrypt(encCred)
+	}
+	client := drivers.NewMCPClient(endpoint, token)
+	serverInfo, initErr := client.Initialize(r.Context())
+	tools, err := client.ListTools(r.Context())
+	if err != nil {
+		errMsg := err.Error()
+		if initErr != nil {
+			errMsg = initErr.Error()
+		}
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE connectors SET last_status='offline', last_error=$2, last_synced_at=NOW() WHERE id=$1`, id, errMsg)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": errMsg, "tools": []any{}})
+		return
+	}
+	toolsJSON, _ := json.Marshal(tools)
+	_, _ = s.store.Pool.Exec(r.Context(), `
+		UPDATE connectors SET discovered_tools=$2::jsonb, last_status='online', last_error='', last_synced_at=NOW() WHERE id=$1
+	`, id, string(toolsJSON))
+	s.audit(r.Context(), r, "sync_mcp_connector", "connector", id, map[string]any{"server": serverInfo, "tools_count": len(tools)})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "server": serverInfo, "tools": tools, "count": len(tools)})
+}
+
+func (s *Server) handleCallConnectorTool(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		ToolName  string         `json:"tool_name"`
+		Arguments map[string]any `json:"arguments"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ToolName == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tool_name is required"})
+		return
+	}
+	var endpoint, encCred string
+	if err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT c.endpoint_url, COALESCE(cr.encrypted_payload,'')
+		FROM connectors c LEFT JOIN credentials cr ON cr.id = c.credential_id WHERE c.id=$1
+	`, id).Scan(&endpoint, &encCred); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
+		return
+	}
+	token := ""
+	if encCred != "" {
+		token, _ = s.vault.Decrypt(encCred)
+	}
+	out, err := drivers.NewMCPClient(endpoint, token).CallTool(r.Context(), body.ToolName, body.Arguments)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error(), "output": out})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "output": out})
+}
+
+// ==================== 3. HITL APPROVAL QUEUE ====================
+
+func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT a.id, a.session_id, a.agent_id, a.user_id, a.connector_id, COALESCE(c.name, a.connector_id),
+		       a.tool_name, a.tool_args, a.status, a.reviewer_id, a.tool_output, a.created_at, a.resolved_at
+		FROM approval_requests a
+		LEFT JOIN connectors c ON c.id = a.connector_id
+		ORDER BY a.created_at DESC LIMIT 50
+	`)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, sid, aid, uid, cid, cname, tname, targs, st, rev, out string
+		var created time.Time
+		var resolved *time.Time
+		if rows.Scan(&id, &sid, &aid, &uid, &cid, &cname, &tname, &targs, &st, &rev, &out, &created, &resolved) == nil {
+			items = append(items, map[string]any{
+				"id": id, "session_id": sid, "agent_id": aid, "user_id": uid,
+				"connector_id": cid, "connector_name": cname, "tool_name": tname, "tool_args": targs,
+				"status": st, "reviewer_id": rev, "tool_output": out,
+				"created_at": created, "resolved_at": resolved,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Approved   bool   `json:"approved"`
+		ReviewerID string `json:"reviewer_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if body.ReviewerID == "" {
+		body.ReviewerID = "Leo (企业超管)"
+	}
+	eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "agent engine does not support approvals"})
+		return
+	}
+	res, err := eino.ResolveApproval(r.Context(), id, body.Approved, body.ReviewerID)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	}
+	action := "reject_approval"
+	if body.Approved {
+		action = "approve_tool_execution"
+	}
+	s.audit(r.Context(), r, action, "approval", id, res)
+	writeJSON(w, http.StatusOK, res)
+}
+
+// ==================== 4. OBSERVABILITY (OTLP / LANGFUSE) ====================
+
+func (s *Server) handleGetObservability(w http.ResponseWriter, r *http.Request) {
+	cfg := s.exporter.LoadSettings(r.Context())
+	writeJSON(w, http.StatusOK, cfg)
+}
+
+func (s *Server) handleUpdateObservability(w http.ResponseWriter, r *http.Request) {
+	var body observability.Settings
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	b, _ := json.Marshal(body)
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO system_settings (key, value, updated_at) VALUES ('observability', $1::jsonb, NOW())
+		ON CONFLICT (key) DO UPDATE SET value=$1::jsonb, updated_at=NOW()
+	`, string(b))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "update_observability", "system_settings", "observability", map[string]any{
+		"otlp_enabled": body.OTLPEnabled, "langfuse_enabled": body.LangfuseEnabled,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "saved", "settings": body})
+}
+
+func (s *Server) handleTestObservability(w http.ResponseWriter, r *http.Request) {
+	var body observability.Settings
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		body = s.exporter.LoadSettings(r.Context())
+	}
+	res := s.exporter.TestConnection(r.Context(), body)
+	writeJSON(w, http.StatusOK, res)
+}
+
+// ==================== 5. REAL KB BINARY FILE UPLOAD & PGVECTOR REINDEX ====================
+
+func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid multipart form"})
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "file field is required"})
+		return
+	}
+	defer file.Close()
+
+	cleanName := filepath.Base(header.Filename)
+	md, err := s.registry.Parser.ParseToMarkdown(r.Context(), cleanName, file)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "文档解析失败: " + err.Error()})
+		return
+	}
+	docID := "doc-" + uuid.NewString()[:8]
+	_, err = s.store.Pool.Exec(r.Context(), `
+		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, status)
+		VALUES ($1,$2,$3,$4,$5,'indexing')
+	`, docID, kbID, cleanName, md, s.registry.Parser.Name())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	var depts []string
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT allowed_dept_ids FROM knowledge_bases WHERE id=$1`, kbID).Scan(&depts)
+	if err := s.registry.Knowledge.IndexMarkdown(r.Context(), kbID, docID, md, depts); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "upload_kb_file", "kb_document", docID, map[string]any{"kb_id": kbID, "filename": cleanName, "chars": len(md)})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id": docID, "kb_id": kbID, "filename": cleanName, "parser": s.registry.Parser.Name(),
+		"chars": len(md), "status": "indexed",
+	})
+}
+
+func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
+	kbID := r.URL.Query().Get("kb_id")
+	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "current knowledge engine is not pgvector"})
+		return
+	}
+	count, err := pgk.ReindexKB(r.Context(), kbID)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "reindex_kb_vectors", "knowledge_base", kbID, map[string]any{"chunks_embedded": count})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "chunks_embedded": count, "message": fmt.Sprintf("已完成 %d 个知识切片的 1024 维 pgvector 向量化入库", count),
+	})
+}

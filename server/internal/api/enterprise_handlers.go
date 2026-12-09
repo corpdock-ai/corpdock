@@ -14,7 +14,9 @@ import (
 
 func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, name, provider_type, base_url, api_key_encrypted, model_id, is_default, allowed_dept_ids, enabled, updated_at
+		SELECT id, name, provider_type, base_url, api_key_encrypted, model_id, is_default,
+		       input_price_per_1m, output_price_per_1m, cached_input_price_per_1m,
+		       allowed_dept_ids, enabled, updated_at
 		FROM model_providers ORDER BY is_default DESC, created_at ASC
 	`)
 	if err != nil {
@@ -27,15 +29,17 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id, name, ptype, baseURL, encKey, modelID string
 		var isDef, enabled bool
+		var inP, outP, cacheP float64
 		var depts []string
 		var ts time.Time
-		if rows.Scan(&id, &name, &ptype, &baseURL, &encKey, &modelID, &isDef, &depts, &enabled, &ts) == nil {
+		if rows.Scan(&id, &name, &ptype, &baseURL, &encKey, &modelID, &isDef, &inP, &outP, &cacheP, &depts, &enabled, &ts) == nil {
 			dec, _ := s.vault.Decrypt(encKey)
 			items = append(items, map[string]any{
 				"id": id, "name": name, "provider_type": ptype, "base_url": baseURL,
 				"has_api_key": dec != "", "masked_api_key": crypto.Mask(dec),
-				"model_id": modelID, "is_default": isDef, "allowed_dept_ids": depts,
-				"enabled": enabled, "updated_at": ts,
+				"model_id": modelID, "is_default": isDef,
+				"input_price_per_1m": inP, "output_price_per_1m": outP, "cached_input_price_per_1m": cacheP,
+				"allowed_dept_ids": depts, "enabled": enabled, "updated_at": ts,
 			})
 		}
 	}
@@ -44,13 +48,16 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name           string   `json:"name"`
-		ProviderType   string   `json:"provider_type"`
-		BaseURL        string   `json:"base_url"`
-		APIKey         string   `json:"api_key"`
-		ModelID        string   `json:"model_id"`
-		IsDefault      bool     `json:"is_default"`
-		AllowedDeptIDs []string `json:"allowed_dept_ids"`
+		Name             string   `json:"name"`
+		ProviderType     string   `json:"provider_type"`
+		BaseURL          string   `json:"base_url"`
+		APIKey           string   `json:"api_key"`
+		ModelID          string   `json:"model_id"`
+		IsDefault        bool     `json:"is_default"`
+		InputPricePer1M  float64  `json:"input_price_per_1m"`
+		OutputPricePer1M float64  `json:"output_price_per_1m"`
+		CachedPricePer1M float64  `json:"cached_input_price_per_1m"`
+		AllowedDeptIDs   []string `json:"allowed_dept_ids"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" || body.BaseURL == "" || body.ModelID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name, base_url and model_id are required"})
@@ -68,13 +75,22 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 	if len(body.AllowedDeptIDs) == 0 {
 		body.AllowedDeptIDs = []string{"dept-root"}
 	}
+	if body.InputPricePer1M <= 0 {
+		body.InputPricePer1M = 0.28
+	}
+	if body.OutputPricePer1M <= 0 {
+		body.OutputPricePer1M = 0.42
+	}
+	if body.CachedPricePer1M <= 0 {
+		body.CachedPricePer1M = body.InputPricePer1M * 0.1
+	}
 	if body.IsDefault {
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE model_providers SET is_default=FALSE`)
 	}
 	_, err = s.store.Pool.Exec(r.Context(), `
-		INSERT INTO model_providers (id, name, provider_type, base_url, api_key_encrypted, model_id, is_default, allowed_dept_ids)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-	`, id, body.Name, body.ProviderType, body.BaseURL, enc, body.ModelID, body.IsDefault, body.AllowedDeptIDs)
+		INSERT INTO model_providers (id, name, provider_type, base_url, api_key_encrypted, model_id, is_default, input_price_per_1m, output_price_per_1m, cached_input_price_per_1m, allowed_dept_ids)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+	`, id, body.Name, body.ProviderType, body.BaseURL, enc, body.ModelID, body.IsDefault, body.InputPricePer1M, body.OutputPricePer1M, body.CachedPricePer1M, body.AllowedDeptIDs)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -86,12 +102,14 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
-		Name      string `json:"name"`
-		BaseURL   string `json:"base_url"`
-		APIKey    string `json:"api_key"`
-		ModelID   string `json:"model_id"`
-		IsDefault bool   `json:"is_default"`
-		Enabled   bool   `json:"enabled"`
+		Name             string   `json:"name"`
+		BaseURL          string   `json:"base_url"`
+		APIKey           string   `json:"api_key"`
+		ModelID          string   `json:"model_id"`
+		IsDefault        bool     `json:"is_default"`
+		Enabled          bool     `json:"enabled"`
+		InputPricePer1M  *float64 `json:"input_price_per_1m"`
+		OutputPricePer1M *float64 `json:"output_price_per_1m"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -103,18 +121,22 @@ func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 	if body.APIKey != "" {
 		enc, _ := s.vault.Encrypt(body.APIKey)
 		_, err := s.store.Pool.Exec(r.Context(), `
-			UPDATE model_providers SET name=$2, base_url=$3, api_key_encrypted=$4, model_id=$5, is_default=$6, enabled=$7, updated_at=NOW()
+			UPDATE model_providers SET name=COALESCE(NULLIF($2,''),name), base_url=COALESCE(NULLIF($3,''),base_url),
+			       api_key_encrypted=$4, model_id=COALESCE(NULLIF($5,''),model_id), is_default=$6, enabled=$7,
+			       input_price_per_1m=COALESCE($8, input_price_per_1m), output_price_per_1m=COALESCE($9, output_price_per_1m), updated_at=NOW()
 			WHERE id=$1
-		`, id, body.Name, body.BaseURL, enc, body.ModelID, body.IsDefault, body.Enabled)
+		`, id, body.Name, body.BaseURL, enc, body.ModelID, body.IsDefault, body.Enabled, body.InputPricePer1M, body.OutputPricePer1M)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}
 	} else {
 		_, err := s.store.Pool.Exec(r.Context(), `
-			UPDATE model_providers SET name=$2, base_url=$3, model_id=$4, is_default=$5, enabled=$6, updated_at=NOW()
+			UPDATE model_providers SET name=COALESCE(NULLIF($2,''),name), base_url=COALESCE(NULLIF($3,''),base_url),
+			       model_id=COALESCE(NULLIF($4,''),model_id), is_default=$5, enabled=$6,
+			       input_price_per_1m=COALESCE($7, input_price_per_1m), output_price_per_1m=COALESCE($8, output_price_per_1m), updated_at=NOW()
 			WHERE id=$1
-		`, id, body.Name, body.BaseURL, body.ModelID, body.IsDefault, body.Enabled)
+		`, id, body.Name, body.BaseURL, body.ModelID, body.IsDefault, body.Enabled, body.InputPricePer1M, body.OutputPricePer1M)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
@@ -479,6 +501,9 @@ func (s *Server) handleCreateAutomation(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
+	}
+	if s.scheduler != nil {
+		_ = s.scheduler.Reload(r.Context())
 	}
 	s.audit(r.Context(), r, "create_automation", "automation", id, map[string]any{"name": body.Name, "cron": body.CronExpr})
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name})

@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Coins,
   Cpu,
   Database,
   FileText,
@@ -34,6 +35,7 @@ import {
 } from './lib/api'
 import AgentsWorkbench from './components/AgentsWorkbench'
 import AssetsPage from './components/AssetsPage'
+import BillingPage from './components/BillingPage'
 import ChatWorkbench from './components/ChatWorkbench'
 import EnterprisePage from './components/EnterprisePage'
 import KnowledgePage from './components/KnowledgePage'
@@ -54,6 +56,7 @@ type NavId =
   | 'knowledge'
   | 'modules'
   | 'org'
+  | 'billing'
   | 'audit'
 
 interface NavGroup {
@@ -103,6 +106,7 @@ const NAV_GROUPS: NavGroup[] = [
     icon: Building2,
     items: [
       { id: 'org', label: '组织与三端账号', icon: Users },
+      { id: 'billing', label: '计费与积分中心', icon: Coins },
       { id: 'audit', label: '安全审计日志', icon: ShieldCheck },
     ],
   },
@@ -123,6 +127,7 @@ const NAV_TITLE: Record<NavId, string> = {
   knowledge: '企业知识库 RAG',
   modules: '模块空间',
   org: '组织与三端账号',
+  billing: '计费与企业积分中心',
   audit: '安全审计日志',
 }
 
@@ -321,7 +326,7 @@ export default function App() {
               {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
             </span>
             <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v0.2.0 · Apache-2.0
+              v0.3.0 · Apache-2.0
             </span>
           </div>
         </header>
@@ -383,6 +388,8 @@ export default function App() {
           {nav === 'knowledge' && (
             <KnowledgePage departments={departments} onReloadGlobal={loadGlobal} />
           )}
+
+          {nav === 'billing' && <BillingPage />}
 
           {(nav === 'models' ||
             nav === 'modules' ||

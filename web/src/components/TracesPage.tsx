@@ -11,14 +11,17 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Settings2,
   Sparkles,
   Terminal,
   User,
   Wrench,
+  X,
   XCircle,
 } from 'lucide-react'
 import {
   AgentItem,
+  ObservabilitySettings,
   SessionItem,
   TraceItem,
   TraceSpan,
@@ -50,6 +53,8 @@ const SPAN_BADGE: Record<string, { label: string; bg: string; text: string; bar:
   SYSTEM: { label: 'SYSTEM', bg: 'bg-slate-100', text: 'text-slate-600', bar: '#64748B' },
   LLM: { label: 'LLM', bg: 'bg-violet-50', text: 'text-violet-700', bar: '#7C3AED' },
   TOOL: { label: 'TOOL', bg: 'bg-amber-50', text: 'text-amber-700', bar: '#F59E0B' },
+  MCP: { label: 'MCP', bg: 'bg-cyan-50', text: 'text-cyan-700', bar: '#0891B2' },
+  APPROVAL: { label: 'HITL', bg: 'bg-rose-50', text: 'text-rose-700', bar: '#E11D48' },
 }
 
 export default function TracesPage({
@@ -85,6 +90,46 @@ export default function TracesPage({
   const [selectedSpanId, setSelectedSpanId] = useState<string>('__root__')
   const [inspectorTab, setInspectorTab] = useState<'io' | 'attrs'>('io')
   const [copiedKey, setCopiedKey] = useState('')
+
+  // External Observability (OTLP / Langfuse) Modal
+  const [showObsModal, setShowObsModal] = useState(false)
+  const [obsCfg, setObsCfg] = useState<ObservabilitySettings>({
+    otlp_enabled: false,
+    otlp_endpoint: 'http://127.0.0.1:4318',
+    otlp_service_name: 'corpdock-server',
+    langfuse_enabled: false,
+    langfuse_host: 'http://127.0.0.1:3000',
+    langfuse_public_key: '',
+    langfuse_secret_key: '',
+  })
+  const [obsNotice, setObsNotice] = useState('')
+
+  async function openObsModal() {
+    setShowObsModal(true)
+    setObsNotice('')
+    try {
+      const cfg = await apiJSON<ObservabilitySettings>('/api/v1/observability/settings')
+      setObsCfg(cfg)
+    } catch {
+      // ignore
+    }
+  }
+
+  async function saveObs(testAfter: boolean) {
+    await apiJSON('/api/v1/observability/settings', {
+      method: 'PUT',
+      body: JSON.stringify(obsCfg),
+    })
+    if (testAfter) {
+      const res = await apiJSON<Record<string, any>>('/api/v1/observability/test', {
+        method: 'POST',
+        body: JSON.stringify(obsCfg),
+      })
+      setObsNotice(JSON.stringify(res))
+    } else {
+      setObsNotice('外部监控导出配置已保存到 PostgreSQL（下次对话即时生效）')
+    }
+  }
 
   useEffect(() => {
     if (initialSessionId) {
@@ -220,10 +265,18 @@ export default function TracesPage({
               首字 TTFT：<strong className="font-mono text-[#1D2129]">{formatMs(detail.first_token_ms)}</strong>
             </span>
             <span>
-              Tokens：<strong className="font-mono text-[#1D2129]">{detail.tokens_used}</strong>
+              模型/版本：<strong className="font-mono text-[#1D2129]">{detail.model_id || 'default'} ({detail.version_tag || 'V1.0'})</strong>
             </span>
             <span>
-              积分消耗：<strong className="font-mono text-[#165DFF]">{detail.cost_credits.toFixed(3)}</strong>
+              Tokens：<strong className="font-mono text-[#1D2129]">{detail.tokens_used}</strong>
+              {(detail.prompt_tokens || detail.completion_tokens) ? (
+                <span className="ml-1 font-mono text-[10px] text-[#86909C]">
+                  ({detail.prompt_tokens || 0} in / {detail.completion_tokens || 0} out)
+                </span>
+              ) : null}
+            </span>
+            <span>
+              积分消耗：<strong className="font-mono text-[#165DFF]">{detail.cost_credits.toFixed(4)}</strong>
             </span>
             {onOpenSessionInChat && (
               <button
@@ -515,6 +568,13 @@ export default function TracesPage({
             </button>
           </div>
           <button
+            onClick={openObsModal}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+            外部监控接入 (OTLP / Langfuse)
+          </button>
+          <button
             onClick={() => fetchTraces()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
           >
@@ -788,6 +848,112 @@ export default function TracesPage({
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* External Observability Config Modal (Local Jaeger / Arize Phoenix / Langfuse) */}
+      {showObsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-xl rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+              <div>
+                <h3 className="text-sm font-semibold text-[#1D2129]">外部全链路追踪接入 (Eino Callbacks → OTLP / Langfuse)</h3>
+                <p className="text-[11px] text-[#86909C]">支持零代码推送到本地 Docker 部署的 Arize Phoenix / Jaeger / Langfuse</p>
+              </div>
+              <button onClick={() => setShowObsModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-4 p-5 text-xs">
+              <div className="rounded-lg border border-[#D4E3FC] bg-[#F0F6FF] p-3 text-[#4E5969]">
+                <div className="font-semibold text-[#1D2129]">一键本地拉起 Phoenix AI Trace + Jaeger：</div>
+                <code className="mt-1 block font-mono text-[11px] text-[#165DFF]">
+                  docker compose -f docker-compose.observability.yml up -d
+                </code>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-[#E5E7EB] p-3.5">
+                <label className="flex items-center gap-2 font-semibold text-[#1D2129]">
+                  <input
+                    type="checkbox"
+                    checked={obsCfg.otlp_enabled}
+                    onChange={(e) => setObsCfg({ ...obsCfg, otlp_enabled: e.target.checked })}
+                    className="h-4 w-4 accent-[#165DFF]"
+                  />
+                  启用 OpenTelemetry OTLP/HTTP 导出（Arize Phoenix / Jaeger / Grafana Tempo）
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    value={obsCfg.otlp_endpoint}
+                    onChange={(e) => setObsCfg({ ...obsCfg, otlp_endpoint: e.target.value })}
+                    placeholder="http://127.0.0.1:4318 或 :6006"
+                    className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
+                  />
+                  <input
+                    value={obsCfg.otlp_service_name}
+                    onChange={(e) => setObsCfg({ ...obsCfg, otlp_service_name: e.target.value })}
+                    placeholder="Service Name"
+                    className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-[#E5E7EB] p-3.5">
+                <label className="flex items-center gap-2 font-semibold text-[#1D2129]">
+                  <input
+                    type="checkbox"
+                    checked={obsCfg.langfuse_enabled}
+                    onChange={(e) => setObsCfg({ ...obsCfg, langfuse_enabled: e.target.checked })}
+                    className="h-4 w-4 accent-[#165DFF]"
+                  />
+                  启用私有化 Langfuse 导出（Ingestion API）
+                </label>
+                <input
+                  value={obsCfg.langfuse_host}
+                  onChange={(e) => setObsCfg({ ...obsCfg, langfuse_host: e.target.value })}
+                  placeholder="Langfuse Host (如 http://127.0.0.1:3000)"
+                  className="w-full rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    autoComplete="off"
+                    value={obsCfg.langfuse_public_key}
+                    onChange={(e) => setObsCfg({ ...obsCfg, langfuse_public_key: e.target.value })}
+                    placeholder="Public Key (pk-lf-...)"
+                    className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
+                  />
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={obsCfg.langfuse_secret_key}
+                    onChange={(e) => setObsCfg({ ...obsCfg, langfuse_secret_key: e.target.value })}
+                    placeholder="Secret Key (sk-lf-...)"
+                    className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
+                  />
+                </div>
+              </div>
+
+              {obsNotice && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 font-mono text-[11px] text-emerald-800 break-all">
+                  {obsNotice}
+                </div>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+              <button
+                onClick={() => saveObs(true)}
+                className="rounded-lg border border-[#165DFF] px-3.5 py-1.5 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+              >
+                保存并推送测试 Trace
+              </button>
+              <button
+                onClick={() => saveObs(false)}
+                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                仅保存配置
+              </button>
+            </div>
           </div>
         </div>
       )}

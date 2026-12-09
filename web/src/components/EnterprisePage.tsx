@@ -42,9 +42,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
   // Model form
   const [mName, setMName] = useState('')
-  const [mBase, setMBase] = useState('https://api.deepseek.com/v1')
-  const [mModelId, setMModelId] = useState('deepseek-chat')
+  const [mBase, setMBase] = useState('https://api.ephone.ai/v1')
+  const [mModelId, setMModelId] = useState('deepseek-v4-flash-0731')
   const [mKey, setMKey] = useState('')
+  const [mInPrice, setMInPrice] = useState('0.14')
+  const [mOutPrice, setMOutPrice] = useState('0.28')
   const [testResult, setTestResult] = useState<Record<string, string>>({})
 
   // IM binding form
@@ -83,6 +85,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
         base_url: mBase.trim(),
         model_id: mModelId.trim(),
         api_key: mKey.trim(),
+        input_price_per_1m: parseFloat(mInPrice) || 0.28,
+        output_price_per_1m: parseFloat(mOutPrice) || 0.42,
         is_default: true,
       }),
     })
@@ -204,11 +208,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
       {/* ==================== MODELS ==================== */}
       {section === 'models' && (
         <div className="space-y-4">
-          <div className="grid gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-5">
+          <div className="grid gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-7">
             <input
               value={mName}
               onChange={(e) => setMName(e.target.value)}
-              placeholder="名称（如：公司 DeepSeek）"
+              placeholder="名称（如：DeepSeek V4 Flash）"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
             />
             <input
@@ -230,12 +234,30 @@ export default function EnterprisePage({ section, agents, models, departments, o
               placeholder="API Key (AES加密)"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
             />
+            <input
+              type="number"
+              step="0.01"
+              value={mInPrice}
+              onChange={(e) => setMInPrice(e.target.value)}
+              placeholder="输入 $/1M"
+              title="输入单价 ($ / 1M tokens)"
+              className="h-9 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+            />
+            <input
+              type="number"
+              step="0.01"
+              value={mOutPrice}
+              onChange={(e) => setMOutPrice(e.target.value)}
+              placeholder="输出 $/1M"
+              title="输出单价 ($ / 1M tokens)"
+              className="h-9 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+            />
             <button
               onClick={addModel}
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#165DFF] px-3 text-xs font-medium text-white hover:bg-[#0E42D2]"
             >
               <Plus className="h-3.5 w-3.5" />
-              添加并设为默认
+              添加模型
             </button>
           </div>
 
@@ -270,8 +292,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     连通测试
                   </button>
                 </div>
-                <div className="rounded-lg bg-[#F7F8FA] px-3 py-1.5 font-mono text-[11px] text-[#4E5969]">
-                  {m.base_url}
+                <div className="flex items-center justify-between rounded-lg bg-[#F7F8FA] px-3 py-1.5 font-mono text-[11px] text-[#4E5969]">
+                  <span className="truncate">{m.base_url}</span>
+                  <span className="ml-2 shrink-0 text-[#165DFF]">
+                    ${(m.input_price_per_1m ?? 0.28).toFixed(2)} / ${(m.output_price_per_1m ?? 0.42).toFixed(2)} per 1M
+                  </span>
                 </div>
                 <div className="flex items-center justify-between text-[11px]">
                   <span className={m.has_api_key ? 'font-medium text-emerald-700' : 'text-amber-600'}>

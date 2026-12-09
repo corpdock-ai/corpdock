@@ -331,7 +331,8 @@ func (s *Server) handleCreateSkill(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, slug, name, description, transport, endpoint_url, COALESCE(credential_id,''), tool_allowlist, require_approval_tools, enabled
+		SELECT id, slug, name, description, transport, endpoint_url, COALESCE(credential_id,''),
+		       tool_allowlist, require_approval_tools, discovered_tools, last_status, last_error, last_synced_at, enabled
 		FROM connectors ORDER BY created_at DESC
 	`)
 	if err != nil {
@@ -342,14 +343,16 @@ func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, slug, name, desc, tr, ep, cid string
-		var allow, hitl json.RawMessage
+		var id, slug, name, desc, tr, ep, cid, lstat, lerr string
+		var allow, hitl, disc json.RawMessage
+		var lsync *time.Time
 		var enabled bool
-		if rows.Scan(&id, &slug, &name, &desc, &tr, &ep, &cid, &allow, &hitl, &enabled) == nil {
+		if rows.Scan(&id, &slug, &name, &desc, &tr, &ep, &cid, &allow, &hitl, &disc, &lstat, &lerr, &lsync, &enabled) == nil {
 			items = append(items, map[string]any{
 				"id": id, "slug": slug, "name": name, "description": desc, "transport": tr,
 				"endpoint_url": ep, "credential_id": cid, "tool_allowlist": allow,
-				"require_approval_tools": hitl, "enabled": enabled,
+				"require_approval_tools": hitl, "discovered_tools": disc,
+				"last_status": lstat, "last_error": lerr, "last_synced_at": lsync, "enabled": enabled,
 			})
 		}
 	}

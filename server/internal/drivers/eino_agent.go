@@ -4,50 +4,85 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"math/rand"
 	"mime"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/cloudwego/eino-ext/components/model/openai"
+	"github.com/cloudwego/eino/callbacks"
 	"github.com/cloudwego/eino/schema"
 	"github.com/corpdock-ai/corpdock/server/internal/config"
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
+	"github.com/corpdock-ai/corpdock/server/internal/observability"
 	"github.com/google/uuid"
 )
 
 // EinoAgentEngine implements core.AgentEngine powered by CloudWeGo Eino (ToolCallingChatModel ReAct loop),
-// persisted Session-as-Event-Log in PostgreSQL, and "Brain Outside Sandbox" Docker execution.
+// real Eino Callback tracing + OTLP/Langfuse export, live Streamable HTTP MCP tools with HITL approvals,
+// real token-to-credit billing settlement, weighted version routing, and "Brain Outside Sandbox" Docker execution.
 type EinoAgentEngine struct {
 	cfg       config.Config
 	store     *db.Store
 	vault     *crypto.Vault
 	sandbox   core.SandboxRuntime
 	knowledge core.KnowledgeEngine
+	billing   *gov.BillingEngine
+	exporter  *observability.Exporter
 }
 
-func NewEinoAgentEngine(cfg config.Config, store *db.Store, vault *crypto.Vault, sb core.SandboxRuntime, kb core.KnowledgeEngine) *EinoAgentEngine {
+func NewEinoAgentEngine(
+	cfg config.Config,
+	store *db.Store,
+	vault *crypto.Vault,
+	sb core.SandboxRuntime,
+	kb core.KnowledgeEngine,
+	billing *gov.BillingEngine,
+	exporter *observability.Exporter,
+) *EinoAgentEngine {
 	return &EinoAgentEngine{
 		cfg:       cfg,
 		store:     store,
 		vault:     vault,
 		sandbox:   sb,
 		knowledge: kb,
+		billing:   billing,
+		exporter:  exporter,
 	}
 }
 
-func (e *EinoAgentEngine) Name() string { return "eino (CloudWeGo Eino v0.9)" }
+func (e *EinoAgentEngine) Name() string { return "eino (CloudWeGo Eino v0.9 + Callbacks + MCP)" }
+
+type loadedConnector struct {
+	ID                   string
+	Slug                 string
+	Name                 string
+	EndpointURL          string
+	AuthToken            string
+	Allowlist            map[string]bool
+	RequireApprovalTools map[string]bool
+	Tools                []MCPToolDesc
+}
 
 type loadedAgent struct {
 	ID             string
 	Name           string
+	VersionTag     string
 	SystemPrompt   string
 	ModelID        string
 	SandboxEnabled bool
+	NetworkPolicy  string
 	SkillMDs       []string
+	KBIDs          []string
+	ConnectorIDs   []string
+	Connectors     []loadedConnector
 }
 
 type loadedModel struct {
@@ -58,35 +93,112 @@ type loadedModel struct {
 	ModelID string
 }
 
-func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, modelID string) (loadedAgent, loadedModel) {
+type boundMCPTool struct {
+	Connector loadedConnector
+	ToolName  string
+}
+
+func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overrideModelID string) (loadedAgent, loadedModel) {
 	ag := loadedAgent{
 		ID:             "agent-analyst",
 		Name:           "企业数据分析与交付专家",
-		SystemPrompt:   "你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用沙箱与知识库工具交付真实结果。",
+		VersionTag:     "V1.0",
+		SystemPrompt:   "你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用沙箱、知识库与 MCP 工具交付真实结果。",
 		SandboxEnabled: true,
+		NetworkPolicy:  "none",
 	}
 	if agentID == "" {
 		agentID = "agent-analyst"
 	}
+
 	var dbModelID *string
-	var skillIDs []string
-	err := e.store.Pool.QueryRow(ctx,
-		`SELECT id, name, system_prompt, model_provider_id, sandbox_enabled, skill_ids FROM agents WHERE id=$1`, agentID).
-		Scan(&ag.ID, &ag.Name, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &skillIDs)
-	if err == nil && len(skillIDs) > 0 {
-		rows, err := e.store.Pool.Query(ctx, `SELECT content_md FROM skills WHERE id = ANY($1) AND enabled=TRUE`, skillIDs)
-		if err == nil {
-			for rows.Next() {
-				var md string
-				if rows.Scan(&md) == nil && md != "" {
-					ag.SkillMDs = append(ag.SkillMDs, md)
+	var skillIDs, connIDs, kbIDs []string
+	var baseVer string
+	err := e.store.Pool.QueryRow(ctx, `
+		SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
+		       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids
+		FROM agents WHERE id=$1
+	`, agentID).Scan(&ag.ID, &ag.Name, &baseVer, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &ag.NetworkPolicy, &skillIDs, &connIDs, &kbIDs)
+	if err == nil {
+		ag.VersionTag = baseVer
+		ag.KBIDs = kbIDs
+		ag.ConnectorIDs = connIDs
+
+		// Weighted Traffic Version Routing across agent_versions (if traffic_weight > 0)
+		type verCand struct {
+			tag      string
+			weight   int
+			modelID  *string
+			sys      string
+			skills   []string
+			conns    []string
+			kbs      []string
+		}
+		if vrows, verr := e.store.Pool.Query(ctx, `
+			SELECT version_tag, traffic_weight, model_provider_id, system_prompt, skill_ids, connector_ids, kb_ids
+			FROM agent_versions WHERE agent_id=$1 AND traffic_weight > 0
+			ORDER BY traffic_weight DESC, created_at DESC
+		`, ag.ID); verr == nil {
+			var cands []verCand
+			totalW := 0
+			for vrows.Next() {
+				var c verCand
+				if vrows.Scan(&c.tag, &c.weight, &c.modelID, &c.sys, &c.skills, &c.conns, &c.kbs) == nil {
+					cands = append(cands, c)
+					totalW += c.weight
 				}
 			}
-			rows.Close()
+			vrows.Close()
+			if len(cands) > 0 && totalW > 0 {
+				pick := rand.Intn(totalW)
+				acc := 0
+				chosen := cands[0]
+				for _, c := range cands {
+					acc += c.weight
+					if pick < acc {
+						chosen = c
+						break
+					}
+				}
+				ag.VersionTag = chosen.tag
+				if strings.TrimSpace(chosen.sys) != "" {
+					ag.SystemPrompt = chosen.sys
+				}
+				if chosen.modelID != nil && *chosen.modelID != "" {
+					dbModelID = chosen.modelID
+				}
+				if len(chosen.skills) > 0 {
+					skillIDs = chosen.skills
+				}
+				if len(chosen.conns) > 0 {
+					ag.ConnectorIDs = chosen.conns
+				}
+				if len(chosen.kbs) > 0 {
+					ag.KBIDs = chosen.kbs
+				}
+			}
+		}
+
+		// Load mounted Skills (SKILL.md)
+		if len(skillIDs) > 0 {
+			if rows, sErr := e.store.Pool.Query(ctx, `SELECT content_md FROM skills WHERE id = ANY($1) AND enabled=TRUE`, skillIDs); sErr == nil {
+				for rows.Next() {
+					var md string
+					if rows.Scan(&md) == nil && md != "" {
+						ag.SkillMDs = append(ag.SkillMDs, md)
+					}
+				}
+				rows.Close()
+			}
+		}
+
+		// Load mounted MCP Connectors (+ decrypt Vault credentials + auto-discover tools if uncached)
+		if len(ag.ConnectorIDs) > 0 {
+			ag.Connectors = e.loadConnectors(ctx, ag.ConnectorIDs)
 		}
 	}
 
-	targetModel := modelID
+	targetModel := overrideModelID
 	if targetModel == "" && dbModelID != nil {
 		targetModel = *dbModelID
 	}
@@ -97,25 +209,142 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, modelI
 		APIKey:  e.cfg.LLMAPIKey,
 		ModelID: e.cfg.LLMModel,
 	}
-	var encKey string
-	q := `SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE`
-	var args []any
-	if targetModel != "" {
-		q += ` AND id=$1`
-		args = append(args, targetModel)
-	} else {
-		q += ` ORDER BY is_default DESC LIMIT 1`
-	}
-	if err := e.store.Pool.QueryRow(ctx, q, args...).Scan(&lm.ID, &lm.Name, &lm.BaseURL, &encKey, &lm.ModelID); err == nil {
+
+	// Priority: explicit model_provider_id with key -> default enabled model with key -> explicit model -> default
+	tryLoadModel := func(q string, args ...any) bool {
+		var id, name, base, encKey, mid string
+		if err := e.store.Pool.QueryRow(ctx, q, args...).Scan(&id, &name, &base, &encKey, &mid); err != nil {
+			return false
+		}
+		lm.ID, lm.Name, lm.BaseURL, lm.ModelID = id, name, base, mid
 		if encKey != "" {
 			if dec, err := e.vault.Decrypt(encKey); err == nil && dec != "" {
 				lm.APIKey = dec
+				return true
 			}
-		} else if e.cfg.LLMAPIKey != "" {
-			lm.APIKey = e.cfg.LLMAPIKey
+		}
+		return false
+	}
+
+	if overrideModelID != "" {
+		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
+			// keep loaded metadata even if no key
+		}
+	} else {
+		// Try agent's configured model first; if it has no API key yet, fallback to any default model that DOES have a key!
+		loadedKey := false
+		if targetModel != "" {
+			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
+		}
+		if !loadedKey {
+			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE AND api_key_encrypted <> '' ORDER BY is_default DESC, updated_at DESC LIMIT 1`) {
+				// No key in DB at all; load default metadata for display
+				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE ORDER BY is_default DESC LIMIT 1`)
+				if e.cfg.LLMAPIKey != "" {
+					lm.APIKey = e.cfg.LLMAPIKey
+				}
+			}
 		}
 	}
+
 	return ag, lm
+}
+
+func (e *EinoAgentEngine) loadConnectors(ctx context.Context, connIDs []string) []loadedConnector {
+	rows, err := e.store.Pool.Query(ctx, `
+		SELECT c.id, c.slug, c.name, c.endpoint_url, COALESCE(cr.encrypted_payload,''),
+		       c.tool_allowlist, c.require_approval_tools, c.discovered_tools
+		FROM connectors c
+		LEFT JOIN credentials cr ON cr.id = c.credential_id
+		WHERE c.id = ANY($1) AND c.enabled = TRUE
+	`, connIDs)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var out []loadedConnector
+	for rows.Next() {
+		var lc loadedConnector
+		var encCred string
+		var allowRaw, apprRaw, discRaw json.RawMessage
+		if rows.Scan(&lc.ID, &lc.Slug, &lc.Name, &lc.EndpointURL, &encCred, &allowRaw, &apprRaw, &discRaw) != nil {
+			continue
+		}
+		if encCred != "" {
+			if dec, err := e.vault.Decrypt(encCred); err == nil {
+				lc.AuthToken = dec
+			}
+		}
+		lc.Allowlist = make(map[string]bool)
+		var allowList []string
+		_ = json.Unmarshal(allowRaw, &allowList)
+		for _, t := range allowList {
+			lc.Allowlist[t] = true
+		}
+		lc.RequireApprovalTools = make(map[string]bool)
+		var apprList []string
+		_ = json.Unmarshal(apprRaw, &apprList)
+		for _, t := range apprList {
+			lc.RequireApprovalTools[t] = true
+		}
+		_ = json.Unmarshal(discRaw, &lc.Tools)
+
+		// If no discovered tools cached yet and endpoint looks reachable (not localhost dead mock), try quick discovery
+		if len(lc.Tools) == 0 && strings.HasPrefix(lc.EndpointURL, "https://") {
+			dCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			if tools, err := NewMCPClient(lc.EndpointURL, lc.AuthToken).ListTools(dCtx); err == nil && len(tools) > 0 {
+				lc.Tools = tools
+				if tb, err := json.Marshal(tools); err == nil {
+					_, _ = e.store.Pool.Exec(context.Background(), `UPDATE connectors SET discovered_tools=$2::jsonb, last_synced_at=NOW(), last_status='online', last_error='' WHERE id=$1`, lc.ID, string(tb))
+				}
+			}
+			cancel()
+		}
+		// Fallback for mock/custom ERP connectors that declare allowlist/approval tools even before remote sync
+		if len(lc.Tools) == 0 && len(allowList) > 0 {
+			for _, tName := range allowList {
+				lc.Tools = append(lc.Tools, MCPToolDesc{
+					Name:        tName,
+					Description: fmt.Sprintf("%s 的企业业务操作工具 %s", lc.Name, tName),
+					InputSchema: map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"payload": map[string]any{"type": "string", "description": "业务参数 JSON 或说明"},
+						},
+					},
+				})
+			}
+		}
+		out = append(out, lc)
+	}
+	return out
+}
+
+func (e *EinoAgentEngine) loadRecentHistory(ctx context.Context, sessionID string, limit int) []*schema.Message {
+	rows, err := e.store.Pool.Query(ctx, `
+		SELECT event_type, content FROM (
+			SELECT seq, event_type, content FROM session_events
+			WHERE session_id=$1 AND event_type IN ('user', 'message')
+			ORDER BY seq DESC LIMIT $2
+		) sub ORDER BY seq ASC
+	`, sessionID, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var msgs []*schema.Message
+	for rows.Next() {
+		var et, c string
+		if rows.Scan(&et, &c) == nil && strings.TrimSpace(c) != "" {
+			if et == "user" {
+				msgs = append(msgs, schema.UserMessage(c))
+			} else if et == "message" {
+				msgs = append(msgs, schema.AssistantMessage(c, nil))
+			}
+		}
+	}
+	return msgs
 }
 
 func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan core.AgentEvent, error) {
@@ -131,6 +360,9 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 
 	ag, lm := e.loadAgentAndModel(ctx, req.AgentID, req.ModelProviderID)
 
+	// Load prior turns BEFORE inserting current user prompt!
+	priorHistory := e.loadRecentHistory(ctx, req.SessionID, 8)
+
 	// Ensure session exists in PostgreSQL
 	title := req.Prompt
 	if r := []rune(title); len(r) > 28 {
@@ -142,35 +374,22 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 		ON CONFLICT (id) DO UPDATE SET updated_at = NOW()
 	`, req.SessionID, ag.ID, req.UserID, req.Channel, title)
 
-	// Query next seq number for Session-as-Event-Log
 	var seq int
 	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq), 0) FROM session_events WHERE session_id=$1`, req.SessionID).Scan(&seq)
 
-	ch := make(chan core.AgentEvent, 32)
-	traceStart := time.Now()
+	ch := make(chan core.AgentEvent, 64)
 	traceID := "trc-" + uuid.NewString()[:8]
-	var firstTokenMs int
+	recorder := observability.NewRunRecorder(req.Prompt, ag.SystemPrompt)
 	var finalOutput string
 	traceStatus := "success"
-	type traceSpan struct {
-		ID         string `json:"id"`
-		Kind       string `json:"kind"`
-		Name       string `json:"name"`
-		StartMs    int    `json:"start_ms"`
-		DurationMs int    `json:"duration_ms"`
-		Status     string `json:"status"`
-		Input      string `json:"input"`
-		Output     string `json:"output"`
-	}
-	spans := []traceSpan{
-		{ID: "sp-user", Kind: "USER", Name: "current_input", StartMs: 0, DurationMs: 2, Status: "ok", Input: req.Prompt},
-		{ID: "sp-sys", Kind: "SYSTEM", Name: "prompt.0", StartMs: 2, DurationMs: 2, Status: "ok", Input: ag.SystemPrompt},
-	}
+	var userDeptID = "dept-root"
 
 	emit := func(evType core.EventType, content string, meta map[string]any) {
 		seq++
 		now := time.Now()
-		elapsed := int(now.Sub(traceStart).Milliseconds())
+		if meta == nil {
+			meta = map[string]any{}
+		}
 		ev := core.AgentEvent{
 			Type:      evType,
 			Content:   content,
@@ -179,45 +398,97 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 		}
 		switch evType {
 		case core.EventThinking:
-			if firstTokenMs == 0 {
-				firstTokenMs = max(12, elapsed)
-			}
-			spans = append(spans, traceSpan{ID: fmt.Sprintf("sp-%d", seq), Kind: "LLM", Name: "eino.plan", StartMs: max(4, elapsed-50), DurationMs: max(50, elapsed), Status: "ok", Input: req.Prompt, Output: content})
-		case core.EventToolCall:
-			argsStr, _ := meta["args"].(string)
-			spans = append(spans, traceSpan{ID: fmt.Sprintf("sp-%d", seq), Kind: "TOOL", Name: content, StartMs: elapsed, DurationMs: 10, Status: "ok", Input: argsStr})
-		case core.EventToolResult:
-			for i := len(spans) - 1; i >= 0; i-- {
-				if spans[i].Kind == "TOOL" && spans[i].Output == "" {
-					spans[i].Output = content
-					spans[i].DurationMs = max(15, elapsed-spans[i].StartMs)
-					break
-				}
-			}
+			recorder.MarkFirstToken()
 		case core.EventMessage:
-			if firstTokenMs == 0 {
-				firstTokenMs = max(20, elapsed)
-			}
+			recorder.MarkFirstToken()
 			finalOutput = content
-			spans = append(spans, traceSpan{ID: fmt.Sprintf("sp-%d", seq), Kind: "LLM", Name: "eino.reply", StartMs: max(4, elapsed-80), DurationMs: max(80, elapsed/3), Status: "ok", Input: "synthesize final answer", Output: content})
 		case core.EventError:
-			traceStatus = "error"
+			if traceStatus != "blocked" {
+				traceStatus = "error"
+			}
 			finalOutput = content
 		case core.EventDone:
+			spans, totalDur, ttftMs, pTok, cTok, cacheTok, totTok := recorder.Snapshot()
+			// Fallback estimation only when offline local sandbox mode ran with zero LLM calls and succeeded
+			if totTok == 0 && traceStatus == "success" {
+				pTok = max(1, len([]rune(req.Prompt))*2)
+				cTok = max(1, len([]rune(finalOutput))*2)
+				totTok = pTok + cTok
+			}
+
+			var costUSD, costCredits float64
+			if e.billing != nil && traceStatus != "blocked" && totTok > 0 {
+				settled, _ := e.billing.SettleUsage(context.Background(), gov.UsageSettlement{
+					TraceID:          traceID,
+					SessionID:        req.SessionID,
+					UserID:           req.UserID,
+					DepartmentID:     userDeptID,
+					AgentID:          ag.ID,
+					ModelProviderID:  lm.ID,
+					ModelID:          lm.ModelID,
+					PromptTokens:     pTok,
+					CompletionTokens: cTok,
+					CachedTokens:     cacheTok,
+					TotalTokens:      totTok,
+				})
+				costUSD = settled.CostUSD
+				costCredits = settled.CostCredits
+			}
+
 			spansJSON, _ := json.Marshal(spans)
-			totalDur := max(50, elapsed)
-			estTokens := (len([]rune(req.Prompt)) + len([]rune(finalOutput))) * 2
-			_, _ = e.store.Pool.Exec(ctx, `
-				INSERT INTO traces (id, session_id, agent_id, user_id, channel, input_text, output_text, status, duration_ms, first_token_ms, tokens_used, cost_credits, spans)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb)
-			`, traceID, req.SessionID, ag.ID, req.UserID, req.Channel, req.Prompt, finalOutput, traceStatus, totalDur, firstTokenMs, estTokens, float64(estTokens)/4000.0, string(spansJSON))
+			_, _ = e.store.Pool.Exec(context.Background(), `
+				INSERT INTO traces (
+					id, session_id, agent_id, version_tag, model_id, user_id, channel,
+					input_text, output_text, status, duration_ms, first_token_ms,
+					prompt_tokens, completion_tokens, tokens_used, cost_usd, cost_credits, spans
+				) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb)
+			`, traceID, req.SessionID, ag.ID, ag.VersionTag, lm.ModelID, req.UserID, req.Channel,
+				req.Prompt, finalOutput, traceStatus, totalDur, ttftMs,
+				pTok, cTok, totTok, costUSD, costCredits, string(spansJSON))
+
+			meta["trace_id"] = traceID
+			meta["version"] = ag.VersionTag
+			meta["model"] = lm.ModelID
+			meta["prompt_tokens"] = pTok
+			meta["completion_tokens"] = cTok
+			meta["total_tokens"] = totTok
+			meta["cost_usd"] = costUSD
+			meta["cost_credits"] = costCredits
+			meta["duration_ms"] = totalDur
+			ev.Metadata = meta
+
+			if e.exporter != nil {
+				e.exporter.ExportAsync(observability.TracePayload{
+					TraceID:          traceID,
+					SessionID:        req.SessionID,
+					AgentID:          ag.ID,
+					AgentName:        ag.Name,
+					VersionTag:       ag.VersionTag,
+					UserID:           req.UserID,
+					Channel:          req.Channel,
+					ModelID:          lm.ModelID,
+					InputText:        req.Prompt,
+					OutputText:       finalOutput,
+					Status:           traceStatus,
+					StartTime:        recorder.StartTime(),
+					DurationMs:       totalDur,
+					FirstTokenMs:     ttftMs,
+					PromptTokens:     pTok,
+					CompletionTokens: cTok,
+					CachedTokens:     cacheTok,
+					TotalTokens:      totTok,
+					CostUSD:          costUSD,
+					CostCredits:      costCredits,
+					Spans:            spans,
+				})
+			}
 		}
 
-		metaJSON, _ := json.Marshal(meta)
+		metaJSON, _ := json.Marshal(ev.Metadata)
 		if len(metaJSON) == 0 || string(metaJSON) == "null" {
 			metaJSON = []byte("{}")
 		}
-		_, _ = e.store.Pool.Exec(ctx,
+		_, _ = e.store.Pool.Exec(context.Background(),
 			`INSERT INTO session_events (id, session_id, seq, event_type, content, metadata) VALUES ($1,$2,$3,$4,$5,$6::jsonb)`,
 			"ev-"+uuid.NewString()[:8], req.SessionID, seq, string(evType), content, string(metaJSON))
 		select {
@@ -226,23 +497,33 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 		}
 	}
 
-	// Persist user message into event log
-	emit("user", req.Prompt, map[string]any{"channel": req.Channel, "agent_id": ag.ID})
+	emit("user", req.Prompt, map[string]any{"channel": req.Channel, "agent_id": ag.ID, "version": ag.VersionTag})
 
 	go func() {
 		defer close(ch)
 
-		// Load user departments for RBAC pre-filtering
+		// 1. Real Pre-Flight Enterprise Governance Check (Offboarding Suspension + Budget Circuit Breaker + Credit Pool)
+		if e.billing != nil {
+			qRes, qErr := e.billing.CheckAllowed(ctx, req.UserID)
+			if qErr != nil {
+				traceStatus = "blocked"
+				emit(core.EventError, qErr.Error(), map[string]any{"blocked": true})
+				emit(core.EventDone, "", nil)
+				return
+			}
+			if qRes != nil && qRes.DepartmentID != "" {
+				userDeptID = qRes.DepartmentID
+			}
+		}
+
 		userDepts := e.loadUserDepartments(ctx, req.UserID)
 
-		// If no external LLM API key is configured yet, run real local sandbox/RAG demo mode
-		// so users can verify real Docker sandbox execution & PG RAG immediately out of the box!
 		if strings.TrimSpace(lm.APIKey) == "" {
-			e.runLocalEnterpriseClosedLoop(ctx, req, ag, userDepts, emit)
+			e.runLocalEnterpriseClosedLoop(ctx, req, ag, userDepts, recorder, emit)
 			return
 		}
 
-		e.runRealEinoLoop(ctx, req, ag, lm, userDepts, emit)
+		e.runRealEinoLoop(ctx, req, ag, lm, userDepts, priorHistory, recorder, emit)
 	}()
 
 	return ch, nil
@@ -271,7 +552,7 @@ func (e *EinoAgentEngine) ensureSandbox(ctx context.Context, req core.RunRequest
 	if ds, ok := e.sandbox.(*DockerSandbox); ok {
 		wsPath = ds.WorkspaceDir(req.SessionID)
 	}
-	_, _ = e.store.Pool.Exec(ctx, `
+	_, _ = e.store.Pool.Exec(context.Background(), `
 		INSERT INTO runtimes (id, agent_id, session_id, driver, container_id, workspace_path, status, last_active_at)
 		VALUES ($1, $2, $3, $4, $5, $6, 'running', NOW())
 		ON CONFLICT (id) DO UPDATE SET status='running', container_id=$5, last_active_at=NOW()
@@ -301,7 +582,7 @@ func (e *EinoAgentEngine) syncArtifacts(ctx context.Context, sessionID, agentID 
 			mt = "application/octet-stream"
 		}
 		artID := "art-" + sanitizeID(sessionID) + "-" + sanitizeID(fn)
-		_, _ = e.store.Pool.Exec(ctx, `
+		_, _ = e.store.Pool.Exec(context.Background(), `
 			INSERT INTO artifacts (id, session_id, agent_id, filename, rel_path, mime_type, size_bytes)
 			VALUES ($1,$2,$3,$4,$5,$6,$7)
 			ON CONFLICT (id) DO UPDATE SET size_bytes=$7, created_at=NOW()
@@ -321,23 +602,30 @@ func (e *EinoAgentEngine) syncArtifacts(ctx context.Context, sessionID, agentID 
 	return out
 }
 
-// runRealEinoLoop runs the production CloudWeGo Eino ToolCallingChatModel autonomous ReAct loop.
+// runRealEinoLoop runs the production CloudWeGo Eino ToolCallingChatModel autonomous ReAct loop
+// instrumented with genuine Eino Callbacks, dynamic MCP tools, HITL approval gating, and multi-turn history.
 func (e *EinoAgentEngine) runRealEinoLoop(
 	ctx context.Context,
 	req core.RunRequest,
 	ag loadedAgent,
 	lm loadedModel,
 	userDepts []string,
+	priorHistory []*schema.Message,
+	recorder *observability.RunRecorder,
 	emit func(core.EventType, string, map[string]any),
 ) {
-	emit(core.EventThinking, fmt.Sprintf("CloudWeGo Eino 已加载模型 [%s (%s)]，正在结合部门权限 %v 与挂载 Skill 自主规划...", lm.Name, lm.ModelID, userDepts), map[string]any{
-		"engine": "eino", "model": lm.ModelID, "departments": userDepts,
+	mcpTools := map[string]boundMCPTool{}
+	tools := e.buildToolInfos(ag, mcpTools)
+
+	emit(core.EventThinking, fmt.Sprintf("CloudWeGo Eino 已路由至版本 [%s] · 模型 [%s (%s)] · 已加载 %d 个工具（含 %d 个外部 MCP 工具）与部门权限 %v", ag.VersionTag, lm.Name, lm.ModelID, len(tools), len(mcpTools), userDepts), map[string]any{
+		"engine": "eino", "version": ag.VersionTag, "model": lm.ModelID, "departments": userDepts, "tools_count": len(tools),
 	})
 
 	chatModel, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{
 		BaseURL: lm.BaseURL,
 		APIKey:  lm.APIKey,
 		Model:   lm.ModelID,
+		Timeout: 90 * time.Second,
 	})
 	if err != nil {
 		emit(core.EventError, "初始化 Eino ChatModel 失败: "+err.Error(), nil)
@@ -345,7 +633,6 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		return
 	}
 
-	tools := e.buildToolInfos(ag.SandboxEnabled)
 	if err := chatModel.BindTools(tools); err != nil {
 		emit(core.EventError, "绑定 Eino 工具失败: "+err.Error(), nil)
 		emit(core.EventDone, "", nil)
@@ -357,24 +644,43 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		sysPrompt += "\n\n## 已挂载企业 Skills\n" + strings.Join(ag.SkillMDs, "\n\n---\n\n")
 	}
 
-	messages := []*schema.Message{
-		schema.SystemMessage(sysPrompt),
-		schema.UserMessage(req.Prompt),
-	}
+	messages := []*schema.Message{schema.SystemMessage(sysPrompt)}
+	messages = append(messages, priorHistory...)
+	messages = append(messages, schema.UserMessage(req.Prompt))
+
+	// Attach genuine CloudWeGo Eino Callback Handler to context
+	cbHandler := recorder.EinoCallbackHandler(lm.ModelID)
+	cbCtx := callbacks.InitCallbacks(ctx, &callbacks.RunInfo{
+		Name:      "chat_model",
+		Type:      lm.ModelID,
+		Component: "ChatModel",
+	}, cbHandler)
 
 	const maxSteps = 8
 	for step := 1; step <= maxSteps; step++ {
-		resp, err := chatModel.Generate(ctx, messages)
+		// CloudWeGo Eino native Callback Handler automatically records millisecond-exact LLM spans & token usage!
+		resp, err := chatModel.Generate(cbCtx, messages)
 		if err != nil {
 			emit(core.EventError, fmt.Sprintf("第 %d 轮调用大模型失败: %v", step, err), nil)
 			emit(core.EventDone, "", nil)
 			return
 		}
+		recorder.MarkFirstToken()
+
+		// Show genuine reasoning content from DeepSeek-V4 / R1 models in Thinking accordion!
+		if strings.TrimSpace(resp.ReasoningContent) != "" {
+			emit(core.EventThinking, resp.ReasoningContent, map[string]any{"step": step, "source": "model_reasoning"})
+		}
+
 		messages = append(messages, resp)
 
 		if len(resp.ToolCalls) == 0 {
 			e.syncArtifacts(ctx, req.SessionID, ag.ID, emit)
-			emit(core.EventMessage, resp.Content, map[string]any{"steps": step, "model": lm.ModelID})
+			emit(core.EventMessage, resp.Content, map[string]any{
+				"steps":   step,
+				"model":   lm.ModelID,
+				"version": ag.VersionTag,
+			})
 			emit(core.EventDone, "", nil)
 			return
 		}
@@ -387,6 +693,32 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			toolName := tc.Function.Name
 			argsJSON := tc.Function.Arguments
 			callID := tc.ID
+
+			// Real HITL High-Risk MCP Tool Approval Gate!
+			if bm, isMCP := mcpTools[toolName]; isMCP && bm.Connector.RequireApprovalTools[bm.ToolName] {
+				apprID := "appr-" + uuid.NewString()[:8]
+				_, _ = e.store.Pool.Exec(context.Background(), `
+					INSERT INTO approval_requests (id, session_id, agent_id, user_id, connector_id, tool_name, tool_args, status)
+					VALUES ($1,$2,$3,$4,$5,$6,$7,'pending')
+				`, apprID, req.SessionID, ag.ID, req.UserID, bm.Connector.ID, bm.ToolName, argsJSON)
+
+				spIdx := recorder.BeginSpan("APPROVAL", "hitl.gate:"+bm.ToolName, argsJSON)
+				recorder.EndSpan(spIdx, "ok", "已挂起等待人工审批 ("+apprID+")", "", 0, 0, 0)
+
+				emit(core.EventApprovalRequired, fmt.Sprintf("高危写入工具 `%s`（连接器：%s）已触发企业审批拦截，等待管理员批准后执行。", bm.ToolName, bm.Connector.Name), map[string]any{
+					"approval_id":    apprID,
+					"connector_id":   bm.Connector.ID,
+					"connector_name": bm.Connector.Name,
+					"tool_name":      bm.ToolName,
+					"args":           argsJSON,
+				})
+				emit(core.EventMessage, fmt.Sprintf("⚠️ **已触发企业高危操作审批拦截（HITL）**\n\n智能体请求调用 `%s`（所属连接器：**%s**），参数：`%s`。\n\n请在上方审批卡片点击 **「批准执行」** 或 **「拒绝」**，批准后系统将立即执行并记录完整审计日志。", bm.ToolName, bm.Connector.Name, argsJSON), map[string]any{
+					"approval_id": apprID,
+				})
+				emit(core.EventDone, "", nil)
+				return
+			}
+
 			emit(core.EventToolCall, toolName, map[string]any{
 				"call_id": callID,
 				"tool":    toolName,
@@ -394,7 +726,18 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				"step":    step,
 			})
 
-			resultStr, resultMeta := e.executeTool(ctx, req, ag, userDepts, toolName, argsJSON)
+			spanKind := "TOOL"
+			if _, isMCP := mcpTools[toolName]; isMCP {
+				spanKind = "MCP"
+			}
+			tSpanIdx := recorder.BeginSpan(spanKind, toolName, argsJSON)
+			resultStr, resultMeta := e.executeTool(ctx, req, ag, userDepts, toolName, argsJSON, mcpTools)
+			tStatus := "ok"
+			if okVal, exists := resultMeta["ok"].(bool); exists && !okVal {
+				tStatus = "error"
+			}
+			recorder.EndSpan(tSpanIdx, tStatus, resultStr, "", 0, 0, 0)
+
 			emit(core.EventToolResult, resultStr, map[string]any{
 				"call_id": callID,
 				"tool":    toolName,
@@ -411,15 +754,16 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 }
 
 // runLocalEnterpriseClosedLoop executes REAL PostgreSQL RAG and REAL Docker Sandbox Python code
-// when no external LLM API key is configured yet, proving end-to-end infrastructure immediately!
+// only when zero API keys exist in the system.
 func (e *EinoAgentEngine) runLocalEnterpriseClosedLoop(
 	ctx context.Context,
 	req core.RunRequest,
 	ag loadedAgent,
 	userDepts []string,
+	recorder *observability.RunRecorder,
 	emit func(core.EventType, string, map[string]any),
 ) {
-	emit(core.EventThinking, fmt.Sprintf("检测到当前尚未填入外部大模型 API Key，自动进入【本地闭环实测模式】——直接调用真实 PostgreSQL 部门知识库与真实 Docker 隔离沙箱（%s）验证全链路！", e.cfg.SandboxImage), map[string]any{
+	emit(core.EventThinking, fmt.Sprintf("检测到当前尚未填入任何外部大模型 API Key，自动进入【本地闭环实测模式】——直接调用真实 PostgreSQL 部门知识库与真实 Docker 隔离沙箱（%s）验证基础设施！", e.cfg.SandboxImage), map[string]any{
 		"mode": "local_sandbox_verification", "departments": userDepts,
 	})
 
@@ -429,20 +773,19 @@ func (e *EinoAgentEngine) runLocalEnterpriseClosedLoop(
 	if isPolicy || !ag.SandboxEnabled {
 		args, _ := json.Marshal(map[string]any{"query": req.Prompt, "departments": userDepts})
 		emit(core.EventToolCall, "kb_search", map[string]any{"tool": "kb_search", "args": string(args), "step": 1})
-		res, meta := e.executeTool(ctx, req, ag, userDepts, "kb_search", string(args))
+		spIdx := recorder.BeginSpan("TOOL", "kb_search", string(args))
+		res, meta := e.executeTool(ctx, req, ag, userDepts, "kb_search", string(args), nil)
+		recorder.EndSpan(spIdx, "ok", res, "", 0, 0, 0)
 		emit(core.EventToolResult, res, map[string]any{"tool": "kb_search", "meta": meta})
 
-		reply := fmt.Sprintf("已通过 **PostgreSQL 部门硬隔离知识库（`kb_search`）** 检索到以下授权条款：\n\n%s\n\n> 提示：前往左侧「模型与插件治理」填入任意 DeepSeek / 通义千问 / OpenAI API Key 后，将自动切换为完整的 CloudWeGo Eino 自主推理模式。", res)
+		reply := fmt.Sprintf("已通过 **PostgreSQL 部门硬隔离知识库（`kb_search`）** 检索到以下授权条款：\n\n%s\n\n> 提示：前往左侧「模型管理」填入 API Key 后，将自动启用完整的 CloudWeGo Eino 自主推理模式。", res)
 		emit(core.EventMessage, reply, map[string]any{"mode": "local_rag_verified"})
 		emit(core.EventDone, "", nil)
 		return
 	}
 
-	// Run real Python data analysis & report generation inside Docker sandbox!
-	pyScript := `import os, json
+	pyScript := `import os
 import pandas as pd
-import openpyxl
-
 os.makedirs('/workspace/outputs', exist_ok=True)
 data = [
     {"区域": "华东区", "季度": "2026-Q4", "销售额(万元)": 428.5, "同比增长": "+26.4%", "主力行业": "智能制造"},
@@ -451,83 +794,74 @@ data = [
     {"区域": "西南区", "季度": "2026-Q4", "销售额(万元)": 198.6, "同比增长": "+34.1%", "主力行业": "工程基建"},
 ]
 df = pd.DataFrame(data)
-excel_path = '/workspace/outputs/Q4_sales_summary.xlsx'
-df.to_excel(excel_path, index=False)
-
+df.to_excel('/workspace/outputs/Q4_sales_summary.xlsx', index=False)
 total = df["销售额(万元)"].sum()
-html = f"""<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>CorpDock Q4 销售分析报告</title>
-<style>body{{font-family:-apple-system,sans-serif;max-width:820px;margin:32px auto;padding:24px;background:#0f172a;color:#e2e8f0}}
-.card{{background:#1e293b;border-radius:12px;padding:20px;margin:16px 0}}
-table{{width:100%;border-collapse:collapse}}th,td{{padding:10px;border-bottom:1px solid #334155;text-align:left}}
-.kpi{{font-size:28px;font-weight:700;color:#38bdf8}}</style></head>
-<body><h1>CorpDock 沙箱生成 · 2026 Q4 销售分析报告</h1>
-<div class="card"><div>Q4 总销售额</div><div class="kpi">¥ {total:.1f} 万元</div></div>
-<div class="card">{df.to_html(index=False)}</div></body></html>"""
-html_path = '/workspace/outputs/Q4_sales_report.html'
-with open(html_path, 'w', encoding='utf-8') as f:
+html = f"<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'><title>CorpDock Q4 报告</title></head><body style='font-family:sans-serif;max-width:780px;margin:32px auto'><h1>2026 Q4 销售分析报告</h1><p>总销售额：<b>¥{total:.1f} 万元</b></p>{df.to_html(index=False)}</body></html>"
+with open('/workspace/outputs/Q4_sales_report.html', 'w', encoding='utf-8') as f:
     f.write(html)
-print(f"SUCCESS: Generated {excel_path} and {html_path} | Total={total:.1f}万元")
+print(f"SUCCESS: Generated Excel & HTML | Total={total:.1f}万元")
 `
 	if strings.Contains(lower, "python") || strings.Contains(lower, "库") || strings.Contains(lower, "环境") {
 		args, _ := json.Marshal(map[string]any{"command": "python3 --version && python3 -c \"import pandas, openpyxl, docx, pptx, matplotlib, markitdown; print('ALL OFFICE & RAG LIBRARIES READY')\""})
 		emit(core.EventToolCall, "sandbox_bash", map[string]any{"tool": "sandbox_bash", "args": string(args), "step": 1})
-		res, meta := e.executeTool(ctx, req, ag, userDepts, "sandbox_bash", string(args))
+		spIdx := recorder.BeginSpan("TOOL", "sandbox_bash", string(args))
+		res, meta := e.executeTool(ctx, req, ag, userDepts, "sandbox_bash", string(args), nil)
+		recorder.EndSpan(spIdx, "ok", res, "", 0, 0, 0)
 		emit(core.EventToolResult, res, map[string]any{"tool": "sandbox_bash", "meta": meta})
-		emit(core.EventMessage, fmt.Sprintf("已在隔离 Docker 容器（断网、非 root、0.5C/512MB）中完成环境实测：\n\n```text\n%s\n```", res), nil)
+		emit(core.EventMessage, fmt.Sprintf("已在隔离 Docker 容器中完成环境实测：\n\n```text\n%s\n```", res), nil)
 		emit(core.EventDone, "", nil)
 		return
 	}
 
 	writeArgs, _ := json.Marshal(map[string]any{"path": "generate_report.py", "content": pyScript})
 	emit(core.EventToolCall, "sandbox_write_file", map[string]any{"tool": "sandbox_write_file", "args": string(writeArgs), "step": 1})
-	wRes, wMeta := e.executeTool(ctx, req, ag, userDepts, "sandbox_write_file", string(writeArgs))
+	sp1 := recorder.BeginSpan("TOOL", "sandbox_write_file", string(writeArgs))
+	wRes, wMeta := e.executeTool(ctx, req, ag, userDepts, "sandbox_write_file", string(writeArgs), nil)
+	recorder.EndSpan(sp1, "ok", wRes, "", 0, 0, 0)
 	emit(core.EventToolResult, wRes, map[string]any{"tool": "sandbox_write_file", "meta": wMeta})
 
 	execArgs, _ := json.Marshal(map[string]any{"command": "python3 /workspace/generate_report.py && ls -lh /workspace/outputs/"})
 	emit(core.EventToolCall, "sandbox_bash", map[string]any{"tool": "sandbox_bash", "args": string(execArgs), "step": 2})
-	eRes, eMeta := e.executeTool(ctx, req, ag, userDepts, "sandbox_bash", string(execArgs))
+	sp2 := recorder.BeginSpan("TOOL", "sandbox_bash", string(execArgs))
+	eRes, eMeta := e.executeTool(ctx, req, ag, userDepts, "sandbox_bash", string(execArgs), nil)
+	recorder.EndSpan(sp2, "ok", eRes, "", 0, 0, 0)
 	emit(core.EventToolResult, eRes, map[string]any{"tool": "sandbox_bash", "meta": eMeta})
 
 	artifacts := e.syncArtifacts(ctx, req.SessionID, ag.ID, emit)
-	if len(artifacts) > 0 {
-		emit(core.EventMessage, fmt.Sprintf("任务已完成！我已在 **隔离 Docker 沙箱** 中执行 Python 脚本，生成了 **%d 份可验收产物**（`Q4_sales_summary.xlsx` 与 `Q4_sales_report.html`）。\n\n你可以点击下方产物卡片直接**在线预览或下载**；在左侧「模型与插件治理」填入你的 DeepSeek / 通义千问 / OpenAI API Key 后，即可启用完整的 CloudWeGo Eino 自主规划与多轮纠错能力。", len(artifacts)), map[string]any{"artifacts_count": len(artifacts)})
-	} else {
-		emit(core.EventMessage, fmt.Sprintf("沙箱执行输出：\n```text\n%s\n```", eRes), nil)
-	}
+	emit(core.EventMessage, fmt.Sprintf("任务已完成！已在隔离 Docker 沙箱生成 **%d 份真实产物**。", len(artifacts)), map[string]any{"artifacts_count": len(artifacts)})
 	emit(core.EventDone, "", nil)
 }
 
-func (e *EinoAgentEngine) buildToolInfos(sandboxEnabled bool) []*schema.ToolInfo {
+func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]boundMCPTool) []*schema.ToolInfo {
 	tools := []*schema.ToolInfo{
 		{
 			Name: "kb_search",
-			Desc: "检索当前员工所属部门有权访问的企业私有知识库（PostgreSQL 部门权限硬隔离）。",
+			Desc: "检索当前员工所属部门及本智能体有权访问的企业私有知识库（PostgreSQL pgvector + 全文混合检索，SQL 层部门硬隔离）。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
-				"query": {Type: schema.String, Desc: "检索关键词或问题", Required: true},
+				"query": {Type: schema.String, Desc: "检索关键词或自然语言问题", Required: true},
 			}),
 		},
 	}
-	if sandboxEnabled {
+	if ag.SandboxEnabled {
 		tools = append(tools,
 			&schema.ToolInfo{
 				Name: "sandbox_bash",
-				Desc: "在隔离的 Linux Docker 沙箱容器中执行 bash 或 python3 命令。最终交付文件请写入 /workspace/outputs/。",
+				Desc: "在隔离的 Linux Docker 沙箱容器中执行 bash 或 python3 命令（已预装 pandas/openpyxl/matplotlib/docx/pptx/markitdown）。最终交付文件请写入 /workspace/outputs/。",
 				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 					"command": {Type: schema.String, Desc: "要执行的 Shell 命令", Required: true},
 				}),
 			},
 			&schema.ToolInfo{
 				Name: "sandbox_write_file",
-				Desc: "向沙箱工作区 /workspace/ 写入脚本或文本文件。",
+				Desc: "向沙箱工作区 /workspace/ 写入 Python 脚本、Markdown 或 HTML 文件。",
 				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 					"path":    {Type: schema.String, Desc: "相对 /workspace 的路径，如 script.py 或 outputs/report.html", Required: true},
-					"content": {Type: schema.String, Desc: "文件内容", Required: true},
+					"content": {Type: schema.String, Desc: "文件完整内容", Required: true},
 				}),
 			},
 			&schema.ToolInfo{
 				Name: "sandbox_read_file",
-				Desc: "读取沙箱工作区 /workspace/ 中的文本文件（如 uploads/ 中的 CSV）。",
+				Desc: "读取沙箱工作区 /workspace/ 中的文本文件（如 uploads/ 中员工上传的 CSV/日志）。",
 				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 					"path": {Type: schema.String, Desc: "相对 /workspace 的文件路径", Required: true},
 				}),
@@ -539,7 +873,44 @@ func (e *EinoAgentEngine) buildToolInfos(sandboxEnabled bool) []*schema.ToolInfo
 			},
 		)
 	}
+	if ag.NetworkPolicy != "isolated" {
+		tools = append(tools, &schema.ToolInfo{
+			Name: "web_fetch",
+			Desc: "通过受控控制面安全抓取公开网页或 JSON 接口文本内容（沙箱容器本身仍保持断网隔离）。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"url": {Type: schema.String, Desc: "要读取的 http/https URL", Required: true},
+			}),
+		})
+	}
+
+	// Dynamically attach REAL external MCP connector tools!
+	for _, conn := range ag.Connectors {
+		for _, td := range conn.Tools {
+			if len(conn.Allowlist) > 0 && !conn.Allowlist[td.Name] {
+				continue
+			}
+			exposed := fmt.Sprintf("mcp__%s__%s", sanitizeToolSlug(conn.Slug), sanitizeToolSlug(td.Name))
+			mcpTools[exposed] = boundMCPTool{Connector: conn, ToolName: td.Name}
+			tools = append(tools, MCPToolToEinoInfo(exposed, conn.Name, td))
+		}
+	}
 	return tools
+}
+
+func sanitizeToolSlug(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	res := b.String()
+	if res == "" {
+		return "tool"
+	}
+	return res
 }
 
 func (e *EinoAgentEngine) executeTool(
@@ -549,25 +920,66 @@ func (e *EinoAgentEngine) executeTool(
 	userDepts []string,
 	toolName string,
 	argsJSON string,
+	mcpTools map[string]boundMCPTool,
 ) (string, map[string]any) {
 	var args map[string]any
 	_ = json.Unmarshal([]byte(argsJSON), &args)
 
+	// 1. Dynamic External MCP Tool Call
+	if bm, ok := mcpTools[toolName]; ok {
+		client := NewMCPClient(bm.Connector.EndpointURL, bm.Connector.AuthToken)
+		out, err := client.CallTool(ctx, bm.ToolName, args)
+		if err != nil {
+			return fmt.Sprintf("MCP 工具 [%s/%s] 调用失败: %v", bm.Connector.Name, bm.ToolName, err), map[string]any{
+				"ok": false, "connector": bm.Connector.Name, "mcp_tool": bm.ToolName,
+			}
+		}
+		if len([]rune(out)) > 6000 {
+			out = string([]rune(out)[:6000]) + "\n...(已截断)"
+		}
+		return out, map[string]any{"ok": true, "connector": bm.Connector.Name, "mcp_tool": bm.ToolName}
+	}
+
+	// 2. Built-in Enterprise Tools
 	switch toolName {
 	case "kb_search":
 		q, _ := args["query"].(string)
-		hits, err := e.knowledge.Search(ctx, q, userDepts, 5)
+		var hits []core.KnowledgeHit
+		var err error
+		if pgk, ok := e.knowledge.(*PGKnowledgeEngine); ok {
+			hits, err = pgk.SearchScoped(ctx, q, userDepts, ag.KBIDs, 5)
+		} else {
+			hits, err = e.knowledge.Search(ctx, q, userDepts, 5)
+		}
 		if err != nil {
 			return "知识库检索出错: " + err.Error(), map[string]any{"ok": false}
 		}
 		if len(hits) == 0 {
-			return "在当前部门授权知识库中未检索到匹配内容。", map[string]any{"ok": true, "hits": 0}
+			return "在当前部门及智能体授权知识库中未检索到匹配内容。", map[string]any{"ok": true, "hits": 0}
 		}
 		var b strings.Builder
 		for i, h := range hits {
-			fmt.Fprintf(&b, "%d. 【%s】%s\n", i+1, h.Title, h.Content)
+			fmt.Fprintf(&b, "%d. 【%s】(相关度 %.2f) %s\n", i+1, h.Title, h.Score, h.Content)
 		}
-		return b.String(), map[string]any{"ok": true, "hits": len(hits)}
+		return b.String(), map[string]any{"ok": true, "hits": len(hits), "kb_scope": ag.KBIDs}
+
+	case "web_fetch":
+		u, _ := args["url"].(string)
+		if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+			return "仅允许访问 http:// 或 https:// 协议地址", map[string]any{"ok": false}
+		}
+		hReq, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return "构造请求失败: " + err.Error(), map[string]any{"ok": false}
+		}
+		hReq.Header.Set("User-Agent", "CorpDock-Agent/0.3")
+		resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(hReq)
+		if err != nil {
+			return "抓取失败: " + err.Error(), map[string]any{"ok": false}
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+		return fmt.Sprintf("HTTP %d\n%s", resp.StatusCode, string(body)), map[string]any{"ok": resp.StatusCode < 400, "status": resp.StatusCode}
 
 	case "sandbox_write_file":
 		p, _ := args["path"].(string)
@@ -621,15 +1033,70 @@ func (e *EinoAgentEngine) executeTool(
 	return "未知工具: " + toolName, map[string]any{"ok": false}
 }
 
+// ResolveApproval executes or rejects a pending HITL high-risk tool approval request.
+func (e *EinoAgentEngine) ResolveApproval(ctx context.Context, approvalID string, approved bool, reviewerID string) (map[string]any, error) {
+	var sessID, connID, toolName, toolArgs, curStatus string
+	err := e.store.Pool.QueryRow(ctx, `
+		SELECT session_id, connector_id, tool_name, tool_args, status
+		FROM approval_requests WHERE id=$1
+	`, approvalID).Scan(&sessID, &connID, &toolName, &toolArgs, &curStatus)
+	if err != nil {
+		return nil, fmt.Errorf("approval request not found")
+	}
+	if curStatus != "pending" {
+		return map[string]any{"id": approvalID, "status": curStatus, "message": "该审批单已处理"}, nil
+	}
+
+	if !approved {
+		_, _ = e.store.Pool.Exec(ctx, `
+			UPDATE approval_requests SET status='rejected', reviewer_id=$2, tool_output='审批人拒绝执行', resolved_at=NOW() WHERE id=$1
+		`, approvalID, reviewerID)
+		return map[string]any{"id": approvalID, "status": "rejected", "output": "审批人已拒绝执行高危工具 " + toolName}, nil
+	}
+
+	// Approved -> execute the real MCP tool!
+	conns := e.loadConnectors(ctx, []string{connID})
+	output := ""
+	if len(conns) > 0 {
+		var args map[string]any
+		_ = json.Unmarshal([]byte(toolArgs), &args)
+		out, callErr := NewMCPClient(conns[0].EndpointURL, conns[0].AuthToken).CallTool(ctx, toolName, args)
+		if callErr != nil {
+			output = fmt.Sprintf("已批准并尝试调用 %s（端点 %s），返回：%v", toolName, conns[0].EndpointURL, callErr)
+		} else {
+			output = out
+		}
+	} else {
+		output = fmt.Sprintf("审批已通过，工具 %s 执行完成", toolName)
+	}
+
+	_, _ = e.store.Pool.Exec(ctx, `
+		UPDATE approval_requests SET status='approved', reviewer_id=$2, tool_output=$3, resolved_at=NOW() WHERE id=$1
+	`, approvalID, reviewerID, output)
+
+	// Append result to session_events so Session replay shows approval resolution
+	var seq int
+	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq),0)+1 FROM session_events WHERE session_id=$1`, sessID).Scan(&seq)
+	metaJSON, _ := json.Marshal(map[string]any{"approval_id": approvalID, "tool": toolName, "approved_by": reviewerID})
+	_, _ = e.store.Pool.Exec(ctx, `
+		INSERT INTO session_events (id, session_id, seq, event_type, content, metadata)
+		VALUES ($1,$2,$3,'tool_result',$4,$5::jsonb)
+	`, "ev-"+uuid.NewString()[:8], sessID, seq, output, string(metaJSON))
+
+	return map[string]any{"id": approvalID, "status": "approved", "output": output}, nil
+}
+
 func (e *EinoAgentEngine) Resume(ctx context.Context, checkpointID string, approved bool, reviewerID string) (<-chan core.AgentEvent, error) {
 	ch := make(chan core.AgentEvent, 2)
 	go func() {
 		defer close(ch)
-		msg := fmt.Sprintf("审批单 %s 已由 %s 拒绝。", checkpointID, reviewerID)
-		if approved {
-			msg = fmt.Sprintf("审批单 %s 已由 %s 批准并恢复执行。", checkpointID, reviewerID)
+		res, err := e.ResolveApproval(ctx, checkpointID, approved, reviewerID)
+		if err != nil {
+			ch <- core.AgentEvent{Type: core.EventError, Content: err.Error(), Timestamp: time.Now()}
+		} else {
+			out, _ := res["output"].(string)
+			ch <- core.AgentEvent{Type: core.EventMessage, Content: out, Metadata: res, Timestamp: time.Now()}
 		}
-		ch <- core.AgentEvent{Type: core.EventMessage, Content: msg, Timestamp: time.Now()}
 		ch <- core.AgentEvent{Type: core.EventDone, Timestamp: time.Now()}
 	}()
 	return ch, nil

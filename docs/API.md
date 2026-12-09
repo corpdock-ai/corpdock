@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.2）
+# CorpDock REST & SSE API 参考（v0.3）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off`），保障 SSE 思考与工具流式推送实时到达。
 
@@ -30,14 +30,23 @@
 - `GET /api/v1/traces`、`GET /api/v1/traces/{id}`：对话记录全链路追踪（支持多维筛选与 OpenTelemetry 风格 Span Waterfall 详情下钻）
 - `GET /api/v1/runtimes`、`DELETE /api/v1/runtimes/{id}`：查看活跃 Docker 沙箱容器并支持一键销毁
 - `GET / POST /api/v1/skills`：企业私有 `SKILL.md` 与下发策略管理
-- `GET / POST /api/v1/connectors`：MCP 连接器、工具白名单与高危审批清单管理
+- `GET / POST /api/v1/connectors`、`POST /api/v1/connectors/{id}/sync`、`POST /api/v1/connectors/{id}/call`：MCP 连接器管理、实时 `tools/list` 同步与在线 `tools/call` 试调
+- `GET /api/v1/approvals`、`POST /api/v1/approvals/{id}/decision`：高危 MCP 工具 HITL 人工审批队列与批准/拒绝执行恢复
 - `GET / POST /api/v1/credentials`、`POST /api/v1/credentials/{id}/rotate`：AES-256-GCM 加密凭据保险库与一键密钥轮换（接口永远仅返回脱敏掩码）
-- `GET / POST /api/v1/automations`、`POST /api/v1/automations/{id}/run`：定时自动化任务与一键「立即试跑」
+- `GET / POST /api/v1/automations`、`POST /api/v1/automations/{id}/run`：定时自动化任务（`robfig/cron` 后台真调度）与一键「立即试跑」
 
 ## 4. 企业部门硬隔离知识库（Agentic RAG）
 - `GET / POST /api/v1/knowledge-bases`：创建与查询知识库（独立绑定部门权限、Parser 与 Embedding 模型）
-- `POST /api/v1/knowledge-bases/{id}/documents`：写入并经由可插拔 `DocParser` + `EmbeddingProvider` 自动切块入库
-- `POST /api/v1/knowledge-bases/search`：按 `user_dept_ids` 在 PostgreSQL SQL 层强制前置过滤的混合检索
+- `POST /api/v1/knowledge-bases/{id}/documents`：写入纯文本/Markdown 并自动切块向量化
+- `POST /api/v1/knowledge-bases/{id}/upload`：上传真实 `.pdf`/`.docx`/`.xlsx`/`.pptx`/`.md` 文件，由隔离沙箱内 MarkItDown 解析并 1024 维 `pgvector` 入库
+- `POST /api/v1/knowledge-bases/reindex`：对现有知识切片批量生成 1024 维 `pgvector` 向量
+- `POST /api/v1/knowledge-bases/search`：按 `user_dept_ids` + Agent `kb_ids` 在 PostgreSQL SQL 层强制前置过滤的向量+全文混合检索
+
+## 5. 企业计费、积分池与外部可观测性（v0.3 新增）
+- `GET /api/v1/billing/summary`：企业主积分池余额、真实 Token 统计、按员工/模型成本分解与不可篡改计费流水
+- `POST /api/v1/billing/recharge`：企业积分池充值并记录流水
+- `PUT /api/v1/billing/settings`：调整 USD→积分折算汇率（默认 `1000 积分 = $1`）与余额告警水位
+- `GET / PUT /api/v1/observability/settings`、`POST /api/v1/observability/test`：配置并连通测试 OpenTelemetry OTLP（本地 Jaeger / Arize Phoenix）与私有化 Langfuse 异步导出
 
 ## 5. 企业治理（BYOK 模型、组织三端绑定、通道与审计）
 - `GET / POST /api/v1/models`、`PUT / DELETE /api/v1/models/{id}`、`POST /api/v1/models/{id}/test`：模型管理与真实连通耗时测试

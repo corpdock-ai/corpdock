@@ -10,6 +10,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- **Real Streamable HTTP MCP Client (`server/internal/drivers/mcp_client.go`)**: Full JSON-RPC 2.0 `initialize`, `tools/list`, and `tools/call` supporting both JSON and SSE responses, decrypted Vault auth tokens, dynamic Eino Tool binding, live UI Sync & Test modal, and seeded public `DeepWiki` MCP (`https://mcp.deepwiki.com/mcp`)
+- **Real HITL High-Risk Tool Approval Gate**: `approval_requests` table + SSE `approval_required` interactive approval cards in chat (`AgentChatPanel.tsx`) + `POST /api/v1/approvals/{id}/decision` that genuinely pauses high-risk MCP calls and executes or rejects upon admin action
+- **Real CloudWeGo Eino Callbacks + Self-Hostable OTLP / Langfuse Observability (`server/internal/observability/tracer.go`)**:
+  - Genuine `github.com/cloudwego/eino/callbacks` instrumentation capturing millisecond-accurate LLM spans, `ReasoningContent`, and exact Prompt/Completion/Cached token counts
+  - Zero-code async export to **OpenTelemetry OTLP/HTTP** (local Jaeger / Arize Phoenix / Grafana Tempo) and self-hosted **Langfuse** + `docker-compose.observability.yml` one-command local trace stack
+- **Real Enterprise Credits & Token Billing Engine (`server/internal/gov/billing.go` & `BillingPage.tsx`)**:
+  - Migration `003_real_runtime_billing_mcp.sql`: per-model pricing (`input_price_per_1m`, `output_price_per_1m`, `cached_input_price_per_1m`), `enterprise_wallets`, and immutable `billing_ledger`
+  - Real pre-flight enforcement (offboarding `disabled` user instant block, per-employee monthly USD budget circuit breaker, enterprise credit pool balance check) and post-flight exact USD & credit settlement
+- **True Hybrid `pgvector` 1024d RAG + Binary File Parsing + Real Multi-Turn Context & Cron**:
+  - `PGKnowledgeEngine.SearchScoped` combining 1024d `pgvector` cosine similarity + FTS + SQL department RBAC + Agent `kb_ids` scoping
+  - Real multipart file upload (`POST /api/v1/knowledge-bases/{id}/upload`) parsed via MarkItDown inside isolated Docker sandbox + batch `POST /api/v1/knowledge-bases/reindex`
+  - Multi-turn session history replay into Eino messages, weighted `agent_versions.traffic_weight` routing, host-controlled `web_fetch` tool, and background `robfig/cron/v3` automation scheduler
+
+### Fixed
+- Fixed `handleRunAutomationNow` background context cancellation bug by routing executions through detached `AutomationScheduler.RunTaskBackground`
+- Fixed blocked/errored requests avoiding fallback token estimation in billing settlement
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

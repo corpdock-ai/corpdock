@@ -7,7 +7,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/google/uuid"
 )
@@ -348,8 +347,9 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 
 	q := `
 		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''), COALESCE(a.avatar_color,'#2563EB'),
+		       COALESCE(t.version_tag,'V1.0'), COALESCE(t.model_id,''),
 		       t.user_id, t.channel, t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms,
-		       t.tokens_used, t.cost_credits, t.created_at
+		       t.prompt_tokens, t.completion_tokens, t.tokens_used, t.cost_usd, t.cost_credits, t.created_at
 		FROM traces t
 		LEFT JOIN agents a ON a.id = t.agent_id
 		WHERE 1=1
@@ -389,19 +389,21 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 	var ttft, dur []int
 	var totalCredits float64
 	for rows.Next() {
-		var id, sID, aID, aName, aColor, uID, ch, inp, out, st string
-		var durMs, ftMs, toks int
-		var cred float64
+		var id, sID, aID, aName, aColor, vTag, mID, uID, ch, inp, out, st string
+		var durMs, ftMs, pTok, cTok, toks int
+		var costUSD, cred float64
 		var ts time.Time
-		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &toks, &cred, &ts) == nil {
+		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &ts) == nil {
 			ttft = append(ttft, ftMs)
 			dur = append(dur, durMs)
 			totalCredits += cred
 			items = append(items, map[string]any{
 				"id": id, "session_id": sID, "agent_id": aID, "agent_name": aName, "agent_color": aColor,
+				"version_tag": vTag, "model_id": mID,
 				"user_id": uID, "channel": ch, "input_text": inp, "output_text": out, "status": st,
-				"duration_ms": durMs, "first_token_ms": ftMs, "tokens_used": toks, "cost_credits": cred,
-				"created_at": ts,
+				"duration_ms": durMs, "first_token_ms": ftMs,
+				"prompt_tokens": pTok, "completion_tokens": cTok, "tokens_used": toks,
+				"cost_usd": costUSD, "cost_credits": cred, "created_at": ts,
 			})
 		}
 	}
@@ -423,28 +425,31 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetTraceDetail(w http.ResponseWriter, r *http.Request) {
 	tid := r.PathValue("id")
-	var id, sID, aID, aName, uID, ch, inp, out, st string
-	var durMs, ftMs, toks int
-	var cred float64
+	var id, sID, aID, aName, vTag, mID, uID, ch, inp, out, st string
+	var durMs, ftMs, pTok, cTok, toks int
+	var costUSD, cred float64
 	var spans json.RawMessage
 	var ts time.Time
 	err := s.store.Pool.QueryRow(r.Context(), `
-		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''), t.user_id, t.channel,
-		       t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms, t.tokens_used,
-		       t.cost_credits, t.spans, t.created_at
+		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''),
+		       COALESCE(t.version_tag,'V1.0'), COALESCE(t.model_id,''),
+		       t.user_id, t.channel, t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms,
+		       t.prompt_tokens, t.completion_tokens, t.tokens_used, t.cost_usd, t.cost_credits, t.spans, t.created_at
 		FROM traces t
 		LEFT JOIN agents a ON a.id = t.agent_id
 		WHERE t.id=$1
-	`, tid).Scan(&id, &sID, &aID, &aName, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &toks, &cred, &spans, &ts)
+	`, tid).Scan(&id, &sID, &aID, &aName, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &spans, &ts)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "trace not found"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": id, "session_id": sID, "agent_id": aID, "agent_name": aName,
+		"version_tag": vTag, "model_id": mID,
 		"user_id": uID, "channel": ch, "input_text": inp, "output_text": out, "status": st,
-		"duration_ms": durMs, "first_token_ms": ftMs, "tokens_used": toks, "cost_credits": cred,
-		"spans": spans, "created_at": ts,
+		"duration_ms": durMs, "first_token_ms": ftMs,
+		"prompt_tokens": pTok, "completion_tokens": cTok, "tokens_used": toks,
+		"cost_usd": costUSD, "cost_credits": cred, "spans": spans, "created_at": ts,
 	})
 }
 
@@ -478,24 +483,12 @@ func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "automation task not found"})
 		return
 	}
-	sid := "sess-auto-" + uuid.NewString()[:6]
-	ch, err := s.registry.Agent.Run(r.Context(), core.RunRequest{
-		SessionID: sid,
-		AgentID:   aid,
-		UserID:    "user-admin",
-		Channel:   "web",
-		Prompt:    prompt,
-	})
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+	var sid string
+	if s.scheduler != nil {
+		sid = s.scheduler.RunTaskBackground(id, aid, prompt)
+	} else {
+		sid = "sess-auto-" + uuid.NewString()[:6]
 	}
-	// Drain asynchronously and update automation status
-	go func() {
-		for range ch {
-		}
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE automation_tasks SET last_run_at=NOW(), last_status='success' WHERE id=$1`, id)
-	}()
 	s.audit(r.Context(), r, "run_automation", "automation", id, map[string]any{"session_id": sid})
-	writeJSON(w, http.StatusOK, map[string]any{"automation_id": id, "session_id": sid, "status": "triggered"})
+	writeJSON(w, http.StatusOK, map[string]any{"automation_id": id, "session_id": sid, "status": "running"})
 }

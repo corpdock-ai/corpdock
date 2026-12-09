@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { CheckCircle2, Database, Lock, Plus, Search, Upload } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CheckCircle2, Database, FileUp, Lock, Plus, RefreshCw, Search, Upload } from 'lucide-react'
 import { DepartmentItem, KBItem, apiJSON } from '../lib/api'
 
 interface Props {
@@ -23,6 +23,9 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
   const [hits, setHits] = useState<Array<{ DocumentID: string; Title: string; Content: string; Score: number }>>([])
   const [hasSearched, setHasSearched] = useState(false)
   const [toast, setToast] = useState('')
+  const [reindexing, setReindexing] = useState(false)
+  const [uploadingFile, setUploadingFile] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   function notify(msg: string) {
     setToast(msg)
@@ -67,6 +70,42 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
     refresh()
   }
 
+  async function uploadFile(file: File) {
+    setUploadingFile(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch(`/api/v1/knowledge-bases/${uploadKBId}/upload`, {
+        method: 'POST',
+        body: fd,
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        notify(`文件解析失败：${data.error || res.statusText}`)
+      } else {
+        notify(`已通过 ${data.parser} 解析 ${data.filename}（${data.chars} 字符）并向量化入库`)
+        refresh()
+      }
+    } finally {
+      setUploadingFile(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
+  }
+
+  async function reindexVectors() {
+    setReindexing(true)
+    try {
+      const res = await apiJSON<{ ok: boolean; message?: string; error?: string }>('/api/v1/knowledge-bases/reindex', {
+        method: 'POST',
+      })
+      notify(res.ok ? (res.message || 'pgvector 向量重索引完成') : `失败：${res.error}`)
+    } catch (e: any) {
+      notify(`重索引失败：${e.message}`)
+    } finally {
+      setReindexing(false)
+    }
+  }
+
   async function runSearch() {
     const res = await apiJSON<{ items: any[] }>('/api/v1/knowledge-bases/search', {
       method: 'POST',
@@ -87,12 +126,22 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             基于 PostgreSQL 17 pgvector + 全文混合检索，权限过滤前置到 SQL 层，每座知识库支持独立插拔解析器（MarkItDown / MinerU / Docling）与 Embedding 模型。
           </p>
         </div>
-        {toast && (
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {toast}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {toast && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {toast}
+            </span>
+          )}
+          <button
+            onClick={reindexVectors}
+            disabled={reindexing}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE] disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
+            {reindexing ? '向量化中...' : 'pgvector 向量化重索引'}
+          </button>
+        </div>
       </div>
 
       {/* Create KB Bar */}
@@ -206,12 +255,32 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             placeholder="粘贴 Markdown / 企业制度原文，系统将自动按段落切块并持久化到 PostgreSQL..."
             className="w-full rounded-lg border border-[#E5E7EB] bg-white p-3 text-xs text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
           />
-          <button
-            onClick={uploadDoc}
-            className="rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
-          >
-            解析并写入索引
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={uploadDoc}
+              className="rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+            >
+              解析并写入索引
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) uploadFile(f)
+              }}
+            />
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingFile}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF] disabled:opacity-50"
+            >
+              <FileUp className="h-3.5 w-3.5 text-[#165DFF]" />
+              {uploadingFile ? 'MarkItDown 解析中...' : '上传 PDF / Word / Excel 文件'}
+            </button>
+          </div>
         </div>
 
         <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5">
