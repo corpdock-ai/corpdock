@@ -198,11 +198,25 @@ export interface SkillItem {
   slug: string
   name: string
   category: string
+  category_id?: string
+  source?: 'builtin' | 'custom' | 'skillhub' | 'suite'
   version: string
+  author?: string
   description: string
   content_md: string
+  manifest_yaml?: string
   policy_mode: string
   allowed_dept_ids: string[]
+  allowed_user_ids?: string[]
+  scan_status?: 'builtin_exempt' | 'scanning' | 'passed' | 'blocked'
+  scan_risk_level?: 'low' | 'medium' | 'high'
+  scan_report?: any
+  scan_override_by?: string
+  is_featured?: boolean
+  featured_order?: number
+  file_count?: number
+  bound_agent_count?: number
+  invoke_count?: number
   enabled: boolean
   updated_at: string
 }

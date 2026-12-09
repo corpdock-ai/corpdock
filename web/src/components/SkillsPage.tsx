@@ -1,0 +1,1535 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  CheckCircle2,
+  Download,
+  FileCode2,
+  FolderOpen,
+  Lock,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react'
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { DepartmentItem, SkillItem, UserItem, apiJSON } from '../lib/api'
+import PolicyManagerPanel from './PolicyManagerPanel'
+
+interface SkillFile {
+  path: string
+  content: string
+  size_bytes: number
+}
+
+interface ScanFinding {
+  rule_id: string
+  severity: 'high' | 'medium' | 'low'
+  title: string
+  file_path: string
+  line: number
+  snippet: string
+  remediation: string
+}
+
+interface ScanReport {
+  status: 'passed' | 'blocked'
+  risk_level: 'low' | 'medium' | 'high'
+  scanned_at: string
+  file_count: number
+  high_count: number
+  medium_count: number
+  low_count: number
+  findings: ScanFinding[]
+  summary: string
+}
+
+interface SkillCategory {
+  id: string
+  level: number
+  parent_source: string
+  name: string
+  name_en: string
+  description: string
+  sort_order: number
+  visible: boolean
+  allowed_dept_ids: string[]
+  skill_count: number
+}
+
+interface Props {
+  departments: DepartmentItem[]
+  onReloadGlobal: () => void
+}
+
+type SkillsTab = 'list' | 'featured' | 'categories' | 'policies' | 'member' | 'stats'
+
+export default function SkillsPage({ departments, onReloadGlobal }: Props) {
+  const [tab, setTab] = useState<SkillsTab>('list')
+  const [skills, setSkills] = useState<SkillItem[]>([])
+  const [categories, setCategories] = useState<SkillCategory[]>([])
+  const [users, setUsers] = useState<UserItem[]>([])
+  const [secCfg, setSecCfg] = useState<any>({})
+  const [stats, setStats] = useState<any>(null)
+  const [statsDays, setStatsDays] = useState<7 | 30>(30)
+  const [toast, setToast] = useState('')
+
+  // Filters & batch selection
+  const [keyword, setKeyword] = useState('')
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'custom' | 'builtin'>('all')
+  const [scanFilter, setScanFilter] = useState<'all' | 'passed' | 'blocked' | 'builtin_exempt'>('all')
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [showBatchScope, setShowBatchScope] = useState(false)
+  const [batchDepts, setBatchDepts] = useState<string[]>(['dept-root'])
+
+  // Create / ZIP upload modal
+  const [showCreate, setShowCreate] = useState(false)
+  const [createMode, setCreateMode] = useState<'zip' | 'manual'>('zip')
+  const [newSlug, setNewSlug] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newCatId, setNewCatId] = useState('cat-l2-data')
+  const [newVer, setNewVer] = useState('v1.0.0')
+  const [newDesc, setNewDesc] = useState('')
+  const [newMD, setNewMD] = useState('# Skill: 企业专属技能\n\n## 适用场景\n描述何时由 Agent 自动调用。\n\n## 执行步骤\n1. 先读取 references/ 规范。\n2. 将最终产物输出到 /workspace/outputs/。\n')
+  const [newSaveEnable, setNewSaveEnable] = useState(true)
+  const [zipUploading, setZipUploading] = useState(false)
+  const zipRef = useRef<HTMLInputElement | null>(null)
+
+  // Multi-File Skill Bundle IDE Modal
+  const [ideSkill, setIdeSkill] = useState<any>(null)
+  const [ideFiles, setIdeFiles] = useState<SkillFile[]>([])
+  const [activeFilePath, setActiveFilePath] = useState('SKILL.md')
+  const [editorText, setEditorText] = useState('')
+  const [newFilePath, setNewFilePath] = useState('')
+  const [showNewFileInput, setShowNewFileInput] = useState(false)
+  const [envKey, setEnvKey] = useState('')
+  const [envVal, setEnvVal] = useState('')
+  const [ideDepts, setIdeDepts] = useState<string[]>(['dept-root'])
+
+  // Scan Report Modal
+  const [scanModalSkill, setScanModalSkill] = useState<SkillItem | null>(null)
+  const [overrideReason, setOverrideReason] = useState('')
+
+  // Category Modal
+  const [showNewCat, setShowNewCat] = useState(false)
+  const [catName, setCatName] = useState('')
+  const [catDesc, setCatDesc] = useState('')
+  const [catPos, setCatPos] = useState<'bottom' | 'top'>('bottom')
+  const [catDepts, setCatDepts] = useState<string[]>(['dept-root'])
+
+  function notify(msg: string) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3500)
+  }
+
+  async function loadAll() {
+    const [sk, cat, u, sec] = await Promise.all([
+      apiJSON<{ items: SkillItem[] }>('/api/v1/skills'),
+      apiJSON<{ items: SkillCategory[] }>('/api/v1/skill-categories'),
+      apiJSON<{ items: UserItem[] }>('/api/v1/users'),
+      apiJSON<any>('/api/v1/security/settings'),
+    ])
+    setSkills(sk.items || [])
+    setCategories(cat.items || [])
+    setUsers(u.items || [])
+    setSecCfg(sec || {})
+  }
+
+  async function loadStats(days = statsDays) {
+    const st = await apiJSON<any>(`/api/v1/skills/stats?days=${days}`)
+    setStats(st)
+  }
+
+  useEffect(() => {
+    loadAll().catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (tab === 'stats') loadStats(statsDays).catch(() => {})
+  }, [tab, statsDays])
+
+  async function openSkillIDE(sk: SkillItem) {
+    const detail = await apiJSON<any>(`/api/v1/skills/${sk.id}`)
+    setIdeSkill(detail)
+    const files: SkillFile[] = detail.files || []
+    setIdeFiles(files)
+    const first = files.find((f) => f.path === 'SKILL.md') || files[0]
+    setActiveFilePath(first?.path || 'SKILL.md')
+    setEditorText(first?.content || '')
+    setIdeDepts(detail.allowed_dept_ids || ['dept-root'])
+  }
+
+  function selectIDEFile(f: SkillFile) {
+    setActiveFilePath(f.path)
+    setEditorText(f.content)
+  }
+
+  async function saveIDEFile() {
+    if (!ideSkill) return
+    const res = await apiJSON<{ path: string; scan_report: ScanReport }>(`/api/v1/skills/${ideSkill.id}/files`, {
+      method: 'PUT',
+      body: JSON.stringify({ path: activeFilePath, content: editorText }),
+    })
+    notify(
+      res.scan_report.status === 'blocked'
+        ? `已保存 ${activeFilePath}，但触发高危安全阻断（${res.scan_report.high_count} 项）！`
+        : `已保存 ${activeFilePath} 并通过静态安全扫描`,
+    )
+    await openSkillIDE(ideSkill)
+    await loadAll()
+    onReloadGlobal()
+  }
+
+  async function createIDEFile() {
+    if (!ideSkill || !newFilePath.trim()) return
+    const p = newFilePath.trim()
+    const starter = p.endsWith('.py')
+      ? '#!/usr/bin/env python3\nimport sys\nprint("CorpDock skill script ready")\n'
+      : p.endsWith('.md')
+        ? `# ${p}\n\n在此编写参考文档或规范。`
+        : ''
+    await apiJSON(`/api/v1/skills/${ideSkill.id}/files`, {
+      method: 'PUT',
+      body: JSON.stringify({ path: p, content: starter }),
+    })
+    setNewFilePath('')
+    setShowNewFileInput(false)
+    await openSkillIDE(ideSkill)
+    setActiveFilePath(p)
+    setEditorText(starter)
+    notify(`已新增文件 ${p}`)
+  }
+
+  async function deleteIDEFile(p: string) {
+    if (!ideSkill) return
+    await apiJSON(`/api/v1/skills/${ideSkill.id}/files?path=${encodeURIComponent(p)}`, { method: 'DELETE' })
+    notify(`已删除文件 ${p}`)
+    await openSkillIDE(ideSkill)
+  }
+
+  async function saveIDEScopeAndEnv() {
+    if (!ideSkill) return
+    const payload: any = { allowed_dept_ids: ideDepts }
+    if (envKey.trim() && envVal.trim()) {
+      payload.env_vars = { [envKey.trim()]: envVal.trim() }
+    }
+    await apiJSON(`/api/v1/skills/${ideSkill.id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    })
+    setEnvKey('')
+    setEnvVal('')
+    notify('技能可见范围与加密环境变量已更新')
+    await openSkillIDE(ideSkill)
+    await loadAll()
+    onReloadGlobal()
+  }
+
+  async function createManualSkill() {
+    if (!newName.trim()) return
+    const res = await apiJSON<{ id: string; scan_report: ScanReport }>('/api/v1/skills', {
+      method: 'POST',
+      body: JSON.stringify({
+        slug: newSlug.trim(),
+        name: newName.trim(),
+        category_id: newCatId,
+        version: newVer.trim() || 'v1.0.0',
+        description: newDesc.trim(),
+        content_md: newMD,
+        save_and_enable: newSaveEnable,
+      }),
+    })
+    setShowCreate(false)
+    setNewName('')
+    setNewSlug('')
+    setNewDesc('')
+    notify(
+      res.scan_report.status === 'blocked'
+        ? `技能已创建，但命中 ${res.scan_report.high_count} 项高危扫描规则，已自动阻断启用`
+        : '企业技能包已创建并通过安全扫描',
+    )
+    await loadAll()
+    onReloadGlobal()
+  }
+
+  async function handleZipUpload(file: File) {
+    setZipUploading(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      if (newName.trim()) fd.append('name', newName.trim())
+      if (newSlug.trim()) fd.append('slug', newSlug.trim())
+      if (newCatId) fd.append('category_id', newCatId)
+      if (newVer.trim()) fd.append('version', newVer.trim())
+      if (newDesc.trim()) fd.append('description', newDesc.trim())
+      fd.append('save_and_enable', String(newSaveEnable))
+      const res = await fetch('/api/v1/skills/import-zip', { method: 'POST', body: fd })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+      setShowCreate(false)
+      notify(
+        data.scan_report?.status === 'blocked'
+          ? `ZIP 导入完成（${data.file_count} 文件），但命中高危扫描项已阻断启用！`
+          : `ZIP 技能包导入成功（${data.file_count} 个文件，已通过静态安全扫描）`,
+      )
+      await loadAll()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify(`导入失败: ${e.message}`)
+    } finally {
+      setZipUploading(false)
+    }
+  }
+
+  async function toggleSkillEnabled(sk: SkillItem) {
+    try {
+      await apiJSON(`/api/v1/skills/${sk.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: !sk.enabled }),
+      })
+      await loadAll()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify(e.message)
+    }
+  }
+
+  async function deleteSkill(sk: SkillItem) {
+    try {
+      await apiJSON(`/api/v1/skills/${sk.id}`, { method: 'DELETE' })
+      notify(`已删除技能 ${sk.name}`)
+      await loadAll()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify(e.message)
+    }
+  }
+
+  async function runBatch(action: 'enable' | 'disable' | 'scope') {
+    if (selectedIds.length === 0) return
+    const res = await apiJSON<{ succeeded: string[]; failed: Array<{ id: string; name?: string; reason: string }> }>(
+      '/api/v1/skills/batch',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          skill_ids: selectedIds,
+          allowed_dept_ids: action === 'scope' ? batchDepts : undefined,
+        }),
+      },
+    )
+    setShowBatchScope(false)
+    if (res.failed.length > 0) {
+      setSelectedIds(res.failed.map((f) => f.id))
+      notify(`成功 ${res.succeeded.length} 项，失败 ${res.failed.length} 项（已保留失败勾选）`)
+    } else {
+      setSelectedIds([])
+      notify(`批量操作完成（共 ${res.succeeded.length} 项）`)
+    }
+    await loadAll()
+    onReloadGlobal()
+  }
+
+  async function overrideRisk(sk: SkillItem) {
+    await apiJSON(`/api/v1/skills/${sk.id}/override-risk`, {
+      method: 'POST',
+      body: JSON.stringify({ reason: overrideReason.trim() || '超管复核确认业务必需，特批放行' }),
+    })
+    setScanModalSkill(null)
+    setOverrideReason('')
+    notify('已确认风险特批放行并写入企业安全审计日志')
+    await loadAll()
+    onReloadGlobal()
+  }
+
+  async function toggleFeatured(sk: SkillItem) {
+    await apiJSON(`/api/v1/skills/${sk.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ is_featured: !sk.is_featured }),
+    })
+    await loadAll()
+  }
+
+  async function saveSecPatch(patch: Record<string, any>) {
+    const updated = await apiJSON<any>('/api/v1/security/settings', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    })
+    setSecCfg(updated)
+    notify('策略已保存并即时生效')
+  }
+
+  async function createCategory() {
+    if (!catName.trim()) return
+    await apiJSON('/api/v1/skill-categories', {
+      method: 'POST',
+      body: JSON.stringify({
+        parent_source: 'custom',
+        name: catName.trim(),
+        description: catDesc.trim(),
+        position: catPos,
+        allowed_dept_ids: catDepts,
+      }),
+    })
+    setShowNewCat(false)
+    setCatName('')
+    setCatDesc('')
+    notify('二级技能分类已创建')
+    loadAll()
+  }
+
+  async function updateCategory(id: string, patch: any) {
+    await apiJSON(`/api/v1/skill-categories/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    })
+    loadAll()
+  }
+
+  async function deleteCategory(cat: SkillCategory) {
+    try {
+      await apiJSON(`/api/v1/skill-categories/${cat.id}`, { method: 'DELETE' })
+      notify(`已删除分类 ${cat.name}`)
+      loadAll()
+    } catch (e: any) {
+      notify(e.message)
+    }
+  }
+
+  function deptLabel(id: string) {
+    return departments.find((d) => d.id === id)?.name || id
+  }
+
+  const l1Cats = categories.filter((c) => c.level === 1)
+  const l2Cats = categories.filter((c) => c.level === 2)
+
+  const filteredSkills = skills.filter((sk) => {
+    if (sourceFilter !== 'all' && (sk.source || 'custom') !== sourceFilter) return false
+    if (scanFilter !== 'all' && (sk.scan_status || 'passed') !== scanFilter) return false
+    if (keyword.trim()) {
+      const kw = keyword.trim().toLowerCase()
+      if (!sk.name.toLowerCase().includes(kw) && !sk.slug.toLowerCase().includes(kw) && !(sk.description || '').toLowerCase().includes(kw)) {
+        return false
+      }
+    }
+    return true
+  })
+
+  const featuredSkills = skills.filter((s) => s.is_featured && s.enabled)
+
+  return (
+    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-[#1D2129]">企业技能管理中心（Skills 2.0 · 沙箱挂载与策略管控）</h1>
+          <p className="mt-0.5 max-w-3xl text-xs text-[#86909C]">
+            支持标准多文件技能包（SKILL.md / manifest.yaml / scripts/ / references/）ZIP 导入导出、实时静态安全扫描与风险特批、二级分类、限定/屏蔽下发策略及 Docker 沙箱真实挂载执行。
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {toast && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {toast}
+            </span>
+          )}
+          <button
+            onClick={() => {
+              setCreateMode('zip')
+              setShowCreate(true)
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0E42D2]"
+          >
+            <Upload className="h-3.5 w-3.5" />
+            上传 / 新建技能包
+          </button>
+        </div>
+      </div>
+
+      {/* WorkBuddy Exact 6 Tabs */}
+      <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB]">
+        {[
+          { id: 'list', label: `技能列表 (${skills.length})` },
+          { id: 'featured', label: `精选技能管理 (${featuredSkills.length})` },
+          { id: 'categories', label: `分类管理 (${l2Cats.length})` },
+          { id: 'policies', label: '技能下发策略' },
+          { id: 'member', label: '成员自定义技能' },
+          { id: 'stats', label: '技能调用统计' },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id as SkillsTab)}
+            className={`border-b-2 pb-2.5 text-xs font-medium transition ${
+              tab === t.id
+                ? 'border-[#165DFF] text-[#165DFF]'
+                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ==================== TAB 1: SKILL LIST + MULTI-FILE IDE + SECURITY SCAN ==================== */}
+      {tab === 'list' && (
+        <div className="space-y-4">
+          {/* Filter Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#86909C]" />
+                <input
+                  value={keyword}
+                  onChange={(e) => {
+                    setKeyword(e.target.value)
+                    setSelectedIds([])
+                  }}
+                  placeholder="按技能名称 / slug 搜索..."
+                  className="h-9 w-56 rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129]"
+                />
+              </div>
+
+              <div className="flex rounded-lg border border-[#E5E7EB] bg-white p-0.5 text-xs">
+                {[
+                  { id: 'all', label: `全部 (${skills.length})` },
+                  { id: 'custom', label: `企业自建 (${skills.filter((s) => s.source !== 'builtin').length})` },
+                  { id: 'builtin', label: `官方内置 (${skills.filter((s) => s.source === 'builtin').length})` },
+                ].map((s) => (
+                  <button
+                    key={s.id}
+                    onClick={() => {
+                      setSourceFilter(s.id as any)
+                      setSelectedIds([])
+                    }}
+                    className={`rounded-md px-3 py-1 font-medium transition ${
+                      sourceFilter === s.id ? 'bg-[#EDF2FE] text-[#165DFF]' : 'text-[#4E5969]'
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+
+              <select
+                value={scanFilter}
+                onChange={(e) => setScanFilter(e.target.value as any)}
+                className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969]"
+              >
+                <option value="all">全部安全状态</option>
+                <option value="passed">已通过扫描</option>
+                <option value="blocked">风险阻断</option>
+                <option value="builtin_exempt">内置免扫</option>
+              </select>
+            </div>
+
+            {selectedIds.length > 0 && (
+              <div className="flex items-center gap-2 rounded-lg border border-[#D4E3FC] bg-[#EDF2FE] px-3 py-1.5 text-xs">
+                <span className="font-semibold text-[#165DFF]">已选 {selectedIds.length} 项：</span>
+                <button onClick={() => runBatch('enable')} className="rounded bg-white px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-50">
+                  批量启用
+                </button>
+                <button onClick={() => runBatch('disable')} className="rounded bg-white px-2.5 py-1 font-medium text-[#4E5969] hover:bg-[#F7F8FA]">
+                  批量停用
+                </button>
+                <button onClick={() => setShowBatchScope(true)} className="rounded bg-white px-2.5 py-1 font-medium text-[#165DFF] hover:bg-[#F0F6FF]">
+                  批量改可见范围
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Skills Enterprise Table */}
+          <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#F2F3F5] bg-[#FAFAFB] text-[11px] font-medium text-[#86909C]">
+                <tr>
+                  <th className="w-9 px-3 py-3">
+                    <input
+                      type="checkbox"
+                      checked={filteredSkills.length > 0 && selectedIds.length === filteredSkills.length}
+                      onChange={(e) =>
+                        setSelectedIds(e.target.checked ? filteredSkills.map((s) => s.id) : [])
+                      }
+                      className="accent-[#165DFF]"
+                    />
+                  </th>
+                  <th className="px-3 py-3">技能名称 / 包结构</th>
+                  <th className="px-3 py-3">分类 / 来源</th>
+                  <th className="px-3 py-3">版本</th>
+                  <th className="px-3 py-3">可见范围</th>
+                  <th className="px-3 py-3">安全扫描</th>
+                  <th className="px-3 py-3">绑定 / 调用</th>
+                  <th className="px-3 py-3">启用</th>
+                  <th className="px-3 py-3 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F2F3F5]">
+                {filteredSkills.map((sk) => {
+                  const isBlocked = sk.scan_status === 'blocked' && !sk.scan_override_by
+                  return (
+                    <tr key={sk.id} className="hover:bg-[#FAFBFC]">
+                      <td className="px-3 py-3">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(sk.id)}
+                          onChange={(e) =>
+                            setSelectedIds(
+                              e.target.checked ? [...selectedIds, sk.id] : selectedIds.filter((x) => x !== sk.id),
+                            )
+                          }
+                          className="accent-[#165DFF]"
+                        />
+                      </td>
+                      <td className="max-w-sm px-3 py-3">
+                        <div className="flex items-start gap-2.5">
+                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+                            <Sparkles className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                              <button onClick={() => openSkillIDE(sk)} className="truncate hover:text-[#165DFF]">
+                                {sk.name}
+                              </button>
+                              {sk.is_featured && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#86909C]">
+                              <span>{sk.slug}</span>
+                              <span>·</span>
+                              <span className="text-[#165DFF]">{sk.file_count ?? 1} 个包文件</span>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3">
+                        <div className="font-medium text-[#1D2129]">{sk.category}</div>
+                        <span
+                          className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-[10px] ${
+                            sk.source === 'builtin'
+                              ? 'bg-[#EDF2FE] text-[#165DFF]'
+                              : 'bg-[#F2F3F5] text-[#4E5969]'
+                          }`}
+                        >
+                          {sk.source === 'builtin' ? '官方内置' : '企业自建'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 font-mono text-[11px] text-[#4E5969]">{sk.version}</td>
+                      <td className="px-3 py-3">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700">
+                          <Lock className="h-2.5 w-2.5" />
+                          {(sk.allowed_dept_ids || ['dept-root']).map(deptLabel).join(', ')}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3">
+                        {sk.scan_status === 'builtin_exempt' ? (
+                          <span className="text-[11px] text-[#86909C]">— 内置免扫</span>
+                        ) : isBlocked ? (
+                          <button
+                            onClick={() => setScanModalSkill(sk)}
+                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-medium text-rose-600 hover:bg-rose-100"
+                          >
+                            <ShieldAlert className="h-3 w-3" />
+                            风险阻断（查报告）
+                          </button>
+                        ) : sk.scan_override_by ? (
+                          <button
+                            onClick={() => setScanModalSkill(sk)}
+                            className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-700"
+                          >
+                            <AlertTriangle className="h-3 w-3" />
+                            已特批放行
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => setScanModalSkill(sk)}
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <ShieldCheck className="h-3 w-3" />
+                            已通过
+                          </button>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 font-mono text-[11px] text-[#4E5969]">
+                        {sk.bound_agent_count ?? 0} Agent · {sk.invoke_count ?? 0} 次
+                      </td>
+                      <td className="px-3 py-3">
+                        <input
+                          type="checkbox"
+                          disabled={isBlocked}
+                          checked={sk.enabled}
+                          title={isBlocked ? '命中高危扫描阻断，不可直接启用' : '启用或停用技能'}
+                          onChange={() => toggleSkillEnabled(sk)}
+                          className="h-4 w-4 accent-[#165DFF] disabled:cursor-not-allowed disabled:opacity-40"
+                        />
+                      </td>
+                      <td className="px-3 py-3 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            onClick={() => openSkillIDE(sk)}
+                            className="inline-flex items-center gap-1 font-medium text-[#165DFF] hover:underline"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                            文件与配置
+                          </button>
+                          <a
+                            href={`/api/v1/skills/${sk.id}/export-zip`}
+                            className="text-[#4E5969] hover:text-[#165DFF]"
+                            title="导出 .zip 技能包"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </a>
+                          {sk.source !== 'builtin' && (
+                            <button onClick={() => deleteSkill(sk)} className="text-rose-500 hover:text-rose-700" title="删除">
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 2: FEATURED SKILLS ==================== */}
+      {tab === 'featured' && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F2F3F5] pb-3.5">
+              <div>
+                <div className="text-sm font-semibold text-[#1D2129]">员工端「精选技能区」实时预览</div>
+                <div className="text-[11px] text-[#86909C]">配置员工工作台技能市场顶部置顶推荐的精选技能（上限 20 个）</div>
+              </div>
+              <div className="flex items-center gap-4 text-xs">
+                <label className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
+                  <input
+                    type="checkbox"
+                    checked={secCfg.featured_skills_enabled !== false}
+                    onChange={(e) => saveSecPatch({ featured_skills_enabled: e.target.checked })}
+                    className="accent-[#165DFF]"
+                  />
+                  显示在客户端
+                </label>
+                <span className="rounded-full bg-[#EDF2FE] px-2.5 py-0.5 font-medium text-[#165DFF]">
+                  当前精选 {featuredSkills.length} / {secCfg.featured_skills_limit || 20}
+                </span>
+              </div>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {featuredSkills.map((sk) => (
+                <div key={sk.id} className="rounded-xl border border-[#D4E3FC] bg-[#F7FAFF] p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#1D2129]">{sk.name}</span>
+                    <button onClick={() => toggleFeatured(sk)} className="text-[10px] text-rose-500 hover:underline">
+                      移出
+                    </button>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[11px] text-[#4E5969]">{sk.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="mb-3 text-xs font-semibold text-[#1D2129]">候选技能列表（仅已启用且扫描通过的技能可加入精选）</div>
+            <div className="grid gap-2 md:grid-cols-3">
+              {skills
+                .filter((s) => s.enabled)
+                .map((sk) => (
+                  <div key={sk.id} className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3.5 py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium text-[#1D2129]">{sk.name}</div>
+                      <div className="text-[10px] text-[#86909C]">{sk.category}</div>
+                    </div>
+                    <button
+                      onClick={() => toggleFeatured(sk)}
+                      className={`shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium ${
+                        sk.is_featured
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-[#EDF2FE] text-[#165DFF] hover:bg-[#165DFF] hover:text-white'
+                      }`}
+                    >
+                      {sk.is_featured ? '已精选 ★' : '+ 加入精选'}
+                    </button>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 3: 2-LEVEL CATEGORIES ==================== */}
+      {tab === 'categories' && (
+        <div className="space-y-4">
+          {/* L1 Fixed 4 Tabs */}
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="mb-3 text-sm font-semibold text-[#1D2129]">一级分类名称管理（固定 4 栏 · 支持改名与显示开关）</div>
+            <div className="grid gap-3 md:grid-cols-4">
+              {l1Cats.map((c) => (
+                <div key={c.id} className="space-y-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-3.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#1D2129]">{c.name}</span>
+                    <label className="inline-flex items-center gap-1 text-[11px] text-[#4E5969]">
+                      <input
+                        type="checkbox"
+                        checked={c.visible}
+                        onChange={(e) => updateCategory(c.id, { visible: e.target.checked })}
+                        className="accent-[#165DFF]"
+                      />
+                      显示
+                    </label>
+                  </div>
+                  <div className="font-mono text-[10px] text-[#86909C]">{c.name_en}</div>
+                  <div className="text-[11px] text-[#4E5969]">{c.description}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* L2 Business Categories */}
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <div className="text-sm font-semibold text-[#1D2129]">二级业务分类（支持部门可见范围控制与排序）</div>
+                <div className="text-[11px] text-[#86909C]">未命中分类可见范围的员工，在「权限查询」中会以橙色标签标出原因</div>
+              </div>
+              <button
+                onClick={() => setShowNewCat(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新增二级分类
+              </button>
+            </div>
+            <div className="divide-y divide-[#F2F3F5] text-xs">
+              {l2Cats.map((c, idx) => (
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div>
+                    <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
+                      {c.name}
+                      <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#4E5969]">
+                        {c.skill_count} 个技能
+                      </span>
+                      <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-normal text-emerald-700">
+                        可见：{(c.allowed_dept_ids || ['dept-root']).map(deptLabel).join(', ')}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-[#86909C]">{c.description}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      disabled={idx === 0}
+                      onClick={() => updateCategory(c.id, { sort_order: Math.max(1, c.sort_order - 15) })}
+                      className="rounded border border-[#E5E7EB] p-1 text-[#4E5969] disabled:opacity-30"
+                      title="上移"
+                    >
+                      <ArrowUp className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      disabled={idx === l2Cats.length - 1}
+                      onClick={() => updateCategory(c.id, { sort_order: c.sort_order + 15 })}
+                      className="rounded border border-[#E5E7EB] p-1 text-[#4E5969] disabled:opacity-30"
+                      title="下移"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      disabled={c.skill_count > 0 || c.parent_source === 'builtin'}
+                      title={c.skill_count > 0 ? '该分类下仍有关联技能不可删除' : '删除分类'}
+                      onClick={() => deleteCategory(c)}
+                      className="rounded border border-[#E5E7EB] px-2.5 py-1 text-rose-600 disabled:cursor-not-allowed disabled:opacity-35"
+                    >
+                      删除
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 4: SKILL POLICIES & PERMISSION LOOKUP ==================== */}
+      {tab === 'policies' && (
+        <PolicyManagerPanel
+          resourceType="skill"
+          resourceLabel="技能"
+          resources={skills.map((s) => ({ id: s.id, name: `${s.name} (${s.slug})` }))}
+          departments={departments}
+          users={users}
+        />
+      )}
+
+      {/* ==================== TAB 5: MEMBER CUSTOM SKILL POLICY ==================== */}
+      {tab === 'member' && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="text-sm font-semibold text-[#1D2129]">成员自定义技能上传策略</div>
+            <p className="text-xs leading-relaxed text-[#4E5969]">
+              控制企业成员是否可以自行上传个人技能包。成员自定义技能仅对本人可见，且同样受安全中心「禁止高风险技能」约束。
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              {[
+                { id: 'allow_all', label: '允许所有用户' },
+                { id: 'restrict', label: '限定策略（仅白名单部门）' },
+                { id: 'block', label: '屏蔽策略（黑名单部门禁止）' },
+                { id: 'deny_all', label: '禁止所有用户' },
+              ].map((opt) => {
+                const cur = secCfg.member_custom_skill_policy?.mode || 'restrict'
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() =>
+                      saveSecPatch({
+                        member_custom_skill_policy: { ...(secCfg.member_custom_skill_policy || {}), mode: opt.id },
+                      })
+                    }
+                    className={`rounded-lg border px-3 py-2 text-left font-medium ${
+                      cur === opt.id
+                        ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]'
+                        : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="text-sm font-semibold text-[#1D2129]">新增官方内置技能默认状态</div>
+            <p className="text-xs leading-relaxed text-[#4E5969]">
+              适用于「先审后用」的企业：设为默认禁用后，平台后续新增的内置技能需管理员审核并手动启用后才下发给员工。
+            </p>
+            <div className="flex gap-2 text-xs">
+              {[
+                { val: true, label: '默认启用' },
+                { val: false, label: '默认禁用（先审后用）' },
+              ].map((o) => (
+                <button
+                  key={String(o.val)}
+                  onClick={() => saveSecPatch({ new_builtin_skill_default_enabled: o.val })}
+                  className={`rounded-lg border px-4 py-2 font-medium ${
+                    (secCfg.new_builtin_skill_default_enabled ?? true) === o.val
+                      ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]'
+                      : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]'
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 6: USAGE ANALYTICS ==================== */}
+      {tab === 'stats' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs">
+              {[7, 30].map((d) => (
+                <button
+                  key={d}
+                  onClick={() => setStatsDays(d as any)}
+                  className={`rounded-lg px-3 py-1.5 font-medium ${
+                    statsDays === d ? 'bg-[#165DFF] text-white' : 'border border-[#E5E7EB] bg-white text-[#4E5969]'
+                  }`}
+                >
+                  近 {d} 天
+                </button>
+              ))}
+            </div>
+            <a
+              href={`/api/v1/skills/stats?days=${statsDays}&export=csv`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              导出 CSV 报表
+            </a>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className="text-xs text-[#86909C]">累计真实技能调用次数（近 {statsDays} 天）</div>
+              <div className="mt-1 text-2xl font-bold text-[#165DFF]">{stats?.total_invokes ?? 0}</div>
+            </div>
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className="text-xs text-[#86909C]">技能与 Agent 挂载绑定总数</div>
+              <div className="mt-1 text-2xl font-bold text-emerald-600">{stats?.total_bindings ?? 0}</div>
+            </div>
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className="text-xs text-[#86909C]">企业已收录技能包</div>
+              <div className="mt-1 text-2xl font-bold text-[#1D2129]">{skills.length}</div>
+            </div>
+          </div>
+
+          {(stats?.trend || []).length > 0 && (
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+              <div className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
+                <BarChart3 className="h-4 w-4 text-[#165DFF]" />
+                每日调用趋势
+              </div>
+              <div className="h-48 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={stats.trend}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#F2F3F5" />
+                    <XAxis dataKey="day" tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Area type="monotone" dataKey="invokes" stroke="#165DFF" fill="#EDF2FE" strokeWidth={2} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          )}
+
+          <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#F2F3F5] bg-[#FAFAFB] text-[11px] font-medium text-[#86909C]">
+                <tr>
+                  <th className="px-4 py-3">技能名称</th>
+                  <th className="px-4 py-3">来源</th>
+                  <th className="px-4 py-3">分类</th>
+                  <th className="px-4 py-3">调用次数</th>
+                  <th className="px-4 py-3">去重调用人数</th>
+                  <th className="px-4 py-3">绑定 Agent 数</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F2F3F5]">
+                {(stats?.items || []).map((it: any) => (
+                  <tr key={it.skill_id}>
+                    <td className="px-4 py-3 font-medium text-[#1D2129]">{it.skill_name}</td>
+                    <td className="px-4 py-3 text-[#4E5969]">{it.source === 'builtin' ? '官方内置' : '企业自建'}</td>
+                    <td className="px-4 py-3 text-[#4E5969]">{it.category}</td>
+                    <td className="px-4 py-3 font-mono font-semibold text-[#165DFF]">{it.invoke_count}</td>
+                    <td className="px-4 py-3 font-mono text-[#4E5969]">{it.unique_users}</td>
+                    <td className="px-4 py-3 font-mono text-[#4E5969]">{it.bound_agents}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MULTI-FILE SKILL BUNDLE IDE MODAL ==================== */}
+      {ideSkill && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
+          <div className="flex h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <FolderOpen className="h-4 w-4 text-[#165DFF]" />
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                    {ideSkill.name}
+                    <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#4E5969]">
+                      /workspace/skills/{ideSkill.slug}/
+                    </span>
+                    <span className="rounded bg-[#EDF2FE] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#165DFF]">
+                      {ideSkill.version}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#86909C]">
+                    Agent 运行时自动将下方完整目录树挂载到隔离 Docker 沙箱，支持执行 scripts/ 脚本与阅读 references/ 规范
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={`/api/v1/skills/${ideSkill.id}/export-zip`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  导出 .zip
+                </a>
+                <button onClick={() => setIdeSkill(null)} className="text-[#86909C] hover:text-[#1D2129]">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid min-h-0 flex-1 grid-cols-12">
+              {/* Left File Tree + Scope + Env Vars */}
+              <div className="col-span-4 flex flex-col justify-between overflow-y-auto border-r border-[#E5E7EB] bg-[#FAFAFB] p-4 text-xs">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#1D2129]">技能包文件树 ({ideFiles.length})</span>
+                    <button
+                      onClick={() => setShowNewFileInput((v) => !v)}
+                      className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#165DFF] hover:underline"
+                    >
+                      <Plus className="h-3 w-3" />
+                      新建文件
+                    </button>
+                  </div>
+
+                  {showNewFileInput && (
+                    <div className="flex gap-1.5">
+                      <input
+                        value={newFilePath}
+                        onChange={(e) => setNewFilePath(e.target.value)}
+                        placeholder="如 scripts/run.py 或 references/guide.md"
+                        className="h-8 flex-1 rounded-lg border border-[#165DFF] bg-white px-2 font-mono text-[11px]"
+                      />
+                      <button
+                        onClick={createIDEFile}
+                        className="rounded-lg bg-[#165DFF] px-2.5 text-[11px] font-medium text-white"
+                      >
+                        创建
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="space-y-1">
+                    {ideFiles.map((f) => (
+                      <div
+                        key={f.path}
+                        className={`flex items-center justify-between rounded-lg px-2.5 py-2 transition ${
+                          activeFilePath === f.path
+                            ? 'bg-[#EDF2FE] font-medium text-[#165DFF]'
+                            : 'text-[#4E5969] hover:bg-white'
+                        }`}
+                      >
+                        <button
+                          onClick={() => selectIDEFile(f)}
+                          className="flex min-w-0 flex-1 items-center gap-1.5 text-left font-mono text-[11px]"
+                        >
+                          <FileCode2 className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{f.path}</span>
+                        </button>
+                        {f.path !== 'SKILL.md' && (
+                          <button
+                            onClick={() => deleteIDEFile(f.path)}
+                            className="ml-1 text-[#86909C] hover:text-rose-600"
+                            title="删除文件"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Visibility Scope & Space Env Vars */}
+                <div className="mt-5 space-y-3 border-t border-[#E5E7EB] pt-4">
+                  <div>
+                    <div className="mb-1.5 font-semibold text-[#1D2129]">部门可见范围</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {departments.map((d) => {
+                        const checked = ideDepts.includes(d.id)
+                        return (
+                          <label
+                            key={d.id}
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] ${
+                              checked ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]' : 'border-[#E5E7EB] bg-white text-[#4E5969]'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setIdeDepts(checked ? ideDepts.filter((x) => x !== d.id) : [...ideDepts, d.id])
+                              }
+                              className="accent-[#165DFF]"
+                            />
+                            {d.name}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1 font-semibold text-[#1D2129]">空间级技能密钥/变量（AES-256 加密）</div>
+                    {(ideSkill.env_vars || []).length > 0 && (
+                      <div className="mb-1.5 flex flex-wrap gap-1">
+                        {ideSkill.env_vars.map((ev: any) => (
+                          <span key={ev.key} className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700">
+                            {ev.key}=***
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        value={envKey}
+                        onChange={(e) => setEnvKey(e.target.value)}
+                        placeholder="变量名如 REPORT_BRAND"
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-[11px]"
+                      />
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        value={envVal}
+                        onChange={(e) => setEnvVal(e.target.value)}
+                        placeholder="密文值"
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-[11px]"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={saveIDEScopeAndEnv}
+                    className="w-full rounded-lg border border-[#165DFF] bg-white py-1.5 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+                  >
+                    保存权限范围与环境变量
+                  </button>
+                </div>
+              </div>
+
+              {/* Right Code Editor */}
+              <div className="col-span-8 flex flex-col">
+                <div className="flex items-center justify-between border-b border-[#F2F3F5] bg-white px-4 py-2.5 text-xs">
+                  <span className="font-mono font-semibold text-[#1D2129]">{activeFilePath}</span>
+                  <button
+                    onClick={saveIDEFile}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    保存文件并触发安全扫描
+                  </button>
+                </div>
+                <textarea
+                  value={editorText}
+                  onChange={(e) => setEditorText(e.target.value)}
+                  spellCheck={false}
+                  className="flex-1 resize-none bg-[#FAFAFB] p-4 font-mono text-xs leading-relaxed text-[#1D2129] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== SECURITY SCAN REPORT & RISK OVERRIDE MODAL ==================== */}
+      {scanModalSkill && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
+              <div className="flex items-center gap-2">
+                {scanModalSkill.scan_status === 'blocked' ? (
+                  <ShieldAlert className="h-4 w-4 text-rose-600" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                )}
+                <h3 className="text-sm font-semibold text-[#1D2129]">静态安全扫描报告 · {scanModalSkill.name}</h3>
+              </div>
+              <button onClick={() => setScanModalSkill(null)} className="text-[#86909C]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-3.5">
+                <div>
+                  <div className="font-semibold text-[#1D2129]">
+                    {scanModalSkill.scan_report?.summary || '静态代码与提示词注入扫描已完成'}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[#86909C]">
+                    风险等级：{scanModalSkill.scan_risk_level} · 扫描时间：{scanModalSkill.scan_report?.scanned_at || '刚刚'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`/api/v1/skills/${scanModalSkill.id}/scan-report?format=md`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#165DFF]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    下载报告 (.md)
+                  </a>
+                  <button
+                    onClick={async () => {
+                      await apiJSON(`/api/v1/skills/${scanModalSkill.id}/scan`, { method: 'POST' })
+                      await loadAll()
+                      setScanModalSkill(null)
+                      notify('已完成重新扫描')
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[#4E5969]"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    重新扫描
+                  </button>
+                </div>
+              </div>
+
+              {(scanModalSkill.scan_report?.findings || []).length === 0 ? (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">
+                  所有文件均未命中破坏性命令、反弹 Shell、凭据外发、硬编码密钥或提示词注入规则，安全可用！
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {scanModalSkill.scan_report!.findings.map((f: ScanFinding, i: number) => (
+                    <div key={i} className="rounded-xl border border-rose-200 bg-rose-50/40 p-3.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-rose-700">
+                          [{f.severity.toUpperCase()}] {f.title} ({f.rule_id})
+                        </span>
+                        <span className="font-mono text-[10px] text-[#4E5969]">
+                          {f.file_path} : L{f.line}
+                        </span>
+                      </div>
+                      <pre className="mt-1.5 overflow-x-auto rounded bg-white p-2 font-mono text-[11px] text-[#1D2129]">
+                        {f.snippet}
+                      </pre>
+                      <div className="mt-1.5 text-[11px] text-[#4E5969]">修复建议：{f.remediation}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {scanModalSkill.scan_status === 'blocked' && !scanModalSkill.scan_override_by && (
+                <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-4">
+                  <div className="font-semibold text-amber-900">
+                    确认属于误报或业务必需？超管可「确认风险并仍要下发」（将强制记录安全审计日志）
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      value={overrideReason}
+                      onChange={(e) => setOverrideReason(e.target.value)}
+                      placeholder="填写特批放行原因（将记入操作审计日志）..."
+                      className="h-9 flex-1 rounded-lg border border-amber-300 bg-white px-3 text-xs"
+                    />
+                    <button
+                      onClick={() => overrideRisk(scanModalSkill)}
+                      className="rounded-lg bg-amber-600 px-4 text-xs font-medium text-white hover:bg-amber-700"
+                    >
+                      确认风险并仍要下发
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== CREATE / ZIP IMPORT MODAL ==================== */}
+      {showCreate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-2xl rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+              <h3 className="text-sm font-semibold text-[#1D2129]">上传 / 新建企业技能包</h3>
+              <button onClick={() => setShowCreate(false)} className="text-[#86909C]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-4 p-5 text-xs">
+              <div className="flex gap-2">
+                {[
+                  { id: 'zip', label: '上传 .zip 技能包（推荐 · 含 scripts/references）' },
+                  { id: 'manual', label: '在线新建技能骨架' },
+                ].map((m) => (
+                  <button
+                    key={m.id}
+                    onClick={() => setCreateMode(m.id as any)}
+                    className={`rounded-lg border px-3.5 py-2 font-medium ${
+                      createMode === m.id
+                        ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]'
+                        : 'border-[#E5E7EB] text-[#4E5969]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-[#1D2129]">显示名称</label>
+                  <input
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="如：合同风控审查技能"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[#1D2129]">技能标识 (slug)</label>
+                  <input
+                    value={newSlug}
+                    onChange={(e) => setNewSlug(e.target.value)}
+                    placeholder="如：contract-audit（ZIP 可自动读取）"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-[#1D2129]">所属二级分类</label>
+                  <select
+                    value={newCatId}
+                    onChange={(e) => setNewCatId(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+                  >
+                    {l2Cats.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[#1D2129]">版本号</label>
+                  <input
+                    value={newVer}
+                    onChange={(e) => setNewVer(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium text-[#1D2129]">描述（直接影响 Agent 触发判断）</label>
+                <input
+                  value={newDesc}
+                  onChange={(e) => setNewDesc(e.target.value)}
+                  placeholder="一句话写清适用场景与输入输出约定"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                />
+              </div>
+
+              {createMode === 'zip' ? (
+                <div className="rounded-xl border border-dashed border-[#165DFF]/50 bg-[#F5F9FF] p-5 text-center">
+                  <input
+                    ref={zipRef}
+                    type="file"
+                    accept=".zip"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) handleZipUpload(f)
+                    }}
+                  />
+                  <p className="text-xs font-medium text-[#1D2129]">
+                    规范目录结构：根目录含 <code className="text-[#165DFF]">SKILL.md</code>，可选{' '}
+                    <code>manifest.yaml</code> / <code>scripts/</code> / <code>references/</code> / <code>assets/</code>
+                  </p>
+                  <p className="mt-1 text-[11px] text-[#86909C]">上传后自动校验 Zip-Slip 并运行静态安全扫描</p>
+                  <button
+                    disabled={zipUploading}
+                    onClick={() => zipRef.current?.click()}
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {zipUploading ? '解压并扫描中...' : '选择本地 .zip 技能包上传'}
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <label className="mb-1 block font-medium text-[#1D2129]">SKILL.md 初始内容（创建后可在多文件 IDE 中继续添加 scripts/）</label>
+                  <textarea
+                    rows={6}
+                    value={newMD}
+                    onChange={(e) => setNewMD(e.target.value)}
+                    className="w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3 font-mono text-xs"
+                  />
+                </div>
+              )}
+
+              <label className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
+                <input
+                  type="checkbox"
+                  checked={newSaveEnable}
+                  onChange={(e) => setNewSaveEnable(e.target.checked)}
+                  className="accent-[#165DFF]"
+                />
+                扫描通过后自动启用并下发
+              </label>
+            </div>
+            {createMode === 'manual' && (
+              <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+                <button onClick={() => setShowCreate(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]">
+                  取消
+                </button>
+                <button onClick={createManualSkill} className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]">
+                  创建并触发安全扫描
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Batch Scope Modal */}
+      {showBatchScope && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-5 text-xs shadow-2xl">
+            <h3 className="text-sm font-semibold text-[#1D2129]">批量修改 {selectedIds.length} 个技能的可见范围</h3>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {departments.map((d) => {
+                const c = batchDepts.includes(d.id)
+                return (
+                  <label key={d.id} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 ${c ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]' : 'border-[#E5E7EB]'}`}>
+                    <input
+                      type="checkbox"
+                      checked={c}
+                      onChange={() => setBatchDepts(c ? batchDepts.filter((x) => x !== d.id) : [...batchDepts, d.id])}
+                      className="accent-[#165DFF]"
+                    />
+                    {d.name}
+                  </label>
+                )
+              })}
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <button onClick={() => setShowBatchScope(false)} className="rounded-lg border border-[#E5E7EB] px-3 py-1.5">
+                取消
+              </button>
+              <button onClick={() => runBatch('scope')} className="rounded-lg bg-[#165DFF] px-4 py-1.5 font-medium text-white">
+                确认批量更新
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create L2 Category Modal */}
+      {showNewCat && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
+          <div className="w-full max-w-md space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 text-xs shadow-2xl">
+            <h3 className="text-sm font-semibold text-[#1D2129]">新增二级技能分类</h3>
+            <input value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="分类名称（如：财务审计）" className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3" />
+            <input value={catDesc} onChange={(e) => setCatDesc(e.target.value)} placeholder="分类描述" className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3" />
+            <select value={catPos} onChange={(e) => setCatPos(e.target.value as any)} className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5">
+              <option value="bottom">追加到末尾</option>
+              <option value="top">置顶到首位</option>
+            </select>
+            <div>
+              <div className="mb-1 font-medium text-[#1D2129]">分类可见部门</div>
+              <div className="flex flex-wrap gap-1.5">
+                {departments.map((d) => {
+                  const c = catDepts.includes(d.id)
+                  return (
+                    <label key={d.id} className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 ${c ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]' : 'border-[#E5E7EB]'}`}>
+                      <input type="checkbox" checked={c} onChange={() => setCatDepts(c ? catDepts.filter((x) => x !== d.id) : [...catDepts, d.id])} className="accent-[#165DFF]" />
+                      {d.name}
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button onClick={() => setShowNewCat(false)} className="rounded-lg border border-[#E5E7EB] px-3 py-1.5">取消</button>
+              <button onClick={createCategory} className="rounded-lg bg-[#165DFF] px-4 py-1.5 font-medium text-white">创建分类</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

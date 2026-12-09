@@ -72,6 +72,14 @@ type loadedConnector struct {
 	Tools                []MCPToolDesc
 }
 
+type loadedSkill struct {
+	ID        string
+	Slug      string
+	Name      string
+	ContentMD string
+	Files     []gov.SkillFileEntry
+}
+
 type loadedAgent struct {
 	ID             string
 	Name           string
@@ -80,6 +88,7 @@ type loadedAgent struct {
 	ModelID        string
 	SandboxEnabled bool
 	NetworkPolicy  string
+	Skills         []loadedSkill
 	SkillMDs       []string
 	KBIDs          []string
 	ConnectorIDs   []string
@@ -99,7 +108,7 @@ type boundMCPTool struct {
 	ToolName  string
 }
 
-func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overrideModelID string) (loadedAgent, loadedModel) {
+func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overrideModelID, userID string) (loadedAgent, loadedModel) {
 	ag := loadedAgent{
 		ID:             "agent-analyst",
 		Name:           "企业数据分析与交付专家",
@@ -180,16 +189,13 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 			}
 		}
 
-		// Load mounted Skills (SKILL.md)
+		// Load authorized multi-file Skills evaluated via WorkBuddy Policy Engine (Block > Restrict > Scope + Enabled + Not Scan-Blocked)
 		if len(skillIDs) > 0 {
-			if rows, sErr := e.store.Pool.Query(ctx, `SELECT content_md FROM skills WHERE id = ANY($1) AND enabled=TRUE`, skillIDs); sErr == nil {
-				for rows.Next() {
-					var md string
-					if rows.Scan(&md) == nil && md != "" {
-						ag.SkillMDs = append(ag.SkillMDs, md)
-					}
+			ag.Skills = e.loadAuthorizedSkills(ctx, skillIDs, userID)
+			for _, sk := range ag.Skills {
+				if sk.ContentMD != "" {
+					ag.SkillMDs = append(ag.SkillMDs, sk.ContentMD)
 				}
-				rows.Close()
 			}
 		}
 
@@ -238,9 +244,9 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
 		}
 		if !loadedKey {
-			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE AND api_key_encrypted <> '' ORDER BY is_default DESC, updated_at DESC LIMIT 1`) {
-				// No key in DB at all; load default metadata for display
-				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE ORDER BY is_default DESC LIMIT 1`)
+			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
+				// No key in DB at all; load default chat metadata for display
+				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
 				if e.cfg.LLMAPIKey != "" {
 					lm.APIKey = e.cfg.LLMAPIKey
 				}
@@ -451,7 +457,16 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 		req.Channel = "web"
 	}
 
-	ag, lm := e.loadAgentAndModel(ctx, req.AgentID, req.ModelProviderID)
+	ag, lm := e.loadAgentAndModel(ctx, req.AgentID, req.ModelProviderID, req.UserID)
+
+	// Materialize authorized multi-file Skills into /workspace/skills/<slug>/ so sandbox scripts & references work directly!
+	if ag.SandboxEnabled && e.sandbox != nil && len(ag.Skills) > 0 {
+		for _, sk := range ag.Skills {
+			for _, f := range sk.Files {
+				_ = e.sandbox.UploadFile(ctx, req.SessionID, "skills/"+sk.Slug+"/"+f.Path, strings.NewReader(f.Content))
+			}
+		}
+	}
 
 	// Load prior turns (with auto-compaction if long) BEFORE inserting current user prompt!
 	priorHistory, compactionNotice := e.loadRecentHistory(ctx, req.SessionID, lm)
@@ -738,8 +753,18 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 
 	sysPrompt := ag.SystemPrompt
-	if len(ag.SkillMDs) > 0 {
-		sysPrompt += "\n\n## 已挂载企业 Skills\n" + strings.Join(ag.SkillMDs, "\n\n---\n\n")
+	if len(ag.Skills) > 0 {
+		var sb strings.Builder
+		sb.WriteString("\n\n## 已挂载企业 Skills（已通过安全扫描与部门权限校验）\n")
+		for _, sk := range ag.Skills {
+			var paths []string
+			for _, f := range sk.Files {
+				paths = append(paths, f.Path)
+			}
+			fmt.Fprintf(&sb, "\n### Skill: %s (slug=%s)\n- 沙箱挂载路径：`/workspace/skills/%s/`\n- 包含文件：%s\n- 可通过 `skill_read_file(slug=%q, path=...)` 读取参考文档，或在沙箱执行 `/workspace/skills/%s/scripts/...`\n\n%s\n",
+				sk.Name, sk.Slug, sk.Slug, strings.Join(paths, ", "), sk.Slug, sk.Slug, sk.ContentMD)
+		}
+		sysPrompt += sb.String()
 	}
 
 	messages := []*schema.Message{schema.SystemMessage(sysPrompt)}
@@ -774,10 +799,16 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 
 		if len(resp.ToolCalls) == 0 {
 			e.syncArtifacts(ctx, req.SessionID, ag.ID, emit)
-			emit(core.EventMessage, resp.Content, map[string]any{
-				"steps":   step,
-				"model":   lm.ModelID,
-				"version": ag.VersionTag,
+			outText := resp.Content
+			redactedCnt := 0
+			if e.isRedactionEnabled(ctx) {
+				outText, redactedCnt = gov.RedactSensitiveText(outText)
+			}
+			emit(core.EventMessage, outText, map[string]any{
+				"steps":          step,
+				"model":          lm.ModelID,
+				"version":        ag.VersionTag,
+				"redacted_count": redactedCnt,
 			})
 			emit(core.EventDone, "", nil)
 			return
@@ -953,6 +984,16 @@ func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]bou
 				"max_chunks":  {Type: schema.Integer, Desc: "最多读取切片数（默认 8，上限 20）", Required: false},
 			}),
 		},
+	}
+	if len(ag.Skills) > 0 {
+		tools = append(tools, &schema.ToolInfo{
+			Name: "skill_read_file",
+			Desc: "读取已授权企业 Skill 技能包内的文件（如 SKILL.md、manifest.yaml、references/redlines.md、scripts/xxx.py）。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"slug": {Type: schema.String, Desc: "技能唯一标识 slug（如 excel-data-report / contract-risk-audit）", Required: true},
+				"path": {Type: schema.String, Desc: "包内相对路径（如 references/redlines.md 或 scripts/analyze_excel.py）", Required: true},
+			}),
+		})
 	}
 	if ag.SandboxEnabled {
 		tools = append(tools,
@@ -1185,8 +1226,34 @@ func (e *EinoAgentEngine) executeTool(
 		}
 		return "产物文件列表: " + strings.Join(files, ", "), map[string]any{"ok": true, "files": files}
 
+	case "skill_read_file":
+		slug, _ := args["slug"].(string)
+		fpath, _ := args["path"].(string)
+		cleanPath, err := gov.SanitizeSkillFilePath(fpath)
+		if err != nil {
+			return err.Error(), map[string]any{"ok": false}
+		}
+		for _, sk := range ag.Skills {
+			if sk.Slug == slug || sk.ID == slug {
+				for _, f := range sk.Files {
+					if f.Path == cleanPath {
+						e.recordSkillUsage(sk.ID, req.UserID, firstOrDefault(userDepts, "dept-root"), ag.ID, req.SessionID)
+						return fmt.Sprintf("=== skill://%s/%s ===\n%s", sk.Slug, f.Path, f.Content), map[string]any{"ok": true, "skill_id": sk.ID, "path": f.Path}
+					}
+				}
+				return fmt.Sprintf("技能 %s 中未找到文件 %s", slug, cleanPath), map[string]any{"ok": false}
+			}
+		}
+		return fmt.Sprintf("无权访问技能 %s 或技能未挂载", slug), map[string]any{"ok": false}
+
 	case "sandbox_bash":
 		cmdStr, _ := args["command"].(string)
+		// Track real Skill script invocations in skill_usage_logs
+		for _, sk := range ag.Skills {
+			if strings.Contains(cmdStr, "/skills/"+sk.Slug) || strings.Contains(cmdStr, sk.Slug) {
+				e.recordSkillUsage(sk.ID, req.UserID, firstOrDefault(userDepts, "dept-root"), ag.ID, req.SessionID)
+			}
+		}
 		rtID, err := e.ensureSandbox(ctx, req, ag)
 		if err != nil {
 			return "启动隔离沙箱失败: " + err.Error(), map[string]any{"ok": false}
@@ -1275,4 +1342,111 @@ func (e *EinoAgentEngine) Resume(ctx context.Context, checkpointID string, appro
 		ch <- core.AgentEvent{Type: core.EventDone, Timestamp: time.Now()}
 	}()
 	return ch, nil
+}
+
+func (e *EinoAgentEngine) loadAuthorizedSkills(ctx context.Context, skillIDs []string, userID string) []loadedSkill {
+	if len(skillIDs) == 0 || e.store == nil {
+		return nil
+	}
+	// Resolve user department
+	deptID := "dept-root"
+	if userID != "" {
+		_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(department_id,'dept-root') FROM users WHERE id=$1`, userID).Scan(&deptID)
+	}
+	chain := []string{deptID}
+	if deptID != "dept-root" {
+		chain = append(chain, "dept-root")
+	}
+	principal := gov.UserPrincipal{UserID: userID, DepartmentID: deptID, DeptChain: chain}
+
+	// Load skill policies
+	var policies []gov.PolicyItem
+	if prows, perr := e.store.Pool.Query(ctx, `
+		SELECT id, resource_type, name, policy_type, target_resource_ids, scope_dept_ids, scope_user_ids, enabled
+		FROM resource_policies WHERE resource_type='skill' AND enabled=TRUE
+	`); perr == nil {
+		for prows.Next() {
+			var p gov.PolicyItem
+			if prows.Scan(&p.ID, &p.ResourceType, &p.Name, &p.PolicyType, &p.TargetResourceIDs, &p.ScopeDeptIDs, &p.ScopeUserIDs, &p.Enabled) == nil {
+				policies = append(policies, p)
+			}
+		}
+		prows.Close()
+	}
+
+	rows, err := e.store.Pool.Query(ctx, `
+		SELECT s.id, s.slug, s.name, s.content_md, s.enabled,
+		       s.allowed_dept_ids, COALESCE(s.allowed_user_ids,'{}'),
+		       COALESCE(c.allowed_dept_ids,'{}'), COALESCE(c.allowed_user_ids,'{}'),
+		       (COALESCE(s.scan_status,'passed') = 'blocked' AND COALESCE(s.scan_override_by,'') = '') AS scan_blocked
+		FROM skills s
+		LEFT JOIN skill_categories c ON c.id = s.category_id
+		WHERE s.id = ANY($1)
+	`, skillIDs)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var descs []gov.ResourceDescriptor
+	byID := map[string]loadedSkill{}
+	for rows.Next() {
+		var sk loadedSkill
+		var d gov.ResourceDescriptor
+		if rows.Scan(&sk.ID, &sk.Slug, &sk.Name, &sk.ContentMD, &d.Enabled, &d.AllowedDeptIDs, &d.AllowedUserIDs, &d.CategoryAllowedDeptIDs, &d.CategoryAllowedUserIDs, &d.ScanBlocked) == nil {
+			d.ID, d.Name = sk.ID, sk.Name
+			descs = append(descs, d)
+			byID[sk.ID] = sk
+		}
+	}
+
+	verdicts := gov.EvaluateResourceAccess(principal, descs, policies)
+	out := make([]loadedSkill, 0)
+	for _, v := range verdicts {
+		if !v.Allowed {
+			continue
+		}
+		sk := byID[v.ResourceID]
+		// Load all files in skill_files
+		if frows, ferr := e.store.Pool.Query(ctx, `SELECT path, content, size_bytes FROM skill_files WHERE skill_id=$1 ORDER BY path ASC`, sk.ID); ferr == nil {
+			for frows.Next() {
+				var f gov.SkillFileEntry
+				if frows.Scan(&f.Path, &f.Content, &f.SizeBytes) == nil {
+					sk.Files = append(sk.Files, f)
+				}
+			}
+			frows.Close()
+		}
+		if len(sk.Files) == 0 && sk.ContentMD != "" {
+			sk.Files = []gov.SkillFileEntry{{Path: "SKILL.md", Content: sk.ContentMD, SizeBytes: len(sk.ContentMD)}}
+		}
+		out = append(out, sk)
+	}
+	return out
+}
+
+func (e *EinoAgentEngine) recordSkillUsage(skillID, userID, deptID, agentID, sessionID string) {
+	if e.store == nil || skillID == "" {
+		return
+	}
+	_, _ = e.store.Pool.Exec(context.Background(), `
+		INSERT INTO skill_usage_logs (id, skill_id, user_id, dept_id, agent_id, session_id, action)
+		VALUES ($1,$2,$3,$4,$5,$6,'invoke')
+	`, "su-"+uuid.NewString()[:8], skillID, userID, deptID, agentID, sessionID)
+}
+
+func (e *EinoAgentEngine) isRedactionEnabled(ctx context.Context) bool {
+	if e.store == nil {
+		return false
+	}
+	var enabled bool
+	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE((value->>'sensitive_data_redaction')::boolean, FALSE) FROM system_settings WHERE key='security_center'`).Scan(&enabled)
+	return enabled
+}
+
+func firstOrDefault(list []string, def string) string {
+	if len(list) > 0 && list[0] != "" {
+		return list[0]
+	}
+	return def
 }

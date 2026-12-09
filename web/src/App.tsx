@@ -41,6 +41,7 @@ import EnterprisePage from './components/EnterprisePage'
 import KnowledgePage from './components/KnowledgePage'
 import ModelsPage from './components/ModelsPage'
 import SecurityCenterPage from './components/SecurityCenterPage'
+import SkillsPage from './components/SkillsPage'
 import TracesPage from './components/TracesPage'
 
 type NavId =
@@ -331,7 +332,7 @@ export default function App() {
               {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
             </span>
             <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v0.5.0 · Apache-2.0
+              v0.6.0 · Apache-2.0
             </span>
           </div>
         </header>
@@ -361,8 +362,9 @@ export default function App() {
             />
           )}
 
-          {(nav === 'skills' ||
-            nav === 'connectors' ||
+          {nav === 'skills' && <SkillsPage departments={departments} onReloadGlobal={loadGlobal} />}
+
+          {(nav === 'connectors' ||
             nav === 'credentials' ||
             nav === 'artifacts' ||
             nav === 'automations' ||
