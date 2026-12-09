@@ -1,150 +1,404 @@
 import { useEffect, useState } from 'react'
 import {
+  Activity,
   Bot,
   Box,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Cpu,
   Database,
+  FileText,
+  KeyRound,
   Layers,
   MessageSquare,
-  Settings2,
+  MessageSquareText,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plug,
+  Radio,
   ShieldCheck,
+  Sparkles,
+  Users,
 } from 'lucide-react'
-import { AgentItem, DepartmentItem, ModelItem, apiJSON } from './lib/api'
-import ChatWorkbench from './components/ChatWorkbench'
-import AgentsPage from './components/AgentsPage'
+import {
+  AgentItem,
+  ChannelConfigItem,
+  ConnectorItem,
+  DepartmentItem,
+  KBItem,
+  ModelItem,
+  SkillItem,
+  apiJSON,
+} from './lib/api'
+import AgentsWorkbench from './components/AgentsWorkbench'
 import AssetsPage from './components/AssetsPage'
-import KnowledgePage from './components/KnowledgePage'
+import ChatWorkbench from './components/ChatWorkbench'
 import EnterprisePage from './components/EnterprisePage'
+import KnowledgePage from './components/KnowledgePage'
+import TracesPage from './components/TracesPage'
 
-type NavKey = 'chat' | 'agents' | 'assets' | 'rag' | 'enterprise'
+type NavId =
+  | 'chat'
+  | 'agents'
+  | 'skills'
+  | 'connectors'
+  | 'credentials'
+  | 'channels'
+  | 'automations'
+  | 'traces'
+  | 'models'
+  | 'artifacts'
+  | 'runtimes'
+  | 'knowledge'
+  | 'modules'
+  | 'org'
+  | 'audit'
 
-const navItems: Array<{ id: NavKey; label: string; sub: string; icon: any }> = [
-  { id: 'chat', label: '独立对话工作台', sub: '流式思考 · Tool 详情 · 产物', icon: MessageSquare },
-  { id: 'agents', label: '托管智能体 (WMA)', sub: 'Agent 配置 · Docker 沙箱', icon: Bot },
-  { id: 'assets', label: 'AI 资产与自动化', sub: 'Skill · MCP · 凭据 · 定时', icon: Layers },
-  { id: 'rag', label: '部门隔离知识库', sub: 'PG pgvector · 可插拔解析', icon: Database },
-  { id: 'enterprise', label: '企业控制台与治理', sub: '模型 · 组织三端 · 模块 · 审计', icon: Settings2 },
+interface NavGroup {
+  id: string
+  label: string
+  icon: any
+  items: Array<{ id: NavId; label: string; icon: any }>
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'build',
+    label: '智能体构建',
+    icon: Sparkles,
+    items: [
+      { id: 'agents', label: 'Agents', icon: Bot },
+      { id: 'skills', label: '技能', icon: Sparkles },
+      { id: 'connectors', label: '连接器', icon: Plug },
+      { id: 'credentials', label: '凭证管理', icon: KeyRound },
+    ],
+  },
+  {
+    id: 'run',
+    label: '智能体运行',
+    icon: Activity,
+    items: [
+      { id: 'channels', label: '渠道接入', icon: Radio },
+      { id: 'automations', label: '自动化任务', icon: Clock },
+      { id: 'traces', label: '对话记录', icon: MessageSquareText },
+    ],
+  },
+  {
+    id: 'manage',
+    label: '智能体管理',
+    icon: ShieldCheck,
+    items: [
+      { id: 'models', label: '模型管理', icon: Cpu },
+      { id: 'artifacts', label: '产物文件', icon: FileText },
+      { id: 'runtimes', label: '沙箱运行时', icon: Box },
+      { id: 'knowledge', label: '知识库 RAG', icon: Database },
+      { id: 'modules', label: '模块空间', icon: Layers },
+    ],
+  },
+  {
+    id: 'enterprise',
+    label: '企业内互通',
+    icon: Building2,
+    items: [
+      { id: 'org', label: '组织与三端账号', icon: Users },
+      { id: 'audit', label: '安全审计日志', icon: ShieldCheck },
+    ],
+  },
 ]
 
+const NAV_TITLE: Record<NavId, string> = {
+  chat: '独立对话工作台',
+  agents: 'Agents 管理',
+  skills: '技能管理',
+  connectors: 'MCP 连接器',
+  credentials: '凭证管理',
+  channels: '渠道接入',
+  automations: '自动化任务',
+  traces: '对话记录与会话追踪',
+  models: '模型管理',
+  artifacts: '产物文件中心',
+  runtimes: '沙箱运行时',
+  knowledge: '企业知识库 RAG',
+  modules: '模块空间',
+  org: '组织与三端账号',
+  audit: '安全审计日志',
+}
+
 export default function App() {
-  const [activeNav, setActiveNav] = useState<NavKey>('chat')
+  const [nav, setNav] = useState<NavId>('agents')
+  const [collapsed, setCollapsed] = useState(false)
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    build: true,
+    run: true,
+    manage: true,
+    enterprise: true,
+  })
+
+  // Shared enterprise state
   const [agents, setAgents] = useState<AgentItem[]>([])
   const [models, setModels] = useState<ModelItem[]>([])
+  const [skills, setSkills] = useState<SkillItem[]>([])
+  const [connectors, setConnectors] = useState<ConnectorItem[]>([])
+  const [kbs, setKbs] = useState<KBItem[]>([])
+  const [channels, setChannels] = useState<ChannelConfigItem[]>([])
   const [departments, setDepartments] = useState<DepartmentItem[]>([])
-  const [drivers, setDrivers] = useState<Record<string, any> | null>(null)
-  const [health, setHealth] = useState<string>('checking')
+  const [health, setHealth] = useState<{ status: string; sandbox?: string; version?: string }>({
+    status: 'checking',
+  })
 
-  async function reloadGlobal() {
+  // Cross-page navigation context
+  const [jumpTraceSession, setJumpTraceSession] = useState<string>('')
+  const [jumpChatCtx, setJumpChatCtx] = useState<{ sessionId: string; agentId: string } | null>(null)
+
+  async function loadGlobal() {
     try {
-      const [h, d, a, m, dept] = await Promise.all([
-        apiJSON<{ status: string; database: string }>('/api/v1/health'),
-        apiJSON<{ drivers: Record<string, any> }>('/api/v1/system/drivers'),
+      const [h, a, m, s, c, k, ch, d] = await Promise.all([
+        apiJSON<any>('/api/v1/health'),
         apiJSON<{ items: AgentItem[] }>('/api/v1/agents'),
         apiJSON<{ items: ModelItem[] }>('/api/v1/models'),
+        apiJSON<{ items: SkillItem[] }>('/api/v1/skills'),
+        apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
+        apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases'),
+        apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels'),
         apiJSON<{ items: DepartmentItem[] }>('/api/v1/departments'),
       ])
-      setHealth(`${h.status} · PG:${h.database}`)
-      setDrivers(d.drivers)
+      setHealth(h)
       setAgents(a.items || [])
       setModels(m.items || [])
-      setDepartments(dept.items || [])
+      setSkills(s.items || [])
+      setConnectors(c.items || [])
+      setKbs(k.items || [])
+      setChannels(ch.items || [])
+      setDepartments(d.items || [])
     } catch {
-      setHealth('backend offline')
+      setHealth({ status: 'offline' })
     }
   }
 
   useEffect(() => {
-    reloadGlobal()
+    loadGlobal()
   }, [])
 
+  function toggleGroup(id: string) {
+    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+
   return (
-    <div className="flex h-screen overflow-hidden bg-zinc-950 text-zinc-100">
-      {/* Enterprise Sidebar */}
-      <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-800/80 bg-zinc-950 p-4">
-        <div className="mb-6 flex items-center gap-2.5 px-1.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/20">
-            <Box className="h-5 w-5" />
+    <div className="flex h-screen w-screen overflow-hidden bg-[#F5F7FA] text-[#1D2129]">
+      {/* Left Collapsible Grouped Sidebar (WorkBuddy Managed Agents Style) */}
+      <aside
+        className={`flex shrink-0 flex-col border-r border-[#E5E7EB] bg-white transition-all duration-200 ${
+          collapsed ? 'w-16' : 'w-56'
+        }`}
+      >
+        {/* Brand Header */}
+        <div className="flex h-14 items-center gap-2.5 border-b border-[#F2F3F5] px-4">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#165DFF] text-sm font-bold text-white shadow-xs">
+            C
           </div>
-          <div>
-            <div className="text-sm font-bold tracking-tight text-white">CorpDock 企坞</div>
-            <div className="text-[11px] text-zinc-400">SMB Enterprise Agent OS</div>
-          </div>
+          {!collapsed && (
+            <div className="min-w-0 leading-tight">
+              <div className="truncate text-sm font-semibold text-[#1D2129]">CorpDock 企坞</div>
+              <div className="truncate text-[10px] font-medium text-[#86909C]">Managed Agents</div>
+            </div>
+          )}
         </div>
 
-        <nav className="flex-1 space-y-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon
-            const active = activeNav === item.id
+        {/* Standalone Chat Shortcut */}
+        <div className="px-2.5 pt-3 pb-2">
+          <button
+            onClick={() => setNav('chat')}
+            title="独立对话工作台"
+            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
+              nav === 'chat'
+                ? 'bg-[#165DFF] text-white shadow-xs'
+                : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#1D2129] hover:border-[#165DFF]/40 hover:bg-[#EDF2FE]/50 hover:text-[#165DFF]'
+            }`}
+          >
+            <MessageSquare className="h-4 w-4 shrink-0" />
+            {!collapsed && <span className="truncate">独立对话工作台</span>}
+          </button>
+        </div>
+
+        {/* Collapsible Navigation Groups */}
+        <nav className="flex-1 space-y-1.5 overflow-y-auto px-2.5 py-1.5">
+          {NAV_GROUPS.map((group) => {
+            const GroupIcon = group.icon
+            const isOpen = openGroups[group.id]
             return (
-              <button
-                key={item.id}
-                onClick={() => setActiveNav(item.id)}
-                className={`flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition ${
-                  active
-                    ? 'bg-zinc-800/90 text-white shadow-sm ring-1 ring-zinc-700/80'
-                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                }`}
-              >
-                <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? 'text-indigo-400' : ''}`} />
-                <div className="min-w-0">
-                  <div className="text-xs font-medium">{item.label}</div>
-                  <div className="truncate text-[10px] text-zinc-500">{item.sub}</div>
-                </div>
-              </button>
+              <div key={group.id}>
+                {!collapsed && (
+                  <button
+                    onClick={() => toggleGroup(group.id)}
+                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-semibold text-[#1D2129] hover:bg-[#F7F8FA]"
+                  >
+                    <span className="flex items-center gap-2">
+                      <GroupIcon className="h-3.5 w-3.5 text-[#86909C]" />
+                      {group.label}
+                    </span>
+                    {isOpen ? (
+                      <ChevronDown className="h-3.5 w-3.5 text-[#86909C]" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 text-[#86909C]" />
+                    )}
+                  </button>
+                )}
+
+                {(collapsed || isOpen) && (
+                  <div className={collapsed ? 'space-y-1' : 'ml-3.5 mt-0.5 space-y-0.5 border-l border-[#E5E7EB] pl-2'}>
+                    {group.items.map((item) => {
+                      const Icon = item.icon
+                      const active = nav === item.id
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => setNav(item.id)}
+                          title={item.label}
+                          className={`relative flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition ${
+                            active
+                              ? 'bg-[#EDF2FE] font-medium text-[#165DFF]'
+                              : 'text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]'
+                          }`}
+                        >
+                          {active && !collapsed && (
+                            <span className="absolute -left-[9px] top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#165DFF]" />
+                          )}
+                          <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#165DFF]' : 'text-[#86909C]'}`} />
+                          {!collapsed && <span className="truncate">{item.label}</span>}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             )
           })}
         </nav>
 
-        <div className="mt-4 rounded-xl border border-zinc-800/90 bg-zinc-900/60 p-3 text-[11px]">
-          <div className="mb-1.5 flex items-center justify-between font-medium text-emerald-400">
-            <span className="flex items-center gap-1">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Brain Outside Sandbox
-            </span>
-          </div>
-          <div className="space-y-0.5 font-mono text-[10px] text-zinc-400">
-            <div className="truncate">Engine: {drivers?.agent_engine ?? 'eino'}</div>
-            <div className="truncate">Sandbox: {drivers?.sandbox_runtime ?? 'docker'}</div>
-            <div className="truncate">RAG: {drivers?.knowledge_engine ?? 'pgvector'}</div>
-            <div className="truncate text-zinc-500">Status: {health}</div>
-          </div>
+        {/* Bottom Collapse Toggle */}
+        <div className="border-t border-[#F2F3F5] p-2.5">
+          <button
+            onClick={() => setCollapsed((v) => !v)}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="mx-auto h-4 w-4 text-[#86909C]" />
+            ) : (
+              <>
+                <PanelLeftClose className="h-4 w-4 text-[#86909C]" />
+                <span>收起导航</span>
+              </>
+            )}
+          </button>
         </div>
       </aside>
 
-      {/* Main Content Workspace */}
-      <main className="flex flex-1 flex-col min-w-0 overflow-hidden">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-800/80 bg-zinc-950/80 px-6 backdrop-blur">
-          <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-            {navItems.find((i) => i.id === activeNav)?.label}
+      {/* Right Main Area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Crisp White Top Header Bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-6">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-[#86909C]">企坞企业控制台</span>
+            <span className="text-[#D1D5DB]">/</span>
+            <span className="font-semibold text-[#1D2129]">{NAV_TITLE[nav]}</span>
           </div>
-          <div className="flex items-center gap-2 text-[11px]">
-            <span className="rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-zinc-300">
-              飞书 / 钉钉 / 企微 三端融合就绪
+
+          <div className="flex items-center gap-3 text-xs">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                health.status === 'ok'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-700'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  health.status === 'ok' ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
             </span>
-            <span className="rounded-full border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 font-medium text-indigo-300">
-              Apache-2.0 · v0.1.0
+            <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
+              v0.2.0 · Apache-2.0
             </span>
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto">
-          {activeNav === 'chat' && (
-            <ChatWorkbench agents={agents} models={models} onArtifactCreated={reloadGlobal} />
+        {/* Scrollable Content View */}
+        <main className="min-h-0 flex-1 overflow-y-auto">
+          {nav === 'chat' && (
+            <ChatWorkbench
+              agents={agents}
+              models={models}
+              initialSessionId={jumpChatCtx?.sessionId}
+              initialAgentId={jumpChatCtx?.agentId}
+              onClearInitial={() => setJumpChatCtx(null)}
+              onArtifactsUpdated={loadGlobal}
+            />
           )}
-          {activeNav === 'agents' && (
-            <AgentsPage agents={agents} models={models} onReload={reloadGlobal} />
+
+          {nav === 'agents' && (
+            <AgentsWorkbench
+              agents={agents}
+              models={models}
+              skills={skills}
+              connectors={connectors}
+              kbs={kbs}
+              channels={channels}
+              onReload={loadGlobal}
+            />
           )}
-          {activeNav === 'assets' && <AssetsPage agents={agents} />}
-          {activeNav === 'rag' && <KnowledgePage departments={departments} />}
-          {activeNav === 'enterprise' && (
+
+          {(nav === 'skills' ||
+            nav === 'connectors' ||
+            nav === 'credentials' ||
+            nav === 'artifacts' ||
+            nav === 'automations' ||
+            nav === 'runtimes') && (
+            <AssetsPage
+              section={nav}
+              agents={agents}
+              onReloadGlobal={loadGlobal}
+              onJumpToSessionTrace={(sid) => {
+                setJumpTraceSession(sid)
+                setNav('traces')
+              }}
+            />
+          )}
+
+          {nav === 'traces' && (
+            <TracesPage
+              agents={agents}
+              initialSessionId={jumpTraceSession}
+              onClearInitialSession={() => setJumpTraceSession('')}
+              onOpenSessionInChat={(sessionId, agentId) => {
+                setJumpChatCtx({ sessionId, agentId })
+                setNav('chat')
+              }}
+            />
+          )}
+
+          {nav === 'knowledge' && (
+            <KnowledgePage departments={departments} onReloadGlobal={loadGlobal} />
+          )}
+
+          {(nav === 'models' ||
+            nav === 'modules' ||
+            nav === 'channels' ||
+            nav === 'org' ||
+            nav === 'audit') && (
             <EnterprisePage
+              section={nav}
               agents={agents}
               models={models}
               departments={departments}
-              onReloadGlobal={reloadGlobal}
+              onReloadGlobal={loadGlobal}
             />
           )}
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   )
 }

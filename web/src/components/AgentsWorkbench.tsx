@@ -1,0 +1,1442 @@
+import { useEffect, useState } from 'react'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  GitBranch,
+  Globe,
+  Info,
+  Plus,
+  RefreshCw,
+  Search,
+  Sliders,
+  Trash2,
+  X,
+} from 'lucide-react'
+import {
+  AgentEvent,
+  AgentItem,
+  AgentMetricsResp,
+  AgentVersionItem,
+  ChannelConfigItem,
+  ConnectorItem,
+  KBItem,
+  ModelItem,
+  SkillItem,
+  apiJSON,
+  formatMs,
+} from '../lib/api'
+import AgentChatPanel from './AgentChatPanel'
+
+interface Props {
+  agents: AgentItem[]
+  models: ModelItem[]
+  skills: SkillItem[]
+  connectors: ConnectorItem[]
+  kbs: KBItem[]
+  channels: ChannelConfigItem[]
+  onReload: () => void
+}
+
+const AVATAR_COLORS = ['#165DFF', '#0EA5E9', '#10B981', '#7C3AED', '#F59E0B', '#EC4899']
+
+export default function AgentsWorkbench({
+  agents,
+  models,
+  skills,
+  connectors,
+  kbs,
+  channels,
+  onReload,
+}: Props) {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [copiedId, setCopiedId] = useState('')
+
+  // Create Modal state
+  const [newName, setNewName] = useState('')
+  const [newColor, setNewColor] = useState('#165DFF')
+  const [newDesc, setNewDesc] = useState('')
+  const [bindEnterprise, setBindEnterprise] = useState(true)
+
+  // Detail View state
+  const [detailTab, setDetailTab] = useState<'config' | 'versions' | 'channels' | 'access' | 'monitor'>('config')
+  const [configSubTab, setConfigSubTab] = useState<'basic' | 'caps' | 'sandbox'>('basic')
+
+  // Editable agent form
+  const selectedAgent = agents.find((a) => a.id === selectedId) || null
+  const [editModelId, setEditModelId] = useState('')
+  const [editPrompt, setEditPrompt] = useState('')
+  const [editWelcome, setEditWelcome] = useState('')
+  const [editStarters, setEditStarters] = useState('')
+  const [editSkills, setEditSkills] = useState<string[]>([])
+  const [editConns, setEditConns] = useState<string[]>([])
+  const [editKBs, setEditKBs] = useState<string[]>([])
+  const [editChannels, setEditChannels] = useState<string[]>([])
+  const [editSandbox, setEditSandbox] = useState(true)
+  const [editNetPolicy, setEditNetPolicy] = useState('none')
+  const [editPublishScope, setEditPublishScope] = useState('all')
+  const [editAccess, setEditAccess] = useState({
+    public_api_enabled: true,
+    private_vpc_enabled: false,
+    private_endpoint: '',
+    a2a_enabled: true,
+  })
+  const [toast, setToast] = useState('')
+
+  // Debug Chat right-pane state
+  const [debugSessionId, setDebugSessionId] = useState('')
+  const [debugEvents, setDebugEvents] = useState<AgentEvent[]>([])
+
+  // Versions & Metrics state
+  const [versions, setVersions] = useState<AgentVersionItem[]>([])
+  const [showNewVerModal, setShowNewVerModal] = useState(false)
+  const [newVerDesc, setNewVerDesc] = useState('')
+  const [showTrafficModal, setShowTrafficModal] = useState(false)
+  const [trafficWeights, setTrafficWeights] = useState<Record<string, number>>({})
+  const [diffVersion, setDiffVersion] = useState<AgentVersionItem | null>(null)
+  const [metrics, setMetrics] = useState<AgentMetricsResp | null>(null)
+  const [monitorCategory, setMonitorCategory] = useState<'traffic' | 'cost' | 'latency' | 'quality'>('traffic')
+  const [agentCardJSON, setAgentCardJSON] = useState<string>('')
+
+  function flash(msg: string) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 2500)
+  }
+
+  useEffect(() => {
+    if (!selectedAgent) return
+    setEditModelId(selectedAgent.model_provider_id || models[0]?.id || '')
+    setEditPrompt(selectedAgent.system_prompt || '')
+    setEditWelcome(selectedAgent.welcome_message || '')
+    setEditStarters((selectedAgent.starter_prompts || []).join('\n'))
+    setEditSkills(selectedAgent.skill_ids || [])
+    setEditConns(selectedAgent.connector_ids || [])
+    setEditKBs(selectedAgent.kb_ids || [])
+    setEditChannels(selectedAgent.channels || ['web'])
+    setEditSandbox(selectedAgent.sandbox_enabled)
+    setEditNetPolicy(selectedAgent.network_policy || 'none')
+    setEditPublishScope(selectedAgent.publish_scope || 'all')
+    setEditAccess(
+      selectedAgent.access_config || {
+        public_api_enabled: true,
+        private_vpc_enabled: false,
+        private_endpoint: '',
+        a2a_enabled: true,
+      },
+    )
+    setDebugSessionId('')
+    setDebugEvents([])
+    loadDetailData(selectedAgent.id)
+  }, [selectedId])
+
+  async function loadDetailData(aid: string) {
+    try {
+      const [v, m] = await Promise.all([
+        apiJSON<{ items: AgentVersionItem[] }>(`/api/v1/agents/${aid}/versions`),
+        apiJSON<AgentMetricsResp>(`/api/v1/agents/${aid}/metrics`),
+      ])
+      setVersions(v.items || [])
+      setMetrics(m)
+      const w: Record<string, number> = {}
+      for (const item of v.items || []) w[item.id] = item.traffic_weight
+      setTrafficWeights(w)
+      try {
+        const card = await apiJSON<any>(`/api/v1/agents/${aid}/agent-card.json`)
+        setAgentCardJSON(JSON.stringify(card, null, 2))
+      } catch {
+        setAgentCardJSON('// A2A 发现开关已关闭')
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleCreateAgent() {
+    if (!newName.trim()) return
+    const res = await apiJSON<{ id: string }>('/api/v1/agents', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: newName.trim(),
+        description: newDesc.trim(),
+        model_provider_id: models[0]?.id || '',
+        system_prompt: `你是 ${newName.trim()}，负责高效解决团队业务问题，善用企业知识库与隔离沙箱交付可直接验收的成果。`,
+        welcome_message: `您好，我是 ${newName.trim()}，请问需要处理什么任务？`,
+        sandbox_enabled: true,
+        channels: ['web', 'feishu', 'dingtalk', 'wecom'],
+      }),
+    })
+    setShowCreateModal(false)
+    setNewName('')
+    setNewDesc('')
+    onReload()
+    setSelectedId(res.id)
+    setDetailTab('config')
+    flash('Agent 创建成功，已进入双栏配置台')
+  }
+
+  async function handleSaveConfig() {
+    if (!selectedAgent) return
+    const starters = editStarters
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    await apiJSON(`/api/v1/agents/${selectedAgent.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        name: selectedAgent.name,
+        description: selectedAgent.description,
+        welcome_message: editWelcome,
+        starter_prompts: starters,
+        system_prompt: editPrompt,
+        model_provider_id: editModelId,
+        sandbox_enabled: editSandbox,
+        network_policy: editNetPolicy,
+        enabled: true,
+        skill_ids: editSkills,
+        connector_ids: editConns,
+        kb_ids: editKBs,
+        channels: editChannels,
+      }),
+    })
+    onReload()
+    flash('Agent 配置已保存并实时生效')
+  }
+
+  async function handlePublishVersion() {
+    if (!selectedAgent) return
+    await handleSaveConfig()
+    await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions`, {
+      method: 'POST',
+      body: JSON.stringify({
+        description: newVerDesc.trim() || '发布迭代版本快照',
+        set_active_main: true,
+      }),
+    })
+    setShowNewVerModal(false)
+    setNewVerDesc('')
+    onReload()
+    loadDetailData(selectedAgent.id)
+    flash('新版本已发布并自动切换为 100% 主流版本')
+  }
+
+  async function handleSaveTraffic() {
+    if (!selectedAgent) return
+    try {
+      await apiJSON(`/api/v1/agents/${selectedAgent.id}/traffic`, {
+        method: 'PUT',
+        body: JSON.stringify({ weights: trafficWeights }),
+      })
+      setShowTrafficModal(false)
+      loadDetailData(selectedAgent.id)
+      flash('灰度流量路由比例已更新')
+    } catch (e: any) {
+      flash(`保存失败: ${e.message}`)
+    }
+  }
+
+  async function handleSaveAccess() {
+    if (!selectedAgent) return
+    await apiJSON(`/api/v1/agents/${selectedAgent.id}/access`, {
+      method: 'PUT',
+      body: JSON.stringify(editAccess),
+    })
+    loadDetailData(selectedAgent.id)
+    flash('接入配置与 A2A 状态已更新')
+  }
+
+  async function handleSavePublishScope(scope: string) {
+    if (!selectedAgent) return
+    setEditPublishScope(scope)
+    await apiJSON(`/api/v1/agents/${selectedAgent.id}/publish-scope`, {
+      method: 'PUT',
+      body: JSON.stringify({ publish_scope: scope, allowed_dept_ids: ['dept-root'] }),
+    })
+    onReload()
+    flash('企业下发可见范围已更新')
+  }
+
+  async function handleClone(id: string) {
+    await apiJSON(`/api/v1/agents/${id}/clone`, { method: 'POST' })
+    onReload()
+    flash('已复制 Agent 副本')
+  }
+
+  async function handleDelete(id: string) {
+    await apiJSON(`/api/v1/agents/${id}`, { method: 'DELETE' })
+    if (selectedId === id) setSelectedId(null)
+    onReload()
+    flash('已删除 Agent')
+  }
+
+  function copyText(text: string) {
+    navigator.clipboard?.writeText(text)
+    setCopiedId(text)
+    setTimeout(() => setCopiedId(''), 1500)
+  }
+
+  function toggleItem(arr: string[], id: string, setter: (v: string[]) => void) {
+    setter(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id])
+  }
+
+  // ==================== LIST VIEW (WorkBuddy Screenshot 1) ====================
+  if (!selectedAgent) {
+    const filtered = agents.filter(
+      (a) =>
+        !search.trim() ||
+        a.name.toLowerCase().includes(search.toLowerCase()) ||
+        a.id.toLowerCase().includes(search.toLowerCase()),
+    )
+    return (
+      <div className="mx-auto max-w-[1380px] space-y-5 p-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-lg font-semibold text-[#1D2129]">Agents</h1>
+          {toast && (
+            <span className="rounded-lg border border-[#B7EB8F] bg-[#F6FFED] px-3 py-1.5 text-xs font-medium text-[#00B42A]">
+              {toast}
+            </span>
+          )}
+        </div>
+
+        {/* Info Banner */}
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#D4E3FC] bg-[#F0F6FF] px-4 py-3 text-xs leading-relaxed text-[#4E5969]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#165DFF]" />
+          <div>
+            <span className="font-semibold text-[#1D2129]">Agent 托管构建中心：</span>
+            Agent 是企业级数字员工的核心对象，由角色设定（System Prompt）、BYOK 模型、能力集（Skills / MCP 连接器 / 部门 RAG）与隔离 Docker 沙箱构成；支持版本快照与灰度流量路由、三端 IM 无感接入及实时观测。
+          </div>
+        </div>
+
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0E42D2]"
+          >
+            <Plus className="h-4 w-4" />
+            创建 Agent
+          </button>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="搜索 Agent 名称或 ID..."
+                className="w-64 rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-3 text-xs text-[#1D2129] outline-none focus:border-[#165DFF]"
+              />
+            </div>
+            <button
+              onClick={onReload}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#4E5969] hover:bg-[#F2F3F5]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* Crisp Enterprise Table */}
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#E5E7EB] bg-[#F8FAFC] text-[#4E5969]">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Agent 名称 / ID</th>
+                  <th className="px-4 py-3 font-medium">模型与版本</th>
+                  <th className="px-4 py-3 font-medium">运行环境与渠道</th>
+                  <th className="px-4 py-3 font-medium">企业下发</th>
+                  <th className="px-4 py-3 font-medium">Session</th>
+                  <th className="px-4 py-3 font-medium">更新时间</th>
+                  <th className="px-4 py-3 text-right font-medium">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {filtered.map((ag) => (
+                  <tr key={ag.id} className="transition hover:bg-[#F9FAFB]">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
+                          style={{ backgroundColor: ag.avatar_color || '#165DFF' }}
+                        >
+                          {ag.name.slice(0, 1)}
+                        </div>
+                        <div>
+                          <button
+                            onClick={() => {
+                              setSelectedId(ag.id)
+                              setDetailTab('config')
+                            }}
+                            className="whitespace-nowrap font-semibold text-[#165DFF] hover:underline"
+                          >
+                            {ag.name}
+                          </button>
+                          <div className="mt-0.5 flex items-center gap-1 font-mono text-[11px] text-[#86909C]">
+                            <span>{ag.id}</span>
+                            <button
+                              onClick={() => copyText(ag.id)}
+                              className="hover:text-[#165DFF]"
+                              title="复制 ID"
+                            >
+                              {copiedId === ag.id ? (
+                                <Check className="h-3 w-3 text-[#00B42A]" />
+                              ) : (
+                                <Copy className="h-3 w-3" />
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="text-[#1D2129]">{ag.model_name || '默认 BYOK'}</div>
+                      <span className="mt-0.5 inline-block rounded bg-[#EDF2FE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#165DFF]">
+                        {ag.version}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex flex-wrap gap-1">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            ag.sandbox_enabled
+                              ? 'bg-[#E8FFEA] text-[#00B42A]'
+                              : 'bg-[#F2F3F5] text-[#4E5969]'
+                          }`}
+                        >
+                          {ag.sandbox_enabled ? '● Docker 沙箱' : '○ 纯 RAG'}
+                        </span>
+                        {(ag.channels || []).slice(0, 3).map((ch) => (
+                          <span
+                            key={ch}
+                            className="rounded border border-[#E5E7EB] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] uppercase text-[#4E5969]"
+                          >
+                            {ch}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5">
+                      <span className="inline-block whitespace-nowrap rounded-full bg-[#E8FFEA] px-2.5 py-0.5 text-[10px] font-medium text-[#00B42A]">
+                        {ag.publish_scope === 'all'
+                          ? '全员可见'
+                          : ag.publish_scope === 'none'
+                            ? '仅自测'
+                            : '指定部门'}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-medium text-[#165DFF]">
+                      {ag.session_count ?? 0} 个
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-[#86909C]">
+                      {ag.updated_at ? new Date(ag.updated_at).toLocaleString() : '-'}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                      <div className="inline-flex items-center gap-3 whitespace-nowrap text-xs">
+                        <button
+                          onClick={() => {
+                            setSelectedId(ag.id)
+                            setDetailTab('config')
+                          }}
+                          className="whitespace-nowrap font-medium text-[#165DFF] hover:underline"
+                        >
+                          配置与监控
+                        </button>
+                        <button
+                          onClick={() => handleClone(ag.id)}
+                          className="whitespace-nowrap text-[#4E5969] hover:text-[#165DFF]"
+                        >
+                          复制
+                        </button>
+                        <button
+                          onClick={() => handleDelete(ag.id)}
+                          className="whitespace-nowrap text-[#F53F3F] hover:underline"
+                        >
+                          删除
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="border-t border-[#F1F5F9] bg-[#FAFBFC] px-4 py-2.5 text-[11px] text-[#86909C]">
+            共 {filtered.length} 个企业托管智能体
+          </div>
+        </div>
+
+        {/* Create Agent Modal (Matches Screenshot 1!) */}
+        {showCreateModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+            <div className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-2xl">
+              <div className="mb-5 flex items-center justify-between">
+                <h3 className="text-base font-semibold text-[#1D2129]">创建 Agent</h3>
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-4 text-xs">
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#1D2129]">
+                    名称 <span className="text-[#F53F3F]">*</span>
+                  </label>
+                  <input
+                    maxLength={20}
+                    value={newName}
+                    onChange={(e) => setNewName(e.target.value)}
+                    placeholder="例如：销售助手 / 财务对账专家"
+                    className="w-full rounded-lg border border-[#D9DEE8] px-3 py-2 text-sm text-[#1D2129] outline-none focus:border-[#165DFF]"
+                  />
+                  <div className="mt-1 text-right text-[11px] text-[#86909C]">
+                    {newName.length} / 20
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#1D2129]">头像与品牌色</label>
+                  <div className="flex items-center gap-3">
+                    <div
+                      className="flex h-11 w-11 items-center justify-center rounded-xl text-base font-bold text-white"
+                      style={{ backgroundColor: newColor }}
+                    >
+                      {(newName || 'A').slice(0, 1)}
+                    </div>
+                    <div className="flex gap-2">
+                      {AVATAR_COLORS.map((c) => (
+                        <button
+                          key={c}
+                          onClick={() => setNewColor(c)}
+                          className={`h-6 w-6 rounded-full transition ${
+                            newColor === c ? 'ring-2 ring-offset-2 ring-[#165DFF]' : ''
+                          }`}
+                          style={{ backgroundColor: c }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#1D2129]">描述</label>
+                  <textarea
+                    rows={3}
+                    maxLength={200}
+                    value={newDesc}
+                    onChange={(e) => setNewDesc(e.target.value)}
+                    placeholder="请输入 Agent 岗位职责描述"
+                    className="w-full rounded-lg border border-[#D9DEE8] p-3 text-xs text-[#1D2129] outline-none focus:border-[#165DFF]"
+                  />
+                  <div className="mt-1 text-right text-[11px] text-[#86909C]">
+                    {newDesc.length} / 200
+                  </div>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-[#F8FAFC] px-3.5 py-2.5">
+                  <div>
+                    <div className="font-medium text-[#1D2129]">绑定当前企业组织</div>
+                    <div className="text-[11px] text-[#86909C]">
+                      绑定后可引用企业 BYOK 模型、部门知识库、私有 Skill 并下发至三端 IM
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={bindEnterprise}
+                    onChange={(e) => setBindEnterprise(e.target.checked)}
+                    className="h-4 w-4 accent-[#165DFF]"
+                  />
+                </div>
+              </div>
+              <div className="mt-6 flex justify-end gap-2">
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="rounded-lg border border-[#D9DEE8] bg-white px-4 py-2 text-xs font-medium text-[#4E5969] hover:bg-[#F2F3F5]"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={handleCreateAgent}
+                  className="rounded-lg bg-[#165DFF] px-5 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                >
+                  确定创建
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // ==================== DETAIL 5-TAB WORKBENCH (Screenshots 2, 3, 6!) ====================
+  const kpi = metrics?.kpi
+  const maxToolCount = Math.max(1, ...(metrics?.top_tools || []).map((t) => t.count))
+
+  return (
+    <div className="flex h-full flex-col bg-[#F5F7FA]">
+      {/* Top Breadcrumb + Agent Summary Header */}
+      <div className="border-b border-[#E5E7EB] bg-white px-6 pt-4">
+        <div className="mb-3 flex items-center justify-between">
+          <button
+            onClick={() => setSelectedId(null)}
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D2129] hover:text-[#165DFF]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {selectedAgent.name}
+          </button>
+          <div className="flex items-center gap-2">
+            {toast && (
+              <span className="rounded-lg border border-[#B7EB8F] bg-[#F6FFED] px-3 py-1 text-xs font-medium text-[#00B42A]">
+                {toast}
+              </span>
+            )}
+            <select
+              value={editPublishScope}
+              onChange={(e) => handleSavePublishScope(e.target.value)}
+              className="rounded-lg border border-[#D9DEE8] bg-white px-2.5 py-1.5 text-xs text-[#1D2129]"
+            >
+              <option value="all">企业下发：全员可见</option>
+              <option value="specific_depts">企业下发：指定部门可见</option>
+              <option value="none">企业下发：仅管理员调试</option>
+            </select>
+            <button
+              onClick={() => setShowNewVerModal(true)}
+              className="rounded-lg bg-[#165DFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+            >
+              发布新版本
+            </button>
+          </div>
+        </div>
+
+        {/* Agent Meta Strip */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#EEF0F4] bg-[#FAFBFC] px-4 py-3">
+          <div className="flex items-center gap-3">
+            <div
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold text-white"
+              style={{ backgroundColor: selectedAgent.avatar_color || '#165DFF' }}
+            >
+              {selectedAgent.name.slice(0, 1)}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-[#1D2129]">{selectedAgent.name}</span>
+                <span className="rounded bg-[#E8FFEA] px-1.5 py-0.5 text-[10px] font-medium text-[#00B42A]">
+                  已发布
+                </span>
+                <span className="rounded bg-[#EDF2FE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#165DFF]">
+                  {selectedAgent.version}
+                </span>
+              </div>
+              <div className="mt-0.5 text-xs text-[#86909C]">{selectedAgent.description}</div>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-6 text-[11px] text-[#86909C]">
+            <div>
+              Agent ID:{' '}
+              <span className="font-mono text-[#1D2129]">{selectedAgent.id}</span>
+            </div>
+            <div>
+              活跃会话:{' '}
+              <span className="font-medium text-[#1D2129]">{selectedAgent.session_count} 个</span>
+            </div>
+            <div>
+              更新时间:{' '}
+              <span className="font-mono text-[#1D2129]">
+                {selectedAgent.updated_at ? new Date(selectedAgent.updated_at).toLocaleString() : '-'}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* 5 Crisp Underline Tabs (Exact WMA Order!) */}
+        <div className="flex gap-6 text-xs font-medium">
+          {[
+            { id: 'config', label: 'Agent 配置' },
+            { id: 'versions', label: `版本管理 (${versions.length})` },
+            { id: 'channels', label: '渠道配置' },
+            { id: 'access', label: '接入配置' },
+            { id: 'monitor', label: '数据监控' },
+          ].map((t) => (
+            <button
+              key={t.id}
+              onClick={() => {
+                setDetailTab(t.id as any)
+                if (t.id === 'monitor' || t.id === 'versions') loadDetailData(selectedAgent.id)
+              }}
+              className={`border-b-2 pb-2.5 transition ${
+                detailTab === t.id
+                  ? 'border-[#165DFF] text-[#165DFF]'
+                  : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* TAB 1: Agent 配置 (Left Form + Right Live Debug Chat) */}
+      {detailTab === 'config' && (
+        <div className="grid flex-1 min-h-0 grid-cols-1 gap-4 p-5 lg:grid-cols-12">
+          {/* Left Config Column */}
+          <div className="flex flex-col overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)] lg:col-span-7">
+            <div className="mb-4 flex items-center justify-between border-b border-[#F1F5F9] pb-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-[#1D2129]">Agent 配置</span>
+                <span className="rounded border border-[#D9DEE8] bg-[#F8FAFC] px-2 py-0.5 font-mono text-xs text-[#4E5969]">
+                  {selectedAgent.version}
+                </span>
+              </div>
+              <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-0.5 text-xs">
+                {[
+                  { id: 'basic', label: '基础配置' },
+                  { id: 'caps', label: '技能、连接器与知识库' },
+                  { id: 'sandbox', label: '网络与沙箱' },
+                ].map((st) => (
+                  <button
+                    key={st.id}
+                    onClick={() => setConfigSubTab(st.id as any)}
+                    className={`rounded-md px-3 py-1 font-medium transition ${
+                      configSubTab === st.id
+                        ? 'bg-white text-[#165DFF] shadow-sm'
+                        : 'text-[#4E5969] hover:text-[#1D2129]'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {configSubTab === 'basic' && (
+              <div className="space-y-4 text-xs">
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#4E5969]">模型</label>
+                  <select
+                    value={editModelId}
+                    onChange={(e) => setEditModelId(e.target.value)}
+                    className="w-full rounded-lg border border-[#D9DEE8] bg-white px-3 py-2 text-xs text-[#1D2129] outline-none focus:border-[#165DFF]"
+                  >
+                    {models.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.model_id}) {m.has_api_key ? '✓ 已配Key' : '[本地闭环模式]'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#4E5969]">
+                    提示词（System Prompt）
+                  </label>
+                  <textarea
+                    rows={6}
+                    value={editPrompt}
+                    onChange={(e) => setEditPrompt(e.target.value)}
+                    className="w-full rounded-lg border border-[#D9DEE8] p-3 text-xs leading-relaxed text-[#1D2129] outline-none focus:border-[#165DFF]"
+                  />
+                  <div className="mt-1 text-[11px] text-[#86909C]">
+                    定义 Agent 的角色、行为规范、引用约束与产物输出路径（`/workspace/outputs/`）
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#4E5969]">欢迎语</label>
+                  <textarea
+                    rows={2}
+                    value={editWelcome}
+                    onChange={(e) => setEditWelcome(e.target.value)}
+                    className="w-full rounded-lg border border-[#D9DEE8] p-2.5 text-xs text-[#1D2129] outline-none focus:border-[#165DFF]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#4E5969]">
+                    预设问题（每行一条，显示在员工对话开屏）
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={editStarters}
+                    onChange={(e) => setEditStarters(e.target.value)}
+                    className="w-full rounded-lg border border-[#D9DEE8] p-2.5 text-xs text-[#1D2129] outline-none focus:border-[#165DFF]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {configSubTab === 'caps' && (
+              <div className="space-y-5 text-xs">
+                <div>
+                  <div className="mb-2 font-semibold text-[#1D2129]">挂载企业技能 (Skills)</div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {skills.map((s) => (
+                      <label
+                        key={s.id}
+                        className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
+                          editSkills.includes(s.id)
+                            ? 'border-[#165DFF] bg-[#F0F6FF]'
+                            : 'border-[#E5E7EB] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={editSkills.includes(s.id)}
+                          onChange={() => toggleItem(editSkills, s.id, setEditSkills)}
+                          className="mt-0.5 accent-[#165DFF]"
+                        />
+                        <div>
+                          <div className="font-medium text-[#1D2129]">{s.name}</div>
+                          <div className="mt-0.5 text-[11px] text-[#86909C]">{s.category}</div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 font-semibold text-[#1D2129]">挂载外部连接器 (MCP Connectors)</div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {connectors.map((c) => (
+                      <label
+                        key={c.id}
+                        className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
+                          editConns.includes(c.id)
+                            ? 'border-[#165DFF] bg-[#F0F6FF]'
+                            : 'border-[#E5E7EB] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={editConns.includes(c.id)}
+                          onChange={() => toggleItem(editConns, c.id, setEditConns)}
+                          className="mt-0.5 accent-[#165DFF]"
+                        />
+                        <div>
+                          <div className="font-medium text-[#1D2129]">{c.name}</div>
+                          <div className="mt-0.5 font-mono text-[10px] text-[#86909C]">
+                            {c.endpoint_url}
+                          </div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-2 font-semibold text-[#1D2129]">挂载部门知识库 (Agentic RAG)</div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {kbs.map((kb) => (
+                      <label
+                        key={kb.id}
+                        className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
+                          editKBs.includes(kb.id)
+                            ? 'border-[#165DFF] bg-[#F0F6FF]'
+                            : 'border-[#E5E7EB] hover:bg-[#F8FAFC]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={editKBs.includes(kb.id)}
+                          onChange={() => toggleItem(editKBs, kb.id, setEditKBs)}
+                          className="mt-0.5 accent-[#165DFF]"
+                        />
+                        <div>
+                          <div className="font-medium text-[#1D2129]">{kb.name}</div>
+                          <div className="mt-0.5 text-[11px] text-[#86909C]">
+                            {kb.doc_count} 篇 · Parser: {kb.parser_driver}
+                          </div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {configSubTab === 'sandbox' && (
+              <div className="space-y-4 text-xs">
+                <div className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFBFC] p-4">
+                  <div>
+                    <div className="font-semibold text-[#1D2129]">启用云端隔离沙箱 (Docker Runtime)</div>
+                    <div className="mt-0.5 text-[#86909C]">
+                      Brain Outside Sandbox：仅代码执行与 Office 产物生成进入隔离容器，API Key 与凭据零入箱
+                    </div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={editSandbox}
+                    onChange={(e) => setEditSandbox(e.target.checked)}
+                    className="h-4 w-4 accent-[#165DFF]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block font-medium text-[#4E5969]">沙箱网络出访策略</label>
+                  <select
+                    value={editNetPolicy}
+                    onChange={(e) => setEditNetPolicy(e.target.value)}
+                    className="w-full rounded-lg border border-[#D9DEE8] bg-white px-3 py-2 text-xs text-[#1D2129]"
+                  >
+                    <option value="none">完全断网（none · 最安全推荐）</option>
+                    <option value="allowlist">企业域名白名单（allowlist）</option>
+                    <option value="public">允许公网访问（public）</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-auto flex items-center gap-2.5 border-t border-[#F1F5F9] pt-4">
+              <button
+                onClick={handleSaveConfig}
+                className="rounded-lg bg-[#165DFF] px-5 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                保存配置
+              </button>
+              <button
+                onClick={() => setShowNewVerModal(true)}
+                className="rounded-lg border border-[#D9DEE8] bg-white px-4 py-2 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+              >
+                保存并发布新版本
+              </button>
+            </div>
+          </div>
+
+          {/* Right Live Debug Chat Column (Exact Screenshot 2!) */}
+          <div className="flex min-h-[520px] flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)] lg:col-span-5">
+            <AgentChatPanel
+              agent={selectedAgent}
+              modelProviderId={editModelId}
+              sessionId={debugSessionId}
+              onSessionChange={setDebugSessionId}
+              events={debugEvents}
+              onEventsChange={setDebugEvents}
+              onCompleted={() => loadDetailData(selectedAgent.id)}
+              compact
+              headerTitle="效果测试"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: 版本管理 (Exact Screenshot 6!) */}
+      {detailTab === 'versions' && (
+        <div className="flex-1 overflow-y-auto p-6">
+          <div className="mx-auto max-w-6xl space-y-4">
+            <div className="flex items-center gap-2.5">
+              <button
+                onClick={() => setShowNewVerModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                创建版本
+              </button>
+              <button
+                onClick={() => setShowTrafficModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9DEE8] bg-white px-4 py-2 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+              >
+                <Sliders className="h-3.5 w-3.5" />
+                配置流量路由
+              </button>
+            </div>
+
+            <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[#E5E7EB] bg-[#F8FAFC] text-[#4E5969]">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">版本</th>
+                    <th className="px-4 py-3 font-medium">流量路由比例</th>
+                    <th className="px-4 py-3 font-medium">版本说明</th>
+                    <th className="px-4 py-3 font-medium">发布人</th>
+                    <th className="px-4 py-3 font-medium">模型</th>
+                    <th className="px-4 py-3 font-medium">发布时间</th>
+                    <th className="px-4 py-3 text-right font-medium">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F1F5F9]">
+                  {versions.map((v) => (
+                    <tr key={v.id} className="hover:bg-[#F9FAFB]">
+                      <td className="px-4 py-3.5">
+                        <span className="rounded bg-[#EDF2FE] px-2 py-0.5 font-mono font-medium text-[#165DFF]">
+                          {v.version_tag}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono font-semibold text-[#165DFF]">
+                        {v.traffic_weight > 0 ? `${v.traffic_weight}%` : '-'}
+                      </td>
+                      <td className="px-4 py-3.5 text-[#1D2129]">{v.description}</td>
+                      <td className="px-4 py-3.5 text-[#4E5969]">{v.published_by}</td>
+                      <td className="px-4 py-3.5 text-[#4E5969]">{v.model_name}</td>
+                      <td className="px-4 py-3.5 font-mono text-[11px] text-[#86909C]">
+                        {new Date(v.created_at).toLocaleString()}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right">
+                        <div className="inline-flex gap-3 whitespace-nowrap">
+                          <button
+                            onClick={() => setDiffVersion(v)}
+                            className="whitespace-nowrap text-[#165DFF] hover:underline"
+                          >
+                            查看 Manifest / 对比
+                          </button>
+                          {v.traffic_weight === 0 && (
+                            <button
+                              onClick={async () => {
+                                await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions/${v.id}`, {
+                                  method: 'DELETE',
+                                })
+                                loadDetailData(selectedAgent.id)
+                              }}
+                              className="whitespace-nowrap text-[#F53F3F] hover:underline"
+                            >
+                              删除
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: 渠道配置 */}
+      {detailTab === 'channels' && (
+        <div className="flex-1 overflow-y-auto p-6">
+          <div className="mx-auto max-w-5xl space-y-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              {[
+                { key: 'web', title: '独立 Web 工作台', desc: '员工可直接脱离 IM 在浏览器访问此智能体' },
+                { key: 'feishu', title: '飞书自建应用 (larkws 长连接)', desc: '在飞书群聊/私聊 @此智能体 无感调用' },
+                { key: 'dingtalk', title: '钉钉自建应用 (Stream 长连接)', desc: '在钉钉群聊/工作台免公网 IP 触发' },
+                { key: 'wecom', title: '企业微信智能机器人 (AIBot WS)', desc: '企微流式输出与模板审批卡片' },
+              ].map((ch) => {
+                const enabled = editChannels.includes(ch.key)
+                const chCfg = channels.find((c) => c.platform === ch.key)
+                return (
+                  <div
+                    key={ch.key}
+                    className="flex flex-col justify-between rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <div className="text-sm font-semibold text-[#1D2129]">{ch.title}</div>
+                        <div className="mt-1 text-xs text-[#86909C]">{ch.desc}</div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={() => toggleItem(editChannels, ch.key, setEditChannels)}
+                        className="h-4 w-4 accent-[#165DFF]"
+                      />
+                    </div>
+                    <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-[11px] text-[#4E5969]">
+                      <span>版本策略：{chCfg?.version_policy === 'pinned' ? '指定版本' : '跟随最新主流版本'}</span>
+                      <span className={enabled ? 'text-[#00B42A] font-medium' : 'text-[#86909C]'}>
+                        {enabled ? '● 已绑定渠道' : '○ 未启用'}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            <button
+              onClick={handleSaveConfig}
+              className="rounded-lg bg-[#165DFF] px-5 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+            >
+              保存渠道绑定
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: 接入配置 */}
+      {detailTab === 'access' && (
+        <div className="flex-1 overflow-y-auto p-6">
+          <div className="mx-auto max-w-5xl space-y-4 text-xs">
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-semibold text-[#1D2129]">公网 / 标准 SSE 访问</div>
+                  <div className="mt-0.5 text-[#86909C]">
+                    开启后允许业务系统通过标准 SSE 接口调用此 Agent（关闭后立即拒绝外部请求）
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={editAccess.public_api_enabled}
+                  onChange={(e) =>
+                    setEditAccess((p) => ({ ...p, public_api_enabled: e.target.checked }))
+                  }
+                  className="h-4 w-4 accent-[#165DFF]"
+                />
+              </div>
+              <div className="rounded-lg bg-[#F8FAFC] p-3 font-mono text-[11px] text-[#1D2129]">
+                POST /api/v1/chat/stream — {`{"agent_id":"${selectedAgent.id}","prompt":"..."}`}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-semibold text-[#1D2129]">内网私有链接访问 (VPC / LAN)</div>
+                  <div className="mt-0.5 text-[#86909C]">
+                    限定仅通过企业内网网关地址访问，数据不出局域网
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={editAccess.private_vpc_enabled}
+                  onChange={(e) =>
+                    setEditAccess((p) => ({ ...p, private_vpc_enabled: e.target.checked }))
+                  }
+                  className="h-4 w-4 accent-[#165DFF]"
+                />
+              </div>
+              <input
+                value={editAccess.private_endpoint}
+                onChange={(e) =>
+                  setEditAccess((p) => ({ ...p, private_endpoint: e.target.value }))
+                }
+                placeholder="内网访问地址，例如：http://10.0.12.8:8080/api/v1"
+                className="w-full rounded-lg border border-[#D9DEE8] px-3 py-2 font-mono text-xs text-[#1D2129]"
+              />
+            </div>
+
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Globe className="h-4 w-4 text-[#165DFF]" />
+                  <div>
+                    <div className="text-sm font-semibold text-[#1D2129]">A2A 协同发现开关 (Agent Card)</div>
+                    <div className="mt-0.5 text-[#86909C]">
+                      对外暴露标准 Agent Card 供其他企业智能体路由协同调用
+                    </div>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={editAccess.a2a_enabled}
+                  onChange={(e) =>
+                    setEditAccess((p) => ({ ...p, a2a_enabled: e.target.checked }))
+                  }
+                  className="h-4 w-4 accent-[#165DFF]"
+                />
+              </div>
+              <pre className="max-h-48 overflow-auto rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3 font-mono text-[11px] text-[#1D2129]">
+                {agentCardJSON}
+              </pre>
+            </div>
+
+            <button
+              onClick={handleSaveAccess}
+              className="rounded-lg bg-[#165DFF] px-5 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+            >
+              保存接入配置
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: 数据监控 / 实时监控 (Exact Screenshot 3!) */}
+      {detailTab === 'monitor' && (
+        <div className="flex-1 overflow-y-auto p-6">
+          <div className="mx-auto max-w-6xl space-y-5">
+            {/* Top Category Pills & Refresh */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { id: 'traffic', label: '用户流量', dot: 'bg-[#00B42A]' },
+                  { id: 'cost', label: '成本消耗', dot: 'bg-[#165DFF]' },
+                  { id: 'latency', label: '性能耗时', dot: 'bg-[#7C3AED]' },
+                  { id: 'quality', label: '质量状态', dot: 'bg-[#F59E0B]' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => setMonitorCategory(p.id as any)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                      monitorCategory === p.id
+                        ? 'bg-[#00B42A] text-white shadow-sm'
+                        : 'border border-[#E5E7EB] bg-white text-[#4E5969] hover:text-[#1D2129]'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        monitorCategory === p.id ? 'bg-white' : p.dot
+                      }`}
+                    />
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => loadDetailData(selectedAgent.id)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#4E5969] hover:text-[#165DFF]"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                最近 24 小时 · 刷新数据
+              </button>
+            </div>
+
+            {/* 5 Crisp KPI Cards */}
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <div className="text-xs text-[#86909C]">会话数 (Session)</div>
+                <div className="mt-2 text-2xl font-bold text-[#1D2129]">{kpi?.sessions ?? 0}</div>
+              </div>
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <div className="text-xs text-[#86909C]">活跃用户 (DAU)</div>
+                <div className="mt-2 text-2xl font-bold text-[#1D2129]">{kpi?.dau ?? 0}</div>
+              </div>
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <div className="text-xs text-[#86909C]">积分 / Token 消耗</div>
+                <div className="mt-2 text-2xl font-bold text-[#00B42A]">
+                  {(kpi?.credits_used ?? 0).toFixed(2)}
+                </div>
+                <div className="mt-0.5 font-mono text-[10px] text-[#86909C]">
+                  {kpi?.tokens_used ?? 0} tokens
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <div className="text-xs text-[#86909C]">首 Token 耗时 P50/P90/P99</div>
+                <div className="mt-2 font-mono text-sm font-bold text-[#0EA5E9]">
+                  {formatMs(kpi?.ttft_p50_ms ?? 0)} / {formatMs(kpi?.ttft_p90_ms ?? 0)} /{' '}
+                  {formatMs(kpi?.ttft_p99_ms ?? 0)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <div className="text-xs text-[#86909C]">单次对话耗时 P50/P90/P99</div>
+                <div className="mt-2 font-mono text-sm font-bold text-[#00B42A]">
+                  {formatMs(kpi?.duration_p50_ms ?? 0)} / {formatMs(kpi?.duration_p90_ms ?? 0)} /{' '}
+                  {formatMs(kpi?.duration_p99_ms ?? 0)}
+                </div>
+              </div>
+            </div>
+
+            {/* Trend Charts (Recharts AreaCharts!) */}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+                <div className="mb-4 text-sm font-semibold text-[#1D2129]">会话量趋势 (Session)</div>
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={metrics?.trend || []}>
+                      <defs>
+                        <linearGradient id="sessGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#10B981" stopOpacity={0.28} />
+                          <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                      <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#86909C' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#86909C' }} />
+                      <Tooltip />
+                      <Area
+                        type="monotone"
+                        dataKey="sessions"
+                        name="活跃 Session"
+                        stroke="#10B981"
+                        strokeWidth={2}
+                        fill="url(#sessGrad)"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+                <div className="mb-4 text-sm font-semibold text-[#1D2129]">对话量与异常趋势 (Trace)</div>
+                <div className="h-56">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={metrics?.trend || []}>
+                      <defs>
+                        <linearGradient id="traceGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.28} />
+                          <stop offset="95%" stopColor="#7C3AED" stopOpacity={0.02} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                      <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#86909C' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#86909C' }} />
+                      <Tooltip />
+                      <Area
+                        type="monotone"
+                        dataKey="traces"
+                        name="对话量"
+                        stroke="#7C3AED"
+                        strokeWidth={2}
+                        fill="url(#traceGrad)"
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="errors"
+                        name="异常数"
+                        stroke="#F53F3F"
+                        strokeWidth={2}
+                        fill="transparent"
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            {/* Top 10 Tools Distribution Bar Card */}
+            <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+              <div className="mb-4 flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#1D2129]">工具调用次数分布 (Top10 工具)</span>
+                <span className="text-xs text-[#86909C]">实时聚合自 PostgreSQL session_events</span>
+              </div>
+              {(metrics?.top_tools || []).length === 0 ? (
+                <div className="py-8 text-center text-xs text-[#86909C]">
+                  暂无工具调用记录，去「Agent 配置 → 效果测试」跑一次沙箱任务即可实时看到工具分布。
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {(metrics?.top_tools || []).map((t, i) => {
+                    const colors = ['#10B981', '#165DFF', '#06B6D4', '#7C3AED', '#F59E0B']
+                    const pct = Math.round((t.count / maxToolCount) * 100)
+                    return (
+                      <div key={t.name} className="flex items-center gap-3 text-xs">
+                        <div className="w-40 truncate text-right font-mono text-[#4E5969]">
+                          {t.name}
+                        </div>
+                        <div className="h-5 flex-1 overflow-hidden rounded bg-[#F2F3F5]">
+                          <div
+                            className="h-full rounded transition-all"
+                            style={{
+                              width: `${Math.max(8, pct)}%`,
+                              backgroundColor: colors[i % colors.length],
+                            }}
+                          />
+                        </div>
+                        <div className="w-16 font-mono font-semibold text-[#1D2129]">
+                          {t.count} 次
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Publish New Version */}
+      {showNewVerModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="text-base font-semibold text-[#1D2129]">发布新版本快照 (Manifest v2.0)</h3>
+            <p className="mt-1 text-xs text-[#86909C]">
+              将当前模型、System Prompt、Skills、连接器与知识库冻结为不可变版本快照，并切换为 100% 主流版本。
+            </p>
+            <textarea
+              rows={3}
+              value={newVerDesc}
+              onChange={(e) => setNewVerDesc(e.target.value)}
+              placeholder="输入本次版本变更说明，例如：优化销售报表提示词并新增财务合规 Skill"
+              className="mt-4 w-full rounded-lg border border-[#D9DEE8] p-3 text-xs text-[#1D2129] outline-none focus:border-[#165DFF]"
+            />
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => setShowNewVerModal(false)}
+                className="rounded-lg border border-[#D9DEE8] px-4 py-2 text-xs text-[#4E5969]"
+              >
+                取消
+              </button>
+              <button
+                onClick={handlePublishVersion}
+                className="rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white"
+              >
+                确认发布
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Canary Traffic Routing */}
+      {showTrafficModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="text-base font-semibold text-[#1D2129]">配置灰度流量路由</h3>
+            <p className="mt-1 text-xs text-[#86909C]">设置各版本的线上流量占比，所有版本之和必须等于 100%。</p>
+            <div className="mt-4 space-y-3">
+              {versions.map((v) => (
+                <div key={v.id} className="flex items-center justify-between text-xs">
+                  <span className="font-mono font-semibold text-[#165DFF]">{v.version_tag}</span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={trafficWeights[v.id] ?? 0}
+                      onChange={(e) =>
+                        setTrafficWeights((p) => ({ ...p, [v.id]: Number(e.target.value) }))
+                      }
+                      className="w-20 rounded-lg border border-[#D9DEE8] px-2.5 py-1 text-right font-mono"
+                    />
+                    <span>%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                onClick={() => setShowTrafficModal(false)}
+                className="rounded-lg border border-[#D9DEE8] px-4 py-2 text-xs text-[#4E5969]"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleSaveTraffic}
+                className="rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white"
+              >
+                保存路由
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Manifest v2.0 & Prompt Diff */}
+      {diffVersion && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <GitBranch className="h-4 w-4 text-[#165DFF]" />
+                <span className="text-sm font-semibold text-[#1D2129]">
+                  版本 {diffVersion.version_tag} · Manifest v2.0 与 Prompt 详情
+                </span>
+              </div>
+              <button onClick={() => setDiffVersion(null)}>
+                <X className="h-4 w-4 text-[#86909C]" />
+              </button>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2 text-xs">
+              <div>
+                <div className="mb-1.5 font-medium text-[#4E5969]">版本 System Prompt</div>
+                <pre className="max-h-64 overflow-auto rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3 whitespace-pre-wrap text-[#1D2129]">
+                  {diffVersion.system_prompt}
+                </pre>
+              </div>
+              <div>
+                <div className="mb-1.5 font-medium text-[#4E5969]">Manifest v2.0 JSON</div>
+                <pre className="max-h-64 overflow-auto rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3 font-mono text-[11px] text-[#1D2129]">
+                  {JSON.stringify(diffVersion.manifest, null, 2)}
+                </pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

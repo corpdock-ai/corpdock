@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1）
+# CorpDock REST & SSE API 参考（v0.2）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off`），保障 SSE 思考与工具流式推送实时到达。
 
@@ -20,11 +20,19 @@
 
 ## 3. Managed Agents（WMA）与企业 AI 资产
 - `GET / POST /api/v1/agents`、`PUT / DELETE /api/v1/agents/{id}`：企业智能体全生命周期管理
+- `POST /api/v1/agents/{id}/clone`：一键复制 Agent 副本
+- `PUT /api/v1/agents/{id}/publish-scope`：配置企业下发可见范围（全员 / 指定部门 / 仅自测）
+- `PUT /api/v1/agents/{id}/access`：配置公网 API、VPC 私有访问地址与 A2A 开关
+- `GET /api/v1/agents/{id}/agent-card.json`：动态输出标准 A2A Protocol Agent Card 发现文档
+- `GET / POST /api/v1/agents/{id}/versions`、`DELETE /api/v1/agents/{id}/versions/{vid}`：多版本快照（Manifest v2.0）管理
+- `PUT /api/v1/agents/{id}/traffic`：多版本灰度流量路由权重分配（权重总和强制校验 = 100%）
+- `GET /api/v1/agents/{id}/metrics`：实时监控聚合（会话数、DAU、Token/积分消耗、TTFT & 耗时 P50/P90/P99、24 小时趋势与 Top10 工具分布）
+- `GET /api/v1/traces`、`GET /api/v1/traces/{id}`：对话记录全链路追踪（支持多维筛选与 OpenTelemetry 风格 Span Waterfall 详情下钻）
 - `GET /api/v1/runtimes`、`DELETE /api/v1/runtimes/{id}`：查看活跃 Docker 沙箱容器并支持一键销毁
 - `GET / POST /api/v1/skills`：企业私有 `SKILL.md` 与下发策略管理
 - `GET / POST /api/v1/connectors`：MCP 连接器、工具白名单与高危审批清单管理
-- `GET / POST /api/v1/credentials`：AES-256-GCM 加密凭据保险库（接口永远仅返回脱敏掩码）
-- `GET / POST /api/v1/automations`：定时自动化任务与三端推送配置
+- `GET / POST /api/v1/credentials`、`POST /api/v1/credentials/{id}/rotate`：AES-256-GCM 加密凭据保险库与一键密钥轮换（接口永远仅返回脱敏掩码）
+- `GET / POST /api/v1/automations`、`POST /api/v1/automations/{id}/run`：定时自动化任务与一键「立即试跑」
 
 ## 4. 企业部门硬隔离知识库（Agentic RAG）
 - `GET / POST /api/v1/knowledge-bases`：创建与查询知识库（独立绑定部门权限、Parser 与 Embedding 模型）

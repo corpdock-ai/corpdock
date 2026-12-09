@@ -10,6 +10,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.2.0] - 2026-12-09
+
+### Added
+- **WorkBuddy Managed Agents (WMA) Enterprise Parity**: Audited all non-OpenAPI WorkBuddy Enterprise chapters and documented the full feature matrix in `docs/WMA_PARITY.md`
+- **Database Migration `002_wma_parity.sql` & Backend APIs (`wma_v2_handlers.go`)**:
+  - `agent_versions` (Manifest v2.0 snapshots, traffic weight routing, Diff support)
+  - `traces` with `spans JSONB` (`AGENT -> USER / SYSTEM / LLM / TOOL` waterfall spans recorded automatically on every Eino run)
+  - Agent clone, enterprise publish scope, VPC/A2A access config + live `GET /api/v1/agents/{id}/agent-card.json`
+  - Real-time Agent Metrics aggregation (`GET /api/v1/agents/{id}/metrics`: sessions, DAU, tokens/credits, TTFT/duration P50/P90/P99, 24h trends, Top10 tools)
+  - One-click Credential secret rotation (`POST /api/v1/credentials/{id}/rotate`) and Automation immediate test-run (`POST /api/v1/automations/{id}/run`)
+- **Crisp Light-Mode Enterprise Console UI Redesign**:
+  - Rebuilt the entire frontend in a bright, airy WorkBuddy-grade enterprise SaaS theme (`#F5F7FA` canvas, `#FFFFFF` cards, `#165DFF` royal-blue accent) with a collapsible grouped sidebar (`智能体构建 / 智能体运行 / 智能体管理 / 企业内互通`)
+  - **5-Tab Agent Detail Workbench (`AgentsWorkbench.tsx`)**: Split `Agent 配置` + live right-side `效果测试` chat, `版本管理` (+ Traffic Routing & Manifest v2.0 Diff modal), `渠道配置`, `接入配置` (+ live A2A Agent Card preview), and `数据监控` (Recharts emerald/violet AreaCharts + Top10 tools)
+  - **Trace & Waterfall Observability (`TracesPage.tsx`)**: `Trace (单轮对话)` / `Session (任务会话)` toggle, multi-filter bar, 4 KPI cards, and click-to-drill-down OpenTelemetry-style 2-pane Span Waterfall inspector
+  - Upgraded `AgentChatPanel.tsx`, `ChatWorkbench.tsx`, `AssetsPage.tsx`, `KnowledgePage.tsx`, and `EnterprisePage.tsx` with light-mode visual polish, one-click credential rotation, artifact preview + Trace jump, automation run-now, and runtime monitor
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

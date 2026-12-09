@@ -1,13 +1,24 @@
 import { useEffect, useState } from 'react'
 import {
+  Box,
+  CheckCircle2,
   Clock,
   Download,
+  ExternalLink,
+  Eye,
+  FileSpreadsheet,
   FileText,
   KeyRound,
+  Play,
   Plug,
   Plus,
+  RefreshCw,
+  RotateCw,
+  Search,
   ShieldAlert,
   Sparkles,
+  Trash2,
+  X,
 } from 'lucide-react'
 import {
   AgentItem,
@@ -15,56 +26,96 @@ import {
   AutomationItem,
   ConnectorItem,
   CredentialItem,
+  RuntimeItem,
   SkillItem,
   apiJSON,
   formatBytes,
 } from '../lib/api'
 
+export type AssetsSection = 'skills' | 'connectors' | 'credentials' | 'artifacts' | 'automations' | 'runtimes'
+
 interface Props {
+  section: AssetsSection
   agents: AgentItem[]
+  onJumpToSessionTrace?: (sessionId: string) => void
+  onReloadGlobal?: () => void
 }
 
-export default function AssetsPage({ agents }: Props) {
-  const [tab, setTab] = useState<'skills' | 'connectors' | 'credentials' | 'artifacts' | 'automations'>('skills')
+export default function AssetsPage({ section, agents, onJumpToSessionTrace, onReloadGlobal }: Props) {
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [connectors, setConnectors] = useState<ConnectorItem[]>([])
   const [credentials, setCredentials] = useState<CredentialItem[]>([])
   const [artifacts, setArtifacts] = useState<ArtifactItem[]>([])
   const [automations, setAutomations] = useState<AutomationItem[]>([])
+  const [runtimes, setRuntimes] = useState<RuntimeItem[]>([])
+  const [loading, setLoading] = useState(false)
+  const [toast, setToast] = useState('')
 
-  // Quick creation forms
+  // Search / filters
+  const [keyword, setKeyword] = useState('')
+  const [artifactAgentFilter, setArtifactAgentFilter] = useState('')
+
+  // Modals
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [previewSkill, setPreviewSkill] = useState<SkillItem | null>(null)
+  const [previewArtifact, setPreviewArtifact] = useState<ArtifactItem | null>(null)
+  const [rotateTarget, setRotateTarget] = useState<CredentialItem | null>(null)
+  const [rotateSecret, setRotateSecret] = useState('')
+  const [runningAutoId, setRunningAutoId] = useState('')
+
+  // Form fields
   const [skillName, setSkillName] = useState('')
-  const [skillCat, setSkillCat] = useState('财务分析')
+  const [skillCat, setSkillCat] = useState('办公效率')
+  const [skillDesc, setSkillDesc] = useState('')
   const [skillMD, setSkillMD] = useState('')
 
+  const [connName, setConnName] = useState('')
+  const [connURL, setConnURL] = useState('http://localhost:9090/mcp')
+  const [connDesc, setConnDesc] = useState('')
+  const [connApproval, setConnApproval] = useState('write_data,delete_record')
+
   const [credName, setCredName] = useState('')
+  const [credType, setCredType] = useState('api_key')
+  const [credDesc, setCredDesc] = useState('')
   const [credSecret, setCredSecret] = useState('')
 
-  const [connName, setConnName] = useState('')
-  const [connURL, setConnURL] = useState('')
-
   const [autoName, setAutoName] = useState('')
+  const [autoAgentId, setAutoAgentId] = useState(agents[0]?.id || 'agent-analyst')
   const [autoCron, setAutoCron] = useState('0 9 * * 1-5')
   const [autoPrompt, setAutoPrompt] = useState('')
 
+  function notify(msg: string) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 3000)
+  }
+
   async function refreshAll() {
-    const [sk, co, cr, ar, au] = await Promise.all([
-      apiJSON<{ items: SkillItem[] }>('/api/v1/skills'),
-      apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
-      apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials'),
-      apiJSON<{ items: ArtifactItem[] }>('/api/v1/artifacts'),
-      apiJSON<{ items: AutomationItem[] }>('/api/v1/automations'),
-    ])
-    setSkills(sk.items || [])
-    setConnectors(co.items || [])
-    setCredentials(cr.items || [])
-    setArtifacts(ar.items || [])
-    setAutomations(au.items || [])
+    setLoading(true)
+    try {
+      const [sk, co, cr, ar, au, rt] = await Promise.all([
+        apiJSON<{ items: SkillItem[] }>('/api/v1/skills'),
+        apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
+        apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials'),
+        apiJSON<{ items: ArtifactItem[] }>('/api/v1/artifacts'),
+        apiJSON<{ items: AutomationItem[] }>('/api/v1/automations'),
+        apiJSON<{ items: RuntimeItem[] }>('/api/v1/runtimes'),
+      ])
+      setSkills(sk.items || [])
+      setConnectors(co.items || [])
+      setCredentials(cr.items || [])
+      setArtifacts(ar.items || [])
+      setAutomations(au.items || [])
+      setRuntimes(rt.items || [])
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
     refreshAll().catch(() => {})
-  }, [])
+    setKeyword('')
+    setShowCreateModal(false)
+  }, [section])
 
   async function addSkill() {
     if (!skillName.trim()) return
@@ -73,39 +124,71 @@ export default function AssetsPage({ agents }: Props) {
       body: JSON.stringify({
         name: skillName.trim(),
         category: skillCat,
-        description: skillName.trim(),
-        content_md: skillMD || `# Skill: ${skillName}\n\n执行标准 SOP 说明...`,
+        description: skillDesc.trim() || skillName.trim(),
+        content_md: skillMD.trim() || `# ${skillName.trim()}\n\n## 执行步骤\n1. 读取输入上下文\n2. 调用沙箱生成标准结果\n`,
       }),
     })
     setSkillName('')
+    setSkillDesc('')
     setSkillMD('')
+    setShowCreateModal(false)
+    notify('企业 Skill 已发布')
     refreshAll()
+    onReloadGlobal?.()
+  }
+
+  async function addConnector() {
+    if (!connName.trim()) return
+    const approvalTools = connApproval
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    await apiJSON('/api/v1/connectors', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: connName.trim(),
+        description: connDesc.trim() || '企业自定义 MCP 连接器',
+        endpoint_url: connURL.trim() || 'http://localhost:9090/mcp',
+        tool_allowlist: ['read_data', ...approvalTools],
+        require_approval_tools: approvalTools,
+      }),
+    })
+    setConnName('')
+    setConnDesc('')
+    setShowCreateModal(false)
+    notify('MCP 连接器已注册')
+    refreshAll()
+    onReloadGlobal?.()
   }
 
   async function addCredential() {
     if (!credName.trim() || !credSecret.trim()) return
     await apiJSON('/api/v1/credentials', {
       method: 'POST',
-      body: JSON.stringify({ name: credName.trim(), secret_value: credSecret.trim(), cred_type: 'api_key' }),
+      body: JSON.stringify({
+        name: credName.trim(),
+        cred_type: credType,
+        description: credDesc.trim() || '企业托管凭据',
+        secret_value: credSecret.trim(),
+      }),
     })
     setCredName('')
+    setCredDesc('')
     setCredSecret('')
+    setShowCreateModal(false)
+    notify('凭据已使用 AES-256-GCM 加密入库')
     refreshAll()
   }
 
-  async function addConnector() {
-    if (!connName.trim()) return
-    await apiJSON('/api/v1/connectors', {
+  async function handleRotate() {
+    if (!rotateTarget || !rotateSecret.trim()) return
+    await apiJSON(`/api/v1/credentials/${rotateTarget.id}/rotate`, {
       method: 'POST',
-      body: JSON.stringify({
-        name: connName.trim(),
-        endpoint_url: connURL.trim() || 'http://localhost:9090/mcp',
-        tool_allowlist: ['read_data', 'write_data'],
-        require_approval_tools: ['write_data'],
-      }),
+      body: JSON.stringify({ secret_value: rotateSecret.trim() }),
     })
-    setConnName('')
-    setConnURL('')
+    setRotateTarget(null)
+    setRotateSecret('')
+    notify('密钥轮换成功，旧密文已覆盖')
     refreshAll()
   }
 
@@ -115,7 +198,7 @@ export default function AssetsPage({ agents }: Props) {
       method: 'POST',
       body: JSON.stringify({
         name: autoName.trim(),
-        agent_id: agents[0]?.id ?? '',
+        agent_id: autoAgentId || agents[0]?.id || '',
         cron_expr: autoCron,
         prompt: autoPrompt.trim(),
         push_channels: ['web', 'feishu', 'dingtalk', 'wecom'],
@@ -123,273 +206,886 @@ export default function AssetsPage({ agents }: Props) {
     })
     setAutoName('')
     setAutoPrompt('')
+    setShowCreateModal(false)
+    notify('自动化定时任务已创建')
     refreshAll()
   }
 
-  const tabs = [
-    { id: 'skills', label: `企业 Skills (${skills.length})`, icon: Sparkles },
-    { id: 'connectors', label: `MCP 连接器 (${connectors.length})`, icon: Plug },
-    { id: 'credentials', label: `AES 凭据库 (${credentials.length})`, icon: KeyRound },
-    { id: 'artifacts', label: `产物文件 (${artifacts.length})`, icon: FileText },
-    { id: 'automations', label: `定时任务 (${automations.length})`, icon: Clock },
-  ] as const
+  async function runAutomationNow(id: string) {
+    setRunningAutoId(id)
+    try {
+      const res = await apiJSON<{ status: string; trace_id?: string }>(`/api/v1/automations/${id}/run`, {
+        method: 'POST',
+      })
+      notify(`试跑完成（状态: ${res.status}${res.trace_id ? ` · Trace: ${res.trace_id}` : ''}）`)
+      refreshAll()
+    } catch (e: any) {
+      notify(`试跑失败：${e.message}`)
+    } finally {
+      setRunningAutoId('')
+    }
+  }
+
+  async function destroyRuntime(id: string) {
+    await apiJSON(`/api/v1/runtimes/${id}`, { method: 'DELETE' })
+    notify('沙箱容器已销毁并释放资源')
+    refreshAll()
+  }
+
+  const metaMap: Record<
+    AssetsSection,
+    { title: string; subtitle: string; createLabel?: string }
+  > = {
+    skills: {
+      title: '技能管理 (Skills)',
+      subtitle: '沉淀企业私有 SKILL.md 标准作业流程，一键挂载到多个数字员工，兼容 OpenClaw / WorkBuddy 技能格式。',
+      createLabel: '新建 Skill',
+    },
+    connectors: {
+      title: '连接器 (MCP Connectors)',
+      subtitle: '通过标准 Model Context Protocol 接入企业 ERP/CRM/数据库，支持读写分级与高危写入人工审批拦截。',
+      createLabel: '新建连接器',
+    },
+    credentials: {
+      title: '凭证管理 (AES-256-GCM 保险库)',
+      subtitle: '统一加密托管外部 API Key / OAuth Token，沙箱容器永不可见明文，支持一键无感轮换密钥。',
+      createLabel: '新增凭据',
+    },
+    artifacts: {
+      title: '产物文件中心',
+      subtitle: '集中归档所有智能体在 Docker 隔离沙箱内生成的 Excel、PDF、HTML 报告与图表文件，支持在线预览与 Trace 溯源。',
+    },
+    automations: {
+      title: '自动化任务 (Cron 定时推送)',
+      subtitle: '按 Cron 计划周期唤醒指定智能体产出报表并自动推送到飞书、钉钉、企业微信群，支持随时手动试跑。',
+      createLabel: '新建定时任务',
+    },
+    runtimes: {
+      title: '沙箱运行时监控 (Sandbox Runtime)',
+      subtitle: '实时观测每个任务会话分配的独立 Docker 隔离容器（CPU/内存配额、挂载目录），支持一键销毁释放。',
+    },
+  }
+
+  const currentMeta = metaMap[section]
+  const kw = keyword.trim().toLowerCase()
+
+  const filteredSkills = skills.filter(
+    (s) => !kw || s.name.toLowerCase().includes(kw) || s.category.toLowerCase().includes(kw)
+  )
+  const filteredConnectors = connectors.filter(
+    (c) => !kw || c.name.toLowerCase().includes(kw) || c.endpoint_url.toLowerCase().includes(kw)
+  )
+  const filteredCredentials = credentials.filter(
+    (c) => !kw || c.name.toLowerCase().includes(kw) || c.cred_type.toLowerCase().includes(kw)
+  )
+  const filteredArtifacts = artifacts.filter(
+    (a) =>
+      (!kw || a.filename.toLowerCase().includes(kw) || a.session_id.toLowerCase().includes(kw)) &&
+      (!artifactAgentFilter || a.agent_id === artifactAgentFilter)
+  )
+  const filteredAutomations = automations.filter(
+    (a) => !kw || a.name.toLowerCase().includes(kw) || a.prompt.toLowerCase().includes(kw)
+  )
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div>
-        <h2 className="text-lg font-semibold text-white">AI 企业资产与自动化中心</h2>
-        <p className="mt-1 text-xs text-zinc-400">
-          统一沉淀企业私有 SKILL.md、MCP 外部连接器（支持写操作审批拦截）、AES-256-GCM 凭据保险库、沙箱产物文件与定时推送任务。
-        </p>
+    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-[#1D2129]">{currentMeta.title}</h1>
+          <p className="mt-0.5 text-xs text-[#86909C]">{currentMeta.subtitle}</p>
+        </div>
+        <div className="flex items-center gap-2.5">
+          {toast && (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {toast}
+            </span>
+          )}
+          <button
+            onClick={() => refreshAll()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            刷新
+          </button>
+          {currentMeta.createLabel && (
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0E42D2]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {currentMeta.createLabel}
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
-        {tabs.map((t) => {
-          const Icon = t.icon
-          const active = tab === t.id
-          return (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
-                active
-                  ? 'bg-indigo-600 text-white'
-                  : 'border border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:text-zinc-100'
-              }`}
+      {/* Filter Bar */}
+      {section !== 'runtimes' && (
+        <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
+            <input
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="输入关键词快速筛选..."
+              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#165DFF] focus:outline-none"
+            />
+          </div>
+          {section === 'artifacts' && (
+            <select
+              value={artifactAgentFilter}
+              onChange={(e) => setArtifactAgentFilter(e.target.value)}
+              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
             >
-              <Icon className="h-3.5 w-3.5" />
-              {t.label}
-            </button>
-          )
-        })}
-      </div>
-
-      {tab === 'skills' && (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
-            <div className="text-xs font-medium text-zinc-300">上传企业自定义 Skill (兼容标准 SKILL.md)</div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              <input
-                value={skillName}
-                onChange={(e) => setSkillName(e.target.value)}
-                placeholder="Skill 名称（如：合同风控审查）"
-                className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-              />
-              <input
-                value={skillCat}
-                onChange={(e) => setSkillCat(e.target.value)}
-                placeholder="分类"
-                className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-              />
-              <button
-                onClick={addSkill}
-                className="inline-flex items-center justify-center gap-1 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-500"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                发布到企业库
-              </button>
-            </div>
-            <textarea
-              rows={2}
-              value={skillMD}
-              onChange={(e) => setSkillMD(e.target.value)}
-              placeholder="# Skill 指令内容 (Markdown)..."
-              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 p-2.5 font-mono text-xs text-zinc-200"
-            />
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {skills.map((s) => (
-              <div key={s.id} className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-white text-sm">{s.name}</span>
-                  <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] text-indigo-300">
-                    {s.category} · {s.policy_mode}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-zinc-400">{s.description}</p>
-                <pre className="mt-3 max-h-28 overflow-auto rounded-lg bg-zinc-950 p-2.5 font-mono text-[11px] text-zinc-400">
-                  {s.content_md}
-                </pre>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tab === 'connectors' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
-            <input
-              value={connName}
-              onChange={(e) => setConnName(e.target.value)}
-              placeholder="连接器名称（如：金蝶云星空 MCP）"
-              className="flex-1 min-w-[200px] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-            />
-            <input
-              value={connURL}
-              onChange={(e) => setConnURL(e.target.value)}
-              placeholder="MCP Server URL (http://...)"
-              className="flex-1 min-w-[220px] rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-            />
-            <button
-              onClick={addConnector}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
-            >
-              新建 MCP 连接器
-            </button>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {connectors.map((c) => (
-              <div key={c.id} className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-white text-sm">{c.name}</span>
-                  <span className="font-mono text-[10px] text-zinc-400">{c.transport}</span>
-                </div>
-                <div className="font-mono text-xs text-indigo-300">{c.endpoint_url}</div>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {(c.require_approval_tools || []).map((t) => (
-                    <span
-                      key={t}
-                      className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300"
-                    >
-                      <ShieldAlert className="h-3 w-3" />
-                      高危审批: {t}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {tab === 'credentials' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">
-            <input
-              value={credName}
-              onChange={(e) => setCredName(e.target.value)}
-              placeholder="凭据名称（如：ERP 生产 Token）"
-              className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-            />
-            <input
-              type="password"
-              value={credSecret}
-              onChange={(e) => setCredSecret(e.target.value)}
-              placeholder="密钥明文（落库前自动 AES-256-GCM 加密）"
-              className="flex-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-            />
-            <button
-              onClick={addCredential}
-              className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white"
-            >
-              加密入库
-            </button>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {credentials.length === 0 ? (
-              <div className="col-span-2 py-8 text-center text-xs text-zinc-500">
-                暂未存入企业凭据；存入后仅展示脱敏掩码，沙箱容器永不可见明文。
-              </div>
-            ) : (
-              credentials.map((cr) => (
-                <div key={cr.id} className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-white text-sm">{cr.name}</span>
-                    <span className="font-mono text-xs text-emerald-400">{cr.masked_secret}</span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-zinc-500">
-                    类型: {cr.cred_type} · AES-256-GCM 加密托管
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
-      )}
-
-      {tab === 'artifacts' && (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-          {artifacts.length === 0 ? (
-            <div className="py-10 text-center text-xs text-zinc-500">
-              尚无沙箱交付产物；去「独立对话工作台」点击预设问题生成 Q4 销售 Excel/HTML 报告后将在此集中归档。
-            </div>
-          ) : (
-            <div className="divide-y divide-zinc-800/80">
-              {artifacts.map((a) => (
-                <div key={a.id} className="flex items-center justify-between py-3">
-                  <div>
-                    <div className="text-sm font-medium text-zinc-100">{a.filename}</div>
-                    <div className="text-[11px] text-zinc-500">
-                      Session: {a.session_id} · {formatBytes(a.size_bytes)} · {a.mime_type}
-                    </div>
-                  </div>
-                  <a
-                    href={a.download_url}
-                    download={a.filename}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    下载文件
-                  </a>
-                </div>
+              <option value="">全部智能体</option>
+              {agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
               ))}
-            </div>
+            </select>
           )}
         </div>
       )}
 
-      {tab === 'automations' && (
-        <div className="space-y-4">
-          <div className="grid gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4 sm:grid-cols-4">
-            <input
-              value={autoName}
-              onChange={(e) => setAutoName(e.target.value)}
-              placeholder="定时任务名"
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-            />
-            <input
-              value={autoCron}
-              onChange={(e) => setAutoCron(e.target.value)}
-              placeholder="Cron (0 9 * * 1-5)"
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-white"
-            />
-            <input
-              value={autoPrompt}
-              onChange={(e) => setAutoPrompt(e.target.value)}
-              placeholder="执行提示词（跑完推三端 IM）"
-              className="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-            />
-            <button
-              onClick={addAutomation}
-              className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white"
+      {/* ==================== SKILLS ==================== */}
+      {section === 'skills' && (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {filteredSkills.map((s) => (
+            <div
+              key={s.id}
+              className="flex flex-col justify-between rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#165DFF]/40 hover:shadow-xs"
             >
-              添加定时任务
-            </button>
-          </div>
-          <div className="grid gap-3 md:grid-cols-2">
-            {automations.map((au) => (
-              <div key={au.id} className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-white text-sm">{au.name}</span>
-                  <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
-                    {au.cron_expr}
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+                      <Sparkles className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold text-[#1D2129]">{s.name}</div>
+                      <div className="font-mono text-[11px] text-[#86909C]">
+                        {s.slug} · {s.version || 'v1.0.0'}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-[#F2F3F5] px-2 py-0.5 text-[10px] font-medium text-[#4E5969]">
+                    {s.category}
                   </span>
                 </div>
-                <p className="mt-2 text-xs text-zinc-400">{au.prompt}</p>
-                <div className="mt-3 flex gap-1.5">
-                  {(au.push_channels || []).map((c) => (
-                    <span
-                      key={c}
-                      className="rounded border border-zinc-800 bg-zinc-950 px-2 py-0.5 text-[10px] uppercase text-zinc-400"
-                    >
-                      推送: {c}
+                <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#4E5969]">{s.description}</p>
+                <pre className="mt-3 max-h-24 overflow-hidden rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] p-2.5 font-mono text-[11px] text-[#4E5969]">
+                  {s.content_md}
+                </pre>
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-[#F2F3F5] pt-3 text-[11px]">
+                <span className="rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+                  策略: {s.policy_mode || 'auto'}
+                </span>
+                <button
+                  onClick={() => setPreviewSkill(s)}
+                  className="inline-flex items-center gap-1 font-medium text-[#165DFF] hover:underline"
+                >
+                  <Eye className="h-3.5 w-3.5" />
+                  查看 SKILL.md
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ==================== CONNECTORS ==================== */}
+      {section === 'connectors' && (
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
+              <tr>
+                <th className="px-4 py-3 font-medium">连接器名称</th>
+                <th className="px-4 py-3 font-medium">协议 / 端点地址</th>
+                <th className="px-4 py-3 font-medium">白名单工具</th>
+                <th className="px-4 py-3 font-medium">高危审批拦截</th>
+                <th className="px-4 py-3 text-right font-medium">状态</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F2F3F5]">
+              {filteredConnectors.map((c) => (
+                <tr key={c.id} className="hover:bg-[#F7F8FA]/80">
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+                        <Plug className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-[#1D2129]">{c.name}</div>
+                        <div className="text-[11px] text-[#86909C]">{c.description}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#4E5969]">
+                      {c.transport || 'streamable_http'}
                     </span>
-                  ))}
+                    <div className="mt-1 font-mono text-[11px] text-[#165DFF]">{c.endpoint_url}</div>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <div className="flex flex-wrap gap-1">
+                      {(c.tool_allowlist || []).map((t) => (
+                        <span
+                          key={t}
+                          className="rounded border border-[#E5E7EB] bg-[#FAFAFB] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]"
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <div className="flex flex-wrap gap-1">
+                      {(c.require_approval_tools || []).length === 0 ? (
+                        <span className="text-[#86909C]">无需人工审批</span>
+                      ) : (
+                        c.require_approval_tools.map((t) => (
+                          <span
+                            key={t}
+                            className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-amber-700"
+                          >
+                            <ShieldAlert className="h-3 w-3" />
+                            {t}
+                          </span>
+                        ))
+                      )}
+                    </div>
+                  </td>
+                  <td className="px-4 py-3.5 text-right">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                      已就绪
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ==================== CREDENTIALS ==================== */}
+      {section === 'credentials' && (
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
+              <tr>
+                <th className="px-4 py-3 font-medium">凭据名称</th>
+                <th className="px-4 py-3 font-medium">类型</th>
+                <th className="px-4 py-3 font-medium">脱敏掩码（AES-256-GCM 托管）</th>
+                <th className="px-4 py-3 font-medium">状态 / 最近轮换</th>
+                <th className="px-4 py-3 text-right font-medium">操作</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F2F3F5]">
+              {filteredCredentials.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-xs text-[#86909C]">
+                    尚未存入企业凭据，点击右上角「新增凭据」安全托管密钥。
+                  </td>
+                </tr>
+              ) : (
+                filteredCredentials.map((cr) => (
+                  <tr key={cr.id} className="hover:bg-[#F7F8FA]/80">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                          <KeyRound className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <div className="font-semibold text-[#1D2129]">{cr.name}</div>
+                          <div className="text-[11px] text-[#86909C]">{cr.description || cr.id}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[11px] text-[#4E5969]">
+                        {cr.cred_type}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 font-mono text-xs text-emerald-700">{cr.masked_secret}</td>
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                        {cr.status || 'active'}
+                      </span>
+                      {cr.rotated_at && (
+                        <div className="mt-1 font-mono text-[10px] text-[#86909C]">
+                          轮换于 {new Date(cr.rotated_at).toLocaleString()}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      <button
+                        onClick={() => {
+                          setRotateTarget(cr)
+                          setRotateSecret('')
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+                      >
+                        <RotateCw className="h-3 w-3" />
+                        轮换密钥
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ==================== ARTIFACTS ==================== */}
+      {section === 'artifacts' && (
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
+              <tr>
+                <th className="px-4 py-3 font-medium">产物文件名</th>
+                <th className="px-4 py-3 font-medium">来源会话</th>
+                <th className="px-4 py-3 font-medium">文件大小 / MIME</th>
+                <th className="px-4 py-3 font-medium">生成时间</th>
+                <th className="px-4 py-3 text-right font-medium">操作</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F2F3F5]">
+              {filteredArtifacts.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-12 text-center text-xs text-[#86909C]">
+                    暂无沙箱交付产物；去「独立工作台」或「智能体 → 效果测试」运行数据分析任务生成 Excel / HTML 报告即可在此归档。
+                  </td>
+                </tr>
+              ) : (
+                filteredArtifacts.map((a) => {
+                  const isExcel = a.filename.endsWith('.xlsx') || a.filename.endsWith('.csv')
+                  const canPreview =
+                    a.filename.endsWith('.html') ||
+                    a.filename.endsWith('.md') ||
+                    a.filename.endsWith('.txt') ||
+                    a.filename.endsWith('.json') ||
+                    a.mime_type?.startsWith('image/')
+                  return (
+                    <tr key={a.id} className="hover:bg-[#F7F8FA]/80">
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center gap-2.5">
+                          <div
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+                              isExcel ? 'bg-emerald-50 text-emerald-600' : 'bg-[#EDF2FE] text-[#165DFF]'
+                            }`}
+                          >
+                            {isExcel ? (
+                              <FileSpreadsheet className="h-4 w-4" />
+                            ) : (
+                              <FileText className="h-4 w-4" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="font-semibold text-[#1D2129]">{a.filename}</div>
+                            <div className="font-mono text-[10px] text-[#86909C]">{a.rel_path}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-[11px] text-[#4E5969]">{a.session_id}</td>
+                      <td className="px-4 py-3.5">
+                        <div className="font-mono text-[#1D2129]">{formatBytes(a.size_bytes)}</div>
+                        <div className="text-[10px] text-[#86909C]">{a.mime_type}</div>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono text-[11px] text-[#86909C]">
+                        {new Date(a.created_at).toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          {canPreview && (
+                            <button
+                              onClick={() => setPreviewArtifact(a)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                            >
+                              <Eye className="h-3 w-3" />
+                              预览
+                            </button>
+                          )}
+                          {onJumpToSessionTrace && (
+                            <button
+                              onClick={() => onJumpToSessionTrace(a.session_id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                            >
+                              <ExternalLink className="h-3 w-3" />
+                              溯源
+                            </button>
+                          )}
+                          <a
+                            href={a.download_url}
+                            download={a.filename}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                          >
+                            <Download className="h-3 w-3" />
+                            下载
+                          </a>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ==================== AUTOMATIONS ==================== */}
+      {section === 'automations' && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {filteredAutomations.map((au) => {
+            const agentName = agents.find((a) => a.id === au.agent_id)?.name || au.agent_id
+            return (
+              <div
+                key={au.id}
+                className="flex flex-col justify-between rounded-xl border border-[#E5E7EB] bg-white p-5"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                        <Clock className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <div className="text-sm font-semibold text-[#1D2129]">{au.name}</div>
+                        <div className="text-[11px] text-[#86909C]">绑定智能体：{agentName}</div>
+                      </div>
+                    </div>
+                    <span className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 font-mono text-[11px] font-medium text-[#165DFF]">
+                      {au.cron_expr}
+                    </span>
+                  </div>
+                  <p className="mt-3 rounded-lg bg-[#F7F8FA] p-3 text-xs leading-relaxed text-[#4E5969]">
+                    {au.prompt}
+                  </p>
+                </div>
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F3F5] pt-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(au.push_channels || []).map((c) => (
+                      <span
+                        key={c}
+                        className="rounded bg-[#EDF2FE] px-2 py-0.5 text-[10px] font-medium uppercase text-[#165DFF]"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                    {au.last_status && (
+                      <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
+                        最近: {au.last_status}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => runAutomationNow(au.id)}
+                    disabled={runningAutoId === au.id}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+                  >
+                    <Play className="h-3 w-3" />
+                    {runningAutoId === au.id ? '执行中...' : '立即试跑'}
+                  </button>
                 </div>
               </div>
-            ))}
+            )
+          })}
+        </div>
+      )}
+
+      {/* ==================== RUNTIMES ==================== */}
+      {section === 'runtimes' && (
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
+              <tr>
+                <th className="px-4 py-3 font-medium">沙箱容器 / 驱动</th>
+                <th className="px-4 py-3 font-medium">绑定会话 (Session)</th>
+                <th className="px-4 py-3 font-medium">资源配额</th>
+                <th className="px-4 py-3 font-medium">状态</th>
+                <th className="px-4 py-3 font-medium">最近活跃</th>
+                <th className="px-4 py-3 text-right font-medium">操作</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F2F3F5]">
+              {runtimes.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-xs text-[#86909C]">
+                    当前没有运行中的沙箱容器；触发一次数据分析任务时将自动按需拉起隔离容器。
+                  </td>
+                </tr>
+              ) : (
+                runtimes.map((rt) => (
+                  <tr key={rt.id} className="hover:bg-[#F7F8FA]/80">
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                          <Box className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <div className="font-mono font-semibold text-[#1D2129]">
+                            {(rt.container_id || rt.id).slice(0, 16)}
+                          </div>
+                          <div className="text-[11px] text-[#86909C]">Driver: {rt.driver}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 font-mono text-[11px] text-[#4E5969]">{rt.session_id}</td>
+                    <td className="px-4 py-3.5 font-mono text-[11px] text-[#1D2129]">
+                      {rt.cpu_limit} vCPU · {rt.memory_mb} MB
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          rt.status === 'running'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-[#F2F3F5] text-[#4E5969]'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            rt.status === 'running' ? 'bg-emerald-500' : 'bg-[#86909C]'
+                          }`}
+                        />
+                        {rt.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 font-mono text-[11px] text-[#86909C]">
+                      {new Date(rt.last_active_at).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-3.5 text-right">
+                      <button
+                        onClick={() => destroyRuntime(rt.id)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        销毁释放
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* ==================== CREATE MODAL ==================== */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+              <h3 className="text-sm font-semibold text-[#1D2129]">{currentMeta.createLabel}</h3>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="rounded-md p-1 text-[#86909C] hover:bg-[#F7F8FA]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5 p-5 text-xs">
+              {section === 'skills' && (
+                <>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">Skill 名称</label>
+                    <input
+                      value={skillName}
+                      onChange={(e) => setSkillName(e.target.value)}
+                      placeholder="例如：合同风控审查 SOP"
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">分类</label>
+                      <input
+                        value={skillCat}
+                        onChange={(e) => setSkillCat(e.target.value)}
+                        className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">简介</label>
+                      <input
+                        value={skillDesc}
+                        onChange={(e) => setSkillDesc(e.target.value)}
+                        placeholder="一句话描述适用场景"
+                        className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">SKILL.md 指令内容</label>
+                    <textarea
+                      rows={5}
+                      value={skillMD}
+                      onChange={(e) => setSkillMD(e.target.value)}
+                      placeholder="# Skill 指令内容 (Markdown)..."
+                      className="w-full rounded-lg border border-[#E5E7EB] p-2.5 font-mono text-xs text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+                    />
+                  </div>
+                </>
+              )}
+
+              {section === 'connectors' && (
+                <>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">连接器名称</label>
+                    <input
+                      value={connName}
+                      onChange={(e) => setConnName(e.target.value)}
+                      placeholder="例如：金蝶云星空 ERP MCP"
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">MCP Server Endpoint URL</label>
+                    <input
+                      value={connURL}
+                      onChange={(e) => setConnURL(e.target.value)}
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">需人工审批的高危工具（逗号分隔）</label>
+                    <input
+                      value={connApproval}
+                      onChange={(e) => setConnApproval(e.target.value)}
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">说明</label>
+                    <input
+                      value={connDesc}
+                      onChange={(e) => setConnDesc(e.target.value)}
+                      placeholder="连接器用途说明"
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
+                    />
+                  </div>
+                </>
+              )}
+
+              {section === 'credentials' && (
+                <>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">凭据名称</label>
+                    <input
+                      value={credName}
+                      onChange={(e) => setCredName(e.target.value)}
+                      placeholder="例如：ERP 生产环境 Token"
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">凭据类型</label>
+                    <select
+                      value={credType}
+                      onChange={(e) => setCredType(e.target.value)}
+                      className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-[#1D2129]"
+                    >
+                      <option value="api_key">API Key</option>
+                      <option value="bearer_token">Bearer Token</option>
+                      <option value="oauth_client">OAuth Client Secret</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">密钥明文（自动 AES-256-GCM 加密）</label>
+                    <input
+                      type="password"
+                      value={credSecret}
+                      onChange={(e) => setCredSecret(e.target.value)}
+                      placeholder="sk-..."
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">用途备注</label>
+                    <input
+                      value={credDesc}
+                      onChange={(e) => setCredDesc(e.target.value)}
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
+                    />
+                  </div>
+                </>
+              )}
+
+              {section === 'automations' && (
+                <>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">任务名称</label>
+                    <input
+                      value={autoName}
+                      onChange={(e) => setAutoName(e.target.value)}
+                      placeholder="例如：每日 9 点经营早报"
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">执行智能体</label>
+                      <select
+                        value={autoAgentId}
+                        onChange={(e) => setAutoAgentId(e.target.value)}
+                        className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-[#1D2129]"
+                      >
+                        {agents.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">Cron 表达式</label>
+                      <input
+                        value={autoCron}
+                        onChange={(e) => setAutoCron(e.target.value)}
+                        className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">自动执行提示词</label>
+                    <textarea
+                      rows={3}
+                      value={autoPrompt}
+                      onChange={(e) => setAutoPrompt(e.target.value)}
+                      placeholder="请汇总昨日核心业务数据并生成简报推送到管理群..."
+                      className="w-full rounded-lg border border-[#E5E7EB] p-2.5 text-[#1D2129]"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="rounded-lg border border-[#E5E7EB] bg-white px-4 py-1.5 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
+              >
+                取消
+              </button>
+              <button
+                onClick={() => {
+                  if (section === 'skills') addSkill()
+                  else if (section === 'connectors') addConnector()
+                  else if (section === 'credentials') addCredential()
+                  else if (section === 'automations') addAutomation()
+                }}
+                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                确认保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== ROTATE CREDENTIAL MODAL ==================== */}
+      {rotateTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+              <h3 className="text-sm font-semibold text-[#1D2129]">轮换凭据密钥 · {rotateTarget.name}</h3>
+              <button onClick={() => setRotateTarget(null)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-xs">
+              <div className="rounded-lg bg-[#F7F8FA] px-3 py-2 text-[#4E5969]">
+                当前脱敏掩码：<span className="font-mono text-emerald-700">{rotateTarget.masked_secret}</span>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[#1D2129]">输入新密钥明文</label>
+                <input
+                  type="password"
+                  value={rotateSecret}
+                  onChange={(e) => setRotateSecret(e.target.value)}
+                  placeholder="输入新密钥，提交后即时重加密生效"
+                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+              <button
+                onClick={() => setRotateTarget(null)}
+                className="rounded-lg border border-[#E5E7EB] bg-white px-4 py-1.5 text-xs font-medium text-[#4E5969]"
+              >
+                取消
+              </button>
+              <button
+                onClick={handleRotate}
+                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+              >
+                确认轮换
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== SKILL PREVIEW MODAL ==================== */}
+      {previewSkill && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+          <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+              <div>
+                <h3 className="text-sm font-semibold text-[#1D2129]">{previewSkill.name}</h3>
+                <p className="text-[11px] text-[#86909C]">SKILL.md 定义全文</p>
+              </div>
+              <button onClick={() => setPreviewSkill(null)} className="text-[#86909C] hover:text-[#1D2129]">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <pre className="flex-1 overflow-auto whitespace-pre-wrap bg-[#F7F8FA] p-5 font-mono text-xs leading-relaxed text-[#1D2129]">
+              {previewSkill.content_md}
+            </pre>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== ARTIFACT PREVIEW MODAL ==================== */}
+      {previewArtifact && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+          <div className="flex h-[82vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+              <div>
+                <div className="text-sm font-semibold text-[#1D2129]">{previewArtifact.filename}</div>
+                <div className="font-mono text-[11px] text-[#86909C]">
+                  {formatBytes(previewArtifact.size_bytes)} · {previewArtifact.mime_type}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewArtifact.download_url}
+                  download={previewArtifact.filename}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  下载文件
+                </a>
+                <button
+                  onClick={() => setPreviewArtifact(null)}
+                  className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F7F8FA]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <iframe
+              src={previewArtifact.download_url}
+              title={previewArtifact.filename}
+              className="flex-1 w-full bg-white"
+            />
           </div>
         </div>
       )}

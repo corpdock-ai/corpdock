@@ -17,15 +17,24 @@ export interface AgentEvent {
   timestamp?: string
 }
 
+export interface AgentAccessConfig {
+  public_api_enabled: boolean
+  private_vpc_enabled: boolean
+  private_endpoint: string
+  a2a_enabled: boolean
+}
+
 export interface AgentItem {
   id: string
   slug: string
   name: string
   avatar: string
+  avatar_color: string
   description: string
   welcome_message: string
   starter_prompts: string[]
   model_provider_id: string
+  model_name?: string
   system_prompt: string
   skill_ids: string[]
   connector_ids: string[]
@@ -34,8 +43,80 @@ export interface AgentItem {
   sandbox_enabled: boolean
   network_policy: string
   version: string
+  publish_scope: string
+  access_config: AgentAccessConfig
   allowed_dept_ids: string[]
   enabled: boolean
+  updated_at: string
+  session_count: number
+}
+
+export interface AgentVersionItem {
+  id: string
+  version_tag: string
+  traffic_weight: number
+  description: string
+  model_provider_id: string
+  model_name: string
+  system_prompt: string
+  welcome_message: string
+  starter_prompts: string[]
+  skill_ids: string[]
+  connector_ids: string[]
+  kb_ids: string[]
+  manifest: Record<string, any>
+  published_by: string
+  created_at: string
+}
+
+export interface AgentMetricsResp {
+  agent_id: string
+  kpi: {
+    sessions: number
+    dau: number
+    traces: number
+    errors: number
+    tokens_used: number
+    credits_used: number
+    ttft_p50_ms: number
+    ttft_p90_ms: number
+    ttft_p99_ms: number
+    duration_p50_ms: number
+    duration_p90_ms: number
+    duration_p99_ms: number
+  }
+  trend: Array<{ time: string; sessions: number; traces: number; errors: number }>
+  top_tools: Array<{ name: string; count: number }>
+}
+
+export interface TraceSpan {
+  id: string
+  kind: 'USER' | 'SYSTEM' | 'LLM' | 'TOOL' | string
+  name: string
+  start_ms: number
+  duration_ms: number
+  status: string
+  input: string
+  output: string
+}
+
+export interface TraceItem {
+  id: string
+  session_id: string
+  agent_id: string
+  agent_name: string
+  agent_color?: string
+  user_id: string
+  channel: string
+  input_text: string
+  output_text: string
+  status: string
+  duration_ms: number
+  first_token_ms: number
+  tokens_used: number
+  cost_credits: number
+  spans?: TraceSpan[]
+  created_at: string
 }
 
 export interface ModelItem {
@@ -59,6 +140,7 @@ export interface SessionItem {
   channel: string
   title: string
   status: string
+  created_at: string
   updated_at: string
 }
 
@@ -98,6 +180,7 @@ export interface SkillItem {
   policy_mode: string
   allowed_dept_ids: string[]
   enabled: boolean
+  updated_at: string
 }
 
 export interface ConnectorItem {
@@ -120,6 +203,8 @@ export interface CredentialItem {
   masked_secret: string
   description: string
   allowed_dept_ids: string[]
+  status: string
+  rotated_at: string
 }
 
 export interface KBItem {
@@ -170,6 +255,8 @@ export interface ChannelConfigItem {
   has_secret: boolean
   masked_secret: string
   default_agent_id: string
+  version_policy: string
+  pinned_version: string
   enabled: boolean
   status: string
 }
@@ -215,4 +302,10 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+export function formatMs(ms: number): string {
+  if (!ms) return '0ms'
+  if (ms < 1000) return `${ms}ms`
+  return `${(ms / 1000).toFixed(2)}s`
 }
