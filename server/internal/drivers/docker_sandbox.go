@@ -5,26 +5,36 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
 )
 
 // DockerSandbox implements core.SandboxRuntime using the official Docker Go SDK.
-// Architecture: "Brain Outside Sandbox" — zero credentials inside containers, persistent /workspace volume per session.
+// Hardened with:
+// - "Brain Outside Sandbox" (NetworkMode=none, CapDrop=ALL, no-new-privileges, PidsLimit=128)
+// - Symlink-escape prevention on workspace read/write (no docker cp root extraction)
+// - IdleSweeper (reclaims idle containers to protect small 2C4G servers while preserving workspace files)
+// - OrphanReaper (cleans stale managed containers on server boot or manual sweep)
 type DockerSandbox struct {
 	cli           *client.Client
 	workspaceRoot string
 	defaultImage  string
 	cpuCores      float64
 	memoryMB      int64
+
+	mu           sync.Mutex
+	lastActiveAt map[string]time.Time // containerName -> last activity timestamp
 }
 
 func NewDockerSandbox(workspaceRoot, defaultImage string) (*DockerSandbox, error) {
@@ -41,10 +51,24 @@ func NewDockerSandbox(workspaceRoot, defaultImage string) (*DockerSandbox, error
 		defaultImage:  defaultImage,
 		cpuCores:      0.5,
 		memoryMB:      512,
+		lastActiveAt:  make(map[string]time.Time),
 	}, nil
 }
 
-func (d *DockerSandbox) Name() string { return "docker (Docker SDK)" }
+func (d *DockerSandbox) Name() string { return "docker (Docker SDK + IdleSweeper)" }
+
+func (d *DockerSandbox) touch(sessionID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.lastActiveAt[d.containerName(sessionID)] = time.Now()
+}
+
+func (d *DockerSandbox) touchByContainerName(cname string) {
+	cname = strings.TrimPrefix(cname, "/")
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.lastActiveAt[cname] = time.Now()
+}
 
 func (d *DockerSandbox) WorkspaceDir(sessionID string) string {
 	clean := sanitizeID(sessionID)
@@ -77,6 +101,8 @@ func (d *DockerSandbox) Create(ctx context.Context, sessionID string, image stri
 	}
 
 	cname := d.containerName(sessionID)
+	d.touch(sessionID)
+
 	// Reuse existing container if already created for this session
 	if info, err := d.cli.ContainerInspect(ctx, cname); err == nil {
 		if !info.State.Running {
@@ -125,6 +151,9 @@ func (d *DockerSandbox) Create(ctx context.Context, sessionID string, image stri
 }
 
 func (d *DockerSandbox) Exec(ctx context.Context, runtimeID string, cmd []string) (core.ExecResult, error) {
+	if info, err := d.cli.ContainerInspect(ctx, runtimeID); err == nil {
+		d.touchByContainerName(info.Name)
+	}
 	execCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
@@ -161,18 +190,92 @@ func (d *DockerSandbox) Exec(ctx context.Context, runtimeID string, cmd []string
 	}, nil
 }
 
-// UploadFile writes a file directly into the session's persistent workspace safely (prevents path traversal).
+// SweepIdle removes managed sandbox containers that have been idle longer than maxIdle
+// (or any stopped/exited orphan containers), reclaiming host RAM while keeping /workspace files intact.
+func (d *DockerSandbox) SweepIdle(ctx context.Context, maxIdle time.Duration, onReaped func(containerID, sessionID string)) (int, error) {
+	f := filters.NewArgs(filters.Arg("label", "corpdock.managed=true"))
+	list, err := d.cli.ContainerList(ctx, container.ListOptions{All: true, Filters: f})
+	if err != nil {
+		return 0, err
+	}
+	now := time.Now()
+	reaped := 0
+	for _, c := range list {
+		cname := ""
+		if len(c.Names) > 0 {
+			cname = strings.TrimPrefix(c.Names[0], "/")
+		}
+		sessID := c.Labels["corpdock.session_id"]
+
+		d.mu.Lock()
+		last, seen := d.lastActiveAt[cname]
+		d.mu.Unlock()
+		if !seen {
+			last = time.Unix(c.Created, 0)
+		}
+
+		isStopped := c.State != "running"
+		isIdle := maxIdle <= 0 || now.Sub(last) >= maxIdle
+		if isStopped || isIdle {
+			if err := d.cli.ContainerRemove(ctx, c.ID, container.RemoveOptions{Force: true}); err == nil {
+				reaped++
+				d.mu.Lock()
+				delete(d.lastActiveAt, cname)
+				d.mu.Unlock()
+				if onReaped != nil {
+					onReaped(c.ID, sessID)
+				}
+			}
+		}
+	}
+	return reaped, nil
+}
+
+// StartIdleSweeper launches a background goroutine that reaps orphans on startup and periodically cleans idle sandboxes.
+func (d *DockerSandbox) StartIdleSweeper(ctx context.Context, interval, maxIdle time.Duration, onReaped func(containerID, sessionID string)) {
+	if interval <= 0 {
+		interval = 2 * time.Minute
+	}
+	if maxIdle <= 0 {
+		maxIdle = 15 * time.Minute
+	}
+	go func() {
+		// Reap stale containers left over from previous server runs immediately on startup
+		if n, err := d.SweepIdle(ctx, maxIdle, onReaped); err == nil && n > 0 {
+			log.Printf("[Sandbox IdleSweeper] startup orphan sweep reclaimed %d idle/stale sandbox containers", n)
+		}
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if n, err := d.SweepIdle(ctx, maxIdle, onReaped); err == nil && n > 0 {
+					log.Printf("[Sandbox IdleSweeper] reclaimed %d idle sandbox containers (>%v idle)", n, maxIdle)
+				}
+			}
+		}
+	}()
+}
+
+// UploadFile writes a file into the session's workspace while guarding against path traversal and symlink escapes.
 func (d *DockerSandbox) UploadFile(ctx context.Context, sessionID string, remotePath string, content io.Reader) error {
+	d.touch(sessionID)
 	ws, err := d.ensureWorkspace(sessionID)
 	if err != nil {
 		return err
 	}
-	target, err := safeJoin(ws, remotePath)
+	target, err := safeJoinNoSymlink(ws, remotePath)
 	if err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o777); err != nil {
 		return err
+	}
+	// Re-verify after MkdirAll that final target itself is not an attacker-planted symlink
+	if fi, err := os.Lstat(target); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("security violation: refusing to write through symlink %s", remotePath)
 	}
 	f, err := os.Create(target)
 	if err != nil {
@@ -184,15 +287,20 @@ func (d *DockerSandbox) UploadFile(ctx context.Context, sessionID string, remote
 }
 
 func (d *DockerSandbox) DownloadFile(ctx context.Context, sessionID string, remotePath string) (io.ReadCloser, error) {
+	d.touch(sessionID)
 	ws := d.WorkspaceDir(sessionID)
-	target, err := safeJoin(ws, remotePath)
+	target, err := safeJoinNoSymlink(ws, remotePath)
 	if err != nil {
 		return nil, err
+	}
+	if fi, err := os.Lstat(target); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+		return nil, fmt.Errorf("security violation: refusing to read symlink %s", remotePath)
 	}
 	return os.Open(target)
 }
 
 func (d *DockerSandbox) ListOutputs(ctx context.Context, sessionID string) ([]string, error) {
+	d.touch(sessionID)
 	outDir := filepath.Join(d.WorkspaceDir(sessionID), "outputs")
 	entries, err := os.ReadDir(outDir)
 	if err != nil {
@@ -203,7 +311,7 @@ func (d *DockerSandbox) ListOutputs(ctx context.Context, sessionID string) ([]st
 	}
 	var files []string
 	for _, e := range entries {
-		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && e.Type()&os.ModeSymlink == 0 {
 			files = append(files, e.Name())
 		}
 	}
@@ -239,9 +347,38 @@ func sanitizeID(s string) string {
 func safeJoin(root, rel string) (string, error) {
 	rel = strings.TrimPrefix(rel, "/workspace/")
 	rel = strings.TrimPrefix(rel, "/")
-	clean := filepath.Clean(filepath.Join(root, rel))
-	if !strings.HasPrefix(clean, filepath.Clean(root)) {
+	cleanRoot := filepath.Clean(root)
+	clean := filepath.Clean(filepath.Join(cleanRoot, rel))
+	if clean != cleanRoot && !strings.HasPrefix(clean, cleanRoot+string(filepath.Separator)) {
 		return "", fmt.Errorf("invalid path outside workspace: %s", rel)
 	}
 	return clean, nil
+}
+
+// safeJoinNoSymlink resolves existing parent directories via EvalSymlinks to block container-created symlink escapes.
+func safeJoinNoSymlink(root, rel string) (string, error) {
+	target, err := safeJoin(root, rel)
+	if err != nil {
+		return "", err
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		realRoot = filepath.Clean(root)
+	}
+	// Walk upward to the deepest existing ancestor and ensure its resolved path stays inside realRoot
+	cur := target
+	for {
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			if resolved != realRoot && !strings.HasPrefix(resolved, realRoot+string(filepath.Separator)) {
+				return "", fmt.Errorf("symlink escape blocked: %s -> %s", rel, resolved)
+			}
+			break
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			break
+		}
+		cur = parent
+	}
+	return target, nil
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/observability"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -321,30 +322,122 @@ func (e *EinoAgentEngine) loadConnectors(ctx context.Context, connIDs []string) 
 	return out
 }
 
-func (e *EinoAgentEngine) loadRecentHistory(ctx context.Context, sessionID string, limit int) []*schema.Message {
+// loadRecentHistory loads conversation turns since the latest compaction checkpoint and
+// automatically compacts long histories (>10 turns or >10,000 runes) to prevent context overflow & save tokens.
+func (e *EinoAgentEngine) loadRecentHistory(ctx context.Context, sessionID string, lm loadedModel) ([]*schema.Message, string) {
+	// 1. Check latest compaction checkpoint seq & summary
+	var compSeq int
+	var compSummary string
+	_ = e.store.Pool.QueryRow(ctx, `
+		SELECT seq, content FROM session_events
+		WHERE session_id=$1 AND event_type='compaction'
+		ORDER BY seq DESC LIMIT 1
+	`, sessionID).Scan(&compSeq, &compSummary)
+
+	// 2. Load turns after the compaction checkpoint
 	rows, err := e.store.Pool.Query(ctx, `
-		SELECT event_type, content FROM (
-			SELECT seq, event_type, content FROM session_events
-			WHERE session_id=$1 AND event_type IN ('user', 'message')
-			ORDER BY seq DESC LIMIT $2
-		) sub ORDER BY seq ASC
-	`, sessionID, limit)
+		SELECT seq, event_type, content FROM session_events
+		WHERE session_id=$1 AND seq > $2 AND event_type IN ('user', 'message')
+		ORDER BY seq ASC LIMIT 40
+	`, sessionID, compSeq)
 	if err != nil {
-		return nil
+		return nil, ""
 	}
 	defer rows.Close()
-	var msgs []*schema.Message
+
+	type turn struct {
+		seq     int
+		role    string
+		content string
+	}
+	var turns []turn
+	totalRunes := len([]rune(compSummary))
 	for rows.Next() {
-		var et, c string
-		if rows.Scan(&et, &c) == nil && strings.TrimSpace(c) != "" {
-			if et == "user" {
-				msgs = append(msgs, schema.UserMessage(c))
-			} else if et == "message" {
-				msgs = append(msgs, schema.AssistantMessage(c, nil))
+		var t turn
+		if rows.Scan(&t.seq, &t.role, &t.content) == nil && strings.TrimSpace(t.content) != "" {
+			turns = append(turns, t)
+			totalRunes += len([]rune(t.content))
+		}
+	}
+
+	var notice string
+	// 3. Auto-compact when >10 uncompacted turns OR >10,000 runes (keep last 4 verbatim)
+	if len(turns) > 10 || (len(turns) > 4 && totalRunes > 10000) {
+		keepTail := 4
+		older := turns[:len(turns)-keepTail]
+		recent := turns[len(turns)-keepTail:]
+
+		var transcript strings.Builder
+		if compSummary != "" {
+			transcript.WriteString("【此前摘要】\n" + compSummary + "\n\n")
+		}
+		for _, t := range older {
+			label := "用户"
+			if t.role == "message" {
+				label = "助手"
+			}
+			c := t.content
+			if r := []rune(c); len(r) > 400 {
+				c = string(r[:400]) + "..."
+			}
+			fmt.Fprintf(&transcript, "%s: %s\n", label, c)
+		}
+
+		newSummary := e.summarizeTurns(ctx, lm, transcript.String())
+		if newSummary != "" {
+			// Persist compaction checkpoint right after the last compacted turn's seq
+			var nextSeq int
+			_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq),0)+1 FROM session_events WHERE session_id=$1`, sessionID).Scan(&nextSeq)
+			savedRunes := max(0, len([]rune(transcript.String()))-len([]rune(newSummary)))
+			metaB, _ := json.Marshal(map[string]any{"compacted_turns": len(older), "saved_chars": savedRunes})
+			_, _ = e.store.Pool.Exec(context.Background(), `
+				INSERT INTO session_events (id, session_id, seq, event_type, content, metadata)
+				VALUES ($1,$2,$3,'compaction',$4,$5::jsonb)
+			`, "ev-"+uuid.NewString()[:8], sessionID, nextSeq, newSummary, string(metaB))
+
+			// Re-append kept tail references in memory; checkpoint only summarizes older turns
+			compSummary = newSummary
+			turns = recent
+			notice = fmt.Sprintf("长对话自动压缩（Compaction）：已将前 %d 条历史消息压缩为精炼记忆，节省约 %d 字符上下文成本。", len(older), savedRunes)
+		}
+	}
+
+	var msgs []*schema.Message
+	if strings.TrimSpace(compSummary) != "" {
+		msgs = append(msgs, schema.SystemMessage("【本会话历史记忆摘要（已自动压缩）】\n"+compSummary))
+	}
+	for _, t := range turns {
+		if t.role == "user" {
+			msgs = append(msgs, schema.UserMessage(t.content))
+		} else {
+			msgs = append(msgs, schema.AssistantMessage(t.content, nil))
+		}
+	}
+	return msgs, notice
+}
+
+func (e *EinoAgentEngine) summarizeTurns(ctx context.Context, lm loadedModel, transcript string) string {
+	if strings.TrimSpace(lm.APIKey) != "" {
+		sCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		if cm, err := openai.NewChatModel(sCtx, &openai.ChatModelConfig{
+			BaseURL: lm.BaseURL, APIKey: lm.APIKey, Model: lm.ModelID, Timeout: 20 * time.Second,
+		}); err == nil {
+			resp, err := cm.Generate(sCtx, []*schema.Message{
+				schema.SystemMessage("你是对话上下文压缩助手。请把以下多轮历史对话压缩为 200 字以内的中文要点摘要，必须保留关键数字、已确认事实、产物文件名与未完成待办。"),
+				schema.UserMessage(transcript),
+			})
+			if err == nil && strings.TrimSpace(resp.Content) != "" {
+				return strings.TrimSpace(resp.Content)
 			}
 		}
 	}
-	return msgs
+	// Deterministic fallback if offline
+	r := []rune(transcript)
+	if len(r) > 600 {
+		return string(r[:600]) + "\n...(历史已自动压缩)"
+	}
+	return transcript
 }
 
 func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan core.AgentEvent, error) {
@@ -360,8 +453,8 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 
 	ag, lm := e.loadAgentAndModel(ctx, req.AgentID, req.ModelProviderID)
 
-	// Load prior turns BEFORE inserting current user prompt!
-	priorHistory := e.loadRecentHistory(ctx, req.SessionID, 8)
+	// Load prior turns (with auto-compaction if long) BEFORE inserting current user prompt!
+	priorHistory, compactionNotice := e.loadRecentHistory(ctx, req.SessionID, lm)
 
 	// Ensure session exists in PostgreSQL
 	title := req.Prompt
@@ -498,6 +591,11 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 	}
 
 	emit("user", req.Prompt, map[string]any{"channel": req.Channel, "agent_id": ag.ID, "version": ag.VersionTag})
+	if compactionNotice != "" {
+		spC := recorder.BeginSpan("SYSTEM", "context.compaction", "auto-compress long history")
+		recorder.EndSpan(spC, "ok", compactionNotice, "", 0, 0, 0)
+		emit(core.EventThinking, compactionNotice, map[string]any{"compaction": true})
+	}
 
 	go func() {
 		defer close(ch)
@@ -965,17 +1063,18 @@ func (e *EinoAgentEngine) executeTool(
 
 	case "web_fetch":
 		u, _ := args["url"].(string)
-		if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
-			return "仅允许访问 http:// 或 https:// 协议地址", map[string]any{"ok": false}
+		if err := security.ValidateExternalURL(ctx, u, false); err != nil {
+			return err.Error(), map[string]any{"ok": false, "ssrf_blocked": true}
 		}
 		hReq, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 		if err != nil {
 			return "构造请求失败: " + err.Error(), map[string]any{"ok": false}
 		}
 		hReq.Header.Set("User-Agent", "CorpDock-Agent/0.3")
-		resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(hReq)
+		safeClient := security.NewSafeHTTPClient(15*time.Second, false)
+		resp, err := safeClient.Do(hReq)
 		if err != nil {
-			return "抓取失败: " + err.Error(), map[string]any{"ok": false}
+			return "抓取被拦截或失败: " + err.Error(), map[string]any{"ok": false}
 		}
 		defer resp.Body.Close()
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))

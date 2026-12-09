@@ -402,3 +402,26 @@ func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
 		"ok": true, "chunks_embedded": count, "message": fmt.Sprintf("已完成 %d 个知识切片的 1024 维 pgvector 向量化入库", count),
 	})
 }
+
+// ==================== 6. SANDBOX IDLE SWEEP ====================
+
+func (s *Server) handleSweepRuntimes(w http.ResponseWriter, r *http.Request) {
+	ds, ok := s.registry.Sandbox.(*drivers.DockerSandbox)
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "docker sandbox not active"})
+		return
+	}
+	maxIdle := 15 * time.Minute
+	if r.URL.Query().Get("force_all") == "1" {
+		maxIdle = 0
+	}
+	reaped, err := ds.SweepIdle(r.Context(), maxIdle, func(containerID, sessionID string) {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE runtimes SET status='reaped', last_active_at=NOW() WHERE container_id=$1 OR session_id=$2`, containerID, sessionID)
+	})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "sweep_idle_sandboxes", "runtime", "all", map[string]any{"reaped": reaped})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "reaped": reaped, "message": fmt.Sprintf("已清理回收 %d 个闲置/孤儿沙箱容器（工作区文件保留）", reaped)})
+}

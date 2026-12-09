@@ -81,6 +81,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/traces/{id}", s.handleGetTraceDetail)
 
 	mux.HandleFunc("GET /api/v1/runtimes", s.handleListRuntimes)
+	mux.HandleFunc("POST /api/v1/runtimes/sweep", s.handleSweepRuntimes)
 	mux.HandleFunc("DELETE /api/v1/runtimes/{id}", s.handleDestroyRuntime)
 
 	mux.HandleFunc("GET /api/v1/skills", s.handleListSkills)

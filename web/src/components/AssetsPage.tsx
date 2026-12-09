@@ -277,6 +277,14 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
     refreshAll()
   }
 
+  async function sweepRuntimes() {
+    const res = await apiJSON<{ reaped: number; message?: string }>('/api/v1/runtimes/sweep?force_all=1', {
+      method: 'POST',
+    })
+    notify(res.message || `已回收 ${res.reaped} 个闲置沙箱`)
+    refreshAll()
+  }
+
   const metaMap: Record<
     AssetsSection,
     { title: string; subtitle: string; createLabel?: string }
@@ -354,6 +362,15 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             刷新
           </button>
+          {section === 'runtimes' && (
+            <button
+              onClick={sweepRuntimes}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-100"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              一键回收闲置沙箱
+            </button>
+          )}
           {currentMeta.createLabel && (
             <button
               onClick={() => setShowCreateModal(true)}

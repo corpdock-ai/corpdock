@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -40,7 +41,14 @@ func main() {
 		sb = &drivers.DockerSandboxStub{}
 	} else {
 		sb = dockerSB
-		log.Printf("Docker SDK SandboxRuntime ready (workspace=%s, image=%s)", cfg.WorkspaceRoot, cfg.SandboxImage)
+		idleMins := 15
+		if v, err := strconv.Atoi(os.Getenv("CORPDOCK_SANDBOX_IDLE_MINUTES")); err == nil && v > 0 {
+			idleMins = v
+		}
+		dockerSB.StartIdleSweeper(ctx, 2*time.Minute, time.Duration(idleMins)*time.Minute, func(containerID, sessionID string) {
+			_, _ = store.Pool.Exec(context.Background(), `UPDATE runtimes SET status='reaped', last_active_at=NOW() WHERE container_id=$1 OR session_id=$2`, containerID, sessionID)
+		})
+		log.Printf("Docker SDK SandboxRuntime ready (workspace=%s, image=%s, idle_reap=%dm)", cfg.WorkspaceRoot, cfg.SandboxImage, idleMins)
 	}
 
 	emb := &drivers.OpenAICompatEmbedding{
