@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.1）
+# CorpDock REST & SSE API 参考（v0.1.4）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -8,11 +8,14 @@
 - `GET /api/v1/system/modules`：读取数据库中的模块空间热插拔配置
 - `PUT /api/v1/system/modules`：更新 `agent_engine` / `sandbox_runtime` / `knowledge_engine` / `doc_parser` / `embedding_provider` 策略
 
-## 2. 独立对话工作台、文件上传与产物交付
-- `POST /api/v1/chat/stream`：SSE 流式发起自主 Agent 任务
-  - 请求体：`{ "session_id", "agent_id", "model_provider_id", "user_id", "prompt", "channel" }`
-  - 事件流：`session` → `thinking_delta` / `thinking` → `tool_call` → `tool_result` → `artifact` → `message_delta` → `message` → `done`
-- `POST /api/v1/sessions/{id}/upload`：上传附件至该会话隔离沙箱 `/workspace/uploads/`（`multipart/form-data`, field=`file`）
+## 2. 独立对话工作台、多模态粘贴识图、后台断线续传与产物交付
+- `POST /api/v1/chat/stream`：SSE 流式发起自主 Agent 任务（后台 `RunHub` 托管，页面刷新不中断）
+  - 请求体：`{ "session_id", "agent_id", "model_provider_id", "user_id", "prompt", "channel", "image_keys": [], "image_urls": [], "scoped_kb_ids": [], "scoped_doc_ids": [], "preferred_skill_slugs": [], "thinking_effort": "normal|high", "enable_web_search": true }`
+  - 事件流（均携带递增 `id:` 序号支持断点续传）：`session` → `thinking_delta` / `thinking` → `tool_call` → `tool_result` → `artifact` → `message_delta` → `message` → `done`
+- `GET /api/v1/sessions/{id}/status`：查询该会话后台 Agent 任务是否仍在运行及最新事件 `seq`
+- `GET /api/v1/sessions/{id}/stream?after_seq=N`：断线/刷新后无缝重连并从第 `N` 帧后继续接收实时 SSE 流
+- `POST /api/v1/sessions/{id}/cancel`：真正中止正在后台运行的 Go Eino Agent 任务
+- `POST /api/v1/sessions/{id}/upload`：上传附件或 `Cmd+V` 粘贴截图（`multipart/form-data`, field=`file`）；同时写入沙箱 `/workspace/uploads/`，图片自动归档至 RustFS/S3 `chat-images/` 并返回 `is_image`/`object_key`/`image_url` 供视觉大模型直读
 - `GET /api/v1/sessions`：列出最近会话历史
 - `GET /api/v1/sessions/{id}/events`：按序回放 `Session-as-Event-Log` 全量事件
 - `GET /api/v1/artifacts`：集中查询沙箱交付产物列表（支持 `?session_id=` 过滤）

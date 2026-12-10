@@ -12,6 +12,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.1.4] - 2026-12-10
+
+### Added & Changed
+- **Direct Chat Image Paste/Upload & Native Multimodal Vision (`router.go`, `eino_agent.go`, `AgentChatPanel.tsx`)**:
+  - Added `Cmd+V` clipboard screenshot paste and image upload preview chips in the Chat Workbench; uploaded images archive automatically to RustFS/S3 (`chat-images/{session_id}/...`) while remaining available inside `/workspace/uploads/`
+  - Wired native CloudWeGo Eino `schema.UserInputMultiContent` (`ChatMessagePartTypeImageURL` base64 data URI) directly to vision-capable models (`supports_vision: true`, e.g., `deepseek-v4.1-flash`), with automatic VLM caption/OCR fallback when chatting with text-only models
+  - Persisted attached image URLs into `session_events.metadata.images` so pasted/uploaded images render inline inside user bubbles both live and upon session reload
+- **Complete Enterprise Living Wiki Tool Suite (`agent_tools_v2.go`, `WikiPage.tsx`)**:
+  - Added **`wiki_list_spaces`** and **`wiki_replace_text`** (exact partial patch + unified diff + automatic `wiki_revisions` snapshot), expanding the built-in right-path catalog to **29 tools**
+  - Updated `wiki_write_page` and `wiki_replace_text` to automatically extract and persist `[[双向链接]]` (`outbound_links`) and initial `v1` snapshots into `wiki_revisions`
+  - Hardened Markdown `urlTransform` in `WikiPage.tsx` against non-allowlisted protocols and enabled one-click title prefill when clicking an uncreated `[[Wiki 双链]]`
+
+### Verified (`v0.1.4`)
+- Go `-race` tests (6/6 packages, including new `multimodal_wiki_test.go` covering native `UserInputMultiContent` construction & Wiki partial replacement + link extraction)
+- Live E2E multimodal vision test: uploaded real PNG bar chart (`q4_revenue_chart.png`) to RustFS -> `deepseek-v4.1-flash` natively read all 4 regional revenues (`4,820k`, `3,190k`, `2,640k`, `1,580k`), `+64.2% YoY`, and `128.6%` target attainment directly from the pasted image
+- Live E2E 3-tool Wiki loop: Agent sequentially executed `wiki_list_spaces` -> `wiki_write_page` -> `wiki_replace_text`, verified `revision=2`, `outbound_links=['财务合规指南','审批流程']`, and 2 immutable `wiki_revisions` snapshots
+
 ## [0.1.3] - 2026-12-10
 
 ### Added & Changed

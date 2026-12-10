@@ -1,4 +1,4 @@
-# CorpDock v0.1.3 纯右路 Agentic RAG 工具全清单（27 内置工具 + 动态 MCP）
+# CorpDock v0.1.4 纯右路 Agentic RAG 工具全清单（29 内置工具 + 动态 MCP）
 
 CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构：不维护割裂的“静态问答流”，而是把企业知识库、图谱、Living Wiki、长期记忆、联网搜索、断网沙箱 SQL 数据分析、离线 Semble 代码检索与企业 MCP 连接器统一拆分为细粒度工具，由大模型按任务自主规划、多轮组合调用，并受**按智能体粒度的工具白名单**与**部门级 SQL 硬隔离**双重约束。
 
@@ -25,13 +25,15 @@ CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构�
 | `memory_save` | 长期记忆写入 | 写入 | 将员工长期偏好（如汇报模板、关注指标）持久化至 `user_memories`，后续对话自动复用 |
 | `search_conversations` | 历史会话检索 | 只读 | 跨历史会话检索此前讨论过的业务方案、数据结论与决策背景 |
 
-## 三、企业 Living Wiki（3 个工具）
+## 三、企业 Living Wiki（5 个工具）
 
 | 工具名 | 中文名称 | 风险级别 | 核心能力与触发场景 |
 | --- | --- | --- | --- |
+| `wiki_list_spaces` | 列出 Wiki 空间与目录 | 只读 | 列出当前部门有权访问的企业 Living Wiki 空间及核心页面 `slug`/`title`/版本号清单 |
 | `wiki_search` | 企业 Wiki 检索 | 只读 | 检索部门授权的知识库活文档 Wiki 与私有代码仓 Semble DeepWiki 页面 |
 | `wiki_read_page` | Wiki 页面精读 | 只读 | 读取指定 Wiki 页面的完整 Markdown 正文与 Mermaid 架构图 |
-| `wiki_write_page` | Wiki 活文档写入 | 写入 | 由 Agent 自动新建或修订企业 Wiki 页面（支持 Mermaid 与 `[[双向链接]]`，自动留存不可篡改历史快照 `wiki_revisions`） |
+| `wiki_write_page` | Wiki 活文档写入 | 写入 | 由 Agent 自动新建或整页修订企业 Wiki 页面（自动提取 `[[双向链接]]` 并留存不可篡改历史快照 `wiki_revisions`） |
+| `wiki_replace_text` | Wiki 精准局部修订 | 写入 | 对已有 Wiki 页面执行精确搜索替换并输出 Unified Diff，自动更新 `outbound_links` 与 `wiki_revisions` 快照 |
 
 ## 四、企业受控联网与网页浏览（3 个工具）
 

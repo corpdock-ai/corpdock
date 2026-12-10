@@ -2,6 +2,7 @@ package drivers
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -120,11 +121,12 @@ func (a loadedAgent) dbID() *string {
 }
 
 type loadedModel struct {
-	ID      string
-	Name    string
-	BaseURL string
-	APIKey  string
-	ModelID string
+	ID             string
+	Name           string
+	BaseURL        string
+	APIKey         string
+	ModelID        string
+	SupportsVision bool
 }
 
 type boundMCPTool struct {
@@ -285,10 +287,11 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 	// Priority: explicit model_provider_id with key -> default enabled model with key -> explicit model -> default
 	tryLoadModel := func(q string, args ...any) bool {
 		var id, name, base, encKey, mid string
-		if err := e.store.Pool.QueryRow(ctx, q, args...).Scan(&id, &name, &base, &encKey, &mid); err != nil {
+		var vision bool
+		if err := e.store.Pool.QueryRow(ctx, q, args...).Scan(&id, &name, &base, &encKey, &mid, &vision); err != nil {
 			return false
 		}
-		lm.ID, lm.Name, lm.BaseURL, lm.ModelID = id, name, base, mid
+		lm.ID, lm.Name, lm.BaseURL, lm.ModelID, lm.SupportsVision = id, name, base, mid, vision
 		if encKey != "" {
 			if dec, err := e.vault.Decrypt(encKey); err == nil && dec != "" {
 				lm.APIKey = dec
@@ -299,19 +302,19 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 	}
 
 	if overrideModelID != "" {
-		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
+		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE) FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
 			// keep loaded metadata even if no key
 		}
 	} else {
 		// Try agent's configured model first; if it has no API key yet, fallback to any default model that DOES have a key!
 		loadedKey := false
 		if targetModel != "" {
-			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
+			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE) FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
 		}
 		if !loadedKey {
-			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
+			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
 				// No key in DB at all; load default chat metadata for display
-				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
+				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
 				if e.cfg.LLMAPIKey != "" {
 					lm.APIKey = e.cfg.LLMAPIKey
 				}
@@ -715,7 +718,11 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 		}
 	}
 
-	emit("user", req.Prompt, map[string]any{"channel": req.Channel, "agent_id": ag.ID, "version": ag.VersionTag})
+	userEvMeta := map[string]any{"channel": req.Channel, "agent_id": ag.ID, "version": ag.VersionTag}
+	if len(req.ImageURLs) > 0 {
+		userEvMeta["images"] = req.ImageURLs
+	}
+	emit("user", req.Prompt, userEvMeta)
 	if compactionNotice != "" {
 		spC := recorder.BeginSpan("SYSTEM", "context.compaction", "auto-compress long history")
 		recorder.EndSpan(spC, "ok", compactionNotice, "", 0, 0, 0)
@@ -909,7 +916,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 
 	messages := []*schema.Message{schema.SystemMessage(sysPrompt)}
 	messages = append(messages, priorHistory...)
-	messages = append(messages, schema.UserMessage(req.Prompt))
+	messages = append(messages, e.buildUserMessageWithImages(ctx, req, lm, emit))
 
 	// Attach genuine CloudWeGo Eino Callback Handler to context
 	cbHandler := recorder.EinoCallbackHandler(lm.ModelID)
@@ -1215,6 +1222,101 @@ print(f"SUCCESS: Generated Excel & HTML | Total={total:.1f}万元")
 	artifacts := e.syncArtifacts(ctx, req.SessionID, ag.dbID(), emit)
 	emit(core.EventMessage, fmt.Sprintf("任务已完成！已在隔离 Docker 沙箱生成 **%d 份真实产物**。", len(artifacts)), map[string]any{"artifacts_count": len(artifacts)})
 	emit(core.EventDone, "", nil)
+}
+
+// buildUserMessageWithImages attaches uploaded/pasted chat images natively via Eino UserInputMultiContent
+// when the active ChatModel supports Vision (e.g. deepseek-v4.1-flash), or automatically transcribes
+// them via the enterprise VLM processor when chatting with a text-only model.
+func (e *EinoAgentEngine) buildUserMessageWithImages(
+	ctx context.Context,
+	req core.RunRequest,
+	lm loadedModel,
+	emit func(core.EventType, string, map[string]any),
+) *schema.Message {
+	if len(req.ImageKeys) == 0 || e.objectStore == nil {
+		return schema.UserMessage(req.Prompt)
+	}
+	type loadedImg struct {
+		key      string
+		mimeType string
+		data     []byte
+	}
+	var imgs []loadedImg
+	for i, key := range req.ImageKeys {
+		if i >= 4 || strings.TrimSpace(key) == "" {
+			break
+		}
+		rc, meta, err := e.objectStore.Get(ctx, strings.TrimSpace(key))
+		if err != nil {
+			continue
+		}
+		b, rErr := io.ReadAll(io.LimitReader(rc, 8<<20))
+		_ = rc.Close()
+		if rErr != nil || len(b) == 0 {
+			continue
+		}
+		mt := strings.TrimSpace(meta.ContentType)
+		if mt == "" || mt == "application/octet-stream" {
+			if guessed := mime.TypeByExtension(filepath.Ext(key)); guessed != "" {
+				mt = guessed
+			} else {
+				mt = "image/png"
+			}
+		}
+		imgs = append(imgs, loadedImg{key: key, mimeType: mt, data: b})
+	}
+	if len(imgs) == 0 {
+		return schema.UserMessage(req.Prompt)
+	}
+
+	// Native Multimodal ChatModel path (zero extra latency, full pixel fidelity!)
+	if lm.SupportsVision {
+		parts := make([]schema.MessageInputPart, 0, len(imgs)+1)
+		parts = append(parts, schema.MessageInputPart{
+			Type: schema.ChatMessagePartTypeText,
+			Text: req.Prompt,
+		})
+		for _, im := range imgs {
+			dataURI := fmt.Sprintf("data:%s;base64,%s", im.mimeType, base64.StdEncoding.EncodeToString(im.data))
+			parts = append(parts, schema.MessageInputPart{
+				Type: schema.ChatMessagePartTypeImageURL,
+				Image: &schema.MessageInputImage{
+					MessagePartCommon: schema.MessagePartCommon{URL: &dataURI},
+					Detail:            schema.ImageURLDetailAuto,
+				},
+			})
+		}
+		emit(core.EventThinking, fmt.Sprintf("已直连多模态视觉模型 [%s] 同步读取 %d 张用户图片", lm.ModelID, len(imgs)), map[string]any{"vision_images": len(imgs), "native_vision": true})
+		return &schema.Message{
+			Role:                  schema.User,
+			UserInputMultiContent: parts,
+		}
+	}
+
+	// Graceful fallback for text-only ChatModels: extract visual caption + OCR via configured enterprise VLM
+	mm := NewOpenAIMultimodalProcessor(e.store, e.vault)
+	var notes []string
+	for i, im := range imgs {
+		capText, ocrText, err := mm.DescribeImage(ctx, "", im.mimeType, im.data, "smart_vlm_ocr", "")
+		if err != nil {
+			continue
+		}
+		var desc []string
+		if capText != "" {
+			desc = append(desc, "视觉描述："+capText)
+		}
+		if ocrText != "" {
+			desc = append(desc, "图内文字："+ocrText)
+		}
+		if len(desc) > 0 {
+			notes = append(notes, fmt.Sprintf("[用户图片 %d (%s)] %s", i+1, filepath.Base(im.key), strings.Join(desc, " | ")))
+		}
+	}
+	if len(notes) > 0 {
+		emit(core.EventThinking, fmt.Sprintf("当前对话模型未标记原生视觉，已自动经企业 VLM 引擎解析 %d 张图片并注入上下文", len(notes)), map[string]any{"vision_images": len(notes), "native_vision": false})
+		return schema.UserMessage(req.Prompt + "\n\n【用户上传图片的 VLM 视觉解析结果】\n" + strings.Join(notes, "\n"))
+	}
+	return schema.UserMessage(req.Prompt)
 }
 
 func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]boundMCPTool) []*schema.ToolInfo {

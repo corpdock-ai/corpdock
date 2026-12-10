@@ -57,11 +57,29 @@ func appendRightPathToolsV2(tools []*schema.ToolInfo, ag loadedAgent) []*schema.
 			Name: "wiki_write_page",
 			Desc: "在企业 Living Wiki 空间中新建或修订活文档页面（自动保存不可篡改的历史版本快照，支持 Mermaid 图表与 [[双向链接]]）。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
-				"space_id":   {Type: schema.String, Desc: "目标 Wiki 空间 ID（可先通过 wiki_search 获取，留空默认使用第一个授权空间）", Required: false},
+				"space_id":   {Type: schema.String, Desc: "目标 Wiki 空间 ID（可先通过 wiki_list_spaces 或 wiki_search 获取，留空默认使用第一个授权空间）", Required: false},
 				"slug":       {Type: schema.String, Desc: "页面短链接标识（如 travel-guide，存在则修订并存历史版本，不存在则新建）", Required: true},
 				"title":      {Type: schema.String, Desc: "页面标题", Required: true},
 				"summary":    {Type: schema.String, Desc: "一句话摘要", Required: false},
 				"content_md": {Type: schema.String, Desc: "完整 Markdown 正文（可含 Mermaid 代码块与 [[双向链接]]）", Required: true},
+			}),
+		},
+		&schema.ToolInfo{
+			Name: "wiki_list_spaces",
+			Desc: "列出当前员工部门有权访问的所有企业 Living Wiki 空间及其核心页面清单（space_id、slug、title），方便读写前快速摸清 Wiki 目录结构。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"space_id": {Type: schema.String, Desc: "可选：仅展开指定 Wiki 空间的完整页面列表", Required: false},
+			}),
+		},
+		&schema.ToolInfo{
+			Name: "wiki_replace_text",
+			Desc: "对指定企业 Living Wiki 页面的正文执行精准局部文本替换（无需重写整页，自动保存不可篡改的历史版本快照）。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"space_id":    {Type: schema.String, Desc: "目标 Wiki 空间 ID（留空自动按 slug 定位授权页面）", Required: false},
+				"slug":        {Type: schema.String, Desc: "Wiki 页面短链接 slug", Required: true},
+				"old_text":    {Type: schema.String, Desc: "页面中要被替换的精确原文本", Required: true},
+				"new_text":    {Type: schema.String, Desc: "替换后的新文本", Required: true},
+				"replace_all": {Type: schema.Boolean, Desc: "可选：为 true 替换全部出现处，默认 false 校验唯一匹配", Required: false},
 			}),
 		},
 		&schema.ToolInfo{
@@ -413,6 +431,7 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 			return "无权写入目标 Wiki 空间", map[string]any{"ok": false}, true
 		}
 		mermaidCnt := strings.Count(contentMD, "```mermaid")
+		outbound := ExtractWikiLinks(contentMD)
 		var existingID string
 		var curRev int
 		err := e.store.Pool.QueryRow(ctx, `SELECT id, revision FROM wiki_pages WHERE space_id=$1 AND slug=$2`, spaceID, slug).Scan(&existingID, &curRev)
@@ -423,23 +442,117 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 				VALUES ($1,$2,$3,$4,$5,$6,$7,'agent',$8)
 			`, "wrev-"+uuid.NewString()[:8], existingID, spaceID, nextRev, title, summary, contentMD, ag.Name)
 			_, _ = e.store.Pool.Exec(ctx, `
-				UPDATE wiki_pages SET title=$2, summary=$3, content_md=$4, mermaid_count=$5, last_edit_source='agent', last_editor=$6, revision=$7, updated_at=NOW()
+				UPDATE wiki_pages SET title=$2, summary=$3, content_md=$4, mermaid_count=$5, outbound_links=$6, last_edit_source='agent', last_editor=$7, revision=$8, updated_at=NOW()
 				WHERE id=$1
-			`, existingID, title, summary, contentMD, mermaidCnt, ag.Name, nextRev)
-			return fmt.Sprintf("已更新 Living Wiki 页面《%s》（space=%s, slug=%s, 新版本 rev=%d，已自动快照历史版本）。", title, spaceID, slug, nextRev),
-				map[string]any{"ok": true, "page_id": existingID, "space_id": spaceID, "revision": nextRev}, true
+			`, existingID, title, summary, contentMD, mermaidCnt, outbound, ag.Name, nextRev)
+			return fmt.Sprintf("已更新 Living Wiki 页面《%s》（space=%s, slug=%s, 新版本 rev=%d，提取 %d 条双链，已自动快照历史版本）。", title, spaceID, slug, nextRev, len(outbound)),
+				map[string]any{"ok": true, "page_id": existingID, "space_id": spaceID, "revision": nextRev, "outbound_links": outbound}, true
 		}
 		pageID := "wp-" + uuid.NewString()[:8]
 		_, err = e.store.Pool.Exec(ctx, `
-			INSERT INTO wiki_pages (id, space_id, slug, title, page_type, summary, content_md, mermaid_count, last_edit_source, last_editor, revision)
-			VALUES ($1,$2,$3,$4,'concept',$5,$6,$7,'agent',$8,1)
-		`, pageID, spaceID, slug, title, summary, contentMD, mermaidCnt, ag.Name)
+			INSERT INTO wiki_pages (id, space_id, slug, title, page_type, summary, content_md, mermaid_count, outbound_links, last_edit_source, last_editor, revision)
+			VALUES ($1,$2,$3,$4,'concept',$5,$6,$7,$8,'agent',$9,1)
+		`, pageID, spaceID, slug, title, summary, contentMD, mermaidCnt, outbound, ag.Name)
 		if err != nil {
 			return "写入 Wiki 页面失败: " + err.Error(), map[string]any{"ok": false}, true
 		}
+		_, _ = e.store.Pool.Exec(ctx, `
+			INSERT INTO wiki_revisions (id, page_id, space_id, revision, title, summary, content_md, edit_source, editor)
+			VALUES ($1,$2,$3,1,$4,$5,$6,'agent',$7)
+		`, "wrev-"+uuid.NewString()[:8], pageID, spaceID, title, summary, contentMD, ag.Name)
 		_, _ = e.store.Pool.Exec(ctx, `UPDATE wiki_spaces SET page_count=(SELECT COUNT(*) FROM wiki_pages WHERE space_id=$1), updated_at=NOW() WHERE id=$1`, spaceID)
-		return fmt.Sprintf("已新建 Living Wiki 页面《%s》（page_id=%s, space=%s, slug=%s）。", title, pageID, spaceID, slug),
-			map[string]any{"ok": true, "page_id": pageID, "space_id": spaceID, "revision": 1}, true
+		return fmt.Sprintf("已新建 Living Wiki 页面《%s》（page_id=%s, space=%s, slug=%s，提取 %d 条双链）。", title, pageID, spaceID, slug, len(outbound)),
+			map[string]any{"ok": true, "page_id": pageID, "space_id": spaceID, "revision": 1, "outbound_links": outbound}, true
+
+	case "wiki_list_spaces":
+		filterSpace, _ := args["space_id"].(string)
+		filterSpace = strings.TrimSpace(filterSpace)
+		q := `SELECT id, name, COALESCE(source_type,'kb'), page_count, COALESCE(description,'') FROM wiki_spaces WHERE allowed_dept_ids && $1::text[]`
+		qArgs := []any{userDepts}
+		if filterSpace != "" {
+			q += ` AND id=$2`
+			qArgs = append(qArgs, filterSpace)
+		}
+		q += ` ORDER BY updated_at DESC LIMIT 20`
+		rows, err := e.store.Pool.Query(ctx, q, qArgs...)
+		if err != nil {
+			return "查询 Wiki 空间失败: " + err.Error(), map[string]any{"ok": false}, true
+		}
+		defer rows.Close()
+		var sb strings.Builder
+		cnt := 0
+		for rows.Next() {
+			var sid, sname, stype, desc string
+			var pcnt int
+			if rows.Scan(&sid, &sname, &stype, &pcnt, &desc) != nil {
+				continue
+			}
+			cnt++
+			fmt.Fprintf(&sb, "%d. 空间《%s》(space_id=%s | 类型=%s | %d 页)\n", cnt, sname, sid, stype, pcnt)
+			pRows, pErr := e.store.Pool.Query(ctx, `SELECT id, slug, title, revision FROM wiki_pages WHERE space_id=$1 ORDER BY updated_at DESC LIMIT 15`, sid)
+			if pErr == nil {
+				for pRows.Next() {
+					var pid, pslug, ptitle string
+					var prev int
+					if pRows.Scan(&pid, &pslug, &ptitle, &prev) == nil {
+						fmt.Fprintf(&sb, "   - [[%s]] 《%s》 (page_id=%s, rev=v%d)\n", pslug, ptitle, pid, prev)
+					}
+				}
+				pRows.Close()
+			}
+		}
+		if cnt == 0 {
+			return "当前部门暂无已授权的企业 Living Wiki 空间。", map[string]any{"ok": true, "spaces": 0}, true
+		}
+		return sb.String(), map[string]any{"ok": true, "spaces": cnt}, true
+
+	case "wiki_replace_text":
+		spaceID, _ := args["space_id"].(string)
+		slug, _ := args["slug"].(string)
+		oldText, _ := args["old_text"].(string)
+		newText, _ := args["new_text"].(string)
+		replaceAll, _ := args["replace_all"].(bool)
+		slug = strings.TrimSpace(slug)
+		if slug == "" || oldText == "" {
+			return "slug 与 old_text 均为必填项", map[string]any{"ok": false}, true
+		}
+		var pid, pSpace, pTitle, pSummary, pMD string
+		var curRev int
+		var err error
+		if strings.TrimSpace(spaceID) != "" {
+			err = e.store.Pool.QueryRow(ctx, `
+				SELECT p.id, p.space_id, p.title, COALESCE(p.summary,''), p.content_md, p.revision
+				FROM wiki_pages p JOIN wiki_spaces s ON s.id = p.space_id
+				WHERE p.space_id=$1 AND p.slug=$2 AND s.allowed_dept_ids && $3::text[]
+			`, strings.TrimSpace(spaceID), slug, userDepts).Scan(&pid, &pSpace, &pTitle, &pSummary, &pMD, &curRev)
+		} else {
+			err = e.store.Pool.QueryRow(ctx, `
+				SELECT p.id, p.space_id, p.title, COALESCE(p.summary,''), p.content_md, p.revision
+				FROM wiki_pages p JOIN wiki_spaces s ON s.id = p.space_id
+				WHERE p.slug=$1 AND s.allowed_dept_ids && $2::text[]
+				ORDER BY p.updated_at DESC LIMIT 1
+			`, slug, userDepts).Scan(&pid, &pSpace, &pTitle, &pSummary, &pMD, &curRev)
+		}
+		if err != nil {
+			return fmt.Sprintf("未找到授权可编辑的 Wiki 页面 (slug=%s)", slug), map[string]any{"ok": false}, true
+		}
+		updatedMD, replCount, diffStr, editErr := ApplyExactSandboxEdit(pMD, oldText, newText, replaceAll)
+		if editErr != nil {
+			return editErr.Error(), map[string]any{"ok": false}, true
+		}
+		nextRev := curRev + 1
+		mermaidCnt := strings.Count(updatedMD, "```mermaid")
+		outbound := ExtractWikiLinks(updatedMD)
+		_, _ = e.store.Pool.Exec(ctx, `
+			INSERT INTO wiki_revisions (id, page_id, space_id, revision, title, summary, content_md, edit_source, editor)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,'agent',$8)
+		`, "wrev-"+uuid.NewString()[:8], pid, pSpace, nextRev, pTitle, pSummary, updatedMD, ag.Name)
+		_, _ = e.store.Pool.Exec(ctx, `
+			UPDATE wiki_pages SET content_md=$2, mermaid_count=$3, outbound_links=$4, last_edit_source='agent', last_editor=$5, revision=$6, updated_at=NOW()
+			WHERE id=$1
+		`, pid, updatedMD, mermaidCnt, outbound, ag.Name, nextRev)
+		return fmt.Sprintf("已精准修订 Wiki 页面《%s》（slug=%s, 替换 %d 处, 新版本 rev=v%d，已保存历史快照并更新 %d 条双链）：\n```diff\n%s```", pTitle, slug, replCount, nextRev, len(outbound), diffStr),
+			map[string]any{"ok": true, "page_id": pid, "space_id": pSpace, "revision": nextRev, "replacements": replCount, "outbound_links": outbound}, true
 
 	case "data_analysis":
 		fp, _ := args["file_path"].(string)
@@ -789,10 +902,12 @@ func RightPathToolsCatalog() []RightPathToolSpec {
 		{ID: "memory_search", Label: "长期记忆召回", Category: "记忆与会话", Risk: "read", Description: "按需检索当前员工的长期工作偏好、画像与历史事实"},
 		{ID: "memory_save", Label: "长期记忆写入", Category: "记忆与会话", Risk: "write", Description: "沉淀跨会话长期有效的用户习惯、常用格式与待办事项"},
 		{ID: "search_conversations", Label: "历史会话检索", Category: "记忆与会话", Risk: "read", Description: "跨历史对话回顾此前沟通过的方案、结论与指标口径"},
-		// 3. Living Wiki (3)
+		// 3. Living Wiki (5)
+		{ID: "wiki_list_spaces", Label: "Wiki 空间与目录", Category: "Living Wiki", Risk: "read", Description: "列出当前部门有权访问的所有企业 Wiki 空间及页面 slug 清单"},
 		{ID: "wiki_search", Label: "企业 Wiki 检索", Category: "Living Wiki", Risk: "read", Description: "搜索企业知识库活文档与私有代码仓 DeepWiki 页面"},
 		{ID: "wiki_read_page", Label: "Wiki 页面精读", Category: "Living Wiki", Risk: "read", Description: "阅读指定 Wiki 页面的完整 Markdown 正文与 Mermaid 图"},
-		{ID: "wiki_write_page", Label: "Wiki 活文档写入", Category: "Living Wiki", Risk: "write", Description: "由 Agent 沉淀新 Wiki 页面或更新修订版本（自动保留历史快照）"},
+		{ID: "wiki_write_page", Label: "Wiki 活文档写入", Category: "Living Wiki", Risk: "write", Description: "由 Agent 沉淀新 Wiki 页面或全量更新修订版本（自动保留历史快照）"},
+		{ID: "wiki_replace_text", Label: "Wiki 精准局部修订", Category: "Living Wiki", Risk: "write", Description: "对已有 Wiki 页面执行精确局部替换并自动留存不可篡改历史快照"},
 		// 4. Web Search, Fetch & Controlled Browser (3)
 		{ID: "web_search", Label: "互联网实时搜索", Category: "联网与网页", Risk: "read", Description: "经可插拔搜索驱动（SearXNG内网自部署/博查/Tavily/Brave/DuckDuckGo）联网检索", RequiresNetwork: true},
 		{ID: "web_fetch", Label: "网页正文抓取", Category: "联网与网页", Risk: "read", Description: "经受控 Go 代理抓取公开网页并清洗为 Markdown（强制 SSRF 拦截）", RequiresNetwork: true},

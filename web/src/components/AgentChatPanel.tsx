@@ -83,7 +83,7 @@ type ToolBlock = {
 }
 
 type DisplayBlock =
-  | { kind: 'user'; content: string; seq?: number }
+  | { kind: 'user'; content: string; seq?: number; images?: string[] }
   | { kind: 'thinking'; content: string }
   | ToolBlock
   | { kind: 'approval'; content: string; meta: Record<string, any> }
@@ -107,7 +107,8 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
     const seq = ev.seq ?? (typeof ev.metadata?.seq === 'number' ? ev.metadata.seq : undefined)
     if (ev.type === 'user' && ev.content) {
       pendingCitations = []
-      blocks.push({ kind: 'user', content: ev.content, seq })
+      const imgs = Array.isArray(ev.metadata?.images) ? (ev.metadata.images as string[]) : undefined
+      blocks.push({ kind: 'user', content: ev.content, seq, images: imgs && imgs.length > 0 ? imgs : undefined })
     } else if (ev.type === 'thinking' && ev.content) {
       // Merge consecutive thinking blocks cleanly so the UI doesn't show stacked duplicate thinking bars
       const prev = blocks[blocks.length - 1]
@@ -299,9 +300,11 @@ const TOOL_BADGE_MAP: Record<string, { label: string; icon: any; tone: string }>
   web_search: { label: '互联网实时搜索', icon: Globe, tone: 'bg-sky-50 text-sky-700' },
   web_fetch: { label: '网页正文抓取', icon: Globe, tone: 'bg-sky-50 text-sky-700' },
   browser_browse: { label: '受控浏览器浏览', icon: Globe, tone: 'bg-sky-50 text-sky-700' },
+  wiki_list_spaces: { label: 'Wiki 空间与目录', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   wiki_search: { label: '企业 Wiki 检索', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   wiki_read_page: { label: 'Wiki 页面阅读', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   wiki_write_page: { label: 'Wiki 活文档写入', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
+  wiki_replace_text: { label: 'Wiki 精准修订', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   data_analysis: { label: 'DuckDB 数据分析', icon: Table2, tone: 'bg-amber-50 text-amber-700' },
   todo_write: { label: '任务清单规划', icon: ListTodo, tone: 'bg-indigo-50 text-indigo-700' },
   ask_user: { label: '结构化澄清追问', icon: Sparkles, tone: 'bg-[#E6F4EE] text-[#065F46]' },
@@ -502,6 +505,7 @@ export default function AgentChatPanel({
   const [streamingThinking, setStreamingThinking] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([])
+  const [uploadedImages, setUploadedImages] = useState<Array<{ filename: string; object_key: string; image_url: string }>>([])
   const [previewUrl, setPreviewUrl] = useState<{ title: string; url: string } | null>(null)
   const [actionToast, setActionToast] = useState('')
 
@@ -690,16 +694,43 @@ export default function AgentChatPanel({
       const res = await fetch(`/api/v1/sessions/${sid}/upload`, { method: 'POST', body: fd })
       if (res.ok) {
         const data = await res.json()
-        setUploadedFiles((prev) => [...prev, data.filename])
+        if (data.is_image && data.object_key && data.image_url) {
+          setUploadedImages((prev) => [
+            ...prev,
+            { filename: data.filename, object_key: data.object_key, image_url: data.image_url },
+          ])
+          showToast(`已添加图片 ${data.filename}（将直通多模态视觉模型识别）`)
+        } else {
+          setUploadedFiles((prev) => [...prev, data.filename])
+        }
       }
     } finally {
       setUploading(false)
     }
   }
 
+  function handlePaste(e: React.ClipboardEvent) {
+    const items = e.clipboardData?.items
+    if (!items) return
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]
+      if (it.kind === 'file' && it.type.startsWith('image/')) {
+        const file = it.getAsFile()
+        if (file) {
+          e.preventDefault()
+          const ext = file.type.split('/')[1] || 'png'
+          const named = new File([file], `paste-${Date.now()}.${ext}`, { type: file.type })
+          handleFileUpload(named)
+          break
+        }
+      }
+    }
+  }
+
   async function handleSend(overridePrompt?: string) {
     const text = (overridePrompt ?? prompt).trim()
-    if (!text || running) return
+    if ((!text && uploadedImages.length === 0) || running) return
+    const effectiveText = text || '请结合这张图片分析其中的核心信息、文字与数据。'
     setRunning(true)
     setPickerMode('none')
     if (!overridePrompt) setPrompt('')
@@ -710,11 +741,22 @@ export default function AgentChatPanel({
 
     const enrichedPrompt =
       uploadedFiles.length > 0
-        ? `${text}\n\n[已上传到沙箱 /workspace/uploads/ 的附件: ${uploadedFiles.join(', ')}]`
-        : text
+        ? `${effectiveText}\n\n[已上传到沙箱 /workspace/uploads/ 的附件: ${uploadedFiles.join(', ')}]`
+        : effectiveText
 
-    onEventsChange((prev) => [...prev, { type: 'user', content: enrichedPrompt }])
+    const sendImageKeys = uploadedImages.map((im) => im.object_key)
+    const sendImageURLs = uploadedImages.map((im) => im.image_url)
+
+    onEventsChange((prev) => [
+      ...prev,
+      {
+        type: 'user',
+        content: enrichedPrompt,
+        metadata: sendImageURLs.length > 0 ? { images: sendImageURLs } : undefined,
+      },
+    ])
     setUploadedFiles([])
+    setUploadedImages([])
 
     const ac = new AbortController()
     abortRef.current = ac
@@ -726,10 +768,12 @@ export default function AgentChatPanel({
         signal: ac.signal,
         body: JSON.stringify({
           session_id: sid,
-          agent_id: agent?.id || 'agent-analyst',
+          agent_id: agent?.id || '',
           model_provider_id: modelProviderId || '',
           prompt: enrichedPrompt,
           channel: 'web',
+          image_keys: sendImageKeys,
+          image_urls: sendImageURLs,
           scoped_kb_ids: scopedKBs.map((k) => k.id),
           scoped_doc_ids: scopedDocs.map((d) => d.id),
           preferred_skill_slugs: scopedSkills.map((s) => s.slug),
@@ -924,8 +968,21 @@ export default function AgentChatPanel({
                 if (b.kind === 'user') {
                   return (
                     <div key={idx} className="flex justify-end">
-                      <div className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[#E6F4EE] px-4 py-2.5 text-sm leading-relaxed text-[#14532D] whitespace-pre-wrap">
-                        {b.content}
+                      <div className="max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm bg-[#E6F4EE] px-4 py-2.5 text-sm leading-relaxed text-[#14532D] whitespace-pre-wrap">
+                        {b.images && b.images.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {b.images.map((u, imi) => (
+                              <a key={imi} href={u} target="_blank" rel="noreferrer" className="block">
+                                <img
+                                  src={u}
+                                  alt={`upload-${imi + 1}`}
+                                  className="max-h-44 max-w-[260px] rounded-lg border border-[#A7D7C0] bg-white object-contain"
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                        <div>{b.content}</div>
                       </div>
                     </div>
                   )
@@ -1357,9 +1414,29 @@ export default function AgentChatPanel({
               </div>
             )}
 
-            {/* Active Mention & Upload Chips */}
-            {(scopedKBs.length > 0 || scopedDocs.length > 0 || scopedSkills.length > 0 || uploadedFiles.length > 0) && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
+            {/* Active Mention, Image Preview & Upload Chips */}
+            {(scopedKBs.length > 0 || scopedDocs.length > 0 || scopedSkills.length > 0 || uploadedFiles.length > 0 || uploadedImages.length > 0) && (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                {uploadedImages.map((im, i) => (
+                  <div
+                    key={im.object_key || i}
+                    className="group relative flex items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] p-1 pr-2 text-[11px] text-[#065F46]"
+                  >
+                    <img
+                      src={im.image_url}
+                      alt={im.filename}
+                      className="h-9 w-9 rounded object-cover border border-[#A7D7C0] bg-white"
+                    />
+                    <span className="max-w-[120px] truncate font-medium">{im.filename}</span>
+                    <button
+                      type="button"
+                      onClick={() => setUploadedImages((p) => p.filter((_, idx) => idx !== i))}
+                      className="rounded p-0.5 text-[#065F46]/70 hover:bg-[#D1EAE0] hover:text-[#065F46]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
                 {scopedKBs.map((k) => (
                   <span
                     key={k.id}
@@ -1485,8 +1562,9 @@ export default function AgentChatPanel({
               <input
                 value={prompt}
                 onChange={(e) => handlePromptChange(e.target.value)}
+                onPaste={handlePaste}
                 onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
-                placeholder="输入问题，或输入 @ 提及知识库/技能、/ 唤起企业指令..."
+                placeholder="输入问题，可直接 Cmd+V 粘贴截图识图，或输入 @ 知识库、/ 指令..."
                 className="flex-1 bg-transparent text-sm text-[#1D2129] placeholder-[#86909C] outline-none"
               />
               {running ? (

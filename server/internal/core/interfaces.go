@@ -40,6 +40,8 @@ type RunRequest struct {
 	Channel             string // web | feishu | dingtalk | wecom
 	Prompt              string
 	Attachments         []string
+	ImageKeys           []string
+	ImageURLs           []string
 	ScopedKBIDs         []string
 	ScopedDocIDs        []string
 	PreferredSkillSlugs []string

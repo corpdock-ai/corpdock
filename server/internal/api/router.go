@@ -1,13 +1,17 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/config"
@@ -337,7 +341,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.3",
+		"version":        "0.1.4",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
@@ -392,6 +396,8 @@ type chatStreamReq struct {
 	UserID              string   `json:"user_id"`
 	Prompt              string   `json:"prompt"`
 	Channel             string   `json:"channel"`
+	ImageKeys           []string `json:"image_keys"`
+	ImageURLs           []string `json:"image_urls"`
 	ScopedKBIDs         []string `json:"scoped_kb_ids"`
 	ScopedDocIDs        []string `json:"scoped_doc_ids"`
 	PreferredSkillSlugs []string `json:"preferred_skill_slugs"`
@@ -435,6 +441,8 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		UserID:              req.UserID,
 		Channel:             req.Channel,
 		Prompt:              req.Prompt,
+		ImageKeys:           req.ImageKeys,
+		ImageURLs:           req.ImageURLs,
 		ScopedKBIDs:         req.ScopedKBIDs,
 		ScopedDocIDs:        req.ScopedDocIDs,
 		PreferredSkillSlugs: req.PreferredSkillSlugs,
@@ -556,16 +564,46 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 
 	cleanName := filepath.Base(header.Filename)
-	relPath := filepath.Join("uploads", cleanName)
-	if err := s.registry.Sandbox.UploadFile(r.Context(), sessionID, relPath, file); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+	rawBytes, err := io.ReadAll(io.LimitReader(file, 32<<20))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "upload_file", "session", sessionID, map[string]any{"filename": cleanName})
+	relPath := filepath.Join("uploads", cleanName)
+	if s.registry.Sandbox != nil {
+		if err := s.registry.Sandbox.UploadFile(r.Context(), sessionID, relPath, bytes.NewReader(rawBytes)); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(cleanName), "."))
+	isImage := ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp" || ext == "gif" || ext == "bmp"
+	mt := strings.TrimSpace(header.Header.Get("Content-Type"))
+	if mt == "" || mt == "application/octet-stream" {
+		if guessed := mime.TypeByExtension("." + ext); guessed != "" {
+			mt = guessed
+		}
+	}
+	objKey := ""
+	imageURL := ""
+	if isImage && s.registry.Storage != nil {
+		key := fmt.Sprintf("chat-images/%s/%s_%s", sessionID, uuid.NewString()[:6], cleanName)
+		if meta, putErr := s.registry.Storage.Put(r.Context(), key, bytes.NewReader(rawBytes), int64(len(rawBytes)), mt); putErr == nil {
+			objKey = meta.Key
+			imageURL = "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
+		}
+	}
+
+	s.audit(r.Context(), r, "upload_file", "session", sessionID, map[string]any{"filename": cleanName, "is_image": isImage, "object_key": objKey})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"session_id": sessionID,
-		"filename":   cleanName,
+		"session_id":   sessionID,
+		"filename":     cleanName,
 		"sandbox_path": "/workspace/" + relPath,
+		"is_image":     isImage,
+		"mime_type":    mt,
+		"object_key":   objKey,
+		"image_url":    imageURL,
 	})
 }
 
