@@ -9,7 +9,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Enterprise Read-Only External SQL Data Source Connector (`database_query` tool #33 with AES-256-GCM DSN Vault & SQL read-only AST guard) & Agent Regression Eval Suite
+- Enterprise Agent Regression Evaluation Suite (`eval_suites` / `eval_runs`) for pre-rollout quality, grounding & latency benchmarking
+
+## [0.1.14] - 2026-12-10
+
+### Added
+- **Enterprise Read-Only External SQL Data Source Center & Tool #33 `database_query` (`010_datasources_evals.sql`, `sql_datasource.go`, `datasource_handlers.go`, `DataSourcesPanel.tsx`)**:
+  - Added PostgreSQL migration `010_datasources_evals.sql` introducing `sql_datasources` (with GIN department index) and `eval_suites`/`eval_runs` tables
+  - Built string-literal-aware `ValidateReadOnlySQL` (strips `--`/`/* */` comments, blocks stacked multi-statements, blocks all DDL/DML & dangerous PG functions like `pg_read_file`/`pg_sleep`/`dblink`/`COPY`, enforces table allowlist excluding CTE aliases) + PG kernel-level `BEGIN TRANSACTION READ ONLY` + `SET LOCAL statement_timeout` + row cap execution engine (`sql_datasource.go`)
+  - Registered Tool #33 **`database_query`** (`list_sources` | `schema` | `query`) into CloudWeGo Eino & expanded `RightPathToolsCatalog` to **33 tools** (zero DB passwords enter LLM prompts or Docker sandboxes)
+  - Added `GET/POST/PUT/DELETE /api/v1/datasources` & `POST /api/v1/datasources/{id}/test` (AES-256-GCM DSN encryption, masked display only) and created `DataSourcesPanel.tsx` as the 4th tab (**只读数据库 (SQL)**) inside **工具箱**
+
+### Verified (`v0.1.14`)
+- Go `-race` tests (6/6 packages, including `sql_datasource_test.go` covering stacked-query, CTE-delete, `pg_read_file`, and table-whitelist attacks), Vite build (0 errors), live Docker deployment, real Eino + DeepSeek-V4.1-Flash `database_query` E2E against a live PostgreSQL read-only datasource (plus verified table-whitelist & department RBAC rejection), and Chrome DevTools visual audit (0 console errors)
 
 ## [0.1.13] - 2026-12-10
 

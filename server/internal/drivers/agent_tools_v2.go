@@ -106,6 +106,15 @@ func appendRightPathToolsV2(tools []*schema.ToolInfo, ag loadedAgent) []*schema.
 			}),
 		},
 		&schema.ToolInfo{
+			Name: "database_query",
+			Desc: "安全查询管理员在「工具箱 → 只读数据库 (SQL)」登记的企业外部只读 PostgreSQL 业务库（强制部门 RBAC + 表白名单 + 数据库内核级 READ ONLY 事务，零密码泄露）。支持 list_sources（列出授权数据源）、schema（查看表与字段结构）和 query（执行只读 SELECT/WITH/EXPLAIN）。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"action":    {Type: schema.String, Desc: "操作类型：list_sources | schema | query（默认 list_sources；提供 sql 时自动视为 query）", Required: false},
+				"source_id": {Type: schema.String, Desc: "数据源 ID（如 ds-a1b2c3d4，可通过 list_sources 获取）", Required: false},
+				"sql":       {Type: schema.String, Desc: "只读 PostgreSQL SELECT / WITH / EXPLAIN 查询语句（仅 action=query 时必填）", Required: false},
+			}),
+		},
+		&schema.ToolInfo{
 			Name: "todo_write",
 			Desc: "为 3 步以上的复杂检索、多文档核对或数据分析任务记录结构化执行清单，向用户清晰展示当前进展。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
@@ -794,6 +803,112 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 			"start_line": startLine, "end_line": endLine,
 		}, true
 
+	case "database_query":
+		action, _ := args["action"].(string)
+		sourceID, _ := args["source_id"].(string)
+		sqlStmt, _ := args["sql"].(string)
+		action = strings.ToLower(strings.TrimSpace(action))
+		sourceID = strings.TrimSpace(sourceID)
+		sqlStmt = strings.TrimSpace(sqlStmt)
+		if action == "" {
+			if sqlStmt != "" {
+				action = "query"
+			} else if sourceID != "" {
+				action = "schema"
+			} else {
+				action = "list_sources"
+			}
+		}
+
+		if action == "list_sources" {
+			rows, err := e.store.Pool.Query(ctx, `
+				SELECT id, name, driver, COALESCE(description,''), COALESCE(allowed_tables,'{}'), max_rows, last_status
+				FROM sql_datasources
+				WHERE enabled = TRUE AND allowed_dept_ids && $1::text[]
+				ORDER BY created_at DESC LIMIT 20
+			`, userDepts)
+			if err != nil {
+				return "查询授权数据源列表失败: " + err.Error(), map[string]any{"ok": false}, true
+			}
+			defer rows.Close()
+			var sb strings.Builder
+			cnt := 0
+			for rows.Next() {
+				var id, name, drv, desc, lst string
+				var tbls []string
+				var maxR int
+				if rows.Scan(&id, &name, &drv, &desc, &tbls, &maxR, &lst) == nil {
+					cnt++
+					tblHint := "全部公开表"
+					if len(tbls) > 0 {
+						tblHint = strings.Join(tbls, ", ")
+					}
+					fmt.Fprintf(&sb, "%d. %s (source_id=%s | 驱动=%s | 状态=%s | 单次上限=%d行 | 表白名单=%s)\n   说明：%s\n",
+						cnt, name, id, drv, lst, maxR, tblHint, desc)
+				}
+			}
+			if cnt == 0 {
+				return "当前部门暂无已启用的企业只读 SQL 数据源（管理员可在「工具箱 → 只读数据库 (SQL)」登记 PostgreSQL 业务只读库）。",
+					map[string]any{"ok": true, "sources": 0}, true
+			}
+			return fmt.Sprintf("当前部门有权查询的 %d 个企业只读数据源：\n\n%s", cnt, sb.String()),
+				map[string]any{"ok": true, "sources": cnt}, true
+		}
+
+		if sourceID == "" {
+			return "请先指定 source_id（可先调用 database_query(action='list_sources') 获取授权数据源 ID）。", map[string]any{"ok": false}, true
+		}
+		var dsName, dsDriver, encDSN string
+		var allowedTables []string
+		var maxRows, timeoutSec int
+		err := e.store.Pool.QueryRow(ctx, `
+			SELECT name, driver, encrypted_dsn, COALESCE(allowed_tables,'{}'), max_rows, timeout_sec
+			FROM sql_datasources
+			WHERE id=$1 AND enabled=TRUE AND allowed_dept_ids && $2::text[]
+		`, sourceID, userDepts).Scan(&dsName, &dsDriver, &encDSN, &allowedTables, &maxRows, &timeoutSec)
+		if err != nil {
+			return fmt.Sprintf("未找到授权且启用的只读数据源 (source_id=%s)，或当前部门无访问权限。", sourceID), map[string]any{"ok": false}, true
+		}
+		dsn, decErr := e.vault.Decrypt(encDSN)
+		if decErr != nil {
+			return "数据源连接凭据解密失败，请联系管理员重新保存 DSN。", map[string]any{"ok": false}, true
+		}
+
+		if action == "schema" {
+			tables, sErr := InspectPostgresSchema(ctx, dsn, allowedTables, timeoutSec)
+			if sErr != nil {
+				return "读取数据库表结构失败: " + sErr.Error(), map[string]any{"ok": false, "source_id": sourceID}, true
+			}
+			if len(tables) == 0 {
+				return fmt.Sprintf("数据源《%s》内未发现可访问的表（或受表白名单限制为空）。", dsName), map[string]any{"ok": true, "tables": 0}, true
+			}
+			var sb strings.Builder
+			fmt.Fprintf(&sb, "【只读数据源表结构】《%s》(source_id=%s | 共 %d 张授权表)\n\n", dsName, sourceID, len(tables))
+			for _, t := range tables {
+				fmt.Fprintf(&sb, "- `%s.%s`: %s\n", t.Schema, t.Table, strings.Join(t.Columns, ", "))
+			}
+			return sb.String(), map[string]any{"ok": true, "source_id": sourceID, "tables": len(tables)}, true
+		}
+
+		if action == "query" {
+			res, qErr := QueryPostgresReadOnly(ctx, dsn, sqlStmt, allowedTables, maxRows, timeoutSec)
+			if qErr != nil {
+				return qErr.Error(), map[string]any{"ok": false, "source_id": sourceID}, true
+			}
+			b, _ := json.MarshalIndent(res, "", "  ")
+			return fmt.Sprintf("【只读 SQL 查询结果】数据源《%s》(%dms | 返回 %d 行%s)\n```json\n%s\n```",
+				dsName, res.DurationMs, res.RowCount, func() string {
+					if res.Truncated {
+						return fmt.Sprintf("，已按上限 %d 行截断", maxRows)
+					}
+					return ""
+				}(), string(b)), map[string]any{
+				"ok": true, "source_id": sourceID, "row_count": res.RowCount, "truncated": res.Truncated, "duration_ms": res.DurationMs,
+			}, true
+		}
+
+		return fmt.Sprintf("不支持的 database_query action: %s（仅支持 list_sources | schema | query）", action), map[string]any{"ok": false}, true
+
 	case "data_schema":
 		fp, _ := args["file_path"].(string)
 		sheet, _ := args["sheet"].(string)
@@ -1305,7 +1420,7 @@ func SliceLinesWindow(text string, offsetLines, limitLines int) (string, int, in
 	return strings.TrimRight(sb.String(), "\n"), offsetLines, end, total
 }
 
-// RightPathToolsCatalog returns the complete 32-tool enterprise right-path catalog mirroring and extending WeKnora.
+// RightPathToolsCatalog returns the complete 33-tool enterprise right-path catalog mirroring and extending WeKnora.
 func RightPathToolsCatalog() []RightPathToolSpec {
 	return []RightPathToolSpec{
 		// 1. Knowledge Base & GraphRAG (6)
@@ -1330,7 +1445,8 @@ func RightPathToolsCatalog() []RightPathToolSpec {
 		{ID: "web_search", Label: "互联网实时搜索", Category: "联网与网页", Risk: "read", Description: "经可插拔搜索驱动（SearXNG内网自部署/博查/Tavily/Brave/DuckDuckGo）联网检索", RequiresNetwork: true},
 		{ID: "web_fetch", Label: "网页正文抓取", Category: "联网与网页", Risk: "read", Description: "经受控 Go 代理抓取公开网页并清洗为 Markdown（强制 SSRF 拦截）", RequiresNetwork: true},
 		{ID: "browser_browse", Label: "受控浏览器浏览", Category: "联网与网页", Risk: "read", Description: "SSRF 安全网页渲染与 DOM/表格/链接提取（可选挂接无头 Chromium CDP 边车）", RequiresNetwork: true},
-		// 5. Sandbox, DuckDB Data Analysis, Artifacts & Offline Semble Code Search (11)
+		// 5. Sandbox, DuckDB Data Analysis, Enterprise SQL, Artifacts & Offline Semble Code Search (12)
+		{ID: "database_query", Label: "企业只读数据库查询 (SQL)", Category: "沙箱与代码分析", Risk: "read", Description: "按部门 RBAC 与表白名单安全查询企业外部只读 PostgreSQL 业务库（内核级 READ ONLY 事务，零密码泄露）"},
 		{ID: "data_schema", Label: "表格数据免SQL快速体检", Category: "沙箱与代码分析", Risk: "read", Description: "快速透视 CSV(UTF-8/GBK)/多表 Excel/Parquet/JSON 的编码、列名、空值率、极值与样例行", RequiresSandbox: true},
 		{ID: "data_analysis", Label: "DuckDB SQL 数据分析", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网容器内用 DuckDB 对 CSV(UTF-8/GBK)/多表 Excel/Parquet/JSON 执行只读分析 SQL", RequiresSandbox: true},
 		{ID: "read_artifact", Label: "持久化产物分页精读", Category: "沙箱与代码分析", Risk: "read", Description: "跨容器生命周期直接从对象存储分页读取本会话 Markdown/HTML/CSV/JSON 交付产物"},

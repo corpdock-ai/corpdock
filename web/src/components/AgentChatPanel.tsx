@@ -309,6 +309,7 @@ const TOOL_BADGE_MAP: Record<string, { label: string; icon: any; tone: string }>
   wiki_write_page: { label: 'Wiki 活文档写入', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   wiki_replace_text: { label: 'Wiki 精准修订', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   wiki_rename_page: { label: 'Wiki 重命名与双链', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
+  database_query: { label: '企业只读 SQL 查询', icon: Database, tone: 'bg-[#E6F4EE] text-[#065F46]' },
   data_schema: { label: '表格免SQL体检', icon: Table2, tone: 'bg-amber-50 text-amber-700' },
   data_analysis: { label: 'DuckDB 数据分析', icon: Table2, tone: 'bg-amber-50 text-amber-700' },
   read_artifact: { label: '持久化产物精读', icon: FileText, tone: 'bg-[#E6F4EE] text-[#065F46]' },

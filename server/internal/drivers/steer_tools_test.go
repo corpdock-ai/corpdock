@@ -131,8 +131,8 @@ func TestIsReadableTextArtifactAndSliceLines(t *testing.T) {
 
 func TestRightPathToolsCatalog32Unique(t *testing.T) {
 	cat := RightPathToolsCatalog()
-	if len(cat) != 32 {
-		t.Fatalf("expected 32 built-in right-path tools, got %d", len(cat))
+	if len(cat) != 33 {
+		t.Fatalf("expected 33 built-in right-path tools, got %d", len(cat))
 	}
 	seen := map[string]bool{}
 	for _, spec := range cat {
@@ -141,7 +141,7 @@ func TestRightPathToolsCatalog32Unique(t *testing.T) {
 		}
 		seen[spec.ID] = true
 	}
-	for _, required := range []string{"data_schema", "read_artifact", "wiki_rename_page", "data_analysis", "ask_user"} {
+	for _, required := range []string{"database_query", "data_schema", "read_artifact", "wiki_rename_page", "data_analysis", "ask_user"} {
 		if !seen[required] {
 			t.Fatalf("expected tool %q in RightPathToolsCatalog", required)
 		}

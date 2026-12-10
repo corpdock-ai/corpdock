@@ -1,4 +1,4 @@
-# CorpDock v0.1.10 纯右路 Agentic RAG 工具全清单（32 内置工具 + 动态 MCP）
+# CorpDock v0.1.14 纯右路 Agentic RAG 工具全清单（33 内置工具 + 动态 MCP）
 
 CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构：不维护割裂的“静态问答流”，而是把企业知识库、图谱、Living Wiki、长期记忆、联网搜索、断网沙箱 SQL 数据分析、离线 Semble 代码检索与企业 MCP 连接器统一拆分为细粒度工具，由大模型按任务自主规划、多轮组合调用，并受**按智能体粒度的工具白名单**与**部门级 SQL 硬隔离**双重约束。
 
@@ -44,10 +44,11 @@ CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构�
 | `web_fetch` | 网页正文抓取 | 只读 | 经受控 Go 控制面抓取公开网页并清洗为 Markdown（支持长页面 `offset` 分页续读，**强制拦截内网 IP / localhost / 云元数据 SSRF**） |
 | `browser_browse` | 受控浏览器浏览 | 只读 | SSRF 安全受控网页渲染与结构化 DOM/表格/链接提取（可选通过 `docker-compose.browser.yml` 挂接无头 Chromium CDP 边车） |
 
-## 五、断网沙箱、DuckDB 数据分析、产物精读与离线 Semble 代码检索（11 个工具）
+## 五、断网沙箱、企业只读 SQL、DuckDB 数据分析、产物精读与离线 Semble 代码检索（12 个工具）
 
 | 工具名 | 中文名称 | 风险级别 | 核心能力与触发场景 |
 | --- | --- | --- | --- |
+| `database_query` | 企业只读数据库查询 (SQL) | 只读 | 按部门 RBAC + 表白名单安全查询管理员托管的外部 PostgreSQL 业务库（AES-256-GCM 密文 DSN、单语句防注入校验 + PG 内核级 `READ ONLY` 事务，支持 `list_sources`/`schema`/`query`） |
 | `data_schema` | 表格免 SQL 快速体检 | 只读 | 免写 SQL 一键探测 CSV（自动识别 UTF-8/GBK）、多工作表 Excel、Parquet、JSON 的编码、列名、空值率、极值与 3 行样例 |
 | `data_analysis` | DuckDB SQL 数据分析 | 沙箱执行 | 在 `--network=none` 隔离容器中用真 **DuckDB** 向量化 SQL 引擎分析 CSV（自动识别 UTF-8/GBK 中文编码）、多工作表 Excel、Parquet 与 JSON（支持只读 `SELECT / WITH / SUMMARIZE / DESCRIBE`） |
 | `read_artifact` | 持久化产物分页精读 | 只读 | 跨容器生命周期直接从对象存储（RustFS/S3）分页阅读当前会话生成的 Markdown/HTML/CSV/JSON/脚本产物（自动拒绝二进制文件并给出引导） |
