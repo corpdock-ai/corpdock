@@ -1,6 +1,6 @@
-# CorpDock（企坞）生产自部署与运维指南（v0.1.9）
+# CorpDock（企坞）生产自部署与运维指南（v0.1.35）
 
-CorpDock 专为 **10～100 人中小企业**设计：无需 Kubernetes 集群，单台 Linux / macOS 主机 3 分钟即可启动完整的 6 容器企业 AI Agent 工作台（PostgreSQL 17 + RustFS + WeKnora DocReader + SearXNG + Go Eino Server + React Web）。
+CorpDock 专为 **10～100 人中小企业**设计：无需 Kubernetes 集群，单台 Linux / macOS 主机 3 分钟即可启动完整的 6 容器企业 AI Agent 工作台（PostgreSQL 17 + RustFS + WeKnora DocReader + SearXNG + Go Eino Server + React/Nginx Web），50 并发实测可达 **2,631 req/s · P99 46.5ms · 零协程泄漏**。
 
 ---
 
@@ -8,9 +8,9 @@ CorpDock 专为 **10～100 人中小企业**设计：无需 Kubernetes 集群，
 
 | 规模档位 | 推荐配置 | 6 容器常驻内存 | 说明 |
 | --- | --- | --- | --- |
-| 轻量起步（10～30 人） | 2 核 4G ～ 4 核 8G，40G SSD | ~400 MB | 默认关闭外接 LightRAG 与无头浏览器边车，日常流畅运行 |
-| 标准生产（30～100 人） | 4 核 16G，100G SSD | ~500 MB + 沙箱峰值 | 支持多员工并发 Docker 沙箱（DuckDB / 中文图表）与大量多模态 PDF |
-| 进阶扩展（按需插件） | 额外附加 Compose 边车 | +0.8～2 GB | 可选 `docker-compose.lightrag.yml` 或 `docker-compose.browser.yml` |
+| 轻量起步（10～30 人） | 2 核 4G ～ 4 核 8G，40G SSD | ~460 MB | `corpdock-server` 仅 ~28 MiB，日常流畅运行 |
+| 标准生产（30～100 人） | 4 核 16G，100G SSD | ~500 MB + 沙箱峰值 | 支持多员工并发 Docker 沙箱（DuckDB / 中文图表 / Semble）与大 PDF 解析 |
+| 进阶扩展（按需插件） | 额外附加 Compose 边车 | +0.8～2 GB | 可选外接 MinerU / LightRAG / RAGFlow |
 
 ---
 
@@ -22,36 +22,35 @@ git clone https://github.com/corpdock-ai/corpdock.git
 cd corpdock
 cp .env.example .env
 
-# 2. 【生产必改】生成随机 32 字节主密钥（用于 AES-256-GCM 凭据加密与 JWT 签发）
+# 2. 【生产必改】生成随机 32 字节主密钥（用于 AES-256-GCM 凭据加密与 HS256 JWT 签发）
 openssl rand -hex 32
-# 将生成结果填入 .env 中的 CORPDOCK_MASTER_KEY=...
-# 同时建议修改 S3_ACCESS_KEY / S3_SECRET_KEY / DOCREADER_AUTH_TOKEN
+# 将结果写入 .env 的 CORPDOCK_MASTER_KEY=...
+# 同时修改 S3_ACCESS_KEY / S3_SECRET_KEY / DOCREADER_AUTH_TOKEN
 
 # 3. 构建离线数据分析沙箱镜像（预装 DuckDB + pandas + 文泉驿中文字体 + Semble）
 docker build -t corpdock/sandbox:latest ./sandbox
 
-# 4. 启动全部 6 容器
-docker compose up -d --build
+# 4. 启动全部 6 容器（自动执行全部 14 份 embed.FS 幂等迁移 + 118 个 PG17 索引）
+make up
+# 等价于：docker compose up -d --build
 
-# 5. 验证服务健康状态与 PG17 索引就绪
-curl -s http://127.0.0.1:8080/api/v1/health | jq
-curl -s http://127.0.0.1:8080/api/v1/system/diagnostics | jq
+# 5. 一键健康体检与 6 项生产就绪度核验
+make doctor
 ```
 
-访问控制台：`http://<服务器IP>:3000`
-1. 进入 **「系统设置 → 模型管理」** 填入企业 BYOK API Key（如 DeepSeek / 通义千问 / OpenAI / 本地 Ollama）并点击 **连通测试**；
-2. 进入 **「系统设置 → 组织与三端账号」** 添加员工、分配部门并绑定飞书 / 钉钉 / 企业微信外部账号 ID；
-3. 进入 **「知识库」** 上传企业制度 PDF/Word/Excel 或导入 FAQ，自动走 WeKnora DocReader 解析、VLM 识图与 PG17 HNSW 向量索引。
+启动后访问 `http://<服务器IP>:3000`：
+1. 进入 **「系统设置 → 模型管理」** 填入企业 BYOK API Key（DeepSeek / 通义千问 / OpenAI / Ollama）并连通测试；
+2. 进入 **「系统设置 → 组织与三端账号」** 为超管和员工设置 PBKDF2 密码、分配部门并绑定飞书 / 钉钉 / 企业微信外部 ID；
+3. 进入 **「系统设置 → 版本与系统状态」** 核对 6 项 **生产就绪度与安全体检** 全绿。
 
 ---
 
 ## 三、 生产安全加固清单
 
-1. **开启严格登录认证模式**：
-   - 本地体验/内网演示默认 `CORPDOCK_AUTH_MODE=optional`（支持左下角一键切换员工身份体验部门隔离）；
-   - **生产环境务必设为 `CORPDOCK_AUTH_MODE=required`**，所有业务接口将强制校验 `Authorization: Bearer <HS256 JWT>`，未登录返回 `401`，离职 `disabled` 账号立即全局返回 `403`。
-2. **Nginx / Caddy HTTPS 反向代理（SSE 零缓冲关键配置）**：
-   如果前端域名走外层反向代理，**务必关闭 SSE 缓冲与 Gzip**，否则流式回复会卡顿整段输出：
+1. **开启严格登录认证 + 设置超管密码**：
+   - 先在 **「系统设置 → 组织与三端账号」** 为 `user-admin` 设置强密码（服务端采用 120,000 次迭代加盐 PBKDF2-HMAC-SHA256 存库，并自动开启单 IP 15 次 / 5 分钟防暴力破解限流）；
+   - 将 `.env` 中 `CORPDOCK_AUTH_MODE=required` 后重启 `server`：所有业务接口强制校验 HS256 Bearer JWT，未登录返回 `401`，离职 `disabled` 员工三端瞬间返回 `403`。
+2. **外层 Nginx / Caddy HTTPS 反向代理（SSE & OpenAI 网关关键配置）**：
    ```nginx
    location /api/ {
        proxy_pass http://127.0.0.1:8080;
@@ -61,48 +60,63 @@ curl -s http://127.0.0.1:8080/api/v1/system/diagnostics | jq
        proxy_buffering off;
        proxy_cache off;
        gzip off;
-       chunked_transfer_encoding on;
        proxy_read_timeout 900s;
    }
+   location /v1/ {
+       proxy_pass http://127.0.0.1:8080;
+       proxy_http_version 1.1;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_buffering off;
+       proxy_cache off;
+       gzip off;
+       proxy_read_timeout 900s;
+   }
+   location = /metrics {
+       proxy_pass http://127.0.0.1:8080/metrics;
+       # 建议仅向内网 Prometheus 网段放行或携带部门主管以上 Bearer JWT
+   }
    ```
-3. **三端 IM 回调地址配置**：
-   - 飞书事件与卡片回调：`https://<你的域名>/api/v1/channels/feishu/webhook`（自动响应 `url_verification` 握手与 `X-Lark-Signature` 验签）
-   - 钉钉机器人/卡片回调：`https://<你的域名>/api/v1/channels/dingtalk/webhook`（自动校验 `timestamp` + `sign` HMAC-SHA256）
-   - 企业微信事件与模板卡片：`https://<你的域名>/api/v1/channels/wecom/webhook`（支持 `GET echostr` 验证、`msg_signature` SHA-1 验签、XML 与 AIBot JSON）
-   - 在公网配置前，可直接在 **「系统设置 → IM 与网页嵌入 → 三端 IM 融合实时联调台」** 实弹验证账号映射、离职拦截与审批卡片！
+3. **三端 IM 回调地址与防重试配置**：
+   - 飞书事件与卡片回调：`https://<域名>/api/v1/channels/feishu/webhook?async=1`（2ms 极速应答防止飞书 3 秒超时重试，内置 5 分钟 TTL 幂等去重 + `±5m` 防重放验签 + 多轮上下文 `/new` 重置）
+   - 钉钉机器人/卡片回调：`https://<域名>/api/v1/channels/dingtalk/webhook?async=1`（自动校验 `timestamp` + `sign` HMAC-SHA256）
+   - 企业微信事件与模板卡片：`https://<域名>/api/v1/channels/wecom/webhook?async=1`（支持 `GET echostr` 验签、`msg_signature` SHA-1、XML 与 AIBot JSON）
+4. **Prometheus / Grafana 监控接入**：
+   ```yaml
+   scrape_configs:
+     - job_name: 'corpdock'
+       metrics_path: '/metrics'
+       static_configs:
+         - targets: ['127.0.0.1:3000']
+   ```
+   导出指标包含：`corpdock_go_goroutines`、`corpdock_go_mem_alloc_bytes`、`corpdock_db_pool_conns`、`corpdock_http_requests_total`、`corpdock_active_agent_runs`、`corpdock_im_events_total`、`corpdock_entities_total` 与 `corpdock_wallet_balance_credits`。
 
 ---
 
-## 四、 数据备份、恢复与平滑升级
+## 四、 一键灾备、预检恢复与平滑升级
 
-### 1. 每日定时备份（PostgreSQL 17 + RustFS 对象桶）
+### 1. 一键在线备份（自带 SHA-256 校验与 14 天自动轮转）
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-BACKUP_DIR="/var/backups/corpdock/$(date +%F)"
-mkdir -p "$BACKUP_DIR"
-
-# 1) 备份 PostgreSQL 17（含 pgvector 向量、知识图谱、Wiki、会话、审计与计费流水）
-docker exec corpdock-postgres pg_dump -U corpdock -Fc corpdock > "$BACKUP_DIR/corpdock_pg17.dump"
-
-# 2) 备份 RustFS S3 卷（上传原件、多模态图表、对话贴图与沙箱产物）
-docker run --rm -v corpdock_rustfs_data:/data:ro -v "$BACKUP_DIR:/out" alpine \
-  tar czf /out/rustfs_data.tar.gz -C /data .
-
-# 3) 备份 .env（妥善加密保存，CORPDOCK_MASTER_KEY 丢失将无法解密历史加密密钥）
-cp .env "$BACKUP_DIR/dot_env.bak" && chmod 600 "$BACKUP_DIR/dot_env.bak"
+# 备份 PG17 压缩库 + 运行清单 + SHA256SUMS 到 ./backups/<时间戳>/
+make backup
+# 或自定义目录与保留天数：
+./scripts/backup.sh /var/backups/corpdock 30
 ```
 
-### 2. 从备份恢复 PostgreSQL
+### 2. 无损预检（Dry-Run）与正式恢复
 ```bash
-docker exec -i corpdock-postgres pg_restore -U corpdock -d corpdock --clean --if-exists < corpdock_pg17.dump
+# 先校验 SHA-256 与 pg_restore 对象清单（不动线上库！）
+./scripts/restore.sh ./backups/<时间戳> --dry-run
+
+# 确认无误后执行正式恢复
+./scripts/restore.sh ./backups/<时间戳> --yes
 ```
 
-### 3. 版本升级（`v0.1.x` 平滑热升，自动幂等迁移）
+### 3. 版本平滑升级（`v0.1.x` 自动幂等迁移）
 ```bash
 git pull origin main
-docker compose up -d --build --no-deps server web
-# 如 sandbox/Dockerfile 有更新，顺手重建沙箱镜像：
+make rebuild
+# 若 sandbox/Dockerfile 有更新，顺手重建沙箱镜像：
 docker build -t corpdock/sandbox:latest ./sandbox
 ```
-> **提示**：CorpDock 所有数据库迁移（`001`～`009`）均为幂等 `IF NOT EXISTS`，且初始演示数据仅在首次空库写入（`initial_seed_completed`），升级重启绝不会复活管理员已删除的示例智能体或模型。
+> **保障机制**：所有数据库迁移（`001`～`014` 及未来新增脚本）通过 Go `embed.FS` 自动按序幂等执行；初始演示数据由 `initial_seed_completed` 标记保护，升级重启绝不会复活管理员已删除的示例智能体或配置。

@@ -164,3 +164,37 @@
 - `POST /api/v1/knowledge-bases/recommend-graph-tags`：基于知识库名称与领域描述，由大模型一键推荐专属知识图谱实体标签与关系类型
 - `POST /api/v1/knowledge-bases/search`（多模态增强字段）：新增 `rerank_mode`（`auto | remote | llm | local | off`）与 `use_hyde`（布尔），响应新增 `rerank_driver`、`hyde_used` 与每条命中的 `parent_resolved`、`image_url`、`chunk_type`
 - `GET / PUT /api/v1/web-search/settings`、`POST /api/v1/web-search/test`：配置 5 大可插拔企业联网搜索引擎（`searxng / duckduckgo / bocha / tavily / brave`）、域名黑名单与总开关，并支持在线试搜验证
+
+
+## 15. OpenAI 兼容企业 API 网关与作用域密钥（`v0.1.19`）
+
+- `GET /v1/models`：返回当前作用域密钥可见的企业模型与智能体列表（OpenAI 标准格式，需 `Authorization: Bearer cd_sk_...`）
+- `POST /v1/chat/completions`：完全兼容 OpenAI Chat Completions 协议（支持 `stream: false` 含 `corpdock_meta` 扩展元信息，以及 `stream: true` 逐字 SSE 含 `stream_options.include_usage` 与 `[DONE]`），自动继承密钥所属员工的部门 RBAC、离职秒停与企业积分核算
+- `GET/POST /api/v1/api-keys`、`DELETE /api/v1/api-keys/{id}`（`super_admin`）：签发 192-bit `cd_sk_...` 密钥（仅明文展示一次，数据库仅存 SHA-256 哈希）、配置 RPM 限流与绑定智能体/模型、一键即时吊销（吊销后立即返回 `401 api_key_revoked`）
+
+## 16. 知识库原件重解析、批量治理与安全上传（`v0.1.29`）
+
+- `POST /api/v1/knowledge-bases/{id}/documents/{docId}/reparse`：从对象存储（RustFS / S3 / OSS）读取文档原始二进制文件，按知识库当前最新解析引擎与 VLM/ASR 策略原地重新解析与切片索引
+- `POST /api/v1/knowledge-bases/{id}/documents/batch-tags`：单次最多 200 篇文档批量追加（`append`）或覆写（`replace`）标签（自动去 `#` 与去重）
+- `POST /api/v1/knowledge-bases/{id}/documents/batch-delete`（`dept_admin`+）：批量删除文档、级联清理切片并自动回收对象存储原始文件（返回 `object_gc_count`）
+- `POST /api/v1/knowledge-bases/{id}/upload` 与 `POST /api/v1/sessions/{id}/upload`：强制执行可执行后缀与 PE / ELF / Mach-O 魔数头拦截，拒绝伪装二进制文件上传
+
+## 17. 智能体版本回滚、只读分享快照、只读 SQL 数据源与回归评测（`v0.1.14`–`v0.1.30`）
+
+- `POST /api/v1/agents/{id}/versions/{vid}/rollback`（`dept_admin`+）：一键恢复历史版本快照（提示词、模型、技能、连接器、知识库）并自动切换 100% 流量路由
+- `POST /api/v1/sessions/{id}/shares`、`GET /api/v1/sessions/{id}/shares`、`DELETE /api/v1/shares/{token}`、`GET /api/v1/public/shares/{token}`：生成限时、可撤销、已剥离思维链与工具敏感入参的脱敏只读会话分享页（`/share/{token}`，吊销后返回 `410 Gone`）
+- `GET/POST/PUT/DELETE /api/v1/datasources`、`POST /api/v1/datasources/{id}/test`、`GET /api/v1/datasources/{id}/schema`：管理企业只读 PostgreSQL / MySQL / SQLite 数据源，供内置 `database_query` 工具安全只读查数
+- `GET/POST/DELETE /api/v1/evals/suites`、`POST /api/v1/evals/suites/{id}/run`（支持 `model_provider_id` 多模型 A/B 覆盖）、`GET /api/v1/evals/suites/{id}/runs`：执行企业合规/防注入/RBAC 回归评测，记录每用例 Token 与积分消耗
+
+## 18. 三端 IM 主动推送、幂等防重与高危审批收件箱（`v0.1.18`–`v0.1.31`）
+
+- `POST /api/v1/channels/{platform}/webhook?async=1`：支持 2ms 生产异步应答、5 分钟 TTL 按 `(platform, message_id)` 幂等去重、`±5 min` 防重放时间戳与 HMAC/SHA256/SHA1 验签、按 `(platform, chat_id, user_id)` 保持多轮上下文（支持 `/new` / `新对话` 重置）
+- `POST /api/v1/channels/{platform}/send-test`（`dept_admin`+）：测试飞书交互卡片 / 钉钉加签机器人 / 企微群机器人主动推送
+- `GET /api/v1/approvals?status=pending`、`POST /api/v1/approvals/{id}/resolve`：统一审批收件箱（支持飞书/钉钉/企微卡片双向联动实时通知）
+
+## 19. 生产认证密码、系统诊断与 Prometheus 指标（`v0.1.27`–`v0.1.32`）
+
+- `POST /api/v1/auth/password`：自助修改或超管重置用户 PBKDF2-HMAC-SHA256 密码（120,000 次迭代 + 16 字节随机盐）
+- `POST /api/v1/billing/reset-monthly-budgets`（`super_admin`）：月初一键清零全员月度已用积分
+- `GET /api/v1/system/diagnostics`（`dept_admin`+）：返回数据库体积、118 索引状态、对象存储连通性与 6 项 **生产就绪度体检评分（`readiness_checks`）**
+- `GET /metrics` 与 `GET /api/v1/system/metrics`（`dept_admin`+）：标准 Prometheus 0.0.4 文本监控指标端点

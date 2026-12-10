@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.35] - 2026-12-10
+### Added & Updated — GitHub Actions CI Pipeline & Full Open-Source Documentation Overhaul
+- **GitHub Actions CI (`.github/workflows/ci.yml`)**: Automated CI on push & PR running Go 1.26 (`go vet`, `go test -race -count=1`, static binary build), Node 22 React/TS production build (`tsc -b && vite build`), zero-secret scanning, upstream MIT attribution verification, and `bash -n` syntax validation on backup/restore scripts.
+- **Documentation Sync (`README.md`, `ARCHITECTURE.md`, `docs/PLUGINS.md`, `docs/DEPLOYMENT.md`, `docs/API.md`, `.env.example`)**: Fully updated all open-source docs to `v0.1.35` covering 33 built-in Right-Path tools, 10 pluggable Go interfaces, OpenAI-compatible API Gateway (`/v1/*`), Prometheus `/metrics`, Tri-IM webhook dedup & `?async=1`, mobile webviews, `make backup` / `--dry-run` restore, and 50-concurrency verified benchmarks (`2,631 req/s`).
+
 ## [0.1.34] - 2026-12-10
 ### Added — Mobile & Tablet Responsive Webview Support (Feishu / DingTalk / WeCom Mobile Ready)
 - **Off-Canvas Mobile Drawer Sidebar & Adaptive Header (`App.tsx`)**: Converted the fixed `240px` sidebar into a smooth slide-over mobile drawer (`< 768px`) with backdrop + hamburger trigger so mobile webviews gain 100% full-width canvas (`150px → 390px` on iPhone) while preserving the desktop/tablet layout untouched.

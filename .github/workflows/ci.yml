@@ -1,0 +1,63 @@
+name: CorpDock CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  server:
+    name: Go Server (vet + race test + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - name: Go vet
+        run: go vet ./...
+      - name: Go race unit tests
+        run: go test -race -count=1 ./...
+      - name: Build server binary
+        run: CGO_ENABLED=0 go build -o /tmp/corpdock-server ./cmd/corpdock
+
+  web:
+    name: React Web (tsc + vite build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck and production build
+        run: npm run build
+
+  hygiene:
+    name: Security & Ops Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify zero leaked secrets
+        run: |
+          if grep -rnE "sk-ep-[A-Za-z0-9]{12,}" server web docs README.md CHANGELOG.md; then
+            echo "ERROR: real API secret detected in repository!"
+            exit 1
+          fi
+      - name: Verify upstream MIT attribution notice
+        run: test -f server/internal/docreaderpb/LICENSE.WeKnora.MIT
+      - name: Validate backup & restore scripts syntax
+        run: |
+          bash -n scripts/backup.sh
+          bash -n scripts/restore.sh

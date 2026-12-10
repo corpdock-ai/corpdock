@@ -1,68 +1,88 @@
-# CorpDock 架构设计文档（v0.1）
+# CorpDock（企坞）架构设计文档（v0.1.35）
 
 ## 1. 核心设计原则
 
-1. **纯自主 Agent，不做拖拉拽工作流**：以强模型 ReAct 规划循环 + `SKILL.md` 标准化 SOP + MCP 工具调用 + 沙箱执行交付为核心。
+1. **纯右路自主 Agent（Agentic RAG）**：拒绝僵化的拖拉拽工作流，以大模型 ReAct 自主规划循环 + **33 个细粒度企业工具**（含只读多工具同轮并发执行）+ 多文件 `SKILL.md` 技能包 + 动态 MCP 协议为核心。
 2. **大脑在外，沙盒在内（Brain Outside Sandbox）**：
-   - **受信任控制面（Go Server）**：保存大模型 API Key、MCP 外部系统凭据、组织架构 RBAC、月度预算限额、会话事件流（Session-as-Event-Log）与审批状态机。
-   - **隔离执行面（Sandbox Runtime）**：断网/白名单受控的独立 Linux 容器，挂载会话持久化卷 `/workspace`（`uploads/` 收附件，`outputs/` 吐产物），容器内**零密钥**。
-3. **Monorepo 同仓 + 前后端独立分离部署**：`server/`（Go）与 `web/`（React + Nginx）在同一仓库协同演进，但各自独立构建容器，互不阻塞发版，Nginx 层显式关闭 SSE 缓冲确保流式输出顺滑。
-4. **全链路 5 大可插拔接口**：所有重型 AI/基建能力通过 `server/internal/core` 下的极简 Go Interface 解耦，默认提供 2 核 4G 服务器 3 分钟跑起的轻量实现，随时可热替换更强开源方案。
+   - **受信任控制面（Go 1.26 Server）**：托管大模型 API Key、MCP 凭据（AES-256-GCM）、用户 PBKDF2-SHA256 密码、部门树 RBAC 防火墙、预算计费、RunHub 实时流式会话、HITL 审批状态机与审计日志。
+   - **断网隔离执行面（Docker Sandbox）**：每会话独立挂载 `/workspace`（`uploads/` 进附件，`outputs/` 交付 Excel/PNG/PDF/HTML），预装 DuckDB + pandas + 文泉驿中文字体 + 离线 Semble 代码检索引擎，**容器内零密钥**，15 分钟空闲自动回收。
+3. **10 大全链路可插拔 Go 接口**：所有重型 AI 与存储能力通过 `server/internal/core/interfaces.go` 抽象解耦，单机 6 容器常驻内存约 460 MB（2C4G～4C16G 均可流畅运行），任何一环均可按需热切换到进阶开源或云服务。
+4. **单机零运维 + 生产级可观测**：PostgreSQL 17 单库承载业务数据、pgvector HNSW 1024 维向量、`pg_trgm` 全文索引与 2-Hop 知识图谱（14 份 `embed.FS` 自动幂等迁移、118 个活跃索引），自带零依赖 Prometheus `/metrics` 与 SHA-256 校验一键灾备脚本。
 
 ---
 
-## 2. 系统总体架构
+## 2. 六容器生产拓扑
 
 ```mermaid
 flowchart LR
-    subgraph Ingress["多端入口层"]
-        Web["React 独立 Web 工作台 / 管理后台"]
-        IM["飞书 / 钉钉 / 企业微信 (WebSocket 长连接)"]
+    subgraph Client["客户端与集成入口"]
+        Web["PC / 手机浏览器 & 企微/飞书内嵌 Webview"]
+        IM["飞书 / 钉钉 / 企业微信回调"]
+        Ext["Dify / Cursor / n8n (/v1/ OpenAI Gateway)"]
+        Prom["Prometheus / Grafana (/metrics)"]
     end
 
-    subgraph Server["CorpDock Server (Go 1.26)"]
-        API["HTTP / SSE API & Channel Hub"]
-        Gov["企业治理: 部门 RBAC / BYOK 额度 / 审批 / 审计"]
-        Engine["AgentEngine 接口 (默认: CloudWeGo Eino)"]
-        MCP["ToolProvider 接口 (mcp-go + 凭据保险库)"]
+    subgraph Edge["corpdock-web (Nginx 1.27)"]
+        SPA["React 19 静态资源 (gzip + immutable cache)"]
+        Proxy["/api/ & /v1/ 无缓冲 SSE 反代 + /metrics 转发"]
     end
 
-    subgraph Infra["可插拔执行与存储底座"]
-        PG["PostgreSQL 17 + pgvector (业务表 + 向量同库)"]
-        SB["SandboxRuntime 接口 (默认: Docker / 可换 OpenSandbox, E2B)"]
-        Parser["DocParser 接口 (默认: MarkItDown / 可换 MinerU, Docling)"]
+    subgraph Core["corpdock-server (Go 1.26)"]
+        MW["Metrics → CORS → OWASP Headers → HS256 JWT → RBAC 防火墙"]
+        Hub["RunHub 后台流式引擎 + IM 幂等去重/多轮会话管理器"]
+        Agent["EinoAgentEngine (33 内置工具并发调度 + MCP + DLP)"]
     end
 
-    Web --> API
-    IM --> API
-    API --> Gov
-    Gov --> Engine
-    Engine --> MCP
-    Engine --> SB
-    Engine --> PG
-    Parser --> PG
+    subgraph Backing["数据与执行底座"]
+        PG["corpdock-postgres (PG17 + pgvector + pg_trgm)"]
+        S3["corpdock-rustfs (Apache-2.0 S3 :9000/:9001)"]
+        DR["corpdock-docreader (WeKnora DocReader gRPC :50051)"]
+        SX["corpdock-searxng (内网元搜索 :8080)"]
+        SB["按需拉起 Docker 断网沙箱 (corpdock/sandbox:latest)"]
+    end
+
+    Web --> SPA
+    Web --> Proxy
+    IM --> Proxy
+    Ext --> Proxy
+    Prom --> Proxy
+    Proxy --> MW --> Hub --> Agent
+    Agent --> PG
+    Agent --> S3
+    Agent --> DR
+    Agent --> SX
+    Agent --> SB
 ```
 
 ---
 
-## 3. 5 大可插拔接口规范（`server/internal/core`）
+## 3. 10 大可插拔接口规范（`server/internal/core/interfaces.go`）
 
-| 接口名 | 职责 | 默认驱动（v0.1） | 进阶可替换驱动 |
-| --- | --- | --- | --- |
-| `AgentEngine` | 多轮自主规划、工具调度、流式事件、断点暂停/恢复 | `eino`（CloudWeGo Eino ADK） | `adk-go` / `acp`（连 Claude Code/Pi 容器） |
-| `SandboxRuntime` | 创建持久化工作区容器、执行命令、文件收发、空闲回收 | `docker`（Docker Go SDK） | `opensandbox` / `e2b` / `microsandbox` |
-| `KnowledgeEngine` | 文档分块入库、按部门权限硬隔离的混合检索 | `pgvector`（PG 向量 + 全文） | `lightrag` / `ragflow` |
-| `DocParser` | 将 PDF / Word / Excel / PPT 解析为高质量 Markdown | `markitdown`（沙箱内免 GPU） | `mineru` / `docling` |
-| `ChannelAdapter` | 统一三端 IM 长连接收发消息、文件回传、审批卡片交互 | `feishu` / `dingtalk` / `wecom` | `slack` / `telegram` |
+| 序号 | Go 接口 | 默认驱动 | 进阶可替换插件 | 说明 |
+| --- | --- | --- | --- | --- |
+| 1 | `AgentEngine` | `drivers.EinoAgentEngine` | Google ADK-Go / ACP | 多轮自主规划、只读多工具并发、两阶段上下文压缩、HITL 审批中断恢复 |
+| 2 | `SandboxRuntime` | `drivers.DockerSandbox` | OpenSandbox / E2B | 断网持久化工作区容器、脚本执行、Semble 代码搜索、空闲自动回收 |
+| 3 | `KnowledgeEngine` | `drivers.PGKnowledgeEngine` | LightRAG / RAGFlow | 部门 SQL 硬隔离混合检索、2-Hop GraphRAG、HyDE、FAQ 反例问过滤 |
+| 4 | `DocParser` | `drivers.WeKnoraDocReaderParser` | MinerU / PaddleOCR-VL | 8 引擎解析矩阵，提取 Markdown + 内嵌插图自动归档 S3 |
+| 5 | `EmbeddingProvider` | `drivers.OpenAICompatEmbedding` | Ollama / vLLM / 百炼 | 1024d 向量化，支持按知识库独立绑定 |
+| 6 | `ChannelAdapter` | `drivers.IMManager` + Webhook Bridge | 飞书 / 钉钉 / 企微 / Slack | 统一身份映射、5 分钟幂等去重、`±5m` 防重放验签、多轮上下文与双向审批卡片 |
+| 7 | `ObjectStore` | `drivers.DynamicObjectStore` (RustFS) | 阿里云 OSS / 腾讯云 COS / AWS S3 / R2 | S3 兼容原件与产物归档，支持零重启热切换与跨云一键迁移 |
+| 8 | `ChunkingStrategy` | `drivers.AdaptiveChunker` | 自定义语义分块器 | `auto / heading / heuristic / fixed` + Small-to-Big 父子分块 + 表格防断 |
+| 9 | `Reranker` | `drivers.CompositeReranker` | BGE / Jina / 百炼 API | `Remote → LLM Listwise → Local` 三级自动择优降级精排 |
+| 10 | `MultimodalProcessor` | `drivers.OpenAIMultimodalProcessor` | Qwen-VL / SenseVoice | 文档/对话图片视觉理解（VLM）与音视频语音转写（ASR） |
 
 ---
 
-## 4. 核心数据模型规划（PostgreSQL 17）
+## 4. 安全纵深防线
 
-- `departments` / `users` / `user_im_bindings`：部门树、角色（SuperAdmin / DeptAdmin / Member）、飞书/钉钉/企微多端 ID 到唯一企业账号的映射（离职禁用 `users.status` 即三端瞬停）。
-- `model_providers` / `user_quotas` / `usage_logs`：企业集中 BYOK 模型配置、按人/按月预算上限、Token 与费用实时记账熔断。
-- `agents` / `runtimes` / `sessions` / `session_events`：复刻 `Agent → Runtime → Session` 模型，所有思考、工具调用、产物记录以追加事件流落库，支持断点恢复与审计。
-- `skills` / `skill_policies` / `playbooks`：企业私有 `SKILL.md` 包、黑白名单下发策略（`黑名单 > 白名单 > 默认允许`）、开箱即用 Playbook 模板。
-- `connectors` / `approval_requests`：MCP Server 配置、AES-256-GCM 加密凭据、高危写入型工具审批单与回调状态。
-- `knowledge_bases` / `kb_documents` / `kb_chunks`：带 `department_ids` 访问控制的知识库与 `vector(1536)` 嵌入表。
-- `audit_logs`：操作人、操作端（Web / 飞书 / 钉钉 / 企微）、动作类型、目标资源、IP、秒级时间戳。
+1. **认证与密码**：HS256 JWT（支持 `CORPDOCK_AUTH_MODE=required` 强制模式）、PBKDF2-HMAC-SHA256 加盐密码（120,000 次迭代）、单 IP 滑动窗口防暴力破解限流（`15 次 / 5 分钟 → 429`）。
+2. **声明式 RBAC 与对象级防越权**：`EvaluateRouteRBAC` 统一拦截所有企业治理写操作与敏感只读路由；`canAccessKB` / `canAccessSession` / `canAccessWikiSpace` 严格校验部门权限链与会话归属，离职 `disabled` 账号全端瞬时阻断。
+3. **凭据与密钥隔离**：主密钥 `CORPDOCK_MASTER_KEY` 驱动 AES-256-GCM 加密保险库；OpenAI 网关 `cd_sk_...` 密钥仅存 SHA-256 哈希；DLP 自动脱敏响应中的敏感数据；只读分享页 `/share/{token}` 彻底剥离思维链、工具原始入参与私密凭据。
+4. **输入与外联防护**：SSRF 外联校验拦截私网/回环/元数据地址；上传文件魔数校验拦截伪装 PE/ELF/Mach-O 可执行文件；SQL 数据源严格限制单条只读 `SELECT` + 超时与行数上限；技能包 10 规则静态安全扫描 + Zip-Slip 防护。
+
+---
+
+## 5. 数据层与性能基准（实测数据）
+
+- **自动迁移**：`server/internal/db/db.go` 通过 `//go:embed migrations/*.sql` 按序自动执行全部 14 份幂等 SQL 迁移，共 43 张表、**118 个活跃索引**（含 PG17 HNSW 向量索引、GIN 权限数组索引、`pg_trgm` 全文索引与热点复合 B-Tree 索引）。
+- **50 并发压测实测（`v0.1.32`，600 混合请求）**：**2,631.1 req/s**、**0 错误**、**P50 14.4ms / P95 33.3ms / P99 46.5ms**、**Go 协程 12→12（零泄漏）**、`corpdock-server` 常驻内存 **28.3 MiB**。
