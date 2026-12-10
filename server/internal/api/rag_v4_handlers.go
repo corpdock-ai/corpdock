@@ -109,6 +109,7 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
 		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
 		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), COALESCE(d.custom_separator,''),
+		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
 		       d.status, d.created_at
 		FROM kb_documents d
 		WHERE d.kb_id=$1
@@ -122,17 +123,20 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, kID, fn, dt, parser, sum, srcURL, customSep, st string
+		var id, kID, fn, dt, parser, sum, srcURL, customSep, objKey, objProv, st string
 		var cCnt, vCnt, chars int
+		var objSize int64
 		var hRaw json.RawMessage
 		var tags []string
 		var ts time.Time
-		if rows.Scan(&id, &kID, &fn, &dt, &parser, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &st, &ts) == nil {
+		if rows.Scan(&id, &kID, &fn, &dt, &parser, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &st, &ts) == nil {
 			items = append(items, map[string]any{
 				"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser,
 				"chunk_count": cCnt, "vector_count": vCnt, "char_count": chars,
 				"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
-				"source_url": srcURL, "custom_separator": customSep, "status": st, "created_at": ts,
+				"source_url": srcURL, "custom_separator": customSep,
+				"object_key": objKey, "object_size": objSize, "storage_provider": objProv,
+				"status": st, "created_at": ts,
 			})
 		}
 	}

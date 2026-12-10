@@ -33,10 +33,16 @@ type EinoAgentEngine struct {
 	cfg       config.Config
 	store     *db.Store
 	vault     *crypto.Vault
-	sandbox   core.SandboxRuntime
-	knowledge core.KnowledgeEngine
-	billing   *gov.BillingEngine
-	exporter  *observability.Exporter
+	sandbox     core.SandboxRuntime
+	knowledge   core.KnowledgeEngine
+	objectStore core.ObjectStore
+	billing     *gov.BillingEngine
+	exporter    *observability.Exporter
+}
+
+func (e *EinoAgentEngine) WithObjectStore(st core.ObjectStore) *EinoAgentEngine {
+	e.objectStore = st
+	return e
 }
 
 func NewEinoAgentEngine(
@@ -723,19 +729,33 @@ func (e *EinoAgentEngine) syncArtifacts(ctx context.Context, sessionID, agentID 
 			mt = "application/octet-stream"
 		}
 		artID := "art-" + sanitizeID(sessionID) + "-" + sanitizeID(fn)
+		objKey := ""
+		objProv := ""
+		if e.objectStore != nil {
+			if rc, err := e.sandbox.DownloadFile(ctx, sessionID, relPath); err == nil {
+				key := fmt.Sprintf("artifacts/%s/%s", sanitizeID(sessionID), filepath.Base(fn))
+				if meta, err := e.objectStore.Put(ctx, key, rc, size, mt); err == nil {
+					objKey = meta.Key
+					objProv = meta.Provider
+				}
+				_ = rc.Close()
+			}
+		}
 		_, _ = e.store.Pool.Exec(context.Background(), `
-			INSERT INTO artifacts (id, session_id, agent_id, filename, rel_path, mime_type, size_bytes)
-			VALUES ($1,$2,$3,$4,$5,$6,$7)
-			ON CONFLICT (id) DO UPDATE SET size_bytes=$7, created_at=NOW()
-		`, artID, sessionID, agentID, fn, relPath, mt, size)
+			INSERT INTO artifacts (id, session_id, agent_id, filename, rel_path, mime_type, size_bytes, object_key, storage_provider)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+			ON CONFLICT (id) DO UPDATE SET size_bytes=$7, object_key=COALESCE(NULLIF($8,''), artifacts.object_key), storage_provider=COALESCE(NULLIF($9,''), artifacts.storage_provider), created_at=NOW()
+		`, artID, sessionID, agentID, fn, relPath, mt, size, objKey, objProv)
 
 		item := map[string]any{
-			"id":           artID,
-			"session_id":   sessionID,
-			"filename":     fn,
-			"mime_type":    mt,
-			"size_bytes":   size,
-			"download_url": fmt.Sprintf("/api/v1/artifacts/%s/download", artID),
+			"id":               artID,
+			"session_id":       sessionID,
+			"filename":         fn,
+			"mime_type":        mt,
+			"size_bytes":       size,
+			"object_key":       objKey,
+			"storage_provider": objProv,
+			"download_url":     fmt.Sprintf("/api/v1/artifacts/%s/download", artID),
 		}
 		out = append(out, item)
 		emit(core.EventArtifact, fn, item)
@@ -1036,6 +1056,29 @@ func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]bou
 				"max_chunks":  {Type: schema.Integer, Desc: "最多读取切片数（默认 8，上限 20）", Required: false},
 			}),
 		},
+		{
+			Name: "kb_graph_query",
+			Desc: "在授权企业知识图谱中执行 2-Hop 多跳关系推理（PG17 递归图谱 / 可插拔 LightRAG），适合查询“谁审批→哪个部门→对应什么额度/条款”等跨文档实体关联问题。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"query":    {Type: schema.String, Desc: "包含关键实体或关系的问题（如「北京出差报销审批链路」）", Required: true},
+				"max_hops": {Type: schema.Integer, Desc: "图谱遍历跳数（1~3，默认 2）", Required: false},
+			}),
+		},
+		{
+			Name: "wiki_search",
+			Desc: "检索当前员工部门有权访问的企业 Living Wiki 活文档与私有代码仓 DeepWiki 页面（返回标题、摘要、page_id、space_id 与双向链接）。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"query": {Type: schema.String, Desc: "Wiki 主题或架构关键词", Required: true},
+			}),
+		},
+		{
+			Name: "wiki_read_page",
+			Desc: "精读指定企业 Living Wiki 页面的完整 Markdown 正文与 Mermaid 架构图。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"space_id": {Type: schema.String, Desc: "Wiki 空间 ID（可先由 wiki_search 获取）", Required: true},
+				"page_id":  {Type: schema.String, Desc: "Wiki 页面 ID 或 slug", Required: true},
+			}),
+		},
 	}
 	if e.isMemoryEnabled(context.Background()) {
 		tools = append(tools, &schema.ToolInfo{
@@ -1227,6 +1270,78 @@ func (e *EinoAgentEngine) executeTool(
 		}
 		return fmt.Sprintf("《%s》(doc_id=%s, 共 %d 切片，本次读取从 #%d 起):\n\n%s", fname, docID, total, startChunk, text), map[string]any{
 			"ok": true, "doc_id": docID, "filename": fname, "total_chunks": total,
+		}
+
+	case "kb_graph_query":
+		pgk, ok := e.knowledge.(*PGKnowledgeEngine)
+		if !ok {
+			return "当前知识库引擎不支持图谱多跳查询。", map[string]any{"ok": false}
+		}
+		q, _ := args["query"].(string)
+		maxHops := 2
+		if v, ok := args["max_hops"].(float64); ok && int(v) >= 1 && int(v) <= 3 {
+			maxHops = int(v)
+		}
+		effectiveKBs := ag.KBIDs
+		if len(req.ScopedKBIDs) > 0 {
+			effectiveKBs = req.ScopedKBIDs
+		}
+		gres, err := pgk.QueryGraph2Hop(ctx, q, userDepts, effectiveKBs, maxHops)
+		if err != nil {
+			return "图谱查询失败: " + err.Error(), map[string]any{"ok": false}
+		}
+		if len(gres.Paths) == 0 && gres.SummaryText == "" {
+			return "未在授权知识图谱中命中相关实体路径，请改用 kb_search 检索全文。", map[string]any{"ok": true, "paths": 0, "engine": gres.EngineUsed}
+		}
+		var gb strings.Builder
+		fmt.Fprintf(&gb, "图谱引擎: %s（耗时 %dms）\n%s\n", gres.EngineUsed, gres.LatencyMs, gres.SummaryText)
+		if len(gres.LinkedChunks) > 0 {
+			gb.WriteString("\n关联原文证据片段：\n")
+			for i, ch := range gres.LinkedChunks {
+				if i >= 4 {
+					break
+				}
+				fmt.Fprintf(&gb, "[G%d] 《%s》: %s\n", i+1, ch.Title, ch.Content)
+			}
+		}
+		return gb.String(), map[string]any{
+			"ok":          true,
+			"engine":      gres.EngineUsed,
+			"seeds":       len(gres.SeedEntities),
+			"paths":       len(gres.Paths),
+			"latency_ms":  gres.LatencyMs,
+			"graph_paths": gres.Paths,
+		}
+
+	case "wiki_search":
+		pgk, _ := e.knowledge.(*PGKnowledgeEngine)
+		we := NewWikiEngine(e.store, e.vault, pgk, e.sandbox, e.cfg.SandboxImage, e.objectStore)
+		q, _ := args["query"].(string)
+		pages, err := we.SearchWikiScoped(ctx, q, userDepts, 5)
+		if err != nil {
+			return "Wiki 检索出错: " + err.Error(), map[string]any{"ok": false}
+		}
+		if len(pages) == 0 {
+			return "未在授权企业 Living Wiki 中找到相关页面。", map[string]any{"ok": true, "hits": 0}
+		}
+		var wb strings.Builder
+		fmt.Fprintf(&wb, "在企业 Living Wiki 中命中 %d 篇授权页面：\n", len(pages))
+		for i, p := range pages {
+			fmt.Fprintf(&wb, "%d. 《%s》 (space_id=%s, page_id=%s, type=%s, rev=v%d)\n   摘要：%s\n", i+1, p.Title, p.SpaceID, p.ID, p.PageType, p.Revision, p.Summary)
+		}
+		return wb.String(), map[string]any{"ok": true, "hits": len(pages)}
+
+	case "wiki_read_page":
+		pgk, _ := e.knowledge.(*PGKnowledgeEngine)
+		we := NewWikiEngine(e.store, e.vault, pgk, e.sandbox, e.cfg.SandboxImage, e.objectStore)
+		spID, _ := args["space_id"].(string)
+		pgID, _ := args["page_id"].(string)
+		pg, err := we.GetPage(ctx, spID, pgID)
+		if err != nil {
+			return "未找到该 Wiki 页面: " + err.Error(), map[string]any{"ok": false}
+		}
+		return fmt.Sprintf("# %s (space=%s, rev=v%d)\n\n%s", pg.Title, pg.SpaceID, pg.Revision, pg.ContentMD), map[string]any{
+			"ok": true, "space_id": pg.SpaceID, "page_id": pg.ID, "revision": pg.Revision,
 		}
 
 	case "kb_search":

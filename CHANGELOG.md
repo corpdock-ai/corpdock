@@ -6,15 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added
-- **Built-in Offline Semble Code Search Tools (`sandbox/Dockerfile`, `server/internal/drivers/semble_tools.go`, `eino_agent.go`)**:
-  - Pre-installed MinishLab `semble` (MIT, pure CPU Model2Vec + BM25 + Tree-Sitter) and pre-baked offline dense/sparse weights into `corpdock/sandbox:latest` (`HF_HOME=/opt/semble-hf`, `HF_HUB_OFFLINE=1`, `XDG_CACHE_HOME=/workspace/.semble-cache`), running 100% offline inside `--network=none` sandboxes with **0 MiB** extra idle RAM on `corpdock-server`
-  - Added two shell-free built-in Eino tools (`sandbox_code_search`, `sandbox_find_related`) with strict `/workspace` confinement, URL blocking, and CLI flag-injection guards + unit tests (`semble_tools_test.go`)
-  - Seeded built-in **`研发代码审查与沙箱排障专家` (`agent-code-ops`)** starter agent template
-
 ### Planned (M2)
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
+
+## [1.1.0] - 2026-12-10
+
+### Added
+- **Mainstream Local S3 Object Storage (RustFS Apache-2.0) + One-Click Cloud Switch (`ObjectStore` interface, `drivers/object_store.go`, `api/storage_v11_handlers.go`, `StorageCenterPage.tsx`)**:
+  - Added `corpdock-rustfs` (`rustfs/rustfs:latest`, Apache-2.0, multi-arch amd64/arm64, S3 API `:9000` + built-in Web Console `:9001`, ~27 MiB idle RAM) to `docker-compose.yml` for the 4C 16G enterprise single-host stack
+  - Built pluggable `S3ObjectStore` (`minio-go/v7` with automatic path-style vs virtual-host DNS lookup per cloud vendor) + `LocalObjectStore` + hot-reloading `DynamicObjectStore` with AES-256-GCM encrypted credentials
+  - One-click switch presets & live cross-provider migration (`POST /api/v1/storage/migrate`) across **RustFS / MinIO / Aliyun OSS / Tencent COS / Volcengine TOS / Huawei OBS / AWS S3 / Cloudflare R2 / Local Disk**
+  - Transparently wired S3 archiving into KB original uploads (`kb-docs/`), Sandbox output artifacts (`artifacts/`, surviving container reap!), Skill ZIP bundles (`skills/`), and Wiki exports & code repos (`wiki/`)
+- **WeKnora-Grade LLM Knowledge Graph + PG17 2-Hop GraphRAG + Pluggable HKUDS/LightRAG (`drivers/graph_v11_engine.go`, `api/graph_v11_handlers.go`, `KBGraphPanel.tsx`, `docker-compose.lightrag.yml`)**:
+  - Migration `006_graph_wiki_storage_v11.sql` adds `aliases`, `weight`, `source_chunk_ids`, `extraction_mode` to `kb_entities` / `kb_relations` plus `wiki_spaces`, `wiki_pages`, `wiki_revisions`
+  - 15-type LLM deep entity/relation extraction with alias canonicalization & cross-document deduplication (graceful fallback to deterministic rule mode when offline)
+  - Genuine PostgreSQL 17 `WITH RECURSIVE` **2-Hop GraphRAG** multi-hop traversal fused directly into `PGKnowledgeEngine.AdvancedSearch` RRF + exposed as built-in Eino tool **`kb_graph_query`**
+  - Real pluggable **`HKUDS/LightRAG` REST client** (`/health`, `/documents/text`, `/query`, `/graphs`) + optional `docker-compose.lightrag.yml` sidecar
+  - Upgraded `KBGraphPanel.tsx` into a 4-mode workbench: **Interactive Force-Directed SVG Graph Canvas** (zoom, drag, click-to-inspect), Entities/Triples table with manual CRUD, **2-Hop GraphRAG Query Playground**, and LightRAG Plugin Settings
+- **Dual-Source Enterprise Living Wiki Center (`drivers/wiki_v11_engine.go`, `api/wiki_v11_handlers.go`, `WikiPage.tsx`, `MermaidDiagram.tsx`)**:
+  - **Source 1 — Knowledge Base → Living Wiki** (modeled on Tencent/WeKnora Wiki): 2-stage LLM taxonomy planning + 3-worker parallel synthesis with auto-generated Mermaid diagrams, `[[wikilink]]` bi-directional links + Backlinks, `[1][2]` source citations, **WeKnora Wiki Lint** health diagnostics (broken links, orphans, stubs, stale KB), human-edit protection lock, immutable `wiki_revisions` + 1-click rollback, Sync-to-KB RAG, and ZIP export archived to RustFS
+  - **Source 2 — Private Code Repo `.zip` → Private DeepWiki** (modeled on DeepWiki-Open + offline MinishLab Semble): archives private code ZIP to RustFS, runs offline `semble search` inside isolated `--network=none` sandbox, and synthesizes multi-page architecture DeepWiki with Mermaid diagrams & `file:line` references (zero code leaves intranet!)
+  - Added built-in Eino agent tools **`wiki_search`** & **`wiki_read_page`** (department RBAC scoped) and live **Mermaid.js SVG rendering** inside both `WikiPage.tsx` and `AgentChatPanel.tsx`
+- **Built-in Offline Semble Code Search Tools (`sandbox/Dockerfile`, `server/internal/drivers/semble_tools.go`, `eino_agent.go`)**:
+  - Pre-installed MinishLab `semble` (MIT, pure CPU Model2Vec + BM25 + Tree-Sitter) and pre-baked offline dense/sparse weights into `corpdock/sandbox:latest` (`HF_HOME=/opt/semble-hf`, `HF_HUB_OFFLINE=1`), running 100% offline inside `--network=none` sandboxes with **0 MiB** extra idle RAM on `corpdock-server`
+  - Added `sandbox_code_search` & `sandbox_find_related` built-in Eino tools + starter **`研发代码审查与沙箱排障专家` (`agent-code-ops`)**
+- **Production SPA Upgrade Cache Protection (`web/nginx.conf`)**:
+  - Added `Cache-Control: no-cache, no-store` on `index.html` and strict `404` + immutable caching on `/assets/` so container upgrades never serve stale JS hashes
+
+### Verified (v1.1.0 Production Release)
+- **4-Container 4C16G Footprint**: `corpdock-postgres` (42.7 MiB) + `corpdock-rustfs` (27.2 MiB) + `corpdock-server` (23.3 MiB) + `corpdock-web` (10.2 MiB) = **~103.3 MiB total idle RAM**
+- **All Go Unit Tests Passing (`api`, `crypto`, `drivers`, `gov`, `security`) + 22/22 Live DeepSeek + RustFS + Offline Semble E2E Checks + Chrome DevTools Visual Audit (0 console errors)**
 
 ## [1.0.0] - 2026-12-09
 

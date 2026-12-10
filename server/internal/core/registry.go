@@ -9,6 +9,7 @@ type Registry struct {
 	Knowledge KnowledgeEngine
 	Parser    DocParser
 	Embedding EmbeddingProvider
+	Storage   ObjectStore
 	Channels  map[string]ChannelAdapter
 }
 
@@ -34,6 +35,7 @@ func (r *Registry) Summary() map[string]any {
 		"knowledge_engine":   safeName(r.Knowledge),
 		"doc_parser":         safeName(r.Parser),
 		"embedding_provider": safeName(r.Embedding),
+		"object_storage":     safeName(r.Storage),
 		"channels":           channels,
 	}
 }

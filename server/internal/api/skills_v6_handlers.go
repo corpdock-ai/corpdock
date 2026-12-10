@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/csv"
 	"encoding/json"
@@ -549,10 +550,17 @@ func (s *Server) handleImportSkillZip(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := "skill-" + uuid.NewString()[:8]
+	bundleKey := ""
+	if s.registry.Storage != nil {
+		key := fmt.Sprintf("skills/%s/%s.zip", id, slug)
+		if meta, err := s.registry.Storage.Put(r.Context(), key, bytes.NewReader(data), int64(len(data)), "application/zip"); err == nil {
+			bundleKey = meta.Key
+		}
+	}
 	_, err = s.store.Pool.Exec(r.Context(), `
-		INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, allowed_dept_ids, package_sha256, status, enabled)
-		VALUES ($1,$2,$3,$4,$5,'custom',$6,'enterprise-admin',$7,$8,$9,ARRAY['dept-root'],$10,'published',$11)
-	`, id, slug, name, catName, catID, version, desc, parsed.SkillMD, parsed.ManifestYAML, parsed.SHA256, saveAndEnable)
+		INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, allowed_dept_ids, package_sha256, bundle_object_key, status, enabled)
+		VALUES ($1,$2,$3,$4,$5,'custom',$6,'enterprise-admin',$7,$8,$9,ARRAY['dept-root'],$10,$11,'published',$12)
+	`, id, slug, name, catName, catID, version, desc, parsed.SkillMD, parsed.ManifestYAML, parsed.SHA256, bundleKey, saveAndEnable)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

@@ -1,3 +1,6 @@
+# CorpDock (企坞) v1.1.0 — 4C 16G Enterprise Single-Host Stack
+# Stack: PostgreSQL 17 (pgvector + pg_trgm) + RustFS (Apache-2.0 S3 Object Storage) + Go Eino Server + React Web Console
+# Optional external LightRAG GraphRAG sidecar: docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -17,6 +20,30 @@ services:
       timeout: 5s
       retries: 10
 
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: corpdock-rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-corpdockadmin}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-corpdocksecret123}
+      RUSTFS_VOLUMES: "/data"
+      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: "*"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs_data:/data
+      - rustfs_logs:/logs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health/ready || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   server:
     build:
       context: ./server
@@ -29,14 +56,27 @@ services:
       CORPDOCK_PORT: 8080
       DATABASE_URL: postgres://corpdock:corpdock@postgres:5432/corpdock?sslmode=disable
       CORPDOCK_WORKSPACE_ROOT: /tmp/corpdock-workspaces
+      CORPDOCK_OBJECT_ROOT: /tmp/corpdock-objects
       CORPDOCK_SANDBOX_IMAGE: corpdock/sandbox:latest
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-rustfs}
+      S3_ENDPOINT: ${S3_ENDPOINT:-rustfs:9000}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:-corpdock}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-corpdockadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-corpdocksecret123}
+      S3_USE_SSL: ${S3_USE_SSL:-false}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      S3_CONSOLE_URL: ${S3_CONSOLE_URL:-http://127.0.0.1:9001}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp/corpdock-workspaces:/tmp/corpdock-workspaces
+      - object_local:/tmp/corpdock-objects
     ports:
       - "8080:8080"
     depends_on:
       postgres:
+        condition: service_healthy
+      rustfs:
         condition: service_healthy
 
   web:
@@ -51,3 +91,6 @@ services:
 
 volumes:
   pgdata:
+  rustfs_data:
+  rustfs_logs:
+  object_local:

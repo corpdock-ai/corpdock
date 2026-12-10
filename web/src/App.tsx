@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   Activity,
+  BookOpen,
   Bot,
   Box,
   Brain,
@@ -12,6 +13,7 @@ import {
   Cpu,
   Database,
   FileText,
+  HardDrive,
   KeyRound,
   Layers,
   LayoutGrid,
@@ -49,7 +51,9 @@ import KnowledgePage from './components/KnowledgePage'
 import ModelsPage from './components/ModelsPage'
 import SecurityCenterPage from './components/SecurityCenterPage'
 import SkillsPage from './components/SkillsPage'
+import StorageCenterPage from './components/StorageCenterPage'
 import TracesPage from './components/TracesPage'
+import WikiPage from './components/WikiPage'
 
 type NavId =
   | 'portal'
@@ -66,6 +70,8 @@ type NavId =
   | 'artifacts'
   | 'runtimes'
   | 'knowledge'
+  | 'wiki'
+  | 'storage'
   | 'modules'
   | 'org'
   | 'billing'
@@ -110,7 +116,9 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'models', label: '模型管理', icon: Cpu },
       { id: 'artifacts', label: '产物文件', icon: FileText },
       { id: 'runtimes', label: '沙箱运行时', icon: Box },
-      { id: 'knowledge', label: '知识库 RAG', icon: Database },
+      { id: 'knowledge', label: '知识库与图谱', icon: Database },
+      { id: 'wiki', label: '企业 Wiki 中心', icon: BookOpen },
+      { id: 'storage', label: '对象存储中心', icon: HardDrive },
       { id: 'modules', label: '模块空间', icon: Layers },
     ],
   },
@@ -141,7 +149,9 @@ const NAV_TITLE: Record<NavId, string> = {
   models: '模型管理',
   artifacts: '产物文件中心',
   runtimes: '沙箱运行时',
-  knowledge: '企业知识库 RAG',
+  knowledge: '企业知识库 · RAG & 知识图谱',
+  wiki: '企业 Living Wiki 中心（知识库 + 私有代码仓 DeepWiki）',
+  storage: '对象存储中心（RustFS 本地 S3 · 一键切云）',
   modules: '模块空间',
   org: '组织与三端账号',
   billing: '计费与企业积分中心',
@@ -367,10 +377,10 @@ export default function App() {
                   health.status === 'ok' ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
-              {health.status === 'ok' ? 'PG17 + Docker 沙箱在线' : '后端连接检测中'}
+              {health.status === 'ok' ? 'PG17 + RustFS + Docker 沙箱在线' : '后端连接检测中'}
             </span>
             <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v1.0.0 · Apache-2.0
+              v1.1.0 · Apache-2.0
             </span>
           </div>
         </header>
@@ -466,6 +476,10 @@ export default function App() {
           {nav === 'knowledge' && (
             <KnowledgePage departments={departments} onReloadGlobal={loadGlobal} />
           )}
+
+          {nav === 'wiki' && <WikiPage kbs={kbs} onReloadGlobal={loadGlobal} />}
+
+          {nav === 'storage' && <StorageCenterPage />}
 
           {nav === 'models' && (
             <ModelsPage models={models} departments={departments} onReloadGlobal={loadGlobal} />

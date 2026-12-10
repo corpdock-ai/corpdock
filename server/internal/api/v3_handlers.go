@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"path/filepath"
 	"time"
@@ -358,16 +360,31 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	defer file.Close()
 
 	cleanName := filepath.Base(header.Filename)
-	md, err := s.registry.Parser.ParseToMarkdown(r.Context(), cleanName, file)
+	rawBytes, err := io.ReadAll(io.LimitReader(file, 32<<20))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
+		return
+	}
+	md, err := s.registry.Parser.ParseToMarkdown(r.Context(), cleanName, bytes.NewReader(rawBytes))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "文档解析失败: " + err.Error()})
 		return
 	}
 	docID := "doc-" + uuid.NewString()[:8]
+	objKey := ""
+	objSize := int64(len(rawBytes))
+	objProv := ""
+	if s.registry.Storage != nil {
+		key := fmt.Sprintf("kb-docs/%s/%s/%s", kbID, docID, cleanName)
+		if meta, err := s.registry.Storage.Put(r.Context(), key, bytes.NewReader(rawBytes), objSize, header.Header.Get("Content-Type")); err == nil {
+			objKey = meta.Key
+			objProv = meta.Provider
+		}
+	}
 	_, err = s.store.Pool.Exec(r.Context(), `
-		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, status)
-		VALUES ($1,$2,$3,$4,$5,'indexing')
-	`, docID, kbID, cleanName, md, s.registry.Parser.Name())
+		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, status, object_key, object_size, storage_provider)
+		VALUES ($1,$2,$3,$4,$5,'indexing',$6,$7,$8)
+	`, docID, kbID, cleanName, md, s.registry.Parser.Name(), objKey, objSize, objProv)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -378,10 +395,12 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "upload_kb_file", "kb_document", docID, map[string]any{"kb_id": kbID, "filename": cleanName, "chars": len(md)})
+	s.audit(r.Context(), r, "upload_kb_file", "kb_document", docID, map[string]any{
+		"kb_id": kbID, "filename": cleanName, "chars": len(md), "object_key": objKey, "storage_provider": objProv,
+	})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id": docID, "kb_id": kbID, "filename": cleanName, "parser": s.registry.Parser.Name(),
-		"chars": len(md), "status": "indexed",
+		"chars": len(md), "status": "indexed", "object_key": objKey, "storage_provider": objProv,
 	})
 }
 

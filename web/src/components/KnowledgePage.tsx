@@ -682,7 +682,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
           {[
             { id: 'docs', label: `文档与切片 (${docs.length})`, icon: FileText },
             { id: 'faq', label: 'FAQ 问答工作台', icon: HelpCircle },
-            { id: 'graph', label: '轻量知识图谱 (PG17)', icon: Network },
+            { id: 'graph', label: '知识图谱 & GraphRAG', icon: Network },
             { id: 'search', label: '召回与 RBAC 调试台', icon: Search },
             { id: 'settings', label: '切片与检索配置', icon: Sliders },
             { id: 'plugins', label: 'Rerank 与 RAGFlow 插件', icon: Plug },

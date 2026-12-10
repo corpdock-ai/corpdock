@@ -1,0 +1,30 @@
+# Optional Pluggable HKUDS/LightRAG GraphRAG Sidecar for CorpDock (4C 16G+)
+# Start together with main CorpDock stack:
+#   docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d
+# Then enable "外接 HKUDS/LightRAG" in CorpDock Web Console -> 知识库 RAG -> 知识图谱 or 模块空间.
+services:
+  lightrag:
+    image: ghcr.io/hkuds/lightrag:latest
+    container_name: corpdock-lightrag
+    restart: unless-stopped
+    ports:
+      - "9621:9621"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "9621"
+      LLM_BINDING: "openai"
+      LLM_MODEL: ${LLM_MODEL:-deepseek-chat}
+      LLM_BINDING_HOST: ${LLM_BASE_URL:-https://api.deepseek.com/v1}
+      LLM_BINDING_API_KEY: ${LLM_API_KEY:-}
+      EMBEDDING_BINDING: "openai"
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-3-small}
+      EMBEDDING_DIM: "1024"
+      EMBEDDING_BINDING_HOST: ${EMBEDDING_BASE_URL:-https://api.openai.com/v1}
+      EMBEDDING_BINDING_API_KEY: ${EMBEDDING_API_KEY:-}
+    volumes:
+      - lightrag_data:/app/data/rag_storage
+      - lightrag_inputs:/app/data/inputs
+
+volumes:
+  lightrag_data:
+  lightrag_inputs:

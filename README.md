@@ -32,13 +32,18 @@
 
 - **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、多轮指代改写、跨会话长期记忆（`memory_save`）、断点持久化与人工审批中断（HITL）。
 - **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行、**离线 Semble 语义代码检索（`sandbox_code_search` / `sandbox_find_related`）**与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸、10 规则静态恶意技能拦截与 SSRF/DLP 脱敏防线）中完成，密钥零入箱。
-- **全面对标 WorkBuddy 企业版 + WeKnora v0.9（v1.0.0 全功能版）**：
-  - **超轻 3 容器底座**：单机 `corpdock-postgres` + `corpdock-server` + `corpdock-web` 总空闲内存仅 **~58 MiB**（零 Redis/Neo4j/ES/MinIO 负担），2C4G 小机 3 分钟跑通。
+- **全面对标 WorkBuddy 企业版 + WeKnora + DeepWiki（v1.1.0 · 4C16G 主流企业版）**：
+  - **4 容器轻量企业底座**：单机 `corpdock-postgres` (PG17+pgvector) + **`corpdock-rustfs` (Apache-2.0 本地 S3 对象存储)** + `corpdock-server` + `corpdock-web` 实测总空闲内存仅 **~103 MiB**，4C16G 机器余量充沛，3 分钟 `docker compose up -d` 跑通。
+  - **企业对象存储中心（RustFS 本地 S3 + 一键无痛切云）**：默认内置 2026 主流开源 Rust 对象存储 **RustFS**（Apache-2.0，S3 API `:9000` + Web 控制台 `:9001`，完美替代已归档的 MinIO 社区版），自动归档知识库原文件、沙箱交付产物、技能包与私有代码仓 ZIP；后台支持 **一键热切换与跨云全量数据迁移** 至 **阿里云 OSS / 腾讯云 COS / 火山 TOS / 华为 OBS / AWS S3 / Cloudflare R2 / MinIO / 本地盘**。
+  - **WeKnora 级 LLM 深度知识图谱 + 2-Hop GraphRAG + 可插拔 HKUDS/LightRAG**：支持 15 类企业实体与同义别名大模型深度抽取、PG17 `WITH RECURSIVE` 2-Hop 多跳推理（自动融合进混合检索 RRF + 内置 `kb_graph_query` 智能体工具）、交互式力导向 SVG 可视化图谱画布与手动增删改；同时内置真实 **HKUDS/LightRAG REST 适配器** 与 `docker-compose.lightrag.yml` 一键挂载。
+  - **双源企业 Living Wiki 中心（知识库活文档 + 私有代码仓 Semble DeepWiki）**：
+    - **知识库 → Living Wiki**（对标腾讯 WeKnora Wiki）：多阶段自动规划目录树与合成页面，内置 **Mermaid.js 实时架构/流程图渲染**、`[[双向链接]]` 与反向链接面板、`[1][2]` 原文溯源、**Wiki Lint 健康诊断**（断链/孤立页/过期源检测）、人工编辑保护锁与版本历史回滚、一键同步回知识库 RAG 及 ZIP 导出归档 RustFS。
+    - **私有代码仓 `.zip` → 私有 DeepWiki**（对标 DeepWiki-Open + 离线 MinishLab Semble）：上传私有源码包归档到 RustFS，在断网沙箱内用离线 Semble 语义定位核心模块与行号，并行生成带 Mermaid 架构/时序图与 `file:line` 溯源的私有 DeepWiki，源码零出内网；同时提供 `wiki_search` / `wiki_read_page` 智能体工具。
   - **企业技能 2.0**：标准多文件技能包（`SKILL.md`/`manifest.yaml`/`scripts/`/`references/`/`assets/`）、安全 ZIP 导入导出（Zip-Slip 防护）、10 规则静态扫描与风险特批审计、二级分类、精选技能、统一策略引擎（`屏蔽 > 限定交集 > 可见范围` + 权限查询）、调用统计与真实沙箱 `/workspace/skills/<slug>/` 挂载执行。
-  - **WeKnora 级精装 RAG + 纯 PG17 轻量知识图谱**：原生 `pgvector` + `pg_trgm` 中文混合检索、标题重叠/自定义分隔符一键重切、RRF+MMR、专用 FAQ 工作台（标准问/相似问/**反例问精准防误召回** + SHA-256 去重干跑导入 + CSV/JSON 导出）、SSRF 安全 Web URL 导入、文档标签筛选、邻域上下文扩展 (`#k±1`) 与纯 PG17 实体-关系图谱；大客户可一键热切 **BGE-Reranker / RAGFlow**。
-  - **旗舰对话与企业门户**：员工 AI 应用广场、对话 `@知识库/@文档/@技能` 提及、`/` 企业自定义指令、可点击 `[1][2]` 引用溯源抽屉、会话分叉/回滚/置顶/跨会话搜索/导出 Markdown、回答一键存入知识库、👍/👎 Trace 反馈、HMAC-SHA256 签名自动化 Webhook、以及免登录 Token+限流保护的 **Web 网页嵌入渠道（`/embed/{id}`）**。
+  - **WeKnora 级精装混合 RAG**：原生 `pgvector` + `pg_trgm` 中文混合检索、标题重叠/自定义分隔符一键重切、RRF+MMR+GraphRAG 融合、专用 FAQ 工作台（标准问/相似问/**反例问精准防误召回** + SHA-256 去重干跑导入 + CSV/JSON 导出）、SSRF 安全 Web URL 导入、文档标签筛选、邻域上下文扩展 (`#k±1`)；大客户可一键热切 **BGE-Reranker / RAGFlow**。
+  - **旗舰对话与企业门户**：员工 AI 应用广场、对话 `@知识库/@文档/@技能` 提及、`/` 企业自定义指令、聊天内 **Mermaid 架构图实时渲染**、可点击 `[1][2]` 引用溯源抽屉、会话分叉/回滚/置顶/跨会话搜索/导出 Markdown、回答一键存入知识库、👍/👎 Trace 反馈、HMAC-SHA256 签名自动化 Webhook、以及免登录 Token+限流保护的 **Web 网页嵌入渠道（`/embed/{id}`）**。
 - **三端无感融合 + 独立 Web 工作台**：同时支持 **飞书（长连接） / 钉钉（Stream） / 企业微信（AIBot 长连接）** 免公网 IP 接入，以及独立现代 React Web 工作台与网页嵌入挂件。
-- **全链路 6 大可插拔接口**：`AgentEngine`、`SandboxRuntime`、`KnowledgeEngine`、`DocParser`、`EmbeddingProvider`、`ChannelAdapter` 全部面向 Go Interface 设计，随时可热替换 RAGFlow / OpenSandbox / E2B / MinerU / LightRAG / ACP 容器。
+- **全链路 7 大可插拔接口**：`AgentEngine`、`SandboxRuntime`、`KnowledgeEngine`、`ObjectStore`、`DocParser`、`EmbeddingProvider`、`ChannelAdapter` 全部面向 Go Interface 设计，随时热替换 RustFS / 阿里云 OSS / AWS S3 / LightRAG / RAGFlow / OpenSandbox / E2B / MinerU。
 - **四类模型中心与企业治理**：统一托管 `Chat / Embedding / Rerank / VLM` 四类模型 + 排序 + 部门策略管控、部门树 RBAC、离职秒停、企业主积分池与按人月度额度熔断、Streamable HTTP MCP 网关、安全中心（DLP 脱敏/高危技能拦截）、OpenTelemetry OTLP / Langfuse 追踪与全链路审计日志。
 
 ---
@@ -75,13 +80,14 @@ flowchart TD
     Parser --> RAG
 ```
 
-### 6 大可插拔核心层
+### 7 大可插拔核心层
 
-| 可插拔层（Go 接口） | 默认内置（2C4G 可跑） | 进阶可替换插件 | 核心解决什么问题 |
+| 可插拔层（Go 接口） | 默认内置（4C16G 开箱即跑） | 进阶可替换插件 | 核心解决什么问题 |
 | --- | --- | --- | --- |
 | `AgentEngine` | **CloudWeGo Eino** | Google ADK-Go / ACP | 多轮思考、断点持久化与审批暂停 |
-| `SandboxRuntime` | **Docker SDK 轻量容器** | OpenSandbox / E2B | 隔离跑脚本、生成 Excel/Word/PPT/图表 |
-| `KnowledgeEngine` | **PG17 pgvector + pg_trgm (RRF/MMR/FAQ)** | **RAGFlow（已内置适配器）** / LightRAG | 部门 SQL 硬隔离 + Agentic RAG 三件套 + 外部精排 |
+| `SandboxRuntime` | **Docker SDK + 离线 Semble** | OpenSandbox / E2B | 隔离跑脚本、语义查代码与交付 Office/图表 |
+| `KnowledgeEngine` | **PG17 pgvector + pg_trgm + 2-Hop GraphRAG** | **HKUDS/LightRAG & RAGFlow（已内置适配器）** | 部门 SQL 硬隔离 + LLM 图谱多跳 + 外部精排 |
+| `ObjectStore` | **RustFS（Apache-2.0 本地 S3）** | **阿里云 OSS / 腾讯云 COS / AWS S3 / R2 / MinIO** | 原始文档、产物与代码包归档，一键跨云迁移 |
 | `DocParser` | **MarkItDown（免 GPU）** | Docling / MinerU | 解析 PDF / Word / Excel 表格 |
 | `EmbeddingProvider` | **OpenAI 兼容（BGE-M3 / Qwen）** | Ollama / vLLM 本地模型 | 文档与查询文本向量化，按库可换 |
 | `ChannelAdapter` | **飞书 + 钉钉 + 企微** | Slack / Telegram / Web | 员工聊天窗零安装无感干活 |

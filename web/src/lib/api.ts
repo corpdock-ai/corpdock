@@ -436,25 +436,6 @@ export interface FAQEntryItem {
   created_at: string
 }
 
-export interface KGEntityItem {
-  id: string
-  kb_id: string
-  doc_id: string
-  name: string
-  entity_type: string
-  description: string
-}
-
-export interface KGRelationItem {
-  id: string
-  kb_id: string
-  doc_id: string
-  source_entity: string
-  relation: string
-  target_entity: string
-  evidence: string
-}
-
 export interface RAGPluginsConfig {
   rerank_enabled: boolean
   rerank_base_url: string
@@ -597,6 +578,136 @@ export interface EmbedChannelItem {
   total_sessions: number
   total_messages: number
   created_at: string
+}
+
+export interface KGEntityItem {
+  id: string
+  kb_id: string
+  doc_id: string
+  name: string
+  entity_type: string
+  description: string
+  aliases?: string[]
+  weight?: number
+  source_chunk_ids?: string[]
+  extraction_mode?: string
+  degree?: number
+}
+
+export interface KGRelationItem {
+  id: string
+  kb_id: string
+  doc_id: string
+  source_entity: string
+  relation: string
+  target_entity: string
+  evidence: string
+  weight?: number
+  extraction_mode?: string
+}
+
+export interface GraphPathEdgeItem {
+  hop: number
+  source_entity: string
+  relation: string
+  target_entity: string
+  evidence: string
+  weight: number
+}
+
+export interface StorageProviderPresetItem {
+  id: string
+  name: string
+  category: string
+  license_or_vendor: string
+  default_endpoint: string
+  default_region: string
+  default_use_ssl: boolean
+  force_path_style: boolean
+  description: string
+}
+
+export interface StorageObjectItem {
+  key: string
+  size: number
+  content_type: string
+  etag?: string
+  last_modified: string
+  provider?: string
+}
+
+export interface WikiSpaceItem {
+  id: string
+  name: string
+  slug: string
+  description: string
+  source_type: 'kb' | 'code' | 'manual' | string
+  kb_id: string
+  code_repo_name: string
+  code_object_key: string
+  granularity: string
+  auto_generate: boolean
+  status: string
+  progress_note: string
+  page_count: number
+  last_generated_at?: string | null
+  allowed_dept_ids: string[]
+  created_at: string
+  updated_at: string
+}
+
+export interface WikiPageItem {
+  id: string
+  space_id: string
+  slug: string
+  parent_slug: string
+  title: string
+  page_type: string
+  summary: string
+  content_md: string
+  mermaid_count: number
+  source_refs: Array<{ doc_id?: string; filename: string; line?: string; excerpt: string }>
+  outbound_links: string[]
+  backlinks?: Array<{ page_id: string; slug: string; title: string; page_type: string }>
+  is_human_edited: boolean
+  last_edit_source: string
+  last_editor: string
+  revision: number
+  sort_order: number
+  created_at: string
+  updated_at: string
+}
+
+export interface WikiRevisionItem {
+  id: string
+  page_id: string
+  space_id: string
+  revision: number
+  title: string
+  summary: string
+  content_md: string
+  edit_source: string
+  editor: string
+  created_at: string
+}
+
+export interface WikiLintReportItem {
+  space_id: string
+  health_score: number
+  total_pages: number
+  total_links: number
+  broken_links: number
+  orphan_pages: number
+  mermaid_diagrams: number
+  issues: Array<{
+    severity: 'error' | 'warning' | 'info' | string
+    kind: string
+    page_id?: string
+    page_title?: string
+    target?: string
+    message: string
+  }>
+  checked_at: string
 }
 
 export interface AuditLogItem {

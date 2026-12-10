@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import MermaidDiagram from './MermaidDiagram'
 import {
   AlertCircle,
   AtSign,
@@ -796,7 +797,25 @@ export default function AgentChatPanel({
                     </div>
                     <div className="rounded-xl border border-[#E5E7EB] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
                       <div className="prose prose-sm max-w-none prose-pre:border prose-pre:border-[#E5E7EB] prose-pre:bg-[#F7F8FA] prose-pre:text-[#1D2129]">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{b.content}</ReactMarkdown>
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            code({ className, children, ...props }) {
+                              const m = /language-(\w+)/.exec(className || '')
+                              const str = String(children).replace(/\n$/, '')
+                              if (m && m[1].toLowerCase() === 'mermaid') {
+                                return <MermaidDiagram chart={str} />
+                              }
+                              return (
+                                <code className={className} {...props}>
+                                  {children}
+                                </code>
+                              )
+                            },
+                          }}
+                        >
+                          {b.content}
+                        </ReactMarkdown>
                       </div>
 
                       {/* Clickable [1][2] Citation Badges */}

@@ -64,9 +64,15 @@ func main() {
 		SandboxImage: cfg.SandboxImage,
 	}
 	kb := drivers.NewPGKnowledgeEngine(store, emb).WithVault(vault)
+	objStore := drivers.NewDynamicObjectStore(ctx, cfg, store, vault)
+	if err := objStore.HealthCheck(ctx); err != nil {
+		log.Printf("WARN: ObjectStore (%s) initial check: %v (will retry / fallback transparently)", objStore.Name(), err)
+	} else {
+		log.Printf("ObjectStore ready: %s", objStore.Name())
+	}
 	billing := gov.NewBillingEngine(store)
 	exporter := observability.NewExporter(store)
-	agentEngine := drivers.NewEinoAgentEngine(cfg, store, vault, sb, kb, billing, exporter)
+	agentEngine := drivers.NewEinoAgentEngine(cfg, store, vault, sb, kb, billing, exporter).WithObjectStore(objStore)
 	scheduler := gov.NewAutomationScheduler(store, agentEngine)
 	scheduler.Start(ctx)
 	defer scheduler.Stop()
@@ -77,6 +83,7 @@ func main() {
 	reg.Knowledge = kb
 	reg.Parser = parser
 	reg.Embedding = emb
+	reg.Storage = objStore
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -85,8 +92,8 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("CorpDock v1.0.0 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s)",
-			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Parser.Name())
+		log.Printf("CorpDock v1.1.0 listening on :%s (agent=%s, sandbox=%s, rag=%s, storage=%s)",
+			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Storage.Name())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)
 		}

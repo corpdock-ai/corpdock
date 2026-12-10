@@ -97,3 +97,33 @@
 - `GET /api/v1/sessions/search?q=...`、`PATCH/DELETE /api/v1/sessions/{id}`、`POST /api/v1/sessions/{id}/fork`、`POST /api/v1/sessions/{id}/rewind`
 - `POST /api/v1/traces/{id}/feedback`（`rating: up|down`）
 - `GET /api/v1/artifacts/{id}/preview`：代码/Markdown/CSV/JSON 语法高亮在线预览
+
+
+## 10. 企业对象存储中心（v1.1.0 · RustFS 本地 S3 与一键切云）
+
+- `GET /api/v1/storage/settings`：读取当前对象存储配置（密钥脱敏）、在线健康状态、分前缀对象统计及 9 大存储提供商一键预设（RustFS / MinIO / 阿里云 OSS / 腾讯云 COS / 火山 TOS / 华为 OBS / AWS S3 / Cloudflare R2 / 本地盘）
+- `PUT /api/v1/storage/settings`：保存配置（Secret Key AES-256-GCM 加密）并零重启热切换 `DynamicObjectStore`
+- `POST /api/v1/storage/test`：实时执行 Put → Stat → Get → Delete 读写一致性探针并返回毫秒延迟
+- `GET /api/v1/storage/objects?prefix=kb-docs/`：按前缀浏览当前存储桶对象清单与字节统计
+- `POST /api/v1/storage/upload` / `GET /api/v1/storage/download?key=...` / `DELETE /api/v1/storage/objects?key=...`：对象上传、下载与删除
+- `POST /api/v1/storage/migrate`：一键跨存储全量数据迁移（`RustFS ⇄ 阿里云 OSS / 腾讯云 COS / AWS S3`），支持校验通过后自动热切换
+
+## 11. 知识图谱 v1.1 & 2-Hop GraphRAG & 可插拔 HKUDS/LightRAG
+
+- `POST /api/v1/knowledge-bases/{id}/graph/extract`：支持 `mode: "llm" | "rule" | "lightrag"` 与 `custom_instructions`，执行 WeKnora 15 类实体/别名消歧抽取或 LightRAG 同步
+- `GET /api/v1/knowledge-bases/{id}/graph`：返回含 `aliases`、`weight`、`degree`、`extraction_mode`、`type_counts` 的完整实体与关系图谱
+- `POST/PUT/DELETE /api/v1/knowledge-bases/{id}/graph/entities[/{entId}]`、`POST/DELETE .../graph/relations[/{relId}]`：图谱实体与三元组手动增删改
+- `POST /api/v1/knowledge-bases/{id}/graph/query`：PG17 `WITH RECURSIVE` 2-Hop 多跳推理与关联原文切片召回（也支持 `POST /api/v1/knowledge-bases/search` 中传 `use_graph: true` 融合 RRF）
+- `GET/PUT /api/v1/graph/plugins` & `POST /api/v1/graph/lightrag/test`：外接 `HKUDS/LightRAG` 配置与连通性探针
+
+## 12. 双源企业 Living Wiki 中心（知识库 Wiki + 私有代码仓 Semble DeepWiki）
+
+- `GET/POST /api/v1/wikis`、`DELETE /api/v1/wikis/{id}`：管理双源 Wiki 空间（`source_type: "kb" | "code"`）
+- `POST /api/v1/wikis/{id}/upload-code`：上传私有代码仓 `.zip` 并自动归档到 RustFS/S3（`wiki/code-repos/...`）
+- `POST /api/v1/wikis/{id}/generate`：3 并发合成知识库活文档 Wiki 或基于离线 Semble 的私有代码仓 DeepWiki（自动生成 Mermaid 架构图、`[[双向链接]]` 与 `[1][2]`/`file:line` 溯源，默认跳过人工编辑锁保护页）
+- `GET/POST /api/v1/wikis/{id}/pages`、`GET/PUT/DELETE .../pages/{pageId}`：页面树（含自动计算的 `backlinks`）、在线修订（自动快照历史并加人工锁）
+- `GET /api/v1/wikis/{id}/pages/{pageId}/revisions` & `POST .../restore`：WeKnora 规范历史版本列表与一键回滚
+- `GET /api/v1/wikis/{id}/lint`：Wiki 健康体检（评分 0–100、断链、孤立页、缺图与源知识库过期告警）
+- `POST /api/v1/wikis/{id}/sync-to-kb`：一键将 Wiki 全部页面同步写入知识库 RAG
+- `GET /api/v1/wikis/{id}/export`：导出完整 Markdown ZIP 并自动归档快照至 RustFS/S3（`wiki/exports/...`）
+- `GET/PUT /api/v1/wiki/plugins`：Wiki 引擎与外部 DeepWiki 插件配置

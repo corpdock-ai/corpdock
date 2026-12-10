@@ -195,17 +195,20 @@ func (s *Server) handleTraceFeedback(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePreviewArtifact(w http.ResponseWriter, r *http.Request) {
 	artID := r.PathValue("id")
-	var sid, fn, rp, mt string
+	var sid, fn, rp, mt, objKey string
 	var sz int64
 	if err := s.store.Pool.QueryRow(r.Context(),
-		`SELECT session_id, filename, rel_path, mime_type, size_bytes FROM artifacts WHERE id=$1`, artID).
-		Scan(&sid, &fn, &rp, &mt, &sz); err != nil {
+		`SELECT session_id, filename, rel_path, mime_type, size_bytes, COALESCE(object_key,'') FROM artifacts WHERE id=$1`, artID).
+		Scan(&sid, &fn, &rp, &mt, &sz, &objKey); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact not found"})
 		return
 	}
 	rc, err := s.registry.Sandbox.DownloadFile(r.Context(), sid, rp)
+	if err != nil && objKey != "" && s.registry.Storage != nil {
+		rc, _, err = s.registry.Storage.Get(r.Context(), objKey)
+	}
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact file missing on disk"})
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact file missing on disk and object store"})
 		return
 	}
 	defer rc.Close()

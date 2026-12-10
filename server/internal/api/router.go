@@ -149,8 +149,17 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/import-url", s.handleImportKBURL)
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/documents/{docId}/tags", s.handleUpdateDocTags)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/rechunk", s.handleRechunkDoc)
-	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/graph/extract", s.handleExtractKBGraph)
-	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/graph", s.handleGetKBGraph)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/graph/extract", s.handleExtractKBGraphV11)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/graph", s.handleGetKBGraphV11)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/graph/entities", s.handleCreateKBEntity)
+	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/graph/entities/{entId}", s.handleUpdateKBEntity)
+	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}/graph/entities/{entId}", s.handleDeleteKBEntity)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/graph/relations", s.handleCreateKBRelation)
+	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}/graph/relations/{relId}", s.handleDeleteKBRelation)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/graph/query", s.handleQueryKBGraph)
+	mux.HandleFunc("GET /api/v1/graph/plugins", s.handleGetGraphPlugins)
+	mux.HandleFunc("PUT /api/v1/graph/plugins", s.handleUpdateGraphPlugins)
+	mux.HandleFunc("POST /api/v1/graph/lightrag/test", s.handleTestLightRAG)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/upload", s.handleUploadKBFile)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/reindex", s.handleReindexKBs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/search", s.handleSearchKB)
@@ -231,6 +240,35 @@ func NewServer(
 
 	mux.HandleFunc("GET /api/v1/audit/logs", s.handleListAuditLogs)
 
+	// v1.1.0 Pluggable S3 Object Storage Center (RustFS / MinIO / AWS S3 / Aliyun OSS / Tencent COS / R2 / Local)
+	mux.HandleFunc("GET /api/v1/storage/settings", s.handleGetStorageSettings)
+	mux.HandleFunc("PUT /api/v1/storage/settings", s.handleUpdateStorageSettings)
+	mux.HandleFunc("POST /api/v1/storage/test", s.handleTestStorage)
+	mux.HandleFunc("GET /api/v1/storage/objects", s.handleListStorageObjects)
+	mux.HandleFunc("POST /api/v1/storage/upload", s.handleUploadStorageObject)
+	mux.HandleFunc("GET /api/v1/storage/download", s.handleDownloadStorageObject)
+	mux.HandleFunc("DELETE /api/v1/storage/objects", s.handleDeleteStorageObject)
+	mux.HandleFunc("POST /api/v1/storage/migrate", s.handleMigrateStorage)
+
+	// v1.1.0 Dual-Source Enterprise Living Wiki Center (KB Living Wiki + Private Semble Code DeepWiki)
+	mux.HandleFunc("GET /api/v1/wikis", s.handleListWikiSpaces)
+	mux.HandleFunc("POST /api/v1/wikis", s.handleCreateWikiSpace)
+	mux.HandleFunc("DELETE /api/v1/wikis/{id}", s.handleDeleteWikiSpace)
+	mux.HandleFunc("POST /api/v1/wikis/{id}/upload-code", s.handleUploadWikiCodeZip)
+	mux.HandleFunc("POST /api/v1/wikis/{id}/generate", s.handleGenerateWiki)
+	mux.HandleFunc("GET /api/v1/wikis/{id}/pages", s.handleListWikiPages)
+	mux.HandleFunc("POST /api/v1/wikis/{id}/pages", s.handleCreateWikiPage)
+	mux.HandleFunc("GET /api/v1/wikis/{id}/pages/{pageId}", s.handleGetWikiPage)
+	mux.HandleFunc("PUT /api/v1/wikis/{id}/pages/{pageId}", s.handleUpdateWikiPage)
+	mux.HandleFunc("DELETE /api/v1/wikis/{id}/pages/{pageId}", s.handleDeleteWikiPage)
+	mux.HandleFunc("GET /api/v1/wikis/{id}/pages/{pageId}/revisions", s.handleListWikiRevisions)
+	mux.HandleFunc("POST /api/v1/wikis/{id}/pages/{pageId}/restore", s.handleRestoreWikiRevision)
+	mux.HandleFunc("GET /api/v1/wikis/{id}/lint", s.handleWikiLint)
+	mux.HandleFunc("POST /api/v1/wikis/{id}/sync-to-kb", s.handleSyncWikiToKB)
+	mux.HandleFunc("GET /api/v1/wikis/{id}/export", s.handleExportWikiZip)
+	mux.HandleFunc("GET /api/v1/wiki/plugins", s.handleGetWikiPlugins)
+	mux.HandleFunc("PUT /api/v1/wiki/plugins", s.handleUpdateWikiPlugins)
+
 	return withCORS(mux)
 }
 
@@ -259,12 +297,24 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			dbStatus = "ok"
 		}
 	}
+	storageStatus := "unconfigured"
+	storageDriver := "none"
+	if s.registry != nil && s.registry.Storage != nil {
+		storageDriver = s.registry.Storage.Name()
+		if err := s.registry.Storage.HealthCheck(r.Context()); err == nil {
+			storageStatus = "ok"
+		} else {
+			storageStatus = "degraded"
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"status":   "ok",
-		"service":  "corpdock-server",
-		"version":  "1.0.0",
-		"database": dbStatus,
-		"time":     time.Now().UTC().Format(time.RFC3339),
+		"status":         "ok",
+		"service":        "corpdock-server",
+		"version":        "1.1.0",
+		"database":       dbStatus,
+		"object_storage": storageStatus,
+		"storage_driver": storageDriver,
+		"time":           time.Now().UTC().Format(time.RFC3339),
 	})
 }
 
@@ -409,7 +459,7 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
 	sessionFilter := r.URL.Query().Get("session_id")
-	q := `SELECT id, session_id, COALESCE(agent_id,''), filename, rel_path, mime_type, size_bytes, created_at FROM artifacts`
+	q := `SELECT id, session_id, COALESCE(agent_id,''), filename, rel_path, mime_type, size_bytes, COALESCE(object_key,''), COALESCE(storage_provider,''), created_at FROM artifacts`
 	var args []any
 	if sessionFilter != "" {
 		q += ` WHERE session_id=$1`
@@ -426,20 +476,22 @@ func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, sid, aid, fn, rp, mt string
+		var id, sid, aid, fn, rp, mt, objKey, objProv string
 		var sz int64
 		var ts time.Time
-		if rows.Scan(&id, &sid, &aid, &fn, &rp, &mt, &sz, &ts) == nil {
+		if rows.Scan(&id, &sid, &aid, &fn, &rp, &mt, &sz, &objKey, &objProv, &ts) == nil {
 			items = append(items, map[string]any{
-				"id":           id,
-				"session_id":   sid,
-				"agent_id":     aid,
-				"filename":     fn,
-				"rel_path":     rp,
-				"mime_type":    mt,
-				"size_bytes":   sz,
-				"created_at":   ts,
-				"download_url": fmt.Sprintf("/api/v1/artifacts/%s/download", id),
+				"id":               id,
+				"session_id":       sid,
+				"agent_id":         aid,
+				"filename":         fn,
+				"rel_path":         rp,
+				"mime_type":        mt,
+				"size_bytes":       sz,
+				"object_key":       objKey,
+				"storage_provider": objProv,
+				"created_at":       ts,
+				"download_url":     fmt.Sprintf("/api/v1/artifacts/%s/download", id),
 			})
 		}
 	}
@@ -448,18 +500,21 @@ func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDownloadArtifact(w http.ResponseWriter, r *http.Request) {
 	artID := r.PathValue("id")
-	var sid, fn, rp, mt string
+	var sid, fn, rp, mt, objKey string
 	err := s.store.Pool.QueryRow(r.Context(),
-		`SELECT session_id, filename, rel_path, mime_type FROM artifacts WHERE id=$1`, artID).
-		Scan(&sid, &fn, &rp, &mt)
+		`SELECT session_id, filename, rel_path, mime_type, COALESCE(object_key,'') FROM artifacts WHERE id=$1`, artID).
+		Scan(&sid, &fn, &rp, &mt, &objKey)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact not found"})
 		return
 	}
 
 	rc, err := s.registry.Sandbox.DownloadFile(r.Context(), sid, rp)
+	if err != nil && objKey != "" && s.registry.Storage != nil {
+		rc, _, err = s.registry.Storage.Get(r.Context(), objKey)
+	}
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact file missing on disk"})
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact file missing on disk and object store"})
 		return
 	}
 	defer rc.Close()

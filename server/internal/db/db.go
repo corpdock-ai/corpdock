@@ -24,6 +24,9 @@ var v4SQL string
 //go:embed migrations/005_enterprise_parity_v5.sql
 var v5SQL string
 
+//go:embed migrations/006_graph_wiki_storage_v11.sql
+var v6SQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -78,6 +81,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if _, err := s.Pool.Exec(ctx, v5SQL); err != nil {
 		return fmt.Errorf("run 005_enterprise_parity_v5.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v6SQL); err != nil {
+		return fmt.Errorf("run 006_graph_wiki_storage_v11.sql migration: %w", err)
 	}
 	return nil
 }
@@ -408,6 +414,56 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 			 '你好！上传代码包或脚本到沙箱，我会优先用内置 Semble 精准定位关键函数。',
 			 '["用 Semble 在沙箱中检索已挂载技能脚本里的关键函数并给出安全审查结论"]'::jsonb,
 			 ARRAY['skill-excel-report','skill-weekly-report'], ARRAY['conn-deepwiki'], ARRAY['kb-company'], 'Leo (企业超管)')
+		 ON CONFLICT (id) DO NOTHING`,
+
+		// ==================== v1.1.0 Seeds: RustFS Object Storage + GraphRAG/LightRAG + Dual-Source Living Wiki ====================
+		`INSERT INTO system_settings (key, value) VALUES
+			('object_storage', '{
+				"provider": "rustfs",
+				"endpoint": "rustfs:9000",
+				"region": "us-east-1",
+				"bucket": "corpdock",
+				"access_key": "corpdockadmin",
+				"secret_key_encrypted": "",
+				"use_ssl": false,
+				"force_path_style": true,
+				"path_prefix": "",
+				"local_root": "/tmp/corpdock-objects",
+				"console_url": "http://127.0.0.1:9001"
+			}'::jsonb),
+			('graph_plugins', '{
+				"default_mode": "llm",
+				"graphrag_auto_fuse": true,
+				"max_hops": 2,
+				"lightrag_enabled": false,
+				"lightrag_base_url": "http://lightrag:9621",
+				"lightrag_api_key_encrypted": "",
+				"lightrag_query_mode": "hybrid"
+			}'::jsonb),
+			('wiki_plugins', '{
+				"provider": "builtin",
+				"deepwiki_external_enabled": false,
+				"deepwiki_base_url": "http://127.0.0.1:8001",
+				"default_granularity": "standard",
+				"auto_mermaid": true
+			}'::jsonb)
+		 ON CONFLICT (key) DO NOTHING`,
+
+		`INSERT INTO wiki_spaces (id, name, slug, description, source_type, kb_id, granularity, status, progress_note, page_count, last_generated_at, allowed_dept_ids) VALUES
+			('wiki-company-handbook', '企坞企业制度 Living Wiki', 'company-handbook', '由「公司通用制度与员工手册」自动合成的企业活文档 Wiki，支持 Mermaid 审批流程图、[[双向链接]]、溯源引用与版本回滚。', 'kb', 'kb-company', 'standard', 'ready', '已就绪（2 篇示例页，可点击「一键增量/全量生成」调用大模型自动扩写）', 2, NOW(), ARRAY['dept-root'])
+		 ON CONFLICT (id) DO NOTHING`,
+
+		`INSERT INTO wiki_pages (id, space_id, slug, parent_slug, title, page_type, summary, content_md, mermaid_count, source_refs, outbound_links, is_human_edited, last_edit_source, last_editor, revision, sort_order) VALUES
+			('wp-handbook-overview', 'wiki-company-handbook', 'overview', '', '企业制度总览与导航', 'overview',
+			 '汇总公司差旅报销、审批权限、财务开票与 IT 服务等高频制度入口，带直观审批流图。',
+			 replace(E'# 企业制度总览与导航\n\n欢迎来到 **CorpDock 企业活文档 Wiki**。本空间由知识库「公司通用制度与员工手册」自动提炼，并与 [[差旅住宿与报销标准]] 双向关联。\n\n## 核心审批链路\n\n~~~mermaid\nflowchart LR\n  A["员工发起报销/采购申请"] --> B{"单笔金额是否 < 2000元?"}\n  B -->|"是"| C["直属部门主管审批"]\n  B -->|"否 (>= 2000元)"| D["财务主管复核"]\n  D --> E["总经理最终审批"]\n  C --> F["财务打款归档"]\n  E --> F\n~~~\n\n## 关联主题\n- 详细额度与舱位规则请查看 [[差旅住宿与报销标准]] [1]\n- 办公 WiFi、VPN 与公司税号请查看 FAQ 知识库或向智能体直接提问。\n', '~~~', chr(96)||chr(96)||chr(96)),
+			 1, '[{"doc_id":"doc-reimburse","filename":"2026差旅与日常报销制度.md","excerpt":"单笔 2000 元以下由直属部门主管审批；2000 元及以上需财务主管复核并由总经理审批。"}]'::jsonb,
+			 ARRAY['差旅住宿与报销标准'], FALSE, 'pipeline', 'CorpDock Wiki Engine', 1, 10),
+			('wp-handbook-travel', 'wiki-company-handbook', 'travel-policy', 'overview', '差旅住宿与报销标准', 'policy',
+			 '明确一线/二线城市住宿限额、高铁与飞机舱位要求及出差餐补发放规则。',
+			 E'# 差旅住宿与报销标准\n\n返回总览：[[企业制度总览与导航]]\n\n## 1. 住宿标准上限 [1]\n- **一线城市（北上广深）**：上限 **550 元/晚**\n- **新一线及二线城市**：上限 **400 元/晚**\n\n## 2. 交通与餐补 [2]\n- **高铁**：限二等座\n- **飞机**：限经济舱\n- **出差餐补**：统一按 **100 元/天** 随单发放，无需发票\n\n## 3. 报销审批层级 [3]\n- 2000 元以下：直属部门主管审批\n- 2000 元及以上：财务主管复核 -> 总经理审批\n',
+			 0, '[{"doc_id":"doc-reimburse","filename":"2026差旅与日常报销制度.md","excerpt":"一线城市（北上广深）住宿标准上限 550 元/晚；新一线及二线城市上限 400 元/晚。"}]'::jsonb,
+			 ARRAY['企业制度总览与导航'], FALSE, 'pipeline', 'CorpDock Wiki Engine', 1, 20)
 		 ON CONFLICT (id) DO NOTHING`,
 	}
 

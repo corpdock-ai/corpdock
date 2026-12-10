@@ -108,11 +108,33 @@ type ApprovalCard struct {
 	RequesterID string
 }
 
-// 5. ChannelAdapter abstracts Feishu / DingTalk / WeCom long-connection channels.
+// 6. ChannelAdapter abstracts Feishu / DingTalk / WeCom long-connection channels.
 type ChannelAdapter interface {
 	Name() string
 	Start(ctx context.Context) error
 	SendText(ctx context.Context, chatID string, text string) error
 	SendFile(ctx context.Context, chatID string, filename string, content io.Reader) error
 	SendApprovalCard(ctx context.Context, approverID string, card ApprovalCard) error
+}
+
+// ObjectMeta describes a stored binary object in local S3 (RustFS/MinIO) or cloud OSS/COS/S3/R2.
+type ObjectMeta struct {
+	Key          string    `json:"key"`
+	Size         int64     `json:"size"`
+	ContentType  string    `json:"content_type"`
+	ETag         string    `json:"etag,omitempty"`
+	LastModified time.Time `json:"last_modified"`
+	Provider     string    `json:"provider,omitempty"`
+}
+
+// 7. ObjectStore abstracts S3-compatible object storage (default: RustFS Apache-2.0; swappable: AWS S3, Aliyun OSS, Tencent COS, MinIO, R2, Local).
+type ObjectStore interface {
+	Name() string
+	Provider() string
+	Put(ctx context.Context, key string, r io.Reader, size int64, contentType string) (ObjectMeta, error)
+	Get(ctx context.Context, key string) (io.ReadCloser, ObjectMeta, error)
+	Delete(ctx context.Context, key string) error
+	List(ctx context.Context, prefix string, maxKeys int) ([]ObjectMeta, error)
+	Stat(ctx context.Context, key string) (ObjectMeta, error)
+	HealthCheck(ctx context.Context) error
 }

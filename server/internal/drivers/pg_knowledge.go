@@ -47,15 +47,19 @@ type AdvancedSearchRequest struct {
 	UseMMR              *bool    `json:"use_mmr"`
 	MMRLambda           float64  `json:"mmr_lambda"`
 	UseRerank           *bool    `json:"use_rerank"`
+	UseGraph            *bool    `json:"use_graph,omitempty"`
 	FAQBoost            float64  `json:"faq_score_boost"`
 }
 
 type AdvancedSearchResponse struct {
-	Items      []RankedHit `json:"items"`
-	EngineUsed string      `json:"engine_used"`
-	Reranked   bool        `json:"reranked"`
-	MMREnabled bool        `json:"mmr_enabled"`
-	LatencyMs  int64       `json:"latency_ms"`
+	Items        []RankedHit     `json:"items"`
+	EngineUsed   string          `json:"engine_used"`
+	Reranked     bool            `json:"reranked"`
+	MMREnabled   bool            `json:"mmr_enabled"`
+	GraphUsed    bool            `json:"graph_used,omitempty"`
+	GraphPaths   []GraphPathEdge `json:"graph_paths,omitempty"`
+	GraphSummary string          `json:"graph_summary,omitempty"`
+	LatencyMs    int64           `json:"latency_ms"`
 }
 
 type DocSummaryItem struct {
@@ -671,9 +675,41 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		}
 	}
 
-	// 3. Weighted RRF Fusion + FAQ Priority Boost + WeKnora Negative-Question Anti-Match Filter
+	// 3. Weighted RRF Fusion + Optional 2-Hop GraphRAG Fusion + FAQ Boost + Negative-Question Anti-Match Filter
 	fused := FuseRRF(vecHits, kwHits, req.VectorWeight, req.KeywordWeight, req.FAQBoost)
 	fused = p.filterNegativeFAQHits(ctx, q, fused)
+
+	graphUsed := false
+	var graphPaths []GraphPathEdge
+	graphSummary := ""
+	gcfg := p.LoadGraphPluginSettings(ctx)
+	wantGraph := gcfg.GraphRAGAutoFuse
+	if req.UseGraph != nil {
+		wantGraph = *req.UseGraph
+	}
+	if wantGraph && q != "" {
+		if gres, err := p.QueryGraph2Hop(ctx, q, req.UserDeptIDs, req.KBIDs, gcfg.MaxHops); err == nil && (len(gres.Paths) > 0 || len(gres.LinkedChunks) > 0) {
+			graphUsed = true
+			graphPaths = gres.Paths
+			graphSummary = gres.SummaryText
+			seenChunk := map[string]int{}
+			for i, h := range fused {
+				seenChunk[h.ChunkID] = i
+			}
+			for _, gh := range gres.LinkedChunks {
+				if idx, ok := seenChunk[gh.ChunkID]; ok {
+					// Boost chunks corroborated by 2-hop Knowledge Graph paths
+					fused[idx].Score = math.Min(1.0, fused[idx].Score+0.12)
+					if !strings.Contains(fused[idx].MatchType, "graph") {
+						fused[idx].MatchType += "+graph"
+					}
+				} else {
+					fused = append(fused, gh)
+					seenChunk[gh.ChunkID] = len(fused) - 1
+				}
+			}
+		}
+	}
 
 	// 4. Optional External Reranker (/rerank API)
 	reranked := false
@@ -715,6 +751,9 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	} else if len(vecHits) > 0 && len(kwHits) == 0 {
 		engineLabel = "pgvector (Semantic)"
 	}
+	if graphUsed {
+		engineLabel += "+GraphRAG"
+	}
 	if reranked {
 		engineLabel += "+Rerank"
 	}
@@ -723,11 +762,14 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	}
 
 	return &AdvancedSearchResponse{
-		Items:      finalHits,
-		EngineUsed: engineLabel,
-		Reranked:   reranked,
-		MMREnabled: useMMR,
-		LatencyMs:  time.Since(start).Milliseconds(),
+		Items:        finalHits,
+		EngineUsed:   engineLabel,
+		Reranked:     reranked,
+		MMREnabled:   useMMR,
+		GraphUsed:    graphUsed,
+		GraphPaths:   graphPaths,
+		GraphSummary: graphSummary,
+		LatencyMs:    time.Since(start).Milliseconds(),
 	}, nil
 }
 

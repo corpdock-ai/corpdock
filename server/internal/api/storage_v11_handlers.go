@@ -1,0 +1,367 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"path/filepath"
+	"strings"
+
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+)
+
+// ==================== OBJECT STORAGE CENTER APIs (RUSTFS / S3 / OSS / COS / R2 / LOCAL) ====================
+
+func (s *Server) dynamicObjectStore() *drivers.DynamicObjectStore {
+	if s.registry == nil || s.registry.Storage == nil {
+		return nil
+	}
+	if d, ok := s.registry.Storage.(*drivers.DynamicObjectStore); ok {
+		return d
+	}
+	return nil
+}
+
+func (s *Server) handleGetStorageSettings(w http.ResponseWriter, r *http.Request) {
+	ds := s.dynamicObjectStore()
+	if ds == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "object storage driver not initialized"})
+		return
+	}
+	cfg := ds.LoadSettings(r.Context())
+	hasSecret := cfg.SecretKeyEnc != "" || ds.ResolveSecretKey(cfg) != ""
+
+	healthErr := ""
+	healthy := true
+	if err := ds.HealthCheck(r.Context()); err != nil {
+		healthy = false
+		healthErr = err.Error()
+	}
+
+	var totalObjects int
+	var totalBytes int64
+	prefixCounts := map[string]int{"kb-docs": 0, "artifacts": 0, "skills": 0, "wiki": 0, "other": 0}
+	if objs, err := ds.List(r.Context(), "", 1000); err == nil {
+		for _, o := range objs {
+			if strings.HasPrefix(o.Key, "_health/") {
+				continue
+			}
+			totalObjects++
+			totalBytes += o.Size
+			switch {
+			case strings.HasPrefix(o.Key, "kb-docs/"):
+				prefixCounts["kb-docs"]++
+			case strings.HasPrefix(o.Key, "artifacts/"):
+				prefixCounts["artifacts"]++
+			case strings.HasPrefix(o.Key, "skills/"):
+				prefixCounts["skills"]++
+			case strings.HasPrefix(o.Key, "wiki/"):
+				prefixCounts["wiki"]++
+			default:
+				prefixCounts["other"]++
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"settings": map[string]any{
+			"provider":         cfg.Provider,
+			"endpoint":         cfg.Endpoint,
+			"region":           cfg.Region,
+			"bucket":           cfg.Bucket,
+			"access_key":       cfg.AccessKey,
+			"has_secret_key":   hasSecret,
+			"use_ssl":          cfg.UseSSL,
+			"force_path_style": cfg.ForcePathStyle,
+			"path_prefix":      cfg.PathPrefix,
+			"local_root":       cfg.LocalRoot,
+			"console_url":      cfg.ConsoleURL,
+		},
+		"active_driver": ds.Name(),
+		"healthy":       healthy,
+		"health_error":  healthErr,
+		"stats": map[string]any{
+			"total_objects": totalObjects,
+			"total_bytes":   totalBytes,
+			"by_prefix":     prefixCounts,
+		},
+		"presets": drivers.StorageProviderPresets(),
+	})
+}
+
+func (s *Server) handleUpdateStorageSettings(w http.ResponseWriter, r *http.Request) {
+	ds := s.dynamicObjectStore()
+	if ds == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "object storage driver not initialized"})
+		return
+	}
+	var body drivers.ObjectStorageConfig
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	prev := ds.LoadSettings(r.Context())
+	if strings.TrimSpace(body.Provider) == "" {
+		body.Provider = prev.Provider
+	}
+	if strings.TrimSpace(body.Bucket) == "" && body.Provider != "local" {
+		body.Bucket = "corpdock"
+	}
+	if strings.TrimSpace(body.LocalRoot) == "" {
+		body.LocalRoot = prev.LocalRoot
+	}
+	if strings.TrimSpace(body.PathPrefix) != "" {
+		if strings.HasPrefix(body.PathPrefix, "/") || strings.Contains(body.PathPrefix, "..") {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "path_prefix 必须是相对路径且不能包含 .."})
+			return
+		}
+	}
+
+	// Preserve existing encrypted secret if caller did not enter a new one
+	if strings.TrimSpace(body.SecretKeyPlain) != "" {
+		enc, err := s.vault.Encrypt(strings.TrimSpace(body.SecretKeyPlain))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "encrypt secret key failed"})
+			return
+		}
+		body.SecretKeyEnc = enc
+	} else {
+		body.SecretKeyEnc = prev.SecretKeyEnc
+	}
+	body.SecretKeyPlain = ""
+
+	raw, _ := json.Marshal(body)
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO system_settings (key, value, updated_at) VALUES ('object_storage', $1::jsonb, NOW())
+		ON CONFLICT (key) DO UPDATE SET value=$1::jsonb, updated_at=NOW()
+	`, string(raw))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	reloadErr := ds.Reload(r.Context())
+	s.audit(r.Context(), r, "update_object_storage", "system_settings", "object_storage", map[string]any{
+		"provider": body.Provider, "endpoint": body.Endpoint, "bucket": body.Bucket,
+	})
+	resp := map[string]any{
+		"status":        "saved",
+		"active_driver": ds.Name(),
+		"provider":      body.Provider,
+	}
+	if reloadErr != nil {
+		resp["warning"] = reloadErr.Error()
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleTestStorage(w http.ResponseWriter, r *http.Request) {
+	ds := s.dynamicObjectStore()
+	if ds == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "object storage driver not initialized"})
+		return
+	}
+	var body drivers.ObjectStorageConfig
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	saved := ds.LoadSettings(r.Context())
+	if strings.TrimSpace(body.Provider) == "" {
+		body = saved
+	} else {
+		if body.SecretKeyPlain == "" {
+			body.SecretKeyEnc = saved.SecretKeyEnc
+		}
+		if body.LocalRoot == "" {
+			body.LocalRoot = saved.LocalRoot
+		}
+	}
+	cand, err := ds.BuildStore(body)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": false, "provider": body.Provider, "error": err.Error(),
+		})
+		return
+	}
+	latencyMs, err := drivers.ProbeObjectStore(r.Context(), cand)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": false, "provider": body.Provider, "driver": cand.Name(),
+			"latency_ms": latencyMs, "error": err.Error(),
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "provider": body.Provider, "driver": cand.Name(),
+		"latency_ms": latencyMs,
+		"message":    fmt.Sprintf("读写与一致性探针通过（%s，延迟 %dms）", cand.Name(), latencyMs),
+	})
+}
+
+func (s *Server) handleListStorageObjects(w http.ResponseWriter, r *http.Request) {
+	ds := s.dynamicObjectStore()
+	if ds == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "object storage driver not initialized"})
+		return
+	}
+	prefix := strings.TrimSpace(r.URL.Query().Get("prefix"))
+	items, err := ds.List(r.Context(), prefix, 500)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": err.Error(), "items": []any{}})
+		return
+	}
+	filtered := make([]any, 0, len(items))
+	var totalBytes int64
+	for _, o := range items {
+		if strings.HasPrefix(o.Key, "_health/") {
+			continue
+		}
+		totalBytes += o.Size
+		filtered = append(filtered, o)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"provider":    ds.Provider(),
+		"driver":      ds.Name(),
+		"prefix":      prefix,
+		"total":       len(filtered),
+		"total_bytes": totalBytes,
+		"items":       filtered,
+	})
+}
+
+func (s *Server) handleUploadStorageObject(w http.ResponseWriter, r *http.Request) {
+	ds := s.dynamicObjectStore()
+	if ds == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "object storage driver not initialized"})
+		return
+	}
+	if err := r.ParseMultipartForm(64 << 20); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid multipart form"})
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "file is required"})
+		return
+	}
+	defer file.Close()
+	prefix := strings.Trim(strings.TrimSpace(r.FormValue("prefix")), "/")
+	if prefix == "" {
+		prefix = "uploads"
+	}
+	key := prefix + "/" + filepath.Base(header.Filename)
+	meta, err := ds.Put(r.Context(), key, file, header.Size, header.Header.Get("Content-Type"))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "upload_storage_object", "object_storage", meta.Key, map[string]any{"size": meta.Size, "provider": meta.Provider})
+	writeJSON(w, http.StatusCreated, meta)
+}
+
+func (s *Server) handleDownloadStorageObject(w http.ResponseWriter, r *http.Request) {
+	ds := s.dynamicObjectStore()
+	if ds == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "object storage driver not initialized"})
+		return
+	}
+	key := strings.TrimSpace(r.URL.Query().Get("key"))
+	if key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "key query parameter is required"})
+		return
+	}
+	rc, meta, err := ds.Get(r.Context(), key)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "object not found: " + err.Error()})
+		return
+	}
+	defer rc.Close()
+	if meta.ContentType != "" {
+		w.Header().Set("Content-Type", meta.ContentType)
+	}
+	if r.URL.Query().Get("inline") != "1" {
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(meta.Key)))
+	}
+	_, _ = io.Copy(w, rc)
+}
+
+func (s *Server) handleDeleteStorageObject(w http.ResponseWriter, r *http.Request) {
+	ds := s.dynamicObjectStore()
+	if ds == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "object storage driver not initialized"})
+		return
+	}
+	key := strings.TrimSpace(r.URL.Query().Get("key"))
+	if key == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "key is required"})
+		return
+	}
+	if err := ds.Delete(r.Context(), key); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "delete_storage_object", "object_storage", key, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": key})
+}
+
+// handleMigrateStorage copies all objects from the current store to a target S3/OSS/COS/RustFS/Local backend
+// and optionally activates the target backend in one click.
+func (s *Server) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
+	ds := s.dynamicObjectStore()
+	if ds == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "object storage driver not initialized"})
+		return
+	}
+	var body struct {
+		Target         drivers.ObjectStorageConfig `json:"target"`
+		Prefix         string                      `json:"prefix"`
+		SwitchOnFinish bool                        `json:"switch_on_finish"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Target.Provider == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "target storage config is required"})
+		return
+	}
+	saved := ds.LoadSettings(r.Context())
+	if body.Target.SecretKeyPlain == "" {
+		body.Target.SecretKeyEnc = saved.SecretKeyEnc
+	}
+	if body.Target.LocalRoot == "" {
+		body.Target.LocalRoot = saved.LocalRoot
+	}
+	dst, err := ds.BuildStore(body.Target)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "初始化目标存储失败: " + err.Error()})
+		return
+	}
+	if _, err := drivers.ProbeObjectStore(r.Context(), dst); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "目标存储连通性验证失败，已中止迁移: " + err.Error()})
+		return
+	}
+	rep, err := drivers.MigrateObjects(r.Context(), ds, dst, body.Prefix)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	switched := false
+	if body.SwitchOnFinish && rep.FailedCount == 0 {
+		if body.Target.SecretKeyPlain != "" {
+			if enc, err := s.vault.Encrypt(body.Target.SecretKeyPlain); err == nil {
+				body.Target.SecretKeyEnc = enc
+			}
+		}
+		body.Target.SecretKeyPlain = ""
+		raw, _ := json.Marshal(body.Target)
+		_, _ = s.store.Pool.Exec(r.Context(), `
+			INSERT INTO system_settings (key, value, updated_at) VALUES ('object_storage', $1::jsonb, NOW())
+			ON CONFLICT (key) DO UPDATE SET value=$1::jsonb, updated_at=NOW()
+		`, string(raw))
+		_ = ds.Reload(r.Context())
+		switched = true
+	}
+	s.audit(r.Context(), r, "migrate_object_storage", "object_storage", body.Target.Provider, map[string]any{
+		"migrated": rep.MigratedCount, "failed": rep.FailedCount, "switched": switched,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"report":   rep,
+		"switched": switched,
+		"active":   ds.Name(),
+	})
+}
