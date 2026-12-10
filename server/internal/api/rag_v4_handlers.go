@@ -137,6 +137,10 @@ func (s *Server) handleDeleteKB(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权访问该知识库文档列表"})
+		return
+	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT d.id, d.kb_id, d.filename, COALESCE(d.doc_type,'document'), d.parser_used,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id) AS chunk_cnt,
@@ -180,6 +184,10 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
 	docID := r.PathValue("docId")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库文档"})
+		return
+	}
 	var id, kID, fn, dt, parser, rawMD, sum, srcURL, customSep, objKey, objProv, st string
 	var cCnt, vCnt, chars int
 	var objSize int64
@@ -247,6 +255,11 @@ func (s *Server) handleDeleteKBDoc(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListDocChunks(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库切片"})
+		return
+	}
 	docID := r.PathValue("docId")
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, kb_id, doc_id, chunk_index, COALESCE(heading_path,''),

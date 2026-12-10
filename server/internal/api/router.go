@@ -188,6 +188,8 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/graph/plugins", s.handleUpdateGraphPlugins)
 	mux.HandleFunc("POST /api/v1/graph/lightrag/test", s.handleTestLightRAG)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/upload", s.handleUploadKBFile)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/export", s.handleExportKBZip)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/import-zip", s.handleImportKBZip)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/reindex", s.handleReindexKBs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/search", s.handleSearchKB)
 
@@ -365,7 +367,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.11",
+		"version":        "0.1.12",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

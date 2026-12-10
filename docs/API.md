@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.11）
+# CorpDock REST & SSE API 参考（v0.1.12）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -53,6 +53,8 @@
 - `GET /api/v1/knowledge-bases/{id}/documents`、`DELETE /api/v1/knowledge-bases/{id}/documents/{docId}`：查询文档列表（含自动目录 TOC、摘要与向量覆盖）或删除文档
 - `POST /api/v1/knowledge-bases/{id}/documents`：写入纯文本/Markdown，按标题层级重叠切块并 1024 维向量化入库
 - `POST /api/v1/knowledge-bases/{id}/upload`：上传真实 `.pdf`/`.doc`/`.docx`/`.xls`/`.xlsx`/`.ppt`/`.pptx`/`.xmind`/`.epub`/`.png`/`.jpg`/`.md` 文件，通过独立官方 **WeKnora DocReader (MIT gRPC :50051)** 流式解析（图片自动归档至 RustFS/OSS/S3）并 1024 维 `pgvector` 入库
+- `GET /api/v1/knowledge-bases/{id}/export`：按部门 RBAC 校验一键导出便携知识库 ZIP 备份（含 `manifest.json` + Markdown 原文 + FAQ JSON + 2-Hop 图谱三元组）
+- `POST /api/v1/knowledge-bases/{id}/import-zip`：带 Zip-Slip 防护批量导入 Markdown/TXT ZIP 文档包（单次上限 40 篇 / 16 MB，适配 Obsidian / Notion / 企坞迁移）
 - `POST /api/v1/knowledge-bases/{id}/faq/import`：批量导入标准 FAQ 问答对（支持 `Q:/A:` Markdown 与 CSV），自动享有 `1.25x` 精准优先加权
 - `GET /api/v1/knowledge-bases/{id}/documents/{docId}/chunks`、`PUT / DELETE /api/v1/knowledge-bases/{id}/chunks/{chunkId}`：切片浏览器查询、在线编辑正文（自动重算 1024 维向量）、启用/停用或删除单条切片
 - `POST /api/v1/knowledge-bases/reindex`：对缺失向量的知识切片批量生成 1024 维 `pgvector` 向量

@@ -35,6 +35,10 @@ func (s *Server) ensureFAQParentDoc(r *http.Request, kbID string) string {
 
 func (s *Server) handleListFAQEntries(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库 FAQ"})
+		return
+	}
 	tagFilter := strings.TrimSpace(r.URL.Query().Get("tag"))
 	kw := strings.TrimSpace(r.URL.Query().Get("q"))
 

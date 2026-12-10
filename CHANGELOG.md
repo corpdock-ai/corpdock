@@ -9,7 +9,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Knowledge Base ZIP export, batch vector health diagnostics & WeKnora FAQ negative-question regression verification
+- Frontend bundle code-splitting (`React.lazy` + `manualChunks`) & Enterprise Read-Only External SQL Connector (`database_query`)
+
+## [0.1.12] - 2026-12-10
+
+### Added & Hardened
+- **One-Click Knowledge Base Archive ZIP Export & Bulk Markdown ZIP Import (`kb_archive_handlers.go`, `KnowledgePage.tsx`)**:
+  - Added `GET /api/v1/knowledge-bases/{id}/export` generating portable ZIP archives (`manifest.json` + `documents/*.md` + `faq/faq_entries.json` + `graph/knowledge_graph.json`) for SMB backup and cross-instance migration
+  - Added `POST /api/v1/knowledge-bases/{id}/import-zip` with strict Zip-Slip traversal protection, `__MACOSX`/hidden-file filtering, and 16 MB / 40-file limits for 1-click Obsidian/Notion/CorpDock folder ingestion
+  - Added **「导入 ZIP」** and **「导出 ZIP」** buttons directly in `KnowledgePage.tsx` detail workbench header
+- **Direct-ID Single-KB Department RBAC Hardening (`kb_archive_handlers.go`, `rag_v4_handlers.go`, `rag_v8_handlers.go`, `graph_v11_handlers.go`)**:
+  - Added `canAccessKB(ctx, kbID)` SQL department ancestry check across `handleListKBDocs`, `handleGetKBDocument`, `handleListDocChunks`, `handleListFAQEntries`, `handleGetKBGraphV11`, `handleExportKBZip`, and `handleImportKBZip` (closing direct-ID guessing across departments with HTTP `403`)
+- **WeKnora FAQ Negative-Question & HTML Sanitization Regression Suite (`rag_faq_archive_test.go`)**:
+  - Verified negative-question exclusion from embedding vectors, punctuation/containment anti-match suppression, order-invariant SHA-256 deduplication, and XSS `<script>`/`<style>` stripping
+
+### Verified (`v0.1.12`)
+- Go `-race` tests (6/6 packages), Vite build (0 errors), live Docker deployment, live ZIP export/import roundtrip + cross-department HTTP `403` isolation on `kb-finance`, and Chrome DevTools visual audit of `KnowledgePage.tsx` (0 console errors)
 
 ## [0.1.11] - 2026-12-10
 

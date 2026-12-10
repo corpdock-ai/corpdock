@@ -4,8 +4,10 @@ import {
   BookOpen,
   CheckCircle2,
   Database,
+  Download,
   Edit3,
   Eye,
+  FileArchive,
   FileText,
   FileUp,
   Globe,
@@ -38,6 +40,7 @@ import {
   RankedHitItem,
   apiHeaders,
   apiJSON,
+  downloadWithAuth,
 } from '../lib/api'
 import DocumentPreviewDrawer from './DocumentPreviewDrawer'
 import KBFAQWorkbench from './KBFAQWorkbench'
@@ -83,6 +86,8 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
     Array<{ name: string; status: 'pending' | 'uploading' | 'done' | 'error'; detail?: string }>
   >([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const zipImportInputRef = useRef<HTMLInputElement>(null)
+  const [importingZip, setImportingZip] = useState(false)
   const [showPasteDoc, setShowPasteDoc] = useState(false)
   const [docFilename, setDocFilename] = useState('')
   const [docContent, setDocContent] = useState('')
@@ -373,6 +378,32 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
       if (selectedKB) loadDocs(selectedKB.id)
     } finally {
       setReindexing(false)
+    }
+  }
+
+  async function importKBZipArchive(file: File) {
+    if (!selectedKB) return
+    setImportingZip(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const res = await fetch(`/api/v1/knowledge-bases/${selectedKB.id}/import-zip`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: fd,
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        notify(`ZIP 导入失败：${data.error || res.statusText}`)
+      } else {
+        notify(data.message || `已批量导入 ${data.imported_docs ?? 0} 篇文档`)
+        loadDocs(selectedKB.id)
+        refreshKBs()
+        onReloadGlobal?.()
+      }
+    } finally {
+      setImportingZip(false)
+      if (zipImportInputRef.current) zipImportInputRef.current.value = ''
     }
   }
 
@@ -702,6 +733,42 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                 {toast}
               </span>
             )}
+            <input
+              ref={zipImportInputRef}
+              type="file"
+              accept=".zip"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) importKBZipArchive(f)
+              }}
+            />
+            <button
+              type="button"
+              disabled={importingZip}
+              onClick={() => zipImportInputRef.current?.click()}
+              title="批量导入包含 Markdown/TXT 的 ZIP 文档归档（支持 Obsidian / Notion / 企坞备份）"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46] disabled:opacity-50"
+            >
+              <FileArchive className="h-3.5 w-3.5" />
+              {importingZip ? '导入中...' : '导入 ZIP'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadWithAuth(
+                  `/api/v1/knowledge-bases/${selectedKB.id}/export`,
+                  `corpdock-kb-${selectedKB.id}.zip`,
+                )
+                  .then(() => notify('已导出知识库全量备份 ZIP（含文档、FAQ 与图谱）'))
+                  .catch((e) => notify('导出失败：' + e.message))
+              }
+              title="导出完整知识库迁移备份包（manifest + Markdown 原文 + FAQ + 知识图谱）"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              导出 ZIP
+            </button>
             <button
               onClick={() => openEditWizard(selectedKB)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"

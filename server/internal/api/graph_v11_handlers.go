@@ -37,6 +37,10 @@ func (s *Server) handleExtractKBGraphV11(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleGetKBGraphV11(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库图谱"})
+		return
+	}
 	entities := make([]drivers.KGEntityV11, 0)
 	if rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, kb_id, COALESCE(doc_id,''), name, entity_type, description,
