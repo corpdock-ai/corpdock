@@ -1,139 +1,318 @@
-<div align="center">
+<p align="center">
+  <a href="https://github.com/corpdock-ai/corpdock">
+    <img src="./docs/images/readme/hero-cn.svg" alt="CorpDock 企坞：面向中小企业的开源 AI 办公工作台，融合知识检索、自主任务执行、团队文档与飞书/钉钉/企业微信三端办公群。" width="100%">
+  </a>
+</p>
 
-# CorpDock（企坞）
+<p align="center">
+  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.90-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="./LICENSE"><img alt="开源协议" src="https://img.shields.io/badge/license-Apache%202.0-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="https://github.com/corpdock-ai/corpdock/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/corpdock-ai/corpdock/ci.yml?style=flat-square&label=CI&labelColor=18181b"></a>
+  <a href="https://github.com/corpdock-ai/corpdock/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/corpdock-ai/corpdock?style=flat-square&labelColor=18181b&color=0d9468"></a>
+  <br/>
+  <a href="https://go.dev"><img alt="Go" src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&labelColor=18181b&logo=go&logoColor=white"></a>
+  <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&labelColor=18181b&logo=react&logoColor=white"></a>
+  <a href="https://www.postgresql.org"><img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-336791?style=flat-square&labelColor=18181b&logo=postgresql&logoColor=white"></a>
+</p>
 
-**面向 100 人以下中小企业的开源企业级 AI Agent 工作台**
+<p align="center">
+  <a href="#项目介绍">项目介绍</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#最新更新">最新更新</a> ·
+  <a href="#功能展示">功能展示</a> ·
+  <a href="#架构设计">架构设计</a> ·
+  <a href="#渠道与集成">渠道与集成</a> ·
+  <a href="#文档">文档</a> ·
+  <a href="#开发指南">开发指南</a> ·
+  <a href="#贡献指南">贡献指南</a>
+</p>
 
-*纯右路自主 Agent · 大脑在外/沙盒在内 · 飞书 / 钉钉 / 企业微信三端融合 · OpenAI 兼容网关 · 10 大接口全链路可插拔*
+## 项目介绍
 
-[![CI](https://github.com/corpdock-ai/corpdock/actions/workflows/ci.yml/badge.svg)](https://github.com/corpdock-ai/corpdock/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/License-Apache%202.0-047857.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-336791?logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
+**[CorpDock（企坞）](https://github.com/corpdock-ai/corpdock)** 是一款专为 **100 人以下中小企业与成长型团队** 打造的开源 AI 办公工作台。它将公司分散的文档资料、业务工具、团队文档以及飞书 / 钉钉 / 企业微信多个办公群统一收口到一套轻量私有部署环境中，让员工在熟悉的工具里直接让 AI 查资料、算数据、出文件，同时让管理者牢牢守住数据权限与预算红线。
 
-</div>
+查制度用知识库，办复杂任务用自主助手，沉淀经验用团队文档——三大能力共享同一套部门权限与数据底座。
 
----
+<p align="center">
+  <img src="./docs/images/readme/capabilities-cn.svg" alt="01 知识检索与溯源问答：多格式解析、混合重排、原文溯源、部门硬隔离。02 自主干活与文件交付：33 项工具、断网沙箱、人工审批。03 团队文档与三端融合：团队文档、三端群聊、预算熔断。" width="100%">
+</p>
 
-## 为什么做 CorpDock？
+**开箱即用的工具箱与安全边界。** 系统采用「大脑在外、沙盒在内」的隔离设计：企业密钥、组织权限与审批状态全部留在受信任的 Go 控制面；数据分析、图表绘制与表格生成运行在断网隔离的容器环境中，容器内零密钥，闲置自动回收。
 
-个人电脑上用 AI 助手很爽，但一进公司就面临四大痛点：
+除此之外：
 
-1. **公私不分、离职泄密**：员工用私人助手连公司业务数据，离职带走上下文、知识与凭证。
-2. **大厂企业版昂贵且生态割裂**：动辄 198～316 元/人/月（50 人团队年费超 12 万），且飞书、钉钉、企业微信互不打通，多 IM 混用公司数据完全割裂。
-3. **重型平台运维门槛高**：开源企业控制台动辄依赖 Kubernetes + 独立向量库 + 图数据库，10～100 人小公司根本玩不转。
-4. **只会“聊”不会“干活”**：传统问答机器人只会泛泛而谈，无法在隔离环境里读 Excel/PDF、查企业数据库、跑脚本画中文图表并直接交付可下载产物。
+- **知识与文档**：支持 PDF、Word、Excel、PPT、图片、Markdown 与结构化 FAQ 解析；父子分层分块、混合语义检索、关联图谱与原文定位引用，并可一键将零散文档整理为互链的团队文档。
+- **技能与外部连接**：支持导入团队标准作业技能（`SKILL.md`）、接入标准 MCP 外部业务系统（ERP / CRM / 内部接口）以及只读企业 SQL 数据库，高危写操作自动触发人工审批拦截。
+- **三端办公群融合**：同一套后台同时接入**飞书、钉钉、企业微信**与响应式 Web 工作台，员工在哪个软件里发消息都能共用同一套知识与上下文，人员离职后一键停权即全端生效。
+- **模型与扩展自由插拔**：兼容所有 OpenAI 协议大模型（DeepSeek、通义千问、智谱、Kimi、OpenAI、Ollama 本地模型等），底层 10 大核心引擎全部面向接口抽象，可按需热替换向量、解析、存储与检索组件。
+- **轻量私有化运维**：不依赖 Kubernetes 与重型集群，单台 4 核 8G 服务器通过 Docker Compose 3 分钟即可拉起全栈服务，内置健康检查、月度预算熔断、操作审计与一键数据备份脚本。
 
-**CorpDock（企坞）** 专为 10～100 人团队打造：单机 6 容器 `docker compose up -d` 3 分钟跑起（全部 6 容器自带原生 `(healthy)` 健康探针，常驻总内存 ~620 MB；80 并发 2,400 混合请求含 300 次真实 PG17 混合 RAG 检索压测实测 **1,728 req/s · p95=79ms · 0 错误 · 12→13 协程零泄漏**，冷启动首屏 `LCP = 224ms` / `CLS = 0.00`），员工在飞书/钉钉/企微或手机/PC Web 工作台里开箱即用，老板在一站式后台牢牢管住**部门硬隔离、月度预算熔断、高危 HITL 审批、回归质量评测与全链路审计**。
+## 快速开始
 
----
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <sub>推荐方式</sub><br/>
+      <b>Docker Compose 单机部署</b><br/>
+      一条命令拉起完整 6 容器企业底座，无需 K8s，3 分钟进入工作台。<br/><br/>
+      <a href="#使用-docker-compose-部署">查看部署步骤 ↓</a>
+    </td>
+    <td width="33%" valign="top">
+      <sub>二次开发</sub><br/>
+      <b>本地源码热重载开发</b><br/>
+      Go 1.26 后端与 React 19 前端分离开发，支持 IDE 断点与即时预览。<br/><br/>
+      <a href="#开发指南">查看开发指南 ↓</a>
+    </td>
+    <td width="33%" valign="top">
+      <sub>系统集成</sub><br/>
+      <b>三端办公群与 API 网关</b><br/>
+      接入飞书 / 钉钉 / 企业微信，或签发作用域密钥对接现有应用。<br/><br/>
+      <a href="#渠道与集成">查看集成方式 ↓</a>
+    </td>
+  </tr>
+</table>
 
-## 核心能力全景（`v0.1.89`）
+### 使用 Docker Compose 部署
 
-- **纯右路自主 Agent + 33 个内置企业工具（拒绝繁琐拖拉拽工作流）**：
-  - 基于 **CloudWeGo Eino** 的 ReAct 自主规划循环，支持**同轮只读多工具真并发执行（`⚡ 并发 ×N`）**、流式逐字打字机 SSE、运行中实时纠偏（Mid-run Steering）、**上游 LLM 瞬时故障指数退避自动重试**（附 Prometheus `corpdock_llm_retries_total` 遥测）、两阶段长对话上下文压缩与快捷键速查。
-  - 将 RAG、2-Hop 知识图谱、Living Wiki、长期记忆、联网搜索、**只读企业 SQL 数据库（`database_query` + 在线 Schema 树/SQL 试查/CSV 导出）**、离线 Semble 代码语义检索与 Docker 数据分析沙箱（支持**纯 Go 原生 `.xlsx` 多 Sheet 在线表格预览** + RustFS 级联回收）拆解为 **33 个细粒度工具**（详见 [docs/TOOLS.md](./docs/TOOLS.md)），支持按智能体精细配置工具白名单与版本回滚（含 LCS 行级 Prompt/Manifest Diff）。
-- **「大脑在外，沙盒在内」零信任安全架构**：
-  - API Key、MCP 凭据（AES-256-GCM）、PBKDF2-HMAC-SHA256 用户密码、部门树 RBAC 防火墙与审批状态留在受信任 Go 控制面；代码执行与图表/Excel 交付运行在断网隔离 Docker 沙箱（DuckDB + pandas + 文泉驿中文字体 + 离线 Semble，15 分钟空闲自动回收 + 2 MiB 防 OOM 输出截断 + 50 MiB 上传限流 + 软链接逃逸拦截），**容器内零密钥**。
-  - 内置声明式路由级 RBAC 防火墙 + 全链路对象级 IDOR 防护（会话、产物、对象存储前缀白名单、知识库检索防伪造 `user_dept_ids`、2-Hop 图谱跨库隔离、Living Wiki、FAQ 导出、OpenAI 网关会话鉴权、`dept_admin` 审计/计费本部门隔离与超管防自锁保护）、登录防暴力破解限流（`429` + 有界内存驱逐）、双层 SSRF 防护（云元数据 + 平台内部容器 + 存储端点/LocalRoot 边界）、**全站 CSV 公式注入防护（OWASP Excel DDE）**、**内联下载 SVG/HTML Stored-XSS 自动降级附件**、**安全中心 DLP/SSRF 实弹演练台**与脱敏只读分享页（`/share/{token}`）。
-- **多模态企业知识库 + 2-Hop GraphRAG + 双源 Living Wiki**：
-  - **8 引擎文档解析矩阵**：官方 MIT 独立镜像 **WeKnora DocReader**（`内置 / Simple / MarkItDown / OpenDataLoader` 开箱即用）+ 一键配置 `MinerU / PaddleOCR-VL`；支持全区域拖拽批量上传、**从 RustFS 原件一键重解析（`/reparse`）**、批量打标/删除（自动回收对象存储）、VLM 视觉识图与 Whisper 音频转写。
-  - **SOTA 检索引擎**：父子分层分块（Small-to-Big）、PG17 `pgvector` HNSW + `pg_trgm` 混合检索（`ILIKE` 通配符严格转义 + 热点查询向量 **TTL 缓存与 Singleflight 并发合并**）+ RRF/MMR + 3 模复合精排（Remote Cross-Encoder → LLM Listwise → Local）+ HyDE + 结构化 FAQ 反例问隔离 + 2-Hop 知识图谱（确定性别名去重 + 部门 SQL 硬隔离）+ **召回演练场三路分数可视化与文档预览目录锚点跳转**。
-  - **双源 Living Wiki**：知识库活文档与私有代码仓离线 Semble DeepWiki，内置交互式 **SVG 双链图谱（支持 Mermaid/JSON 导出）**、**分屏 Markdown 编辑器 + `[[插入双链]]` 速选器**、**LCS 版本行级 Diff 与一键回滚**、Wiki Lint 健康诊断与 ZIP 备份迁移。
-- **三端 IM 融合 + 企业 OpenAI 兼容 API 网关 + 组织批量入职**：
-  - **飞书 / 钉钉 / 企业微信三端融合**：支持 5 分钟 TTL 有界幂等防重（杜绝飞书 3 秒超时重试重复扣费）、**强制 Webhook 验签（配密即 fail-closed 拦截漏签与 `±5 min` 重放）**、按群/人保持多轮上下文（支持 `/new` / `新对话` 重置）、`?async=1` 2ms 原平台隔离异步应答、高危 HITL 审批卡片（校验已绑定管理员 RBAC + 防伪造审批人 + 审批备注）实时双向推送、**HR 花名册中英文 CSV 一键批量导入与三端账号绑定**及离职秒停。
-  - **OpenAI 兼容 API 网关（`/v1/models`、`/v1/chat/completions` SSE）**：签发 `cd_sk_...` 作用域密钥（SHA-256 存库 + 标准 `X-RateLimit-*` / `Retry-After` 限流头 + `stream_options.include_usage` 标准尾包 + 跨用户会话防劫持 + 继承员工部门隔离与计费），内置 cURL / SSE / Python / Node.js(TS) / Cursor·Dify·LangChain 5 端代码模板与在线实弹测试。
-  - **手机与平板响应式工作台**：深邃森林绿（`#047857` / `#065F46`）纯白企业视觉，路由/弹窗级代码分割（`LCP = 224ms` / `CLS = 0.00`）、**全站 40 组件 / 427 个表单控件 100% 语义无障碍**，`< 768px` 自动切换滑出抽屉与横向设置条，完美适配企微/飞书手机端与内网网页挂件（支持 `allowed_origins` 域名白名单）。
-- **生产可观测、Trace→Eval 回归闭环与一键灾备**：
-  - **Trace → Eval 质量闭环**：对话追踪（Traces）支持全文检索、👍/👎 反馈筛选、CSV 导出与**一键将生产 Trace 沉淀为回归评测用例**；企业回归评测台（Eval Workbench）支持在线增删用例、JSON 导入导出、多模型 A/B 对比与 UTF-8 CSV 导出（实测 2 套核心评测集 6/6 全满分通过）。
-  - **零依赖 Prometheus `/metrics` + 一键自检与灾备**：内置 `/metrics` 导出 Go 协程/堆内存、PG17 连接池、HTTP 延迟、上游 LLM 重试、IM 指标与积分余额；配套 **`make smoke`（60 项零残留全栈与安全冒烟，0.2s 完成）**、`make backup`（支持自定义目录/保留天数 + SHA-256 校验）与 `scripts/restore.sh --dry-run` 灾备预检（247 库对象校验）。
+运行环境仅需 [Docker](https://www.docker.com/)、[Docker Compose](https://docs.docker.com/compose/) 与 [Git](https://git-scm.com/)（建议 4 核 8G 及以上配置）。
 
----
+```bash
+# 1. 克隆仓库并生成环境配置
+git clone https://github.com/corpdock-ai/corpdock.git
+cd corpdock
+cp .env.example .env          # 按需修改密钥与端口配置
 
-## 技术架构与 10 大可插拔接口
+# 2. 构建内置数据处理沙箱镜像（预装 Python / DuckDB / pandas 与中文字体）
+docker build -t corpdock/sandbox:latest ./sandbox
 
-CorpDock 通过 `server/internal/core/interfaces.go` 将所有底层重型 AI 能力抽象为 **10 个极简 Go 接口**，任何一环均可在不影响企业治理与前端体验的前提下热替换：
+# 3. 启动完整企业底座（默认自动拉起全部 6 个容器并执行数据库迁移）
+make up
+# 或：docker compose up -d --build
+```
+
+启动完成后打开 **[http://localhost:3000](http://localhost:3000)**，在右上角「设置 → 模型管理」填入你的大模型 API Key（或本地 Ollama 地址）即可立即开始对话。
+
+> [!TIP]
+> 运行 `make doctor` 可查看后端服务与数据库索引状态；运行 `make smoke` 可在 1 秒内完成 60 项零残留全栈与安全自检。
+
+| 服务 | 默认地址 | 说明 |
+| --- | --- | --- |
+| Web 工作台与管理后台 | `http://localhost:3000` | 桌面端与移动端自适应工作台 |
+| 后端 REST API | `http://localhost:8080` | Go 控制面接口服务 |
+| OpenAI 兼容 API 网关 | `http://localhost:3000/v1` | 标准 `/v1/models` 与 `/v1/chat/completions` |
+| 对象存储控制台 | `http://localhost:9001` | 本地 S3 兼容文件归档管理界面 |
+
+### 版本升级
+
+拉取最新代码后直接重建应用容器，数据库表结构与索引将随启动自动平滑迁移：
+
+```bash
+git pull origin main
+make rebuild                  # 重建并重启 server 与 web 容器
+make doctor                   # 核验升级后健康状态
+```
+
+> [!NOTE]
+> 升级前建议先运行 `make backup` 一键导出数据库快照与校验清单，详见 [生产部署与灾备文档](./docs/DEPLOYMENT.md)。
+
+> [!WARNING]
+> CorpDock 内置登录鉴权、部门隔离与安全防护，但在生产环境上线时仍强烈建议：
+> - 优先部署在企业内网或受 VPN / 防火墙保护的私有网络中，避免直接裸奔暴露在公网；
+> - 在 `.env` 中替换默认加密主密钥，并启用严格登录鉴权模式（`CORPDOCK_AUTH_MODE=required`）；
+> - 定期执行 `make backup` 异地留存数据库与对象存储备份。
+
+## 最新更新
+
+### v0.1.90 <sub>· 2026-12-10 · [版本说明](./CHANGELOG.md#0190---2026-12-10)</sub>
+
+- **会话阅读与文件预览全面升级**：接入亮色代码语法高亮、KaTeX 数学公式、全屏交互式图片灯箱（滚轮缩放 / 90° 旋转 / 一键下载）、彩色折角文档图标，以及 Word（`.docx`）、PDF、Excel 多工作表、HTML 与代码在线预览。
+- **纯白清爽办公视觉与去技术化文案**：重构全站配色为克制通透的纯白暖灰与清翠绿焦点色；对话采用无框正文排版、无描边浅灰引用标签与静默步骤轨迹，全面清理日常界面的研发黑话与运维徽章。
+
+### v0.1.89 <sub>· 2026-12-10 · [版本说明](./CHANGELOG.md#0189---2026-12-10)</sub>
+
+- **60 项零残留在线安全冒烟套件（`make smoke`）**：覆盖权限隔离、跨部门防探测、SSRF 拦截、SVG 附件安全降级、10 大可插拔驱动、33 项内置工具、飞书握手与 OpenAI 网关密钥全生命周期验证。
+- **生产级可观测与质量回归闭环**：内置零依赖 Prometheus `/metrics` 指标采集、对话调用链追踪、一键将线上对话沉淀为回归评测用例，以及带 SHA-256 校验的一键备份与灾备演练脚本。
+
+<details>
+<summary><b>更早版本（v0.1.1 – v0.1.88）</b></summary>
+
+<br/>
+
+- **v0.1.85 – v0.1.88**：核心安全与鉴权测试覆盖率大幅提升；新增原生前端单元测试与 CI 流水线；OpenAI 兼容网关支持流式用量尾包与限流头；全站 CSV 导出防公式注入与内联下载 XSS 降级加固。
+- **v0.1.70 – v0.1.84**：上线只读企业 SQL 数据库查询、Excel 纯 Go 多表在线预览、运行中实时补充纠偏、同轮只读工具并发执行、长对话两阶段无损压缩与移动端响应式抽屉布局。
+- **v0.1.50 – v0.1.69**：上线组织架构与 HR CSV 批量导入、部门级数据硬隔离、月度预算额度熔断、凭据加密托管与一键轮换、脱敏只读分享链接及定时推送任务。
+- **v0.1.1 – v0.1.49**：确立 Go 1.26 + React 19 + PostgreSQL 17 轻量 6 容器底座，完成 10 大可插拔接口抽象、自主规划循环、多格式文档解析矩阵、关联图谱与团队文档空间。
+
+完整版本演进记录见 [`CHANGELOG.md`](./CHANGELOG.md)。
+
+</details>
+
+## 功能展示
+
+### 极简办公工作台
+
+打开即进入干净的无干扰对话工作台，支持按需切换专属部门助手与大模型；底部悬浮输入框整合附件上传、剪贴板粘贴截图识图、`@` 引用公司知识库或文档、`/` 呼出团队常用指令与深度思考模式。
+
+<a href="./docs/images/readme/spotlight-home.webp">
+  <img src="./docs/images/readme/spotlight-home.webp" alt="CorpDock 极简办公工作台首屏" width="100%">
+</a>
+
+### 知识问答与原文溯源
+
+针对规章制度、项目资料与常见问题，助手自动检索本部门有权限的知识库，以清晰表格与结构化结论作答；回答下方附带轻量可点击的「参考来源」标签，点开即可侧边核对原文片段与所属章节，避免幻觉。
+
+<a href="./docs/images/readme/spotlight-chat.webp">
+  <img src="./docs/images/readme/spotlight-chat.webp" alt="CorpDock 知识问答与原文溯源引用" width="100%">
+</a>
+
+### 文件中心与多格式在线预览
+
+助手在隔离环境中生成的 Excel 报表、HTML 可视化报告、Word 文档、PDF 与图表统一归档在文件中心，自动按类型呈现彩色折角图标，支持多工作表表格预览、Word 原版翻页阅读、图片灯箱缩放与一键下载。
+
+<a href="./docs/images/readme/spotlight-files.webp">
+  <img src="./docs/images/readme/spotlight-files.webp" alt="CorpDock 文件中心与在线预览" width="100%">
+</a>
+
+### 团队文档与企业治理
+
+- **团队文档与双链图谱**：将零散制度文档或私有代码库一键整理为结构化团队文档，支持分屏编辑、`[[双向链接]]`、版本差异对比回滚与关系图谱浏览。
+- **细粒度权限与预算管控**：支持企业管理员、部门主管、普通员工三级角色与部门数据硬隔离；为部门与个人设置月度积分上限，超额自动熔断；员工离职停用后三端权限即时失效。
+- **全链路审计与评测**：记录每一次模型调用、工具执行与审批动作，支持按满意度筛选并将真实线上问答一键转为回归评测用例，持续保障回答质量。
+
+## 架构设计
+
+CorpDock 将所有重型 AI 与存储组件抽象为 `server/internal/core/interfaces.go` 中的 **10 个标准 Go 接口**，业务治理与前端交互完全解耦，单机轻量起步，未来随团队成长可按需无缝替换任意底层模块。
 
 ```mermaid
 flowchart TD
-    subgraph Ingress["多端入口与集成层"]
-        Web["React 19 响应式 Web 工作台 / 移动端 / 只读分享页"]
-        IM["飞书 / 钉钉 / 企业微信 Webhook (幂等防重 + 双向卡片)"]
-        OAI["OpenAI 兼容 API 网关 (/v1/chat/completions + cd_sk_)"]
+    subgraph Ingress["多端入口层"]
+        Web["React 19 响应式 Web 工作台 / 移动端 / 只读分享"]
+        IM["飞书 / 钉钉 / 企业微信三端统一接入"]
+        OAI["OpenAI 兼容 API 网关 (/v1/chat/completions)"]
     end
 
-    subgraph ControlPlane["CorpDock 企业治理中枢 (Go 1.26)"]
-        Sec["HS256 JWT + PBKDF2 + RBAC 防火墙 + 凭据保险库 + 计费熔断"]
-        AE["AgentEngine (默认: CloudWeGo Eino · 33 工具并发执行)"]
-        Ops["RunHub 流式纠偏 / Eval 评测门禁 / Prometheus /metrics"]
+    subgraph ControlPlane["CorpDock 企业控制面 (Go 1.26)"]
+        Gov["身份鉴权 · 部门隔离 · 凭据托管 · 预算熔断 · 高危审批"]
+        Engine["自主任务引擎 (CloudWeGo Eino · 33 项内置工具并发调度)"]
+        Obs["流式交互 · 调用追踪 · 质量评测 · Prometheus 指标"]
     end
 
-    subgraph DataPlane["6 容器轻量底座与可插拔插件"]
-        PG["PostgreSQL 17 + pgvector HNSW (118 索引 · 14 自动迁移)"]
-        SB["Docker 断网沙箱 (DuckDB + 中文字体 + 离线 Semble)"]
-        S3["RustFS 本地 S3 (一键迁移 阿里云 OSS / 腾讯云 COS / AWS S3)"]
-        DR["WeKnora DocReader gRPC + 自部署 SearXNG"]
+    subgraph DataPlane["轻量 6 容器底座与可插拔扩展"]
+        PG["PostgreSQL 17 + pgvector (向量检索 · 全文检索 · 关联图谱)"]
+        SB["Docker 断网沙箱 (Python / DuckDB / 中文字体 / 代码检索)"]
+        S3["RustFS 本地对象存储 (一键切换 S3 / 阿里云 OSS / R2)"]
+        Parser["多引擎文档解析服务 (gRPC) + 自部署联网搜索 (SearXNG)"]
     end
 
-    Web --> Sec
-    IM --> Sec
-    OAI --> Sec
-    Sec --> AE
-    AE --> Ops
-    AE --> PG
-    AE --> SB
-    AE --> DR
-    DR --> S3
+    Web --> Gov
+    IM --> Gov
+    OAI --> Gov
+    Gov --> Engine
+    Engine --> Obs
+    Engine --> PG
+    Engine --> SB
+    Engine --> Parser
+    Parser --> S3
 ```
 
-| 可插拔接口 | 默认开箱实现 | 进阶可替换插件 | 核心职责 |
+| 可插拔接口 | 默认内置实现 | 进阶可替换方案 | 核心职责 |
 | --- | --- | --- | --- |
-| `AgentEngine` | **CloudWeGo Eino（33 工具并发）** | Google ADK-Go / ACP | ReAct 规划、流式 SSE、HITL 中断恢复 |
-| `SandboxRuntime` | **Docker SDK（DuckDB + Semble）** | OpenSandbox / E2B | 断网跑脚本、图表/Office 交付、空闲回收 |
-| `KnowledgeEngine` | **PG17 pgvector + pg_trgm + GraphRAG** | **HKUDS/LightRAG / RAGFlow** | 部门 SQL 硬隔离、RRF/MMR、2-Hop 图谱 |
-| `ChunkingStrategy` | **AdaptiveChunker（父子 + 表格防断）** | 自定义语义分块器 | Small-to-Big 分块与上下文前缀增强 |
-| `Reranker` | **CompositeReranker（Remote/LLM/Local）** | BGE-Reranker / Jina / 百炼 | 3 模自动降级精排与自适应阈值过滤 |
-| `MultimodalProcessor` | **OpenAI 兼容 VLM + Whisper ASR** | Qwen-VL / SenseVoice 本地 | 文档插图语义理解与音频转写 |
-| `DocParser` | **WeKnora DocReader（8 引擎矩阵）** | MinerU / PaddleOCR-VL | 全格式文档解析与插图归档对象存储 |
-| `ObjectStore` | **RustFS（Apache-2.0 本地 S3）** | **阿里云 OSS / 腾讯云 COS / S3 / R2** | 原件归档、产物托管与跨云一键迁移 |
-| `EmbeddingProvider` | **OpenAI 兼容（1024d BGE-M3 / Qwen）** | Ollama / vLLM 本地向量 | 按知识库独立配置语义向量模型 |
-| `ChannelAdapter` | **Web + 飞书 / 钉钉 / 企微融合桥** | Slack / Telegram / 网页挂件 | 统一身份映射、多轮上下文与审批卡片 |
+| `AgentEngine` | **CloudWeGo Eino（33 项工具并发）** | 自定义规划引擎 / ACP | 多步规划、流式输出、审批暂停恢复 |
+| `SandboxRuntime` | **Docker 断网容器（DuckDB + Python）** | E2B / 远端隔离容器 | 脚本执行、数据分析制图、闲置自动回收 |
+| `KnowledgeEngine` | **PG17 pgvector + pg_trgm + 图谱** | LightRAG / RAGFlow | 部门权限硬隔离、混合检索与关联推理 |
+| `ChunkingStrategy` | **自适应父子分层分块** | 自定义语义分块器 | 表格防截断、上下文前缀增强 |
+| `Reranker` | **三模复合精排（API / LLM / 本地）** | BGE-Reranker / Jina / 百炼 | 检索结果精排与自适应阈值过滤 |
+| `MultimodalProcessor` | **OpenAI 兼容视觉模型 + Whisper** | Qwen-VL / 本地语音模型 | 文档插图语义理解与音频转写 |
+| `DocParser` | **多引擎文档解析服务（8 引擎）** | MinerU / PaddleOCR-VL | PDF / Office / 图片全格式解析 |
+| `ObjectStore` | **RustFS（Apache-2.0 本地 S3）** | 阿里云 OSS / AWS S3 / R2 | 原件归档、生成文件托管与跨云迁移 |
+| `EmbeddingProvider` | **OpenAI 兼容向量模型** | Ollama / vLLM 本地向量 | 按知识库独立配置语义向量模型 |
+| `ChannelAdapter` | **Web + 飞书 / 钉钉 / 企业微信** | Slack / Telegram / 网页挂件 | 账号统一映射、群聊上下文与审批卡片 |
 
-> 深入阅读：[架构设计](./ARCHITECTURE.md) · [33 工具全手册](./docs/TOOLS.md) · [API 参考](./docs/API.md) · [可插拔驱动开发](./docs/PLUGINS.md) · [生产部署与灾备](./docs/DEPLOYMENT.md) · [更新日志](./CHANGELOG.md)
+## 渠道与集成
 
----
+| 接入方式 | 适用场景 | 核心能力 |
+| --- | --- | --- |
+| **Web 工作台** | 桌面浏览器与手机端日常办公 | 完整对话、文件预览、知识库管理与团队文档协作 |
+| **飞书 / 钉钉 / 企业微信** | 团队日常群聊与私聊无感调用 | Webhook 验签防重、群上下文记忆、高危操作交互式审批卡片 |
+| **网站嵌入挂件** | 接入公司内网门户、OA 或帮助中心 | 域名白名单隔离、一键复制嵌入脚本 |
+| **OpenAI 兼容 API 网关** | 对接内部脚本、Cursor、Dify、n8n | 签发 `cd_sk_...` 作用域密钥，自动继承部门权限、限流与计费 |
 
-## 3 分钟快速启动
+通过 OpenAI 兼容网关调用示例：
 
 ```bash
-# 1. 克隆项目并初始化配置
-git clone https://github.com/corpdock-ai/corpdock.git
-cd corpdock
-cp .env.example .env
-
-# 2. 构建内置数据分析沙箱镜像（DuckDB + pandas + 中文字体 + Semble）
-docker build -t corpdock/sandbox:latest ./sandbox
-
-# 3. 启动 6 容器完整企业底座（PG17 + RustFS + DocReader + SearXNG + Server + Web）
-make up
-# 或：docker compose up -d --build
-
-# 4. 一键健康体检、60 项全栈安全冒烟与日常灾备
-make doctor
-make smoke
-make backup
+curl http://localhost:3000/v1/chat/completions \
+  -H "Authorization: Bearer cd_sk_your_scoped_key" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "agent-default",
+    "stream": true,
+    "messages": [{"role": "user", "content": "查询公司北京出差住宿和餐补标准"}]
+  }'
 ```
 
-启动后访问：
-- **Web 工作台与管理后台**：`http://localhost:3000`
-- **OpenAI 兼容 API 网关**：`http://localhost:3000/v1`（在「系统设置 → API 集成」签发 `cd_sk_...` 密钥）
-- **Prometheus 监控端点**：`http://localhost:3000/metrics`
-- **RustFS 对象存储控制台**：`http://localhost:9001`
+## 文档
 
----
+| 文档入口 | 说明 |
+| --- | --- |
+| [架构设计](./ARCHITECTURE.md) | 系统分层、数据流向与安全隔离边界 |
+| [生产部署与灾备](./docs/DEPLOYMENT.md) | 环境变量说明、生产安全加固、备份与恢复演练 |
+| [内置工具手册](./docs/TOOLS.md) | 33 项内置工具的参数说明、权限级别与并发策略 |
+| [API 参考文档](./docs/API.md) | REST API 端点清单、鉴权方式与调用示例 |
+| [可插拔驱动开发](./docs/PLUGINS.md) | 如何扩展自定义解析器、检索库、存储或 IM 通道 |
+| [版本更新日志](./CHANGELOG.md) | 历史版本变更详情 |
 
-## 开源协议与致谢
+## 开发指南
 
-- 本项目基于 [Apache License 2.0](LICENSE) 开源。
-- 文档解析微服务复用了腾讯开源的 [WeKnora DocReader](https://github.com/Tencent/WeKnora)（MIT License，归属声明保留于 `server/internal/docreaderpb/LICENSE.WeKnora.MIT`）。
+二次开发时无需反复构建镜像，直接在本机启动前后端热重载即可：
+
+```bash
+# 1. 仅启动数据库、对象存储与文档解析等基础依赖容器
+docker compose up -d postgres rustfs docreader searxng
+
+# 2. 启动 Go 后端（新终端，监听 :8080）
+cd server && go run ./cmd/corpdock
+
+# 3. 启动 React 19 前端开发服务（新终端，热更新并自动代理 API）
+cd web && npm install && npm run dev
+```
+
+常用工程命令：
+
+```bash
+make test       # 运行后端 go vet + 全量竞态单测 + 前端单元测试
+make build-web  # 执行 TypeScript 类型校验与前端生产构建
+make doctor     # 查看服务健康状态与数据库索引诊断
+make smoke      # 执行 60 项端到端与安全冒烟回归
+make backup     # 一键备份数据库并生成 SHA-256 校验文件
+```
+
+## 贡献指南
+
+欢迎通过 [Issue](https://github.com/corpdock-ai/corpdock/issues) 提交建议与问题，或直接发起 Pull Request 共建社区。
+
+- **协作流程**：Fork 仓库 → 创建特性分支 → 提交代码 → 发起 PR
+- **提交规范**：Go 代码统一使用 `gofmt` 格式化，提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/)（如 `feat:` / `fix:` / `docs:` / `refactor:` / `test:`）
+
+<details>
+<summary><b>提交前验证方式</b></summary>
+
+<br/>
+
+提交 PR 前请在本地执行以下检查，确保后端竞态测试、前端构建与安全护栏全部通过：
+
+```bash
+# 后端格式化、静态检查与竞态单测
+cd server && gofmt -w . && go vet ./... && go test -race -count=1 ./...
+
+# 前端类型校验、单元测试与生产打包
+cd web && npx tsc --noEmit && npm test && npm run build
+
+# 如已启动本地 Docker 环境，建议追加在线全栈冒烟验证
+make smoke
+```
+
+</details>
+
+## 开源协议
+
+本项目基于 [Apache License 2.0](./LICENSE) 开源，企业与个人均可自由部署、二次开发及商用。
