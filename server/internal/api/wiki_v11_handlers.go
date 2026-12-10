@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -116,13 +117,23 @@ func (s *Server) handleDeleteWikiSpace(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除该企业 Wiki 空间"})
 		return
 	}
+	var codeObjKey string
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(code_object_key,'') FROM wiki_spaces WHERE id=$1`, id).Scan(&codeObjKey)
 	_, err := s.store.Pool.Exec(r.Context(), `DELETE FROM wiki_spaces WHERE id=$1`, id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "delete_wiki_space", "wiki_space", id, nil)
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+	gcCount := 0
+	if codeObjKey != "" && s.registry != nil && s.registry.Storage != nil {
+		if s.registry.Storage.Delete(r.Context(), codeObjKey) == nil {
+			gcCount++
+		}
+	}
+	gcCount += s.gcStoragePrefix(r.Context(), fmt.Sprintf("wiki/code-repos/%s/", id))
+	gcCount += s.gcStoragePrefix(r.Context(), fmt.Sprintf("wiki/exports/%s/", id))
+	s.audit(r.Context(), r, "delete_wiki_space", "wiki_space", id, map[string]any{"object_gc_count": gcCount})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "object_gc_count": gcCount})
 }
 
 // handleUploadWikiCodeZip uploads a private codebase .zip into ObjectStore (RustFS/S3) for Private DeepWiki generation.
@@ -258,6 +269,10 @@ func (s *Server) handleCreateWikiPage(w http.ResponseWriter, r *http.Request) {
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE,'user',$11,1,100)
 	`, id, spaceID, slug, body.ParentSlug, strings.TrimSpace(body.Title), body.PageType, strings.TrimSpace(body.Summary), body.ContentMD, mc, outbound, p.DisplayName)
 	if err != nil {
+		if strings.Contains(err.Error(), "23505") || strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "该空间内已存在相同页面标识 (slug): " + slug})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
@@ -297,7 +312,12 @@ func (s *Server) handleUpdateWikiPage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	updated, err := s.wikiEngine().SavePageEdit(r.Context(), spaceID, pageID, body.Title, body.Summary, body.ContentMD, "user", body.Editor)
+	p := PrincipalFromContext(r.Context())
+	editor := strings.TrimSpace(p.DisplayName)
+	if editor == "" {
+		editor = p.UserID
+	}
+	updated, err := s.wikiEngine().SavePageEdit(r.Context(), spaceID, pageID, body.Title, body.Summary, body.ContentMD, "user", editor)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -361,7 +381,12 @@ func (s *Server) handleRestoreWikiRevision(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "revision is required"})
 		return
 	}
-	restored, err := s.wikiEngine().RestorePageRevision(r.Context(), spaceID, pageID, body.Revision, body.Editor)
+	p := PrincipalFromContext(r.Context())
+	editor := strings.TrimSpace(p.DisplayName)
+	if editor == "" {
+		editor = p.UserID
+	}
+	restored, err := s.wikiEngine().RestorePageRevision(r.Context(), spaceID, pageID, body.Revision, editor)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -463,7 +488,7 @@ func (s *Server) handleExportWikiZip(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-CorpDock-Object-Key", objKey)
 	}
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s-wiki.zip\"", sp.Slug))
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s-wiki.zip\"", sanitizeDownloadFilename(sp.Slug)))
 	_, _ = w.Write(zipBytes)
 }
 
@@ -484,6 +509,12 @@ func (s *Server) handleUpdateWikiPlugins(w http.ResponseWriter, r *http.Request)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
+	}
+	if rawURL, ok := body["deepwiki_base_url"].(string); ok && strings.TrimSpace(rawURL) != "" {
+		if err := security.ValidateServiceEndpointURL(rawURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	raw, _ := json.Marshal(body)
 	_, err := s.store.Pool.Exec(r.Context(), `

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.67] - 2026-12-10
+### Hardened — Living Wiki Space RustFS GC, Editor Anti-Spoofing, Plugin SSRF Guard & Duplicate Slug 409
+- **Zero-Orphan Wiki RustFS GC (`wiki_v11_handlers.go`)**: Deleting a Wiki space now recursively garbage-collects uploaded private codebase ZIPs (`wiki/code-repos/{spaceID}/`) and archived export bundles (`wiki/exports/{spaceID}/`) in RustFS, returning `object_gc_count`.
+- **Revision Editor Anti-Spoofing & Safe Exports (`wiki_v11_handlers.go`)**: Bound `SavePageEdit` and `RestorePageRevision` editor identity strictly to the authenticated JWT principal (preventing client-supplied editor spoofing) and sanitized `handleExportWikiZip` `Content-Disposition` filenames.
+- **Wiki Plugin SSRF Guard & Clean 409 Handling (`wiki_v11_handlers.go`)**: Enforced `security.ValidateServiceEndpointURL` on `deepwiki_base_url` inside `PUT /api/v1/wiki/plugins` and returned clean `409 Conflict` instead of raw `500` on duplicate page slugs.
+
 ## [0.1.66] - 2026-12-10
 ### Hardened & Fixed — Exact-Match Trace Privacy, Colleague Directory Redaction, Eval Read RBAC & General-Agent Automation Run Fix
 - **Trace Ownership & Substring Leak Closure (`wma_v2_handlers.go`)**: Replaced `ILIKE '%user_id%'` with strict `t.user_id=$N` equality for non-super-admins on `GET /api/v1/traces` (closing prefix-collision leaks like `user-fin1` matching `user-fin10`), tightened `GET /api/v1/traces/{id}` to reject empty-owner system traces for non-super-admins, and unified default fallback `agent_color` from `#2563EB` to `#047857`.
