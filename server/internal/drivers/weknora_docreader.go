@@ -775,8 +775,14 @@ func (w *WeKnoraDocReaderParser) Catalog(ctx context.Context) (DocReaderInfo, []
 }
 
 func firstSlice(a, b []string) []string {
-	if len(a) > 0 {
-		return a
+	var cleaned []string
+	for _, s := range a {
+		if trimmed := strings.TrimSpace(s); trimmed != "" {
+			cleaned = append(cleaned, trimmed)
+		}
+	}
+	if len(cleaned) > 0 {
+		return cleaned
 	}
 	return b
 }

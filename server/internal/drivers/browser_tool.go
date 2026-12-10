@@ -98,7 +98,10 @@ func BrowseWebPage(ctx context.Context, rawURL string, maxChars int, includeLink
 				break
 			}
 			href := strings.TrimSpace(m[1])
-			if strings.HasPrefix(strings.ToLower(href), "javascript:") || strings.HasPrefix(strings.ToLower(href), "mailto:") {
+			lowerHref := strings.ToLower(href)
+			if strings.HasPrefix(lowerHref, "javascript:") || strings.HasPrefix(lowerHref, "mailto:") ||
+				strings.HasPrefix(lowerHref, "data:") || strings.HasPrefix(lowerHref, "vbscript:") ||
+				strings.HasPrefix(lowerHref, "file:") {
 				continue
 			}
 			if baseU != nil {

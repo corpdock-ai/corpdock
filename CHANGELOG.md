@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.86] - 2026-12-10
+### Quality & Security — `browser_browse` Link Scheme Hardening & `internal/drivers` Coverage Sprint #5
+- **Browser Extracted Link Scheme Guard (`drivers/browser_tool.go`)**: Extended `BrowseWebPage` link sanitizer to reject `data:`, `vbscript:`, and `file:` URIs (in addition to `javascript:` and `mailto:`) before returning extracted links to LLM context.
+- **Real Edge-Case Bugfixes (`wiki_v11_engine.go`, `weknora_docreader.go`)**: Fixed `extractFirstSummaryLine` to track Markdown code/Mermaid fence state so leading diagram/code blocks never pollute Wiki page summaries, and hardened `firstSlice` to ignore whitespace-only slices before falling back.
+- **Drivers Coverage Sprint (`drivers/drivers_coverage_sprint_test.go`)**: Added race-clean coverage across 11 driver modules pushing `internal/drivers` **`36.2% → 38.7%`** (33-tool catalog integrity, `intFromAny`, `IsReadableTextArtifact`, `SliceLinesWindow`, `NewStreamingHTTPClient`, `buildEmbedCacheKey`, 8-engine DocReader catalog & routing, Wiki slug/summary helpers, `AdaptiveChunker` 4 strategies + parent-child mode, `EinoAgentEngine.buildToolInfos` allowlist + MCP binding, `IMManager` counters, `BrowseWebPage` SSRF guard, and fallback stubs).
+
 ## [0.1.85] - 2026-12-10
 ### Docs, DB & Runtime Verification — Complete `docs/` Parity (`API`/`TOOLS`/`PLUGINS`), 14-Migration Idempotency Test & Offline Sandbox Audit
 - **Permanent Migration Idempotency Guard (`db/migrations_test.go`)**: Added `TestEmbeddedMigrationsIdempotentDDL` verifying all 14 embedded PostgreSQL 17 migrations enforce `IF NOT EXISTS` on every `CREATE TABLE / INDEX / EXTENSION` and `ADD COLUMN` statement (`0` violations).

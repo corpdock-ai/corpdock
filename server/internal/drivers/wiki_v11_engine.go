@@ -1066,9 +1066,14 @@ func (w *WikiEngine) SyncWikiToKB(ctx context.Context, spaceID, targetKBID strin
 }
 
 func extractFirstSummaryLine(md, fallback string) string {
+	inFence := false
 	for _, line := range strings.Split(md, "\n") {
 		t := strings.TrimSpace(line)
-		if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "```") || strings.HasPrefix(t, ">") {
+		if strings.HasPrefix(t, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, ">") {
 			continue
 		}
 		r := []rune(t)
