@@ -11,6 +11,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.42] - 2026-12-10
+### Hardened & Tested — Backend Coverage Sprint, SSRF Internal-Host Blocklist, MCP Session Handshake & SKILL.md Frontmatter
+- **Security & Boundary Hardening (`url_guard.go`, `mcp_client.go`, `chunker_v2.go`, `policy_engine.go`, `skill_scanner.go`)**:
+  - Added all CorpDock Docker compose service names (`corpdock-rustfs`, `corpdock-docreader`, `corpdock-searxng`, `corpdock-web`, `redis`) to the fast-fail SSRF external URL blocklist.
+  - Prevented duplicate `initialize` handshakes in `MCPClient.ListTools` / `CallTool` so stateful Streamable HTTP MCP sessions preserve `Mcp-Session-Id` and halve sync round-trips.
+  - Guarded `sliceFixedRunes` against zero/negative `maxChars` infinite-loop edge cases.
+  - Added CorpDock Gateway `cd_sk_...` API keys to `RedactSensitiveText` PII/secret masking.
+  - Enhanced `ParseSkillZip` to extract fallback metadata from standard `SKILL.md` YAML frontmatter when `manifest.yaml` is absent.
+- **Test Suite Expansion (`url_guard_extra_test.go`, `mcp_client_test.go`, `chunker_web_rag_test.go`, `policy_extra_test.go`)**: Lifted `internal/security` coverage `51.9% → 69.2%`, `internal/gov` `51.1% → 53.9%`, `internal/drivers` `29.7% → 33.3%`, and overall statement coverage `22.4% → 24.4%` with 100% `-race` pass.
+
 ## [0.1.41] - 2026-12-10
 ### Added & Polished — Knowledge Graph Explorer Export & Living Wiki Markdown Toolbar + Split Preview
 - **Knowledge Graph Explorer (`web/src/components/KBGraphPanel.tsx`)**: Added inline canvas node search input, 1-click view/filter/position reset, 1-click **Mermaid** (`flowchart LR`) clipboard export, and **JSON** subgraph export; harmonized edge highlight colors from legacy blue (`#165DFF`) to deep forest-emerald (`#047857`).

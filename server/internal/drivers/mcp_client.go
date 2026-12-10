@@ -24,10 +24,11 @@ type MCPToolDesc struct {
 // MCPClient implements a standard Streamable HTTP MCP JSON-RPC 2.0 client (Protocol 2025-03-26).
 // It seamlessly handles both application/json and text/event-stream SSE responses.
 type MCPClient struct {
-	Endpoint  string
-	AuthToken string
-	SessionID string
-	HTTP      *http.Client
+	Endpoint    string
+	AuthToken   string
+	SessionID   string
+	HTTP        *http.Client
+	initialized bool
 }
 
 func NewMCPClient(endpoint, authToken string) *MCPClient {
@@ -142,6 +143,7 @@ func (c *MCPClient) Initialize(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	c.initialized = true
 	var initRes struct {
 		ServerInfo struct {
 			Name    string `json:"name"`
@@ -157,7 +159,9 @@ func (c *MCPClient) Initialize(ctx context.Context) (string, error) {
 
 // ListTools queries the MCP server for all live tools and their input JSON Schemas.
 func (c *MCPClient) ListTools(ctx context.Context) ([]MCPToolDesc, error) {
-	_, _ = c.Initialize(ctx)
+	if !c.initialized {
+		_, _ = c.Initialize(ctx)
+	}
 	res, err := c.callRPC(ctx, 2, "tools/list", map[string]any{})
 	if err != nil {
 		return nil, err
@@ -173,7 +177,9 @@ func (c *MCPClient) ListTools(ctx context.Context) ([]MCPToolDesc, error) {
 
 // CallTool invokes a remote MCP tool with JSON arguments and flattens text/JSON content blocks.
 func (c *MCPClient) CallTool(ctx context.Context, toolName string, arguments map[string]any) (string, error) {
-	_, _ = c.Initialize(ctx)
+	if !c.initialized {
+		_, _ = c.Initialize(ctx)
+	}
 	if arguments == nil {
 		arguments = map[string]any{}
 	}

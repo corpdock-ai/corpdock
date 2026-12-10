@@ -486,6 +486,12 @@ func splitFixedWindow(text, heading string, maxChars, overlap int) []core.ChunkU
 }
 
 func sliceFixedRunes(text string, maxChars, overlap int) []string {
+	if maxChars <= 0 {
+		maxChars = 500
+	}
+	if overlap < 0 {
+		overlap = 0
+	}
 	runes := []rune(text)
 	if len(runes) <= maxChars {
 		return []string{text}

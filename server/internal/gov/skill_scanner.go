@@ -298,6 +298,15 @@ func ParseSkillZip(data []byte) (*ParsedSkillZip, error) {
 		switch strings.ToLower(rel) {
 		case "skill.md":
 			out.SkillMD = content
+			if fm := extractSkillFrontmatter(content); fm != "" {
+				fmMeta := map[string]string{}
+				parseSimpleYAML(fm, fmMeta)
+				for k, v := range fmMeta {
+					if _, exists := out.Meta[k]; !exists {
+						out.Meta[k] = v
+					}
+				}
+			}
 		case "manifest.yaml", "manifest.yml":
 			out.ManifestYAML = content
 			parseSimpleYAML(content, out.Meta)
@@ -309,6 +318,19 @@ func ParseSkillZip(data []byte) (*ParsedSkillZip, error) {
 	}
 	sort.Slice(out.Files, func(i, j int) bool { return out.Files[i].Path < out.Files[j].Path })
 	return out, nil
+}
+
+func extractSkillFrontmatter(md string) string {
+	s := strings.ReplaceAll(md, "\r\n", "\n")
+	if !strings.HasPrefix(s, "---\n") {
+		return ""
+	}
+	rest := s[4:]
+	end := strings.Index(rest, "\n---")
+	if end < 0 {
+		return ""
+	}
+	return rest[:end]
 }
 
 func parseSimpleYAML(src string, out map[string]string) {

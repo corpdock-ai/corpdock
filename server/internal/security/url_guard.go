@@ -66,7 +66,10 @@ func ValidateExternalURL(ctx context.Context, rawURL string, allowPrivate bool) 
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") ||
 		strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") ||
 		host == "metadata.google.internal" || host == "host.docker.internal" ||
-		host == "postgres" || host == "corpdock-postgres" || host == "corpdock-server" {
+		host == "postgres" || host == "corpdock-postgres" || host == "corpdock-server" ||
+		host == "corpdock-web" || host == "rustfs" || host == "corpdock-rustfs" ||
+		host == "docreader" || host == "corpdock-docreader" ||
+		host == "searxng" || host == "corpdock-searxng" || host == "redis" {
 		return fmt.Errorf("SSRF 防护拦截：禁止访问内网或本机主机 %q", host)
 	}
 

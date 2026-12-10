@@ -207,7 +207,7 @@ func EvaluateResourceAccess(u UserPrincipal, resources []ResourceDescriptor, pol
 var (
 	reCNPhone     = regexp.MustCompile(`(?m)(^|[^0-9])(1[3-9]\d)(\d{4})(\d{4})([^0-9]|$)`)
 	reCNIDCard    = regexp.MustCompile(`(?m)(^|[^0-9])([1-9]\d{5})(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(\d{3}[\dXx])([^0-9]|$)`)
-	reSecretToken = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b`)
+	reSecretToken = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{16,}|cd_sk_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b`)
 	rePrivKey     = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]+PRIVATE KEY-----.*?-----END [A-Z ]+PRIVATE KEY-----`)
 )
 
