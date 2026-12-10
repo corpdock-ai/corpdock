@@ -1,15 +1,16 @@
 import { useState } from 'react'
-import { Database, Plug, Sparkles, Terminal } from 'lucide-react'
+import { Database, FlaskConical, Plug, Sparkles, Terminal } from 'lucide-react'
 import { DepartmentItem, KBItem } from '../lib/api'
 import CommandsMemoryPage from './CommandsMemoryPage'
 import ConnectorsPage from './ConnectorsPage'
 import DataSourcesPanel from './DataSourcesPanel'
+import EvalWorkbench from './EvalWorkbench'
 import SkillsPage from './SkillsPage'
 
 interface Props {
   departments: DepartmentItem[]
   kbs: KBItem[]
-  initialTab?: 'skills' | 'connectors' | 'datasources' | 'commands'
+  initialTab?: 'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'
   onReloadGlobal: () => void
 }
 
@@ -19,7 +20,7 @@ export default function ToolboxPage({
   initialTab = 'skills',
   onReloadGlobal,
 }: Props) {
-  const [tab, setTab] = useState<'skills' | 'connectors' | 'datasources' | 'commands'>(initialTab)
+  const [tab, setTab] = useState<'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'>(initialTab)
 
   return (
     <div className="flex h-full flex-col">
@@ -28,14 +29,15 @@ export default function ToolboxPage({
         <div>
           <div className="text-sm font-semibold text-[#1D2129]">工具箱 · 扩展能力中心</div>
           <div className="mt-0.5 text-[11px] text-[#86909C]">
-            统一管理企业技能包（Skills 2.0）、外部 MCP 连接器、只读 SQL 业务数据源与团队快捷 `/` 指令
+            统一管理企业技能包（Skills 2.0）、外部 MCP 连接器、只读 SQL 业务库、质量回归评测（Evals）与快捷 `/` 指令
           </div>
         </div>
-        <div className="inline-flex rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-1">
+        <div className="inline-flex flex-wrap rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-1">
           {[
             { id: 'skills', label: '企业技能 2.0', icon: Sparkles },
             { id: 'connectors', label: 'MCP 连接器', icon: Plug },
             { id: 'datasources', label: '只读数据库 (SQL)', icon: Database },
+            { id: 'evals', label: '质量评测 Evals', icon: FlaskConical },
             { id: 'commands', label: '快捷 / 指令', icon: Terminal },
           ].map((item) => {
             const Icon = item.icon
@@ -62,6 +64,7 @@ export default function ToolboxPage({
         {tab === 'skills' && <SkillsPage departments={departments} onReloadGlobal={onReloadGlobal} />}
         {tab === 'connectors' && <ConnectorsPage departments={departments} onReloadGlobal={onReloadGlobal} />}
         {tab === 'datasources' && <DataSourcesPanel departments={departments} />}
+        {tab === 'evals' && <EvalWorkbench />}
         {tab === 'commands' && <CommandsMemoryPage kbs={kbs} initialTab="commands" hideTabs />}
       </div>
     </div>

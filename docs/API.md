@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.14）
+# CorpDock REST & SSE API 参考（v0.1.15）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -43,6 +43,7 @@
 - `GET /api/v1/traces`、`GET /api/v1/traces/{id}`：对话记录全链路追踪（支持多维筛选与 OpenTelemetry 风格 Span Waterfall 详情下钻）
 - `GET /api/v1/runtimes`、`POST /api/v1/runtimes/sweep`、`DELETE /api/v1/runtimes/{id}`：查看活跃 Docker 沙箱容器、手动清理闲置沙箱或一键销毁
 - `GET / POST /api/v1/skills`：企业私有 `SKILL.md` 与下发策略管理
+- `GET / POST / DELETE /api/v1/evals/suites`、`POST /api/v1/evals/suites/{id}/run`、`GET /api/v1/evals/suites/{id}/runs`：企业级智能体自动化回归评测集（支持指定测试员工身份验证多部门隔离、必含事实/反幻觉禁词/工具调用/引用溯源确定性打分，评测会话自动隐藏不污染员工聊天列表）
 - `GET / POST / PUT / DELETE /api/v1/datasources`、`POST /api/v1/datasources/{id}/test`：企业只读外部 PostgreSQL 数据源管理（AES-256-GCM 加密托管 DSN、部门 SQL 隔离、表白名单、内核级 `READ ONLY` 事务连通探测与表发现）
 - `GET / POST /api/v1/connectors`、`POST /api/v1/connectors/{id}/sync`、`POST /api/v1/connectors/{id}/call`：MCP 连接器管理、实时 `tools/list` 同步与在线 `tools/call` 试调
 - `GET /api/v1/approvals`、`POST /api/v1/approvals/{id}/decision`：高危 MCP 工具 HITL 人工审批队列与批准/拒绝执行恢复

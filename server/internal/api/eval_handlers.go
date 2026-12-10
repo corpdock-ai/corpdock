@@ -1,0 +1,299 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/google/uuid"
+)
+
+func (s *Server) handleListEvalSuites(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT es.id, es.name, es.description, COALESCE(es.agent_id,''), COALESCE(es.model_provider_id,''),
+		       es.cases, es.created_by, es.created_at, es.updated_at,
+		       (SELECT pass_rate FROM eval_runs er WHERE er.suite_id = es.id ORDER BY er.created_at DESC LIMIT 1),
+		       (SELECT avg_latency_ms FROM eval_runs er WHERE er.suite_id = es.id ORDER BY er.created_at DESC LIMIT 1),
+		       (SELECT COUNT(*) FROM eval_runs er WHERE er.suite_id = es.id)
+		FROM eval_suites es
+		ORDER BY es.updated_at DESC LIMIT 50
+	`)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, name, desc, aid, mid, creator string
+		var casesRaw json.RawMessage
+		var created, updated time.Time
+		var lastPass *float64
+		var lastLat *int64
+		var runCnt int
+		if rows.Scan(&id, &name, &desc, &aid, &mid, &casesRaw, &creator, &created, &updated, &lastPass, &lastLat, &runCnt) == nil {
+			var cases []drivers.EvalCase
+			_ = json.Unmarshal(casesRaw, &cases)
+			items = append(items, map[string]any{
+				"id":                id,
+				"name":              name,
+				"description":       desc,
+				"agent_id":          aid,
+				"model_provider_id": mid,
+				"cases":             cases,
+				"case_count":        len(cases),
+				"created_by":        creator,
+				"created_at":        created,
+				"updated_at":        updated,
+				"last_pass_rate":    lastPass,
+				"last_latency_ms":   lastLat,
+				"run_count":         runCnt,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleCreateEvalSuite(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可创建回归评测集"})
+		return
+	}
+	var body struct {
+		Name            string             `json:"name"`
+		Description     string             `json:"description"`
+		AgentID         string             `json:"agent_id"`
+		ModelProviderID string             `json:"model_provider_id"`
+		Cases           []drivers.EvalCase `json:"cases"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	body.Name = strings.TrimSpace(body.Name)
+	if body.Name == "" || len(body.Cases) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "评测集名称与至少 1 条用例为必填项"})
+		return
+	}
+	if len(body.Cases) > 20 {
+		body.Cases = body.Cases[:20]
+	}
+	for i := range body.Cases {
+		if strings.TrimSpace(body.Cases[i].ID) == "" {
+			body.Cases[i].ID = fmt.Sprintf("case-%d", i+1)
+		}
+		if strings.TrimSpace(body.Cases[i].Name) == "" {
+			body.Cases[i].Name = fmt.Sprintf("用例 #%d", i+1)
+		}
+	}
+	casesB, _ := json.Marshal(body.Cases)
+	var agentPtr *string
+	if strings.TrimSpace(body.AgentID) != "" {
+		a := strings.TrimSpace(body.AgentID)
+		agentPtr = &a
+	}
+	id := "evals-" + uuid.NewString()[:8]
+	_, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO eval_suites (id, name, description, agent_id, model_provider_id, cases, created_by)
+		VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7)
+	`, id, body.Name, strings.TrimSpace(body.Description), agentPtr, strings.TrimSpace(body.ModelProviderID), string(casesB), p.UserID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "create_eval_suite", "eval_suite", id, map[string]any{"name": body.Name, "cases": len(body.Cases)})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name, "case_count": len(body.Cases)})
+}
+
+func (s *Server) handleDeleteEvalSuite(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可删除评测集"})
+		return
+	}
+	id := r.PathValue("id")
+	if _, err := s.store.Pool.Exec(r.Context(), `DELETE FROM eval_suites WHERE id=$1`, id); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "delete_eval_suite", "eval_suite", id, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+}
+
+func (s *Server) handleListEvalRuns(w http.ResponseWriter, r *http.Request) {
+	suiteID := r.PathValue("id")
+	rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, suite_id, COALESCE(agent_id,''), model_id, status, total_cases, passed_cases,
+		       pass_rate, avg_latency_ms, results, triggered_by, created_at, finished_at
+		FROM eval_runs
+		WHERE suite_id=$1
+		ORDER BY created_at DESC LIMIT 20
+	`, suiteID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, sid, aid, mid, st, trig string
+		var tot, pass int
+		var rate float64
+		var avgLat int64
+		var resRaw json.RawMessage
+		var created time.Time
+		var finished *time.Time
+		if rows.Scan(&id, &sid, &aid, &mid, &st, &tot, &pass, &rate, &avgLat, &resRaw, &trig, &created, &finished) == nil {
+			items = append(items, map[string]any{
+				"id": id, "suite_id": sid, "agent_id": aid, "model_id": mid, "status": st,
+				"total_cases": tot, "passed_cases": pass, "pass_rate": rate, "avg_latency_ms": avgLat,
+				"results": resRaw, "triggered_by": trig, "created_at": created, "finished_at": finished,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可执行回归评测"})
+		return
+	}
+	suiteID := r.PathValue("id")
+	var override struct {
+		AgentID         string `json:"agent_id"`
+		ModelProviderID string `json:"model_provider_id"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&override)
+	}
+
+	var suiteName, suiteAgentID, suiteModelID string
+	var casesRaw json.RawMessage
+	err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT name, COALESCE(agent_id,''), COALESCE(model_provider_id,''), cases
+		FROM eval_suites WHERE id=$1
+	`, suiteID).Scan(&suiteName, &suiteAgentID, &suiteModelID, &casesRaw)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "eval suite not found"})
+		return
+	}
+	var cases []drivers.EvalCase
+	if err := json.Unmarshal(casesRaw, &cases); err != nil || len(cases) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "评测集内无有效用例"})
+		return
+	}
+	targetAgent := firstNonEmptyLocal(override.AgentID, suiteAgentID)
+	targetModel := firstNonEmptyLocal(override.ModelProviderID, suiteModelID)
+
+	runID := "evalr-" + uuid.NewString()[:8]
+	var agentPtr *string
+	if targetAgent != "" {
+		agentPtr = &targetAgent
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `
+		INSERT INTO eval_runs (id, suite_id, agent_id, model_id, status, total_cases, triggered_by)
+		VALUES ($1,$2,$3,$4,'running',$5,$6)
+	`, runID, suiteID, agentPtr, targetModel, len(cases), p.UserID)
+
+	results := make([]drivers.EvalCaseResult, 0, len(cases))
+	passedCnt := 0
+	var sumLatency int64
+	resolvedModel := targetModel
+
+	for _, c := range cases {
+		uid := firstNonEmptyLocal(c.TestUserID, p.UserID)
+		sid := fmt.Sprintf("eval-%s-%s", runID[6:], uuid.NewString()[:5])
+		start := time.Now()
+		caseCtx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+		evCh, runErr := s.registry.Agent.Run(caseCtx, core.RunRequest{
+			SessionID:       sid,
+			AgentID:         targetAgent,
+			ModelProviderID: targetModel,
+			UserID:          uid,
+			Channel:         "eval",
+			Prompt:          c.Prompt,
+		})
+		reply := ""
+		errStr := ""
+		toolsUsed := make([]string, 0)
+		seenTools := map[string]bool{}
+		citCount := 0
+		if runErr != nil {
+			errStr = runErr.Error()
+		} else {
+			for ev := range evCh {
+				switch ev.Type {
+				case core.EventToolCall:
+					if ev.Content != "" && !seenTools[ev.Content] {
+						seenTools[ev.Content] = true
+						toolsUsed = append(toolsUsed, ev.Content)
+					}
+				case core.EventMessage:
+					reply = ev.Content
+					if m, ok := ev.Metadata["model"].(string); ok && m != "" {
+						resolvedModel = m
+					}
+					if cits, ok := ev.Metadata["citations"].([]map[string]any); ok {
+						citCount = len(cits)
+					} else if citsAny, ok := ev.Metadata["citations"].([]any); ok {
+						citCount = len(citsAny)
+					}
+				case core.EventError:
+					if errStr == "" {
+						errStr = ev.Content
+					}
+				}
+			}
+		}
+		cancel()
+		durMs := time.Since(start).Milliseconds()
+		sumLatency += durMs
+		graded := drivers.ScoreEvalCase(c, reply, toolsUsed, citCount, durMs, errStr)
+		graded.TestUserID = uid
+		graded.SessionID = sid
+		if graded.Passed {
+			passedCnt++
+		}
+		results = append(results, graded)
+	}
+
+	avgLat := int64(0)
+	if len(cases) > 0 {
+		avgLat = sumLatency / int64(len(cases))
+	}
+	passRate := float64(passedCnt) / float64(len(cases)) * 100.0
+	resB, _ := json.Marshal(results)
+	now := time.Now()
+	_, _ = s.store.Pool.Exec(context.Background(), `
+		UPDATE eval_runs
+		SET model_id=$2, status='completed', passed_cases=$3, pass_rate=$4, avg_latency_ms=$5, results=$6::jsonb, finished_at=$7
+		WHERE id=$1
+	`, runID, resolvedModel, passedCnt, passRate, avgLat, string(resB), now)
+
+	s.audit(r.Context(), r, "run_eval_suite", "eval_suite", suiteID, map[string]any{
+		"run_id": runID, "suite_name": suiteName, "passed": passedCnt, "total": len(cases), "pass_rate": passRate,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id":             runID,
+		"suite_id":       suiteID,
+		"suite_name":     suiteName,
+		"model_id":       resolvedModel,
+		"status":         "completed",
+		"total_cases":    len(cases),
+		"passed_cases":   passedCnt,
+		"pass_rate":      passRate,
+		"avg_latency_ms": avgLat,
+		"results":        results,
+		"finished_at":    now,
+	})
+}

@@ -21,10 +21,11 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 		       s.created_at, s.updated_at
 		FROM sessions s
 		LEFT JOIN agents a ON a.id = s.agent_id
+		WHERE s.channel <> 'eval'
 	`
 	var qArgs []any
 	if !p.IsSuperAdmin() || scope == "mine" {
-		q += ` WHERE s.user_id = $1`
+		q += ` AND s.user_id = $1`
 		qArgs = append(qArgs, p.UserID)
 	}
 	q += ` ORDER BY COALESCE(s.pinned,FALSE) DESC, s.updated_at DESC LIMIT 80`

@@ -9,7 +9,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Enterprise Agent Regression Evaluation Suite (`eval_suites` / `eval_runs`) for pre-rollout quality, grounding & latency benchmarking
+- Full README / ARCHITECTURE / PLUGINS documentation refresh & comprehensive security/reliability/UX audit marathon rounds
+
+## [0.1.15] - 2026-12-10
+
+### Added
+- **Enterprise Agent Regression Evaluation & Pre-Rollout Quality Gate (`eval_scorer.go`, `eval_scorer_test.go`, `eval_handlers.go`, `EvalWorkbench.tsx`)**:
+  - Built deterministic multi-assertion eval grader (`ScoreEvalCase`) checking required facts (`must_contain`), anti-hallucination/anti-leakage guardrails (`must_not_contain`), expected tool invocations (`expected_tools`), citation grounding (`require_citations`), and per-case latency
+  - Added `GET/POST/DELETE /api/v1/evals/suites`, `POST /api/v1/evals/suites/{id}/run`, and `GET /api/v1/evals/suites/{id}/runs` executing golden cases through the live CloudWeGo Eino Agent engine with per-case `test_user_id` persona switching (e.g. `user-sales1` for automated cross-department RBAC regression checks)
+  - Excluded `channel = 'eval'` runs from employee chat sidebars (`handleListSessions`) so automated benchmarks never pollute users' recent conversations
+  - Built `EvalWorkbench.tsx` (5th tab **质量评测 Evals** inside **工具箱**) with a 1-click **「一键生成企坞标准基准集」** starter, live runner, per-case score/tool/reply breakdown, and JSON report download
+
+### Verified (`v0.1.15`)
+- Go `-race` tests (6/6 packages, incl. `eval_scorer_test.go`), Vite build (0 errors), live Docker deploy, real 3-case Eino + DeepSeek-V4.1-Flash benchmark run achieving **100% pass rate (3/3)** across compliance RAG + anti-hallucination + cross-department RBAC isolation, and Chrome DevTools visual audit (0 console errors)
 
 ## [0.1.14] - 2026-12-10
 

@@ -138,6 +138,13 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/skill-categories/{id}", s.handleUpdateSkillCategory)
 	mux.HandleFunc("DELETE /api/v1/skill-categories/{id}", s.handleDeleteSkillCategory)
 
+	// Enterprise Agent Regression Eval Suites (v0.1.15)
+	mux.HandleFunc("GET /api/v1/evals/suites", s.handleListEvalSuites)
+	mux.HandleFunc("POST /api/v1/evals/suites", s.handleCreateEvalSuite)
+	mux.HandleFunc("DELETE /api/v1/evals/suites/{id}", s.handleDeleteEvalSuite)
+	mux.HandleFunc("POST /api/v1/evals/suites/{id}/run", s.handleRunEvalSuite)
+	mux.HandleFunc("GET /api/v1/evals/suites/{id}/runs", s.handleListEvalRuns)
+
 	// Connectors 2.0 (Gateway preview + Policy + Stats), Read-Only SQL DataSources & Credentials 2.0
 	mux.HandleFunc("GET /api/v1/datasources", s.handleListDataSources)
 	mux.HandleFunc("POST /api/v1/datasources", s.handleCreateDataSource)
@@ -372,7 +379,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.14",
+		"version":        "0.1.15",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
