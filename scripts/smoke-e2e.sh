@@ -23,6 +23,7 @@ import os
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE = os.environ["CORPDOCK_SMOKE_BASE"].rstrip("/")
@@ -257,6 +258,106 @@ c, b, _ = http_req(
     body={"raw_text": "A" * 140000},
 )
 check("memory batch import rejects >128KiB payload -> 400", c == 400, f"got {c} body={b[:120]}")
+
+# 6e. Pluggable 10-Driver Registry, 33 Tools, 8 Parser Engines, Security Self-Test & Stored-XSS Neutralization
+c, b, _ = http_req("GET", "/api/v1/system/drivers", token=t_admin)
+drv_map = (json.loads(b).get("drivers") or {}) if c == 200 else {}
+check(
+    "10 pluggable Go drivers active in /api/v1/system/drivers",
+    c == 200 and len(drv_map) == 10 and "eino" in str(drv_map.get("agent_engine", "")),
+    f"status={c} count={len(drv_map)}",
+)
+
+c, b, _ = http_req("GET", "/api/v1/tools/catalog", token=t_admin)
+tcat = json.loads(b) if c == 200 else {}
+check(
+    "Right-Path tool catalog exposes exact 33 built-in tools",
+    c == 200 and tcat.get("count") == 33 and len(tcat.get("items") or []) == 33,
+    f"status={c} count={tcat.get('count')}",
+)
+
+c, b, _ = http_req("GET", "/api/v1/parser/engines", token=t_admin)
+peng = json.loads(b) if c == 200 else {}
+check(
+    "DocReader parser matrix online with 8 pluggable engines",
+    c == 200 and peng.get("connected") is True and len(peng.get("engines") or []) == 8,
+    f"status={c} connected={peng.get('connected')} count={len(peng.get('engines') or [])}",
+)
+
+c, b, _ = http_req("GET", "/api/v1/storage/download?key=kb-images/../../etc/passwd&inline=1")
+check("unauthenticated inline storage traversal blocked", c in (400, 401, 403), f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/sessions/search?q=%25_smoke_nomatch_zz", token=t_admin)
+sres = json.loads(b) if c == 200 else {}
+check(
+    "session search escapes ILIKE wildcards cleanly",
+    c == 200 and len(sres.get("items") or []) == 0,
+    f"status={c} items={len(sres.get('items') or [])}",
+)
+
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/security/self-test",
+    token=t_admin,
+    body={"text": "联系 13800138000 密钥 cd_sk_1234567890abcdef1234567890", "url": "http://169.254.169.254/latest/meta-data/"},
+)
+st = json.loads(b) if c == 200 else {}
+check(
+    "Security Center self-test redacts DLP secrets & blocks cloud metadata SSRF",
+    c == 200
+    and (st.get("dlp") or {}).get("hits", 0) >= 2
+    and "13800138000" not in (st.get("dlp") or {}).get("redacted", "")
+    and (st.get("ssrf") or {}).get("external_crawl_allowed") is False
+    and (st.get("ssrf") or {}).get("service_endpoint_allowed") is False,
+    f"status={c} body={b[:160]}",
+)
+
+# Live zero-residue SVG Stored-XSS neutralization check (upload -> inline=1 download -> delete)
+xss_key = ""
+try:
+    boundary = "----CorpDockSmokeBoundary98765"
+    svg_payload = b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>'
+    mp = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="prefix"\r\n\r\n'
+        f"smoke-xss\r\n"
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="file"; filename="smoke-xss.svg"\r\n'
+        f"Content-Type: image/svg+xml\r\n\r\n"
+    ).encode() + svg_payload + f"\r\n--{boundary}--\r\n".encode()
+    up_req = urllib.request.Request(
+        BASE + "/api/v1/storage/upload",
+        data=mp,
+        headers={
+            "Authorization": f"Bearer {t_admin}",
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(up_req, timeout=15) as ur:
+        up_data = json.loads(ur.read().decode("utf-8", "replace"))
+        xss_key = up_data.get("key") or (up_data.get("object") or {}).get("key") or ""
+    if xss_key:
+        dl_c, _, dl_hdrs = http_req(
+            "GET",
+            "/api/v1/storage/download?key=" + urllib.parse.quote(xss_key) + "&inline=1",
+            token=t_admin,
+        )
+        lh = {k.lower(): v for k, v in dl_hdrs.items()}
+        check(
+            "Storage inline SVG download neutralized (octet-stream + attachment + sandbox CSP)",
+            dl_c == 200
+            and "application/octet-stream" in lh.get("content-type", "")
+            and "attachment" in lh.get("content-disposition", "")
+            and "nosniff" in lh.get("x-content-type-options", "")
+            and "sandbox" in lh.get("content-security-policy", ""),
+            f"status={dl_c} hdrs={lh}",
+        )
+    else:
+        check("Storage inline SVG download neutralized", False, "upload did not return key")
+finally:
+    if xss_key:
+        http_req("DELETE", "/api/v1/storage/objects?key=" + urllib.parse.quote(xss_key), token=t_admin)
 
 # 7. Tri-IM Webhook Challenge Handshake (Non-destructive)
 c, b, _ = http_req(

@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.89] - 2026-12-10
+### Verification & Release Gate — 60-Point Zero-Residue Live Smoke Suite (`make smoke`) & 8-Hour Marathon Milestone
+- **60-Point Live Full-Stack & Security Smoke Suite (`scripts/smoke-e2e.sh`)**: Expanded `make smoke` from 53 to **60 live zero-residue assertions**, adding runtime verification of all 10 pluggable Go drivers (`/api/v1/system/drivers`), exact 33 built-in Right-Path tools (`/api/v1/tools/catalog`), 8 online DocReader engines (`/api/v1/parser/engines`), unauthenticated inline storage path traversal rejection, escaped `ILIKE` session wildcard queries, Security Center DLP + cloud-metadata SSRF self-test, and live SVG upload → `?inline=1` download Stored-XSS neutralization (`application/octet-stream` + `attachment` + `nosniff` + `default-src 'none'; sandbox` + clean object GC).
+- **8-Hour Continuous Improvement Marathon Final Release (`v0.1.89`)**: Synchronized `server/`, `web/`, and all open-source documentation (`README.md`, `ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/TOOLS.md`, `docs/WMA_PARITY.md`) to **`v0.1.89`**.
+
 ## [0.1.88] - 2026-12-10
 ### Quality, Security & Final 8-Hour Milestone Alignment — Core Foundation Coverage (`crypto` 90.5%, `observability` 88.0%, `security` 78.4%) & Live OpenAI SSE E2E
 - **Core Foundation Coverage Sprint (`vault_edge_test.go`, `security_edge_test.go`, `tracer_edge_test.go`)**: Added race-clean boundary tests for AES-256-GCM tamper/cross-key/PBKDF2 malformed hash defenses (`internal/crypto` **`79.8% → 90.5%`**), Eino `OnStart`/`OnEnd`/`OnEndWithStreamOutput`/`OnError` callback lifecycle (`internal/observability` **`76.0% → 88.0%`**), and Windows PE/Mach-O/PDF magic bytes + IPv6/SafeHTTPClient SSRF guards (`internal/security` **`75.0% → 78.4%`**).

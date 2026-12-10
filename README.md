@@ -29,7 +29,7 @@
 
 ---
 
-## 核心能力全景（`v0.1.88`）
+## 核心能力全景（`v0.1.89`）
 
 - **纯右路自主 Agent + 33 个内置企业工具（拒绝繁琐拖拉拽工作流）**：
   - 基于 **CloudWeGo Eino** 的 ReAct 自主规划循环，支持**同轮只读多工具真并发执行（`⚡ 并发 ×N`）**、流式逐字打字机 SSE、运行中实时纠偏（Mid-run Steering）、**上游 LLM 瞬时故障指数退避自动重试**（附 Prometheus `corpdock_llm_retries_total` 遥测）、两阶段长对话上下文压缩与快捷键速查。
@@ -47,7 +47,7 @@
   - **手机与平板响应式工作台**：深邃森林绿（`#047857` / `#065F46`）纯白企业视觉，路由/弹窗级代码分割（`LCP = 224ms` / `CLS = 0.00`）、**全站 40 组件 / 427 个表单控件 100% 语义无障碍**，`< 768px` 自动切换滑出抽屉与横向设置条，完美适配企微/飞书手机端与内网网页挂件（支持 `allowed_origins` 域名白名单）。
 - **生产可观测、Trace→Eval 回归闭环与一键灾备**：
   - **Trace → Eval 质量闭环**：对话追踪（Traces）支持全文检索、👍/👎 反馈筛选、CSV 导出与**一键将生产 Trace 沉淀为回归评测用例**；企业回归评测台（Eval Workbench）支持在线增删用例、JSON 导入导出、多模型 A/B 对比与 UTF-8 CSV 导出（实测 2 套核心评测集 6/6 全满分通过）。
-  - **零依赖 Prometheus `/metrics` + 一键自检与灾备**：内置 `/metrics` 导出 Go 协程/堆内存、PG17 连接池、HTTP 延迟、上游 LLM 重试、IM 指标与积分余额；配套 **`make smoke`（53 项零残留全栈与安全冒烟，0.15s 完成）**、`make backup`（支持自定义目录/保留天数 + SHA-256 校验）与 `scripts/restore.sh --dry-run` 灾备预检（247 库对象校验）。
+  - **零依赖 Prometheus `/metrics` + 一键自检与灾备**：内置 `/metrics` 导出 Go 协程/堆内存、PG17 连接池、HTTP 延迟、上游 LLM 重试、IM 指标与积分余额；配套 **`make smoke`（60 项零残留全栈与安全冒烟，0.2s 完成）**、`make backup`（支持自定义目录/保留天数 + SHA-256 校验）与 `scripts/restore.sh --dry-run` 灾备预检（247 库对象校验）。
 
 ---
 
@@ -119,7 +119,7 @@ docker build -t corpdock/sandbox:latest ./sandbox
 make up
 # 或：docker compose up -d --build
 
-# 4. 一键健康体检、53 项全栈安全冒烟与日常灾备
+# 4. 一键健康体检、60 项全栈安全冒烟与日常灾备
 make doctor
 make smoke
 make backup

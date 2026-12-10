@@ -1,4 +1,4 @@
-# CorpDock v0.1.88 纯右路 Agentic RAG 工具全清单（33 内置工具 + 动态 MCP）
+# CorpDock v0.1.89 纯右路 Agentic RAG 工具全清单（33 内置工具 + 动态 MCP）
 
 CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构：不维护割裂的“静态问答流”，而是把企业知识库、图谱、Living Wiki、长期记忆、联网搜索、断网沙箱 SQL 数据分析、离线 Semble 代码检索与企业 MCP 连接器统一拆分为细粒度工具，由大模型按任务自主规划、多轮组合调用（**只读工具批处理自动并发提速**，查询向量内置 **512 条 / 15m TTL Singleflight 缓存**带来 `14.9x` 并发吞吐提升），并受**按智能体粒度的工具白名单**、**部门级 SQL 硬隔离**与**断网容器 2 MiB/流输出防 OOM + 50 MiB 上传上限 + 符号链接逃逸拦截**多重约束。
 
