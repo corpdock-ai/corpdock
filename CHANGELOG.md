@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.73] - 2026-12-10
+### Hardened & Ops — Docker Sandbox OOM Output Cap, 50 MiB Upload Guard, Timeout Unblock & 6-Container `(healthy)` Healthchecks
+- **Docker Sandbox OOM & Goroutine-Leak Guard (`drivers/docker_sandbox.go`)**: Replaced unbounded `bytes.Buffer` streams in `DockerSandbox.Exec` with `limitedBuffer` (2 MiB cap per stream with silent drain + explicit truncation notice so runaway sandbox stdout can never OOM `corpdock-server`), added context-cancel stream closing so timed-out execs never leak goroutines, enforced a 50 MiB upload ceiling with partial-file cleanup in `UploadFile`, and capped `lastActiveAt` at 2,048 entries with oldest/stale eviction.
+- **Sandbox Security & Symlink-Escape Unit Suite (`drivers/docker_sandbox_test.go`)**: Added race-clean tests verifying `limitedBuffer` draining/truncation, `sanitizeID`/`safeJoin` path traversal defense, real OS symlink escape blocking (direct file symlink & ancestor directory symlink), hidden/symlink exclusion in `ListOutputs`, 50 MiB upload rejection & cleanup, and concurrent `lastActiveAt` cap enforcement.
+- **Full 6-Container Compose Healthchecks & Privilege Hardening (`docker-compose.yml`)**: Added native `healthcheck` (`wget` probes) and `security_opt: [no-new-privileges:true]` to `server` and `web`, and upgraded `web`'s dependency on `server` to `condition: service_healthy` so all 6 containers report `(healthy)` in `docker compose ps`.
+
 ## [0.1.72] - 2026-12-10
 ### Security & Resilience — OpenAI Gateway Session Anti-IDOR, Spec-Compliant SSE Usage, Bounded Limiters & Truncated `<think>` Guard
 - **OpenAI Gateway Session Anti-IDOR (`openai_gateway_handlers.go`)**: Enforced `canAccessSession` whenever clients supply `X-CorpDock-Session-ID` on `POST /v1/chat/completions`, blocking cross-user session hijacking with `403 session_access_denied` + `rbac_denied` audit logs, and validated `user_id`/`agent_id` existence on `POST /api/v1/api-keys` (`400` instead of raw FK `500`).

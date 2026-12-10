@@ -55,19 +55,87 @@ func NewDockerSandbox(workspaceRoot, defaultImage string) (*DockerSandbox, error
 	}, nil
 }
 
+// Default safety caps for sandbox execution output and host-side workspace uploads.
+const (
+	maxSandboxOutputBytes = 2 << 20  // 2 MiB per stream (stdout/stderr) to prevent OOM in corpdock-server
+	maxSandboxUploadBytes = 50 << 20 // 50 MiB per UploadFile call
+	maxTrackedSandboxes   = 2048
+)
+
+// limitedBuffer caps buffered bytes while continuing to accept writes so stdcopy.StdCopy
+// can drain multiplexed container streams without blocking or deadlocking the sandbox process.
+type limitedBuffer struct {
+	buf       bytes.Buffer
+	limit     int
+	truncated bool
+}
+
+func newLimitedBuffer(limit int) *limitedBuffer {
+	if limit <= 0 {
+		limit = maxSandboxOutputBytes
+	}
+	return &limitedBuffer{limit: limit}
+}
+
+func (l *limitedBuffer) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	rem := l.limit - l.buf.Len()
+	if rem > 0 {
+		if len(p) <= rem {
+			_, _ = l.buf.Write(p)
+		} else {
+			_, _ = l.buf.Write(p[:rem])
+			l.truncated = true
+		}
+	} else {
+		l.truncated = true
+	}
+	return len(p), nil
+}
+
+func (l *limitedBuffer) String() string {
+	if !l.truncated {
+		return l.buf.String()
+	}
+	return fmt.Sprintf("%s\n... [output truncated at %d bytes]", l.buf.String(), l.limit)
+}
+
 func (d *DockerSandbox) Name() string { return "docker (Docker SDK + IdleSweeper)" }
 
 func (d *DockerSandbox) touch(sessionID string) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	d.lastActiveAt[d.containerName(sessionID)] = time.Now()
+	d.touchByContainerName(d.containerName(sessionID))
 }
 
 func (d *DockerSandbox) touchByContainerName(cname string) {
 	cname = strings.TrimPrefix(cname, "/")
+	now := time.Now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.lastActiveAt[cname] = time.Now()
+	if len(d.lastActiveAt) >= maxTrackedSandboxes {
+		cutoff := now.Add(-1 * time.Hour)
+		for k, ts := range d.lastActiveAt {
+			if ts.Before(cutoff) {
+				delete(d.lastActiveAt, k)
+			}
+		}
+		// Hard cap eviction if still above limit (e.g. burst of distinct sessions within 1h)
+		if len(d.lastActiveAt) >= maxTrackedSandboxes {
+			var oldestKey string
+			var oldestTime time.Time
+			for k, ts := range d.lastActiveAt {
+				if oldestKey == "" || ts.Before(oldestTime) {
+					oldestKey = k
+					oldestTime = ts
+				}
+			}
+			if oldestKey != "" {
+				delete(d.lastActiveAt, oldestKey)
+			}
+		}
+	}
+	d.lastActiveAt[cname] = now
 }
 
 func (d *DockerSandbox) WorkspaceDir(sessionID string) string {
@@ -173,9 +241,29 @@ func (d *DockerSandbox) Exec(ctx context.Context, runtimeID string, cmd []string
 	}
 	defer attach.Close()
 
-	var stdout, stderr bytes.Buffer
-	if _, err := stdcopy.StdCopy(&stdout, &stderr, attach.Reader); err != nil {
-		return core.ExecResult{}, fmt.Errorf("read exec stream: %w", err)
+	// Unblock stdcopy.StdCopy immediately if execCtx times out or is canceled so no goroutine leaks.
+	copyDone := make(chan struct{})
+	go func() {
+		select {
+		case <-execCtx.Done():
+			attach.Close()
+		case <-copyDone:
+		}
+	}()
+
+	stdout := newLimitedBuffer(maxSandboxOutputBytes)
+	stderr := newLimitedBuffer(maxSandboxOutputBytes)
+	_, copyErr := stdcopy.StdCopy(stdout, stderr, attach.Reader)
+	close(copyDone)
+	if copyErr != nil {
+		if execCtx.Err() != nil {
+			return core.ExecResult{
+				ExitCode: -1,
+				Stdout:   stdout.String(),
+				Stderr:   stderr.String(),
+			}, fmt.Errorf("exec timed out or canceled: %w", execCtx.Err())
+		}
+		return core.ExecResult{}, fmt.Errorf("read exec stream: %w", copyErr)
 	}
 
 	inspect, err := d.cli.ContainerExecInspect(execCtx, execResp.ID)
@@ -281,9 +369,17 @@ func (d *DockerSandbox) UploadFile(ctx context.Context, sessionID string, remote
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = io.Copy(f, content)
-	return err
+	n, err := io.Copy(f, io.LimitReader(content, maxSandboxUploadBytes+1))
+	closeErr := f.Close()
+	if err != nil {
+		_ = os.Remove(target)
+		return err
+	}
+	if n > maxSandboxUploadBytes {
+		_ = os.Remove(target)
+		return fmt.Errorf("sandbox upload exceeds %d MiB limit", maxSandboxUploadBytes>>20)
+	}
+	return closeErr
 }
 
 func (d *DockerSandbox) DownloadFile(ctx context.Context, sessionID string, remotePath string) (io.ReadCloser, error) {
