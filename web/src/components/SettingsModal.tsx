@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useState } from 'react'
 import {
   Activity,
   BookOpen,
@@ -31,17 +31,28 @@ import {
   ModelItem,
   apiJSON,
 } from '../lib/api'
-import ApiGatewayPanel from './ApiGatewayPanel'
-import AssetsPage from './AssetsPage'
-import BillingPage from './BillingPage'
-import CommandsMemoryPage from './CommandsMemoryPage'
-import EnterprisePage from './EnterprisePage'
-import ModelsPage from './ModelsPage'
-import ParserEngineSettingsPanel from './ParserEngineSettingsPanel'
-import SecurityCenterPage from './SecurityCenterPage'
-import StorageCenterPage from './StorageCenterPage'
-import TracesPage from './TracesPage'
-import WebSearchSettingsPanel from './WebSearchSettingsPanel'
+const ApiGatewayPanel = lazy(() => import('./ApiGatewayPanel'))
+const AssetsPage = lazy(() => import('./AssetsPage'))
+const BillingPage = lazy(() => import('./BillingPage'))
+const CommandsMemoryPage = lazy(() => import('./CommandsMemoryPage'))
+const EnterprisePage = lazy(() => import('./EnterprisePage'))
+const ModelsPage = lazy(() => import('./ModelsPage'))
+const ParserEngineSettingsPanel = lazy(() => import('./ParserEngineSettingsPanel'))
+const SecurityCenterPage = lazy(() => import('./SecurityCenterPage'))
+const StorageCenterPage = lazy(() => import('./StorageCenterPage'))
+const TracesPage = lazy(() => import('./TracesPage'))
+const WebSearchSettingsPanel = lazy(() => import('./WebSearchSettingsPanel'))
+
+function SettingsPanelLoader() {
+  return (
+    <div className="flex min-h-[260px] items-center justify-center p-8 text-xs text-[#86909C]">
+      <span className="inline-flex items-center gap-2 rounded-full border border-[#EAECEF] bg-white px-4 py-2 shadow-2xs">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[#047857]" />
+        正在按需加载设置面板...
+      </span>
+    </div>
+  )
+}
 
 import {
   DEFAULT_WORKSPACE_PREFS,
@@ -398,6 +409,7 @@ export default function SettingsModal({
           </button>
 
           <div className="min-h-0 flex-1 overflow-y-auto">
+            <Suspense fallback={<SettingsPanelLoader />}>
             {/* 1. GENERAL & WORKSPACE MODULE VISIBILITY TOGGLES */}
             {section === 'general' && (
               <div className="max-w-3xl space-y-6 p-7">
@@ -855,7 +867,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.60'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.61'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
                     </div>
@@ -993,6 +1005,7 @@ export default function SettingsModal({
                 )}
               </div>
             )}
+            </Suspense>
           </div>
         </div>
       </div>

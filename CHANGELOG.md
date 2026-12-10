@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.61] - 2026-12-10
+### Performance & Polish — On-Demand Code Splitting (`SettingsModal` & `KnowledgePage`), Nginx Security Headers & Emerald Favicon
+- **Deep Code Splitting (`SettingsModal.tsx`, `KnowledgePage.tsx`)**: Converted all 11 Settings sub-panels and 4 heavy Knowledge Base modules (`KBGraphPanel`/Cytoscape, `KBFAQWorkbench`, `DocumentPreviewDrawer`, `KnowledgeBaseWizardModal`) to `React.lazy` on-demand chunks with conditional mounting, drastically shrinking `SettingsModal` and `KnowledgePage` shells and deferring `vendor-charts` (`514 kB`) and `cytoscape` (`452 kB`) until explicitly opened.
+- **Nginx Defensive Security Headers (`web/nginx.conf`)**: Added `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()` across HTML and static assets while preserving iframe compatibility for `/embed`.
+- **100% Deep Forest-Emerald Entry Polish (`web/index.html`)**: Replaced final legacy `#165DFF` blue in the browser tab SVG favicon and text selection highlight with `#047857` / `#065F46`.
+
 ## [0.1.60] - 2026-12-10
 ### Hardened & Verified — KB Update/Delete Cross-Dept Anti-IDOR, Full RustFS Document/Image GC & Live Multimodal/Sandbox E2E
 - **Critical KB ACL Takeover & Cross-Dept Delete Fix (`rbac_guard.go`, `rag_v4_handlers.go`, `kb_rbac_test.go`)**: Locked `PUT /api/v1/knowledge-bases/{id}` to `dept_admin`/`super_admin` in route RBAC and enforced `canAccessKB` inside both `handleUpdateKB` and `handleDeleteKB`, closing cross-department ACL rewrite and deletion vectors (`403`).

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   BookOpen,
@@ -42,10 +42,21 @@ import {
   apiJSON,
   downloadWithAuth,
 } from '../lib/api'
-import DocumentPreviewDrawer from './DocumentPreviewDrawer'
-import KBFAQWorkbench from './KBFAQWorkbench'
-import KBGraphPanel from './KBGraphPanel'
-import KnowledgeBaseWizardModal from './KnowledgeBaseWizardModal'
+const DocumentPreviewDrawer = lazy(() => import('./DocumentPreviewDrawer'))
+const KBFAQWorkbench = lazy(() => import('./KBFAQWorkbench'))
+const KBGraphPanel = lazy(() => import('./KBGraphPanel'))
+const KnowledgeBaseWizardModal = lazy(() => import('./KnowledgeBaseWizardModal'))
+
+function KBPanelLoader() {
+  return (
+    <div className="flex min-h-[200px] items-center justify-center p-6 text-xs text-[#86909C]">
+      <span className="inline-flex items-center gap-2 rounded-full border border-[#EAECEF] bg-white px-4 py-2 shadow-2xs">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[#047857]" />
+        正在按需加载知识库模块...
+      </span>
+    </div>
+  )
+}
 
 interface Props {
   models: ModelItem[]
@@ -1392,18 +1403,24 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
 
         {/* TAB 1B: WEKNORA DEDICATED FAQ WORKBENCH */}
         {detailTab === 'faq' && (
-          <KBFAQWorkbench
-            kbId={selectedKB.id}
-            onNotify={notify}
-            onChanged={() => {
-              loadDocs(selectedKB.id)
-              refreshKBs()
-            }}
-          />
+          <Suspense fallback={<KBPanelLoader />}>
+            <KBFAQWorkbench
+              kbId={selectedKB.id}
+              onNotify={notify}
+              onChanged={() => {
+                loadDocs(selectedKB.id)
+                refreshKBs()
+              }}
+            />
+          </Suspense>
         )}
 
         {/* TAB 1C: LIGHTWEIGHT PG17 KNOWLEDGE GRAPH */}
-        {detailTab === 'graph' && <KBGraphPanel kbId={selectedKB.id} onNotify={notify} />}
+        {detailTab === 'graph' && (
+          <Suspense fallback={<KBPanelLoader />}>
+            <KBGraphPanel kbId={selectedKB.id} onNotify={notify} />
+          </Suspense>
+        )}
 
         {/* TAB 2: RETRIEVAL & RBAC PLAYGROUND */}
         {detailTab === 'search' && (
@@ -2434,43 +2451,47 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
           </div>
         )}
         {/* Document Online Reader Drawer (Markdown + Mermaid + TOC + Archived Images) */}
-        <DocumentPreviewDrawer
-          kbId={previewDoc?.kb_id || selectedKB.id}
-          docId={previewDoc?.id || null}
-          onClose={() => setPreviewDoc(null)}
-          onOpenChunks={() => {
-            if (previewDoc) {
-              const target = previewDoc
-              setPreviewDoc(null)
-              openChunkInspector(target)
-            }
-          }}
-          onOpenRechunk={() => {
-            if (previewDoc) {
-              const target = previewDoc
-              setPreviewDoc(null)
-              setRechunkDoc(target)
-              setRechunkSize(selectedKB.chunk_size || 600)
-              setRechunkOverlap(selectedKB.chunk_overlap || 100)
-              setRechunkSep(target.custom_separator || '')
-            }
-          }}
-        />
+        {previewDoc && (
+          <Suspense fallback={null}>
+            <DocumentPreviewDrawer
+              kbId={previewDoc.kb_id || selectedKB.id}
+              docId={previewDoc.id}
+              onClose={() => setPreviewDoc(null)}
+              onOpenChunks={() => {
+                const target = previewDoc
+                setPreviewDoc(null)
+                openChunkInspector(target)
+              }}
+              onOpenRechunk={() => {
+                const target = previewDoc
+                setPreviewDoc(null)
+                setRechunkDoc(target)
+                setRechunkSize(selectedKB.chunk_size || 600)
+                setRechunkOverlap(selectedKB.chunk_overlap || 100)
+                setRechunkSep(target.custom_separator || '')
+              }}
+            />
+          </Suspense>
+        )}
 
         {/* 10-Tab Knowledge Base Edit Wizard Modal */}
-        <KnowledgeBaseWizardModal
-          open={wizardOpen}
-          mode={wizardMode}
-          initialKB={wizardKB}
-          models={models}
-          departments={departments}
-          onClose={() => setWizardOpen(false)}
-          onSaved={() => {
-            notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
-            refreshKBs()
-            onReloadGlobal?.()
-          }}
-        />
+        {wizardOpen && (
+          <Suspense fallback={null}>
+            <KnowledgeBaseWizardModal
+              open={wizardOpen}
+              mode={wizardMode}
+              initialKB={wizardKB}
+              models={models}
+              departments={departments}
+              onClose={() => setWizardOpen(false)}
+              onSaved={() => {
+                notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
+                refreshKBs()
+                onReloadGlobal?.()
+              }}
+            />
+          </Suspense>
+        )}
       </div>
     )
   }
@@ -2628,23 +2649,27 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
       </div>
 
       {/* 10-Tab Knowledge Base Create / Edit Wizard Modal (Screenshot 3 Parity) */}
-      <KnowledgeBaseWizardModal
-        open={wizardOpen}
-        mode={wizardMode}
-        initialKB={wizardKB}
-        models={models}
-        departments={departments}
-        onClose={() => setWizardOpen(false)}
-        onSaved={(createdId) => {
-          notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
-          refreshKBs()
-          onReloadGlobal?.()
-          if (wizardMode === 'create' && createdId) {
-            setSelectedKbId(createdId)
-            setDetailTab('docs')
-          }
-        }}
-      />
+      {wizardOpen && (
+        <Suspense fallback={null}>
+          <KnowledgeBaseWizardModal
+            open={wizardOpen}
+            mode={wizardMode}
+            initialKB={wizardKB}
+            models={models}
+            departments={departments}
+            onClose={() => setWizardOpen(false)}
+            onSaved={(createdId) => {
+              notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
+              refreshKBs()
+              onReloadGlobal?.()
+              if (wizardMode === 'create' && createdId) {
+                setSelectedKbId(createdId)
+                setDetailTab('docs')
+              }
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }
