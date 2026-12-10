@@ -974,11 +974,11 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                   <tr>
-                    <th className="px-4 py-3 font-medium">文档名称 / 自动摘要</th>
-                    <th className="px-4 py-3 font-medium">类型 / 解析器</th>
-                    <th className="px-4 py-3 font-medium">切片 / 向量覆盖</th>
-                    <th className="px-4 py-3 font-medium">字数 / 入库时间</th>
-                    <th className="px-4 py-3 text-right font-medium">操作</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">文档名称 / 自动摘要</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">类型 / 解析器</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">切片 / 向量覆盖</th>
+                    <th className="px-4 py-3 font-medium whitespace-nowrap">字数 / 入库时间</th>
+                    <th className="px-4 py-3 text-right font-medium whitespace-nowrap">操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2F3F5]">
@@ -2144,7 +2144,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                 setSelectedKbId(kb.id)
                 setDetailTab('docs')
               }}
-              className="group relative flex cursor-pointer flex-col justify-between rounded-xl border border-[#EAECEF] bg-white p-5 transition hover:border-[#047857]/60 hover:shadow-[0_4px_16px_rgba(7,193,96,0.08)]"
+              className="group relative flex cursor-pointer flex-col justify-between rounded-xl border border-[#EAECEF] bg-white p-5 transition hover:border-[#047857]/60 hover:shadow-[0_4px_16px_rgba(4,120,87,0.10)]"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -2160,7 +2160,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                       <div className="truncate text-sm font-semibold text-[#1D2129] group-hover:text-[#065F46]">
                         {kb.name}
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[#86909C]">
+                      <div className="mt-0.5 truncate text-[11px] text-[#86909C]">
                         {kb.doc_count} 篇文档 · {kb.chunk_count ?? 0} 切片 · {kb.vector_count ?? 0} 向量
                       </div>
                     </div>

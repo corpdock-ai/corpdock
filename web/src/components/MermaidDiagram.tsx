@@ -1,28 +1,32 @@
 import { useEffect, useId, useState } from 'react'
-import mermaid from 'mermaid'
 import { Code2, Copy, Check, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
 
-let mermaidInited = false
+let mermaidPromise: Promise<typeof import('mermaid')['default']> | null = null
 
-function ensureMermaidInit() {
-  if (mermaidInited) return
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: 'strict',
-    theme: 'base',
-    themeVariables: {
-      primaryColor: '#EDF2FE',
-      primaryTextColor: '#1D2129',
-      primaryBorderColor: '#165DFF',
-      lineColor: '#4E5969',
-      secondaryColor: '#F7F8FA',
-      tertiaryColor: '#ECFDF5',
-      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif',
-      fontSize: '13px',
-    },
-    flowchart: { curve: 'basis', htmlLabels: false },
-  })
-  mermaidInited = true
+async function loadMermaid() {
+  if (!mermaidPromise) {
+    mermaidPromise = import('mermaid').then((mod) => {
+      const m = mod.default
+      m.initialize({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        theme: 'base',
+        themeVariables: {
+          primaryColor: '#E6F4EE',
+          primaryTextColor: '#1D2129',
+          primaryBorderColor: '#047857',
+          lineColor: '#4E5969',
+          secondaryColor: '#F7F8FA',
+          tertiaryColor: '#ECFDF5',
+          fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif',
+          fontSize: '13px',
+        },
+        flowchart: { curve: 'basis', htmlLabels: false },
+      })
+      return m
+    })
+  }
+  return mermaidPromise
 }
 
 interface Props {
@@ -42,8 +46,8 @@ export default function MermaidDiagram({ chart }: Props) {
     async function renderChart() {
       const cleaned = chart.trim()
       if (!cleaned) return
-      ensureMermaidInit()
       try {
+        const mermaid = await loadMermaid()
         const renderId = `cd-mmd-${reactId}-${Date.now().toString(36)}`
         const res = await mermaid.render(renderId, cleaned)
         if (!cancelled) {

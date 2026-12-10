@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   Bot,
@@ -42,22 +42,35 @@ import {
   logoutSession,
   setActiveUserId,
 } from './lib/api'
-import AgentsWorkbench from './components/AgentsWorkbench'
-import AssetsPage from './components/AssetsPage'
-import AutomationsPage from './components/AutomationsPage'
 import ChatWorkbench from './components/ChatWorkbench'
-import CommandPaletteModal from './components/CommandPaletteModal'
-import EmbedWidgetView from './components/EmbedWidgetView'
-import EmployeePortalPage from './components/EmployeePortalPage'
-import KnowledgePage from './components/KnowledgePage'
-import LoginModal from './components/LoginModal'
-import SettingsModal, {
+import {
   DEFAULT_WORKSPACE_PREFS,
   SettingsSectionId,
   WorkspaceModulePrefs,
-} from './components/SettingsModal'
-import ToolboxPage from './components/ToolboxPage'
-import WikiPage from './components/WikiPage'
+} from './lib/workspacePrefs'
+
+const AgentsWorkbench = lazy(() => import('./components/AgentsWorkbench'))
+const AssetsPage = lazy(() => import('./components/AssetsPage'))
+const AutomationsPage = lazy(() => import('./components/AutomationsPage'))
+const CommandPaletteModal = lazy(() => import('./components/CommandPaletteModal'))
+const EmbedWidgetView = lazy(() => import('./components/EmbedWidgetView'))
+const EmployeePortalPage = lazy(() => import('./components/EmployeePortalPage'))
+const KnowledgePage = lazy(() => import('./components/KnowledgePage'))
+const LoginModal = lazy(() => import('./components/LoginModal'))
+const SettingsModal = lazy(() => import('./components/SettingsModal'))
+const ToolboxPage = lazy(() => import('./components/ToolboxPage'))
+const WikiPage = lazy(() => import('./components/WikiPage'))
+
+function PageLoader() {
+  return (
+    <div className="flex h-full min-h-[240px] items-center justify-center text-xs text-[#86909C]">
+      <span className="inline-flex items-center gap-2 rounded-full border border-[#EAECEF] bg-white px-4 py-2 shadow-2xs">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[#047857]" />
+        正在按需加载模块...
+      </span>
+    </div>
+  )
+}
 
 type DailyNavId =
   | 'chat'
@@ -98,7 +111,11 @@ export default function App() {
   const urlParams = new URLSearchParams(window.location.search)
   const embedChannelId = embedPathMatch?.[1] || urlParams.get('embed') || ''
   if (embedChannelId) {
-    return <EmbedWidgetView channelId={embedChannelId} initialToken={urlParams.get('token') || ''} />
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <EmbedWidgetView channelId={embedChannelId} initialToken={urlParams.get('token') || ''} />
+      </Suspense>
+    )
   }
 
   const [workspacePrefs, setWorkspacePrefs] = useState<WorkspaceModulePrefs>(loadLocalPrefs)
@@ -675,6 +692,7 @@ export default function App() {
 
         {/* Main Workspace Canvas */}
         <main key={personaNonce} className="min-h-0 flex-1 overflow-y-auto">
+          <Suspense fallback={<PageLoader />}>
           {nav === 'chat' && (
             <ChatWorkbench
               agents={agents}
@@ -750,58 +768,71 @@ export default function App() {
           {nav === 'toolbox' && (
             <ToolboxPage departments={departments} kbs={kbs} onReloadGlobal={loadGlobal} />
           )}
+          </Suspense>
         </main>
       </div>
 
       {/* ==================== WEKNORA-STYLE CENTERED SETTINGS MODAL ==================== */}
-      <LoginModal
-        open={authRequired || loginModalOpen}
-        requiredMode={authRequired}
-        onClose={() => setLoginModalOpen(false)}
-        onLoggedIn={() => {
-          setAuthRequired(false)
-          setLoginModalOpen(false)
-          setPersonaNonce((n) => n + 1)
-          loadGlobal()
-        }}
-      />
+      {(authRequired || loginModalOpen) && (
+        <Suspense fallback={null}>
+          <LoginModal
+            open={authRequired || loginModalOpen}
+            requiredMode={authRequired}
+            onClose={() => setLoginModalOpen(false)}
+            onLoggedIn={() => {
+              setAuthRequired(false)
+              setLoginModalOpen(false)
+              setPersonaNonce((n) => n + 1)
+              loadGlobal()
+            }}
+          />
+        </Suspense>
+      )}
 
-      <SettingsModal
-        open={settingsOpen}
-        section={settingsSection}
-        onChangeSection={setSettingsSection}
-        onClose={() => setSettingsOpen(false)}
-        workspacePrefs={workspacePrefs}
-        onUpdateWorkspacePrefs={updatePrefs}
-        agents={agents}
-        models={models}
-        kbs={kbs}
-        departments={departments}
-        health={health}
-        onReloadGlobal={loadGlobal}
-        onOpenSessionInChat={(sessionId, agentId) => {
-          setActiveSidebarSessionId(sessionId)
-          setJumpChatCtx({ sessionId, agentId })
-          setNav('chat')
-        }}
-      />
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <SettingsModal
+            open={settingsOpen}
+            section={settingsSection}
+            onChangeSection={setSettingsSection}
+            onClose={() => setSettingsOpen(false)}
+            workspacePrefs={workspacePrefs}
+            onUpdateWorkspacePrefs={updatePrefs}
+            agents={agents}
+            models={models}
+            kbs={kbs}
+            departments={departments}
+            health={health}
+            onReloadGlobal={loadGlobal}
+            onOpenSessionInChat={(sessionId, agentId) => {
+              setActiveSidebarSessionId(sessionId)
+              setJumpChatCtx({ sessionId, agentId })
+              setNav('chat')
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* ==================== GLOBAL ⌘K COMMAND PALETTE ==================== */}
-      <CommandPaletteModal
-        open={cmdkOpen}
-        onClose={() => setCmdkOpen(false)}
-        sessions={sessions}
-        onNavigateDaily={(id) => {
-          if (id === 'chat') {
-            startNewChat()
-          } else {
-            setActiveSidebarSessionId('')
-            setNav(id as DailyNavId)
-          }
-        }}
-        onOpenSettings={(sec) => openSettings(sec as SettingsSectionId)}
-        onOpenSession={openRecentSession}
-      />
+      {cmdkOpen && (
+        <Suspense fallback={null}>
+          <CommandPaletteModal
+            open={cmdkOpen}
+            onClose={() => setCmdkOpen(false)}
+            sessions={sessions}
+            onNavigateDaily={(id) => {
+              if (id === 'chat') {
+                startNewChat()
+              } else {
+                setActiveSidebarSessionId('')
+                setNav(id as DailyNavId)
+              }
+            }}
+            onOpenSettings={(sec) => openSettings(sec as SettingsSectionId)}
+            onOpenSession={openRecentSession}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

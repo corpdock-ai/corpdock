@@ -9,7 +9,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Frontend bundle code-splitting (`React.lazy` + `manualChunks`) & Enterprise Read-Only External SQL Connector (`database_query`)
+- Enterprise Read-Only External SQL Data Source Connector (`database_query` tool #33 with AES-256-GCM DSN Vault & SQL read-only AST guard) & Agent Regression Eval Suite
+
+## [0.1.13] - 2026-12-10
+
+### Performance & UI Polish
+- **Frontend Code-Splitting & On-Demand Lazy Loading (`App.tsx`, `MermaidDiagram.tsx`, `vite.config.ts`, `workspacePrefs.ts`)**:
+  - Converted `MermaidDiagram.tsx` from static `import mermaid` to dynamic `await import('mermaid')` (deferring 656 kB `mermaid.core` + 1.5 MB ELK + 452 kB Cytoscape until an actual diagram renders) and aligned Mermaid default palette to forest emerald (`#047857`)
+  - Extracted `workspacePrefs.ts` and converted 11 non-initial views/modals (`KnowledgePage`, `WikiPage`, `AgentsWorkbench`, `SettingsModal`, `ToolboxPage`, `AssetsPage`, `AutomationsPage`, `EmployeePortalPage`, `EmbedWidgetView`, `CommandPaletteModal`, `LoginModal`) to `React.lazy` + `Suspense`
+  - Configured Rollup `manualChunks` (`vendor-react`, `vendor-markdown`, `vendor-icons`, `vendor-charts`) and enabled Nginx static asset `gzip on` (while keeping `/api/` SSE strictly `gzip off`), slashing real homepage wire JS transfer from **2.26 MB** down to **~155 kB gzip** (`index.js` only **25.2 kB** gzip!) (**-93% wire transfer**)
+- **Knowledge Workbench Micro-Polish (`KnowledgePage.tsx`)**:
+  - Added `whitespace-nowrap` on document table headers, `truncate` on KB card doc/chunk/vector summaries, and unified card hover shadow to forest emerald `rgba(4,120,87,0.10)`
+
+### Verified (`v0.1.13`)
+- Vite production build (0 errors, verified 89 kB `index.js` + clean split vendor/page chunks), live Docker deploy, and Chrome DevTools network + route-switching verification across Chat, Knowledge, Wiki, Agents, and Settings (0 console errors)
 
 ## [0.1.12] - 2026-12-10
 
