@@ -778,6 +778,8 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               <div className="flex items-center gap-4 text-xs">
                 <label className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
                   <input
+                    id="skills-featured-enabled"
+                    name="featured_skills_enabled"
                     type="checkbox"
                     checked={secCfg.featured_skills_enabled !== false}
                     onChange={(e) => saveSecPatch({ featured_skills_enabled: e.target.checked })}
@@ -846,6 +848,8 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     <span className="font-semibold text-[#1D2129]">{c.name}</span>
                     <label className="inline-flex items-center gap-1 text-[11px] text-[#4E5969]">
                       <input
+                        id={`skills-cat-vis-${c.id}`}
+                        name={`cat_visible_${c.id}`}
                         type="checkbox"
                         checked={c.visible}
                         onChange={(e) => updateCategory(c.id, { visible: e.target.checked })}
@@ -1145,6 +1149,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   {showNewFileInput && (
                     <div className="flex gap-1.5">
                       <input
+                        id="skills-ide-new-file"
+                        name="ide_new_file_path"
+                        aria-label="新建技能文件路径"
                         value={newFilePath}
                         onChange={(e) => setNewFilePath(e.target.value)}
                         placeholder="如 scripts/run.py 或 references/guide.md"
@@ -1205,6 +1212,8 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                             }`}
                           >
                             <input
+                              id={`skills-ide-dept-${d.id}`}
+                              name={`ide_dept_${d.id}`}
                               type="checkbox"
                               checked={checked}
                               onChange={() =>
@@ -1232,12 +1241,18 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     )}
                     <div className="grid grid-cols-2 gap-1.5">
                       <input
+                        id="skills-ide-env-key"
+                        name="ide_env_key"
+                        aria-label="技能环境变量名"
                         value={envKey}
                         onChange={(e) => setEnvKey(e.target.value)}
                         placeholder="变量名如 REPORT_BRAND"
                         className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-[11px]"
                       />
                       <input
+                        id="skills-ide-env-val"
+                        name="ide_env_val"
+                        aria-label="技能环境变量密文值"
                         type="password"
                         autoComplete="new-password"
                         value={envVal}
@@ -1270,6 +1285,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   </button>
                 </div>
                 <textarea
+                  id="skills-ide-editor"
+                  name="ide_file_content"
+                  aria-label="技能文件代码编辑器"
                   value={editorText}
                   onChange={(e) => setEditorText(e.target.value)}
                   spellCheck={false}
@@ -1294,7 +1312,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 )}
                 <h3 className="text-sm font-semibold text-[#1D2129]">静态安全扫描报告 · {scanModalSkill.name}</h3>
               </div>
-              <button onClick={() => setScanModalSkill(null)} className="text-[#86909C]">
+              <button type="button" aria-label="关闭安全扫描报告" onClick={() => setScanModalSkill(null)} className="text-[#86909C]">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1364,6 +1382,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   </div>
                   <div className="flex gap-2">
                     <input
+                      id="skills-override-reason"
+                      name="override_reason"
+                      aria-label="特批放行原因"
                       value={overrideReason}
                       onChange={(e) => setOverrideReason(e.target.value)}
                       placeholder="填写特批放行原因（将记入操作审计日志）..."
@@ -1389,7 +1410,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
           <div className="w-full max-w-2xl rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
               <h3 className="text-sm font-semibold text-[#1D2129]">上传 / 新建企业技能包</h3>
-              <button onClick={() => setShowCreate(false)} className="text-[#86909C]">
+              <button type="button" aria-label="关闭新建技能弹窗" onClick={() => setShowCreate(false)} className="text-[#86909C]">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1461,8 +1482,10 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">显示名称</label>
+                      <label htmlFor="skills-new-name" className="mb-1 block font-medium text-[#1D2129]">显示名称</label>
                       <input
+                        id="skills-new-name"
+                        name="skill_new_name"
                         value={newName}
                         onChange={(e) => setNewName(e.target.value)}
                         placeholder="如：合同风控审查技能"
@@ -1470,8 +1493,10 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">技能标识 (slug)</label>
+                      <label htmlFor="skills-new-slug" className="mb-1 block font-medium text-[#1D2129]">技能标识 (slug)</label>
                       <input
+                        id="skills-new-slug"
+                        name="skill_new_slug"
                         value={newSlug}
                         onChange={(e) => setNewSlug(e.target.value)}
                         placeholder="如：contract-audit（ZIP 可自动读取）"
@@ -1482,8 +1507,10 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">所属二级分类</label>
+                      <label htmlFor="skills-new-cat" className="mb-1 block font-medium text-[#1D2129]">所属二级分类</label>
                       <select
+                        id="skills-new-cat"
+                        name="skill_new_category"
                         value={newCatId}
                         onChange={(e) => setNewCatId(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -1496,8 +1523,10 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">版本号</label>
+                      <label htmlFor="skills-new-ver" className="mb-1 block font-medium text-[#1D2129]">版本号</label>
                       <input
+                        id="skills-new-ver"
+                        name="skill_new_version"
                         value={newVer}
                         onChange={(e) => setNewVer(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
@@ -1506,8 +1535,10 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   </div>
 
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">描述（直接影响 Agent 触发判断）</label>
+                    <label htmlFor="skills-new-desc" className="mb-1 block font-medium text-[#1D2129]">描述（直接影响 Agent 触发判断）</label>
                     <input
+                      id="skills-new-desc"
+                      name="skill_new_desc"
                       value={newDesc}
                       onChange={(e) => setNewDesc(e.target.value)}
                       placeholder="一句话写清适用场景与输入输出约定"
@@ -1518,6 +1549,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   {createMode === 'zip' ? (
                     <div className="rounded-xl border border-dashed border-[#047857]/50 bg-[#F2FAF6] p-5 text-center">
                       <input
+                        id="skills-zip-upload"
+                        name="skill_zip_upload"
+                        aria-label="选择本地 ZIP 技能包上传"
                         ref={zipRef}
                         type="file"
                         accept=".zip"
@@ -1543,8 +1577,10 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     </div>
                   ) : (
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">SKILL.md 初始内容（创建后可在多文件 IDE 中继续添加 scripts/）</label>
+                      <label htmlFor="skills-new-md" className="mb-1 block font-medium text-[#1D2129]">SKILL.md 初始内容（创建后可在多文件 IDE 中继续添加 scripts/）</label>
                       <textarea
+                        id="skills-new-md"
+                        name="skill_new_md"
                         rows={6}
                         value={newMD}
                         onChange={(e) => setNewMD(e.target.value)}
@@ -1557,6 +1593,8 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
 
               <label className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
                 <input
+                  id="skills-new-save-enable"
+                  name="skill_new_save_enable"
                   type="checkbox"
                   checked={newSaveEnable}
                   onChange={(e) => setNewSaveEnable(e.target.checked)}
@@ -1590,6 +1628,8 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 return (
                   <label key={d.id} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 ${c ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]' : 'border-[#E5E7EB]'}`}>
                     <input
+                      id={`skills-batch-dept-${d.id}`}
+                      name={`batch_dept_${d.id}`}
                       type="checkbox"
                       checked={c}
                       onChange={() => setBatchDepts(c ? batchDepts.filter((x) => x !== d.id) : [...batchDepts, d.id])}
@@ -1617,9 +1657,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
           <div className="w-full max-w-md space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5 text-xs shadow-2xl">
             <h3 className="text-sm font-semibold text-[#1D2129]">新增二级技能分类</h3>
-            <input value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="分类名称（如：财务审计）" className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3" />
-            <input value={catDesc} onChange={(e) => setCatDesc(e.target.value)} placeholder="分类描述" className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3" />
-            <select value={catPos} onChange={(e) => setCatPos(e.target.value as any)} className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5">
+            <input id="skills-cat-name" name="cat_name" aria-label="二级技能分类名称" value={catName} onChange={(e) => setCatName(e.target.value)} placeholder="分类名称（如：财务审计）" className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3" />
+            <input id="skills-cat-desc" name="cat_desc" aria-label="二级技能分类描述" value={catDesc} onChange={(e) => setCatDesc(e.target.value)} placeholder="分类描述" className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3" />
+            <select id="skills-cat-pos" name="cat_pos" aria-label="二级技能分类排序位置" value={catPos} onChange={(e) => setCatPos(e.target.value as any)} className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5">
               <option value="bottom">追加到末尾</option>
               <option value="top">置顶到首位</option>
             </select>
@@ -1630,7 +1670,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   const c = catDepts.includes(d.id)
                   return (
                     <label key={d.id} className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 ${c ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]' : 'border-[#E5E7EB]'}`}>
-                      <input type="checkbox" checked={c} onChange={() => setCatDepts(c ? catDepts.filter((x) => x !== d.id) : [...catDepts, d.id])} className="accent-[#047857]" />
+                      <input id={`skills-cat-dept-${d.id}`} name={`cat_dept_${d.id}`} type="checkbox" checked={c} onChange={() => setCatDepts(c ? catDepts.filter((x) => x !== d.id) : [...catDepts, d.id])} className="accent-[#047857]" />
                       {d.name}
                     </label>
                   )

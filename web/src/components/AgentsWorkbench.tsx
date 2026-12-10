@@ -592,10 +592,12 @@ export default function AgentsWorkbench({
               </div>
               <div className="space-y-4 text-xs">
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#1D2129]">
+                  <label htmlFor="ag-new-name" className="mb-1.5 block font-medium text-[#1D2129]">
                     名称 <span className="text-[#F53F3F]">*</span>
                   </label>
                   <input
+                    id="ag-new-name"
+                    name="agent_new_name"
                     maxLength={20}
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
@@ -607,7 +609,7 @@ export default function AgentsWorkbench({
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#1D2129]">头像与品牌色</label>
+                  <div className="mb-1.5 block font-medium text-[#1D2129]">头像与品牌色</div>
                   <div className="flex items-center gap-3">
                     <div
                       className="flex h-11 w-11 items-center justify-center rounded-xl text-base font-bold text-white"
@@ -619,6 +621,8 @@ export default function AgentsWorkbench({
                       {AVATAR_COLORS.map((c) => (
                         <button
                           key={c}
+                          type="button"
+                          aria-label={`选择品牌色 ${c}`}
                           onClick={() => setNewColor(c)}
                           className={`h-6 w-6 rounded-full transition ${
                             newColor === c ? 'ring-2 ring-offset-2 ring-[#047857]' : ''
@@ -630,8 +634,10 @@ export default function AgentsWorkbench({
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#1D2129]">描述</label>
+                  <label htmlFor="ag-new-desc" className="mb-1.5 block font-medium text-[#1D2129]">描述</label>
                   <textarea
+                    id="ag-new-desc"
+                    name="agent_new_desc"
                     rows={3}
                     maxLength={200}
                     value={newDesc}
@@ -643,7 +649,7 @@ export default function AgentsWorkbench({
                     {newDesc.length} / 200
                   </div>
                 </div>
-                <div className="flex items-center justify-between rounded-lg bg-[#F8FAFC] px-3.5 py-2.5">
+                <label className="flex cursor-pointer items-center justify-between rounded-lg bg-[#F8FAFC] px-3.5 py-2.5">
                   <div>
                     <div className="font-medium text-[#1D2129]">绑定当前企业组织</div>
                     <div className="text-[11px] text-[#86909C]">
@@ -651,12 +657,14 @@ export default function AgentsWorkbench({
                     </div>
                   </div>
                   <input
+                    id="ag-bind-enterprise"
+                    name="agent_bind_enterprise"
                     type="checkbox"
                     checked={bindEnterprise}
                     onChange={(e) => setBindEnterprise(e.target.checked)}
                     className="h-4 w-4 accent-[#047857]"
                   />
-                </div>
+                </label>
               </div>
               <div className="mt-6 flex justify-end gap-2">
                 <button
@@ -702,6 +710,9 @@ export default function AgentsWorkbench({
               </span>
             )}
             <select
+              id="ag-publish-scope"
+              name="agent_publish_scope"
+              aria-label="企业下发可见范围"
               value={editPublishScope}
               onChange={(e) => handleSavePublishScope(e.target.value)}
               className="rounded-lg border border-[#D9DEE8] bg-white px-2.5 py-1.5 text-xs text-[#1D2129]"
@@ -823,8 +834,10 @@ export default function AgentsWorkbench({
             {configSubTab === 'basic' && (
               <div className="space-y-4 text-xs">
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#4E5969]">模型</label>
+                  <label htmlFor="ag-edit-model" className="mb-1.5 block font-medium text-[#4E5969]">模型</label>
                   <select
+                    id="ag-edit-model"
+                    name="agent_model_id"
                     value={editModelId}
                     onChange={(e) => setEditModelId(e.target.value)}
                     className="w-full rounded-lg border border-[#D9DEE8] bg-white px-3 py-2 text-xs text-[#1D2129] outline-none focus:border-[#047857]"
@@ -837,10 +850,12 @@ export default function AgentsWorkbench({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#4E5969]">
+                  <label htmlFor="ag-edit-prompt" className="mb-1.5 block font-medium text-[#4E5969]">
                     提示词（System Prompt）
                   </label>
                   <textarea
+                    id="ag-edit-prompt"
+                    name="agent_system_prompt"
                     rows={6}
                     value={editPrompt}
                     onChange={(e) => setEditPrompt(e.target.value)}
@@ -851,8 +866,10 @@ export default function AgentsWorkbench({
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#4E5969]">欢迎语</label>
+                  <label htmlFor="ag-edit-welcome" className="mb-1.5 block font-medium text-[#4E5969]">欢迎语</label>
                   <textarea
+                    id="ag-edit-welcome"
+                    name="agent_welcome_message"
                     rows={2}
                     value={editWelcome}
                     onChange={(e) => setEditWelcome(e.target.value)}
@@ -860,10 +877,12 @@ export default function AgentsWorkbench({
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#4E5969]">
+                  <label htmlFor="ag-edit-starters" className="mb-1.5 block font-medium text-[#4E5969]">
                     预设问题（每行一条，显示在员工对话开屏）
                   </label>
                   <textarea
+                    id="ag-edit-starters"
+                    name="agent_starter_prompts"
                     rows={3}
                     value={editStarters}
                     onChange={(e) => setEditStarters(e.target.value)}
@@ -888,6 +907,8 @@ export default function AgentsWorkbench({
                         }`}
                       >
                         <input
+                          id={`ag-skill-${s.id}`}
+                          name={`agent_skill_${s.id}`}
                           type="checkbox"
                           checked={editSkills.includes(s.id)}
                           onChange={() => toggleItem(editSkills, s.id, setEditSkills)}
@@ -915,6 +936,8 @@ export default function AgentsWorkbench({
                         }`}
                       >
                         <input
+                          id={`ag-conn-${c.id}`}
+                          name={`agent_conn_${c.id}`}
                           type="checkbox"
                           checked={editConns.includes(c.id)}
                           onChange={() => toggleItem(editConns, c.id, setEditConns)}
@@ -944,6 +967,8 @@ export default function AgentsWorkbench({
                         }`}
                       >
                         <input
+                          id={`ag-kb-${kb.id}`}
+                          name={`agent_kb_${kb.id}`}
                           type="checkbox"
                           checked={editKBs.includes(kb.id)}
                           onChange={() => toggleItem(editKBs, kb.id, setEditKBs)}
@@ -974,10 +999,12 @@ export default function AgentsWorkbench({
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                      <label htmlFor="ag-max-iter" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
                         最大自主步数（2–20）
                       </label>
                       <input
+                        id="ag-max-iter"
+                        name="agent_max_iter"
                         type="number"
                         min={2}
                         max={20}
@@ -987,10 +1014,12 @@ export default function AgentsWorkbench({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                      <label htmlFor="ag-rag-topk" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
                         单次知识库召回 TopK
                       </label>
                       <input
+                        id="ag-rag-topk"
+                        name="agent_rag_topk"
                         type="number"
                         min={1}
                         max={20}
@@ -1000,10 +1029,12 @@ export default function AgentsWorkbench({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                      <label htmlFor="ag-rerank-mode" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
                         默认精排 Rerank 模式
                       </label>
                       <select
+                        id="ag-rerank-mode"
+                        name="agent_rerank_mode"
                         value={editRerankMode}
                         onChange={(e) => setEditRerankMode(e.target.value)}
                         className="h-8 w-full rounded-lg border border-[#EAECEF] bg-white px-2 text-xs"
@@ -1024,6 +1055,8 @@ export default function AgentsWorkbench({
                       </div>
                     </div>
                     <input
+                      id="ag-enable-hyde"
+                      name="agent_enable_hyde"
                       type="checkbox"
                       checked={editEnableHyDE}
                       onChange={(e) => setEditEnableHyDE(e.target.checked)}
@@ -1118,6 +1151,8 @@ export default function AgentsWorkbench({
                               }`}
                             >
                               <input
+                                id={`ag-tool-${t.id}`}
+                                name={`agent_tool_${t.id}`}
                                 type="checkbox"
                                 checked={checked}
                                 onChange={() => {
@@ -1165,7 +1200,7 @@ export default function AgentsWorkbench({
 
             {configSubTab === 'sandbox' && (
               <div className="space-y-4 text-xs">
-                <div className="flex items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFBFC] p-4">
+                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E5E7EB] bg-[#FAFBFC] p-4">
                   <div>
                     <div className="font-semibold text-[#1D2129]">启用云端隔离沙箱 (Docker Runtime)</div>
                     <div className="mt-0.5 text-[#86909C]">
@@ -1173,15 +1208,19 @@ export default function AgentsWorkbench({
                     </div>
                   </div>
                   <input
+                    id="ag-edit-sandbox"
+                    name="agent_sandbox_enabled"
                     type="checkbox"
                     checked={editSandbox}
                     onChange={(e) => setEditSandbox(e.target.checked)}
                     className="h-4 w-4 accent-[#047857]"
                   />
-                </div>
+                </label>
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#4E5969]">沙箱网络出访策略</label>
+                  <label htmlFor="ag-edit-net-policy" className="mb-1.5 block font-medium text-[#4E5969]">沙箱网络出访策略</label>
                   <select
+                    id="ag-edit-net-policy"
+                    name="agent_net_policy"
                     value={editNetPolicy}
                     onChange={(e) => setEditNetPolicy(e.target.value)}
                     className="w-full rounded-lg border border-[#D9DEE8] bg-white px-3 py-2 text-xs text-[#1D2129]"
@@ -1348,6 +1387,9 @@ export default function AgentsWorkbench({
                         <div className="mt-1 text-xs text-[#86909C]">{ch.desc}</div>
                       </div>
                       <input
+                        id={`ag-channel-${ch.key}`}
+                        name={`agent_channel_${ch.key}`}
+                        aria-label={`绑定${ch.title}`}
                         type="checkbox"
                         checked={enabled}
                         onChange={() => toggleItem(editChannels, ch.key, setEditChannels)}
@@ -1387,6 +1429,9 @@ export default function AgentsWorkbench({
                   </div>
                 </div>
                 <input
+                  id="ag-access-public"
+                  name="agent_access_public"
+                  aria-label="开启公网标准 SSE 访问"
                   type="checkbox"
                   checked={editAccess.public_api_enabled}
                   onChange={(e) =>
@@ -1409,6 +1454,9 @@ export default function AgentsWorkbench({
                   </div>
                 </div>
                 <input
+                  id="ag-access-private-vpc"
+                  name="agent_access_private_vpc"
+                  aria-label="开启内网私有链接访问"
                   type="checkbox"
                   checked={editAccess.private_vpc_enabled}
                   onChange={(e) =>
@@ -1418,6 +1466,9 @@ export default function AgentsWorkbench({
                 />
               </div>
               <input
+                id="ag-access-private-endpoint"
+                name="agent_access_private_endpoint"
+                aria-label="内网访问地址"
                 value={editAccess.private_endpoint}
                 onChange={(e) =>
                   setEditAccess((p) => ({ ...p, private_endpoint: e.target.value }))
@@ -1439,6 +1490,9 @@ export default function AgentsWorkbench({
                   </div>
                 </div>
                 <input
+                  id="ag-access-a2a"
+                  name="agent_access_a2a"
+                  aria-label="开启 A2A 协同发现开关"
                   type="checkbox"
                   checked={editAccess.a2a_enabled}
                   onChange={(e) =>
@@ -1655,6 +1709,9 @@ export default function AgentsWorkbench({
               将当前模型、System Prompt、Skills、连接器与知识库冻结为不可变版本快照，并切换为 100% 主流版本。
             </p>
             <textarea
+              id="ag-new-ver-desc"
+              name="agent_new_ver_desc"
+              aria-label="新版本变更说明"
               rows={3}
               value={newVerDesc}
               onChange={(e) => setNewVerDesc(e.target.value)}
@@ -1691,6 +1748,9 @@ export default function AgentsWorkbench({
                   <span className="font-mono font-semibold text-[#065F46]">{v.version_tag}</span>
                   <div className="flex items-center gap-1.5">
                     <input
+                      id={`ag-traffic-${v.id}`}
+                      name={`agent_traffic_${v.id}`}
+                      aria-label={`版本 ${v.version_tag} 流量权重百分比`}
                       type="number"
                       min={0}
                       max={100}
@@ -1792,6 +1852,7 @@ export default function AgentsWorkbench({
                   </button>
                   <button
                     type="button"
+                    aria-label="关闭差异对比弹窗"
                     onClick={() => setDiffVersion(null)}
                     className="rounded-lg p-1 text-[#86909C] hover:bg-[#F3F4F6] hover:text-[#1D2129]"
                   >
@@ -1826,6 +1887,8 @@ export default function AgentsWorkbench({
                   <label className="flex items-center gap-1.5 text-[#4E5969]">
                     <span>对比目标：</span>
                     <select
+                      id="ag-diff-compare"
+                      name="agent_diff_compare"
                       value={diffCompareId}
                       onChange={(e) => setDiffCompareId(e.target.value)}
                       className="h-7 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs text-[#1D2129]"
@@ -1842,6 +1905,8 @@ export default function AgentsWorkbench({
                   </label>
                   <label className="inline-flex cursor-pointer items-center gap-1.5 text-[#4E5969]">
                     <input
+                      id="ag-diff-only-changes"
+                      name="agent_diff_only_changes"
                       type="checkbox"
                       checked={diffOnlyChanges}
                       onChange={(e) => setDiffOnlyChanges(e.target.checked)}

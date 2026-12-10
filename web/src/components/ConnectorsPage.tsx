@@ -423,6 +423,9 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
         </div>
         {tab === 'list' && (
           <input
+            id="conn-search-keyword"
+            name="conn_search_keyword"
+            aria-label="搜索连接器名称、Slug 或 MCP 端点"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             placeholder="搜索名称 / slug / MCP 端点..."
@@ -814,8 +817,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   )}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block font-medium text-[#4E5969]">连接器名称 *</label>
+                      <label htmlFor="conn-f-name" className="mb-1 block font-medium text-[#4E5969]">连接器名称 *</label>
                       <input
+                        id="conn-f-name"
+                        name="conn_name"
                         value={fName}
                         onChange={(e) => setFName(e.target.value)}
                         placeholder="如：金蝶 ERP 订单查询"
@@ -823,8 +828,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#4E5969]">唯一标识 Slug（自动加 enterprise_ 前缀）</label>
+                      <label htmlFor="conn-f-slug" className="mb-1 block font-medium text-[#4E5969]">唯一标识 Slug（自动加 enterprise_ 前缀）</label>
                       <input
+                        id="conn-f-slug"
+                        name="conn_slug"
                         value={fSlug}
                         onChange={(e) => setFSlug(e.target.value)}
                         placeholder="enterprise_erp_orders"
@@ -834,8 +841,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block font-medium text-[#4E5969]">来源分类</label>
+                      <label htmlFor="conn-f-source" className="mb-1 block font-medium text-[#4E5969]">来源分类</label>
                       <select
+                        id="conn-f-source"
+                        name="conn_source"
                         value={fSource}
                         onChange={(e) => setFSource(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
@@ -846,8 +855,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#4E5969]">文档主页 URL（可选）</label>
+                      <label htmlFor="conn-f-homepage" className="mb-1 block font-medium text-[#4E5969]">文档主页 URL（可选）</label>
                       <input
+                        id="conn-f-homepage"
+                        name="conn_homepage"
                         value={fHomepage}
                         onChange={(e) => setFHomepage(e.target.value)}
                         placeholder="https://docs.example.com/mcp"
@@ -856,8 +867,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                     </div>
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">功能描述</label>
+                    <label htmlFor="conn-f-desc" className="mb-1 block font-medium text-[#4E5969]">功能描述</label>
                     <textarea
+                      id="conn-f-desc"
+                      name="conn_desc"
                       value={fDesc}
                       onChange={(e) => setFDesc(e.target.value)}
                       rows={3}
@@ -872,8 +885,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                 <>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block font-medium text-[#4E5969]">传输协议</label>
+                      <label htmlFor="conn-f-transport" className="mb-1 block font-medium text-[#4E5969]">传输协议</label>
                       <select
+                        id="conn-f-transport"
+                        name="conn_transport"
                         value={fTransport}
                         onChange={(e) => setFTransport(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
@@ -883,8 +898,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       </select>
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="mb-1 block font-medium text-[#4E5969]">MCP 服务端点 URL *</label>
+                      <label htmlFor="conn-f-endpoint" className="mb-1 block font-medium text-[#4E5969]">MCP 服务端点 URL *</label>
                       <input
+                        id="conn-f-endpoint"
+                        name="conn_endpoint"
                         value={fEndpoint}
                         onChange={(e) => setFEndpoint(e.target.value)}
                         placeholder="https://mcp.company.internal/mcp"
@@ -894,8 +911,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   </div>
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block font-medium text-[#4E5969]">认证方式</label>
+                      <label htmlFor="conn-f-auth" className="mb-1 block font-medium text-[#4E5969]">认证方式</label>
                       <select
+                        id="conn-f-auth"
+                        name="conn_auth_type"
                         value={fAuthType}
                         onChange={(e) => setFAuthType(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
@@ -907,8 +926,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#4E5969]">绑定托管凭据（AES-256-GCM）</label>
+                      <label htmlFor="conn-f-cred" className="mb-1 block font-medium text-[#4E5969]">绑定托管凭据（AES-256-GCM）</label>
                       <select
+                        id="conn-f-cred"
+                        name="conn_cred_id"
                         value={fCredId}
                         onChange={(e) => setFCredId(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
@@ -922,8 +943,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#4E5969]">请求超时 (秒)</label>
+                      <label htmlFor="conn-f-timeout" className="mb-1 block font-medium text-[#4E5969]">请求超时 (秒)</label>
                       <input
+                        id="conn-f-timeout"
+                        name="conn_timeout"
                         type="number"
                         min={5}
                         max={120}
@@ -997,10 +1020,12 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
               {wizardStep === 3 && (
                 <>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">
+                    <label htmlFor="conn-f-allowlist" className="mb-1 block font-medium text-[#4E5969]">
                       允许调用的工具白名单（英文逗号分隔；留空表示允许全部已发现工具）
                     </label>
                     <input
+                      id="conn-f-allowlist"
+                      name="conn_allowlist"
                       value={fAllowlist}
                       onChange={(e) => setFAllowlist(e.target.value)}
                       placeholder="query_orders, update_price, create_invoice"
@@ -1008,10 +1033,12 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">
+                    <label htmlFor="conn-f-approval-tools" className="mb-1 block font-medium text-[#4E5969]">
                       高危写入工具（触发 HITL 人工审批拦截，英文逗号分隔）
                     </label>
                     <input
+                      id="conn-f-approval-tools"
+                      name="conn_approval_tools"
                       value={fApprovalTools}
                       onChange={(e) => setFApprovalTools(e.target.value)}
                       placeholder="update_price, delete_record"
@@ -1019,7 +1046,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                     />
                   </div>
                   <div>
-                    <label className="mb-1.5 block font-medium text-[#4E5969]">基础可见部门范围</label>
+                    <div className="mb-1.5 block font-medium text-[#4E5969]">基础可见部门范围</div>
                     <div className="flex flex-wrap gap-2">
                       {departments.map((d) => {
                         const checked = fAllowedDepts.includes(d.id)
@@ -1046,6 +1073,8 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   </div>
                   <label className="flex items-center gap-2 pt-1 font-medium text-[#1D2129]">
                     <input
+                      id="conn-f-enabled"
+                      name="conn_enabled"
                       type="checkbox"
                       checked={fEnabled}
                       onChange={(e) => setFEnabled(e.target.checked)}
@@ -1090,22 +1119,26 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
           <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <h3 className="text-sm font-semibold text-[#1D2129]">在线试调 MCP 工具 · {testConn.name}</h3>
-              <button onClick={() => setTestConn(null)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button type="button" aria-label="关闭 MCP 试调弹窗" onClick={() => setTestConn(null)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">工具名</label>
+                <label htmlFor="conn-test-tool-name" className="mb-1 block font-medium text-[#4E5969]">工具名</label>
                 <input
+                  id="conn-test-tool-name"
+                  name="test_tool_name"
                   value={testToolName}
                   onChange={(e) => setTestToolName(e.target.value)}
                   className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">JSON 参数</label>
+                <label htmlFor="conn-test-tool-args" className="mb-1 block font-medium text-[#4E5969]">JSON 参数</label>
                 <textarea
+                  id="conn-test-tool-args"
+                  name="test_tool_args"
                   value={testToolArgs}
                   onChange={(e) => setTestToolArgs(e.target.value)}
                   rows={4}

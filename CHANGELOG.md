@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.78] - 2026-12-10
+### UI & A11y — Workspace Form A11y Sweep #2 (Eval Workbench, MCP Connectors, Skills IDE & Agents 5-Tab Workbench)
+- **79 Form Controls Cleared Across 4 Core Workbenches (`EvalWorkbench.tsx`, `ConnectorsPage.tsx`, `SkillsPage.tsx`, `AgentsWorkbench.tsx`)**: Bound every input, select, textarea, checkbox, and modal close/swatch button across Eval suite/case builders, 3-step MCP Connector wizard & tool tester, Skills IDE / security risk override / ZIP upload / batch scope & category modals, and the 5-tab Agents Workbench (Basic, Caps, ReAct/Tool Matrix, Sandbox, Channels, Access/A2A, Canary Routing & LCS Diff modal) with explicit semantic `id`, `name`, `htmlFor`, and `aria-label`.
+
 ## [0.1.77] - 2026-12-10
 ### UI & A11y — Full-App Workspace Form A11y Sweep #1 (11 Core Modules) & Zero `#2563EB` Legacy Blue Cleanup
 - **Core Chat, Modals & Navigation A11y (`App.tsx`, `LoginModal.tsx`, `SessionShareModal.tsx`, `CommandPaletteModal.tsx`, `ApprovalsInboxDrawer.tsx`, `EmbedWidgetView.tsx`, `ChatWorkbench.tsx`, `AgentChatPanel.tsx`)**: Added semantic `id`, `name`, `htmlFor`, `autoComplete`, and `aria-label` across every remaining form control and icon close button in login, session share, command palette, approvals drawer, embedded chat widget, session search/rename, and save-to-KB modal.

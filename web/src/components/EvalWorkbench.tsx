@@ -478,6 +478,9 @@ export default function EvalWorkbench() {
             <Upload className="h-3.5 w-3.5" />
             导入 JSON
             <input
+              id="eval-import-json"
+              name="eval_import_json"
+              aria-label="导入评测集 JSON 文件"
               type="file"
               accept=".json,application/json"
               className="hidden"
@@ -504,18 +507,27 @@ export default function EvalWorkbench() {
           <div className="font-semibold text-[#1D2129]">新建自定义评测集</div>
           <div className="grid gap-3 md:grid-cols-3">
             <input
+              id="eval-new-name"
+              name="eval_new_name"
+              aria-label="评测集名称"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="评测集名称（如：采购审批上线前核验）*"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
             />
             <input
+              id="eval-new-desc"
+              name="eval_new_desc"
+              aria-label="评测集简短说明"
               value={newDesc}
               onChange={(e) => setNewDesc(e.target.value)}
               placeholder="简短说明"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
             />
             <select
+              id="eval-new-persona"
+              name="eval_new_persona"
+              aria-label="评测测试身份"
               value={newPersona}
               onChange={(e) => setNewPersona(e.target.value)}
               className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[#1D2129]"
@@ -526,6 +538,9 @@ export default function EvalWorkbench() {
             </select>
           </div>
           <textarea
+            id="eval-new-prompt"
+            name="eval_new_prompt"
+            aria-label="测试问题 Prompt"
             rows={2}
             value={newPrompt}
             onChange={(e) => setNewPrompt(e.target.value)}
@@ -534,18 +549,27 @@ export default function EvalWorkbench() {
           />
           <div className="grid gap-3 md:grid-cols-3">
             <input
+              id="eval-new-must-contain"
+              name="eval_new_must_contain"
+              aria-label="必含关键词"
               value={newMustContain}
               onChange={(e) => setNewMustContain(e.target.value)}
               placeholder="必含关键词（逗号分隔，如 550, 发票）"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
             />
             <input
+              id="eval-new-must-not"
+              name="eval_new_must_not"
+              aria-label="禁止词或反泄露词"
               value={newMustNot}
               onChange={(e) => setNewMustNot(e.target.value)}
               placeholder="禁止词/反泄露词（逗号分隔）"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
             />
             <input
+              id="eval-new-tools"
+              name="eval_new_tools"
+              aria-label="预期调用工具"
               value={newTools}
               onChange={(e) => setNewTools(e.target.value)}
               placeholder="预期调用工具（如 kb_search）"
@@ -816,12 +840,18 @@ export default function EvalWorkbench() {
                   >
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <input
+                        id="eval-ac-name"
+                        name="eval_ac_name"
+                        aria-label="追加用例标题"
                         value={acName}
                         onChange={(e) => setAcName(e.target.value)}
                         placeholder="用例标题（如：华东区 Q4 营收核对）"
                         className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
                       />
                       <select
+                        id="eval-ac-persona"
+                        name="eval_ac_persona"
+                        aria-label="追加用例测试身份"
                         value={acPersona}
                         onChange={(e) => setAcPersona(e.target.value)}
                         className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
@@ -832,6 +862,9 @@ export default function EvalWorkbench() {
                       </select>
                     </div>
                     <textarea
+                      id="eval-ac-prompt"
+                      name="eval_ac_prompt"
+                      aria-label="追加用例问题 Prompt"
                       rows={2}
                       value={acPrompt}
                       onChange={(e) => setAcPrompt(e.target.value)}
@@ -840,18 +873,27 @@ export default function EvalWorkbench() {
                     />
                     <div className="grid gap-2.5 sm:grid-cols-3">
                       <input
+                        id="eval-ac-contain"
+                        name="eval_ac_contain"
+                        aria-label="追加用例必含词"
                         value={acContain}
                         onChange={(e) => setAcContain(e.target.value)}
                         placeholder="必含词（逗号分隔）"
                         className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
                       />
                       <input
+                        id="eval-ac-not-contain"
+                        name="eval_ac_not_contain"
+                        aria-label="追加用例禁止词"
                         value={acNotContain}
                         onChange={(e) => setAcNotContain(e.target.value)}
                         placeholder="禁止词/防泄露（逗号分隔）"
                         className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
                       />
                       <input
+                        id="eval-ac-tools"
+                        name="eval_ac_tools"
+                        aria-label="追加用例预期工具"
                         value={acTools}
                         onChange={(e) => setAcTools(e.target.value)}
                         placeholder="预期工具（如 kb_search）"
@@ -861,6 +903,8 @@ export default function EvalWorkbench() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="inline-flex items-center gap-1.5 text-[11px] text-[#4E5969]">
                         <input
+                          id="eval-ac-citations"
+                          name="eval_ac_citations"
                           type="checkbox"
                           checked={acCitations}
                           onChange={(e) => setAcCitations(e.target.checked)}
