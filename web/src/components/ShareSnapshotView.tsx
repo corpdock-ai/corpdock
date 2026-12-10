@@ -1,0 +1,239 @@
+import { useEffect, useState } from 'react'
+import {
+  AlertTriangle,
+  BookOpen,
+  Bot,
+  Check,
+  Clock,
+  Copy,
+  Eye,
+  Printer,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react'
+import RichMarkdown from './RichMarkdown'
+
+interface ShareItem {
+  role: 'user' | 'assistant'
+  content: string
+  tools?: string[]
+  citations?: Array<{
+    index?: number
+    title?: string
+    kb_name?: string
+    heading_path?: string
+    match_type?: string
+  }>
+  timestamp?: string
+}
+
+interface PublicSharePayload {
+  token: string
+  title: string
+  agent_name: string
+  author_name: string
+  department_name: string
+  include_tools: boolean
+  view_count: number
+  expires_at?: string | null
+  created_at: string
+  items: ShareItem[]
+}
+
+interface Props {
+  token: string
+}
+
+export default function ShareSnapshotView({ token }: Props) {
+  const [data, setData] = useState<PublicSharePayload | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    setLoading(true)
+    setError('')
+    fetch(`/api/v1/public/shares/${encodeURIComponent(token)}`)
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}))
+        if (!res.ok) {
+          throw new Error(body?.error || `HTTP ${res.status}`)
+        }
+        setData(body)
+      })
+      .catch((e: any) => setError(e?.message || '无法加载分享报告'))
+      .finally(() => setLoading(false))
+  }, [token])
+
+  function copyMarkdown() {
+    if (!data) return
+    const lines = [
+      `# ${data.title}`,
+      `> 分享人：${data.author_name}（${data.department_name}） · 智能体：${data.agent_name} · 生成时间：${new Date(data.created_at).toLocaleString()}`,
+      '',
+    ]
+    for (const it of data.items || []) {
+      lines.push(it.role === 'user' ? `## 提问\n\n${it.content}\n` : `## AI 分析与回复\n\n${it.content}\n`)
+    }
+    navigator.clipboard?.writeText(lines.join('\n'))
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1800)
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F7F8FA] text-[#1D2129]">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-20 border-b border-[#EAECEF] bg-white/95 backdrop-blur-xs print:hidden">
+        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-6 py-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#047857] text-white">
+              <Bot className="h-4 w-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                <span>CorpDock 企坞</span>
+                <span className="rounded-full border border-[#A7D7C0] bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
+                  只读脱敏分享快照
+                </span>
+              </div>
+              <div className="text-[11px] text-[#86909C]">企业内部协作报告 · 仅包含脱敏后的问答、图表与出处引用</div>
+            </div>
+          </div>
+
+          {data && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={copyMarkdown}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-[#047857]" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? '已复制 MD' : '复制 Markdown'}
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                打印 / 另存 PDF
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-4xl px-6 py-8">
+        {loading ? (
+          <div className="rounded-2xl border border-[#EAECEF] bg-white py-20 text-center text-xs text-[#86909C]">
+            正在加载只读分享报告...
+          </div>
+        ) : error ? (
+          <div className="mx-auto max-w-md rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-xs">
+            <AlertTriangle className="mx-auto mb-3 h-10 w-10 text-rose-500" />
+            <h1 className="text-base font-semibold text-[#1D2129]">无法访问该分享链接</h1>
+            <p className="mt-2 text-xs leading-relaxed text-[#86909C]">{error}</p>
+            <a
+              href="/"
+              className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
+            >
+              返回企坞工作台
+            </a>
+          </div>
+        ) : data ? (
+          <div className="space-y-6">
+            {/* Report Header Card */}
+            <div className="rounded-2xl border border-[#EAECEF] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+              <h1 className="text-xl font-bold text-[#1D2129]">{data.title}</h1>
+              <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#4E5969]">
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#047857]" />
+                  分享人：<strong>{data.author_name}</strong>（{data.department_name}）
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Bot className="h-3.5 w-3.5 text-[#047857]" />
+                  {data.agent_name}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#86909C]">
+                  <Clock className="h-3.5 w-3.5" />
+                  {new Date(data.created_at).toLocaleString()}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#86909C]">
+                  <Eye className="h-3.5 w-3.5" />
+                  已阅读 {data.view_count} 次
+                </span>
+                {data.expires_at && (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+                    有效期至 {new Date(data.expires_at).toLocaleDateString()}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Conversation Blocks */}
+            <div className="space-y-4">
+              {(data.items || []).map((item, idx) =>
+                item.role === 'user' ? (
+                  <div key={idx} className="flex justify-end">
+                    <div className="max-w-[85%] rounded-2xl border border-[#A7D7C0] bg-[#E6F4EE] px-4 py-3 text-sm leading-relaxed text-[#14532D]">
+                      {item.content}
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={idx}
+                    className="space-y-3 rounded-2xl border border-[#EAECEF] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
+                  >
+                    {item.tools && item.tools.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#F2F3F5] pb-2.5 text-[11px] text-[#4E5969]">
+                        <Wrench className="h-3.5 w-3.5 text-[#047857]" />
+                        <span>已调用能力：</span>
+                        {item.tools.map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-md bg-[#F2FAF6] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="text-sm leading-relaxed text-[#1D2129]">
+                      <RichMarkdown content={item.content} />
+                    </div>
+
+                    {item.citations && item.citations.length > 0 && (
+                      <div className="border-t border-[#F2F3F5] pt-3">
+                        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#4E5969]">
+                          <BookOpen className="h-3.5 w-3.5 text-[#047857]" />
+                          参考知识库出处 ({item.citations.length})
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.citations.map((c, ci) => (
+                            <span
+                              key={ci}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 py-1 text-[11px] text-[#4E5969]"
+                            >
+                              <span className="font-mono font-semibold text-[#065F46]">[{c.index ?? ci + 1}]</span>
+                              <span>{c.title || '企业文档'}</span>
+                              {c.kb_name && <span className="text-[#86909C]">· {c.kb_name}</span>}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ),
+              )}
+            </div>
+
+            <footer className="pb-6 text-center text-[11px] text-[#86909C]">
+              由 CorpDock 企坞企业级 Agent 平台生成 · 原始会话与企业凭据受 RBAC 隔离保护
+            </footer>
+          </div>
+        ) : null}
+      </main>
+    </div>
+  )
+}

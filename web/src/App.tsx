@@ -60,6 +60,7 @@ const EmployeePortalPage = lazy(() => import('./components/EmployeePortalPage'))
 const KnowledgePage = lazy(() => import('./components/KnowledgePage'))
 const LoginModal = lazy(() => import('./components/LoginModal'))
 const SettingsModal = lazy(() => import('./components/SettingsModal'))
+const ShareSnapshotView = lazy(() => import('./components/ShareSnapshotView'))
 const ToolboxPage = lazy(() => import('./components/ToolboxPage'))
 const WikiPage = lazy(() => import('./components/WikiPage'))
 
@@ -108,6 +109,16 @@ function loadLocalPrefs(): WorkspaceModulePrefs {
 }
 
 export default function App() {
+  // Standalone Read-Only Shared Report Route (/share/<token>)
+  const sharePathMatch = window.location.pathname.match(/^\/share\/([^/]+)$/)
+  if (sharePathMatch?.[1]) {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <ShareSnapshotView token={decodeURIComponent(sharePathMatch[1])} />
+      </Suspense>
+    )
+  }
+
   // Standalone WeKnora-style Web Embed Widget Route (/embed/<channelId>?token=em_...)
   const embedPathMatch = window.location.pathname.match(/^\/embed\/([^/]+)$/)
   const urlParams = new URLSearchParams(window.location.search)

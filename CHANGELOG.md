@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.25] - 2026-12-10
+### Added — Revocable Read-Only Session Share Snapshots (`/share/{token}`)
+- **Sanitized Snapshot Engine (`server/internal/api/share_handlers.go` + `012_session_shares.sql` + `share_handlers_test.go`)**: Employees can share any of their own completed sessions (`canAccessSession`) as a cryptographically random, revocable, time-bounded read-only snapshot (`/share/sh_...`) — stripping internal chain-of-thought, raw tool arguments/stdout, and private credentials while preserving rich Markdown, Mermaid diagrams, citations, and optional tool badges.
+- **Public Report View & Share Manager (`ShareSnapshotView.tsx` + `SessionShareModal.tsx`)**: Added **分享** trigger in `ChatWorkbench.tsx` header (with 1-click copy, view count, and instant revoke) and a clean standalone `/share/{token}` route in `App.tsx` featuring `RichMarkdown`, **复制 Markdown**, and **打印 / 另存 PDF**.
+
 ## [0.1.24] - 2026-12-10
 ### Added — Enterprise Cost & Budget Governance Dashboard (Department Spend, 14-Day Trend, Inline Quota Edit & Tri-IM Budget Alerts)
 - **Automated Tri-IM Budget & Low-Balance Alerts (`server/internal/gov/billing.go`)**: Wired `BillingEngine.WithVault(vault)` with 6-hour deduplication cooldown (`billing_test.go`) to push real-time Feishu / DingTalk / WeCom warning cards when the enterprise wallet drops below `low_balance_alert` or when an employee reaches 80% / 100% of their monthly API quota.

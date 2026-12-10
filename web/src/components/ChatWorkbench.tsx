@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Share2,
   Sparkles,
   Trash2,
   Wrench,
@@ -27,6 +28,7 @@ import {
   downloadWithAuth,
 } from '../lib/api'
 import AgentChatPanel from './AgentChatPanel'
+import SessionShareModal from './SessionShareModal'
 
 interface Props {
   agents: AgentItem[]
@@ -69,6 +71,7 @@ export default function ChatWorkbench({
   const [events, setEvents] = useState<AgentEvent[]>([])
   const [prefill, setPrefill] = useState<{ prompt?: string; skillSlug?: string; kbIds?: string[] }>({})
   const [showCapDrawer, setShowCapDrawer] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
   const [toolCatalog, setToolCatalog] = useState<RightPathToolSpec[]>([])
 
   const currentAgent = selectedAgentId ? agents.find((a) => a.id === selectedAgentId) : agents[0]
@@ -417,6 +420,17 @@ export default function ChatWorkbench({
                 >
                   JSON
                 </button>
+                {activeSessionId && (
+                  <button
+                    type="button"
+                    onClick={() => setShareOpen(true)}
+                    className="inline-flex items-center gap-1 border-l border-[#EAECEF] px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#F2FAF6]"
+                    title="生成脱敏只读报告链接发到飞书/钉钉/企微群"
+                  >
+                    <Share2 className="h-3 w-3" />
+                    分享
+                  </button>
+                )}
               </div>
             )}
             <button
@@ -543,6 +557,12 @@ export default function ChatWorkbench({
           )}
         </div>
       </div>
+      <SessionShareModal
+        open={shareOpen}
+        sessionId={activeSessionId}
+        defaultTitle={sessions.find((s) => s.id === activeSessionId)?.title || `${currentAgent?.name || 'CorpDock'} 分析报告`}
+        onClose={() => setShareOpen(false)}
+      />
     </div>
   )
 }

@@ -121,7 +121,7 @@ func isPublicAuthExemptPath(path string) bool {
 	if path == "/api/v1/health" || path == "/api/v1/auth/login" || path == "/api/v1/auth/logout" {
 		return true
 	}
-	if strings.HasPrefix(path, "/api/v1/embed/") {
+	if strings.HasPrefix(path, "/api/v1/embed/") || strings.HasPrefix(path, "/api/v1/public/shares/") {
 		return true
 	}
 	if strings.HasPrefix(path, "/api/v1/storage/download") {

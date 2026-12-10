@@ -92,6 +92,10 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/sessions/{id}/rewind", s.handleRewindSession)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/events", s.handleSessionEvents)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/export", s.handleExportSession)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/share", s.handleCreateSessionShare)
+	mux.HandleFunc("GET /api/v1/sessions/{id}/shares", s.handleListSessionShares)
+	mux.HandleFunc("DELETE /api/v1/shares/{token}", s.handleRevokeSessionShare)
+	mux.HandleFunc("GET /api/v1/public/shares/{token}", s.handleGetPublicShare)
 	mux.HandleFunc("GET /api/v1/artifacts", s.handleListArtifacts)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/preview", s.handlePreviewArtifact)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/download", s.handleDownloadArtifact)
@@ -391,7 +395,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.24",
+		"version":        "0.1.25",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
