@@ -24,6 +24,7 @@ interface Props {
   initialKB?: KBItem | null
   models: ModelItem[]
   departments: DepartmentItem[]
+  currentUserRole?: string
   onClose: () => void
   onSaved: (kbId?: string) => void
 }
@@ -130,6 +131,7 @@ export default function KnowledgeBaseWizardModal({
   initialKB,
   models,
   departments,
+  currentUserRole,
   onClose,
   onSaved,
 }: Props) {
@@ -247,11 +249,15 @@ export default function KnowledgeBaseWizardModal({
     apiJSON<{ engines: ParserCatalogItem[] }>('/api/v1/parser/engines')
       .then((r) => setCatalogEngines(r.engines || []))
       .catch(() => {})
-    apiJSON<any>('/api/v1/storage/settings')
-      .then((s) => {
-        if (s?.active_driver) setStorageDriver(s.active_driver)
-      })
-      .catch(() => {})
+    if (!currentUserRole || currentUserRole === 'super_admin') {
+      apiJSON<any>('/api/v1/storage/settings')
+        .then((s) => {
+          if (s?.active_driver) setStorageDriver(s.active_driver)
+        })
+        .catch(() => {})
+    } else {
+      setStorageDriver('平台激活对象存储（由企业超管统一托管）')
+    }
 
     if (mode === 'edit' && initialKB) {
       setName(initialKB.name || '')
@@ -552,6 +558,7 @@ export default function KnowledgeBaseWizardModal({
           <button
             type="button"
             onClick={onClose}
+            aria-label="关闭知识库向导"
             className="absolute top-4 right-4 z-10 rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
           >
             <X className="h-4 w-4" />
@@ -574,9 +581,9 @@ export default function KnowledgeBaseWizardModal({
 
                 {/* KB Type Segmented Toggle */}
                 <div>
-                  <label className="mb-2 block text-xs font-semibold text-[#1D2129]">
+                  <div className="mb-2 block text-xs font-semibold text-[#1D2129]">
                     知识库类型 <span className="text-rose-500">*</span>
-                  </label>
+                  </div>
                   <div className="inline-flex overflow-hidden rounded-lg border border-[#E5E7EB]">
                     {[
                       { id: 'document', label: '文档' },
@@ -603,9 +610,9 @@ export default function KnowledgeBaseWizardModal({
 
                 {/* Indexing Strategy Selectable Cards (RAG + Wiki NEW!) */}
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#1D2129]">
+                  <div className="mb-1 block text-xs font-semibold text-[#1D2129]">
                     索引策略 <span className="text-rose-500">*</span>
-                  </label>
+                  </div>
                   <p className="mb-2.5 text-[11px] text-[#86909C]">
                     配置文档上传后的处理管道，可以独立开启或关闭每种索引方式
                   </p>
@@ -667,10 +674,12 @@ export default function KnowledgeBaseWizardModal({
 
                 {/* Name & Description */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#1D2129]">
+                  <label htmlFor="kbw-name" className="mb-1.5 block text-xs font-semibold text-[#1D2129]">
                     知识库名称 <span className="text-rose-500">*</span>
                   </label>
                   <input
+                    id="kbw-name"
+                    name="kb_name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="请输入知识库名称"
@@ -679,9 +688,11 @@ export default function KnowledgeBaseWizardModal({
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#1D2129]">知识库描述</label>
+                  <label htmlFor="kbw-desc" className="mb-1.5 block text-xs font-semibold text-[#1D2129]">知识库描述</label>
                   <div className="relative">
                     <textarea
+                      id="kbw-desc"
+                      name="kb_desc"
                       value={desc}
                       maxLength={200}
                       rows={3}
@@ -697,9 +708,9 @@ export default function KnowledgeBaseWizardModal({
 
                 {/* CorpDock Enterprise Dept RBAC */}
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-[#1D2129]">
+                  <div className="mb-1.5 block text-xs font-semibold text-[#1D2129]">
                     企业部门权限范围（SQL 硬隔离）
-                  </label>
+                  </div>
                   <div className="flex flex-wrap gap-1.5">
                     {departments.map((d) => {
                       const active = allowedDepts.includes(d.id)
@@ -739,8 +750,10 @@ export default function KnowledgeBaseWizardModal({
 
                 <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">Embedding 向量模型</label>
+                    <label htmlFor="kbw-emb-model" className="mb-1 block font-medium text-[#1D2129]">Embedding 向量模型</label>
                     <select
+                      id="kbw-emb-model"
+                      name="embedding_model_id"
                       value={embeddingModelId}
                       onChange={(e) => setEmbeddingModelId(e.target.value)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs"
@@ -755,10 +768,12 @@ export default function KnowledgeBaseWizardModal({
                   </div>
 
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">
+                    <label htmlFor="kbw-llm-model" className="mb-1 block font-medium text-[#1D2129]">
                       对话 / 摘要 / 知识图谱 / HyDE 模型
                     </label>
                     <select
+                      id="kbw-llm-model"
+                      name="llm_model_id"
                       value={llmModelId}
                       onChange={(e) => setLlmModelId(e.target.value)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs"
@@ -773,8 +788,10 @@ export default function KnowledgeBaseWizardModal({
                   </div>
 
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">ReRank 重排模型</label>
+                    <label htmlFor="kbw-rerank-model" className="mb-1 block font-medium text-[#1D2129]">ReRank 重排模型</label>
                     <select
+                      id="kbw-rerank-model"
+                      name="rerank_model_id"
                       value={rerankModelId}
                       onChange={(e) => setRerankModelId(e.target.value)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs"
@@ -814,8 +831,10 @@ export default function KnowledgeBaseWizardModal({
 
                 <div className="grid gap-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">默认检索模式</label>
+                    <label htmlFor="kbw-retrieval-mode" className="mb-1 block font-medium text-[#4E5969]">默认检索模式</label>
                     <select
+                      id="kbw-retrieval-mode"
+                      name="retrieval_mode"
                       value={retrievalMode}
                       onChange={(e) => setRetrievalMode(e.target.value)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -826,10 +845,12 @@ export default function KnowledgeBaseWizardModal({
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">
+                    <label htmlFor="kbw-sim-threshold" className="mb-1 block font-medium text-[#4E5969]">
                       最低相关性阈值（支持自动降级）：{simThreshold.toFixed(2)}
                     </label>
                     <input
+                      id="kbw-sim-threshold"
+                      name="similarity_threshold"
                       type="range"
                       min={0.05}
                       max={0.8}
@@ -840,10 +861,12 @@ export default function KnowledgeBaseWizardModal({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">
+                    <label htmlFor="kbw-vec-weight" className="mb-1 block font-medium text-[#4E5969]">
                       向量权重 / 关键词权重：{vectorWeight.toFixed(2)} / {keywordWeight.toFixed(2)}
                     </label>
                     <input
+                      id="kbw-vec-weight"
+                      name="vector_weight"
                       type="range"
                       min={0}
                       max={1}
@@ -858,17 +881,22 @@ export default function KnowledgeBaseWizardModal({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">
+                    <label htmlFor="kbw-mmr-lambda" className="mb-1 block font-medium text-[#4E5969]">
                       MMR 去重系数 λ：{mmrLambda.toFixed(2)}
                     </label>
                     <div className="flex items-center gap-3">
                       <input
+                        id="kbw-mmr-enabled"
+                        name="mmr_enabled"
                         type="checkbox"
+                        aria-label="启用 MMR 多样性去重"
                         className="h-4 w-4 accent-[#047857]"
                         checked={mmrEnabled}
                         onChange={(e) => setMmrEnabled(e.target.checked)}
                       />
                       <input
+                        id="kbw-mmr-lambda"
+                        name="mmr_lambda"
                         type="range"
                         min={0.3}
                         max={1.0}
@@ -881,8 +909,10 @@ export default function KnowledgeBaseWizardModal({
                     </div>
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">FAQ 精准优先加权系数</label>
+                    <label htmlFor="kbw-faq-boost" className="mb-1 block font-medium text-[#4E5969]">FAQ 精准优先加权系数</label>
                     <input
+                      id="kbw-faq-boost"
+                      name="faq_score_boost"
                       type="number"
                       step={0.05}
                       min={1}
@@ -928,6 +958,9 @@ export default function KnowledgeBaseWizardModal({
                           </div>
                         </div>
                         <select
+                          id={`kbw-parser-${grp.group}`}
+                          name={`parser_${grp.group}`}
+                          aria-label={`${grp.label}解析引擎`}
                           value={curEngine}
                           onChange={(e) => updateRuleEngine(grp.group, e.target.value)}
                           className="h-9 w-72 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
@@ -962,8 +995,10 @@ export default function KnowledgeBaseWizardModal({
                 <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">分块策略</label>
+                      <label htmlFor="kbw-chunk-strategy" className="mb-1 block font-medium text-[#1D2129]">分块策略</label>
                       <select
+                        id="kbw-chunk-strategy"
+                        name="chunk_strategy"
                         value={chunkStrategy}
                         onChange={(e) => setChunkStrategy(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -977,6 +1012,8 @@ export default function KnowledgeBaseWizardModal({
                     <div className="flex items-end gap-4 pb-1">
                       <label className="inline-flex cursor-pointer items-center gap-1.5">
                         <input
+                          id="kbw-preserve-tables"
+                          name="preserve_tables"
                           type="checkbox"
                           className="h-4 w-4 accent-[#047857]"
                           checked={preserveTables}
@@ -986,6 +1023,8 @@ export default function KnowledgeBaseWizardModal({
                       </label>
                       <label className="inline-flex cursor-pointer items-center gap-1.5">
                         <input
+                          id="kbw-context-prefix"
+                          name="enable_context_prefix"
                           type="checkbox"
                           className="h-4 w-4 accent-[#047857]"
                           checked={enableContextPrefix}
@@ -1007,6 +1046,8 @@ export default function KnowledgeBaseWizardModal({
                       </div>
                     </div>
                     <input
+                      id="kbw-parent-child"
+                      name="enable_parent_child"
                       type="checkbox"
                       className="h-4 w-4 accent-[#047857]"
                       checked={enableParentChild}
@@ -1017,10 +1058,12 @@ export default function KnowledgeBaseWizardModal({
                   {enableParentChild ? (
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block font-medium text-[#4E5969]">
+                        <label htmlFor="kbw-parent-size" className="mb-1 block font-medium text-[#4E5969]">
                           父块大小：{parentChunkSize} 字符
                         </label>
                         <input
+                          id="kbw-parent-size"
+                          name="parent_chunk_size"
                           type="range"
                           min={800}
                           max={6000}
@@ -1031,10 +1074,12 @@ export default function KnowledgeBaseWizardModal({
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block font-medium text-[#4E5969]">
+                        <label htmlFor="kbw-child-size" className="mb-1 block font-medium text-[#4E5969]">
                           子块大小（向量索引）：{childChunkSize} 字符
                         </label>
                         <input
+                          id="kbw-child-size"
+                          name="child_chunk_size"
                           type="range"
                           min={150}
                           max={1000}
@@ -1048,10 +1093,12 @@ export default function KnowledgeBaseWizardModal({
                   ) : (
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block font-medium text-[#4E5969]">
+                        <label htmlFor="kbw-chunk-size" className="mb-1 block font-medium text-[#4E5969]">
                           分块大小：{chunkSize} 字符
                         </label>
                         <input
+                          id="kbw-chunk-size"
+                          name="chunk_size"
                           type="range"
                           min={200}
                           max={3000}
@@ -1062,10 +1109,12 @@ export default function KnowledgeBaseWizardModal({
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block font-medium text-[#4E5969]">
+                        <label htmlFor="kbw-chunk-overlap" className="mb-1 block font-medium text-[#4E5969]">
                           相邻重叠：{chunkOverlap} 字符
                         </label>
                         <input
+                          id="kbw-chunk-overlap"
+                          name="chunk_overlap"
                           type="range"
                           min={0}
                           max={400}
@@ -1082,7 +1131,7 @@ export default function KnowledgeBaseWizardModal({
                 {/* Live Interactive Chunking Debugger */}
                 <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-white p-4 text-xs">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-[#1D2129]">实时分块效果调试器</span>
+                    <label htmlFor="kbw-preview-sample" className="font-semibold text-[#1D2129]">实时分块效果调试器</label>
                     <button
                       type="button"
                       disabled={previewing}
@@ -1094,6 +1143,8 @@ export default function KnowledgeBaseWizardModal({
                     </button>
                   </div>
                   <textarea
+                    id="kbw-preview-sample"
+                    name="preview_sample"
                     rows={4}
                     value={previewSample}
                     onChange={(e) => setPreviewSample(e.target.value)}
@@ -1149,6 +1200,8 @@ export default function KnowledgeBaseWizardModal({
                     </div>
                   </div>
                   <input
+                    id="kbw-img-enabled"
+                    name="img_enabled"
                     type="checkbox"
                     className="h-4 w-4 accent-[#047857]"
                     checked={imgEnabled}
@@ -1159,8 +1212,10 @@ export default function KnowledgeBaseWizardModal({
                 {imgEnabled && (
                   <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">视觉处理管线</label>
+                      <label htmlFor="kbw-img-pipeline" className="mb-1 block font-medium text-[#1D2129]">视觉处理管线</label>
                       <select
+                        id="kbw-img-pipeline"
+                        name="img_pipeline"
                         value={imgPipeline}
                         onChange={(e) => setImgPipeline(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -1172,8 +1227,10 @@ export default function KnowledgeBaseWizardModal({
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block font-medium text-[#1D2129]">视觉模型 (VLM)</label>
+                        <label htmlFor="kbw-vlm-model" className="mb-1 block font-medium text-[#1D2129]">视觉模型 (VLM)</label>
                         <select
+                          id="kbw-vlm-model"
+                          name="vlm_model_id"
                           value={vlmModelId}
                           onChange={(e) => setVlmModelId(e.target.value)}
                           className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -1187,8 +1244,10 @@ export default function KnowledgeBaseWizardModal({
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block font-medium text-[#1D2129]">单文档最多解析插图数</label>
+                        <label htmlFor="kbw-img-max" className="mb-1 block font-medium text-[#1D2129]">单文档最多解析插图数</label>
                         <input
+                          id="kbw-img-max"
+                          name="img_max_per_doc"
                           type="number"
                           min={1}
                           max={50}
@@ -1199,8 +1258,10 @@ export default function KnowledgeBaseWizardModal({
                       </div>
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">自定义识图提示词（可选）</label>
+                      <label htmlFor="kbw-img-prompt" className="mb-1 block font-medium text-[#1D2129]">自定义识图提示词（可选）</label>
                       <textarea
+                        id="kbw-img-prompt"
+                        name="img_custom_prompt"
                         rows={2}
                         value={imgCustomPrompt}
                         onChange={(e) => setImgCustomPrompt(e.target.value)}
@@ -1231,6 +1292,8 @@ export default function KnowledgeBaseWizardModal({
                     </div>
                   </div>
                   <input
+                    id="kbw-audio-enabled"
+                    name="audio_enabled"
                     type="checkbox"
                     className="h-4 w-4 accent-[#047857]"
                     checked={audioEnabled}
@@ -1242,8 +1305,10 @@ export default function KnowledgeBaseWizardModal({
                   <div className="space-y-3.5 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label className="mb-1 block font-medium text-[#1D2129]">语音识别模型 (ASR)</label>
+                        <label htmlFor="kbw-asr-model" className="mb-1 block font-medium text-[#1D2129]">语音识别模型 (ASR)</label>
                         <select
+                          id="kbw-asr-model"
+                          name="asr_model_id"
                           value={asrModelId}
                           onChange={(e) => setAsrModelId(e.target.value)}
                           className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -1257,8 +1322,10 @@ export default function KnowledgeBaseWizardModal({
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block font-medium text-[#1D2129]">识别语种</label>
+                        <label htmlFor="kbw-audio-lang" className="mb-1 block font-medium text-[#1D2129]">识别语种</label>
                         <select
+                          id="kbw-audio-lang"
+                          name="audio_lang"
                           value={audioLang}
                           onChange={(e) => setAudioLang(e.target.value)}
                           className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -1270,8 +1337,10 @@ export default function KnowledgeBaseWizardModal({
                       </div>
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">专业热词提示（可选）</label>
+                      <label htmlFor="kbw-audio-prompt" className="mb-1 block font-medium text-[#1D2129]">专业热词提示（可选）</label>
                       <input
+                        id="kbw-audio-prompt"
+                        name="audio_prompt"
                         value={audioPrompt}
                         onChange={(e) => setAudioPrompt(e.target.value)}
                         placeholder="例如：CorpDock、企坞、Eino、RustFS、差旅报销"
@@ -1312,6 +1381,8 @@ export default function KnowledgeBaseWizardModal({
                     </div>
                   </div>
                   <input
+                    id="kbw-graph-enabled"
+                    name="graph_enabled"
                     type="checkbox"
                     className="h-4 w-4 accent-[#047857]"
                     checked={graphEnabled}
@@ -1323,8 +1394,10 @@ export default function KnowledgeBaseWizardModal({
                   <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
                     <div className="grid gap-3 sm:grid-cols-3">
                       <div>
-                        <label className="mb-1 block font-medium text-[#4E5969]">抽取方式</label>
+                        <label htmlFor="kbw-graph-mode" className="mb-1 block font-medium text-[#4E5969]">抽取方式</label>
                         <select
+                          id="kbw-graph-mode"
+                          name="graph_mode"
                           value={graphMode}
                           onChange={(e) => setGraphMode(e.target.value)}
                           className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2"
@@ -1334,8 +1407,10 @@ export default function KnowledgeBaseWizardModal({
                         </select>
                       </div>
                       <div>
-                        <label className="mb-1 block font-medium text-[#4E5969]">多跳深度</label>
+                        <label htmlFor="kbw-graph-hops" className="mb-1 block font-medium text-[#4E5969]">多跳深度</label>
                         <select
+                          id="kbw-graph-hops"
+                          name="graph_max_hops"
                           value={graphMaxHops}
                           onChange={(e) => setGraphMaxHops(Number(e.target.value))}
                           className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2"
@@ -1347,6 +1422,8 @@ export default function KnowledgeBaseWizardModal({
                       <div className="flex flex-col justify-end gap-1.5 pb-1">
                         <label className="inline-flex cursor-pointer items-center gap-1.5">
                           <input
+                            id="kbw-graph-auto-extract"
+                            name="graph_auto_extract"
                             type="checkbox"
                             className="accent-[#047857]"
                             checked={graphAutoExtract}
@@ -1356,6 +1433,8 @@ export default function KnowledgeBaseWizardModal({
                         </label>
                         <label className="inline-flex cursor-pointer items-center gap-1.5">
                           <input
+                            id="kbw-graph-auto-fuse"
+                            name="graph_auto_fuse"
                             type="checkbox"
                             className="accent-[#047857]"
                             checked={graphAutoFuse}
@@ -1368,7 +1447,7 @@ export default function KnowledgeBaseWizardModal({
 
                     {/* Entity Type Tags */}
                     <div>
-                      <label className="mb-1.5 block font-medium text-[#1D2129]">实体类型标签</label>
+                      <label htmlFor="kbw-new-entity-tag" className="mb-1.5 block font-medium text-[#1D2129]">实体类型标签</label>
                       <div className="flex flex-wrap gap-1.5">
                         {entityTypes.map((tag) => (
                           <span
@@ -1378,6 +1457,7 @@ export default function KnowledgeBaseWizardModal({
                             {tag}
                             <button
                               type="button"
+                              aria-label={`移除实体类型 ${tag}`}
                               onClick={() => setEntityTypes((prev) => prev.filter((x) => x !== tag))}
                               className="text-[#9CA3AF] hover:text-rose-500"
                             >
@@ -1387,6 +1467,8 @@ export default function KnowledgeBaseWizardModal({
                         ))}
                         <div className="inline-flex items-center gap-1">
                           <input
+                            id="kbw-new-entity-tag"
+                            name="new_entity_tag"
                             value={newEntityTag}
                             onChange={(e) => setNewEntityTag(e.target.value)}
                             onKeyDown={(e) => {
@@ -1403,6 +1485,7 @@ export default function KnowledgeBaseWizardModal({
                           />
                           <button
                             type="button"
+                            aria-label="添加实体类型"
                             onClick={() => {
                               if (newEntityTag.trim() && !entityTypes.includes(newEntityTag.trim())) {
                                 setEntityTypes([...entityTypes, newEntityTag.trim()])
@@ -1419,16 +1502,17 @@ export default function KnowledgeBaseWizardModal({
 
                     {/* Relation Type Tags */}
                     <div>
-                      <label className="mb-1.5 block font-medium text-[#1D2129]">关系类型标签</label>
+                      <label htmlFor="kbw-new-rel-tag" className="mb-1.5 block font-medium text-[#1D2129]">关系类型标签</label>
                       <div className="flex flex-wrap gap-1.5">
                         {relationTypes.map((tag) => (
                           <span
                             key={tag}
-                            className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[11px] text-[#1D2129]"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#047857]/30 bg-white px-2 py-0.5 text-[11px] text-[#1D2129]"
                           >
                             {tag}
                             <button
                               type="button"
+                              aria-label={`移除关系类型 ${tag}`}
                               onClick={() => setRelationTypes((prev) => prev.filter((x) => x !== tag))}
                               className="text-[#9CA3AF] hover:text-rose-500"
                             >
@@ -1437,6 +1521,8 @@ export default function KnowledgeBaseWizardModal({
                           </span>
                         ))}
                         <input
+                          id="kbw-new-rel-tag"
+                          name="new_rel_tag"
                           value={newRelTag}
                           onChange={(e) => setNewRelTag(e.target.value)}
                           onKeyDown={(e) => {
@@ -1455,8 +1541,10 @@ export default function KnowledgeBaseWizardModal({
                     </div>
 
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">自定义抽取指导（可选）</label>
+                      <label htmlFor="kbw-graph-instructions" className="mb-1 block font-medium text-[#1D2129]">自定义抽取指导（可选）</label>
                       <textarea
+                        id="kbw-graph-instructions"
+                        name="graph_instructions"
                         rows={2}
                         value={graphInstructions}
                         onChange={(e) => setGraphInstructions(e.target.value)}
@@ -1483,8 +1571,10 @@ export default function KnowledgeBaseWizardModal({
                   {/* Composite Reranker Mode */}
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block font-semibold text-[#1D2129]">可插拔 Rerank 精排模式</label>
+                      <label htmlFor="kbw-rerank-mode" className="mb-1 block font-semibold text-[#1D2129]">可插拔 Rerank 精排模式</label>
                       <select
+                        id="kbw-rerank-mode"
+                        name="rerank_mode"
                         value={rerankMode}
                         onChange={(e) => setRerankMode(e.target.value)}
                         className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -1497,10 +1587,12 @@ export default function KnowledgeBaseWizardModal({
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block font-semibold text-[#1D2129]">
+                      <label htmlFor="kbw-wiki-boost" className="mb-1 block font-semibold text-[#1D2129]">
                         Wiki 活文档加权系数：{wikiBoost.toFixed(1)}x
                       </label>
                       <input
+                        id="kbw-wiki-boost"
+                        name="wiki_boost_factor"
                         type="range"
                         min={1.0}
                         max={2.0}
@@ -1515,24 +1607,28 @@ export default function KnowledgeBaseWizardModal({
                   {/* Toggle switches */}
                   {[
                     {
+                      key: 'enable_hyde',
                       checked: enableHyDE,
                       onChange: setEnableHyDE,
                       title: 'HyDE 假想文档检索增强',
                       desc: '面对模糊短问句时，先生成一段假想答案再做向量检索，大幅提升概念型问题召回率',
                     },
                     {
+                      key: 'enable_parent_resolve',
                       checked: enableParentResolve,
                       onChange: setEnableParentResolve,
                       title: '父子切片自动回溯（Small-to-Big）',
                       desc: '命中细粒度子块/问句块后自动还原完整父章节上下文给智能体推理',
                     },
                     {
+                      key: 'enable_query_expansion',
                       checked: enableQueryExpansion,
                       onChange: setEnableQueryExpansion,
                       title: '低召回多词查询扩展',
                       desc: '初筛命中不足时自动拆词并行补搜，避免长中文问句漏召回',
                     },
                     {
+                      key: 'enable_neighbor_expand',
                       checked: enableNeighborExpand,
                       onChange: setEnableNeighborExpand,
                       title: '命中片段自动携带 ±1 邻域上下文',
@@ -1540,7 +1636,7 @@ export default function KnowledgeBaseWizardModal({
                     },
                   ].map((sw) => (
                     <label
-                      key={sw.title}
+                      key={sw.key}
                       className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAECEF] bg-white px-4 py-2.5"
                     >
                       <div>
@@ -1548,6 +1644,8 @@ export default function KnowledgeBaseWizardModal({
                         <div className="mt-0.5 text-[11px] text-[#86909C]">{sw.desc}</div>
                       </div>
                       <input
+                        id={`kbw-adv-${sw.key}`}
+                        name={sw.key}
                         type="checkbox"
                         className="h-4 w-4 accent-[#047857]"
                         checked={sw.checked}
@@ -1566,6 +1664,8 @@ export default function KnowledgeBaseWizardModal({
                         </div>
                       </div>
                       <input
+                        id="kbw-question-gen"
+                        name="enable_question_gen"
                         type="checkbox"
                         className="h-4 w-4 accent-[#047857]"
                         checked={enableQuestionGen}
@@ -1575,8 +1675,10 @@ export default function KnowledgeBaseWizardModal({
                     {enableQuestionGen && (
                       <div className="mt-3 grid gap-3 border-t border-[#F2F3F5] pt-3 sm:grid-cols-3">
                         <div>
-                          <label className="mb-1 block text-[11px] text-[#4E5969]">每段生成问题数</label>
+                          <label htmlFor="kbw-question-count" className="mb-1 block text-[11px] text-[#4E5969]">每段生成问题数</label>
                           <input
+                            id="kbw-question-count"
+                            name="question_count"
                             type="number"
                             min={1}
                             max={10}
@@ -1586,8 +1688,10 @@ export default function KnowledgeBaseWizardModal({
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="mb-1 block text-[11px] text-[#4E5969]">面向受众/生成提示（可选）</label>
+                          <label htmlFor="kbw-question-instr" className="mb-1 block text-[11px] text-[#4E5969]">面向受众/生成提示（可选）</label>
                           <input
+                            id="kbw-question-instr"
+                            name="question_instructions"
                             value={questionInstr}
                             onChange={(e) => setQuestionInstr(e.target.value)}
                             placeholder="例如：面向销售与财务同事，侧重报销上限与审批人"

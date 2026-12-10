@@ -868,7 +868,12 @@ export default function App() {
           )}
 
           {nav === 'knowledge' && (
-            <KnowledgePage models={models} departments={departments} onReloadGlobal={loadGlobal} />
+            <KnowledgePage
+              models={models}
+              departments={departments}
+              currentUserRole={currentUser?.role}
+              onReloadGlobal={loadGlobal}
+            />
           )}
 
           {nav === 'wiki' && <WikiPage kbs={kbs} onReloadGlobal={loadGlobal} />}

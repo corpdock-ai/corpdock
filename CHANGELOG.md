@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.74] - 2026-12-10
+### UI, A11y & UX — Knowledge Base 10-Tab Wizard Zero-Issue A11y & `dept_admin` 403 Fix, Interactive Preview TOC & Mermaid Cleanup
+- **Eliminated `dept_admin` 403 Console Error in KB Wizard (`App.tsx`, `KnowledgePage.tsx`, `KnowledgeBaseWizardModal.tsx`)**: Passed `currentUserRole` into `KnowledgePage` and `KnowledgeBaseWizardModal` so non-`super_admin` roles (`dept_admin`) no longer issue an unauthorized `GET /api/v1/storage/settings` request when opening the 10-tab Create/Edit Knowledge Base wizard.
+- **Complete 10-Tab KB Wizard A11y & Emerald Harmony (`KnowledgeBaseWizardModal.tsx`)**: Added semantic `id`, `name`, `htmlFor`, and `aria-label` across every control and icon button across all 10 wizard tabs (Basic, Models, Vector, Parser Rules, Chunking + Live Debugger, Image VLM, Audio ASR, Knowledge Graph, Advanced Rerank/HyDE, Storage), replaced non-control `<label>` wrappers to eliminate Chrome DevTools form-association warnings, and harmonized Knowledge Graph relation tag borders to `#047857`.
+- **Interactive Document Preview TOC & Mermaid Error Guard (`DocumentPreviewDrawer.tsx`, `MermaidDiagram.tsx`)**: Converted Document Preview Drawer TOC headings into smooth-scrolling interactive anchor buttons with active deep-emerald highlighting, added `aria-label` to close & zoom buttons, enabled Mermaid `suppressErrorRendering: true`, and cleaned up any orphan error DOM nodes on malformed diagram syntax.
+
 ## [0.1.73] - 2026-12-10
 ### Hardened & Ops — Docker Sandbox OOM Output Cap, 50 MiB Upload Guard, Timeout Unblock & 6-Container `(healthy)` Healthchecks
 - **Docker Sandbox OOM & Goroutine-Leak Guard (`drivers/docker_sandbox.go`)**: Replaced unbounded `bytes.Buffer` streams in `DockerSandbox.Exec` with `limitedBuffer` (2 MiB cap per stream with silent drain + explicit truncation notice so runaway sandbox stdout can never OOM `corpdock-server`), added context-cancel stream closing so timed-out execs never leak goroutines, enforced a 50 MiB upload ceiling with partial-file cleanup in `UploadFile`, and capped `lastActiveAt` at 2,048 entries with oldest/stale eviction.

@@ -61,6 +61,7 @@ function KBPanelLoader() {
 interface Props {
   models: ModelItem[]
   departments: DepartmentItem[]
+  currentUserRole?: string
   onReloadGlobal?: () => void
 }
 
@@ -75,7 +76,7 @@ const SAMPLE_CHUNK_MD = `# 2026 差旅与采购报销规范
 ## 3. 分层审批权限
 单笔 2000 元以下由直属部门主管审批；2000 元及以上须财务主管复核并提交总经理审批。`
 
-export default function KnowledgePage({ models, departments, onReloadGlobal }: Props) {
+export default function KnowledgePage({ models, departments, currentUserRole, onReloadGlobal }: Props) {
   const [kbs, setKbs] = useState<KBItem[]>([])
   const [selectedKbId, setSelectedKbId] = useState<string | null>(null)
   const [detailTab, setDetailTab] = useState<'docs' | 'faq' | 'graph' | 'search' | 'settings' | 'plugins'>('docs')
@@ -2483,6 +2484,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
               initialKB={wizardKB}
               models={models}
               departments={departments}
+              currentUserRole={currentUserRole}
               onClose={() => setWizardOpen(false)}
               onSaved={() => {
                 notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
@@ -2657,6 +2659,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
             initialKB={wizardKB}
             models={models}
             departments={departments}
+            currentUserRole={currentUserRole}
             onClose={() => setWizardOpen(false)}
             onSaved={(createdId) => {
               notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')

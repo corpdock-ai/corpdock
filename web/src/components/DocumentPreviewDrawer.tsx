@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
   Check,
@@ -33,6 +33,8 @@ export default function DocumentPreviewDrawer({
   const [loading, setLoading] = useState(false)
   const [tab, setTab] = useState<'markdown' | 'images'>('markdown')
   const [copied, setCopied] = useState(false)
+  const [activeHeadingIdx, setActiveHeadingIdx] = useState<number | null>(null)
+  const readerScrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!docId) {
@@ -41,6 +43,7 @@ export default function DocumentPreviewDrawer({
     }
     setLoading(true)
     setTab('markdown')
+    setActiveHeadingIdx(null)
     apiJSON<KBDocDetailItem>(`/api/v1/knowledge-bases/${kbId}/documents/${docId}`)
       .then((res) => setDoc(res))
       .catch(() => setDoc(null))
@@ -53,7 +56,26 @@ export default function DocumentPreviewDrawer({
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    function scrollToHeading(headingText: string, idx: number) {
+    setActiveHeadingIdx(idx)
+    const container = readerScrollRef.current
+    if (!container) return
+    const cleanTarget = headingText.replace(/^#+\s*/, '').trim().toLowerCase()
+    const nodes = Array.from(container.querySelectorAll('h1, h2, h3, h4')) as HTMLElement[]
+    const exact = nodes.find((el) => (el.textContent || '').trim().toLowerCase() === cleanTarget)
+    const partial =
+      exact ||
+      nodes.find((el) => {
+        const txt = (el.textContent || '').trim().toLowerCase()
+        return txt.includes(cleanTarget) || cleanTarget.includes(txt)
+      }) ||
+      nodes[idx]
+    if (partial) {
+      partial.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
+
+  return () => window.removeEventListener('keydown', onKey)
   }, [docId, onClose])
 
   if (!docId) return null
@@ -66,6 +88,25 @@ export default function DocumentPreviewDrawer({
     navigator.clipboard?.writeText(doc.raw_markdown)
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
+  }
+
+  function scrollToHeading(headingText: string, idx: number) {
+    setActiveHeadingIdx(idx)
+    const container = readerScrollRef.current
+    if (!container) return
+    const cleanTarget = headingText.replace(/^#+\s*/, '').trim().toLowerCase()
+    const nodes = Array.from(container.querySelectorAll('h1, h2, h3, h4')) as HTMLElement[]
+    const exact = nodes.find((el) => (el.textContent || '').trim().toLowerCase() === cleanTarget)
+    const partial =
+      exact ||
+      nodes.find((el) => {
+        const txt = (el.textContent || '').trim().toLowerCase()
+        return txt.includes(cleanTarget) || cleanTarget.includes(txt)
+      }) ||
+      nodes[idx]
+    if (partial) {
+      partial.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
   }
 
   return (
@@ -150,6 +191,7 @@ export default function DocumentPreviewDrawer({
             <button
               type="button"
               onClick={onClose}
+              aria-label="关闭文档预览"
               className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
             >
               <X className="h-4 w-4" />
@@ -239,13 +281,19 @@ export default function DocumentPreviewDrawer({
                 </div>
                 <div className="space-y-1">
                   {headings.map((h, i) => (
-                    <div
+                    <button
                       key={`${h}-${i}`}
-                      className="truncate rounded-md px-2 py-1 text-[11px] text-[#4E5969] hover:bg-white hover:text-[#065F46]"
-                      title={h}
+                      type="button"
+                      onClick={() => scrollToHeading(h, i)}
+                      className={`block w-full truncate rounded-md px-2 py-1 text-left text-[11px] transition ${
+                        activeHeadingIdx === i
+                          ? 'bg-[#E6F4EE] font-medium text-[#065F46]'
+                          : 'text-[#4E5969] hover:bg-white hover:text-[#065F46]'
+                      }`}
+                      title={`跳转到章节：${h}`}
                     >
                       {h}
-                    </div>
+                    </button>
                   ))}
                 </div>
                 {doc.tags && doc.tags.length > 0 && (
@@ -267,7 +315,7 @@ export default function DocumentPreviewDrawer({
             )}
 
             {/* Right Rendered Markdown */}
-            <div className="flex-1 overflow-y-auto p-7">
+            <div ref={readerScrollRef} className="flex-1 overflow-y-auto p-7">
               {doc.summary && (
                 <div className="mb-5 rounded-xl border border-[#A7D7C0] bg-[#E6F4EE]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
                   <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#065F46]">
