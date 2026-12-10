@@ -410,6 +410,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
 
           <div className="flex flex-wrap items-center gap-2">
             <select
+              id="kg-extract-mode"
+              name="kg_extract_mode"
+              aria-label="知识图谱抽取模式"
               value={extractMode}
               onChange={(e) => setExtractMode(e.target.value as any)}
               className="h-8 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-xs text-[#1D2129]"
@@ -459,6 +462,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
           <div className="flex items-center gap-2">
             {extractMode === 'llm' && (
               <input
+                id="kg-custom-inst"
+                name="kg_custom_instructions"
+                aria-label="自定义图谱抽取指令"
                 value={customInst}
                 onChange={(e) => setCustomInst(e.target.value)}
                 placeholder="可选：自定义抽取指令（如重点抽取金额阈值与审批人）"
@@ -487,12 +493,18 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       {showAddEnt && (
         <div className="grid gap-2 rounded-xl border border-[#047857]/30 bg-[#E6F4EE]/40 p-3.5 sm:grid-cols-5">
           <input
+            id="kg-new-ent-name"
+            name="kg_new_ent_name"
+            aria-label="新实体名称"
             value={newEnt.name}
             onChange={(e) => setNewEnt({ ...newEnt, name: e.target.value })}
             placeholder="实体名称（必填）"
             className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
           />
           <select
+            id="kg-new-ent-type"
+            name="kg_new_ent_type"
+            aria-label="新实体类型"
             value={newEnt.entity_type}
             onChange={(e) => setNewEnt({ ...newEnt, entity_type: e.target.value })}
             className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 text-xs"
@@ -504,12 +516,18 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             ))}
           </select>
           <input
+            id="kg-new-ent-desc"
+            name="kg_new_ent_desc"
+            aria-label="新实体描述"
             value={newEnt.description}
             onChange={(e) => setNewEnt({ ...newEnt, description: e.target.value })}
             placeholder="实体描述"
             className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
           />
           <input
+            id="kg-new-ent-aliases"
+            name="kg_new_ent_aliases"
+            aria-label="新实体同义别名"
             value={newEnt.aliases}
             onChange={(e) => setNewEnt({ ...newEnt, aliases: e.target.value })}
             placeholder="同义别名（逗号分隔）"
@@ -535,24 +553,36 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       {showAddRel && (
         <div className="grid gap-2 rounded-xl border border-emerald-300/60 bg-emerald-50/40 p-3.5 sm:grid-cols-5">
           <input
+            id="kg-new-rel-src"
+            name="kg_new_rel_src"
+            aria-label="源实体名称"
             value={newRel.source_entity}
             onChange={(e) => setNewRel({ ...newRel, source_entity: e.target.value })}
             placeholder="源实体名称"
             className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
           />
           <input
+            id="kg-new-rel-verb"
+            name="kg_new_rel_verb"
+            aria-label="关系动词"
             value={newRel.relation}
             onChange={(e) => setNewRel({ ...newRel, relation: e.target.value })}
             placeholder="关系动词（如 审批/上限为）"
             className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
           />
           <input
+            id="kg-new-rel-dst"
+            name="kg_new_rel_dst"
+            aria-label="目标实体名称"
             value={newRel.target_entity}
             onChange={(e) => setNewRel({ ...newRel, target_entity: e.target.value })}
             placeholder="目标实体名称"
             className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
           />
           <input
+            id="kg-new-rel-evidence"
+            name="kg_new_rel_evidence"
+            aria-label="关系依据原文摘录"
             value={newRel.evidence}
             onChange={(e) => setNewRel({ ...newRel, evidence: e.target.value })}
             placeholder="依据原文摘录（可选）"
@@ -610,6 +640,8 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2 top-1.5 h-3 w-3 text-[#86909C]" />
                   <input
+                    id="kg-canvas-search"
+                    name="kg_canvas_search"
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
                     placeholder="检索节点..."
@@ -882,6 +914,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
               <input
+                id="kg-list-search"
+                name="kg_list_search"
+                aria-label="搜索图谱实体或关系"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="搜索实体或关系..."
@@ -937,12 +972,18 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
         <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-4">
           <div className="flex flex-wrap items-center gap-2">
             <input
+              id="kg-query-input"
+              name="kg_query_input"
+              aria-label="GraphRAG 多跳推理查询问题"
               value={graphQuery}
               onChange={(e) => setGraphQuery(e.target.value)}
               placeholder="输入需要多跳推理的问题（如：北京出差超过 2000 元需要经过哪些审批角色？）"
               className="h-9 flex-1 rounded-lg border border-[#E5E7EB] px-3 text-xs"
             />
             <select
+              id="kg-query-hops"
+              name="kg_query_hops"
+              aria-label="GraphRAG 遍历跳数"
               value={maxHops}
               onChange={(e) => setMaxHops(Number(e.target.value))}
               className="h-9 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-xs"
@@ -1028,8 +1069,10 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#4E5969]">默认图谱抽取模式</label>
+              <label htmlFor="kg-lr-default-mode" className="mb-1 block text-xs font-medium text-[#4E5969]">默认图谱抽取模式</label>
               <select
+                id="kg-lr-default-mode"
+                name="kg_lr_default_mode"
                 value={lrCfg.default_mode}
                 onChange={(e) => setLrCfg({ ...lrCfg, default_mode: e.target.value })}
                 className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 text-xs"
@@ -1040,8 +1083,10 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#4E5969]">默认 GraphRAG 遍历跳数</label>
+              <label htmlFor="kg-lr-max-hops" className="mb-1 block text-xs font-medium text-[#4E5969]">默认 GraphRAG 遍历跳数</label>
               <select
+                id="kg-lr-max-hops"
+                name="kg_lr_max_hops"
                 value={lrCfg.max_hops}
                 onChange={(e) => setLrCfg({ ...lrCfg, max_hops: Number(e.target.value) })}
                 className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 text-xs"
@@ -1054,6 +1099,8 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             <div className="flex items-center gap-4 sm:col-span-2">
               <label className="inline-flex items-center gap-1.5 text-xs text-[#1D2129]">
                 <input
+                  id="kg-lr-auto-fuse"
+                  name="kg_lr_auto_fuse"
                   type="checkbox"
                   checked={lrCfg.graphrag_auto_fuse}
                   onChange={(e) => setLrCfg({ ...lrCfg, graphrag_auto_fuse: e.target.checked })}
@@ -1062,6 +1109,8 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
               </label>
               <label className="inline-flex items-center gap-1.5 text-xs text-[#1D2129]">
                 <input
+                  id="kg-lr-enabled"
+                  name="kg_lr_enabled"
                   type="checkbox"
                   checked={lrCfg.lightrag_enabled}
                   onChange={(e) => setLrCfg({ ...lrCfg, lightrag_enabled: e.target.checked })}
@@ -1070,8 +1119,10 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
               </label>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#4E5969]">LightRAG Server URL</label>
+              <label htmlFor="kg-lr-base-url" className="mb-1 block text-xs font-medium text-[#4E5969]">LightRAG Server URL</label>
               <input
+                id="kg-lr-base-url"
+                name="kg_lr_base_url"
                 value={lrCfg.lightrag_base_url}
                 onChange={(e) => setLrCfg({ ...lrCfg, lightrag_base_url: e.target.value })}
                 className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs"
@@ -1079,10 +1130,12 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#4E5969]">
+              <label htmlFor="kg-lr-api-key" className="mb-1 block text-xs font-medium text-[#4E5969]">
                 LightRAG API Key {lrCfg.has_lightrag_key ? '（已加密）' : '（可选）'}
               </label>
               <input
+                id="kg-lr-api-key"
+                name="kg_lr_api_key"
                 type="password"
                 value={lrCfg.lightrag_api_key}
                 onChange={(e) => setLrCfg({ ...lrCfg, lightrag_api_key: e.target.value })}

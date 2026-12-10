@@ -186,6 +186,9 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
             <input
+              id="faq-search-keyword"
+              name="faq_search_keyword"
+              aria-label="搜索 FAQ 标准问、相似问或回答"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && loadEntries()}
@@ -299,12 +302,16 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
               </div>
               <div className="flex items-center gap-1.5">
                 <button
+                  type="button"
+                  aria-label={`编辑 FAQ：${e.standard_question}`}
                   onClick={() => openEdit(e)}
                   className="rounded-lg border border-[#E5E7EB] p-1.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
                 <button
+                  type="button"
+                  aria-label={`删除 FAQ：${e.standard_question}`}
                   onClick={() => removeEntry(e)}
                   className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
                 >
@@ -360,15 +367,17 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
               <h2 className="text-sm font-semibold text-[#1D2129]">
                 {editId ? '编辑结构化 FAQ' : '新建结构化 FAQ（对标 WeKnora 反例问隔离引擎）'}
               </h2>
-              <button onClick={() => setModalOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button type="button" aria-label="关闭结构化 FAQ 弹窗" onClick={() => setModalOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3.5 p-6 text-xs">
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="sm:col-span-2">
-                  <label className="mb-1 block font-medium text-[#4E5969]">标准问题 *</label>
+                  <label htmlFor="faq-std-q" className="mb-1 block font-medium text-[#4E5969]">标准问题 *</label>
                   <input
+                    id="faq-std-q"
+                    name="faq_std_q"
                     value={stdQ}
                     onChange={(e) => setStdQ(e.target.value)}
                     placeholder="如：加班到很晚打车能报销吗？"
@@ -376,8 +385,10 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">分类标签</label>
+                  <label htmlFor="faq-tag-name" className="mb-1 block font-medium text-[#4E5969]">分类标签</label>
                   <input
+                    id="faq-tag-name"
+                    name="faq_tag_name"
                     value={tagName}
                     onChange={(e) => setTagName(e.target.value)}
                     placeholder="差旅报销"
@@ -387,8 +398,10 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-medium text-[#065F46]">相似问法（每行一条，参与向量召回）</label>
+                  <label htmlFor="faq-sim-qs" className="mb-1 block font-medium text-[#065F46]">相似问法（每行一条，参与向量召回）</label>
                   <textarea
+                    id="faq-sim-qs"
+                    name="faq_sim_qs"
                     value={simQs}
                     onChange={(e) => setSimQs(e.target.value)}
                     rows={3}
@@ -397,10 +410,12 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-rose-700">
+                  <label htmlFor="faq-neg-qs" className="mb-1 block font-medium text-rose-700">
                     反例问题（每行一条，绝不向量化 + 检索时精确过滤！）
                   </label>
                   <textarea
+                    id="faq-neg-qs"
+                    name="faq_neg_qs"
                     value={negQs}
                     onChange={(e) => setNegQs(e.target.value)}
                     rows={3}
@@ -410,10 +425,12 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
                 </div>
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">
+                <label htmlFor="faq-answers-text" className="mb-1 block font-medium text-[#4E5969]">
                   标准回答 *（多条候选回答可用单独一行 <code>---</code> 分隔）
                 </label>
                 <textarea
+                  id="faq-answers-text"
+                  name="faq_answers_text"
                   value={answersText}
                   onChange={(e) => setAnswersText(e.target.value)}
                   rows={4}
@@ -423,8 +440,10 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
               </div>
               <div className="flex flex-wrap items-center gap-5 pt-1">
                 <div className="flex items-center gap-2">
-                  <span className="font-medium text-[#4E5969]">多回答策略：</span>
+                  <label htmlFor="faq-answer-strategy" className="font-medium text-[#4E5969]">多回答策略：</label>
                   <select
+                    id="faq-answer-strategy"
+                    name="faq_answer_strategy"
                     value={strategy}
                     onChange={(e) => setStrategy(e.target.value as 'all' | 'random')}
                     className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2"
@@ -434,11 +453,11 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
                   </select>
                 </div>
                 <label className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={isRec} onChange={(e) => setIsRec(e.target.checked)} className="accent-[#047857]" />
+                  <input id="faq-is-rec" name="faq_is_recommended" type="checkbox" checked={isRec} onChange={(e) => setIsRec(e.target.checked)} className="accent-[#047857]" />
                   标记推荐问答
                 </label>
                 <label className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="accent-[#047857]" />
+                  <input id="faq-enabled" name="faq_enabled" type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="accent-[#047857]" />
                   启用检索
                 </label>
               </div>
@@ -464,22 +483,25 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
           <div className="w-full max-w-2xl rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
               <h2 className="text-sm font-semibold text-[#1D2129]">批量 FAQ 导入（SHA-256 去重预检）</h2>
-              <button onClick={() => setBatchOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button type="button" aria-label="关闭批量导入弹窗" onClick={() => setBatchOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3 p-6 text-xs">
               <div className="flex items-center gap-4">
                 <label className="flex items-center gap-1.5">
-                  <input type="radio" checked={batchMode === 'append'} onChange={() => setBatchMode('append')} />
+                  <input id="faq-batch-append" name="faq_batch_mode" type="radio" checked={batchMode === 'append'} onChange={() => setBatchMode('append')} />
                   增量追加（自动按内容哈希去重）
                 </label>
                 <label className="flex items-center gap-1.5">
-                  <input type="radio" checked={batchMode === 'replace'} onChange={() => setBatchMode('replace')} />
+                  <input id="faq-batch-replace" name="faq_batch_mode" type="radio" checked={batchMode === 'replace'} onChange={() => setBatchMode('replace')} />
                   全量覆盖重建
                 </label>
               </div>
               <textarea
+                id="faq-batch-json"
+                name="faq_batch_json"
+                aria-label="批量 FAQ 导入 JSON 内容"
                 value={batchJson}
                 onChange={(e) => setBatchJson(e.target.value)}
                 rows={10}

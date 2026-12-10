@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.79] - 2026-12-10
+### UI & A11y Milestone — 100% App-Wide Form Control Accessibility (`0` Missing `id`/`name` Across All 40+ Components)
+- **Final 81 Knowledge Controls Cleared (`KBFAQWorkbench.tsx`, `KBGraphPanel.tsx`, `KnowledgePage.tsx`)**: Bound every remaining input, select, textarea, radio, checkbox, and modal close/action icon button across FAQ management & dry-run batch import, 2-Hop GraphRAG canvas/list/query/LightRAG settings, KB retrieval playground, chunk/rechunk/tag/URL/paste/FAQ modals, and Rerank/RAGFlow plugin forms with explicit `id`, `name`, `htmlFor`, and `aria-label`.
+- **App-Wide Zero-Gap Verification**: Automated JSX-aware scanner verified **0** form controls missing `id`/`name` across the entire `web/src/` codebase (`App.tsx` + all 39 components).
+
 ## [0.1.78] - 2026-12-10
 ### UI & A11y — Workspace Form A11y Sweep #2 (Eval Workbench, MCP Connectors, Skills IDE & Agents 5-Tab Workbench)
 - **79 Form Controls Cleared Across 4 Core Workbenches (`EvalWorkbench.tsx`, `ConnectorsPage.tsx`, `SkillsPage.tsx`, `AgentsWorkbench.tsx`)**: Bound every input, select, textarea, checkbox, and modal close/swatch button across Eval suite/case builders, 3-step MCP Connector wizard & tool tester, Skills IDE / security risk override / ZIP upload / batch scope & category modals, and the 5-tab Agents Workbench (Basic, Caps, ReAct/Tool Matrix, Sandbox, Channels, Access/A2A, Canary Routing & LCS Diff modal) with explicit semantic `id`, `name`, `htmlFor`, and `aria-label`.

@@ -630,6 +630,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             </div>
             <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 text-xs font-medium text-[#1D2129]">
               <input
+                id="kbp-rerank-enabled"
+                name="rerank_enabled"
                 type="checkbox"
                 checked={plugins.rerank_enabled}
                 onChange={(e) => setPlugins({ ...plugins, rerank_enabled: e.target.checked })}
@@ -641,8 +643,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
 
           <div className="space-y-3 text-xs">
             <div>
-              <label className="mb-1 block font-medium text-[#4E5969]">Rerank API Endpoint</label>
+              <label htmlFor="kbp-rerank-url" className="mb-1 block font-medium text-[#4E5969]">Rerank API Endpoint</label>
               <input
+                id="kbp-rerank-url"
+                name="rerank_base_url"
                 value={plugins.rerank_base_url}
                 onChange={(e) => setPlugins({ ...plugins, rerank_base_url: e.target.value })}
                 placeholder="https://api.siliconflow.cn/v1/rerank"
@@ -651,8 +655,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">Rerank Model</label>
+                <label htmlFor="kbp-rerank-model" className="mb-1 block font-medium text-[#4E5969]">Rerank Model</label>
                 <input
+                  id="kbp-rerank-model"
+                  name="rerank_model"
                   value={plugins.rerank_model}
                   onChange={(e) => setPlugins({ ...plugins, rerank_model: e.target.value })}
                   placeholder="BAAI/bge-reranker-v2-m3"
@@ -660,10 +666,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">
+                <label htmlFor="kbp-rerank-key" className="mb-1 block font-medium text-[#4E5969]">
                   API Key {plugins.rerank_has_key ? `(${plugins.rerank_masked_key})` : '(未配置)'}
                 </label>
                 <input
+                  id="kbp-rerank-key"
+                  name="rerank_api_key"
                   type="password"
                   autoComplete="new-password"
                   value={rerankKeyInput}
@@ -709,6 +717,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             </div>
             <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 text-xs font-medium text-[#1D2129]">
               <input
+                id="kbp-ragflow-enabled"
+                name="ragflow_enabled"
                 type="checkbox"
                 checked={plugins.ragflow_enabled}
                 onChange={(e) => setPlugins({ ...plugins, ragflow_enabled: e.target.checked })}
@@ -721,8 +731,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">RAGFlow Server Base URL</label>
+                <label htmlFor="kbp-ragflow-url" className="mb-1 block font-medium text-[#4E5969]">RAGFlow Server Base URL</label>
                 <input
+                  id="kbp-ragflow-url"
+                  name="ragflow_base_url"
                   value={plugins.ragflow_base_url}
                   onChange={(e) => setPlugins({ ...plugins, ragflow_base_url: e.target.value })}
                   placeholder="http://127.0.0.1:9380"
@@ -730,10 +742,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">
+                <label htmlFor="kbp-ragflow-key" className="mb-1 block font-medium text-[#4E5969]">
                   RAGFlow API Key {plugins.ragflow_has_key ? `(${plugins.ragflow_masked_key})` : '(未配置)'}
                 </label>
                 <input
+                  id="kbp-ragflow-key"
+                  name="ragflow_api_key"
                   type="password"
                   autoComplete="new-password"
                   value={ragflowKeyInput}
@@ -744,8 +758,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               </div>
             </div>
             <div>
-              <label className="mb-1 block font-medium text-[#4E5969]">默认映射 Dataset ID（各知识库也可在配置页独立指定）</label>
+              <label htmlFor="kbp-ragflow-ds" className="mb-1 block font-medium text-[#4E5969]">默认映射 Dataset ID（各知识库也可在配置页独立指定）</label>
               <input
+                id="kbp-ragflow-ds"
+                name="ragflow_default_dataset_id"
                 value={plugins.ragflow_default_dataset_id}
                 onChange={(e) => setPlugins({ ...plugins, ragflow_default_dataset_id: e.target.value })}
                 placeholder="例如：ds-a1b2c3d4（支持一部门一 Dataset 硬隔离映射）"
@@ -836,6 +852,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               </span>
             )}
             <input
+              id="kbp-zip-import"
+              name="kb_zip_import"
+              aria-label="导入知识库 ZIP 压缩包"
               ref={zipImportInputRef}
               type="file"
               accept=".zip"
@@ -1027,6 +1046,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             )}
             <div className="flex flex-wrap items-center gap-2.5">
               <input
+                id="kbp-file-upload"
+                name="kb_file_upload"
+                aria-label="上传知识库文档文件"
                 ref={fileInputRef}
                 type="file"
                 multiple
@@ -1229,6 +1251,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   <tr>
                     <th className="w-9 px-3 py-3">
                       <input
+                        id="kbp-select-all-docs"
+                        name="kb_select_all_docs"
                         type="checkbox"
                         aria-label="全选当前筛选文档"
                         checked={allFilteredSelected}
@@ -1267,6 +1291,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                       <tr key={d.id} className={`hover:bg-[#F7F8FA]/80 ${isChecked ? 'bg-[#E6F4EE]/30' : ''}`}>
                         <td className="px-3 py-3.5 align-top">
                           <input
+                            id={`kbp-doc-select-${d.id}`}
+                            name={`kb_doc_select_${d.id}`}
                             type="checkbox"
                             aria-label={`选择文档 ${d.filename}`}
                             checked={isChecked}
@@ -1430,8 +1456,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 text-xs lg:col-span-4">
               <div className="font-semibold text-[#1D2129]">检索参数与权限隔离调试</div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">测试查询问题</label>
+                <label htmlFor="kbp-test-query" className="mb-1 block font-medium text-[#4E5969]">测试查询问题</label>
                 <textarea
+                  id="kbp-test-query"
+                  name="kb_test_query"
                   rows={3}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
@@ -1439,8 +1467,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">模拟员工部门（验证 SQL 硬隔离）</label>
+                <label htmlFor="kbp-test-dept" className="mb-1 block font-medium text-[#4E5969]">模拟员工部门（验证 SQL 硬隔离）</label>
                 <select
+                  id="kbp-test-dept"
+                  name="kb_test_dept"
                   value={testDept}
                   onChange={(e) => setTestDept(e.target.value)}
                   className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#1D2129]"
@@ -1454,8 +1484,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">检索模式</label>
+                  <label htmlFor="kbp-test-mode" className="mb-1 block font-medium text-[#4E5969]">检索模式</label>
                   <select
+                    id="kbp-test-mode"
+                    name="kb_test_mode"
                     value={testMode}
                     onChange={(e) => setTestMode(e.target.value as any)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[#1D2129]"
@@ -1466,8 +1498,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">返回 TopK</label>
+                  <label htmlFor="kbp-test-topk" className="mb-1 block font-medium text-[#4E5969]">返回 TopK</label>
                   <input
+                    id="kbp-test-topk"
+                    name="kb_test_topk"
                     type="number"
                     min={1}
                     max={20}
@@ -1479,12 +1513,14 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               </div>
               <div>
                 <div className="mb-1 flex justify-between text-[#4E5969]">
-                  <span>向量权重 / 关键词权重</span>
+                  <label htmlFor="kbp-test-vecw">向量权重 / 关键词权重</label>
                   <span className="font-mono text-[#065F46]">
                     {testVecW.toFixed(2)} / {(1 - testVecW).toFixed(2)}
                   </span>
                 </div>
                 <input
+                  id="kbp-test-vecw"
+                  name="kb_test_vecw"
                   type="range"
                   min={0}
                   max={1}
@@ -1496,10 +1532,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               </div>
               <div>
                 <div className="mb-1 flex justify-between text-[#4E5969]">
-                  <span>最低相似度阈值（支持自动降级）</span>
+                  <label htmlFor="kbp-test-threshold">最低相似度阈值（支持自动降级）</label>
                   <span className="font-mono text-[#065F46]">{testThreshold.toFixed(2)}</span>
                 </div>
                 <input
+                  id="kbp-test-threshold"
+                  name="kb_test_threshold"
                   type="range"
                   min={0}
                   max={0.8}
@@ -1511,8 +1549,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               </div>
               <div className="space-y-2.5 border-t border-[#F2F3F5] pt-3">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">重排精排引擎（Composite Reranker）</label>
+                  <label htmlFor="kbp-test-rerank-mode" className="mb-1 block font-medium text-[#4E5969]">重排精排引擎（Composite Reranker）</label>
                   <select
+                    id="kbp-test-rerank-mode"
+                    name="kb_test_rerank_mode"
                     value={testRerankMode}
                     onChange={(e) => setTestRerankMode(e.target.value as any)}
                     className="h-8 w-full rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#1D2129]"
@@ -1526,6 +1566,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 </div>
                 <label className="flex items-center gap-2 text-[#1D2129]">
                   <input
+                    id="kbp-test-hyde"
+                    name="kb_test_hyde"
                     type="checkbox"
                     checked={testHyDE}
                     onChange={(e) => setTestHyDE(e.target.checked)}
@@ -1535,6 +1577,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 </label>
                 <label className="flex items-center gap-2 text-[#1D2129]">
                   <input
+                    id="kbp-test-mmr"
+                    name="kb_test_mmr"
                     type="checkbox"
                     checked={testMMR}
                     onChange={(e) => setTestMMR(e.target.checked)}
@@ -1544,6 +1588,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 </label>
                 <label className="flex items-center gap-2 text-[#1D2129]">
                   <input
+                    id="kbp-test-neighbor"
+                    name="kb_test_neighbor"
                     type="checkbox"
                     checked={testNeighborWindow}
                     onChange={(e) => setTestNeighborWindow(e.target.checked)}
@@ -1553,6 +1599,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 </label>
                 <label className="flex items-center gap-2 text-[#1D2129]">
                   <input
+                    id="kbp-test-scope"
+                    name="kb_test_scope"
                     type="checkbox"
                     checked={testScopeOnlyCurrent}
                     onChange={(e) => setTestScopeOnlyCurrent(e.target.checked)}
@@ -1561,8 +1609,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   仅检索当前知识库（取消则跨所有授权库）
                 </label>
                 <div className="pt-1">
-                  <label className="mb-1 block font-medium text-[#4E5969]">按标签过滤（逗号分隔，可选）</label>
+                  <label htmlFor="kbp-test-tags" className="mb-1 block font-medium text-[#4E5969]">按标签过滤（逗号分隔，可选）</label>
                   <input
+                    id="kbp-test-tags"
+                    name="kb_test_tags"
                     value={testTags}
                     onChange={(e) => setTestTags(e.target.value)}
                     placeholder="如：差旅报销, 2026制度"
@@ -1742,16 +1792,20 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">知识库名称</label>
+                  <label htmlFor="kbp-cfg-name" className="mb-1 block font-medium text-[#4E5969]">知识库名称</label>
                   <input
+                    id="kbp-cfg-name"
+                    name="kb_cfg_name"
                     value={cfgForm.name || ''}
                     onChange={(e) => setCfgForm({ ...cfgForm, name: e.target.value })}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">知识库类型</label>
+                  <label htmlFor="kbp-cfg-type" className="mb-1 block font-medium text-[#4E5969]">知识库类型</label>
                   <select
+                    id="kbp-cfg-type"
+                    name="kb_cfg_type"
                     value={cfgForm.kb_type || 'document'}
                     onChange={(e) => setCfgForm({ ...cfgForm, kb_type: e.target.value })}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#1D2129]"
@@ -1763,7 +1817,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               </div>
 
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">部门硬隔离可见范围 (SQL RBAC)</label>
+                <div className="mb-1 block font-medium text-[#4E5969]">部门硬隔离可见范围 (SQL RBAC)</div>
                 <div className="flex flex-wrap gap-2">
                   {departments.map((d) => {
                     const checked = (cfgForm.allowed_dept_ids || []).includes(d.id)
@@ -1775,6 +1829,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                         }`}
                       >
                         <input
+                          id={`kbp-cfg-dept-${d.id}`}
+                          name={`kb_cfg_dept_${d.id}`}
                           type="checkbox"
                           checked={checked}
                           onChange={() => {
@@ -1794,10 +1850,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               <div className="grid grid-cols-2 gap-4 rounded-xl border border-[#F2F3F5] bg-[#FAFAFB] p-3.5">
                 <div>
                   <div className="mb-1 flex justify-between font-medium text-[#4E5969]">
-                    <span>切片大小 (Chunk Size)</span>
+                    <label htmlFor="kbp-cfg-chunk-size">切片大小 (Chunk Size)</label>
                     <span className="font-mono text-[#065F46]">{cfgForm.chunk_size || 600} 字</span>
                   </div>
                   <input
+                    id="kbp-cfg-chunk-size"
+                    name="kb_cfg_chunk_size"
                     type="range"
                     min={200}
                     max={1500}
@@ -1809,10 +1867,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 </div>
                 <div>
                   <div className="mb-1 flex justify-between font-medium text-[#4E5969]">
-                    <span>重叠窗口 (Overlap)</span>
+                    <label htmlFor="kbp-cfg-chunk-overlap">重叠窗口 (Overlap)</label>
                     <span className="font-mono text-[#065F46]">{cfgForm.chunk_overlap || 100} 字</span>
                   </div>
                   <input
+                    id="kbp-cfg-chunk-overlap"
+                    name="kb_cfg_chunk_overlap"
                     type="range"
                     min={0}
                     max={300}
@@ -1826,8 +1886,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">默认检索模式</label>
+                  <label htmlFor="kbp-cfg-retrieval" className="mb-1 block font-medium text-[#4E5969]">默认检索模式</label>
                   <select
+                    id="kbp-cfg-retrieval"
+                    name="kb_cfg_retrieval_mode"
                     value={cfgForm.retrieval_mode || 'hybrid'}
                     onChange={(e) => setCfgForm({ ...cfgForm, retrieval_mode: e.target.value })}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[#1D2129]"
@@ -1838,8 +1900,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">文档解析器</label>
+                  <label htmlFor="kbp-cfg-parser" className="mb-1 block font-medium text-[#4E5969]">文档解析器</label>
                   <select
+                    id="kbp-cfg-parser"
+                    name="kb_cfg_parser_driver"
                     value={cfgForm.parser_driver || 'weknora-docreader'}
                     onChange={(e) => setCfgForm({ ...cfgForm, parser_driver: e.target.value })}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[#1D2129]"
@@ -1850,8 +1914,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">Embedding 模型</label>
+                  <label htmlFor="kbp-cfg-embedding" className="mb-1 block font-medium text-[#4E5969]">Embedding 模型</label>
                   <input
+                    id="kbp-cfg-embedding"
+                    name="kb_cfg_embedding_model"
                     value={cfgForm.embedding_model || 'text-embedding-3-small'}
                     onChange={(e) => setCfgForm({ ...cfgForm, embedding_model: e.target.value })}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-[#1D2129]"
@@ -1861,8 +1927,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">FAQ 精准加权系数</label>
+                  <label htmlFor="kbp-cfg-faq-boost" className="mb-1 block font-medium text-[#4E5969]">FAQ 精准加权系数</label>
                   <input
+                    id="kbp-cfg-faq-boost"
+                    name="kb_cfg_faq_boost"
                     type="number"
                     step="0.05"
                     value={cfgForm.faq_score_boost ?? 1.25}
@@ -1871,8 +1939,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">外接 RAGFlow Dataset ID（可选）</label>
+                  <label htmlFor="kbp-cfg-ext-ds" className="mb-1 block font-medium text-[#4E5969]">外接 RAGFlow Dataset ID（可选）</label>
                   <input
+                    id="kbp-cfg-ext-ds"
+                    name="kb_cfg_external_dataset_id"
                     value={cfgForm.external_dataset_id || ''}
                     onChange={(e) => setCfgForm({ ...cfgForm, external_dataset_id: e.target.value })}
                     placeholder="切 RAGFlow 插件时按库映射"
@@ -1884,6 +1954,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               <div className="flex flex-wrap items-center gap-5 pt-1">
                 <label className="flex items-center gap-2 font-medium text-[#1D2129]">
                   <input
+                    id="kbp-cfg-mmr"
+                    name="kb_cfg_mmr_enabled"
                     type="checkbox"
                     checked={cfgForm.mmr_enabled ?? true}
                     onChange={(e) => setCfgForm({ ...cfgForm, mmr_enabled: e.target.checked })}
@@ -1893,6 +1965,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 </label>
                 <label className="flex items-center gap-2 font-medium text-[#1D2129]">
                   <input
+                    id="kbp-cfg-rerank"
+                    name="kb_cfg_rerank_enabled"
                     type="checkbox"
                     checked={cfgForm.rerank_enabled ?? false}
                     onChange={(e) => setCfgForm({ ...cfgForm, rerank_enabled: e.target.checked })}
@@ -1926,6 +2000,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 </button>
               </div>
               <textarea
+                id="kbp-chunk-preview-sample"
+                name="kb_chunk_preview_sample"
+                aria-label="实时切片预览示例文本"
                 rows={5}
                 value={previewSample}
                 onChange={(e) => setPreviewSample(e.target.value)}
@@ -2066,6 +2143,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                       {isEditing ? (
                         <div className="space-y-2">
                           <textarea
+                            id="kbp-edit-chunk-text"
+                            name="kb_edit_chunk_text"
+                            aria-label="编辑切片正文"
                             rows={4}
                             value={editingChunkText}
                             onChange={(e) => setEditingChunkText(e.target.value)}
@@ -2119,18 +2199,24 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <div className="w-full max-w-xl rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
                 <h3 className="text-sm font-semibold text-[#1D2129]">粘贴新建 Markdown 文档</h3>
-                <button onClick={() => setShowPasteDoc(false)} className="text-[#86909C]">
+                <button type="button" aria-label="关闭粘贴新建文档弹窗" onClick={() => setShowPasteDoc(false)} className="text-[#86909C]">
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <div className="space-y-3 p-5 text-xs">
                 <input
+                  id="kbp-paste-filename"
+                  name="kb_paste_filename"
+                  aria-label="粘贴文档名称"
                   value={docFilename}
                   onChange={(e) => setDocFilename(e.target.value)}
                   placeholder="文档名称（如：2026采购合规制度.md）"
                   className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
                 />
                 <textarea
+                  id="kbp-paste-content"
+                  name="kb_paste_content"
+                  aria-label="粘贴 Markdown 原文"
                   rows={8}
                   value={docContent}
                   onChange={(e) => setDocContent(e.target.value)}
@@ -2161,14 +2247,16 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     自动拦截内网/云元数据 SSRF 地址，正文去噪转 Markdown 并完成标题重叠切片 + 向量化
                   </p>
                 </div>
-                <button onClick={() => setShowURLModal(false)} className="text-[#86909C]">
+                <button type="button" aria-label="关闭网页抓取导入弹窗" onClick={() => setShowURLModal(false)} className="text-[#86909C]">
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <div className="space-y-3 p-5 text-xs">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">目标公开网页 URL *</label>
+                  <label htmlFor="kbp-import-url" className="mb-1 block font-medium text-[#4E5969]">目标公开网页 URL *</label>
                   <input
+                    id="kbp-import-url"
+                    name="kb_import_url"
                     value={importURL}
                     onChange={(e) => setImportURL(e.target.value)}
                     placeholder="https://docs.example.com/policy"
@@ -2176,8 +2264,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">文档标签（逗号分隔，可选）</label>
+                  <label htmlFor="kbp-import-url-tags" className="mb-1 block font-medium text-[#4E5969]">文档标签（逗号分隔，可选）</label>
                   <input
+                    id="kbp-import-url-tags"
+                    name="kb_import_url_tags"
                     value={importURLTags}
                     onChange={(e) => setImportURLTags(e.target.value)}
                     placeholder="官方文档, 2026"
@@ -2229,13 +2319,15 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
                 <h3 className="text-sm font-semibold text-[#1D2129]">编辑文档标签 · {tagEditDoc.filename}</h3>
-                <button onClick={() => setTagEditDoc(null)} className="text-[#86909C]">
+                <button type="button" aria-label="关闭编辑文档标签弹窗" onClick={() => setTagEditDoc(null)} className="text-[#86909C]">
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <div className="p-5 text-xs">
-                <label className="mb-1 block font-medium text-[#4E5969]">标签（逗号分隔）</label>
+                <label htmlFor="kbp-doc-tags-input" className="mb-1 block font-medium text-[#4E5969]">标签（逗号分隔）</label>
                 <input
+                  id="kbp-doc-tags-input"
+                  name="kb_doc_tags_input"
                   value={tagInput}
                   onChange={(e) => setTagInput(e.target.value)}
                   placeholder="财务制度, 2026新版, 全员必读"
@@ -2275,15 +2367,17 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
               <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
                 <h3 className="text-sm font-semibold text-[#1D2129]">按新参数一键重切 · {rechunkDoc.filename}</h3>
-                <button onClick={() => setRechunkDoc(null)} className="text-[#86909C]">
+                <button type="button" aria-label="关闭一键重切弹窗" onClick={() => setRechunkDoc(null)} className="text-[#86909C]">
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <div className="space-y-3 p-5 text-xs">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">切片字数</label>
+                    <label htmlFor="kbp-rechunk-size" className="mb-1 block font-medium text-[#4E5969]">切片字数</label>
                     <input
+                      id="kbp-rechunk-size"
+                      name="kb_rechunk_size"
                       type="number"
                       value={rechunkSize}
                       onChange={(e) => setRechunkSize(Number(e.target.value) || 600)}
@@ -2291,8 +2385,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">重叠字数</label>
+                    <label htmlFor="kbp-rechunk-overlap" className="mb-1 block font-medium text-[#4E5969]">重叠字数</label>
                     <input
+                      id="kbp-rechunk-overlap"
+                      name="kb_rechunk_overlap"
                       type="number"
                       value={rechunkOverlap}
                       onChange={(e) => setRechunkOverlap(Number(e.target.value) || 100)}
@@ -2301,10 +2397,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">
+                  <label htmlFor="kbp-rechunk-sep" className="mb-1 block font-medium text-[#4E5969]">
                     自定义分隔符（选填，如 <code>---</code> 或 <code>\n\n</code>；留空则按 Markdown 标题切分）
                   </label>
                   <input
+                    id="kbp-rechunk-sep"
+                    name="kb_rechunk_sep"
                     value={rechunkSep}
                     onChange={(e) => setRechunkSep(e.target.value)}
                     placeholder="---"
@@ -2358,7 +2456,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   <h3 className="text-sm font-semibold text-[#1D2129]">批量文档标签（已选 {selectedDocIds.length} 篇）</h3>
                   <p className="text-[11px] text-[#86909C]">用逗号或空格分隔多个标签，便于 Agent 与检索台按标签精准隔离</p>
                 </div>
-                <button onClick={() => setShowBatchTagModal(false)} className="text-[#86909C]">
+                <button type="button" aria-label="关闭批量标签弹窗" onClick={() => setShowBatchTagModal(false)} className="text-[#86909C]">
                   <X className="h-4 w-4" />
                 </button>
               </div>
@@ -2388,6 +2486,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   </button>
                 </div>
                 <input
+                  id="kbp-batch-tag-input"
+                  name="kb_batch_tag_input"
+                  aria-label="批量文档标签"
                   value={batchTagInput}
                   onChange={(e) => setBatchTagInput(e.target.value)}
                   placeholder="例如：2026新规, 财务制度, 必读"
@@ -2422,18 +2523,24 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   <h3 className="text-sm font-semibold text-[#1D2129]">批量导入企业 FAQ 问答对</h3>
                   <p className="text-[11px] text-[#86909C]">支持 `Q: / A:` 文本格式或两列 CSV（`问题,答案`），命中时享有 1.25x 优先加权</p>
                 </div>
-                <button onClick={() => setShowFAQModal(false)} className="text-[#86909C]">
+                <button type="button" aria-label="关闭 FAQ 导入弹窗" onClick={() => setShowFAQModal(false)} className="text-[#86909C]">
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <div className="space-y-3 p-5 text-xs">
                 <input
+                  id="kbp-faq-filename"
+                  name="kb_faq_filename"
+                  aria-label="FAQ 批次名称"
                   value={faqFilename}
                   onChange={(e) => setFaqFilename(e.target.value)}
                   placeholder="批次名称"
                   className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
                 />
                 <textarea
+                  id="kbp-faq-raw-text"
+                  name="kb_faq_raw_text"
+                  aria-label="FAQ 批量导入正文"
                   rows={8}
                   value={faqRawText}
                   onChange={(e) => setFaqRawText(e.target.value)}
