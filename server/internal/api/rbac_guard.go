@@ -74,8 +74,8 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				}
 			}
 			if path == "/api/v1/knowledge-bases/reindex" ||
-				(strings.HasPrefix(path, "/api/v1/knowledge-bases/") && method == http.MethodDelete) {
-				return false, "dept_admin", "知识库删除与全库向量重索引仅限部门主管或企业超级管理员执行"
+				(strings.HasPrefix(path, "/api/v1/knowledge-bases/") && (method == http.MethodDelete || strings.HasSuffix(path, "/documents/batch-delete"))) {
+				return false, "dept_admin", "知识库删除、批量删除与全库向量重索引仅限部门主管或企业超级管理员执行"
 			}
 			if strings.HasPrefix(path, "/api/v1/channels/") &&
 				(strings.HasSuffix(path, "/simulate") || strings.HasSuffix(path, "/card-callback") || strings.HasSuffix(path, "/test-connection") || strings.HasSuffix(path, "/send-test")) {

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
@@ -519,8 +521,42 @@ func (s *Server) handleImportKBURL(w http.ResponseWriter, r *http.Request) {
 
 // ==================== 3. DOCUMENT TAGS & ONE-CLICK RE-CHUNK ====================
 
+func normalizeTags(tags []string) []string {
+	seen := make(map[string]bool, len(tags))
+	out := make([]string, 0, len(tags))
+	for _, t := range tags {
+		t = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(t), "#"))
+		if t == "" || seen[t] {
+			continue
+		}
+		if len([]rune(t)) > 32 {
+			t = string([]rune(t)[:32])
+		}
+		seen[t] = true
+		out = append(out, t)
+		if len(out) >= 20 {
+			break
+		}
+	}
+	return out
+}
+
+func mergeDocTags(existing, incoming []string, mode string) []string {
+	if strings.EqualFold(strings.TrimSpace(mode), "replace") {
+		return normalizeTags(incoming)
+	}
+	combined := make([]string, 0, len(existing)+len(incoming))
+	combined = append(combined, existing...)
+	combined = append(combined, incoming...)
+	return normalizeTags(combined)
+}
+
 func (s *Server) handleUpdateDocTags(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该知识库文档标签"})
+		return
+	}
 	docID := r.PathValue("docId")
 	var body struct {
 		Tags []string `json:"tags"`
@@ -529,16 +565,21 @@ func (s *Server) handleUpdateDocTags(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	_, err := s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET tags=$3 WHERE id=$1 AND kb_id=$2`, docID, kbID, nonNilSlice(body.Tags))
+	cleaned := normalizeTags(body.Tags)
+	_, err := s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET tags=$3 WHERE id=$1 AND kb_id=$2`, docID, kbID, cleaned)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": docID, "tags": nonNilSlice(body.Tags)})
+	writeJSON(w, http.StatusOK, map[string]any{"id": docID, "tags": cleaned})
 }
 
 func (s *Server) handleRechunkDoc(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权重切该知识库文档"})
+		return
+	}
 	docID := r.PathValue("docId")
 	var body struct {
 		ChunkSize       int    `json:"chunk_size"`
@@ -558,6 +599,196 @@ func (s *Server) handleRechunkDoc(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r.Context(), r, "rechunk_kb_doc", "kb_document", docID, map[string]any{"chunk_count": cnt, "separator": body.CustomSeparator})
 	writeJSON(w, http.StatusOK, map[string]any{"id": docID, "chunk_count": cnt})
+}
+
+// handleReparseKBDoc fetches the original uploaded binary from ObjectStore (RustFS/S3/OSS)
+// and re-runs the KB's latest DocParser + VLM/ASR + Chunking + Embedding pipeline in place.
+func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权重解析该知识库文档"})
+		return
+	}
+	docID := r.PathValue("docId")
+	var filename, objKey string
+	err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT filename, COALESCE(object_key,'') FROM kb_documents WHERE id=$1 AND kb_id=$2
+	`, docID, kbID).Scan(&filename, &objKey)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "文档不存在"})
+		return
+	}
+	if objKey == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "该文档为粘贴文本或网页导入，未归档原始二进制文件，请使用「重切」调整分块策略"})
+		return
+	}
+	if s.registry.Storage == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "对象存储引擎未就绪，无法读取原始文件"})
+		return
+	}
+	rc, _, err := s.registry.Storage.Get(r.Context(), objKey)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "从对象存储读取原始文件失败: " + err.Error()})
+		return
+	}
+	defer rc.Close()
+	rawBytes, err := io.ReadAll(io.LimitReader(rc, 32<<20))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "读取对象存储数据流失败: " + err.Error()})
+		return
+	}
+
+	pgk, isPG := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	var md string
+	parserUsed := s.registry.Parser.Name()
+	var parsedImages []core.ParsedImageAsset
+	if dr, ok := s.registry.Parser.(*drivers.WeKnoraDocReaderParser); ok {
+		kbCfg := drivers.DefaultKBFullConfig()
+		if isPG {
+			kbCfg = pgk.LoadKBConfig(r.Context(), kbID)
+		}
+		rich, pErr := dr.ParseRich(r.Context(), filename, bytes.NewReader(rawBytes), drivers.DocParseOptions{
+			Rules:       kbCfg.ParserEngineRules,
+			EnableVLM:   kbCfg.ImageProcessing.Enabled,
+			VLMPipeline: kbCfg.ImageProcessing.Pipeline,
+			VLMModelID:  kbCfg.ImageProcessing.VLMModelID,
+			VLMPrompt:   kbCfg.ImageProcessing.CustomPrompt,
+			MaxImages:   kbCfg.ImageProcessing.MaxImagesPerDoc,
+			EnableASR:   kbCfg.AudioProcessing.Enabled,
+			ASRModelID:  kbCfg.AudioProcessing.ASRModelID,
+			ASRLanguage: kbCfg.AudioProcessing.Language,
+			ASRPrompt:   kbCfg.AudioProcessing.Prompt,
+		})
+		if pErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "重新解析失败: " + pErr.Error()})
+			return
+		}
+		md = rich.Markdown
+		parserUsed = rich.EngineUsed
+		parsedImages = rich.Images
+	} else {
+		md, err = s.registry.Parser.ParseToMarkdown(r.Context(), filename, bytes.NewReader(rawBytes))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "重新解析失败: " + err.Error()})
+			return
+		}
+	}
+
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM kb_chunks WHERE doc_id=$1`, docID)
+	_, err = s.store.Pool.Exec(r.Context(), `
+		UPDATE kb_documents SET raw_markdown=$3, parser_used=$4, status='indexing' WHERE id=$1 AND kb_id=$2
+	`, docID, kbID, md, parserUsed)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	chunkCount := 0
+	if isPG {
+		cnt, iErr := pgk.IndexDocumentV2(r.Context(), kbID, docID, filename, md, parsedImages)
+		if iErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": iErr.Error()})
+			return
+		}
+		chunkCount = cnt
+	}
+	s.audit(r.Context(), r, "reparse_kb_doc", "kb_document", docID, map[string]any{
+		"kb_id": kbID, "filename": filename, "parser": parserUsed, "chunks": chunkCount, "images": len(parsedImages),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": docID, "kb_id": kbID, "filename": filename, "parser": parserUsed,
+		"chars": len([]rune(md)), "chunks": chunkCount, "chunk_count": chunkCount,
+		"images": len(parsedImages), "images_count": len(parsedImages), "status": "indexed",
+	})
+}
+
+func (s *Server) handleBatchDeleteKBDocs(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权批量删除该知识库文档"})
+		return
+	}
+	var body struct {
+		DocIDs []string `json:"doc_ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.DocIDs) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "doc_ids 不能为空"})
+		return
+	}
+	if len(body.DocIDs) > 200 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单次最多批量删除 200 篇文档"})
+		return
+	}
+	deletedIDs := make([]string, 0, len(body.DocIDs))
+	gcCount := 0
+	for _, docID := range body.DocIDs {
+		docID = strings.TrimSpace(docID)
+		if docID == "" {
+			continue
+		}
+		var objKey string
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(object_key,'') FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&objKey)
+		tag, err := s.store.Pool.Exec(r.Context(), `DELETE FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID)
+		if err == nil && tag.RowsAffected() > 0 {
+			deletedIDs = append(deletedIDs, docID)
+			if objKey != "" && s.registry.Storage != nil {
+				if s.registry.Storage.Delete(r.Context(), objKey) == nil {
+					gcCount++
+				}
+			}
+		}
+	}
+	s.audit(r.Context(), r, "batch_delete_kb_docs", "knowledge_base", kbID, map[string]any{
+		"deleted_count": len(deletedIDs), "object_gc_count": gcCount,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deleted_count": len(deletedIDs), "deleted_ids": deletedIDs, "object_gc_count": gcCount,
+	})
+}
+
+func (s *Server) handleBatchTagKBDocs(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权批量打标该知识库文档"})
+		return
+	}
+	var body struct {
+		DocIDs []string `json:"doc_ids"`
+		Tags   []string `json:"tags"`
+		Mode   string   `json:"mode"` // append (default) | replace
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.DocIDs) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "doc_ids 不能为空"})
+		return
+	}
+	if len(body.DocIDs) > 200 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单次最多批量打标 200 篇文档"})
+		return
+	}
+	mode := strings.TrimSpace(body.Mode)
+	if mode == "" {
+		mode = "append"
+	}
+	updated := 0
+	for _, docID := range body.DocIDs {
+		docID = strings.TrimSpace(docID)
+		if docID == "" {
+			continue
+		}
+		var existing []string
+		err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(tags,'{}') FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&existing)
+		if err != nil {
+			continue
+		}
+		merged := mergeDocTags(existing, body.Tags, mode)
+		if tag, uErr := s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET tags=$3 WHERE id=$1 AND kb_id=$2`, docID, kbID, merged); uErr == nil && tag.RowsAffected() > 0 {
+			updated++
+		}
+	}
+	s.audit(r.Context(), r, "batch_tag_kb_docs", "knowledge_base", kbID, map[string]any{
+		"updated_count": updated, "mode": mode, "tags": normalizeTags(body.Tags),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"updated_count": updated, "mode": mode})
 }
 
 // ==================== 4. LIGHTWEIGHT PG17 KNOWLEDGE GRAPH ====================

@@ -15,6 +15,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/observability"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -464,6 +465,10 @@ func (s *Server) handleTestObservability(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该知识库上传文档"})
+		return
+	}
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid multipart form"})
 		return
@@ -479,6 +484,11 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	rawBytes, err := io.ReadAll(io.LimitReader(file, 32<<20))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
+		return
+	}
+	if err := security.ValidateUploadedFile(cleanName, rawBytes); err != nil {
+		s.audit(r.Context(), r, "kb_upload_blocked", "knowledge_base", kbID, map[string]any{"filename": cleanName, "reason": err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
@@ -560,7 +570,8 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id": docID, "kb_id": kbID, "filename": cleanName, "parser": parserUsed,
-		"chars": len(md), "chunks": chunkCount, "images": len(parsedImages),
+		"chars": len(md), "chunks": chunkCount, "chunk_count": chunkCount,
+		"images": len(parsedImages), "images_count": len(parsedImages),
 		"status": "indexed", "object_key": objKey, "storage_provider": objProv,
 	})
 }

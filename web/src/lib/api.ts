@@ -513,6 +513,9 @@ export interface KBDocItem {
   tags?: string[]
   source_url?: string
   custom_separator?: string
+  object_key?: string
+  object_size?: number
+  storage_provider?: string
   status: string
   created_at: string
 }

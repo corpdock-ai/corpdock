@@ -244,13 +244,22 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteKBDoc(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权删除该知识库文档"})
+		return
+	}
 	docID := r.PathValue("docId")
+	var objKey string
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(object_key,'') FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&objKey)
 	_, err := s.store.Pool.Exec(r.Context(), `DELETE FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "delete_kb_doc", "kb_document", docID, map[string]any{"kb_id": kbID})
+	if objKey != "" && s.registry.Storage != nil {
+		_ = s.registry.Storage.Delete(r.Context(), objKey)
+	}
+	s.audit(r.Context(), r, "delete_kb_doc", "kb_document", docID, map[string]any{"kb_id": kbID, "object_key_gc": objKey != ""})
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": docID})
 }
 

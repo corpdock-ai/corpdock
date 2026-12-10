@@ -79,9 +79,19 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
   const [wizardMode, setWizardMode] = useState<'create' | 'edit'>('create')
   const [wizardKB, setWizardKB] = useState<KBItem | null>(null)
 
-  // Detail: Documents, Batch Upload Queue & Chunks
+  // Detail: Documents, Batch Upload Queue, Drag-Drop, Filters & Batch Ops
   const [docs, setDocs] = useState<KBDocItem[]>([])
   const [uploadingFile, setUploadingFile] = useState(false)
+  const [dragOverDocs, setDragOverDocs] = useState(false)
+  const [docSearch, setDocSearch] = useState('')
+  const [docTypeFilter, setDocTypeFilter] = useState<'all' | 'document' | 'faq'>('all')
+  const [docTagFilter, setDocTagFilter] = useState('')
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
+  const [reparsingDocId, setReparsingDocId] = useState<string | null>(null)
+  const [showBatchTagModal, setShowBatchTagModal] = useState(false)
+  const [batchTagInput, setBatchTagInput] = useState('')
+  const [batchTagMode, setBatchTagMode] = useState<'append' | 'replace'>('append')
+  const [batchBusy, setBatchBusy] = useState(false)
   const [uploadQueue, setUploadQueue] = useState<
     Array<{ name: string; status: 'pending' | 'uploading' | 'done' | 'error'; detail?: string }>
   >([])
@@ -199,7 +209,9 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
 
   async function loadDocs(kbId: string) {
     const res = await apiJSON<{ items: KBDocItem[] }>(`/api/v1/knowledge-bases/${kbId}/documents`)
-    setDocs(res.items || [])
+    const list = res.items || []
+    setDocs(list)
+    setSelectedDocIds((prev) => prev.filter((id) => list.some((d) => d.id === id)))
   }
 
   useEffect(() => {
@@ -282,7 +294,9 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
             )
           } else {
             successCount++
-            const detail = `${data.parser || 'docreader'} · ${data.chunk_count ?? ''} 切片${data.images_count ? ` · ${data.images_count} 图` : ''}`
+            const chunkCnt = data.chunk_count ?? data.chunks ?? 0
+            const imgCnt = data.images_count ?? data.images ?? 0
+            const detail = `${data.parser || 'docreader'} · ${chunkCnt} 切片${imgCnt ? ` · ${imgCnt} 图` : ''}`
             setUploadQueue((prev) =>
               prev.map((it, i) => (i === idx ? { ...it, status: 'done', detail } : it)),
             )
@@ -336,9 +350,85 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
   async function deleteDoc(docId: string) {
     if (!selectedKB) return
     await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${docId}`, { method: 'DELETE' })
-    notify('文档及其切片已删除')
+    notify('文档及其切片与对象存储归档已删除')
     loadDocs(selectedKB.id)
     refreshKBs()
+  }
+
+  async function reparseDoc(doc: KBDocItem) {
+    if (!selectedKB) return
+    setReparsingDocId(doc.id)
+    try {
+      const res = await apiJSON<{ parser: string; chunk_count: number; images_count?: number }>(
+        `/api/v1/knowledge-bases/${selectedKB.id}/documents/${doc.id}/reparse`,
+        { method: 'POST' },
+      )
+      notify(
+        `《${doc.filename}》重解析完成：${res.parser} · ${res.chunk_count} 切片${res.images_count ? ` · ${res.images_count} 图` : ''}`,
+      )
+      loadDocs(selectedKB.id)
+      refreshKBs()
+    } catch (e: any) {
+      notify(`重解析失败：${e?.message || '未知错误'}`)
+    } finally {
+      setReparsingDocId(null)
+    }
+  }
+
+  async function batchDeleteSelectedDocs() {
+    if (!selectedKB || selectedDocIds.length === 0) return
+    if (!window.confirm(`确认批量删除已勾选的 ${selectedDocIds.length} 篇文档及其所有切片和对象存储原件？此操作不可撤销。`)) {
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await apiJSON<{ deleted_count: number; object_gc_count?: number }>(
+        `/api/v1/knowledge-bases/${selectedKB.id}/documents/batch-delete`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ doc_ids: selectedDocIds }),
+        },
+      )
+      setSelectedDocIds([])
+      notify(`已批量删除 ${res.deleted_count} 篇文档${res.object_gc_count ? `（回收 ${res.object_gc_count} 个对象原件）` : ''}`)
+      loadDocs(selectedKB.id)
+      refreshKBs()
+      onReloadGlobal?.()
+    } catch (e: any) {
+      notify(`批量删除失败：${e?.message || '权限不足或网络异常'}`)
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  async function applyBatchTags() {
+    if (!selectedKB || selectedDocIds.length === 0) return
+    const tags = batchTagInput
+      .split(/[,，\s]+/)
+      .map((s) => s.trim().replace(/^#/, ''))
+      .filter(Boolean)
+    if (tags.length === 0 && batchTagMode === 'append') {
+      notify('请输入至少一个标签名称')
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await apiJSON<{ updated_count: number }>(
+        `/api/v1/knowledge-bases/${selectedKB.id}/documents/batch-tags`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ doc_ids: selectedDocIds, tags, mode: batchTagMode }),
+        },
+      )
+      setShowBatchTagModal(false)
+      setBatchTagInput('')
+      notify(`已为 ${res.updated_count} 篇文档${batchTagMode === 'replace' ? '覆写' : '追加'}标签`)
+      loadDocs(selectedKB.id)
+    } catch (e: any) {
+      notify(`批量打标失败：${e?.message || '未知错误'}`)
+    } finally {
+      setBatchBusy(false)
+    }
   }
 
   async function openChunkInspector(doc: KBDocItem) {
@@ -881,8 +971,48 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
         </div>
 
         {/* TAB 1: DOCUMENTS & CHUNKS */}
-        {detailTab === 'docs' && (
-          <div className="space-y-4">
+        {detailTab === 'docs' && (() => {
+          const allTags = Array.from(new Set(docs.flatMap((d) => d.tags || []))).sort()
+          const q = docSearch.trim().toLowerCase()
+          const filteredDocs = docs.filter((d) => {
+            if (docTypeFilter !== 'all') {
+              const dt = d.doc_type === 'faq' ? 'faq' : 'document'
+              if (dt !== docTypeFilter) return false
+            }
+            if (docTagFilter && !(d.tags || []).includes(docTagFilter)) return false
+            if (q) {
+              const hay = `${d.filename} ${d.summary || ''} ${d.parser_used || ''} ${(d.tags || []).join(' ')}`.toLowerCase()
+              if (!hay.includes(q)) return false
+            }
+            return true
+          })
+          const allFilteredSelected =
+            filteredDocs.length > 0 && filteredDocs.every((d) => selectedDocIds.includes(d.id))
+          return (
+          <div
+            className={`relative space-y-4 rounded-xl transition ${dragOverDocs ? 'ring-2 ring-[#047857] ring-offset-2' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              if (!dragOverDocs) setDragOverDocs(true)
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget.contains(e.relatedTarget as Node)) return
+              setDragOverDocs(false)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragOverDocs(false)
+              const dropped = e.dataTransfer?.files
+              if (dropped && dropped.length > 0) uploadFiles(dropped)
+            }}
+          >
+            {dragOverDocs && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#047857] bg-[#E6F4EE]/92 backdrop-blur-[1px]">
+                <FileUp className="h-8 w-8 text-[#047857]" />
+                <div className="mt-2 text-sm font-semibold text-[#065F46]">松手即可批量解析入库</div>
+                <div className="mt-1 text-xs text-[#047857]">支持 PDF / Word / Excel / PPT / 图片 / 音频 / Markdown 多文件并发入库</div>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2.5">
               <input
                 ref={fileInputRef}
@@ -901,7 +1031,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#065F46] disabled:opacity-50"
               >
                 <FileUp className="h-3.5 w-3.5" />
-                {uploadingFile ? '批量多模态解析入库中...' : '批量上传文档 / 图片 / 音频 (支持多选)'}
+                {uploadingFile ? '批量多模态解析入库中...' : '批量上传 / 拖拽入库 (支持多选)'}
               </button>
               <button
                 onClick={() => setShowPasteDoc(true)}
@@ -925,6 +1055,117 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                 快速导入 FAQ
               </button>
             </div>
+
+            {/* Search, Type & Tag Filter Toolbar + Batch Ops */}
+            {docs.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#EAECEF] bg-white px-3.5 py-2.5 text-xs">
+                <div className="flex flex-1 flex-wrap items-center gap-2">
+                  <div className="relative min-w-[200px] flex-1 max-w-xs">
+                    <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#86909C]" />
+                    <input
+                      id="kb-doc-search"
+                      name="kb-doc-search"
+                      aria-label="检索文档名称、摘要或标签"
+                      value={docSearch}
+                      onChange={(e) => setDocSearch(e.target.value)}
+                      placeholder="按文件名、摘要或标签筛选..."
+                      className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-7 text-xs text-[#1D2129] focus:border-[#047857] focus:bg-white focus:outline-none"
+                    />
+                    {docSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setDocSearch('')}
+                        className="absolute right-2 top-2 text-[#86909C] hover:text-[#1D2129]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] p-0.5 text-[11px]">
+                    {(
+                      [
+                        ['all', `全部 (${docs.length})`],
+                        ['document', '文档'],
+                        ['faq', 'FAQ'],
+                      ] as const
+                    ).map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setDocTypeFilter(k)}
+                        className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          docTypeFilter === k ? 'bg-white text-[#065F46] shadow-2xs' : 'text-[#4E5969] hover:text-[#1D2129]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {allTags.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1">
+                      {docTagFilter && (
+                        <button
+                          type="button"
+                          onClick={() => setDocTagFilter('')}
+                          className="rounded-full border border-[#E5E7EB] px-2 py-0.5 text-[10px] text-[#4E5969] hover:bg-[#F7F8FA]"
+                        >
+                          全部标签
+                        </button>
+                      )}
+                      {allTags.slice(0, 8).map((tg) => (
+                        <button
+                          key={tg}
+                          type="button"
+                          onClick={() => setDocTagFilter(docTagFilter === tg ? '' : tg)}
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                            docTagFilter === tg
+                              ? 'bg-[#047857] text-white'
+                              : 'bg-[#E6F4EE] text-[#065F46] hover:bg-[#D1FAE5]'
+                          }`}
+                        >
+                          #{tg}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {selectedDocIds.length > 0 && (
+                  <div className="flex shrink-0 items-center gap-2 rounded-lg border border-[#A7D7C0] bg-[#E6F4EE]/70 px-2.5 py-1">
+                    <span className="font-medium text-[#065F46]">已选 {selectedDocIds.length} 篇</span>
+                    <button
+                      type="button"
+                      disabled={batchBusy}
+                      onClick={() => {
+                        setBatchTagMode('append')
+                        setBatchTagInput('')
+                        setShowBatchTagModal(true)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#047857]/30 bg-white px-2 py-0.5 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                    >
+                      <Tag className="h-3 w-3" />
+                      批量打标
+                    </button>
+                    <button
+                      type="button"
+                      disabled={batchBusy}
+                      onClick={batchDeleteSelectedDocs}
+                      className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      批量删除
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedDocIds([])}
+                      className="text-[11px] text-[#4E5969] hover:text-[#1D2129]"
+                    >
+                      取消
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {uploadQueue.length > 0 && (
               <div className="rounded-xl border border-[#EAECEF] bg-white p-3.5 text-xs">
@@ -974,6 +1215,22 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                   <tr>
+                    <th className="w-9 px-3 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label="全选当前筛选文档"
+                        checked={allFilteredSelected}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedDocIds(Array.from(new Set([...selectedDocIds, ...filteredDocs.map((d) => d.id)])))
+                          } else {
+                            const fSet = new Set(filteredDocs.map((d) => d.id))
+                            setSelectedDocIds((prev) => prev.filter((id) => !fSet.has(id)))
+                          }
+                        }}
+                        className="accent-[#047857]"
+                      />
+                    </th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">文档名称 / 自动摘要</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">类型 / 解析器</th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">切片 / 向量覆盖</th>
@@ -982,15 +1239,33 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2F3F5]">
-                  {docs.length === 0 ? (
+                  {filteredDocs.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-12 text-center text-xs text-[#86909C]">
-                        本知识库暂无文档，请点击上方按钮上传文件或批量导入 FAQ。
+                      <td colSpan={6} className="py-12 text-center text-xs text-[#86909C]">
+                        {docs.length === 0
+                          ? '本知识库暂无文档，可直接将本地 PDF/Office/图片拖拽到此区域，或点击上方按钮上传。'
+                          : '没有符合当前筛选条件的文档，请清空关键词或标签筛选。'}
                       </td>
                     </tr>
                   ) : (
-                    docs.map((d) => (
-                      <tr key={d.id} className="hover:bg-[#F7F8FA]/80">
+                    filteredDocs.map((d) => {
+                      const isChecked = selectedDocIds.includes(d.id)
+                      const isReparsing = reparsingDocId === d.id
+                      return (
+                      <tr key={d.id} className={`hover:bg-[#F7F8FA]/80 ${isChecked ? 'bg-[#E6F4EE]/30' : ''}`}>
+                        <td className="px-3 py-3.5 align-top">
+                          <input
+                            type="checkbox"
+                            aria-label={`选择文档 ${d.filename}`}
+                            checked={isChecked}
+                            onChange={(e) =>
+                              setSelectedDocIds((prev) =>
+                                e.target.checked ? [...prev, d.id] : prev.filter((id) => id !== d.id),
+                              )
+                            }
+                            className="mt-0.5 accent-[#047857]"
+                          />
+                        </td>
                         <td className="max-w-md px-4 py-3.5">
                           <button
                             type="button"
@@ -1009,12 +1284,14 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                           {(d.tags?.length || d.source_url) && (
                             <div className="mt-1 flex flex-wrap items-center gap-1">
                               {(d.tags || []).map((tg) => (
-                                <span
+                                <button
                                   key={tg}
-                                  className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]"
+                                  type="button"
+                                  onClick={() => setDocTagFilter(docTagFilter === tg ? '' : tg)}
+                                  className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46] hover:bg-[#D1FAE5]"
                                 >
                                   #{tg}
-                                </span>
+                                </button>
                               ))}
                               {d.source_url && (
                                 <span className="truncate font-mono text-[10px] text-indigo-600">
@@ -1072,6 +1349,17 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                               <Tag className="h-3 w-3" />
                               标签
                             </button>
+                            {d.object_key && (
+                              <button
+                                disabled={isReparsing}
+                                onClick={() => reparseDoc(d)}
+                                title="从对象存储读取原始文件，按本知识库最新解析引擎与 VLM 策略重新解析入库"
+                                className="inline-flex items-center gap-1 whitespace-nowrap text-[#047857] hover:underline disabled:opacity-50"
+                              >
+                                <RefreshCw className={`h-3 w-3 ${isReparsing ? 'animate-spin' : ''}`} />
+                                {isReparsing ? '解析中' : '重解析'}
+                              </button>
+                            )}
                             <button
                               onClick={() => {
                                 setRechunkDoc(d)
@@ -1093,13 +1381,14 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                           </div>
                         </td>
                       </tr>
-                    ))
+                    )})
                   )}
                 </tbody>
               </table>
             </div>
           </div>
-        )}
+          )
+        })()}
 
         {/* TAB 1B: WEKNORA DEDICATED FAQ WORKBENCH */}
         {detailTab === 'faq' && (
@@ -1995,6 +2284,70 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                   className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {rechunking ? '重切向量化中...' : '立即重切'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== BATCH TAG MODAL ==================== */}
+        {showBatchTagModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+            <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#1D2129]">批量文档标签（已选 {selectedDocIds.length} 篇）</h3>
+                  <p className="text-[11px] text-[#86909C]">用逗号或空格分隔多个标签，便于 Agent 与检索台按标签精准隔离</p>
+                </div>
+                <button onClick={() => setShowBatchTagModal(false)} className="text-[#86909C]">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-3 p-5 text-xs">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setBatchTagMode('append')}
+                    className={`flex-1 rounded-lg border px-3 py-2 text-xs font-medium ${
+                      batchTagMode === 'append'
+                        ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                        : 'border-[#E5E7EB] text-[#4E5969]'
+                    }`}
+                  >
+                    追加合并标签
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBatchTagMode('replace')}
+                    className={`flex-1 rounded-lg border px-3 py-2 text-xs font-medium ${
+                      batchTagMode === 'replace'
+                        ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                        : 'border-[#E5E7EB] text-[#4E5969]'
+                    }`}
+                  >
+                    全量覆写标签
+                  </button>
+                </div>
+                <input
+                  value={batchTagInput}
+                  onChange={(e) => setBatchTagInput(e.target.value)}
+                  placeholder="例如：2026新规, 财务制度, 必读"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129] focus:border-[#047857] focus:outline-none"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+                <button
+                  onClick={() => setShowBatchTagModal(false)}
+                  className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
+                >
+                  取消
+                </button>
+                <button
+                  disabled={batchBusy}
+                  onClick={applyBatchTags}
+                  className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                >
+                  {batchBusy ? '保存中...' : '确认应用'}
                 </button>
               </div>
             </div>

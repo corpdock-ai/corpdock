@@ -9,7 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
+- Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
+
+## [0.1.29] - 2026-12-10
+### Added & Hardened — Enterprise Knowledge Base Document Lifecycle (Drag-Drop, Original-File Re-Parse, Batch Ops & Upload Security)
+- **Original-File One-Click Re-Parse (`POST /api/v1/knowledge-bases/{id}/documents/{docId}/reparse`)**: Fetches archived original binaries directly from Object Storage (RustFS / S3 / OSS) and re-runs the KB's latest DocParser / VLM Vision / Audio ASR + chunking + embedding pipeline in place without re-uploading.
+- **Batch Document Governance & Object-Storage GC (`batch-delete`, `batch-tags`, `handleDeleteKBDoc`)**: Added multi-document batch tagging (`append` / `replace` with `#` normalization & dedup) and `dept_admin`-gated batch deletion with automatic RustFS/S3 object garbage collection (`object_gc_count`) on both single and batch deletes.
+- **KB Upload Security & RBAC Closure (`v3_handlers.go` + `rag_v8_handlers.go` + `rbac_guard.go`)**: Enforced `security.ValidateUploadedFile` (ELF/PE/Mach-O magic-byte & executable extension blocking) and department-level `canAccessKB` guards across KB upload, tag, rechunk, reparse, and delete handlers; fixed `chunk_count`/`images_count` upload queue response parity.
+- **KnowledgePage UX Upgrades (`KnowledgePage.tsx`)**: Added full-area Drag-and-Drop multi-file upload overlay, instant keyword/type/tag-chip filter bar, multi-select batch toolbar (**批量打标 / 批量删除**), and per-document **重解析** action button.
 
 ## [0.1.28] - 2026-12-10
 ### Added — Production Operations, Zero-Downtime Backup/Restore & Live Security Readiness Scorecard
