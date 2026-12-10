@@ -257,7 +257,7 @@ func (s *Server) handleSystemDiagnostics(w http.ResponseWriter, r *http.Request)
 		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM pg_indexes WHERE schemaname='public' AND indexdef ILIKE '%USING hnsw%'`).Scan(&hnswCnt)
 		hasHNSW = hnswCnt > 0
 
-		for _, tbl := range []string{"users", "agents", "knowledge_bases", "kb_documents", "kb_chunks", "wiki_spaces", "wiki_pages", "sessions", "session_events", "traces", "artifacts", "audit_logs", "billing_ledger"} {
+		for _, tbl := range []string{"users", "agents", "knowledge_bases", "kb_documents", "kb_chunks", "wiki_spaces", "wiki_pages", "sessions", "session_events", "traces", "artifacts", "audit_logs", "billing_ledger", "api_keys", "eval_suites", "sql_datasources", "session_shares", "approval_requests"} {
 			var c int
 			if s.store.Pool.QueryRow(r.Context(), "SELECT COUNT(*) FROM "+tbl).Scan(&c) == nil {
 				tableCounts[tbl] = c
@@ -275,16 +275,75 @@ func (s *Server) handleSystemDiagnostics(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	// Production Readiness & Security Posture Scorecard (v0.1.28)
+	readiness := make([]map[string]any, 0, 6)
+	addCheck := func(id, label string, ok bool, detail string) {
+		st := "warn"
+		if ok {
+			st = "pass"
+		}
+		readiness = append(readiness, map[string]any{
+			"id": id, "label": label, "status": st, "detail": detail,
+		})
+	}
+	addCheck("pg17_hnsw", "PostgreSQL 17 索引与 HNSW 向量加速", indexCount >= 80 && hasHNSW,
+		fmt.Sprintf("%d 个活跃索引 · HNSW=%v · 库体积 %s", indexCount, hasHNSW, dbSizePretty))
+
+	storageOK := s.registry != nil && s.registry.Storage != nil && s.registry.Storage.HealthCheck(r.Context()) == nil
+	storageName := "unknown"
+	if s.registry != nil && s.registry.Storage != nil {
+		storageName = s.registry.Storage.Name()
+	}
+	addCheck("object_storage", "对象存储（RustFS / S3 / OSS）连通性", storageOK, storageName)
+
+	customKey := s.cfg.MasterKey != "" && !strings.Contains(strings.ToLower(s.cfg.MasterKey), "dev") && len(s.cfg.MasterKey) >= 24
+	keyDetail := "已配置自定义高强度主密钥（AES-256-GCM & HS256 JWT）"
+	if !customKey {
+		keyDetail = "当前为默认开发密钥，公网部署前请通过 CORPDOCK_MASTER_KEY 设置 32 位随机密钥"
+	}
+	addCheck("master_key", "主加密密钥强度（CORPDOCK_MASTER_KEY）", customKey, keyDetail)
+
+	var adminWithPw, totalAdmins, imOutCnt int
+	if s.store != nil {
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*), COUNT(*) FILTER (WHERE COALESCE(password_hash,'') <> '') FROM users WHERE role='super_admin'`).Scan(&totalAdmins, &adminWithPw)
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM channel_configs WHERE COALESCE(outbound_webhook_enc,'') <> ''`).Scan(&imOutCnt)
+	}
+	authStrict := strings.EqualFold(s.cfg.AuthMode, "jwt") || strings.EqualFold(s.cfg.AuthMode, "required")
+	authDetail := fmt.Sprintf("auth_mode=%s · 超管设密 %d/%d", firstNonEmptyLocal(s.cfg.AuthMode, "hybrid"), adminWithPw, totalAdmins)
+	if !authStrict || adminWithPw == 0 {
+		authDetail += "（对外发布前建议为超管设密并启用 CORPDOCK_AUTH_MODE=required）"
+	}
+	addCheck("auth_posture", "身份鉴权与超管密码策略", authStrict && adminWithPw > 0, authDetail)
+
+	addCheck("eval_gate", "企业回归评测质量门禁", tableCounts["eval_suites"] > 0,
+		fmt.Sprintf("已配置 %d 套回归评测集 · %d 个只读数据源 · %d 个 API Key", tableCounts["eval_suites"], tableCounts["sql_datasources"], tableCounts["api_keys"]))
+
+	imDetail := fmt.Sprintf("已配置 %d 个三端群机器人主动推送 Webhook（自动化/高危审批/预算告警）", imOutCnt)
+	if imOutCnt == 0 {
+		imDetail = "尚未配置飞书/钉钉/企微群机器人 Webhook（可在「IM 与网页嵌入」按需接入）"
+	}
+	addCheck("im_outbound", "三端 IM 主动告警与审批推送", imOutCnt > 0, imDetail)
+
+	passCnt := 0
+	for _, c := range readiness {
+		if c["status"] == "pass" {
+			passCnt++
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"go_version":       runtime.Version(),
-		"goroutines":       runtime.NumGoroutine(),
-		"heap_alloc_mb":    float64(mem.HeapAlloc) / (1024 * 1024),
-		"heap_sys_mb":      float64(mem.HeapSys) / (1024 * 1024),
-		"gc_cycles":        mem.NumGC,
-		"active_bg_runs":   s.runHub.ActiveCount(),
-		"auth_mode":        firstNonEmptyLocal(s.cfg.AuthMode, "optional"),
-		"postgres":         dbStats,
-		"checked_at":       time.Now().UTC(),
+		"go_version":        runtime.Version(),
+		"goroutines":        runtime.NumGoroutine(),
+		"heap_alloc_mb":     float64(mem.HeapAlloc) / (1024 * 1024),
+		"heap_sys_mb":       float64(mem.HeapSys) / (1024 * 1024),
+		"gc_cycles":         mem.NumGC,
+		"active_bg_runs":    s.runHub.ActiveCount(),
+		"auth_mode":         firstNonEmptyLocal(s.cfg.AuthMode, "hybrid"),
+		"postgres":          dbStats,
+		"readiness_checks":  readiness,
+		"readiness_passed":  passCnt,
+		"readiness_total":   len(readiness),
+		"checked_at":        time.Now().UTC(),
 	})
 }
 

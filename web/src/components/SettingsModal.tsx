@@ -794,7 +794,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.22'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.28'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
                     </div>
@@ -876,6 +876,38 @@ export default function SettingsModal({
                         </div>
                       </div>
                     </div>
+
+                    {/* Production Readiness & Security Posture Scorecard (v0.1.28) */}
+                    {Array.isArray(diagInfo.readiness_checks) && diagInfo.readiness_checks.length > 0 && (
+                      <div className="mt-3.5 space-y-2 border-t border-[#A7D7C0]/60 pt-3">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-[#065F46]">
+                          <span>生产就绪度与安全体检（{diagInfo.readiness_passed}/{diagInfo.readiness_total} 项已达标）</span>
+                          <span className="font-mono text-[10px] font-normal text-[#4E5969]">一键灾备：make backup</span>
+                        </div>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {diagInfo.readiness_checks.map((ck: any) => (
+                            <div
+                              key={ck.id}
+                              className="flex items-start justify-between gap-2 rounded-lg border border-[#EAECEF] bg-white px-3 py-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-medium text-[#1D2129]">{ck.label}</div>
+                                <div className="mt-0.5 text-[10px] leading-snug text-[#86909C]">{ck.detail}</div>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                  ck.status === 'pass'
+                                    ? 'bg-[#E6F4EE] text-[#065F46]'
+                                    : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {ck.status === 'pass' ? '✓ 就绪' : '建议加固'}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

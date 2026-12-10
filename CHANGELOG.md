@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.28] - 2026-12-10
+### Added — Production Operations, Zero-Downtime Backup/Restore & Live Security Readiness Scorecard
+- **Verifiable Backup & Restore Scripts (`scripts/backup.sh`, `scripts/restore.sh`, `Makefile`)**: One-command compressed PostgreSQL 17 dump + manifest + `SHA256SUMS` + 14-day retention pruning (`make backup`), verifiable `--dry-run` archive inspection before restore, and full developer/ops `Makefile` (`up`, `down`, `rebuild`, `test`, `backup`, `doctor`).
+- **Live Production Readiness Scorecard (`export_diag_handlers.go` + `SettingsModal.tsx`)**: Enriched `GET /api/v1/system/diagnostics` with 6 automated security & reliability checks (PG17 HNSW/indexes, Object Storage health, `CORPDOCK_MASTER_KEY` entropy, Auth mode & admin PBKDF2 password coverage, Eval quality gate, and Tri-IM outbound webhook status) rendered cleanly under `系统设置 → 版本与系统状态`.
+
 ## [0.1.27] - 2026-12-10
 ### Added — Production Auth & Upload Security Hardening (PBKDF2 Passwords, Brute-Force Guard, OWASP Headers & Binary Magic-Byte Filter)
 - **Salted PBKDF2-HMAC-SHA256 User Passwords (`crypto/password.go` + `013_user_passwords.sql` + `POST /api/v1/auth/password`)**: Zero-dependency 120,000-iteration salted password hashing with constant-time verification; accounts with a configured password strictly enforce verification on `POST /api/v1/auth/login` while preserving frictionless local dev login when unset. Added password inputs to `LoginModal.tsx` and inline **设密码 / 重置** controls in `EnterprisePage.tsx`.

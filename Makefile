@@ -1,22 +1,34 @@
-.PHONY: dev-server dev-web build-server build-web build-sandbox up down
-
-dev-server:
-	cd server && go run ./cmd/corpdock
-
-dev-web:
-	cd web && npm run dev
-
-build-server:
-	cd server && go build -o bin/corpdock ./cmd/corpdock
-
-build-web:
-	cd web && npm install && npm run build
-
-build-sandbox:
-	docker build -t corpdock/sandbox:latest ./sandbox
+.PHONY: up down restart rebuild ps logs test build-web backup doctor
 
 up:
-	docker compose up -d --build
+	docker compose up -d
 
 down:
 	docker compose down
+
+restart:
+	docker compose restart server web
+
+rebuild:
+	docker compose up -d --build server web
+
+ps:
+	docker compose ps
+
+logs:
+	docker compose logs -f --tail=100 server web
+
+test:
+	cd server && go vet ./... && go test -race -count=1 ./...
+
+build-web:
+	cd web && npm run build && rm -f tsconfig.tsbuildinfo
+
+backup:
+	bash scripts/backup.sh
+
+doctor:
+	@echo "=== CorpDock Health ==="
+	@curl -sf http://localhost:8080/api/v1/health | python3 -m json.tool
+	@echo "=== CorpDock Diagnostics ==="
+	@curl -sf -H "X-CorpDock-User-ID: user-admin" http://localhost:8080/api/v1/system/diagnostics | python3 -m json.tool
