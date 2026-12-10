@@ -3,6 +3,7 @@ package drivers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -538,6 +539,21 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 			Metadata:  meta,
 			Timestamp: now,
 		}
+		// Fast-path for live SSE token-by-token delta events: push directly to client without writing thousands of tiny PG rows.
+		if evType == core.EventMessageDelta || evType == core.EventThinkingDelta {
+			recorder.MarkFirstToken()
+			select {
+			case ch <- core.AgentEvent{
+				Type:      evType,
+				Content:   content,
+				Metadata:  meta,
+				Timestamp: time.Now(),
+			}:
+			case <-ctx.Done():
+			}
+			return
+		}
+
 		switch evType {
 		case core.EventThinking:
 			recorder.MarkFirstToken()
@@ -846,16 +862,52 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	var turnCitations []map[string]any
 	const maxSteps = 8
 	for step := 1; step <= maxSteps; step++ {
-		// CloudWeGo Eino native Callback Handler automatically records millisecond-exact LLM spans & token usage!
-		resp, err := chatModel.Generate(cbCtx, messages)
+		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream()!
+		streamReader, err := chatModel.Stream(cbCtx, messages)
 		if err != nil {
-			emit(core.EventError, fmt.Sprintf("第 %d 轮调用大模型失败: %v", step, err), nil)
+			emit(core.EventError, fmt.Sprintf("第 %d 轮流式调用大模型失败: %v", step, err), nil)
+			emit(core.EventDone, "", nil)
+			return
+		}
+
+		var chunks []*schema.Message
+		streamHasToolCall := false
+		for {
+			chunk, rErr := streamReader.Recv()
+			if errors.Is(rErr, io.EOF) {
+				break
+			}
+			if rErr != nil {
+				streamReader.Close()
+				emit(core.EventError, fmt.Sprintf("第 %d 轮读取模型流中断: %v", step, rErr), nil)
+				emit(core.EventDone, "", nil)
+				return
+			}
+			if chunk == nil {
+				continue
+			}
+			chunks = append(chunks, chunk)
+			if len(chunk.ToolCalls) > 0 {
+				streamHasToolCall = true
+			}
+			if chunk.ReasoningContent != "" {
+				emit(core.EventThinkingDelta, chunk.ReasoningContent, map[string]any{"step": step})
+			}
+			if chunk.Content != "" && !streamHasToolCall {
+				emit(core.EventMessageDelta, chunk.Content, map[string]any{"step": step})
+			}
+		}
+		streamReader.Close()
+
+		resp, err := schema.ConcatMessages(chunks)
+		if err != nil || resp == nil {
+			emit(core.EventError, fmt.Sprintf("第 %d 轮合并流式消息失败: %v", step, err), nil)
 			emit(core.EventDone, "", nil)
 			return
 		}
 		recorder.MarkFirstToken()
 
-		// Show genuine reasoning content from DeepSeek-V4 / R1 models in Thinking accordion!
+		// Persist genuine reasoning content from DeepSeek-V4 / R1 models in Thinking accordion!
 		if strings.TrimSpace(resp.ReasoningContent) != "" {
 			emit(core.EventThinking, resp.ReasoningContent, map[string]any{"step": step, "source": "model_reasoning"})
 		}
@@ -874,6 +926,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				"model":          lm.ModelID,
 				"version":        ag.VersionTag,
 				"redacted_count": redactedCnt,
+				"streamed":       true,
 			}
 			if len(turnCitations) > 0 {
 				msgMeta["citations"] = turnCitations

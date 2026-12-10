@@ -11,11 +11,13 @@ type EventType string
 
 const (
 	EventThinking         EventType = "thinking"
+	EventThinkingDelta    EventType = "thinking_delta"
 	EventToolCall         EventType = "tool_call"
 	EventToolResult       EventType = "tool_result"
 	EventApprovalRequired EventType = "approval_required"
 	EventArtifact         EventType = "artifact"
 	EventMessage          EventType = "message"
+	EventMessageDelta     EventType = "message_delta"
 	EventDone             EventType = "done"
 	EventError            EventType = "error"
 )
@@ -86,7 +88,7 @@ type KnowledgeEngine interface {
 	Search(ctx context.Context, query string, userDeptIDs []string, topK int) ([]KnowledgeHit, error)
 }
 
-// 4. DocParser abstracts office/PDF to Markdown parsing (default: MarkItDown; swappable: MinerU, Docling).
+// 4. DocParser abstracts office/PDF to Markdown parsing (default: WeKnora DocReader MIT gRPC; swappable: MinerU, Docling).
 type DocParser interface {
 	Name() string
 	ParseToMarkdown(ctx context.Context, filename string, content io.Reader) (string, error)

@@ -32,8 +32,10 @@
 
 - **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、多轮指代改写、跨会话长期记忆（`memory_save`）、断点持久化与人工审批中断（HITL）。
 - **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行、**离线 Semble 语义代码检索（`sandbox_code_search` / `sandbox_find_related`）**与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸、10 规则静态恶意技能拦截与 SSRF/DLP 脱敏防线）中完成，密钥零入箱。
-- **全面对标 WorkBuddy 企业版 + WeKnora + DeepWiki（v1.1.0 · 4C16G 主流企业版）**：
-  - **4 容器轻量企业底座**：单机 `corpdock-postgres` (PG17+pgvector) + **`corpdock-rustfs` (Apache-2.0 本地 S3 对象存储)** + `corpdock-server` + `corpdock-web` 实测总空闲内存仅 **~103 MiB**，4C16G 机器余量充沛，3 分钟 `docker compose up -d` 跑通。
+- **全面对标 WorkBuddy 企业版 + WeKnora + DeepWiki（v1.3.0 · 4C16G 主流企业版）**：
+  - **5 容器轻量企业底座**：单机 `corpdock-postgres` (PG17+pgvector) + **`corpdock-rustfs` (Apache-2.0 本地 S3)** + **`corpdock-docreader` (腾讯开源 WeKnora DocReader MIT 独立 gRPC 镜像)** + `corpdock-server` + `corpdock-web`，3 分钟 `docker compose up -d` 跑通。
+  - **真·逐字流式 SSE 对话 + 零缓冲代理**：基于 CloudWeGo Eino `chatModel.Stream()` 实时推送 `thinking_delta` / `message_delta` 逐字打字机输出，配合流式回调无竞态 Token/积分精确核算与 Nginx `proxy_buffering off; gzip off`。
+  - **全量独立官方 WeKnora DocReader（MIT 协议 · gRPC :50051）**：告别自维护 Python 解析脚本，直接拉取官方多架构独立镜像解析 PDF / Word / Excel / PPT / XMind / EPUB / 图片 OCR，抽取的图片自动归档至 RustFS / 阿里云 OSS / S3 并重写内联链接，上游更新只需一行 `docker compose pull docreader`。
   - **企业对象存储中心（RustFS 本地 S3 + 一键无痛切云）**：默认内置 2026 主流开源 Rust 对象存储 **RustFS**（Apache-2.0，S3 API `:9000` + Web 控制台 `:9001`，完美替代已归档的 MinIO 社区版），自动归档知识库原文件、沙箱交付产物、技能包与私有代码仓 ZIP；后台支持 **一键热切换与跨云全量数据迁移** 至 **阿里云 OSS / 腾讯云 COS / 火山 TOS / 华为 OBS / AWS S3 / Cloudflare R2 / MinIO / 本地盘**。
   - **WeKnora 级 LLM 深度知识图谱 + 2-Hop GraphRAG + 可插拔 HKUDS/LightRAG**：支持 15 类企业实体与同义别名大模型深度抽取、PG17 `WITH RECURSIVE` 2-Hop 多跳推理（自动融合进混合检索 RRF + 内置 `kb_graph_query` 智能体工具）、交互式力导向 SVG 可视化图谱画布与手动增删改；同时内置真实 **HKUDS/LightRAG REST 适配器** 与 `docker-compose.lightrag.yml` 一键挂载。
   - **双源企业 Living Wiki 中心（知识库活文档 + 私有代码仓 Semble DeepWiki）**：
@@ -68,7 +70,7 @@ flowchart TD
     subgraph DataPlane["可插拔执行与知识底座（配置一键切换）"]
         SB["SandboxRuntime 接口<br/>默认: Docker SDK | 进阶: OpenSandbox / E2B"]
         RAG["KnowledgeEngine 接口<br/>默认: PG pgvector | 进阶: LightRAG / RAGFlow"]
-        Parser["DocParser 接口<br/>默认: MarkItDown | 进阶: Docling / MinerU"]
+        Parser["DocParser 接口<br/>默认: WeKnora DocReader (MIT gRPC) | 进阶: MinerU / Docling"]
     end
 
     Web --> Gov
@@ -88,7 +90,7 @@ flowchart TD
 | `SandboxRuntime` | **Docker SDK + 离线 Semble** | OpenSandbox / E2B | 隔离跑脚本、语义查代码与交付 Office/图表 |
 | `KnowledgeEngine` | **PG17 pgvector + pg_trgm + 2-Hop GraphRAG** | **HKUDS/LightRAG & RAGFlow（已内置适配器）** | 部门 SQL 硬隔离 + LLM 图谱多跳 + 外部精排 |
 | `ObjectStore` | **RustFS（Apache-2.0 本地 S3）** | **阿里云 OSS / 腾讯云 COS / AWS S3 / R2 / MinIO** | 原始文档、产物与代码包归档，一键跨云迁移 |
-| `DocParser` | **MarkItDown（免 GPU）** | Docling / MinerU | 解析 PDF / Word / Excel 表格 |
+| `DocParser` | **WeKnora DocReader（MIT 官方独立镜像 gRPC）** | MinerU / Docling | 解析 PDF/Office/XMind/OCR + 图片归档 S3 |
 | `EmbeddingProvider` | **OpenAI 兼容（BGE-M3 / Qwen）** | Ollama / vLLM 本地模型 | 文档与查询文本向量化，按库可换 |
 | `ChannelAdapter` | **飞书 + 钉钉 + 企微** | Slack / Telegram / Web | 员工聊天窗零安装无感干活 |
 

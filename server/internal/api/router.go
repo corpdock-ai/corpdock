@@ -171,6 +171,10 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/rag/rerank/test", s.handleTestRerank)
 	mux.HandleFunc("POST /api/v1/rag/ragflow/test", s.handleTestRAGFlow)
 
+	// v1.3.0 Official Standalone WeKnora DocReader (MIT) gRPC Parser Diagnostics
+	mux.HandleFunc("GET /api/v1/parser/info", s.handleGetParserInfo)
+	mux.HandleFunc("POST /api/v1/parser/test", s.handleTestParser)
+
 	// Billing, Credits & Observability
 	mux.HandleFunc("GET /api/v1/billing/summary", s.handleBillingSummary)
 	mux.HandleFunc("POST /api/v1/billing/recharge", s.handleBillingRecharge)
@@ -307,13 +311,18 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			storageStatus = "degraded"
 		}
 	}
+	parserDriver := "none"
+	if s.registry != nil && s.registry.Parser != nil {
+		parserDriver = s.registry.Parser.Name()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "1.1.0",
+		"version":        "1.3.0",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
+		"parser_driver":  parserDriver,
 		"time":           time.Now().UTC().Format(time.RFC3339),
 	})
 }

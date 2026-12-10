@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/cloudwego/eino/callbacks"
 	"github.com/cloudwego/eino/components/model"
+	"github.com/cloudwego/eino/schema"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
@@ -80,6 +83,7 @@ type Settings struct {
 // RunRecorder collects real millisecond-accurate CloudWeGo Eino Callback spans for a single agent run.
 type RunRecorder struct {
 	mu           sync.Mutex
+	streamWG     sync.WaitGroup
 	traceStart   time.Time
 	firstTokenMs int
 	spans        []SpanRecord
@@ -172,6 +176,7 @@ func (r *RunRecorder) EndSpan(idx int, status, output string, modelID string, pT
 }
 
 func (r *RunRecorder) Snapshot() (spans []SpanRecord, durMs, ttftMs, promptToks, compToks, cachedToks, totalToks int) {
+	r.streamWG.Wait()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	cp := make([]SpanRecord, len(r.spans))
@@ -233,6 +238,74 @@ func (r *RunRecorder) EinoCallbackHandler(modelID string) callbacks.Handler {
 			}
 			r.MarkFirstToken()
 			r.EndSpan(idx, "ok", outSummary, modelID, pTok, cTok, cacheTok)
+			return ctx
+		}).
+		OnEndWithStreamOutputFn(func(ctx context.Context, info *callbacks.RunInfo, output *schema.StreamReader[callbacks.CallbackOutput]) context.Context {
+			idx, ok := ctx.Value(ctxKey{}).(int)
+			r.streamWG.Add(1)
+			go func() {
+				defer r.streamWG.Done()
+				defer output.Close()
+				var outBuf, reasonBuf strings.Builder
+				var toolNames []string
+				var pTok, cTok, cacheTok, totTok int
+				for {
+					chunk, err := output.Recv()
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					if err != nil {
+						if ok {
+							r.EndSpan(idx, "error", err.Error(), modelID, pTok, cTok, cacheTok)
+						}
+						return
+					}
+					if cbOut := model.ConvCallbackOutput(chunk); cbOut != nil {
+						if cbOut.Message != nil {
+							if cbOut.Message.Content != "" {
+								r.MarkFirstToken()
+								outBuf.WriteString(cbOut.Message.Content)
+							}
+							if cbOut.Message.ReasoningContent != "" {
+								r.MarkFirstToken()
+								reasonBuf.WriteString(cbOut.Message.ReasoningContent)
+							}
+							for _, tc := range cbOut.Message.ToolCalls {
+								if tc.Function.Name != "" {
+									toolNames = append(toolNames, tc.Function.Name)
+								}
+							}
+						}
+						if cbOut.TokenUsage != nil {
+							if cbOut.TokenUsage.PromptTokens > pTok {
+								pTok = cbOut.TokenUsage.PromptTokens
+							}
+							if cbOut.TokenUsage.CompletionTokens > cTok {
+								cTok = cbOut.TokenUsage.CompletionTokens
+							}
+							if cbOut.TokenUsage.PromptTokenDetails.CachedTokens > cacheTok {
+								cacheTok = cbOut.TokenUsage.PromptTokenDetails.CachedTokens
+							}
+							if cbOut.TokenUsage.TotalTokens > totTok {
+								totTok = cbOut.TokenUsage.TotalTokens
+							}
+						}
+					}
+				}
+				if totTok > 0 || pTok > 0 || cTok > 0 {
+					r.RecordUsage(pTok, cTok, cacheTok, max(totTok, pTok+cTok))
+				}
+				if ok {
+					outSummary := outBuf.String()
+					if outSummary == "" && len(toolNames) > 0 {
+						outSummary = "tool_calls: " + strings.Join(toolNames, ", ")
+					}
+					if reasonBuf.Len() > 0 {
+						outSummary = "[Reasoning] " + reasonBuf.String() + "\n\n" + outSummary
+					}
+					r.EndSpan(idx, "ok", outSummary, modelID, pTok, cTok, cacheTok)
+				}
+			}()
 			return ctx
 		}).
 		OnErrorFn(func(ctx context.Context, info *callbacks.RunInfo, err error) context.Context {

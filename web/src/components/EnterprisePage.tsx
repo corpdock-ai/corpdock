@@ -354,7 +354,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
               {
                 key: 'doc_parser',
                 title: '4. DocParser（文档解析引擎）',
-                desc: '默认 MarkItDown（免 GPU 轻量解析），扫描件和复杂财报可热切 MinerU / Docling。',
+                desc: '默认独立官方 WeKnora DocReader（MIT 协议 gRPC :50051），支持 Office/PDF/XMind/OCR 与图片自动归档，按需可切 MinerU / Docling。',
               },
               {
                 key: 'embedding_provider',

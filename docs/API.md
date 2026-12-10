@@ -1,6 +1,6 @@
-# CorpDock REST & SSE API 参考（v0.4）
+# CorpDock REST & SSE API 参考（v1.3.0）
 
-所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off`），保障 SSE 思考与工具流式推送实时到达。
+所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
 ## 1. 系统与可插拔模块空间
 - `GET /api/v1/health`：服务与 PostgreSQL 连通性健康检查
@@ -11,7 +11,7 @@
 ## 2. 独立对话工作台、文件上传与产物交付
 - `POST /api/v1/chat/stream`：SSE 流式发起自主 Agent 任务
   - 请求体：`{ "session_id", "agent_id", "model_provider_id", "user_id", "prompt", "channel" }`
-  - 事件流：`session` → `thinking` → `tool_call` → `tool_result` → `artifact` → `message` → `done`
+  - 事件流：`session` → `thinking_delta` / `thinking` → `tool_call` → `tool_result` → `artifact` → `message_delta` → `message` → `done`
 - `POST /api/v1/sessions/{id}/upload`：上传附件至该会话隔离沙箱 `/workspace/uploads/`（`multipart/form-data`, field=`file`）
 - `GET /api/v1/sessions`：列出最近会话历史
 - `GET /api/v1/sessions/{id}/events`：按序回放 `Session-as-Event-Log` 全量事件
@@ -39,7 +39,7 @@
 - `GET / POST /api/v1/knowledge-bases`、`PUT / DELETE /api/v1/knowledge-bases/{id}`：知识库全生命周期管理（含类型 `document/faq`、部门 SQL 硬隔离、切片大小/重叠窗口、混合权重、MMR、Rerank、FAQ 加权与外接 `external_dataset_id`）
 - `GET /api/v1/knowledge-bases/{id}/documents`、`DELETE /api/v1/knowledge-bases/{id}/documents/{docId}`：查询文档列表（含自动目录 TOC、摘要与向量覆盖）或删除文档
 - `POST /api/v1/knowledge-bases/{id}/documents`：写入纯文本/Markdown，按标题层级重叠切块并 1024 维向量化入库
-- `POST /api/v1/knowledge-bases/{id}/upload`：上传真实 `.pdf`/`.docx`/`.xlsx`/`.pptx`/`.md` 文件，由隔离沙箱内 MarkItDown 解析并 1024 维 `pgvector` 入库
+- `POST /api/v1/knowledge-bases/{id}/upload`：上传真实 `.pdf`/`.doc`/`.docx`/`.xls`/`.xlsx`/`.ppt`/`.pptx`/`.xmind`/`.epub`/`.png`/`.jpg`/`.md` 文件，通过独立官方 **WeKnora DocReader (MIT gRPC :50051)** 流式解析（图片自动归档至 RustFS/OSS/S3）并 1024 维 `pgvector` 入库
 - `POST /api/v1/knowledge-bases/{id}/faq/import`：批量导入标准 FAQ 问答对（支持 `Q:/A:` Markdown 与 CSV），自动享有 `1.25x` 精准优先加权
 - `GET /api/v1/knowledge-bases/{id}/documents/{docId}/chunks`、`PUT / DELETE /api/v1/knowledge-bases/{id}/chunks/{chunkId}`：切片浏览器查询、在线编辑正文（自动重算 1024 维向量）、启用/停用或删除单条切片
 - `POST /api/v1/knowledge-bases/reindex`：对缺失向量的知识切片批量生成 1024 维 `pgvector` 向量
@@ -127,3 +127,8 @@
 - `POST /api/v1/wikis/{id}/sync-to-kb`：一键将 Wiki 全部页面同步写入知识库 RAG
 - `GET /api/v1/wikis/{id}/export`：导出完整 Markdown ZIP 并自动归档快照至 RustFS/S3（`wiki/exports/...`）
 - `GET/PUT /api/v1/wiki/plugins`：Wiki 引擎与外部 DeepWiki 插件配置
+
+## 13. 独立官方 WeKnora DocReader 文档解析诊断（v1.3.0）
+
+- `GET /api/v1/parser/info`：调用 WeKnora DocReader gRPC `GetInfo` + `ListEngines`，返回实时在线状态、版本、延迟及全部可用引擎与支持的文件后缀列表
+- `POST /api/v1/parser/test`：支持传入自定义 `endpoint` 与 `auth_token`，实时探测目标 DocReader gRPC 节点连通性与能力

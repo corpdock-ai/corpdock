@@ -9,7 +9,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned (M2)
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
-- Native Go gRPC client wiring for Tencent WeKnora DocReader (`docreader:50051`)
+
+## [1.3.0] - 2026-12-10
+
+### Added & Changed
+- **True Token-by-Token SSE Chat Streaming (`eino_agent.go`, `observability/tracer.go`, `AgentChatPanel.tsx`, `nginx.conf`)**:
+  - Upgraded `runRealEinoLoop` from blocking `chatModel.Generate()` to live `chatModel.Stream()` emitting incremental `thinking_delta` and `message_delta` SSE frames in real time (zero per-token PostgreSQL row spam; full final assistant turn persisted cleanly on completion)
+  - Implemented race-free `OnEndWithStreamOutputFn` with `sync.WaitGroup` draining in `observability.RunRecorder` so streaming ChatModel runs still record exact `prompt_tokens`, `completion_tokens`, `cached_tokens`, `total_tokens`, TTFT, and enterprise credit deductions
+  - Upgraded `AgentChatPanel.tsx` with live streaming typing cursor, live collapsible reasoning stream, automatic merging of consecutive thinking steps (eliminating duplicate stacked thinking bars), and clean top-right session badge truncation
+  - Added `gzip off` alongside `proxy_buffering off` on `/api/` in `web/nginx.conf` to guarantee zero proxy buffering on small token frames
+- **Full Official Standalone Tencent WeKnora DocReader Integration (`方案 A` · MIT License · gRPC `:50051`)**:
+  - Replaced legacy sandbox MarkItDown default with official multi-arch standalone image `wechatopenai/weknora-docreader:latest` directly inside `docker-compose.yml` (hardened: `read_only: true`, `cap_drop: [ALL]`, `GRPC_AUTH_TOKEN` Bearer auth, `grpc_health_probe` healthcheck)
+  - Imported MIT-licensed `docreader.proto` + `LICENSE.WeKnora.MIT` and generated native Go gRPC stubs (`server/internal/docreaderpb/`)
+  - Implemented `drivers.WeKnoraDocReaderParser` (`ReadStream` streaming parse, 128MB recv limit, Bearer auth metadata, automatic archiving of extracted document images into active `ObjectStore` RustFS/OSS/S3 under `kb-images/` with rewritten inline URLs, plus `GetInfo` + `ListEngines` live diagnostics)
+  - Added `GET /api/v1/parser/info` and `POST /api/v1/parser/test` diagnostics APIs and upgraded `设置 → 文档解析引擎` with live WeKnora DocReader status, version, latency, supported engine/format badges, and one-click connection probe
+  - Expanded Knowledge Base file upload support to `.pdf/.doc/.docx/.xls/.xlsx/.ppt/.pptx/.xmind/.epub/.html/.png/.jpg/.jpeg/.webp/.md/.txt/.csv` and removed legacy `PluggableDocParser` / `docker-compose.docreader.yml`
 
 ## [1.2.0] - 2026-12-10
 

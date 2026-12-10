@@ -70,7 +70,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
   const [newDesc, setNewDesc] = useState('')
   const [newType, setNewType] = useState<'document' | 'faq'>('document')
   const [newDepts, setNewDepts] = useState<string[]>(['dept-root'])
-  const [newParser, setNewParser] = useState('markitdown')
+  const [newParser, setNewParser] = useState('weknora-docreader')
   const [newChunkSize, setNewChunkSize] = useState(600)
   const [newChunkOverlap, setNewChunkOverlap] = useState(100)
 
@@ -713,7 +713,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.xmind,.epub,.html,.htm,.png,.jpg,.jpeg,.webp,.md,.txt,.csv"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0]
@@ -726,7 +726,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
               >
                 <FileUp className="h-3.5 w-3.5" />
-                {uploadingFile ? 'MarkItDown 解析入库中...' : '上传 PDF / Word / Excel / MD'}
+                {uploadingFile ? 'WeKnora DocReader 解析入库中...' : '上传 PDF / Word / Excel / PPT / XMind / 图片'}
               </button>
               <button
                 onClick={() => setShowPasteDoc(true)}
@@ -1210,11 +1210,11 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 <div>
                   <label className="mb-1 block font-medium text-[#4E5969]">文档解析器</label>
                   <select
-                    value={cfgForm.parser_driver || 'markitdown'}
+                    value={cfgForm.parser_driver || 'weknora-docreader'}
                     onChange={(e) => setCfgForm({ ...cfgForm, parser_driver: e.target.value })}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[#1D2129]"
                   >
-                    <option value="markitdown">MarkItDown (内置)</option>
+                    <option value="weknora-docreader">WeKnora DocReader (MIT 独立引擎)</option>
                     <option value="mineru">MinerU (OCR 扫描件)</option>
                     <option value="docling">Docling</option>
                   </select>
@@ -1904,7 +1904,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     onChange={(e) => setNewParser(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[#1D2129]"
                   >
-                    <option value="markitdown">MarkItDown</option>
+                    <option value="weknora-docreader">WeKnora DocReader (默认)</option>
                     <option value="mineru">MinerU (OCR)</option>
                     <option value="docling">Docling</option>
                   </select>

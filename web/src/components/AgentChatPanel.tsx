@@ -98,7 +98,13 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
       pendingCitations = []
       blocks.push({ kind: 'user', content: ev.content, seq })
     } else if (ev.type === 'thinking' && ev.content) {
-      blocks.push({ kind: 'thinking', content: ev.content })
+      // Merge consecutive thinking blocks cleanly so the UI doesn't show stacked duplicate thinking bars
+      const prev = blocks[blocks.length - 1]
+      if (prev && prev.kind === 'thinking') {
+        prev.content = `${prev.content}\n\n${ev.content}`
+      } else {
+        blocks.push({ kind: 'thinking', content: ev.content })
+      }
     } else if (ev.type === 'approval_required') {
       blocks.push({ kind: 'approval', content: ev.content || '', meta: ev.metadata || {} })
     } else if (ev.type === 'tool_call') {
@@ -387,6 +393,8 @@ export default function AgentChatPanel({
 }: Props) {
   const [prompt, setPrompt] = useState('')
   const [running, setRunning] = useState(false)
+  const [streamingText, setStreamingText] = useState('')
+  const [streamingThinking, setStreamingThinking] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([])
   const [previewUrl, setPreviewUrl] = useState<{ title: string; url: string } | null>(null)
@@ -471,7 +479,7 @@ export default function AgentChatPanel({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [events])
+  }, [events, streamingText, streamingThinking])
 
   async function handleFileUpload(file: File) {
     const sid = sessionId || `sess-${Date.now().toString(36)}`
@@ -529,6 +537,8 @@ export default function AgentChatPanel({
       const decoder = new TextDecoder()
       if (!reader) return
 
+      setStreamingText('')
+      setStreamingThinking('')
       let buffer = ''
       while (true) {
         const { value, done } = await reader.read()
@@ -542,13 +552,27 @@ export default function AgentChatPanel({
           const parsed = JSON.parse(dataLine.slice(6)) as AgentEvent
           if (parsed.type === 'session' && parsed.content) {
             onSessionChange(parsed.content)
+          } else if ((parsed.type as string) === 'message_delta' && parsed.content) {
+            setStreamingText((prev) => prev + parsed.content)
+          } else if ((parsed.type as string) === 'thinking_delta' && parsed.content) {
+            setStreamingThinking((prev) => prev + parsed.content)
           } else if (parsed.type !== 'user') {
+            if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
+              setStreamingText('')
+            }
+            if (parsed.type === 'thinking' || parsed.type === 'message' || parsed.type === 'done' || parsed.type === 'error') {
+              setStreamingThinking('')
+            }
             onEventsChange((prev) => [...prev, parsed])
           }
         }
       }
+      setStreamingText('')
+      setStreamingThinking('')
       onCompleted?.()
     } catch (err: any) {
+      setStreamingText('')
+      setStreamingThinking('')
       onEventsChange((prev) => [
         ...prev,
         { type: 'error', content: `请求失败: ${err?.message ?? '无法连接后端'}` },
@@ -921,6 +945,43 @@ export default function AgentChatPanel({
                 )
               })
             )}
+
+            {/* Live Token-by-Token SSE Streaming Thinking & Reply */}
+            {streamingThinking && (
+              <div className="rounded-xl border border-[#D4E3FC] bg-[#F8FAFC] p-3 text-xs">
+                <div className="mb-1.5 flex items-center gap-2 font-medium text-[#165DFF]">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#165DFF]" />
+                  正在实时深度思考...
+                </div>
+                <div className="max-h-48 overflow-y-auto whitespace-pre-wrap leading-relaxed text-[#4E5969]">
+                  {streamingThinking}
+                  <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-[#165DFF]/70 align-middle" />
+                </div>
+              </div>
+            )}
+
+            {streamingText && (
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-[11px] font-medium text-[#86909C]">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                  <span>{agent?.name || 'AI 智能助理'} · 实时流式输出中</span>
+                </div>
+                <div className="rounded-xl border border-[#D4E3FC] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+                  <div className="prose prose-sm max-w-none prose-pre:border prose-pre:border-[#E5E7EB] prose-pre:bg-[#F7F8FA] prose-pre:text-[#1D2129]">
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{streamingText}</ReactMarkdown>
+                  </div>
+                  <span className="inline-block h-4 w-1.5 animate-pulse bg-[#165DFF] align-middle" />
+                </div>
+              </div>
+            )}
+
+            {running && !streamingText && !streamingThinking && (
+              <div className="inline-flex items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2 text-xs text-[#4E5969]">
+                <span className="h-2 w-2 animate-ping rounded-full bg-[#165DFF]" />
+                智能体正在规划并请求模型首字响应...
+              </div>
+            )}
+
             <div ref={bottomRef} />
           </div>
         </div>

@@ -535,7 +535,7 @@ func (s *Server) handleCreateKB(w http.ResponseWriter, r *http.Request) {
 		body.AllowedDeptIDs = []string{"dept-root"}
 	}
 	if body.ParserDriver == "" {
-		body.ParserDriver = "markitdown"
+		body.ParserDriver = "weknora-docreader"
 	}
 	if body.EmbeddingDriver == "" {
 		body.EmbeddingDriver = "openai-compat"

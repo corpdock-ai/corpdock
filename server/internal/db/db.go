@@ -127,8 +127,8 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		 ON CONFLICT (id) DO NOTHING`,
 
 		`INSERT INTO knowledge_bases (id, name, description, allowed_dept_ids, parser_driver, embedding_driver, embedding_model, embedding_dimensions) VALUES
-			('kb-company', '公司通用制度与员工手册', '面向全员开放的考勤、差旅报销、采购审批等规章制度。', ARRAY['dept-root'], 'markitdown', 'openai-compat', 'BAAI/bge-m3', 1024),
-			('kb-finance', '财务报销与合规内控库（仅财务部）', '财务部专属税务合规与对账规范，其他部门无权检索。', ARRAY['dept-fin'], 'markitdown', 'openai-compat', 'BAAI/bge-m3', 1024)
+			('kb-company', '公司通用制度与员工手册', '面向全员开放的考勤、差旅报销、采购审批等规章制度。', ARRAY['dept-root'], 'weknora-docreader', 'openai-compat', 'BAAI/bge-m3', 1024),
+			('kb-finance', '财务报销与合规内控库（仅财务部）', '财务部专属税务合规与对账规范，其他部门无权检索。', ARRAY['dept-fin'], 'weknora-docreader', 'openai-compat', 'BAAI/bge-m3', 1024)
 		 ON CONFLICT (id) DO NOTHING`,
 
 		`INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, chunk_count, status) VALUES
@@ -181,7 +181,7 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 				"agent_engine": {"active": "eino", "options": ["eino", "adk-go", "acp"]},
 				"sandbox_runtime": {"active": "docker", "image": "corpdock/sandbox:latest", "cpu_limit": 0.5, "memory_mb": 512, "idle_minutes": 15, "options": ["docker", "opensandbox", "e2b", "microsandbox"]},
 				"knowledge_engine": {"active": "pgvector", "options": ["pgvector", "lightrag", "ragflow"]},
-				"doc_parser": {"active": "markitdown", "endpoint": "", "options": ["markitdown", "mineru", "docling"]},
+				"doc_parser": {"active": "weknora-docreader", "endpoint": "docreader:50051", "options": ["weknora-docreader", "mineru", "docling"]},
 				"embedding_provider": {"active": "openai-compat", "base_url": "https://api.siliconflow.cn/v1", "model": "BAAI/bge-m3", "dimensions": 1024, "options": ["openai-compat", "ollama", "vllm"]}
 			}'::jsonb)
 		 ON CONFLICT (key) DO NOTHING`,
@@ -274,7 +274,7 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		`UPDATE kb_chunks SET heading_path = '2026 差旅与日常报销制度 > 3. 审批权限' WHERE id = 'chk-3' AND heading_path = ''`,
 
 		`INSERT INTO knowledge_bases (id, name, description, kb_type, allowed_dept_ids, parser_driver, embedding_driver, embedding_model, embedding_dimensions, faq_score_boost) VALUES
-			('kb-faq', '企业高频行政与 IT 问答库 (FAQ)', '标准一问一答知识库，享有 1.25x 精准优先加权，覆盖 WiFi、VPN、请假、开票抬头等高频问答。', 'faq', ARRAY['dept-root'], 'markitdown', 'openai-compat', 'text-embedding-3-small', 1024, 1.25)
+			('kb-faq', '企业高频行政与 IT 问答库 (FAQ)', '标准一问一答知识库，享有 1.25x 精准优先加权，覆盖 WiFi、VPN、请假、开票抬头等高频问答。', 'faq', ARRAY['dept-root'], 'weknora-docreader', 'openai-compat', 'text-embedding-3-small', 1024, 1.25)
 		 ON CONFLICT (id) DO NOTHING`,
 
 		`INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, chunk_count, status, doc_type, summary, headings, char_count) VALUES
@@ -465,6 +465,17 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 			 0, '[{"doc_id":"doc-reimburse","filename":"2026差旅与日常报销制度.md","excerpt":"一线城市（北上广深）住宿标准上限 550 元/晚；新一线及二线城市上限 400 元/晚。"}]'::jsonb,
 			 ARRAY['企业制度总览与导航'], FALSE, 'pipeline', 'CorpDock Wiki Engine', 1, 20)
 		 ON CONFLICT (id) DO NOTHING`,
+
+		// ==================== v1.3.0 Migration: Promote Standalone WeKnora DocReader (MIT) as Default Parser ====================
+		`UPDATE system_settings
+		 SET value = jsonb_set(
+			value,
+			'{doc_parser}',
+			'{"active": "weknora-docreader", "endpoint": "docreader:50051", "options": ["weknora-docreader", "mineru", "docling"]}'::jsonb
+		 ), updated_at = NOW()
+		 WHERE key = 'pluggable_modules'
+		   AND (value->'doc_parser'->>'active' = 'markitdown' OR COALESCE(value->'doc_parser'->>'endpoint', '') = '')`,
+		`UPDATE knowledge_bases SET parser_driver = 'weknora-docreader' WHERE parser_driver = 'markitdown'`,
 	}
 
 	for _, q := range stmts {

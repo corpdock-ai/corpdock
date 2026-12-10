@@ -1,5 +1,5 @@
-# CorpDock (企坞) v1.1.0 — 4C 16G Enterprise Single-Host Stack
-# Stack: PostgreSQL 17 (pgvector + pg_trgm) + RustFS (Apache-2.0 S3 Object Storage) + Go Eino Server + React Web Console
+# CorpDock (企坞) v1.3.0 — 4C 16G Enterprise Single-Host 5-Container Stack
+# Stack: PostgreSQL 17 (pgvector + pg_trgm) + RustFS (Apache-2.0 S3) + WeKnora DocReader (MIT gRPC Parser) + Go Eino Server + React Web Console
 # Optional external LightRAG GraphRAG sidecar: docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d
 services:
   postgres:
@@ -44,6 +44,34 @@ services:
       timeout: 5s
       retries: 12
 
+  # Standalone MIT-licensed Tencent WeKnora DocReader microservice (stateless gRPC :50051, zero DB/Redis)
+  docreader:
+    image: wechatopenai/weknora-docreader:latest
+    container_name: corpdock-docreader
+    restart: unless-stopped
+    expose:
+      - "50051"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=1g,mode=1777
+    environment:
+      TZ: "Asia/Shanghai"
+      GRPC_TLS_ENABLED: "false"
+      GRPC_AUTH_TOKEN: ${DOCREADER_AUTH_TOKEN:-corpdock-docreader-secret-token-2026}
+      DOCREADER_GRPC_PORT: "50051"
+      DOCREADER_GRPC_MAX_WORKERS: "4"
+      DOCREADER_GRPC_MAX_FILE_SIZE_MB: "50"
+      DOCREADER_IMAGE_OUTPUT_DIR: "/tmp/docreader"
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 25s
+
   server:
     build:
       context: ./server
@@ -58,6 +86,9 @@ services:
       CORPDOCK_WORKSPACE_ROOT: /tmp/corpdock-workspaces
       CORPDOCK_OBJECT_ROOT: /tmp/corpdock-objects
       CORPDOCK_SANDBOX_IMAGE: corpdock/sandbox:latest
+      CORPDOCK_PARSER_DRIVER: ${CORPDOCK_PARSER_DRIVER:-weknora-docreader}
+      DOCREADER_ADDR: ${DOCREADER_ADDR:-docreader:50051}
+      DOCREADER_AUTH_TOKEN: ${DOCREADER_AUTH_TOKEN:-corpdock-docreader-secret-token-2026}
       STORAGE_PROVIDER: ${STORAGE_PROVIDER:-rustfs}
       S3_ENDPOINT: ${S3_ENDPOINT:-rustfs:9000}
       S3_REGION: ${S3_REGION:-us-east-1}
@@ -78,6 +109,8 @@ services:
         condition: service_healthy
       rustfs:
         condition: service_healthy
+      docreader:
+        condition: service_started
 
   web:
     build:

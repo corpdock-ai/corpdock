@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -794,63 +793,6 @@ func (p *PGKnowledgeEngine) collectAuthorizedRAGFlowDatasets(ctx context.Context
 		ids = append(ids, fallback)
 	}
 	return ids
-}
-
-// PluggableDocParser routes document parsing to MarkItDown (via isolated sandbox container for PDF/Office)
-// or external HTTP MinerU/Docling sidecars.
-type PluggableDocParser struct {
-	Driver       string
-	Endpoint     string
-	Sandbox      core.SandboxRuntime
-	SandboxImage string
-}
-
-func (p *PluggableDocParser) Name() string {
-	if p.Driver == "" {
-		return "markitdown (Built-in Office/PDF Parser)"
-	}
-	return fmt.Sprintf("%s (Pluggable Parser)", p.Driver)
-}
-
-func (p *PluggableDocParser) ParseToMarkdown(ctx context.Context, filename string, content io.Reader) (string, error) {
-	raw, err := io.ReadAll(content)
-	if err != nil {
-		return "", err
-	}
-	ext := strings.ToLower(filepath.Ext(filename))
-
-	if (p.Driver == "mineru" || p.Driver == "docling") && p.Endpoint != "" {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.Endpoint, bytes.NewReader(raw))
-		if err == nil {
-			req.Header.Set("X-Filename", filename)
-			client := &http.Client{Timeout: 60 * time.Second}
-			if resp, err := client.Do(req); err == nil && resp.StatusCode == http.StatusOK {
-				defer resp.Body.Close()
-				b, _ := io.ReadAll(resp.Body)
-				return string(b), nil
-			}
-		}
-	}
-
-	if p.Sandbox != nil && (ext == ".pdf" || ext == ".docx" || ext == ".xlsx" || ext == ".pptx") {
-		parseSess := "kb-parse-" + uuid.NewString()[:6]
-		rel := filepath.Join("uploads", filepath.Base(filename))
-		if err := p.Sandbox.UploadFile(ctx, parseSess, rel, bytes.NewReader(raw)); err == nil {
-			img := p.SandboxImage
-			if img == "" {
-				img = "corpdock/sandbox:latest"
-			}
-			if rtID, err := p.Sandbox.Create(ctx, parseSess, img); err == nil {
-				defer func() { _ = p.Sandbox.Destroy(context.Background(), rtID) }()
-				py := fmt.Sprintf("from markitdown import MarkItDown; md = MarkItDown(); print(md.convert('/workspace/%s').text_content)", rel)
-				if execRes, err := p.Sandbox.Exec(ctx, rtID, []string{"python3", "-c", py}); err == nil && execRes.ExitCode == 0 && strings.TrimSpace(execRes.Stdout) != "" {
-					return strings.TrimSpace(execRes.Stdout), nil
-				}
-			}
-		}
-	}
-
-	return string(raw), nil
 }
 
 // OpenAICompatEmbedding calls any OpenAI-compatible /embeddings endpoint (text-embedding-3-small / BGE-M3 / Qwen / Ollama).

@@ -65,7 +65,7 @@ export default function CommandPaletteModal({
       { id: 'set-general', group: '系统设置（⌘,）', label: '常规设置与模块显示开关', hint: '自定义侧边栏显示哪些模块', icon: Settings, action: () => onOpenSettings('general') },
       { id: 'set-models', group: '系统设置（⌘,）', label: '模型管理', hint: 'Chat / Embedding / Rerank / VLM', icon: Cpu, action: () => onOpenSettings('models') },
       { id: 'set-vectorstore', group: '系统设置（⌘,）', label: '检索与图谱引擎（可插拔）', hint: 'PG17 / LightRAG / RAGFlow / Rerank', icon: Database, action: () => onOpenSettings('vectorstore') },
-      { id: 'set-parser', group: '系统设置（⌘,）', label: '文档解析引擎（可插拔）', hint: 'MarkItDown / WeKnora DocReader / MinerU', icon: Sparkles, action: () => onOpenSettings('parser') },
+      { id: 'set-parser', group: '系统设置（⌘,）', label: '文档解析引擎（可插拔）', hint: 'WeKnora DocReader (MIT) / MinerU / Docling', icon: Sparkles, action: () => onOpenSettings('parser') },
       { id: 'set-storage', group: '系统设置（⌘,）', label: '存储引擎（RustFS / 阿里云 OSS / S3）', hint: '本地 S3 与一键迁云', icon: HardDrive, action: () => onOpenSettings('storage') },
       { id: 'set-sandbox', group: '系统设置（⌘,）', label: '沙箱配置（Docker + Semble / E2B）', hint: '隔离执行环境与容器监控', icon: Box, action: () => onOpenSettings('sandbox') },
       { id: 'set-channels', group: '系统设置（⌘,）', label: 'IM 接入与网页嵌入', hint: '飞书 / 钉钉 / 企业微信 / Embed', icon: Radio, action: () => onOpenSettings('channels') },

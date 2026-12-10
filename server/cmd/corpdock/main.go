@@ -57,12 +57,6 @@ func main() {
 		Model:   os.Getenv("EMBEDDING_MODEL"),
 		Dims:    1024,
 	}
-	parser := &drivers.PluggableDocParser{
-		Driver:       cfg.ParserDriver,
-		Endpoint:     os.Getenv("DOC_PARSER_ENDPOINT"),
-		Sandbox:      sb,
-		SandboxImage: cfg.SandboxImage,
-	}
 	kb := drivers.NewPGKnowledgeEngine(store, emb).WithVault(vault)
 	objStore := drivers.NewDynamicObjectStore(ctx, cfg, store, vault)
 	if err := objStore.HealthCheck(ctx); err != nil {
@@ -70,6 +64,8 @@ func main() {
 	} else {
 		log.Printf("ObjectStore ready: %s", objStore.Name())
 	}
+	parser := drivers.NewWeKnoraDocReaderParser(cfg.DocReaderAddr, cfg.DocReaderAuthToken, store, objStore)
+	log.Printf("DocParser ready: %s", parser.Name())
 	billing := gov.NewBillingEngine(store)
 	exporter := observability.NewExporter(store)
 	agentEngine := drivers.NewEinoAgentEngine(cfg, store, vault, sb, kb, billing, exporter).WithObjectStore(objStore)
@@ -92,8 +88,8 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("CorpDock v1.1.0 listening on :%s (agent=%s, sandbox=%s, rag=%s, storage=%s)",
-			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Storage.Name())
+		log.Printf("CorpDock v1.3.0 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s, storage=%s)",
+			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Parser.Name(), reg.Storage.Name())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)
 		}

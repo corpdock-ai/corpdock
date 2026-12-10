@@ -87,7 +87,14 @@ interface Props {
   models: ModelItem[]
   kbs: KBItem[]
   departments: DepartmentItem[]
-  health: { status: string; version?: string; storage_driver?: string; object_storage?: string; database?: string }
+  health: {
+    status: string
+    version?: string
+    storage_driver?: string
+    object_storage?: string
+    parser_driver?: string
+    database?: string
+  }
   onReloadGlobal: () => void
   onOpenSessionInChat: (sessionId: string, agentId?: string) => void
 }
@@ -169,8 +176,10 @@ export default function SettingsModal({
   const [sandboxFilter, setSandboxFilter] = useState<'all' | 'docker' | 'e2b' | 'opensandbox'>('all')
   const [sandboxEnabled, setSandboxEnabled] = useState(true)
   const [showRuntimes, setShowRuntimes] = useState(false)
-  const [parserEndpoint, setParserEndpoint] = useState('')
-  const [parserChoice, setParserChoice] = useState('markitdown')
+  const [parserEndpoint, setParserEndpoint] = useState('docreader:50051')
+  const [parserChoice, setParserChoice] = useState('weknora-docreader')
+  const [parserInfo, setParserInfo] = useState<any>(null)
+  const [testingParser, setTestingParser] = useState(false)
   const [testMsg, setTestMsg] = useState('')
 
   function notify(msg: string) {
@@ -189,24 +198,47 @@ export default function SettingsModal({
 
   async function loadPluggableStates() {
     try {
-      const [mRes, rRes, gRes, wRes, sRes, dRes] = await Promise.all([
+      const [mRes, rRes, gRes, wRes, sRes, dRes, pRes] = await Promise.all([
         apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules').catch(() => ({ modules: {} })),
         apiJSON<any>('/api/v1/rag/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/graph/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/wiki/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/storage/settings').catch(() => null),
         apiJSON<{ drivers: Record<string, any> }>('/api/v1/system/drivers').catch(() => ({ drivers: {} })),
+        apiJSON<{ driver?: string; info?: any }>('/api/v1/parser/info').catch(() => ({ info: null })),
       ])
       const mods: Record<string, any> = mRes.modules || {}
       setModulesCfg(mods)
-      setParserChoice(mods.doc_parser?.active || 'markitdown')
-      setParserEndpoint(mods.doc_parser?.endpoint || '')
+      const activeParser = mods.doc_parser?.active
+      setParserChoice(activeParser && activeParser !== 'markitdown' ? activeParser : 'weknora-docreader')
+      setParserEndpoint(mods.doc_parser?.endpoint || 'docreader:50051')
+      setParserInfo(pRes?.info || null)
       setRagPlugins(rRes || {})
       setGraphPlugins(gRes || {})
       setWikiPlugins(wRes || {})
       setStorageSummary(sRes)
       setDriversInfo(dRes.drivers || {})
     } catch {}
+  }
+
+  async function testDocParserConnection() {
+    setTestingParser(true)
+    try {
+      const res = await apiJSON<any>('/api/v1/parser/test', {
+        method: 'POST',
+        body: JSON.stringify({ endpoint: parserEndpoint }),
+      })
+      setParserInfo(res)
+      if (res?.ok) {
+        notify(`WeKnora DocReader 在线（${res.version || 'ready'} · ${res.latency_ms}ms）`)
+      } else {
+        notify(`探测失败：${res?.error || '无法连接 gRPC 服务'}`)
+      }
+    } catch (e: any) {
+      notify(`探测异常：${e?.message || '请求失败'}`)
+    } finally {
+      setTestingParser(false)
+    }
   }
 
   useEffect(() => {
@@ -226,7 +258,7 @@ export default function SettingsModal({
         ...(modulesCfg.doc_parser || {}),
         active: driver,
         endpoint,
-        options: ['markitdown', 'weknora-docreader', 'mineru', 'docling'],
+        options: ['weknora-docreader', 'mineru', 'docling'],
       },
     }
     await apiJSON('/api/v1/system/modules', { method: 'PUT', body: JSON.stringify(next) })
@@ -698,40 +730,102 @@ export default function SettingsModal({
               </div>
             )}
 
-            {/* 5B. PLUGGABLE DOCUMENT PARSER ENGINE (MarkItDown + WeKnora DocReader MIT + MinerU + Docling!) */}
+            {/* 5B. PLUGGABLE DOCUMENT PARSER ENGINE (Official Standalone WeKnora DocReader MIT + MinerU + Docling) */}
             {section === 'parser' && (
               <div className="max-w-4xl space-y-5 p-7">
-                <div>
-                  <h2 className="text-lg font-semibold text-[#1D2129]">文档解析引擎</h2>
-                  <p className="mt-1 text-xs text-[#86909C]">
-                    配置 PDF / Word / Excel / PPTX / XMind / 图片 OCR 解析后端。默认内置零 GPU 消耗的 MarkItDown，4C16G 机器推荐一键挂载开源 MIT 协议的 <strong>WeKnora DocReader</strong>。
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold text-[#1D2129]">文档解析引擎</h2>
+                    <p className="mt-1 text-xs text-[#86909C]">
+                      全量接入腾讯开源 MIT 协议独立镜像 <strong>WeKnora DocReader (gRPC :50051)</strong>，零 Python 维护负担，支持 PDF / Word / Excel / PPT / XMind / EPUB / 图片 OCR，提取图片自动归档至 RustFS / 云端 OSS。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={testingParser}
+                    onClick={testDocParserConnection}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${testingParser ? 'animate-spin' : ''}`} />
+                    {testingParser ? '探测中...' : '探测连通性'}
+                  </button>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
+                {/* Live WeKnora DocReader gRPC Status Banner */}
+                <div
+                  className={`rounded-xl border px-4 py-3 text-xs ${
+                    parserInfo?.ok
+                      ? 'border-emerald-200 bg-emerald-50/60 text-emerald-900'
+                      : 'border-amber-200 bg-amber-50/70 text-amber-900'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <span
+                        className={`h-2 w-2 rounded-full ${parserInfo?.ok ? 'bg-emerald-500' : 'bg-amber-500'}`}
+                      />
+                      <span>
+                        {parserInfo?.ok
+                          ? `WeKnora DocReader 在线 · ${parserInfo.endpoint}`
+                          : `WeKnora DocReader 暂未连通（${parserInfo?.endpoint || parserEndpoint}）`}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      {parserInfo?.version && (
+                        <span className="rounded bg-white/80 px-2 py-0.5 text-[#1D2129]">{parserInfo.version}</span>
+                      )}
+                      {typeof parserInfo?.latency_ms === 'number' && (
+                        <span className="text-[#4E5969]">{parserInfo.latency_ms} ms</span>
+                      )}
+                    </div>
+                  </div>
+                  {parserInfo?.ok && Array.isArray(parserInfo.engines) && parserInfo.engines.length > 0 ? (
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {parserInfo.engines.map((eng: any) => (
+                        <span
+                          key={eng.name}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] ${
+                            eng.available
+                              ? 'border-emerald-200 bg-white text-emerald-800'
+                              : 'border-gray-200 bg-white/60 text-gray-500'
+                          }`}
+                          title={eng.unavailable_reason || eng.description || ''}
+                        >
+                          <span className="font-mono font-semibold">{eng.name}</span>
+                          {Array.isArray(eng.file_types) && eng.file_types.length > 0 && (
+                            <span className="text-[10px] text-[#86909C]">
+                              ({eng.file_types.slice(0, 8).join(', ')}
+                              {eng.file_types.length > 8 ? ` +${eng.file_types.length - 8}` : ''})
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    parserInfo?.error && (
+                      <div className="mt-1 font-mono text-[11px] text-amber-800">{parserInfo.error}</div>
+                    )
+                  )}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
                   {[
                     {
-                      id: 'markitdown',
-                      name: 'MarkItDown (内置免 GPU)',
-                      sub: '轻量化原生解析 · 0 额外内存',
-                      endpointHint: '',
-                    },
-                    {
                       id: 'weknora-docreader',
-                      name: 'WeKnora DocReader (MIT 开源)',
-                      sub: 'PDF/Word/Excel/PPTX/XMind/OCR · gRPC :50051 · 直连 RustFS',
+                      name: 'WeKnora DocReader (MIT 官方镜像)',
+                      sub: '内置默认 · PDF/Office/XMind/OCR · gRPC :50051 · 图片直存 RustFS',
                       endpointHint: 'docreader:50051',
                     },
                     {
                       id: 'mineru',
-                      name: 'MinerU (复杂 PDF/公式)',
-                      sub: '高精度版面恢复与公式表格解析',
+                      name: 'MinerU (外接 GPU 版面恢复)',
+                      sub: '超复杂双栏学术论文与公式扫描件外接 HTTP 端点',
                       endpointHint: 'http://mineru:8000',
                     },
                     {
                       id: 'docling',
-                      name: 'Docling (IBM 文档解析)',
-                      sub: '企业表格与多栏 PDF 结构提取',
+                      name: 'Docling (IBM 外接解析)',
+                      sub: '可选外接 IBM Docling 企业表格结构提取服务',
                       endpointHint: 'http://docling:5001',
                     },
                   ].map((p) => {
@@ -742,7 +836,7 @@ export default function SettingsModal({
                         type="button"
                         onClick={() => {
                           setParserChoice(p.id)
-                          if (p.endpointHint && !parserEndpoint) setParserEndpoint(p.endpointHint)
+                          setParserEndpoint(p.endpointHint)
                           setAddEnginePanel(p.id)
                         }}
                         className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
@@ -755,11 +849,11 @@ export default function SettingsModal({
                           <FileSearch className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs font-semibold text-[#1D2129]">{p.name}</span>
                             {isActive && (
-                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                                默认
+                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                DEFAULT
                               </span>
                             )}
                           </div>
@@ -781,7 +875,7 @@ export default function SettingsModal({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">服务端点地址（外部引擎填写）</label>
+                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">服务端点地址（gRPC 或 HTTP）</label>
                       <input
                         value={parserEndpoint}
                         onChange={(e) => setParserEndpoint(e.target.value)}
@@ -790,21 +884,29 @@ export default function SettingsModal({
                       />
                     </div>
                   </div>
-                  {parserChoice === 'weknora-docreader' && (
-                    <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px] text-blue-900">
-                      一键旁路拉起腾讯开源 WeKnora DocReader（MIT 协议，已预配直连本地 RustFS）：
-                      <code className="ml-1 rounded bg-white px-1.5 py-0.5 font-mono text-[10px]">
-                        docker compose -f docker-compose.yml -f docker-compose.docreader.yml up -d
-                      </code>
-                    </div>
-                  )}
-                  <button
-                    onClick={() => saveDocParser(parserChoice, parserEndpoint)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    设为默认解析引擎
-                  </button>
+                  <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px] text-blue-900">
+                    上游镜像一键升级（无需改一行代码，自动紧跟腾讯 WeKnora DocReader 新格式与 OCR 优化）：
+                    <code className="ml-1 rounded bg-white px-1.5 py-0.5 font-mono text-[10px]">
+                      docker compose pull docreader && docker compose up -d docreader
+                    </code>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      onClick={() => saveDocParser(parserChoice, parserEndpoint)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      设为默认解析引擎
+                    </button>
+                    <button
+                      type="button"
+                      disabled={testingParser}
+                      onClick={testDocParserConnection}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                    >
+                      测试 gRPC 连接
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -1055,17 +1157,19 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v1.2.0</div>
-                    <div className="mt-1 text-[11px] text-[#4E5969]">日常极简工作区 + WeKnora 式可插拔设置中心</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v1.3.0</div>
+                    <div className="mt-1 text-[11px] text-[#4E5969]">
+                      逐字真流式 SSE + 独立 WeKnora DocReader (MIT gRPC)
+                    </div>
                   </div>
                   <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4 text-xs">
                     <div className="text-[#86909C]">后端服务健康状态</div>
                     <div className="mt-1 flex items-center gap-2 text-base font-bold text-emerald-700">
                       <CheckCircle2 className="h-4 w-4" />
-                      {health.status === 'ok' ? '4 容器全栈在线' : '检测中'}
+                      {health.status === 'ok' ? '5 容器全栈在线' : '检测中'}
                     </div>
                     <div className="mt-1 font-mono text-[11px] text-[#4E5969]">
-                      存储：{health.storage_driver || 'rustfs'}
+                      存储：{health.storage_driver || 'rustfs'} · 解析：{health.parser_driver || 'weknora-docreader'}
                     </div>
                   </div>
                 </div>

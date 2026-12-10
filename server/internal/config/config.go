@@ -14,8 +14,10 @@ type Config struct {
 	AgentDriver     string
 	SandboxDriver   string
 	KnowledgeDriver string
-	ParserDriver    string
-	EmbeddingDriver string
+	ParserDriver       string
+	DocReaderAddr      string
+	DocReaderAuthToken string
+	EmbeddingDriver    string
 	SandboxImage    string
 	LLMBaseURL        string
 	LLMAPIKey         string
@@ -44,8 +46,10 @@ func Load() Config {
 		AgentDriver:       envOr("CORPDOCK_AGENT_DRIVER", "eino"),
 		SandboxDriver:     envOr("CORPDOCK_SANDBOX_DRIVER", "docker"),
 		KnowledgeDriver:   envOr("CORPDOCK_KNOWLEDGE_DRIVER", "pgvector"),
-		ParserDriver:      envOr("CORPDOCK_PARSER_DRIVER", "markitdown"),
-		EmbeddingDriver:   envOr("CORPDOCK_EMBEDDING_DRIVER", "openai-compat"),
+		ParserDriver:       envOr("CORPDOCK_PARSER_DRIVER", "weknora-docreader"),
+		DocReaderAddr:      envOr("DOCREADER_ADDR", "docreader:50051"),
+		DocReaderAuthToken: envOr("DOCREADER_AUTH_TOKEN", "corpdock-docreader-secret-token-2026"),
+		EmbeddingDriver:    envOr("CORPDOCK_EMBEDDING_DRIVER", "openai-compat"),
 		SandboxImage:      envOr("CORPDOCK_SANDBOX_IMAGE", "corpdock/sandbox:latest"),
 		LLMBaseURL:        envOr("LLM_BASE_URL", "https://api.deepseek.com/v1"),
 		LLMAPIKey:         envOr("LLM_API_KEY", ""),

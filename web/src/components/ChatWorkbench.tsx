@@ -319,7 +319,10 @@ export default function ChatWorkbench({
               </span>
             )}
             {activeSessionId && (
-              <span className="rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
+              <span
+                className="max-w-[140px] truncate rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]"
+                title={activeSessionId}
+              >
                 {activeSessionId}
               </span>
             )}
