@@ -263,6 +263,7 @@ func NewServer(
 	// Enterprise Governance: Models, Org/RBAC, Multi-IM Bindings, Channels, Automations, Audit
 	mux.HandleFunc("GET /api/v1/models", s.handleListModels)
 	mux.HandleFunc("POST /api/v1/models", s.handleCreateModel)
+	mux.HandleFunc("POST /api/v1/models/probe", s.handleProbeModel)
 	mux.HandleFunc("PUT /api/v1/models/reorder", s.handleReorderModels)
 	mux.HandleFunc("PUT /api/v1/models/{id}", s.handleUpdateModel)
 	mux.HandleFunc("DELETE /api/v1/models/{id}", s.handleDeleteModel)
@@ -416,7 +417,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.52",
+		"version":        "0.1.53",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

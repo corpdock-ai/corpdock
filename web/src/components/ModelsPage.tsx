@@ -48,12 +48,16 @@ const ICON_STYLE: Record<string, { bg: string; fg: string; icon: any; label: str
 }
 
 const PROVIDER_PRESETS = [
-  { label: 'DeepSeek V4.1 Flash (ePhone 多模态对话)', base_url: 'https://api.ephone.ai/v1', model_id: 'deepseek-v4.1-flash', type: 'chat' as const },
-  { label: 'DeepSeek V4.1 Flash (ePhone 视觉识图)', base_url: 'https://api.ephone.ai/v1', model_id: 'deepseek-v4.1-flash', type: 'vlm' as const },
-  { label: 'Text-Embedding-3-Small (1024d · ePhone)', base_url: 'https://api.ephone.ai/v1', model_id: 'text-embedding-3-small', type: 'embedding' as const },
-  { label: 'Whisper-1 (ePhone 语音转写)', base_url: 'https://api.ephone.ai/v1', model_id: 'whisper-1', type: 'audio' as const },
-  { label: '硅基流动 BGE-Reranker', base_url: 'https://api.siliconflow.cn/v1/rerank', model_id: 'BAAI/bge-reranker-v2-m3', type: 'rerank' as const },
-  { label: '本地 Ollama', base_url: 'http://host.docker.internal:11434/v1', model_id: 'qwen2.5:14b', type: 'chat' as const },
+  { label: 'DeepSeek V4.1 Flash (多模态对话)', base_url: 'https://api.ephone.ai/v1', model_id: 'deepseek-v4.1-flash', type: 'chat' as const, ctx: 128000, vision: true, inP: '0.14', outP: '0.28' },
+  { label: 'DeepSeek 官方 Chat', base_url: 'https://api.deepseek.com/v1', model_id: 'deepseek-chat', type: 'chat' as const, ctx: 128000, vision: false, inP: '0.27', outP: '1.10' },
+  { label: '通义千问 Qwen3-Max (阿里百炼)', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model_id: 'qwen-max', type: 'chat' as const, ctx: 128000, vision: false, inP: '0.35', outP: '1.40' },
+  { label: '智谱 GLM-4-Flash', base_url: 'https://open.bigmodel.cn/api/paas/v4', model_id: 'glm-4-flash', type: 'chat' as const, ctx: 128000, vision: false, inP: '0.02', outP: '0.02' },
+  { label: 'DeepSeek V4.1 Flash (视觉识图)', base_url: 'https://api.ephone.ai/v1', model_id: 'deepseek-v4.1-flash', type: 'vlm' as const, ctx: 128000, vision: true, inP: '0.14', outP: '0.28' },
+  { label: 'Text-Embedding-3-Small (1024d)', base_url: 'https://api.ephone.ai/v1', model_id: 'text-embedding-3-small', type: 'embedding' as const, ctx: 8192, vision: false, inP: '0.02', outP: '0.00' },
+  { label: '硅基流动 BGE-M3 Embedding', base_url: 'https://api.siliconflow.cn/v1', model_id: 'BAAI/bge-m3', type: 'embedding' as const, ctx: 8192, vision: false, inP: '0.01', outP: '0.00' },
+  { label: '硅基流动 BGE-Reranker-v2-M3', base_url: 'https://api.siliconflow.cn/v1/rerank', model_id: 'BAAI/bge-reranker-v2-m3', type: 'rerank' as const, ctx: 8192, vision: false, inP: '0.01', outP: '0.00' },
+  { label: 'Whisper-1 (语音转写 ASR)', base_url: 'https://api.ephone.ai/v1', model_id: 'whisper-1', type: 'audio' as const, ctx: 0, vision: false, inP: '0.00', outP: '0.00' },
+  { label: '本地 Ollama (Qwen3:14b 免Key)', base_url: 'http://host.docker.internal:11434/v1', model_id: 'qwen3:14b', type: 'chat' as const, ctx: 32768, vision: false, inP: '0.00', outP: '0.00' },
 ]
 
 function formatContextK(tokens?: number): string {
@@ -72,9 +76,14 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   // Model Debug / Batch Test Drawer
   const [showTestDrawer, setShowTestDrawer] = useState(false)
   const [testingId, setTestingId] = useState('')
+  const [testingAll, setTestingAll] = useState(false)
   const [testResults, setTestResults] = useState<
     Record<string, { ok: boolean; latency_ms?: number; error?: string }>
   >({})
+
+  // Pre-save connectivity probe inside Add/Edit modal
+  const [probingModal, setProbingModal] = useState(false)
+  const [modalProbeResult, setModalProbeResult] = useState<{ ok: boolean; latency_ms?: number; error?: string } | null>(null)
 
   // Add / Edit Model Modal
   const [showModal, setShowModal] = useState(false)
@@ -171,6 +180,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
     setMOutPrice('0.28')
     setMIsDefault(false)
     setMDepts(['dept-root'])
+    setModalProbeResult(null)
     setShowModal(true)
   }
 
@@ -191,7 +201,34 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
     setMOutPrice(String(m.output_price_per_1m ?? 0.42))
     setMIsDefault(m.is_default)
     setMDepts(m.allowed_dept_ids?.length ? m.allowed_dept_ids : ['dept-root'])
+    setModalProbeResult(null)
     setShowModal(true)
+  }
+
+  async function probeCurrentModalModel() {
+    if (!mBase.trim() || !mModelId.trim()) {
+      notify('请先填写 API Base URL 与 Model ID')
+      return
+    }
+    setProbingModal(true)
+    setModalProbeResult(null)
+    try {
+      const res = await apiJSON<{ ok: boolean; latency_ms?: number; error?: string }>('/api/v1/models/probe', {
+        method: 'POST',
+        body: JSON.stringify({
+          model_provider_id: editingModel?.id || '',
+          base_url: mBase.trim(),
+          api_key: mKey.trim(),
+          model_id: mModelId.trim(),
+          model_type: mType,
+        }),
+      })
+      setModalProbeResult(res)
+    } catch (e: any) {
+      setModalProbeResult({ ok: false, error: e?.message || '探测请求失败' })
+    } finally {
+      setProbingModal(false)
+    }
   }
 
   async function saveModel() {
@@ -260,12 +297,38 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   }
 
   async function testAllModels() {
-    for (const m of models) {
-      if (!m.has_api_key) {
-        setTestResults((prev) => ({ ...prev, [m.id]: { ok: false, error: '未配置 API Key' } }))
-        continue
-      }
-      await testOneModel(m)
+    setTestingAll(true)
+    try {
+      const results = await Promise.all(
+        models.map(async (m) => {
+          try {
+            const res = await apiJSON<{ ok: boolean; latency_ms?: number; error?: string }>(
+              `/api/v1/models/${m.id}/test`,
+              { method: 'POST' },
+            )
+            setTestResults((prev) => ({ ...prev, [m.id]: res }))
+            return res
+          } catch (e: any) {
+            const fail: { ok: boolean; latency_ms?: number; error?: string } = {
+              ok: false,
+              error: e?.message || '请求异常',
+            }
+            setTestResults((prev) => ({ ...prev, [m.id]: fail }))
+            return fail
+          }
+        }),
+      )
+      const okList = results.filter((r) => r.ok)
+      const avgMs = okList.length
+        ? Math.round(okList.reduce((acc, r) => acc + (r.latency_ms || 0), 0) / okList.length)
+        : 0
+      notify(
+        okList.length > 0
+          ? `批量并发测速完成：${okList.length}/${models.length} 连通（平均 ${avgMs}ms）`
+          : `批量测速完成：0/${models.length} 连通，请检查网络或 API Key`,
+      )
+    } finally {
+      setTestingAll(false)
     }
   }
 
@@ -534,10 +597,11 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               <span className="text-xs text-[#4E5969]">共 {models.length} 个已登记模型</span>
               <button
                 onClick={testAllModels}
-                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46]"
+                disabled={testingAll || models.length === 0}
+                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
               >
                 <PlayCircle className="h-3.5 w-3.5" />
-                一键全部测试
+                {testingAll ? '并发测速中...' : '一键并发全部测试'}
               </button>
             </div>
             <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
@@ -615,7 +679,11 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                           setMType(p.type)
                           setMBase(p.base_url)
                           setMModelId(p.model_id)
-                          setMVision(p.type === 'vlm')
+                          setMVision(p.vision)
+                          if (p.ctx > 0) setMCtxLen(p.ctx)
+                          setMInPrice(p.inP)
+                          setMOutPrice(p.outP)
+                          setModalProbeResult(null)
                         }}
                         className="rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#4E5969] hover:border-[#047857] hover:bg-[#ECFDF5] hover:text-[#065F46]"
                       >
@@ -732,7 +800,34 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 border-t border-[#EAECEF] bg-[#FAFAFA] px-6 py-3.5">
+            {modalProbeResult && (
+              <div
+                className={`mx-6 mb-2 flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] ${
+                  modalProbeResult.ok
+                    ? 'border-[#A7D7C0] bg-[#F2FAF6] text-[#065F46]'
+                    : 'border-rose-200 bg-rose-50 text-rose-700'
+                }`}
+              >
+                {modalProbeResult.ok ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <XCircle className="h-3.5 w-3.5 shrink-0" />}
+                <span className="truncate">
+                  {modalProbeResult.ok
+                    ? `端点连通正常 · 响应延迟 ${modalProbeResult.latency_ms}ms，可放心保存`
+                    : `探测失败：${modalProbeResult.error || '请检查地址或 API Key'}`}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2.5 border-t border-[#EAECEF] bg-[#FAFAFA] px-6 py-3.5">
+              <button
+                type="button"
+                disabled={probingModal || !mBase.trim() || !mModelId.trim()}
+                onClick={probeCurrentModalModel}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50"
+              >
+                <PlayCircle className="h-3.5 w-3.5" />
+                {probingModal ? '探测中...' : '保存前探测连通'}
+              </button>
+              <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
@@ -749,6 +844,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                 <Save className="h-3.5 w-3.5" />
                 {saving ? '保存中...' : editingModel ? '保存修改' : '确认添加'}
               </button>
+              </div>
             </div>
           </div>
         </div>

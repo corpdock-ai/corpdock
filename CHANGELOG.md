@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.53] - 2026-12-10
+### Added — Pre-Save Model Probe, Keyless Ollama Support, Parallel Batch Testing & 10 Enterprise Presets
+- **Pre-Save Connectivity Probe (`POST /api/v1/models/probe`) & Keyless Ollama Support (`enterprise_handlers.go`, `model_probe_test.go`)**: Extracted shared `probeModelEndpoint` supporting Chat, Embedding, Rerank, VLM, and Audio probes, allowing keyless probes for local Ollama/vLLM endpoints (`localhost`, `host.docker.internal`, `:11434`), falling back to saved encrypted keys on edit, and enforcing SSRF protection (`400` on cloud metadata / internal CorpDock containers).
+- **Parallel Batch Model Benchmark & Presets (`ModelsPage.tsx`)**: Upgraded「一键并发全部测试」to parallel `Promise.all` with average latency summary, added inline「保存前探测连通」button inside the Add/Edit Model Modal, and expanded 1-click presets to 10 models (DeepSeek V4.1 / Official Chat, Qwen3-Max, GLM-4-Flash, BGE-M3 Embedding/Reranker, Whisper-1, Local Ollama Qwen3).
+
 ## [0.1.52] - 2026-12-10
 ### Added — Security Center Live DLP & Dual-Layer SSRF Self-Test Workbench + Cloud Key Patterns
 - **Expanded Enterprise DLP Engine (`policy_engine.go`)**: Added Alibaba Cloud AccessKey (`LTAI...`) and Tencent Cloud SecretId (`AKID...`) redaction patterns alongside OpenAI/CorpDock/GitHub/AWS keys, PEM private keys, Chinese ID cards, and mobile numbers, plus `RedactSensitiveTextDetailed` returning per-category match breakdown.

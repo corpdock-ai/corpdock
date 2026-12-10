@@ -2,10 +2,12 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -244,24 +246,34 @@ func (s *Server) handleDeleteModel(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
 }
 
-func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	var baseURL, encKey, modelID, modelType string
-	if err := s.store.Pool.QueryRow(r.Context(),
-		`SELECT base_url, api_key_encrypted, model_id, COALESCE(model_type,'chat') FROM model_providers WHERE id=$1`, id).
-		Scan(&baseURL, &encKey, &modelID, &modelType); err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "model not found"})
-		return
+func isKeylessLocalModelURL(rawURL string) bool {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	port := strings.TrimSpace(u.Port())
+	return host == "localhost" || host == "127.0.0.1" || host == "host.docker.internal" ||
+		host == "ollama" || strings.HasSuffix(host, ".ollama") || port == "11434"
+}
+
+func probeModelEndpoint(ctx context.Context, baseURL, apiKey, modelID, modelType string) map[string]any {
+	baseURL = strings.TrimSpace(baseURL)
+	modelID = strings.TrimSpace(modelID)
+	modelType = strings.TrimSpace(modelType)
+	if modelType == "" {
+		modelType = "chat"
+	}
+	if baseURL == "" || modelID == "" {
+		return map[string]any{"ok": false, "error": "Base URL 与 Model ID 不能为空"}
 	}
 	if err := security.ValidateServiceEndpointURL(baseURL); err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
-		return
+		return map[string]any{"ok": false, "error": err.Error(), "ssrf_blocked": true}
 	}
-	apiKey, _ := s.vault.Decrypt(encKey)
-	if apiKey == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "该模型尚未配置 API Key"})
-		return
+	if strings.TrimSpace(apiKey) == "" && !isKeylessLocalModelURL(baseURL) {
+		return map[string]any{"ok": false, "error": "该远程模型尚未配置 API Key（本地 Ollama 可免填 Key）"}
 	}
+
 	var payload []byte
 	var endpoint string
 	switch modelType {
@@ -275,25 +287,22 @@ func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
 			endpoint += "/rerank"
 		}
 	case "audio":
-		// Probe OpenAI-compatible /models list or return healthy reachability check for ASR endpoint
-		req, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, strings.TrimRight(baseURL, "/")+"/models", nil)
-		req.Header.Set("Authorization", "Bearer "+apiKey)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/models", nil)
+		if strings.TrimSpace(apiKey) != "" {
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+		}
 		start := time.Now()
 		resp, err := (&http.Client{Timeout: 12 * time.Second}).Do(req)
 		if err != nil {
-			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
-			return
+			return map[string]any{"ok": false, "error": err.Error()}
 		}
 		defer resp.Body.Close()
 		latency := time.Since(start).Milliseconds()
 		if resp.StatusCode >= 300 {
-			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "status_code": resp.StatusCode, "latency_ms": latency, "error": fmt.Sprintf("HTTP %d", resp.StatusCode)})
-			return
+			return map[string]any{"ok": false, "status_code": resp.StatusCode, "latency_ms": latency, "error": fmt.Sprintf("HTTP %d", resp.StatusCode)}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "latency_ms": latency, "model": modelID, "model_type": modelType})
-		return
+		return map[string]any{"ok": true, "latency_ms": latency, "model": modelID, "model_type": modelType}
 	case "vlm":
-		// 1x1 tiny PNG base64 visual ping to confirm multimodal image_url support
 		tinyPNG := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
 		payload, _ = json.Marshal(map[string]any{
 			"model":      modelID,
@@ -312,24 +321,91 @@ func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
 		endpoint = strings.TrimRight(baseURL, "/") + "/chat/completions"
 	}
 
-	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, endpoint, bytes.NewReader(payload))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+apiKey)
-
-	start := time.Now()
-	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
-	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
-		return
-	}
-	defer resp.Body.Close()
-	latency := time.Since(start).Milliseconds()
-	if resp.StatusCode >= 300 {
+	client := &http.Client{Timeout: 20 * time.Second}
+	var lastStatus int
+	var lastErr string
+	var latency int64
+	for attempt := 1; attempt <= 2; attempt++ {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		if strings.TrimSpace(apiKey) != "" {
+			req.Header.Set("Authorization", "Bearer "+apiKey)
+		}
+		start := time.Now()
+		resp, err := client.Do(req)
+		latency = time.Since(start).Milliseconds()
+		if err != nil {
+			lastErr = err.Error()
+			if attempt == 1 && ctx.Err() == nil {
+				select {
+				case <-time.After(400 * time.Millisecond):
+					continue
+				case <-ctx.Done():
+					return map[string]any{"ok": false, "error": ctx.Err().Error()}
+				}
+			}
+			return map[string]any{"ok": false, "error": lastErr}
+		}
+		lastStatus = resp.StatusCode
+		if resp.StatusCode < 300 {
+			resp.Body.Close()
+			return map[string]any{"ok": true, "latency_ms": latency, "model": modelID, "model_type": modelType, "attempts": attempt}
+		}
 		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "status_code": resp.StatusCode, "latency_ms": latency, "error": fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))})
+		resp.Body.Close()
+		lastErr = fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))
+		if resp.StatusCode >= 500 && attempt == 1 && ctx.Err() == nil {
+			select {
+			case <-time.After(400 * time.Millisecond):
+				continue
+			case <-ctx.Done():
+				return map[string]any{"ok": false, "error": ctx.Err().Error()}
+			}
+		}
+		break
+	}
+	return map[string]any{"ok": false, "status_code": lastStatus, "latency_ms": latency, "error": lastErr}
+}
+
+func (s *Server) handleProbeModel(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ModelProviderID string `json:"model_provider_id"`
+		BaseURL         string `json:"base_url"`
+		APIKey          string `json:"api_key"`
+		ModelID         string `json:"model_id"`
+		ModelType       string `json:"model_type"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "latency_ms": latency, "model": modelID, "model_type": modelType})
+	apiKey := strings.TrimSpace(body.APIKey)
+	if apiKey == "" && strings.TrimSpace(body.ModelProviderID) != "" && s.store != nil && s.vault != nil {
+		var encKey string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(api_key_encrypted,'') FROM model_providers WHERE id=$1`, strings.TrimSpace(body.ModelProviderID)).Scan(&encKey); err == nil && encKey != "" {
+			apiKey, _ = s.vault.Decrypt(encKey)
+		}
+	}
+	res := probeModelEndpoint(r.Context(), body.BaseURL, apiKey, body.ModelID, body.ModelType)
+	if blocked, _ := res["ssrf_blocked"].(bool); blocked {
+		writeJSON(w, http.StatusBadRequest, res)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var baseURL, encKey, modelID, modelType string
+	if err := s.store.Pool.QueryRow(r.Context(),
+		`SELECT base_url, api_key_encrypted, model_id, COALESCE(model_type,'chat') FROM model_providers WHERE id=$1`, id).
+		Scan(&baseURL, &encKey, &modelID, &modelType); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "model not found"})
+		return
+	}
+	apiKey, _ := s.vault.Decrypt(encKey)
+	res := probeModelEndpoint(r.Context(), baseURL, apiKey, modelID, modelType)
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleListDepartments(w http.ResponseWriter, r *http.Request) {
