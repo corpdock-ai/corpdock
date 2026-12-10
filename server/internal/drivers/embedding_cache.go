@@ -1,0 +1,159 @@
+package drivers
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	embeddingCacheMaxEntries = 512
+	embeddingCacheTTL        = 15 * time.Minute
+)
+
+var embeddingHTTPClient = &http.Client{
+	Timeout: 30 * time.Second,
+	Transport: &http.Transport{
+		MaxIdleConns:        32,
+		MaxIdleConnsPerHost: 16,
+		IdleConnTimeout:     90 * time.Second,
+	},
+}
+
+type embedCacheEntry struct {
+	vec       []float32
+	expiresAt time.Time
+	lastUsed  time.Time
+}
+
+type embedInflightCall struct {
+	done chan struct{}
+	vec  []float32
+	err  error
+}
+
+// queryEmbeddingCache provides a bounded TTL cache with singleflight deduplication for single-text query embeddings.
+// Under concurrent burst traffic (e.g. 80 employees searching hot company policies), concurrent identical queries
+// coalesce into a single upstream embedding API call, cutting p95 latency and eliminating rate-limit timeouts.
+type queryEmbeddingCache struct {
+	mu       sync.Mutex
+	entries  map[string]embedCacheEntry
+	inflight map[string]*embedInflightCall
+	maxSize  int
+	ttl      time.Duration
+}
+
+func newQueryEmbeddingCache(maxSize int, ttl time.Duration) *queryEmbeddingCache {
+	if maxSize <= 0 {
+		maxSize = embeddingCacheMaxEntries
+	}
+	if ttl <= 0 {
+		ttl = embeddingCacheTTL
+	}
+	return &queryEmbeddingCache{
+		entries:  make(map[string]embedCacheEntry),
+		inflight: make(map[string]*embedInflightCall),
+		maxSize:  maxSize,
+		ttl:      ttl,
+	}
+}
+
+var defaultQueryEmbeddingCache = newQueryEmbeddingCache(embeddingCacheMaxEntries, embeddingCacheTTL)
+
+func buildEmbedCacheKey(baseURL, model string, dims int, text string) string {
+	return strings.TrimRight(strings.TrimSpace(baseURL), "/") + "|" + model + "|" + strconv.Itoa(dims) + "|" + text
+}
+
+func cloneFloat32Slice(src []float32) []float32 {
+	if src == nil {
+		return nil
+	}
+	dst := make([]float32, len(src))
+	copy(dst, src)
+	return dst
+}
+
+// GetOrCompute returns a cached embedding vector if fresh, coalesces concurrent identical misses via singleflight,
+// or invokes compute(ctx) once and caches successful non-empty results.
+func (c *queryEmbeddingCache) GetOrCompute(ctx context.Context, key string, compute func(context.Context) ([]float32, error)) ([]float32, error) {
+	now := time.Now()
+	c.mu.Lock()
+	if ent, ok := c.entries[key]; ok {
+		if now.Before(ent.expiresAt) {
+			ent.lastUsed = now
+			c.entries[key] = ent
+			vec := cloneFloat32Slice(ent.vec)
+			c.mu.Unlock()
+			return vec, nil
+		}
+		delete(c.entries, key)
+	}
+	if call, waiting := c.inflight[key]; waiting {
+		c.mu.Unlock()
+		select {
+		case <-call.done:
+			if call.err != nil {
+				return nil, call.err
+			}
+			return cloneFloat32Slice(call.vec), nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	call := &embedInflightCall{done: make(chan struct{})}
+	c.inflight[key] = call
+	c.mu.Unlock()
+
+	// Use a detached timeout context bounded by 30s so a single canceled caller doesn't abort shared waiters.
+	computeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	vec, err := compute(computeCtx)
+	cancel()
+
+	call.vec = vec
+	call.err = err
+	close(call.done)
+
+	c.mu.Lock()
+	delete(c.inflight, key)
+	if err == nil && len(vec) > 0 {
+		c.putLocked(key, vec, time.Now())
+	}
+	c.mu.Unlock()
+
+	if err != nil {
+		return nil, err
+	}
+	return cloneFloat32Slice(vec), nil
+}
+
+func (c *queryEmbeddingCache) putLocked(key string, vec []float32, now time.Time) {
+	if len(c.entries) >= c.maxSize {
+		for k, ent := range c.entries {
+			if !now.Before(ent.expiresAt) {
+				delete(c.entries, k)
+			}
+		}
+		for len(c.entries) >= c.maxSize {
+			var oldestKey string
+			var oldestUsed time.Time
+			for k, ent := range c.entries {
+				if oldestKey == "" || ent.lastUsed.Before(oldestUsed) {
+					oldestKey = k
+					oldestUsed = ent.lastUsed
+				}
+			}
+			if oldestKey == "" {
+				break
+			}
+			delete(c.entries, oldestKey)
+		}
+	}
+	c.entries[key] = embedCacheEntry{
+		vec:       cloneFloat32Slice(vec),
+		expiresAt: now.Add(c.ttl),
+		lastUsed:  now,
+	}
+}

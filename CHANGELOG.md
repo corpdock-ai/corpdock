@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.76] - 2026-12-10
+### Performance & Verified — Query Embedding TTL Cache + Singleflight Coalescing, Pooled HTTP Client & 6/6 Live Eval Regression
+- **Query Embedding TTL Cache & Singleflight Deduplication (`drivers/embedding_cache.go`, `drivers/pg_knowledge.go`)**: Identified via 80-concurrency live mixed soak that repeated hot RAG queries were fanning out redundant upstream embedding HTTP calls (causing `p95=1,753ms` and burst timeouts); added a bounded 512-entry 15-minute TTL LRU cache with singleflight coalescing and a shared pooled `http.Client` (eliminating per-query TLS handshakes).
+- **Race-Clean Singleflight Tests (`drivers/embedding_cache_test.go`)**: Verified 32 concurrent workers coalesce into strictly 1 upstream compute call, returned slices are isolated clones, errors are never cached, and cache size stays strictly bounded under eviction.
+- **Live Regression Benchmarks**: Re-ran both persistent Eval Suites (`evals-0f1e3a28` & `evals-778d106c`) against live `deepseek-v4.1-flash` (`6/6 PASS`, `score=100` on every case); 80-concurrency 2,400-request mixed soak (incl. 300 real PG17 hybrid RAG queries) improved from `116.0 req/s` / `p95=1,753.4ms` / `3 timeouts` to **`1,728.4 req/s` (`14.9x`) / `p95=79.1ms` (`-95.5%`) / `0/2,400 errors`**, with Go goroutines steady at `12 → 13` and `corpdock-server` RSS at `55.65 MiB`.
+
 ## [0.1.75] - 2026-12-10
 ### Security — Object Storage Stored-XSS Neutralization, Cloud Endpoint SSRF & LocalRoot Guard, 128 MiB Put Cap & KB ZIP Bomb Hardening
 - **Inline Object Download Stored-XSS Neutralization (`storage_v11_handlers.go`)**: Added `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox` on `GET /api/v1/storage/download`, and downgraded active web content types/extensions (`.svg`, `.html`, `.htm`, `.xhtml`, `.js`, `.xml`) to `application/octet-stream` + `Content-Disposition: attachment` even when `inline=1` is requested.

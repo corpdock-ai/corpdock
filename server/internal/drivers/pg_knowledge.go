@@ -903,6 +903,29 @@ func (e *OpenAICompatEmbedding) Embed(ctx context.Context, texts []string) ([][]
 	if modelName == "" {
 		modelName = "text-embedding-3-small"
 	}
+	// Hot single-query RAG searches benefit from bounded TTL caching + singleflight coalescing,
+	// preventing duplicate upstream embedding round-trips and burst rate-limit timeouts.
+	if len(texts) == 1 && len(texts[0]) > 0 && len(texts[0]) <= 2000 {
+		cacheKey := buildEmbedCacheKey(e.BaseURL, modelName, e.Dims, texts[0])
+		vec, err := defaultQueryEmbeddingCache.GetOrCompute(ctx, cacheKey, func(cctx context.Context) ([]float32, error) {
+			res, err := e.embedUncached(cctx, modelName, texts)
+			if err != nil {
+				return nil, err
+			}
+			if len(res) == 0 || len(res[0]) == 0 {
+				return nil, fmt.Errorf("embedding api returned empty vector")
+			}
+			return res[0], nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return [][]float32{vec}, nil
+	}
+	return e.embedUncached(ctx, modelName, texts)
+}
+
+func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName string, texts []string) ([][]float32, error) {
 	payload := map[string]any{"model": modelName, "input": texts}
 	if e.Dims > 0 && strings.Contains(modelName, "text-embedding-3") {
 		payload["dimensions"] = e.Dims
@@ -916,7 +939,7 @@ func (e *OpenAICompatEmbedding) Embed(ctx context.Context, texts []string) ([][]
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+e.APIKey)
 
-	resp, err := (&http.Client{Timeout: 30 * time.Second}).Do(req)
+	resp, err := embeddingHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
