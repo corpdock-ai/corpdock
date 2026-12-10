@@ -47,7 +47,7 @@ function SettingsPanelLoader() {
   return (
     <div className="flex min-h-[260px] items-center justify-center p-8 text-xs text-[#86909C]">
       <span className="inline-flex items-center gap-2 rounded-full border border-[#EAECEF] bg-white px-4 py-2 shadow-2xs">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-[#047857]" />
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[#0D9468]" />
         正在按需加载设置面板...
       </span>
     </div>
@@ -319,7 +319,7 @@ export default function SettingsModal({
         <div className="flex shrink-0 flex-col border-b border-[#EAECEF] bg-[#FAFAFA] md:hidden">
           <div className="flex h-11 items-center justify-between px-4">
             <span className="flex items-center gap-2 text-xs font-semibold text-[#1D2129]">
-              <Settings className="h-3.5 w-3.5 text-[#047857]" />
+              <Settings className="h-3.5 w-3.5 text-[#0D9468]" />
               系统设置
             </span>
             <button
@@ -342,7 +342,7 @@ export default function SettingsModal({
                   onClick={() => onChangeSection(it.id)}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                     active
-                      ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                      ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
                       : 'border-[#E5E7EB] bg-white text-[#4E5969]'
                   }`}
                 >
@@ -358,10 +358,10 @@ export default function SettingsModal({
         <aside className="hidden w-[224px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#FAFAFA] md:flex">
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#EFEFEF] px-5">
             <span className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-              <Settings className="h-4 w-4 text-[#047857]" />
+              <Settings className="h-4 w-4 text-[#0D9468]" />
               设置
             </span>
-            <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">⌘,</span>
+            <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0B7A56]">⌘,</span>
           </div>
 
           <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3.5">
@@ -381,11 +381,11 @@ export default function SettingsModal({
                         }}
                         className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition ${
                           active
-                            ? 'bg-[#E6F4EE] font-semibold text-[#065F46]'
+                            ? 'bg-[#EEF7F3] font-semibold text-[#0B7A56]'
                             : 'text-[#4E5969] hover:bg-[#EFEFEF]/70 hover:text-[#1D2129]'
                         }`}
                       >
-                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#047857]' : 'text-[#86909C]'}`} />
+                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#0D9468]' : 'text-[#86909C]'}`} />
                         <span className="truncate">{it.label}</span>
                       </button>
                     )
@@ -414,22 +414,22 @@ export default function SettingsModal({
             {section === 'general' && (
               <div className="max-w-3xl space-y-6 p-7">
                 <div>
-                  <h2 className="text-lg font-semibold text-[#1D2129]">常规与工作台模块显示</h2>
-                  <p className="mt-1 text-xs text-[#86909C]">
-                    像 WeKnora 一样按需开关左侧日常工作台入口，关闭不用的模块即可让团队界面极致清爽（所有设置和底层引擎始终保留在本设置弹窗中）。
+                  <h2 className="text-lg font-semibold text-[#18181B]">常规与工作台显示</h2>
+                  <p className="mt-1 text-xs text-[#71717A]">
+                    按需开启或隐藏左侧导航入口，保持团队日常界面简洁。
                   </p>
                 </div>
 
                 {/* Default Landing View */}
-                <div className="rounded-xl border border-[#E5E7EB] p-4">
+                <div className="rounded-xl border border-black/[0.08] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs font-semibold text-[#1D2129]">打开企坞后的默认首屏</div>
-                      <div className="mt-0.5 text-[11px] text-[#86909C]">
-                        决定员工每天打开控制台时直接进入哪个日常页面
+                      <div className="text-xs font-semibold text-[#18181B]">默认首页</div>
+                      <div className="mt-0.5 text-[11px] text-[#71717A]">
+                        打开企坞时默认进入的页面
                       </div>
                     </div>
-                    <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] p-0.5 text-xs">
+                    <div className="inline-flex rounded-lg border border-black/[0.08] bg-[#F8F9FA] p-0.5 text-xs">
                       {[
                         { id: 'chat', label: '新对话（推荐）' },
                         { id: 'portal', label: '应用广场' },
@@ -439,12 +439,12 @@ export default function SettingsModal({
                           key={opt.id}
                           onClick={() => {
                             onUpdateWorkspacePrefs({ ...workspacePrefs, defaultHome: opt.id as any })
-                            notify(`已将默认首屏设为「${opt.label}」`)
+                            notify(`已将默认首页设为「${opt.label}」`)
                           }}
                           className={`rounded-md px-3 py-1 font-medium transition ${
                             workspacePrefs.defaultHome === opt.id
-                              ? 'bg-white text-[#065F46] shadow-2xs'
-                              : 'text-[#4E5969]'
+                              ? 'bg-white text-[#0B7A56] shadow-2xs'
+                              : 'text-[#52525B]'
                           }`}
                         >
                           {opt.label}
@@ -456,19 +456,19 @@ export default function SettingsModal({
 
                 {/* Pluggable Sidebar Module Switches */}
                 <div className="space-y-2.5">
-                  <div className="text-xs font-semibold text-[#1D2129]">左侧日常导航 · 可插拔模块显隐</div>
+                  <div className="text-xs font-semibold text-[#18181B]">侧边栏入口显示</div>
                   {[
-                    { key: 'showPortal', label: '员工应用广场', desc: '展示已发布的企业智能体卡片、精选技能与快捷指令入口' },
-                    { key: 'showWiki', label: '企业 Living Wiki 中心', desc: '知识库活文档 Wiki 与私有代码仓 Semble DeepWiki 门户' },
-                    { key: 'showArtifacts', label: '产物文件中心', desc: '集中预览与下载沙箱生成的 Excel / HTML / PDF 报告（支持 RustFS 永久归档）' },
-                    { key: 'showAutomations', label: '自动化任务', desc: '定时巡检汇总、运行历史追踪与 HMAC 签名 Webhook 推送' },
-                    { key: 'showToolbox', label: '工具箱（技能 / MCP / 指令）', desc: '聚合 Skills 2.0 技能包、MCP 连接器与 `/` 自定义指令模板' },
+                    { key: 'showPortal', label: '应用广场', desc: '展示团队常用助手、精选技能与快捷模板' },
+                    { key: 'showWiki', label: '团队文档', desc: '团队知识沉淀与项目协作文档' },
+                    { key: 'showArtifacts', label: '文件', desc: '集中查看、预览和下载助手生成的表格、文档与图片' },
+                    { key: 'showAutomations', label: '定时任务', desc: '自动定时汇总报表并推送至办公群' },
+                    { key: 'showToolbox', label: '工具箱', desc: '管理业务技能、外部系统连接与快捷指令' },
                   ].map((m) => {
                     const checked = (workspacePrefs as any)[m.key]
                     return (
                       <label
                         key={m.key}
-                        className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAECEF] px-4 py-3 transition hover:border-[#047857]/40 hover:bg-[#FAFAFA]"
+                        className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAECEF] px-4 py-3 transition hover:border-[#0D9468]/40 hover:bg-[#FAFAFA]"
                       >
                         <div>
                           <div className="text-xs font-semibold text-[#1D2129]">{m.label}</div>
@@ -478,7 +478,7 @@ export default function SettingsModal({
                           id={`settings-mod-${m.key}`}
                           name={`settings_mod_${m.key}`}
                           type="checkbox"
-                          className="h-4 w-4 accent-[#047857]"
+                          className="h-4 w-4 accent-[#0D9468]"
                           checked={checked}
                           onChange={(e) => {
                             onUpdateWorkspacePrefs({ ...workspacePrefs, [m.key]: e.target.checked })
@@ -491,10 +491,10 @@ export default function SettingsModal({
                 </div>
 
                 {/* On-Demand Starter Template Restore (Never Auto-Resurrects on Restart) */}
-                <div className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-4">
+                <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <div className="text-xs font-semibold text-[#065F46]">按需恢复企业示例模板</div>
+                      <div className="text-xs font-semibold text-[#0B7A56]">按需恢复企业示例模板</div>
                       <div className="mt-0.5 text-[11px] text-[#4E5969]">
                         手动删除的智能体/自动化在重启后绝不会自动复活；若需重新体验默认示例，可在此按需恢复（不会覆盖已有配置）。
                       </div>
@@ -510,7 +510,7 @@ export default function SettingsModal({
                           notify('恢复失败：' + (e?.message || e))
                         }
                       }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white shadow-xs transition hover:bg-[#065F46]"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white shadow-xs transition hover:bg-[#0B7A56]"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
                       恢复示例智能体模板
@@ -538,7 +538,7 @@ export default function SettingsModal({
                   <button
                     onClick={() => setTraceAuditTab('traces')}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      traceAuditTab === 'traces' ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
+                      traceAuditTab === 'traces' ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     对话记录与 Span 追踪
@@ -546,7 +546,7 @@ export default function SettingsModal({
                   <button
                     onClick={() => setTraceAuditTab('audit')}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      traceAuditTab === 'audit' ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
+                      traceAuditTab === 'audit' ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     企业安全审计日志
@@ -588,9 +588,9 @@ export default function SettingsModal({
                 </div>
 
                 {/* Active Default PG17 Card */}
-                <div className="flex items-start justify-between gap-3 rounded-xl border border-[#047857]/30 bg-[#E6F4EE]/45 p-4">
+                <div className="flex items-start justify-between gap-3 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3]/45 p-4">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
                       <Database className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
@@ -657,7 +657,7 @@ export default function SettingsModal({
                       id="settings-graphrag-auto-fuse"
                       name="graphrag_auto_fuse"
                       type="checkbox"
-                      className="h-4 w-4 accent-[#047857]"
+                      className="h-4 w-4 accent-[#0D9468]"
                       checked={!!graphPlugins.graphrag_auto_fuse}
                       onChange={(e) => setGraphPlugins({ ...graphPlugins, graphrag_auto_fuse: e.target.checked })}
                     />
@@ -666,7 +666,7 @@ export default function SettingsModal({
                   <button
                     type="button"
                     onClick={saveDefaultGraphConfig}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
                   >
                     <Save className="h-3.5 w-3.5" />
                     保存默认配置
@@ -696,7 +696,7 @@ export default function SettingsModal({
                   </div>
                   <button
                     onClick={() => setShowRuntimes((v) => !v)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
                   >
                     <Box className="h-3.5 w-3.5" />
                     {showRuntimes ? '返回默认配置' : '查看实时活跃容器'}
@@ -707,8 +707,8 @@ export default function SettingsModal({
                   <AssetsPage section="runtimes" agents={agents} onReloadGlobal={onReloadGlobal} />
                 ) : (
                   <>
-                    <div className="flex items-start gap-3 rounded-xl border border-[#047857]/30 bg-[#E6F4EE]/45 p-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
+                    <div className="flex items-start gap-3 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3]/45 p-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
                         <Box className="h-5 w-5" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -736,7 +736,7 @@ export default function SettingsModal({
                           id="settings-sandbox-enabled"
                           name="settings_sandbox_enabled"
                           type="checkbox"
-                          className="h-4 w-4 accent-[#047857]"
+                          className="h-4 w-4 accent-[#0D9468]"
                           checked={sandboxEnabled}
                           onChange={(e) => setSandboxEnabled(e.target.checked)}
                         />
@@ -796,7 +796,7 @@ export default function SettingsModal({
                       <button
                         type="button"
                         onClick={saveDefaultSandboxConfig}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
                       >
                         <Save className="h-3.5 w-3.5" />
                         保存默认配置
@@ -817,8 +817,8 @@ export default function SettingsModal({
                   </p>
                 </div>
 
-                <div className="flex items-start gap-3 rounded-xl border border-[#047857]/30 bg-[#E6F4EE]/45 p-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
+                <div className="flex items-start gap-3 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3]/45 p-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
                     <Sparkles className="h-5 w-5" />
                   </div>
                   <div>
@@ -862,7 +862,7 @@ export default function SettingsModal({
                       id="settings-wiki-mermaid"
                       name="settings_wiki_mermaid"
                       type="checkbox"
-                      className="h-4 w-4 accent-[#047857]"
+                      className="h-4 w-4 accent-[#0D9468]"
                       checked={wikiPlugins.auto_mermaid !== false}
                       onChange={(e) => setWikiPlugins({ ...wikiPlugins, auto_mermaid: e.target.checked })}
                     />
@@ -871,7 +871,7 @@ export default function SettingsModal({
                   <button
                     type="button"
                     onClick={saveDefaultWikiConfig}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
                   >
                     <Save className="h-3.5 w-3.5" />
                     保存默认配置
@@ -892,14 +892,14 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.89'}</div>
-                    <div className="mt-1 text-[11px] text-[#4E5969]">
-                      纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.90'}</div>
+                    <div className="mt-1 text-[11px] text-[#71717A]">
+                      企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">后端服务健康状态</div>
-                    <div className="mt-1 flex items-center gap-2 text-base font-bold text-[#065F46]">
+                    <div className="mt-1 flex items-center gap-2 text-base font-bold text-[#0B7A56]">
                       <CheckCircle2 className="h-4 w-4" />
                       {health.status === 'ok' ? '6 容器全栈在线' : '检测中'}
                     </div>
@@ -913,7 +913,7 @@ export default function SettingsModal({
                     <span>当前激活的 10 大可插拔 Go 驱动（Registry）</span>
                     <button
                       onClick={loadPluggableStates}
-                      className="inline-flex items-center gap-1 text-[11px] font-normal text-[#065F46] hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] font-normal text-[#0B7A56] hover:underline"
                     >
                       <RefreshCw className="h-3 w-3" />
                       刷新
@@ -929,8 +929,8 @@ export default function SettingsModal({
                   </div>
                 </div>
                 {diagInfo && (
-                  <div className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6]/65 p-4 text-xs">
-                    <div className="mb-2.5 flex items-center justify-between font-semibold text-[#065F46]">
+                  <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9]/65 p-4 text-xs">
+                    <div className="mb-2.5 flex items-center justify-between font-semibold text-[#0B7A56]">
                       <span>PostgreSQL 17 性能索引与 Go 控制面实时诊断</span>
                       <span className="font-mono text-[10px] font-normal text-[#4E5969]">
                         {diagInfo.go_version} · auth_mode={diagInfo.auth_mode}
@@ -939,10 +939,10 @@ export default function SettingsModal({
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                       <div className="rounded-lg border border-[#EAECEF] bg-white p-2.5">
                         <div className="text-[10px] text-[#86909C]">PG17 活跃索引</div>
-                        <div className="mt-0.5 font-mono text-sm font-bold text-[#065F46]">
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#0B7A56]">
                           {diagInfo.postgres?.total_indexes ?? '-'} 个
                         </div>
-                        <div className="text-[10px] text-[#047857]">
+                        <div className="text-[10px] text-[#0D9468]">
                           {diagInfo.postgres?.hnsw_vector_idx ? 'HNSW 向量索引已就绪' : '待建 HNSW'}
                         </div>
                       </div>
@@ -977,8 +977,8 @@ export default function SettingsModal({
 
                     {/* Production Readiness & Security Posture Scorecard (v0.1.28) */}
                     {Array.isArray(diagInfo.readiness_checks) && diagInfo.readiness_checks.length > 0 && (
-                      <div className="mt-3.5 space-y-2 border-t border-[#A7D7C0]/60 pt-3">
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-[#065F46]">
+                      <div className="mt-3.5 space-y-2 border-t border-[#C5E6D8]/60 pt-3">
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-[#0B7A56]">
                           <span>生产就绪度与安全体检（{diagInfo.readiness_passed}/{diagInfo.readiness_total} 项已达标）</span>
                           <span className="font-mono text-[10px] font-normal text-[#4E5969]">一键灾备：make backup</span>
                         </div>
@@ -995,7 +995,7 @@ export default function SettingsModal({
                               <span
                                 className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                                   ck.status === 'pass'
-                                    ? 'bg-[#E6F4EE] text-[#065F46]'
+                                    ? 'bg-[#EEF7F3] text-[#0B7A56]'
                                     : 'bg-amber-50 text-amber-800'
                                 }`}
                               >
@@ -1021,7 +1021,7 @@ export default function SettingsModal({
                           navigator.clipboard?.writeText(yml)
                           notify('已复制 Prometheus scrape_configs 配置片段')
                         }}
-                        className="shrink-0 rounded-lg border border-[#047857]/40 bg-[#E6F4EE] px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#D1FAE5]"
+                        className="shrink-0 rounded-lg border border-[#0D9468]/40 bg-[#EEF7F3] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#D1FAE5]"
                       >
                         复制 Prometheus YAML
                       </button>

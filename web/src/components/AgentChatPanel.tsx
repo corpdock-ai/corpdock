@@ -1,6 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import RichMarkdown from './RichMarkdown'
+import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
 import DocumentPreviewDrawer from './DocumentPreviewDrawer'
+import ArtifactFileIcon, {
+  getFileCategoryLabel,
+  getFileExtension,
+  isDocxFile,
+  isExcelFile,
+  isHtmlFile,
+  isPdfFile,
+  isPreviewableImage,
+  isTextCodeFile,
+} from './ArtifactFileIcon'
+import ImageLightbox from './ImageLightbox'
+import DocxPreviewPane from './DocxPreviewPane'
 import {
   AlertCircle,
   AtSign,
@@ -19,13 +31,14 @@ import {
   Download,
   Eye,
   FileSearch,
-  FileSpreadsheet,
   FileText,
   FolderOpen,
   GitFork,
   Globe,
   History,
+  Info,
   ListTodo,
+  Loader2,
   Network,
   Paperclip,
   RefreshCw,
@@ -104,9 +117,9 @@ type DisplayBlock =
       meta?: Record<string, any>
       seq?: number
       traceId?: string
+      doneMeta?: Record<string, any>
       citations?: CitationItem[]
     }
-  | { kind: 'done_meta'; meta: Record<string, any> }
   | { kind: 'error'; content: string }
 
 function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
@@ -121,7 +134,6 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
       const steered = Boolean(ev.metadata?.steered)
       blocks.push({ kind: 'user', content: ev.content, seq, images: imgs && imgs.length > 0 ? imgs : undefined, steered })
     } else if (ev.type === 'thinking' && ev.content) {
-      // Merge consecutive thinking blocks cleanly so the UI doesn't show stacked duplicate thinking bars
       const prev = blocks[blocks.length - 1]
       if (prev && prev.kind === 'thinking') {
         prev.content = `${prev.content}\n\n${ev.content}`
@@ -148,7 +160,6 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
       const evCallId = ev.metadata?.call_id ? String(ev.metadata.call_id) : ''
       const evTool = String(ev.metadata?.tool ?? '')
       let attached = false
-      // 1. Exact call_id match (guarantees 1:1 mapping even when same tool runs twice in parallel)
       if (evCallId) {
         for (let i = 0; i < blocks.length; i++) {
           const b = blocks[i]
@@ -161,7 +172,6 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
           }
         }
       }
-      // 2. Fallback: FIFO match on exact tool name
       if (!attached && evTool) {
         for (let i = 0; i < blocks.length; i++) {
           const b = blocks[i]
@@ -210,22 +220,32 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
         citations: msgCits.length > 0 ? msgCits : undefined,
       })
       pendingCitations = []
-    } else if (ev.type === 'done' && ev.metadata && ev.metadata.trace_id) {
-      // Attach trace_id to the immediately preceding message block so feedback buttons work!
+    } else if (ev.type === 'done' && ev.metadata) {
       for (let i = blocks.length - 1; i >= 0; i--) {
         const b = blocks[i]
         if (b.kind === 'message') {
-          b.traceId = String(ev.metadata.trace_id)
+          if (ev.metadata.trace_id) b.traceId = String(ev.metadata.trace_id)
+          b.doneMeta = ev.metadata
           if (seq && (!b.seq || seq > b.seq)) b.seq = seq
           break
         }
       }
-      blocks.push({ kind: 'done_meta', meta: ev.metadata })
     } else if (ev.type === 'error' && ev.content) {
       blocks.push({ kind: 'error', content: ev.content })
     }
   }
   return blocks
+}
+
+function parseUserAttachments(content: string): { text: string; files: string[] } {
+  const m = content.match(/\n\n\[已上传到沙箱 \/workspace\/uploads\/ 的附件:\s*([^\]]+)\]\s*$/)
+  if (!m) return { text: content, files: [] }
+  const text = content.slice(0, m.index).trim()
+  const files = m[1]
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return { text, files }
 }
 
 function ApprovalCard({
@@ -261,19 +281,19 @@ function ApprovalCard({
   }
 
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs">
+    <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-4 text-xs">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 font-semibold text-amber-800">
+        <div className="flex items-center gap-2 font-medium text-amber-900">
           <ShieldAlert className="h-4 w-4 text-amber-600" />
-          高危工具人工审批拦截 (HITL)
+          需要确认后继续执行
         </div>
-        <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] text-amber-700">
-          {String(meta.tool_name || 'mcp_tool')}
+        <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] text-amber-700">
+          {String(meta.tool_name || '外部操作')}
         </span>
       </div>
-      <p className="mt-1.5 text-[#4E5969]">{content}</p>
+      <p className="mt-1.5 text-[#52525B]">{content}</p>
       {meta.args && (
-        <pre className="mt-2 max-h-28 overflow-auto rounded-lg border border-amber-200/80 bg-white p-2 font-mono text-[11px] text-[#1D2129]">
+        <pre className="mt-2 max-h-28 overflow-auto rounded-lg border border-black/[0.06] bg-white p-2.5 font-mono text-[11px] text-[#27272A]">
           {String(meta.args)}
         </pre>
       )}
@@ -282,25 +302,25 @@ function ApprovalCard({
           <button
             onClick={() => decide(true)}
             disabled={busy}
-            className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="rounded-lg bg-[#0D9468] px-3.5 py-1.5 font-medium text-white transition hover:bg-[#0A7C57] disabled:opacity-50"
           >
-            {busy ? '执行中...' : '批准执行'}
+            {busy ? '处理中...' : '同意并继续'}
           </button>
           <button
             onClick={() => decide(false)}
             disabled={busy}
-            className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+            className="rounded-lg border border-black/[0.1] bg-white px-3.5 py-1.5 font-medium text-[#52525B] transition hover:bg-[#F4F5F7] disabled:opacity-50"
           >
-            拒绝拦截
+            取消操作
           </button>
         </div>
       ) : (
-        <div className="mt-2.5 rounded-lg border border-[#E5E7EB] bg-white p-2.5">
-          <div className={`font-semibold ${status === 'approved' ? 'text-emerald-700' : 'text-rose-600'}`}>
-            {status === 'approved' ? '✓ 管理员已批准并执行' : '✕ 管理员已拒绝执行'}
+        <div className="mt-2.5 rounded-lg border border-black/[0.06] bg-white p-2.5">
+          <div className={`font-medium ${status === 'approved' ? 'text-[#0B7A56]' : 'text-rose-600'}`}>
+            {status === 'approved' ? '已同意并完成执行' : '已取消该操作'}
           </div>
           {resultText && (
-            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#4E5969]">
+            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#52525B]">
               {resultText}
             </pre>
           )}
@@ -313,19 +333,18 @@ function ApprovalCard({
 function ThinkingCard({ content }: { content: string }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="rounded-xl border border-[#E5E7EB] bg-[#F8FAFC] text-xs">
+    <div className="text-xs">
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-3.5 py-2 text-left text-[#4E5969] hover:text-[#1D2129]"
+        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-[#71717A] transition hover:bg-black/[0.04] hover:text-[#18181B]"
       >
-        <span className="flex items-center gap-2 font-medium">
-          <Cpu className="h-3.5 w-3.5 text-[#065F46]" />
-          自主规划与思考过程
-        </span>
+        <Cpu className="h-3.5 w-3.5 text-[#8E95A2]" />
+        <span>思考过程</span>
         {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
       </button>
       {open && (
-        <div className="border-t border-[#E5E7EB] px-3.5 py-2.5 leading-relaxed text-[#4E5969] whitespace-pre-wrap">
+        <div className="mt-1.5 ml-2.5 border-l-2 border-black/[0.1] pl-3.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-[#71717A]">
           {content}
         </div>
       )}
@@ -333,43 +352,43 @@ function ThinkingCard({ content }: { content: string }) {
   )
 }
 
-const TOOL_BADGE_MAP: Record<string, { label: string; icon: any; tone: string }> = {
-  kb_search: { label: '知识库混合检索', icon: Database, tone: 'bg-[#E6F4EE] text-[#065F46]' },
-  kb_graph_query: { label: '2-Hop 图谱推理', icon: Network, tone: 'bg-violet-50 text-violet-700' },
-  kb_list_docs: { label: '知识库文档目录', icon: FileText, tone: 'bg-[#E6F4EE] text-[#065F46]' },
-  kb_read_doc: { label: '知识库文档精读', icon: BookOpen, tone: 'bg-[#E6F4EE] text-[#065F46]' },
-  kb_grep_chunks: { label: '原文关键词匹配', icon: FileSearch, tone: 'bg-teal-50 text-teal-700' },
-  kb_chunk_snippet: { label: '切片上下文窗口', icon: BookMarked, tone: 'bg-teal-50 text-teal-700' },
-  memory_search: { label: '长期记忆召回', icon: Brain, tone: 'bg-pink-50 text-pink-700' },
-  memory_save: { label: '长期记忆写入', icon: Brain, tone: 'bg-pink-50 text-pink-700' },
-  search_conversations: { label: '历史会话检索', icon: History, tone: 'bg-slate-100 text-slate-700' },
-  web_search: { label: '互联网实时搜索', icon: Globe, tone: 'bg-sky-50 text-sky-700' },
-  web_fetch: { label: '网页正文抓取', icon: Globe, tone: 'bg-sky-50 text-sky-700' },
-  browser_browse: { label: '受控浏览器浏览', icon: Globe, tone: 'bg-sky-50 text-sky-700' },
-  wiki_list_spaces: { label: 'Wiki 空间与目录', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
-  wiki_search: { label: '企业 Wiki 检索', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
-  wiki_read_page: { label: 'Wiki 页面阅读', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
-  wiki_write_page: { label: 'Wiki 活文档写入', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
-  wiki_replace_text: { label: 'Wiki 精准修订', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
-  wiki_rename_page: { label: 'Wiki 重命名与双链', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
-  database_query: { label: '企业只读 SQL 查询', icon: Database, tone: 'bg-[#E6F4EE] text-[#065F46]' },
-  data_schema: { label: '表格免SQL体检', icon: Table2, tone: 'bg-amber-50 text-amber-700' },
-  data_analysis: { label: 'DuckDB 数据分析', icon: Table2, tone: 'bg-amber-50 text-amber-700' },
-  read_artifact: { label: '持久化产物精读', icon: FileText, tone: 'bg-[#E6F4EE] text-[#065F46]' },
-  todo_write: { label: '任务清单规划', icon: ListTodo, tone: 'bg-indigo-50 text-indigo-700' },
-  ask_user: { label: '结构化澄清追问', icon: Sparkles, tone: 'bg-[#E6F4EE] text-[#065F46]' },
-  sandbox_bash: { label: '隔离沙箱命令', icon: Terminal, tone: 'bg-zinc-100 text-zinc-700' },
-  sandbox_write_file: { label: '沙箱文件写入', icon: FileText, tone: 'bg-zinc-100 text-zinc-700' },
-  sandbox_edit_file: { label: '沙箱精准编辑', icon: FileText, tone: 'bg-zinc-100 text-zinc-700' },
-  sandbox_read_file: { label: '沙箱文件读取', icon: FileText, tone: 'bg-zinc-100 text-zinc-700' },
-  sandbox_ls: { label: '沙箱目录巡检', icon: FolderOpen, tone: 'bg-zinc-100 text-zinc-700' },
-  sandbox_list_outputs: { label: '沙箱产物清单', icon: FileText, tone: 'bg-zinc-100 text-zinc-700' },
-  sandbox_exec: { label: '隔离沙箱执行', icon: Terminal, tone: 'bg-zinc-100 text-zinc-700' },
-  sandbox_code_search: { label: 'Semble 代码搜索', icon: Code2, tone: 'bg-indigo-50 text-indigo-700' },
-  sandbox_find_related: { label: 'Semble 关联文件', icon: Search, tone: 'bg-indigo-50 text-indigo-700' },
-  skill_read_file: { label: '企业技能包读取', icon: Sparkles, tone: 'bg-purple-50 text-purple-700' },
-  skill_read: { label: '企业技能加载', icon: Sparkles, tone: 'bg-purple-50 text-purple-700' },
-  skill_run_script: { label: '技能脚本运行', icon: Sparkles, tone: 'bg-purple-50 text-purple-700' },
+const TOOL_BADGE_MAP: Record<string, { label: string; icon: any }> = {
+  kb_search: { label: '查阅公司资料', icon: Database },
+  kb_graph_query: { label: '梳理关联知识', icon: Network },
+  kb_list_docs: { label: '查看文档目录', icon: FileText },
+  kb_read_doc: { label: '阅读文档全文', icon: BookOpen },
+  kb_grep_chunks: { label: '定位原文片段', icon: FileSearch },
+  kb_chunk_snippet: { label: '查看上下文', icon: BookMarked },
+  memory_search: { label: '查找常用偏好', icon: Brain },
+  memory_save: { label: '记住偏好设置', icon: Brain },
+  search_conversations: { label: '翻找历史对话', icon: History },
+  web_search: { label: '联网搜索', icon: Globe },
+  web_fetch: { label: '阅读网页内容', icon: Globe },
+  browser_browse: { label: '浏览网页', icon: Globe },
+  wiki_list_spaces: { label: '查看团队文档', icon: BookOpen },
+  wiki_search: { label: '搜索团队文档', icon: BookOpen },
+  wiki_read_page: { label: '阅读团队文档', icon: BookOpen },
+  wiki_write_page: { label: '编写团队文档', icon: BookOpen },
+  wiki_replace_text: { label: '修改文档内容', icon: BookOpen },
+  wiki_rename_page: { label: '整理文档标题', icon: BookOpen },
+  database_query: { label: '查询业务数据', icon: Database },
+  data_schema: { label: '查看表格结构', icon: Table2 },
+  data_analysis: { label: '分析表格数据', icon: Table2 },
+  read_artifact: { label: '读取附件内容', icon: FileText },
+  todo_write: { label: '规划处理步骤', icon: ListTodo },
+  ask_user: { label: '等待你的确认', icon: Sparkles },
+  sandbox_bash: { label: '处理数据与文件', icon: Terminal },
+  sandbox_write_file: { label: '生成文件', icon: FileText },
+  sandbox_edit_file: { label: '更新文件内容', icon: FileText },
+  sandbox_read_file: { label: '读取文件', icon: FileText },
+  sandbox_ls: { label: '查看工作文件', icon: FolderOpen },
+  sandbox_list_outputs: { label: '整理生成的文件', icon: FileText },
+  sandbox_exec: { label: '运行数据处理', icon: Terminal },
+  sandbox_code_search: { label: '检索代码库', icon: Code2 },
+  sandbox_find_related: { label: '查找关联文件', icon: Search },
+  skill_read_file: { label: '加载业务技能', icon: Sparkles },
+  skill_read: { label: '调用业务技能', icon: Sparkles },
+  skill_run_script: { label: '执行技能脚本', icon: Sparkles },
 }
 
 function TodoChecklistInline({ args }: { args: string }) {
@@ -391,11 +410,11 @@ function TodoChecklistInline({ args }: { args: string }) {
     return st === 'completed' || st === 'done'
   }).length
   return (
-    <div className="border-t border-[#EAECEF] bg-[#FAFAFA] px-3.5 py-2.5">
+    <div className="border-t border-black/[0.06] bg-[#FAFAFA] px-3.5 py-2.5">
       <div className="mb-1.5 flex items-center justify-between text-[11px]">
-        <span className="font-medium text-[#1D2129]">任务执行清单</span>
-        <span className="font-mono text-[#065F46]">
-          {doneCount}/{todos.length} 已完成
+        <span className="font-medium text-[#27272A]">处理步骤</span>
+        <span className="text-[#71717A]">
+          已完成 {doneCount}/{todos.length}
         </span>
       </div>
       <div className="space-y-1">
@@ -405,15 +424,15 @@ function TodoChecklistInline({ args }: { args: string }) {
           const isProg = st === 'in_progress'
           const label = t.title || t.content || `步骤 ${i + 1}`
           return (
-            <div key={i} className="flex items-start gap-2 text-[11px]">
+            <div key={i} className="flex items-start gap-2 text-[11.5px]">
               {isDone ? (
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#047857]" />
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
               ) : isProg ? (
                 <span className="mt-1 h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-amber-500" />
               ) : (
-                <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C9CDD4]" />
+                <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D4D4D8]" />
               )}
-              <span className={isDone ? 'text-[#86909C] line-through' : 'text-[#1D2129]'}>{label}</span>
+              <span className={isDone ? 'text-[#8E95A2] line-through' : 'text-[#27272A]'}>{label}</span>
             </div>
           )
         })}
@@ -429,9 +448,8 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   const done = block.result !== undefined
   const ok = block.meta?.meta?.ok !== false
   const toolMeta = TOOL_BADGE_MAP[block.tool] || {
-    label: block.tool.startsWith('mcp_') ? '企业 MCP 工具' : '工具调用',
+    label: block.tool.startsWith('mcp_') ? '调用外部工具' : '处理步骤',
     icon: Terminal,
-    tone: 'bg-[#E6F4EE] text-[#065F46]',
   }
   const ToolIcon = toolMeta.icon
 
@@ -449,90 +467,76 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#EAECEF] bg-white text-xs shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+    <div className="overflow-hidden rounded-xl border border-black/[0.06] bg-[#F8F9FA]/80 text-xs">
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-3.5 py-2.5 text-left transition hover:bg-[#FAFAFA]"
+        className="flex w-full items-center justify-between px-3 py-2 text-left transition hover:bg-black/[0.03]"
       >
-        <div className="flex flex-wrap items-center gap-2">
-          <span className={`flex h-6 w-6 items-center justify-center rounded-md ${toolMeta.tone}`}>
-            <ToolIcon className="h-3.5 w-3.5" />
-          </span>
-          <span className="font-medium text-[#1D2129]">{toolMeta.label}</span>
-          <span className="rounded bg-[#F5F6F8] px-1.5 py-0.5 font-mono text-[10px] text-[#6B7280]">
-            {block.tool}
-          </span>
-          {block.step && (
-            <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] font-medium text-[#4E5969]">
-              Step {block.step}
+        <div className="flex min-w-0 items-center gap-2">
+          <ToolIcon className="h-3.5 w-3.5 shrink-0 text-[#71717A]" />
+          <span className="truncate font-medium text-[#3F3F46]">{toolMeta.label}</span>
+          {!done ? (
+            <span className="inline-flex items-center gap-1 text-[11px] text-[#71717A]">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              进行中
+            </span>
+          ) : ok ? (
+            <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+          ) : (
+            <span className="rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-600">
+              未完成
             </span>
           )}
-          {(block.parallel || block.meta?.parallel || block.meta?.meta?.parallel) && (
-            <span
-              className="inline-flex items-center gap-0.5 rounded-full border border-[#A7D7C0] bg-[#F2FAF6] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]"
-              title="只读多工具同轮并行执行，显著降低响应耗时"
-            >
-              <Zap className="h-2.5 w-2.5" />
-              并发{block.batchSize && block.batchSize > 1 ? ` ×${block.batchSize}` : ''}
-            </span>
-          )}
-          <span
-            className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-              !done
-                ? 'bg-amber-50 text-amber-700'
-                : ok
-                  ? 'bg-[#E6F4EE] text-[#065F46]'
-                  : 'bg-[#FFECE8] text-[#F53F3F]'
-            }`}
-          >
-            <CheckCircle2 className="h-3 w-3" />
-            {!done ? '执行中...' : ok ? '成功' : '执行异常'}
-          </span>
         </div>
         {open ? (
-          <ChevronDown className="h-4 w-4 text-[#86909C]" />
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" />
         ) : (
-          <ChevronRight className="h-4 w-4 text-[#86909C]" />
+          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" />
         )}
       </button>
 
       {block.tool === 'todo_write' && <TodoChecklistInline args={block.args} />}
 
       {open && (
-        <div className="border-t border-[#EAECEF] bg-[#F9FAFB]">
-          <div className="flex items-center justify-between border-b border-[#EAECEF] px-3 pt-1.5">
-            <div className="flex gap-1">
+        <div className="border-t border-black/[0.06] bg-white">
+          <div className="flex items-center justify-between border-b border-black/[0.06] bg-[#FAFAFA] px-3 py-1">
+            <div className="flex items-center gap-1">
               <button
+                type="button"
                 onClick={() => setTab('result')}
-                className={`rounded-t-md px-3 py-1.5 text-[11px] font-medium transition ${
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
                   tab === 'result'
-                    ? 'border-x border-t border-[#EAECEF] bg-white text-[#065F46]'
-                    : 'text-[#4E5969] hover:text-[#1D2129]'
+                    ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                    : 'text-[#71717A] hover:text-[#18181B]'
                 }`}
               >
-                返回结果 (Output / Stdout)
+                执行结果
               </button>
               <button
+                type="button"
                 onClick={() => setTab('args')}
-                className={`rounded-t-md px-3 py-1.5 text-[11px] font-medium transition ${
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
                   tab === 'args'
-                    ? 'border-x border-t border-[#EAECEF] bg-white text-[#065F46]'
-                    : 'text-[#4E5969] hover:text-[#1D2129]'
+                    ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                    : 'text-[#71717A] hover:text-[#18181B]'
                 }`}
               >
-                调用入参 (Arguments)
+                请求参数
               </button>
+              <span className="ml-1.5 font-mono text-[10px] text-[#A1A1AA]">{block.tool}</span>
             </div>
             <button
+              type="button"
               onClick={copyActive}
-              className="mb-1 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[#4E5969] hover:bg-[#EAECEF]/60"
+              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[#71717A] hover:bg-black/[0.05] hover:text-[#18181B]"
             >
-              {copied ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
+              {copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
               {copied ? '已复制' : '复制'}
             </button>
           </div>
-          <pre className="max-h-64 overflow-auto bg-white p-3.5 font-mono text-[11px] leading-relaxed text-[#1D2129]">
-            {tab === 'result' ? block.result || '(等待输出...)' : formattedArgs}
+          <pre className="max-h-60 overflow-auto bg-white p-3 font-mono text-[11.5px] leading-relaxed text-[#3F3F46]">
+            {tab === 'result' ? block.result || '等待结果...' : formattedArgs}
           </pre>
         </div>
       )}
@@ -578,12 +582,29 @@ function AuthImageThumb({
     <button
       type="button"
       onClick={() => onOpen(blobUrl)}
-      className="mt-2.5 block overflow-hidden rounded-lg border border-[#D4E9DF] bg-white p-1.5 text-left transition hover:border-[#047857]"
-      title="点击放大查看图表"
+      className="group mt-2.5 block max-w-[85%] overflow-hidden rounded-[10px] border border-black/[0.08] bg-[#F8F9FA] text-left transition hover:border-black/[0.16] hover:shadow-md"
+      title="点击查看大图"
     >
-      <img src={blobUrl} alt={alt} className="max-h-60 max-w-full rounded object-contain" />
+      <img
+        src={blobUrl}
+        alt={alt}
+        className="max-h-[280px] max-w-full cursor-zoom-in object-contain transition-transform duration-200 group-hover:scale-[1.01]"
+      />
     </button>
   )
+}
+
+type PreviewPayload = {
+  title: string
+  kind: 'html' | 'image' | 'xlsx' | 'docx' | 'pdf' | 'text'
+  url?: string
+  blob?: Blob
+  text?: string
+  language?: string
+  revokeOnClose?: boolean
+  sheets?: XLSXSheetPreview[]
+  activeSheet?: number
+  downloadUrl: string
 }
 
 export default function AgentChatPanel({
@@ -612,20 +633,14 @@ export default function AgentChatPanel({
   const [uploading, setUploading] = useState(false)
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([])
   const [uploadedImages, setUploadedImages] = useState<Array<{ filename: string; object_key: string; image_url: string }>>([])
-  const [previewUrl, setPreviewUrl] = useState<{
-    title: string
-    kind: 'html' | 'image' | 'xlsx'
-    url?: string
-    revokeOnClose?: boolean
-    sheets?: XLSXSheetPreview[]
-    activeSheet?: number
-    downloadUrl: string
-  } | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<PreviewPayload | null>(null)
+  const [lightbox, setLightbox] = useState<{ src: string; alt?: string; downloadUrl?: string; filename?: string } | null>(null)
+  const [openInfoIdx, setOpenInfoIdx] = useState<number | null>(null)
   const [actionToast, setActionToast] = useState('')
   const [pendingSteers, setPendingSteers] = useState<string[]>([])
   const [steeringBusy, setSteeringBusy] = useState(false)
 
-  // v0.9 Mentions (@KB/@Doc/@Skill) & Slash Commands (/)
+  // Mentions (@KB/@Doc/@Skill) & Slash Commands (/)
   const [allKBs, setAllKBs] = useState<KBItem[]>(propKBs || [])
   const [allSkills, setAllSkills] = useState<SkillItem[]>(propSkills || [])
   const [allDocs, setAllDocs] = useState<Array<{ id: string; kb_id: string; kb_name: string; filename: string }>>([])
@@ -637,13 +652,13 @@ export default function AgentChatPanel({
   const [pickerMode, setPickerMode] = useState<'none' | 'mention' | 'command'>('none')
   const [pickerFilter, setPickerFilter] = useState('')
 
-  // v0.9 Permission Mode & Thinking Effort
+  // Permission Mode & Thinking Effort
   const canEnableFullAccess = currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [permMode, setPermMode] = useState<'default_safe' | 'full_access'>('default_safe')
   const [confirmFullModal, setConfirmFullModal] = useState(false)
   const [deepThinking, setDeepThinking] = useState(false)
 
-  // v0.9 Citation Drawer, Feedback, Save-to-KB modal
+  // Citation Drawer, Feedback, Save-to-KB modal
   const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
   const [citationDocReader, setCitationDocReader] = useState<{ kbId: string; docId: string } | null>(null)
   const [feedbackMap, setFeedbackMap] = useState<Record<string, 'up' | 'down'>>({})
@@ -659,7 +674,6 @@ export default function AgentChatPanel({
 
   useEffect(() => {
     if (abortRef.current && streamingSessionRef.current && sessionId !== streamingSessionRef.current) {
-      // Switching to another session detaches local reader while letting previous backend task finish cleanly
       abortRef.current.abort()
       abortRef.current = null
       streamingSessionRef.current = null
@@ -676,7 +690,7 @@ export default function AgentChatPanel({
         abortRef.current = ctrl
         streamingSessionRef.current = sessionId
         setRunning(true)
-        showToast('已自动接管后台运行中的任务流')
+        showToast('已继续接收正在生成的回复')
         try {
           const res = await fetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?after_seq=0`, {
             headers: apiHeaders(),
@@ -716,7 +730,7 @@ export default function AgentChatPanel({
           }
           onCompleted?.()
         } catch {
-          // ignore abort on unmount/switch
+          // ignore abort
         } finally {
           if (abortRef.current === ctrl) {
             abortRef.current = null
@@ -747,11 +761,11 @@ export default function AgentChatPanel({
       streamingSessionRef.current = null
       setRunning(false)
       if (streamingText) {
-        onEventsChange((prev) => [...prev, { type: 'message', content: streamingText + '\n\n*(已手动停止生成)*' }])
+        onEventsChange((prev) => [...prev, { type: 'message', content: streamingText + '\n\n*(已停止生成)*' }])
       }
       setStreamingText('')
       setStreamingThinking('')
-      showToast('已向后台发送停止指令并中断生成')
+      showToast('已停止生成')
     }
   }
 
@@ -769,10 +783,10 @@ export default function AgentChatPanel({
       if (res.ok) {
         setPrompt('')
         setPendingSteers((prev) => [...prev, text])
-        showToast('⚡ 已注入运行中实时纠偏指令，将在当前步骤完成后立即生效')
+        showToast('已记录你的补充说明，将在下一步生效')
       } else {
         const j = await res.json().catch(() => ({}))
-        showToast(j?.error || '当前任务已接近结束，请稍后直接发送新消息')
+        showToast(j?.error || '当前回复即将完成，稍后可直接发送')
       }
     } finally {
       setSteeringBusy(false)
@@ -787,18 +801,22 @@ export default function AgentChatPanel({
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      if (citationDocReader) {
+      if (lightbox) {
+        setLightbox(null)
+      } else if (citationDocReader) {
         setCitationDocReader(null)
       } else if (previewUrl) {
         if (previewUrl.revokeOnClose && previewUrl.url) URL.revokeObjectURL(previewUrl.url)
         setPreviewUrl(null)
       } else if (activeCitations) {
         setActiveCitations(null)
+      } else if (openInfoIdx !== null) {
+        setOpenInfoIdx(null)
       }
     }
     window.addEventListener('keydown', onEsc)
     return () => window.removeEventListener('keydown', onEsc)
-  }, [citationDocReader, previewUrl, activeCitations])
+  }, [lightbox, citationDocReader, previewUrl, activeCitations, openInfoIdx])
 
   useEffect(() => {
     if (propKBs) setAllKBs(propKBs)
@@ -827,7 +845,6 @@ export default function AgentChatPanel({
     }
   }, [])
 
-  // Handle prefill from Employee Portal
   useEffect(() => {
     if (prefillPrompt || prefillSkillSlug || (prefillKbIds && prefillKbIds.length > 0)) {
       if (prefillPrompt) setPrompt(prefillPrompt)
@@ -868,7 +885,7 @@ export default function AgentChatPanel({
             ...prev,
             { filename: data.filename, object_key: data.object_key, image_url: data.image_url },
           ])
-          showToast(`已添加图片 ${data.filename}（将直通多模态视觉模型识别）`)
+          showToast(`已添加图片：${data.filename}`)
         } else {
           setUploadedFiles((prev) => [...prev, data.filename])
         }
@@ -899,7 +916,7 @@ export default function AgentChatPanel({
   async function handleSend(overridePrompt?: string) {
     const text = (overridePrompt ?? prompt).trim()
     if ((!text && uploadedImages.length === 0) || running) return
-    const effectiveText = text || '请结合这张图片分析其中的核心信息、文字与数据。'
+    const effectiveText = text || '请帮我解读这张图片里的关键信息。'
     setRunning(true)
     setPickerMode('none')
     if (!overridePrompt) setPrompt('')
@@ -951,7 +968,7 @@ export default function AgentChatPanel({
         }),
       })
       if (!res.ok) {
-        let errText = `请求被拒绝 (HTTP ${res.status})`
+        let errText = `请求失败 (${res.status})`
         try {
           const j = await res.json()
           if (j?.error) errText = String(j.error)
@@ -1005,7 +1022,7 @@ export default function AgentChatPanel({
       if (err?.name !== 'AbortError') {
         onEventsChange((prev) => [
           ...prev,
-          { type: 'error', content: `请求失败: ${err?.message ?? '无法连接后端'}` },
+          { type: 'error', content: `连接异常：${err?.message ?? '请稍后重试'}` },
         ])
       }
     } finally {
@@ -1022,7 +1039,7 @@ export default function AgentChatPanel({
       body: JSON.stringify({ rating }),
     })
     setFeedbackMap((prev) => ({ ...prev, [traceId]: rating }))
-    showToast(rating === 'up' ? '已记录点赞反馈至 Trace' : '已记录踩反馈至 Trace')
+    showToast(rating === 'up' ? '感谢反馈' : '已收到反馈，我们会持续改进')
   }
 
   async function forkAtSeq(seq?: number) {
@@ -1031,31 +1048,73 @@ export default function AgentChatPanel({
       method: 'POST',
       body: JSON.stringify({ up_to_seq: seq || 0 }),
     })
-    showToast(`已创建分支会话：${res.title}`)
+    showToast(`已新建分支对话：${res.title}`)
     onForkedSession?.(res.id)
   }
 
   async function rewindToSeq(seq?: number) {
     if (!sessionId || !seq) return
-    if (!confirm('确认将当前会话回滚到此轮回复？该轮之后的消息将被移除。')) return
+    if (!confirm('确认回到这一轮对话？后续回复将被清除。')) return
     await apiJSON(`/api/v1/sessions/${sessionId}/rewind`, {
       method: 'POST',
       body: JSON.stringify({ up_to_seq: seq }),
     })
     const evRes = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${sessionId}/events`)
     onEventsChange(evRes.items || [])
-    showToast('会话已回滚至指定轮次')
+    showToast('已回到指定轮次')
   }
 
   async function saveAnswerToKB() {
     if (!saveKbContent || !saveKbTargetId) return
-    const fn = (saveKbFilename.trim() || `AI精选沉淀-${new Date().toISOString().slice(0, 10)}`) + '.md'
+    const fn = (saveKbFilename.trim() || `精选笔记-${new Date().toISOString().slice(0, 10)}`) + '.md'
     await apiJSON(`/api/v1/knowledge-bases/${saveKbTargetId}/documents`, {
       method: 'POST',
       body: JSON.stringify({ filename: fn, content: saveKbContent }),
     })
     setSaveKbContent(null)
-    showToast(`回答已切片向量化并存入知识库：${fn}`)
+    showToast(`已保存到知识库：${fn}`)
+  }
+
+  async function openArtifactPreview(fn: string, artId: string, downloadUrl: string) {
+    try {
+      if (isHtmlFile(fn)) {
+        const blobUrl = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
+        setPreviewUrl({ title: fn, kind: 'html', url: blobUrl, revokeOnClose: true, downloadUrl })
+      } else if (isPdfFile(fn)) {
+        const blobUrl = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
+        setPreviewUrl({ title: fn, kind: 'pdf', url: blobUrl, revokeOnClose: true, downloadUrl })
+      } else if (isDocxFile(fn)) {
+        const res = await fetch(`${downloadUrl}?inline=1`, { headers: apiHeaders() })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const blob = await res.blob()
+        setPreviewUrl({ title: fn, kind: 'docx', blob, downloadUrl })
+      } else if (isExcelFile(fn) && artId) {
+        const data = await apiJSON<{ previewable: boolean; sheets?: XLSXSheetPreview[] }>(
+          `/api/v1/artifacts/${artId}/preview`,
+        )
+        if (data.sheets && data.sheets.length > 0) {
+          setPreviewUrl({ title: fn, kind: 'xlsx', sheets: data.sheets, activeSheet: 0, downloadUrl })
+        } else {
+          showToast('该表格暂不支持在线预览，请下载查看')
+        }
+      } else if (isTextCodeFile(fn)) {
+        const res = await fetch(`${downloadUrl}?inline=1`, { headers: apiHeaders() })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const text = await res.text()
+        setPreviewUrl({
+          title: fn,
+          kind: 'text',
+          text: text.slice(0, 150000),
+          language: getFileExtension(fn),
+          downloadUrl,
+        })
+      } else if (isPreviewableImage(fn)) {
+        const blobUrl = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
+        setLightbox({ src: blobUrl, alt: fn, downloadUrl, filename: fn })
+      }
+    } catch {
+      showToast('预览加载失败，请直接下载查看')
+    }
   }
 
   function handlePromptChange(v: string) {
@@ -1072,26 +1131,32 @@ export default function AgentChatPanel({
   }
 
   const blocks = buildDisplayBlocks(events)
+  const defaultStarters = [
+    '查询 2026 年北京出差住宿和餐补标准',
+    '整理一份 Q4 销售汇总表并生成趋势图表',
+    '总结采购审批制度里的核心流程与注意事项',
+    '帮我起草一份本周项目进度周报模板',
+  ]
+  const starterList =
+    agent?.starter_prompts?.length
+      ? agent.starter_prompts.map((s) =>
+          s.includes('沙箱') ? '整理一份 Q4 销售汇总表并生成可视化趋势报告' : s,
+        )
+      : defaultStarters
 
   return (
     <div className="relative flex h-full bg-white">
       <div className="flex min-w-0 flex-1 flex-col">
         {headerTitle && (
-          <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-[#1D2129]">{headerTitle}</span>
-              {sessionId && (
-                <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#86909C]">
-                  {sessionId}
-                </span>
-              )}
-            </div>
+          <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-2.5">
+            <span className="text-sm font-semibold text-[#18181B]">{headerTitle}</span>
             <button
+              type="button"
               onClick={() => {
                 onSessionChange('')
                 onEventsChange([])
               }}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs text-[#71717A] transition hover:bg-black/[0.04] hover:text-[#18181B]"
             >
               <Trash2 className="h-3.5 w-3.5" />
               清空对话
@@ -1100,46 +1165,39 @@ export default function AgentChatPanel({
         )}
 
         {actionToast && (
-          <div className="border-b border-emerald-200 bg-emerald-50 px-4 py-1.5 text-center text-xs font-medium text-emerald-700">
+          <div className="border-b border-black/[0.06] bg-[#F8F9FA] px-4 py-1.5 text-center text-xs font-medium text-[#27272A]">
             {actionToast}
           </div>
         )}
 
-        {/* Messages Scroll Area */}
-        <div className="flex-1 overflow-y-auto bg-[#FAFBFC] px-4 py-5">
-          <div className={`mx-auto space-y-3.5 ${compact ? 'max-w-full' : 'max-w-3xl'}`}>
+        {/* Messages Scroll Area — Pure White WeKnora-style Canvas */}
+        <div className="flex-1 overflow-y-auto bg-white px-4 py-6">
+          <div className={`mx-auto ${compact ? 'max-w-full space-y-4' : 'max-w-[780px] space-y-5'}`}>
             {blocks.length === 0 ? (
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
-                <div className="flex items-center gap-3">
-                  <div
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                    style={{ backgroundColor: agent?.avatar_color || '#047857' }}
-                  >
-                    {(agent?.name || 'AI').slice(0, 1)}
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-[#1D2129]">
-                      {agent?.name ?? 'CorpDock 企业智能体'}
-                    </div>
-                    <div className="mt-0.5 text-xs text-[#4E5969]">
-                      {agent?.welcome_message || '你好！输入 @ 可限定知识库/文档/技能，输入 / 可唤起团队快捷指令。'}
-                    </div>
-                  </div>
+              <div className={`flex flex-col items-center justify-center ${compact ? 'py-6' : 'pt-14 pb-8'}`}>
+                <div
+                  className="flex h-12 w-12 items-center justify-center rounded-2xl text-base font-semibold text-white shadow-sm"
+                  style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
+                >
+                  {(agent?.name || '企').slice(0, 1)}
                 </div>
-                <div className={`mt-4 grid gap-2 ${compact ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
-                  {(agent?.starter_prompts?.length
-                    ? agent.starter_prompts
-                    : [
-                        '在沙箱中生成一份 Q4 模拟销售数据 Excel 和可视化 HTML 报告',
-                        '查询公司 2026 年北京出差住宿和餐补报销标准',
-                      ]
-                  ).map((sp, i) => (
+                <h2 className="mt-4 text-center text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">
+                  {agent?.name ? `你好，我是${agent.name}` : '你好，今天想处理什么工作？'}
+                </h2>
+                <p className="mt-1.5 max-w-md text-center text-[13px] leading-relaxed text-[#71717A]">
+                  {agent?.welcome_message && !agent.welcome_message.includes('RAG') && !agent.welcome_message.includes('沙箱')
+                    ? agent.welcome_message
+                    : '直接提问、上传文档或粘贴截图，我会结合公司资料为你整理答案与文件。'}
+                </p>
+                <div className={`mt-7 grid w-full gap-2.5 ${compact ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
+                  {starterList.slice(0, 4).map((sp, i) => (
                     <button
                       key={i}
+                      type="button"
                       onClick={() => handleSend(sp)}
-                      className="flex items-start gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2.5 text-left text-xs text-[#1D2129] transition hover:border-[#047857]/50 hover:bg-[#E6F4EE]/50"
+                      className="group flex items-start gap-2.5 rounded-xl border border-black/[0.08] bg-[#FAFAFA]/70 px-3.5 py-3 text-left text-[13px] leading-snug text-[#27272A] transition hover:border-black/[0.16] hover:bg-[#F4F5F7]/70"
                     >
-                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#065F46]" />
+                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9468] opacity-75 transition group-hover:opacity-100" />
                       <span>{sp}</span>
                     </button>
                   ))}
@@ -1148,33 +1206,55 @@ export default function AgentChatPanel({
             ) : (
               blocks.map((b, idx) => {
                 if (b.kind === 'user') {
+                  const parsed = parseUserAttachments(b.content)
                   return (
                     <div key={idx} className="flex justify-end">
-                      <div className={`max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
-                        b.steered
-                          ? 'border border-amber-300 bg-amber-50 text-amber-950'
-                          : 'bg-[#E6F4EE] text-[#14532D]'
-                      }`}>
+                      <div
+                        className={`max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm px-4 py-2.5 text-[14.5px] leading-[1.65] whitespace-pre-wrap ${
+                          b.steered
+                            ? 'border border-amber-200 bg-amber-50/70 text-amber-950'
+                            : 'bg-[#F4F5F7] text-[#18181B]'
+                        }`}
+                      >
                         {b.steered && (
-                          <div className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <div className="inline-flex items-center gap-1 rounded-full bg-amber-100/80 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
                             <Zap className="h-3 w-3" />
-                            运行中插话纠偏
+                            补充说明
                           </div>
                         )}
                         {b.images && b.images.length > 0 && (
                           <div className="flex flex-wrap gap-2">
                             {b.images.map((u, imi) => (
-                              <a key={imi} href={u} target="_blank" rel="noreferrer" className="block">
+                              <button
+                                key={imi}
+                                type="button"
+                                onClick={() => setLightbox({ src: u, alt: `图片 ${imi + 1}` })}
+                                className="block overflow-hidden rounded-lg border border-black/[0.08] bg-white transition hover:shadow-sm"
+                                title="点击查看大图"
+                              >
                                 <img
                                   src={u}
-                                  alt={`upload-${imi + 1}`}
-                                  className="max-h-44 max-w-[260px] rounded-lg border border-[#A7D7C0] bg-white object-contain"
+                                  alt={`上传图片 ${imi + 1}`}
+                                  className="max-h-44 max-w-[240px] cursor-zoom-in object-contain"
                                 />
-                              </a>
+                              </button>
                             ))}
                           </div>
                         )}
-                        <div>{b.content}</div>
+                        {parsed.files.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {parsed.files.map((fn, fi) => (
+                              <span
+                                key={fi}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-xs text-[#27272A]"
+                              >
+                                <ArtifactFileIcon filename={fn} size="sm" />
+                                <span className="max-w-[180px] truncate">{fn}</span>
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {parsed.text && <div>{parsed.text}</div>}
                       </div>
                     </div>
                   )
@@ -1188,110 +1268,49 @@ export default function AgentChatPanel({
                 if (b.kind === 'artifact') {
                   const art = b.artifact
                   const fn = String(art.filename || '')
-                  const lowerFn = fn.toLowerCase()
-                  const isHtml = lowerFn.endsWith('.html') || lowerFn.endsWith('.htm')
-                  const isXlsx = lowerFn.endsWith('.xlsx')
                   const isImage =
-                    /\.(png|jpe?g|webp|gif|svg)$/i.test(lowerFn) ||
-                    String(art.mime_type || '').startsWith('image/')
+                    isPreviewableImage(fn) || String(art.mime_type || '').startsWith('image/')
+                  const canPreview =
+                    isHtmlFile(fn) ||
+                    isPdfFile(fn) ||
+                    isDocxFile(fn) ||
+                    (isExcelFile(fn) && Boolean(art.id)) ||
+                    isTextCodeFile(fn)
                   const downloadUrl = String(art.download_url || '')
                   const artId = String(art.id || '')
 
-                  const closePreview = () => {
-                    if (previewUrl?.revokeOnClose && previewUrl.url) {
-                      URL.revokeObjectURL(previewUrl.url)
-                    }
-                    setPreviewUrl(null)
-                  }
-
-                  const openHtmlPreview = async () => {
-                    try {
-                      const blob = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
-                      setPreviewUrl({
-                        title: fn,
-                        kind: 'html',
-                        url: blob,
-                        revokeOnClose: true,
-                        downloadUrl,
-                      })
-                    } catch {
-                      showToast('无法加载产物预览')
-                    }
-                  }
-
-                  const openXlsxPreview = async () => {
-                    if (!artId) return
-                    try {
-                      const data = await apiJSON<{
-                        previewable: boolean
-                        language: string
-                        sheets?: XLSXSheetPreview[]
-                      }>(`/api/v1/artifacts/${artId}/preview`)
-                      if (data.sheets && data.sheets.length > 0) {
-                        setPreviewUrl({
-                          title: fn,
-                          kind: 'xlsx',
-                          sheets: data.sheets,
-                          activeSheet: 0,
-                          downloadUrl,
-                        })
-                      } else {
-                        showToast('该 Excel 文件暂无可预览工作表')
-                      }
-                    } catch {
-                      showToast('Excel 预览加载失败，请直接下载查看')
-                    }
-                  }
-
-                  void closePreview
                   return (
                     <div
                       key={idx}
-                      className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] px-4 py-3"
+                      className="rounded-xl border border-black/[0.08] bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition hover:border-black/[0.15]"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#047857]">
-                            {isXlsx || lowerFn.endsWith('.csv') ? (
-                              <FileSpreadsheet className="h-5 w-5" />
-                            ) : (
-                              <FileText className="h-5 w-5" />
-                            )}
-                          </div>
+                          <ArtifactFileIcon filename={fn} size="md" />
                           <div className="min-w-0">
-                            <div className="truncate text-sm font-medium text-[#1D2129]">{fn}</div>
-                            <div className="text-[11px] text-[#4E5969]">
-                              隔离沙箱产物 · {formatBytes(Number(art.size_bytes || 0))}
+                            <div className="truncate text-[13.5px] font-medium text-[#18181B]">{fn}</div>
+                            <div className="mt-0.5 text-[11.5px] text-[#71717A]">
+                              {getFileCategoryLabel(fn)} · {formatBytes(Number(art.size_bytes || 0))}
                             </div>
                           </div>
                         </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          {isHtml && (
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {canPreview && (
                             <button
                               type="button"
-                              onClick={openHtmlPreview}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                              onClick={() => openArtifactPreview(fn, artId, downloadUrl)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 py-1.5 text-xs font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
                             >
-                              <Eye className="h-3.5 w-3.5" />
-                              预览网页
-                            </button>
-                          )}
-                          {isXlsx && artId && (
-                            <button
-                              type="button"
-                              onClick={openXlsxPreview}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
-                            >
-                              <Table2 className="h-3.5 w-3.5" />
-                              预览表格
+                              <Eye className="h-3.5 w-3.5 text-[#52525B]" />
+                              预览
                             </button>
                           )}
                           <button
                             type="button"
                             onClick={() =>
-                              downloadWithAuth(downloadUrl, fn).catch(() => showToast('文件下载失败'))
+                              downloadWithAuth(downloadUrl, fn).catch(() => showToast('下载失败，请稍后重试'))
                             }
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#18181B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#27272A]"
                           >
                             <Download className="h-3.5 w-3.5" />
                             下载
@@ -1302,15 +1321,7 @@ export default function AgentChatPanel({
                         <AuthImageThumb
                           url={`${downloadUrl}?inline=1`}
                           alt={fn}
-                          onOpen={(blob) =>
-                            setPreviewUrl({
-                              title: fn,
-                              kind: 'image',
-                              url: blob,
-                              revokeOnClose: false,
-                              downloadUrl,
-                            })
-                          }
+                          onOpen={(blob) => setLightbox({ src: blob, alt: fn, downloadUrl, filename: fn })}
                         />
                       )}
                     </div>
@@ -1319,28 +1330,11 @@ export default function AgentChatPanel({
                 if (b.kind === 'approval') {
                   return <ApprovalCard key={idx} content={b.content} meta={b.meta} onResolved={onCompleted} />
                 }
-                if (b.kind === 'done_meta') {
-                  return (
-                    <div key={idx} className="flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]">
-                      <span className="rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[#4E5969]">
-                        {String(b.meta.version || 'V1.0')} · {String(b.meta.model || 'local')}
-                      </span>
-                      <span className="font-mono">
-                        Tokens: {Number(b.meta.total_tokens || 0)} ({Number(b.meta.prompt_tokens || 0)} in /{' '}
-                        {Number(b.meta.completion_tokens || 0)} out)
-                      </span>
-                      <span className="font-mono text-[#065F46]">
-                        消耗 {Number(b.meta.cost_credits || 0).toFixed(4)} 积分
-                      </span>
-                      <span className="font-mono">Trace: {String(b.meta.trace_id)}</span>
-                    </div>
-                  )
-                }
                 if (b.kind === 'error') {
                   return (
                     <div
                       key={idx}
-                      className="flex items-start gap-2 rounded-xl border border-[#FFCCC7] bg-[#FFF2F0] p-3 text-xs text-[#CF1322]"
+                      className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-2.5 text-xs text-rose-700"
                     >
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                       <span>{b.content}</span>
@@ -1348,27 +1342,38 @@ export default function AgentChatPanel({
                   )
                 }
 
-                // Assistant Message with Citations + Flagship Action Toolbar
+                // Assistant Message — Clean Editorial White Canvas (WeKnora / Claude style)
                 const fb = b.traceId ? feedbackMap[b.traceId] : undefined
                 return (
-                  <div key={idx} className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-[11px] font-medium text-[#86909C]">
-                      <span>{agent?.name || 'AI 智能助理'}</span>
+                  <div key={idx} className="group space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold text-white"
+                        style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
+                      >
+                        {(agent?.name || '企').slice(0, 1)}
+                      </span>
+                      <span className="text-[12.5px] font-medium text-[#52525B]">
+                        {agent?.name || '企坞助手'}
+                      </span>
                       {Number(b.meta?.redacted_count || 0) > 0 && (
-                        <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700">
-                          DLP 已脱敏 {b.meta?.redacted_count} 处敏感信息
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] text-amber-700">
+                          已自动隐藏 {b.meta?.redacted_count} 处敏感信息
                         </span>
                       )}
                     </div>
-                    <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
-                      <RichMarkdown content={b.content} />
 
-                      {/* Interactive ask_user Clarification Quick-Reply Chips */}
+                    <div className="pl-8">
+                      <RichMarkdown
+                        content={b.content}
+                        onImageClick={(src, alt) => setLightbox({ src, alt })}
+                      />
+
+                      {/* Interactive Clarification Quick-Reply Chips */}
                       {b.meta?.ask_user && Array.isArray(b.meta.ask_user.options) && b.meta.ask_user.options.length > 0 && (
-                        <div className="mt-3 rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-3">
-                          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#065F46]">
-                            <Sparkles className="h-3.5 w-3.5 text-[#047857]" />
-                            请点击一项快速确认（或在下方直接回复补充说明）
+                        <div className="mt-3 rounded-xl border border-black/[0.08] bg-[#F8F9FA] p-3">
+                          <div className="mb-2 text-[12px] font-medium text-[#52525B]">
+                            你可以直接点选，或在下方补充说明：
                           </div>
                           <div className="flex flex-wrap gap-2">
                             {(b.meta.ask_user.options as string[]).map((opt, oi) => (
@@ -1377,7 +1382,7 @@ export default function AgentChatPanel({
                                 type="button"
                                 disabled={running}
                                 onClick={() => handleSend(`我选择：${opt}`)}
-                                className="rounded-lg border border-[#A7D7C0] bg-white px-3 py-1.5 text-xs font-medium text-[#065F46] transition hover:border-[#047857] hover:bg-[#047857] hover:text-white disabled:opacity-50"
+                                className="rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
                               >
                                 {opt}
                               </button>
@@ -1386,71 +1391,78 @@ export default function AgentChatPanel({
                         </div>
                       )}
 
-                      {/* Clickable [1][2] Citation Badges */}
+                      {/* WeKnora-style Borderless Subtle Citation Chips */}
                       {b.citations && b.citations.length > 0 && (
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F2F3F5] pt-2.5">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#86909C]">
-                            <BookOpen className="h-3 w-3 text-[#047857]" />
-                            引用溯源：
-                          </span>
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                          <span className="mr-0.5 text-[11.5px] text-[#8E95A2]">参考来源</span>
                           {b.citations.map((c, ci) => (
                             <button
                               key={c.chunk_id || ci}
+                              type="button"
                               onClick={() => setActiveCitations({ list: b.citations!, selectedIdx: ci })}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#A7D7C0] bg-[#E6F4EE] px-2 py-0.5 text-[11px] font-medium text-[#065F46] transition hover:bg-[#D1EAE0]"
+                              className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11.5px] text-[#52525B] transition hover:bg-black/[0.09] hover:text-[#18181B]"
+                              title={`查看原文：${c.title}`}
                             >
-                              <span className="font-mono font-bold">[{c.index}]</span>
+                              <span className="font-mono text-[10.5px] font-semibold text-[#71717A]">
+                                {c.index}
+                              </span>
                               <span className="max-w-[160px] truncate">{c.title}</span>
                             </button>
                           ))}
                         </div>
                       )}
 
-                      {/* Answer Action Toolbar (Copy / Feedback / Save-to-KB / Fork / Rewind) */}
+                      {/* Minimal Answer Action Toolbar + Optional ⓘ Request Info Popover */}
                       {!compact && (
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[#F2F3F5] pt-2 text-[11px] text-[#86909C]">
+                        <div className="relative mt-2.5 flex flex-wrap items-center gap-0.5 text-[11.5px] text-[#8E95A2]">
                           <button
+                            type="button"
                             onClick={() => {
                               navigator.clipboard?.writeText(b.content)
                               setCopiedIdx(idx)
                               setTimeout(() => setCopiedIdx(null), 1500)
                             }}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-black/[0.04] hover:text-[#18181B]"
+                            title="复制回答"
                           >
-                            {copiedIdx === idx ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                            {copiedIdx === idx ? '已复制' : '复制'}
+                            {copiedIdx === idx ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
+                            <span>{copiedIdx === idx ? '已复制' : '复制'}</span>
                           </button>
 
                           {b.traceId && (
                             <>
                               <button
+                                type="button"
                                 onClick={() => submitFeedback(b.traceId!, 'up')}
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${
+                                className={`inline-flex items-center rounded-lg p-1.5 transition ${
                                   fb === 'up'
-                                    ? 'bg-emerald-50 font-medium text-emerald-700'
-                                    : 'hover:bg-[#F2F3F5] hover:text-[#1D2129]'
+                                    ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                                    : 'hover:bg-black/[0.04] hover:text-[#18181B]'
                                 }`}
-                                title="点赞此回答"
+                                title="回答有帮助"
+                                aria-label="赞"
                               >
-                                <ThumbsUp className="h-3 w-3" />
+                                <ThumbsUp className="h-3.5 w-3.5" />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => submitFeedback(b.traceId!, 'down')}
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${
+                                className={`inline-flex items-center rounded-lg p-1.5 transition ${
                                   fb === 'down'
-                                    ? 'bg-rose-50 font-medium text-rose-600'
-                                    : 'hover:bg-[#F2F3F5] hover:text-[#1D2129]'
+                                    ? 'bg-rose-50 text-rose-600'
+                                    : 'hover:bg-black/[0.04] hover:text-[#18181B]'
                                 }`}
-                                title="反馈回答不准确"
+                                title="回答不够准确"
+                                aria-label="踩"
                               >
-                                <ThumbsDown className="h-3 w-3" />
+                                <ThumbsDown className="h-3.5 w-3.5" />
                               </button>
                             </>
                           )}
 
                           <button
+                            type="button"
                             onClick={() => {
-                              // Find the most recent user prompt before this message and re-run
                               for (let u = idx - 1; u >= 0; u--) {
                                 const blk = blocks[u]
                                 if (blk.kind === 'user') {
@@ -1460,46 +1472,89 @@ export default function AgentChatPanel({
                               }
                             }}
                             disabled={running}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#065F46] disabled:opacity-40"
-                            title="用上一条提问重新生成"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-black/[0.04] hover:text-[#18181B] disabled:opacity-40"
+                            title="重新生成"
                           >
-                            <RefreshCw className="h-3 w-3" />
-                            重新生成
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            <span>重试</span>
                           </button>
 
                           <button
+                            type="button"
                             onClick={() => {
                               setSaveKbContent(b.content)
                               setSaveKbTargetId(allKBs[0]?.id || '')
-                              setSaveKbFilename(`知识沉淀-${new Date().toISOString().slice(0, 10)}`)
+                              setSaveKbFilename(`工作笔记-${new Date().toISOString().slice(0, 10)}`)
                             }}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#065F46]"
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-black/[0.04] hover:text-[#18181B]"
+                            title="保存到知识库"
                           >
-                            <BookMarked className="h-3 w-3" />
-                            存入知识库
+                            <BookMarked className="h-3.5 w-3.5" />
+                            <span>存知识库</span>
                           </button>
 
                           {sessionId && (
                             <>
                               <button
+                                type="button"
                                 onClick={() => forkAtSeq(b.seq)}
-                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#065F46]"
-                                title="从此轮回复分叉出新会话"
+                                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-black/[0.04] hover:text-[#18181B]"
+                                title="从这里创建新分支继续聊"
                               >
-                                <GitFork className="h-3 w-3" />
-                                分叉会话
+                                <GitFork className="h-3.5 w-3.5" />
+                                <span>新分支</span>
                               </button>
                               {b.seq && (
                                 <button
+                                  type="button"
                                   onClick={() => rewindToSeq(b.seq)}
-                                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-amber-700"
-                                  title="回滚到此轮回复"
+                                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-black/[0.04] hover:text-amber-700"
+                                  title="回到这一轮"
                                 >
-                                  <RotateCcw className="h-3 w-3" />
-                                  回滚到此轮
+                                  <RotateCcw className="h-3.5 w-3.5" />
+                                  <span>回到此处</span>
                                 </button>
                               )}
                             </>
+                          )}
+
+                          {b.doneMeta && (
+                            <div className="relative ml-auto">
+                              <button
+                                type="button"
+                                onClick={() => setOpenInfoIdx(openInfoIdx === idx ? null : idx)}
+                                className={`inline-flex items-center rounded-lg p-1.5 transition ${
+                                  openInfoIdx === idx
+                                    ? 'bg-black/[0.06] text-[#18181B]'
+                                    : 'text-[#A1A1AA] hover:bg-black/[0.04] hover:text-[#52525B]'
+                                }`}
+                                title="查看本次回复详情"
+                                aria-label="查看本次回复详情"
+                              >
+                                <Info className="h-3.5 w-3.5" />
+                              </button>
+                              {openInfoIdx === idx && (
+                                <div className="absolute right-0 bottom-8 z-20 w-60 rounded-xl border border-black/[0.08] bg-white p-3 text-[11.5px] text-[#52525B] shadow-lg">
+                                  <div className="mb-1.5 font-medium text-[#18181B]">回复详情</div>
+                                  <div className="space-y-1">
+                                    <div className="flex justify-between gap-2">
+                                      <span className="text-[#8E95A2]">模型</span>
+                                      <span className="truncate font-medium text-[#18181B]">
+                                        {String(b.doneMeta.model || '默认模型')}
+                                      </span>
+                                    </div>
+                                    <div className="flex justify-between gap-2">
+                                      <span className="text-[#8E95A2]">字数消耗</span>
+                                      <span>{Number(b.doneMeta.total_tokens || 0).toLocaleString()}</span>
+                                    </div>
+                                    <div className="flex justify-between gap-2">
+                                      <span className="text-[#8E95A2]">积分消耗</span>
+                                      <span>{Number(b.doneMeta.cost_credits || 0).toFixed(4)}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}
@@ -1509,37 +1564,44 @@ export default function AgentChatPanel({
               })
             )}
 
-            {/* Live Token-by-Token SSE Streaming Thinking & Reply */}
+            {/* Live Streaming Thinking & Reply */}
             {streamingThinking && (
-              <div className="rounded-xl border border-[#A7D7C0] bg-[#F8FAFC] p-3 text-xs">
-                <div className="mb-1.5 flex items-center gap-2 font-medium text-[#065F46]">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#047857]" />
-                  正在实时深度思考...
+              <div className="pl-8 text-xs">
+                <div className="mb-1 flex items-center gap-1.5 text-[#71717A]">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#0D9468]" />
+                  <span>正在思考...</span>
                 </div>
-                <div className="max-h-48 overflow-y-auto whitespace-pre-wrap leading-relaxed text-[#4E5969]">
+                <div className="max-h-44 overflow-y-auto border-l-2 border-black/[0.1] pl-3 whitespace-pre-wrap leading-relaxed text-[#71717A]">
                   {streamingThinking}
-                  <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-[#047857]/70 align-middle" />
                 </div>
               </div>
             )}
 
             {streamingText && (
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-[11px] font-medium text-[#86909C]">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                  <span>{agent?.name || 'AI 智能助理'} · 实时流式输出中</span>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold text-white"
+                    style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
+                  >
+                    {(agent?.name || '企').slice(0, 1)}
+                  </span>
+                  <span className="text-[12.5px] font-medium text-[#52525B]">
+                    {agent?.name || '企坞助手'}
+                  </span>
+                  <span className="text-[11px] text-[#A1A1AA]">回复中...</span>
                 </div>
-                <div className="rounded-xl border border-[#A7D7C0] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+                <div className="pl-8">
                   <RichMarkdown content={streamingText} />
-                  <span className="inline-block h-4 w-1.5 animate-pulse bg-[#047857] align-middle" />
+                  <span className="inline-block h-4 w-1.5 animate-pulse rounded-sm bg-[#0D9468] align-middle" />
                 </div>
               </div>
             )}
 
             {running && !streamingText && !streamingThinking && (
-              <div className="inline-flex items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2 text-xs text-[#4E5969]">
-                <span className="h-2 w-2 animate-ping rounded-full bg-[#047857]" />
-                智能体正在规划并请求模型首字响应...
+              <div className="flex items-center gap-2 pl-8 text-[12.5px] text-[#71717A]">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9468]" />
+                <span>思考中...</span>
               </div>
             )}
 
@@ -1547,33 +1609,31 @@ export default function AgentChatPanel({
           </div>
         </div>
 
-        {/* Composer with @Mentions, /Commands, Permission Mode & Deep Thinking */}
-        <div className="relative border-t border-[#E5E7EB] bg-white p-3.5">
-          <div className={`mx-auto ${compact ? 'max-w-full' : 'max-w-3xl'}`}>
+        {/* Modern Floating Composer */}
+        <div className="relative bg-white px-4 pt-1 pb-4">
+          <div className={`mx-auto ${compact ? 'max-w-full' : 'max-w-[780px]'}`}>
             {/* Floating @Mention or /Command Popover */}
             {pickerMode !== 'none' && (
-              <div className="mb-2 max-h-60 overflow-y-auto rounded-xl border border-[#A7D7C0] bg-white p-2.5 text-xs shadow-lg">
-                <div className="mb-2 flex items-center justify-between border-b border-[#F2F3F5] pb-1.5">
-                  <span className="font-semibold text-[#065F46]">
-                    {pickerMode === 'command'
-                      ? '选择企业 / 快捷指令模板'
-                      : '通过 @ 显式限定本轮知识库、具体文档或企业技能'}
+              <div className="mb-2 max-h-60 overflow-y-auto rounded-2xl border border-black/[0.08] bg-white p-3 text-xs shadow-xl">
+                <div className="mb-2 flex items-center justify-between border-b border-black/[0.06] pb-2">
+                  <span className="font-medium text-[#18181B]">
+                    {pickerMode === 'command' ? '选择常用指令' : '选择参考资料或技能'}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <input
                       id="chat-picker-filter"
                       name="picker_filter"
-                      aria-label="筛选指令、知识库或技能"
+                      aria-label="筛选指令或资料"
                       value={pickerFilter}
                       onChange={(e) => setPickerFilter(e.target.value)}
-                      placeholder="筛选..."
-                      className="h-6 w-32 rounded border border-[#E5E7EB] px-2 text-[11px]"
+                      placeholder="搜索..."
+                      className="h-6 w-32 rounded-lg border border-black/[0.1] px-2 text-[11px] outline-none focus:border-[#0D9468]"
                     />
                     <button
                       type="button"
-                      aria-label="关闭快捷选择浮层"
+                      aria-label="关闭选择浮层"
                       onClick={() => setPickerMode('none')}
-                      className="text-[#86909C] hover:text-[#1D2129]"
+                      className="rounded p-0.5 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
@@ -1592,6 +1652,7 @@ export default function AgentChatPanel({
                       .map((c) => (
                         <button
                           key={c.id}
+                          type="button"
                           onClick={() => {
                             setPrompt(c.prompt_template)
                             if (c.kb_ids?.length) {
@@ -1604,26 +1665,27 @@ export default function AgentChatPanel({
                             }
                             setPickerMode('none')
                           }}
-                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#E6F4EE]"
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F4F5F7]"
                         >
                           <div>
-                            <span className="font-mono font-semibold text-[#065F46]">/{c.name}</span>
-                            <span className="ml-2 text-[#4E5969]">{c.description}</span>
+                            <span className="font-mono font-medium text-[#0B7A56]">/{c.name}</span>
+                            <span className="ml-2 text-[#52525B]">{c.description}</span>
                           </div>
-                          <span className="text-[10px] text-[#86909C]">点击填充</span>
+                          <span className="text-[10.5px] text-[#A1A1AA]">填入</span>
                         </button>
                       ))}
                   </div>
                 ) : (
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <div className="mb-1 font-semibold text-[#4E5969]">@知识库</div>
-                      <div className="space-y-1">
+                      <div className="mb-1 text-[11px] font-medium text-[#71717A]">知识库</div>
+                      <div className="space-y-0.5">
                         {allKBs
                           .filter((k) => !pickerFilter || k.name.toLowerCase().includes(pickerFilter))
                           .map((k) => (
                             <button
                               key={k.id}
+                              type="button"
                               onClick={() => {
                                 if (!scopedKBs.some((x) => x.id === k.id)) {
                                   setScopedKBs((p) => [...p, { id: k.id, name: k.name }])
@@ -1631,23 +1693,24 @@ export default function AgentChatPanel({
                                 setPrompt((p) => p.replace(/@$/, ''))
                                 setPickerMode('none')
                               }}
-                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-[#E6F4EE] hover:text-[#065F46]"
+                              className="flex w-full items-center gap-1.5 truncate rounded-lg px-2 py-1.5 text-left text-[#27272A] hover:bg-[#F4F5F7]"
                             >
-                              <Database className="h-3 w-3 shrink-0" />
+                              <Database className="h-3 w-3 shrink-0 text-[#71717A]" />
                               <span className="truncate">{k.name}</span>
                             </button>
                           ))}
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 font-semibold text-[#4E5969]">@具体文档</div>
-                      <div className="space-y-1">
+                      <div className="mb-1 text-[11px] font-medium text-[#71717A]">文档</div>
+                      <div className="space-y-0.5">
                         {allDocs
                           .filter((d) => !pickerFilter || d.filename.toLowerCase().includes(pickerFilter))
                           .slice(0, 8)
                           .map((d) => (
                             <button
                               key={d.id}
+                              type="button"
                               onClick={() => {
                                 if (!scopedDocs.some((x) => x.id === d.id)) {
                                   setScopedDocs((p) => [...p, { id: d.id, name: d.filename }])
@@ -1655,17 +1718,17 @@ export default function AgentChatPanel({
                                 setPrompt((p) => p.replace(/@$/, ''))
                                 setPickerMode('none')
                               }}
-                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-[#E6F4EE] hover:text-[#065F46]"
+                              className="flex w-full items-center gap-1.5 truncate rounded-lg px-2 py-1.5 text-left text-[#27272A] hover:bg-[#F4F5F7]"
                             >
-                              <FileText className="h-3 w-3 shrink-0" />
+                              <FileText className="h-3 w-3 shrink-0 text-[#71717A]" />
                               <span className="truncate">{d.filename}</span>
                             </button>
                           ))}
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 font-semibold text-[#4E5969]">@企业技能</div>
-                      <div className="space-y-1">
+                      <div className="mb-1 text-[11px] font-medium text-[#71717A]">技能</div>
+                      <div className="space-y-0.5">
                         {allSkills
                           .filter(
                             (s) =>
@@ -1678,6 +1741,7 @@ export default function AgentChatPanel({
                           .map((s) => (
                             <button
                               key={s.id}
+                              type="button"
                               onClick={() => {
                                 if (!scopedSkills.some((x) => x.slug === s.slug)) {
                                   setScopedSkills((p) => [...p, { slug: s.slug, name: s.name }])
@@ -1685,9 +1749,9 @@ export default function AgentChatPanel({
                                 setPrompt((p) => p.replace(/@$/, ''))
                                 setPickerMode('none')
                               }}
-                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-violet-50 hover:text-violet-700"
+                              className="flex w-full items-center gap-1.5 truncate rounded-lg px-2 py-1.5 text-left text-[#27272A] hover:bg-[#F4F5F7]"
                             >
-                              <Sparkles className="h-3 w-3 shrink-0" />
+                              <Sparkles className="h-3 w-3 shrink-0 text-[#71717A]" />
                               <span className="truncate">{s.name}</span>
                             </button>
                           ))}
@@ -1698,241 +1762,294 @@ export default function AgentChatPanel({
               </div>
             )}
 
-            {/* Active Mention, Image Preview & Upload Chips */}
-            {(scopedKBs.length > 0 || scopedDocs.length > 0 || scopedSkills.length > 0 || uploadedFiles.length > 0 || uploadedImages.length > 0) && (
-              <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                {uploadedImages.map((im, i) => (
-                  <div
-                    key={im.object_key || i}
-                    className="group relative flex items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] p-1 pr-2 text-[11px] text-[#065F46]"
-                  >
-                    <img
-                      src={im.image_url}
-                      alt={im.filename}
-                      className="h-9 w-9 rounded object-cover border border-[#A7D7C0] bg-white"
-                    />
-                    <span className="max-w-[120px] truncate font-medium">{im.filename}</span>
-                    <button
-                      type="button"
-                      onClick={() => setUploadedImages((p) => p.filter((_, idx) => idx !== i))}
-                      className="rounded p-0.5 text-[#065F46]/70 hover:bg-[#D1EAE0] hover:text-[#065F46]"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  </div>
-                ))}
-                {scopedKBs.map((k) => (
-                  <span
-                    key={k.id}
-                    className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] text-blue-700"
-                  >
-                    <Database className="h-3 w-3" />@{k.name}
-                    <button onClick={() => setScopedKBs((p) => p.filter((x) => x.id !== k.id))}>
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-                {scopedDocs.map((d) => (
-                  <span
-                    key={d.id}
-                    className="inline-flex items-center gap-1 rounded-md border border-cyan-200 bg-cyan-50 px-2 py-0.5 text-[11px] text-cyan-800"
-                  >
-                    <FileText className="h-3 w-3" />@{d.name}
-                    <button onClick={() => setScopedDocs((p) => p.filter((x) => x.id !== d.id))}>
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-                {scopedSkills.map((s) => (
-                  <span
-                    key={s.slug}
-                    className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] text-violet-700"
-                  >
-                    <Sparkles className="h-3 w-3" />@{s.name}
-                    <button onClick={() => setScopedSkills((p) => p.filter((x) => x.slug !== s.slug))}>
-                      <X className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-                {uploadedFiles.map((f, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#047857]/30 bg-[#E6F4EE] px-2 py-0.5 text-[11px] text-[#065F46]"
-                  >
-                    <Paperclip className="h-3 w-3" />
-                    /workspace/uploads/{f}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* Mode Control Strip */}
-            {!compact && (
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => setPickerMode(pickerMode === 'mention' ? 'none' : 'mention')}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
-                  >
-                    <AtSign className="h-3 w-3" />
-                    @知识库 / 技能
-                  </button>
-                  <button
-                    onClick={() => setPickerMode(pickerMode === 'command' ? 'none' : 'command')}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
-                  >
-                    <Slash className="h-3 w-3" />
-                    /快捷指令
-                  </button>
-                  <button
-                    onClick={() => setDeepThinking((v) => !v)}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
-                      deepThinking
-                        ? 'border-indigo-300 bg-indigo-50 font-medium text-indigo-700'
-                        : 'border-[#E5E7EB] text-[#4E5969]'
-                    }`}
-                  >
-                    <Cpu className="h-3 w-3" />
-                    深度思考{deepThinking ? ' ON' : ''}
-                  </button>
-                </div>
-
-                {canEnableFullAccess ? (
-                  <button
-                    onClick={() => {
-                      if (permMode === 'default_safe') setConfirmFullModal(true)
-                      else setPermMode('default_safe')
-                    }}
-                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium ${
-                      permMode === 'full_access'
-                        ? 'border-amber-300 bg-amber-50 text-amber-800'
-                        : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    }`}
-                  >
-                    {permMode === 'full_access' ? (
-                      <>
-                        <ShieldAlert className="h-3 w-3" />
-                        允许完全访问 (点击切回默认)
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck className="h-3 w-3" />
-                        默认安全权限
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <span
-                    title="默认安全权限（开启完全访问免审批模式仅限部门主管或企业超级管理员）"
-                    className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700"
-                  >
-                    <ShieldCheck className="h-3 w-3" />
-                    默认安全权限
-                  </span>
-                )}
-              </div>
-            )}
-
             {/* Pending Mid-Run Steer Indicator */}
             {running && pendingSteers.length > 0 && (
-              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-1.5 text-[11px] text-amber-900">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-1.5 text-[11.5px] text-amber-900">
                 <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                <span className="font-medium">待生效实时纠偏 ({pendingSteers.length})：</span>
+                <span className="font-medium">已补充说明：</span>
                 <span className="truncate text-amber-800">{pendingSteers[pendingSteers.length - 1]}</span>
               </div>
             )}
 
-            {/* Main Input Box */}
-            <div className="flex items-center gap-2 rounded-xl border border-[#DCE0E6] bg-white px-2.5 py-1.5 focus-within:border-[#047857] focus-within:ring-2 focus-within:ring-[#047857]/15">
-              <input
-                id="chat-file-upload"
-                name="chat_file_upload"
-                aria-label="上传附件到沙箱"
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (file) handleFileUpload(file)
-                  e.target.value = ''
-                }}
-              />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
-                title="上传附件到沙箱 /workspace/uploads/"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#065F46]"
-              >
-                <Paperclip className="h-4 w-4" />
-              </button>
-              <input
-                id="chat-prompt-input"
-                name="chat_prompt"
-                aria-label="输入问题或指令"
-                value={prompt}
-                onChange={(e) => handlePromptChange(e.target.value)}
-                onPaste={handlePaste}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    if (running) handleSteer()
-                    else handleSend()
-                  }
-                }}
-                placeholder={
-                  running
-                    ? '智能体执行中，可直接输入补充要求并回车「插话纠偏」...'
-                    : '输入问题，可直接 Cmd+V 粘贴截图识图，或输入 @ 知识库、/ 指令...'
-                }
-                className="flex-1 bg-transparent text-sm text-[#1D2129] placeholder-[#86909C] outline-none"
-              />
-              {running ? (
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {prompt.trim() && (
-                    <button
-                      type="button"
-                      onClick={handleSteer}
-                      disabled={steeringBusy}
-                      title="不中断当前任务，在下一轮思考前注入你的补充要求"
-                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-500 px-3 text-xs font-medium text-white transition hover:bg-amber-600 disabled:opacity-60"
+            {/* Unified Floating Input Card */}
+            <div className="rounded-2xl border border-black/[0.12] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.04)] transition focus-within:border-[#0D9468]/60 focus-within:ring-2 focus-within:ring-[#0D9468]/10">
+              {/* Active Mentions, Images & Uploaded Files */}
+              {(scopedKBs.length > 0 ||
+                scopedDocs.length > 0 ||
+                scopedSkills.length > 0 ||
+                uploadedFiles.length > 0 ||
+                uploadedImages.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-3">
+                  {uploadedImages.map((im, i) => (
+                    <div
+                      key={im.object_key || i}
+                      className="flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-[#F8F9FA] p-1 pr-2 text-[11.5px] text-[#27272A]"
                     >
-                      <Zap className="h-3.5 w-3.5" />
-                      插话纠偏
-                    </button>
-                  )}
+                      <img
+                        src={im.image_url}
+                        alt={im.filename}
+                        className="h-8 w-8 rounded-lg object-cover"
+                      />
+                      <span className="max-w-[120px] truncate">{im.filename}</span>
+                      <button
+                        type="button"
+                        onClick={() => setUploadedImages((p) => p.filter((_, idx) => idx !== i))}
+                        className="rounded p-0.5 text-[#8E95A2] hover:bg-black/[0.06] hover:text-[#18181B]"
+                        aria-label={`移除 ${im.filename}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                  {uploadedFiles.map((f, i) => (
+                    <span
+                      key={i}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-[#F8F9FA] px-2.5 py-1 text-[11.5px] text-[#27272A]"
+                    >
+                      <ArtifactFileIcon filename={f} size="sm" />
+                      <span className="max-w-[160px] truncate">{f}</span>
+                      <button
+                        type="button"
+                        onClick={() => setUploadedFiles((p) => p.filter((_, idx) => idx !== i))}
+                        className="rounded p-0.5 text-[#8E95A2] hover:text-[#18181B]"
+                        aria-label={`移除 ${f}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                  {scopedKBs.map((k) => (
+                    <span
+                      key={k.id}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[11.5px] text-[#0B7A56]"
+                    >
+                      <Database className="h-3 w-3" />@{k.name}
+                      <button
+                        type="button"
+                        onClick={() => setScopedKBs((p) => p.filter((x) => x.id !== k.id))}
+                        aria-label={`移除 ${k.name}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                  {scopedDocs.map((d) => (
+                    <span
+                      key={d.id}
+                      className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11.5px] text-[#27272A]"
+                    >
+                      <FileText className="h-3 w-3" />@{d.name}
+                      <button
+                        type="button"
+                        onClick={() => setScopedDocs((p) => p.filter((x) => x.id !== d.id))}
+                        aria-label={`移除 ${d.name}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                  {scopedSkills.map((s) => (
+                    <span
+                      key={s.slug}
+                      className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11.5px] text-[#27272A]"
+                    >
+                      <Sparkles className="h-3 w-3" />@{s.name}
+                      <button
+                        type="button"
+                        onClick={() => setScopedSkills((p) => p.filter((x) => x.slug !== s.slug))}
+                        aria-label={`移除 ${s.name}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Text Input */}
+              <div className="px-4 pt-3 pb-1.5">
+                <input
+                  id="chat-file-upload"
+                  name="chat_file_upload"
+                  aria-label="上传文件或图片"
+                  ref={fileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) handleFileUpload(file)
+                    e.target.value = ''
+                  }}
+                />
+                <input
+                  id="chat-prompt-input"
+                  name="chat_prompt"
+                  aria-label="输入问题或指令"
+                  value={prompt}
+                  onChange={(e) => handlePromptChange(e.target.value)}
+                  onPaste={handlePaste}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      if (running) handleSteer()
+                      else handleSend()
+                    }
+                  }}
+                  placeholder={
+                    running
+                      ? '回复中，输入补充要求按回车可实时调整...'
+                      : '输入问题，支持粘贴截图、@ 引用资料或 / 常用指令...'
+                  }
+                  className="w-full bg-transparent text-[14.5px] text-[#18181B] placeholder-[#A1A1AA] outline-none"
+                />
+              </div>
+
+              {/* Bottom Action Bar inside Floating Card */}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-2.5 pt-1">
+                <div className="flex flex-wrap items-center gap-1 text-[12px]">
                   <button
                     type="button"
-                    onClick={stopStreaming}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 text-xs font-medium text-rose-600 transition hover:bg-rose-100"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    title="上传文档或图片"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[#52525B] transition hover:bg-black/[0.04] hover:text-[#18181B]"
                   >
-                    <Square className="h-3 w-3 fill-current" />
-                    停止
+                    <Paperclip className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{uploading ? '上传中...' : '附件'}</span>
                   </button>
+                  {!compact && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setPickerMode(pickerMode === 'mention' ? 'none' : 'mention')}
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 transition ${
+                          pickerMode === 'mention'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                            : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <AtSign className="h-3.5 w-3.5" />
+                        <span>资料</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPickerMode(pickerMode === 'command' ? 'none' : 'command')}
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 transition ${
+                          pickerMode === 'command'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                            : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <Slash className="h-3.5 w-3.5" />
+                        <span>指令</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeepThinking((v) => !v)}
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 transition ${
+                          deepThinking
+                            ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                            : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <Cpu className="h-3.5 w-3.5" />
+                        <span>深度思考</span>
+                      </button>
+                    </>
+                  )}
                 </div>
-              ) : (
-                <button
-                  onClick={() => handleSend()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white transition hover:bg-[#065F46]"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  发送
-                </button>
-              )}
+
+                <div className="flex items-center gap-1.5">
+                  {!compact &&
+                    (canEnableFullAccess ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (permMode === 'default_safe') setConfirmFullModal(true)
+                          else setPermMode('default_safe')
+                        }}
+                        title={permMode === 'full_access' ? '点击切回安全模式' : '当前为默认安全模式，重要操作需确认'}
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] transition ${
+                          permMode === 'full_access'
+                            ? 'bg-amber-50 font-medium text-amber-800 hover:bg-amber-100'
+                            : 'text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#52525B]'
+                        }`}
+                      >
+                        {permMode === 'full_access' ? (
+                          <>
+                            <ShieldAlert className="h-3.5 w-3.5" />
+                            <span>完全访问</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">安全模式</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <span
+                        title="默认安全模式（重要操作需管理员确认）"
+                        className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] text-[#A1A1AA]"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">安全模式</span>
+                      </span>
+                    ))}
+
+                  {running ? (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {prompt.trim() && (
+                        <button
+                          type="button"
+                          onClick={handleSteer}
+                          disabled={steeringBusy}
+                          title="不中断当前回复，补充新的要求"
+                          className="inline-flex h-8 items-center gap-1 rounded-xl bg-amber-500 px-3 text-xs font-medium text-white transition hover:bg-amber-600 disabled:opacity-60"
+                        >
+                          <Zap className="h-3.5 w-3.5" />
+                          补充
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={stopStreaming}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#18181B] px-3 text-xs font-medium text-white transition hover:bg-[#27272A]"
+                      >
+                        <Square className="h-3 w-3 fill-current" />
+                        停止
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleSend()}
+                      disabled={!prompt.trim() && uploadedImages.length === 0}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#0D9468] px-3.5 text-xs font-medium text-white transition hover:bg-[#0A7C57] disabled:bg-black/[0.08] disabled:text-[#A1A1AA]"
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      发送
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Right-Side Clickable Citation Source Drawer (Multimodal Image + Parent-Child Ready) */}
+      {/* Right-Side Clean Reference Source Drawer */}
       {activeCitations && (
-        <aside className="flex w-96 shrink-0 flex-col border-l border-[#EAECEF] bg-white shadow-lg">
-          <div className="flex items-center justify-between border-b border-[#EAECEF] px-4 py-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
-              <BookOpen className="h-4 w-4 text-[#047857]" />
-              知识库引用溯源 ({activeCitations.list.length} 条)
+        <aside className="flex w-96 shrink-0 flex-col border-l border-black/[0.07] bg-white shadow-lg">
+          <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3">
+            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#18181B]">
+              <BookOpen className="h-4 w-4 text-[#0D9468]" />
+              参考来源 ({activeCitations.list.length})
             </div>
             <button
+              type="button"
               onClick={() => setActiveCitations(null)}
-              className="rounded p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+              aria-label="关闭参考来源"
+              className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
             >
               <X className="h-4 w-4" />
             </button>
@@ -1945,45 +2062,47 @@ export default function AgentChatPanel({
                   key={c.chunk_id || i}
                   onClick={() => setActiveCitations({ ...activeCitations, selectedIdx: i })}
                   className={`cursor-pointer space-y-2 rounded-xl border p-3.5 transition ${
-                    selected ? 'border-[#047857] bg-[#E6F4EE]/35' : 'border-[#EAECEF] bg-white hover:border-[#047857]/40'
+                    selected
+                      ? 'border-[#0D9468]/40 bg-[#F6FBF9]'
+                      : 'border-black/[0.07] bg-white hover:border-black/[0.15]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 break-all font-mono font-bold text-[#065F46]">[{c.index}] {c.title}</span>
-                    <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-                      {c.parent_resolved && (
-                        <span className="shrink-0 whitespace-nowrap rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
-                          父块
-                        </span>
-                      )}
-                      <span className="shrink-0 whitespace-nowrap rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]">
-                        {c.score.toFixed(2)} · {c.match_type}
-                      </span>
-                    </div>
+                    <span className="min-w-0 break-all font-semibold text-[#18181B]">
+                      [{c.index}] {c.title}
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-black/[0.05] px-2 py-0.5 text-[10px] text-[#52525B]">
+                      相关度 {Math.min(99, Math.round(c.score * 100))}%
+                    </span>
                   </div>
                   {c.heading_path && (
-                    <div className="rounded bg-[#F2F3F5] px-2 py-0.5 text-[10px] text-[#4E5969]">
-                      章节：§ {c.heading_path}
-                    </div>
+                    <div className="text-[11px] text-[#71717A]">章节：{c.heading_path}</div>
                   )}
                   {c.image_url && (
-                    <a href={c.image_url} target="_blank" rel="noreferrer" className="block">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setLightbox({ src: c.image_url!, alt: c.title })
+                      }}
+                      className="block w-full overflow-hidden rounded-lg border border-black/[0.07] bg-[#F8F9FA]"
+                    >
                       <img
                         src={c.image_url}
                         alt={c.title}
-                        className="max-h-44 w-full rounded-lg border border-[#EAECEF] bg-[#FAFAFA] object-contain"
+                        className="max-h-44 w-full cursor-zoom-in object-contain"
                       />
-                    </a>
+                    </button>
                   )}
-                  <div className="whitespace-pre-wrap leading-relaxed text-[#1D2129]">{c.content}</div>
+                  <div className="whitespace-pre-wrap leading-relaxed text-[#27272A]">{c.content}</div>
                   {c.neighbor && (
-                    <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-2 text-[11px] text-[#4E5969] whitespace-pre-wrap">
-                      <div className="mb-0.5 font-semibold text-indigo-700">邻域上下文 (#k±1)</div>
+                    <div className="rounded-lg bg-[#F8F9FA] p-2.5 text-[11px] whitespace-pre-wrap text-[#52525B]">
+                      <div className="mb-0.5 font-medium text-[#71717A]">相邻上下文</div>
                       {c.neighbor}
                     </div>
                   )}
-                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] text-[#86909C]">
-                    <span className="truncate">知识库：{c.kb_name} · doc_id: {c.document_id}</span>
+                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#8E95A2]">
+                    <span className="truncate">来自：{c.kb_name}</span>
                     {c.kb_id && c.document_id && (
                       <button
                         type="button"
@@ -1991,10 +2110,10 @@ export default function AgentChatPanel({
                           e.stopPropagation()
                           setCitationDocReader({ kbId: c.kb_id, docId: c.document_id })
                         }}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#A7D7C0] bg-white px-2 py-0.5 text-[10px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2 py-0.5 text-[11px] font-medium text-[#27272A] hover:bg-[#F4F5F7]"
                       >
-                        <Eye className="h-2.5 w-2.5" />
-                        阅读原文
+                        <Eye className="h-3 w-3" />
+                        查看原文
                       </button>
                     )}
                   </div>
@@ -2007,23 +2126,30 @@ export default function AgentChatPanel({
 
       {/* Save Answer to KB Modal */}
       {saveKbContent !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
           <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
-              <h3 className="text-sm font-semibold text-[#1D2129]">将优质回答存入企业知识库</h3>
-              <button type="button" aria-label="关闭存入知识库弹窗" onClick={() => setSaveKbContent(null)} className="text-[#86909C]">
+            <div className="flex items-center justify-between border-b border-black/[0.07] px-5 py-3.5">
+              <h3 className="text-sm font-semibold text-[#18181B]">保存到公司知识库</h3>
+              <button
+                type="button"
+                aria-label="关闭保存弹窗"
+                onClick={() => setSaveKbContent(null)}
+                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label htmlFor="save-kb-target" className="mb-1 block font-medium text-[#4E5969]">目标知识库</label>
+                <label htmlFor="save-kb-target" className="mb-1 block font-medium text-[#52525B]">
+                  选择知识库
+                </label>
                 <select
                   id="save-kb-target"
                   name="save_kb_target"
                   value={saveKbTargetId}
                   onChange={(e) => setSaveKbTargetId(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+                  className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[#18181B]"
                 >
                   {allKBs.map((k) => (
                     <option key={k.id} value={k.id}>
@@ -2033,50 +2159,59 @@ export default function AgentChatPanel({
                 </select>
               </div>
               <div>
-                <label htmlFor="save-kb-filename" className="mb-1 block font-medium text-[#4E5969]">文档标题</label>
+                <label htmlFor="save-kb-filename" className="mb-1 block font-medium text-[#52525B]">
+                  文档名称
+                </label>
                 <input
                   id="save-kb-filename"
                   name="save_kb_filename"
                   value={saveKbFilename}
                   onChange={(e) => setSaveKbFilename(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                  className="h-9 w-full rounded-lg border border-black/[0.12] px-3 text-[#18181B]"
                 />
               </div>
             </div>
-            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
-              <button onClick={() => setSaveKbContent(null)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
+            <div className="flex justify-end gap-2 border-t border-black/[0.07] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setSaveKbContent(null)}
+                className="rounded-lg border border-black/[0.1] px-4 py-1.5 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
+              >
                 取消
               </button>
               <button
+                type="button"
                 onClick={saveAnswerToKB}
-                className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white"
+                className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
               >
-                立即切片入库
+                保存
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* WorkBuddy Full-Access Risk Confirmation Modal */}
+      {/* Full-Access Risk Confirmation Modal */}
       {confirmFullModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-3.5 text-sm font-semibold text-amber-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center gap-2 border-b border-amber-200/80 bg-amber-50/70 px-5 py-3.5 text-sm font-semibold text-amber-900">
               <ShieldAlert className="h-4 w-4 text-amber-600" />
-              切换至「允许完全访问」模式确认
+              切换到「完全访问」模式？
             </div>
-            <div className="space-y-2 p-5 text-xs leading-relaxed text-[#4E5969]">
-              <p>
-                开启后，智能体在本会话的 Docker 隔离沙箱内可更积极执行多步脚本与文件读写；外部高危写入 MCP 连接器仍受企业管理员策略与审计日志约束。
-              </p>
-              <p className="font-medium text-amber-800">请确认你了解当前会话的自主执行边界。</p>
+            <div className="space-y-2 p-5 text-xs leading-relaxed text-[#52525B]">
+              <p>开启后，助手在本次对话中可自动连续处理多步文件与数据操作；涉及外部系统修改时仍受公司审批规则保护。</p>
             </div>
-            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
-              <button onClick={() => setConfirmFullModal(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs">
-                保持默认安全模式
+            <div className="flex justify-end gap-2 border-t border-black/[0.07] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setConfirmFullModal(false)}
+                className="rounded-lg border border-black/[0.1] px-4 py-1.5 text-xs text-[#52525B]"
+              >
+                保持安全模式
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setPermMode('full_access')
                   setConfirmFullModal(false)
@@ -2096,14 +2231,15 @@ export default function AgentChatPanel({
         </div>
       )}
 
-      {/* Inline Artifact Preview Modal (HTML / Image / Excel Table) */}
+      {/* Universal Inline Document & File Preview Modal (Word / PDF / Excel / HTML / Code) */}
       {previewUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 sm:p-6 backdrop-blur-[2px]">
-          <div className="flex h-[84vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3">
-              <span className="truncate text-sm font-semibold text-[#1D2129]">
-                产物在线预览 · {previewUrl.title}
-              </span>
+          <div className="flex h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-black/[0.07] px-5 py-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <ArtifactFileIcon filename={previewUrl.title} size="sm" />
+                <span className="truncate text-sm font-semibold text-[#18181B]">{previewUrl.title}</span>
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -2112,36 +2248,54 @@ export default function AgentChatPanel({
                       showToast('文件下载失败'),
                     )
                   }
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  下载文件
+                  下载
                 </button>
                 <button
                   type="button"
+                  aria-label="关闭文件预览"
                   onClick={() => {
                     if (previewUrl.revokeOnClose && previewUrl.url) URL.revokeObjectURL(previewUrl.url)
                     setPreviewUrl(null)
                   }}
-                  className="rounded-lg p-1 text-[#4E5969] hover:bg-[#F2F3F5]"
+                  className="rounded-lg p-1.5 text-[#71717A] hover:bg-black/[0.05] hover:text-[#18181B]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
-            {previewUrl.kind === 'xlsx' && previewUrl.sheets ? (
+
+            {previewUrl.kind === 'docx' && previewUrl.blob ? (
+              <div className="flex-1 overflow-hidden">
+                <DocxPreviewPane data={previewUrl.blob} filename={previewUrl.title} />
+              </div>
+            ) : previewUrl.kind === 'pdf' && previewUrl.url ? (
+              <iframe src={previewUrl.url} title={previewUrl.title} className="flex-1 bg-[#F4F5F7]" />
+            ) : previewUrl.kind === 'text' && previewUrl.text !== undefined ? (
+              <div className="flex-1 overflow-auto bg-white p-5">
+                {previewUrl.language === 'md' || previewUrl.language === 'markdown' ? (
+                  <div className="mx-auto max-w-3xl">
+                    <RichMarkdown content={previewUrl.text} />
+                  </div>
+                ) : (
+                  <HighlightedCodeBlock lang={previewUrl.language || ''} code={previewUrl.text} />
+                )}
+              </div>
+            ) : previewUrl.kind === 'xlsx' && previewUrl.sheets ? (
               <div className="flex flex-1 flex-col overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#F7F8FA] px-4 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] bg-[#F8F9FA] px-4 py-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {previewUrl.sheets.map((sh, i) => (
                       <button
                         key={sh.name + i}
                         type="button"
                         onClick={() => setPreviewUrl((p) => (p ? { ...p, activeSheet: i } : p))}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
                           (previewUrl.activeSheet || 0) === i
-                            ? 'bg-[#047857] text-white'
-                            : 'bg-white text-[#4E5969] border border-[#E5E7EB] hover:border-[#047857]'
+                            ? 'bg-[#18181B] text-white'
+                            : 'border border-black/[0.08] bg-white text-[#52525B] hover:bg-[#F4F5F7]'
                         }`}
                       >
                         {sh.name} ({sh.total_rows} 行)
@@ -2149,25 +2303,25 @@ export default function AgentChatPanel({
                     ))}
                   </div>
                   {previewUrl.sheets[previewUrl.activeSheet || 0]?.truncated && (
-                    <span className="text-[11px] text-amber-700">已预览前 120 行，完整数据请下载查看</span>
+                    <span className="text-[11px] text-[#71717A]">当前预览前 120 行，完整数据请下载查看</span>
                   )}
                 </div>
                 <div className="flex-1 overflow-auto bg-white p-4">
                   {(() => {
                     const sheet = previewUrl.sheets[previewUrl.activeSheet || 0]
                     if (!sheet || sheet.rows.length === 0) {
-                      return <div className="py-12 text-center text-xs text-[#86909C]">该工作表暂无数据</div>
+                      return <div className="py-12 text-center text-xs text-[#8E95A2]">该工作表暂无数据</div>
                     }
                     const [header, ...bodyRows] = sheet.rows
                     return (
                       <table className="w-full border-collapse text-left text-xs">
                         <thead>
-                          <tr className="bg-[#F2FAF6] text-[#065F46]">
-                            <th className="w-10 border border-[#E5E7EB] px-2 py-1.5 text-center font-mono text-[10px] text-[#86909C]">
+                          <tr className="bg-[#F8F9FA] text-[#18181B]">
+                            <th className="w-10 border border-black/[0.08] px-2 py-2 text-center font-mono text-[10px] text-[#8E95A2]">
                               #
                             </th>
                             {header.map((cell, ci) => (
-                              <th key={ci} className="whitespace-nowrap border border-[#E5E7EB] px-3 py-2 font-semibold">
+                              <th key={ci} className="whitespace-nowrap border border-black/[0.08] px-3 py-2 font-semibold">
                                 {cell || `列 ${ci + 1}`}
                               </th>
                             ))}
@@ -2175,12 +2329,12 @@ export default function AgentChatPanel({
                         </thead>
                         <tbody>
                           {bodyRows.map((row, ri) => (
-                            <tr key={ri} className={ri % 2 === 1 ? 'bg-[#F9FAFB]' : 'bg-white'}>
-                              <td className="border border-[#E5E7EB] px-2 py-1.5 text-center font-mono text-[10px] text-[#86909C]">
+                            <tr key={ri} className={ri % 2 === 1 ? 'bg-[#FAFAFA]' : 'bg-white'}>
+                              <td className="border border-black/[0.06] px-2 py-1.5 text-center font-mono text-[10px] text-[#A1A1AA]">
                                 {ri + 2}
                               </td>
                               {header.map((_, ci) => (
-                                <td key={ci} className="whitespace-nowrap border border-[#E5E7EB] px-3 py-1.5 text-[#1D2129]">
+                                <td key={ci} className="whitespace-nowrap border border-black/[0.06] px-3 py-1.5 text-[#27272A]">
                                   {row[ci] ?? ''}
                                 </td>
                               ))}
@@ -2191,14 +2345,6 @@ export default function AgentChatPanel({
                     )
                   })()}
                 </div>
-              </div>
-            ) : previewUrl.kind === 'image' && previewUrl.url ? (
-              <div className="flex flex-1 items-center justify-center overflow-auto bg-[#F7F8FA] p-6">
-                <img
-                  src={previewUrl.url}
-                  alt={previewUrl.title}
-                  className="max-h-full max-w-full rounded-lg border border-[#E5E7EB] bg-white shadow-sm object-contain"
-                />
               </div>
             ) : (
               <iframe
@@ -2211,6 +2357,24 @@ export default function AgentChatPanel({
           </div>
         </div>
       )}
+
+      {/* Full-Screen WeKnora-Style Interactive Image Lightbox */}
+      {lightbox && (
+        <ImageLightbox
+          src={lightbox.src}
+          alt={lightbox.alt}
+          onClose={() => setLightbox(null)}
+          onDownload={
+            lightbox.downloadUrl
+              ? () =>
+                  downloadWithAuth(lightbox.downloadUrl!, lightbox.filename || lightbox.alt || 'image.png').catch(() =>
+                    showToast('图片下载失败'),
+                  )
+              : undefined
+          }
+        />
+      )}
+
       <DocumentPreviewDrawer
         kbId={citationDocReader?.kbId || ''}
         docId={citationDocReader?.docId || null}

@@ -1,15 +1,91 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
+import hljs from 'highlight.js/lib/core'
+import bash from 'highlight.js/lib/languages/bash'
+import css from 'highlight.js/lib/languages/css'
+import diff from 'highlight.js/lib/languages/diff'
+import dockerfile from 'highlight.js/lib/languages/dockerfile'
+import go from 'highlight.js/lib/languages/go'
+import ini from 'highlight.js/lib/languages/ini'
+import java from 'highlight.js/lib/languages/java'
+import javascript from 'highlight.js/lib/languages/javascript'
+import json from 'highlight.js/lib/languages/json'
+import markdown from 'highlight.js/lib/languages/markdown'
+import plaintext from 'highlight.js/lib/languages/plaintext'
+import python from 'highlight.js/lib/languages/python'
+import rust from 'highlight.js/lib/languages/rust'
+import sql from 'highlight.js/lib/languages/sql'
+import typescript from 'highlight.js/lib/languages/typescript'
+import xml from 'highlight.js/lib/languages/xml'
+import yaml from 'highlight.js/lib/languages/yaml'
 import { Check, Copy } from 'lucide-react'
 import MermaidDiagram from './MermaidDiagram'
+import ImageLightbox from './ImageLightbox'
 
-function CodeBlock({ lang, code }: { lang: string; code: string }) {
+hljs.registerLanguage('bash', bash)
+hljs.registerLanguage('sh', bash)
+hljs.registerLanguage('shell', bash)
+hljs.registerLanguage('css', css)
+hljs.registerLanguage('diff', diff)
+hljs.registerLanguage('dockerfile', dockerfile)
+hljs.registerLanguage('go', go)
+hljs.registerLanguage('golang', go)
+hljs.registerLanguage('ini', ini)
+hljs.registerLanguage('toml', ini)
+hljs.registerLanguage('java', java)
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('js', javascript)
+hljs.registerLanguage('jsx', javascript)
+hljs.registerLanguage('json', json)
+hljs.registerLanguage('markdown', markdown)
+hljs.registerLanguage('md', markdown)
+hljs.registerLanguage('plaintext', plaintext)
+hljs.registerLanguage('text', plaintext)
+hljs.registerLanguage('txt', plaintext)
+hljs.registerLanguage('python', python)
+hljs.registerLanguage('py', python)
+hljs.registerLanguage('rust', rust)
+hljs.registerLanguage('rs', rust)
+hljs.registerLanguage('sql', sql)
+hljs.registerLanguage('typescript', typescript)
+hljs.registerLanguage('ts', typescript)
+hljs.registerLanguage('tsx', typescript)
+hljs.registerLanguage('xml', xml)
+hljs.registerLanguage('html', xml)
+hljs.registerLanguage('svg', xml)
+hljs.registerLanguage('yaml', yaml)
+hljs.registerLanguage('yml', yaml)
+
+export function highlightCodeHTML(code: string, lang?: string): string {
+  const normalized = (lang || '').trim().toLowerCase()
+  try {
+    if (normalized && hljs.getLanguage(normalized)) {
+      return hljs.highlight(code, { language: normalized, ignoreIllegals: true }).value
+    }
+    if (code.length <= 24000) {
+      return hljs.highlightAuto(code).value
+    }
+  } catch {
+    // fall through to escaped plaintext
+  }
+  return code
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+export function HighlightedCodeBlock({ lang, code }: { lang: string; code: string }) {
   const [copied, setCopied] = useState(false)
+  const highlighted = useMemo(() => highlightCodeHTML(code, lang), [code, lang])
+  const label = (lang || '').trim() || 'code'
+
   return (
-    <div className="my-2.5 overflow-hidden rounded-xl border border-[#EAECEF] bg-[#FAFAFA]">
-      <div className="flex items-center justify-between border-b border-[#EAECEF] bg-[#F5F6F8] px-3 py-1 text-[11px] text-[#6B7280]">
-        <span className="font-mono font-medium uppercase">{lang || 'code'}</span>
+    <div className="my-3 overflow-hidden rounded-[10px] border border-black/[0.08] bg-[#F7F8FA]">
+      <div className="flex items-center justify-between border-b border-black/[0.06] bg-[#F1F3F5] px-3.5 py-1.5 text-[11px] text-[#71717A]">
+        <span className="font-mono font-medium lowercase tracking-wide text-[#52525B]">{label}</span>
         <button
           type="button"
           onClick={() => {
@@ -17,133 +93,173 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
             setCopied(true)
             setTimeout(() => setCopied(false), 1500)
           }}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-white hover:text-[#1D2129]"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#52525B] transition hover:bg-black/[0.05] hover:text-[#18181B]"
         >
-          {copied ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
           {copied ? '已复制' : '复制'}
         </button>
       </div>
-      <pre className="overflow-x-auto p-3.5 font-mono text-[12px] leading-relaxed text-[#1D2129]">
-        <code>{code}</code>
+      <pre className="overflow-x-auto px-3.5 py-3 font-mono text-[12.5px] leading-[1.6]">
+        <code
+          className="chat-hljs"
+          dangerouslySetInnerHTML={{ __html: highlighted }}
+        />
       </pre>
     </div>
   )
 }
 
-export default function RichMarkdown({ content }: { content: string }) {
+interface RichMarkdownProps {
+  content: string
+  onImageClick?: (src: string, alt?: string) => void
+}
+
+export default function RichMarkdown({ content, onImageClick }: RichMarkdownProps) {
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; alt?: string } | null>(null)
+
   return (
-    <div className="space-y-2.5 text-[13.5px] leading-relaxed text-[#1D2129]">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          h1({ children }) {
-            return (
-              <h1 className="mt-4 mb-2 border-b border-[#EAECEF] pb-1.5 text-lg font-bold text-[#1D2129] first:mt-0">
-                {children}
-              </h1>
-            )
-          },
-          h2({ children }) {
-            return (
-              <h2 className="mt-4 mb-1.5 text-[15px] font-bold text-[#1D2129] first:mt-0">
-                {children}
-              </h2>
-            )
-          },
-          h3({ children }) {
-            return (
-              <h3 className="mt-3 mb-1 text-[14px] font-semibold text-[#1D2129] first:mt-0">
-                {children}
-              </h3>
-            )
-          },
-          p({ children }) {
-            return <p className="my-1.5 leading-[1.7] text-[#374151]">{children}</p>
-          },
-          ul({ children }) {
-            return <ul className="my-1.5 list-disc space-y-1 pl-5 text-[#374151]">{children}</ul>
-          },
-          ol({ children }) {
-            return <ol className="my-1.5 list-decimal space-y-1 pl-5 text-[#374151]">{children}</ol>
-          },
-          li({ children }) {
-            return <li className="leading-[1.65]">{children}</li>
-          },
-          blockquote({ children }) {
-            return (
-              <blockquote className="my-2.5 rounded-r-xl border-l-3 border-[#047857] bg-[#F2FAF6] px-3.5 py-2 text-[13px] text-[#14532D]">
-                {children}
-              </blockquote>
-            )
-          },
-          table({ children }) {
-            return (
-              <div className="my-2.5 overflow-x-auto rounded-xl border border-[#EAECEF]">
-                <table className="w-full border-collapse text-left text-xs">{children}</table>
-              </div>
-            )
-          },
-          thead({ children }) {
-            return <thead className="border-b border-[#EAECEF] bg-[#FAFAFA] text-[#4E5969]">{children}</thead>
-          },
-          th({ children }) {
-            return <th className="px-3 py-2 font-semibold whitespace-nowrap">{children}</th>
-          },
-          td({ children }) {
-            return <td className="border-t border-[#F2F3F5] px-3 py-2 text-[#374151]">{children}</td>
-          },
-          a({ href, children }) {
-            return (
-              <a
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                className="font-medium text-[#065F46] underline decoration-[#047857]/40 underline-offset-2 hover:decoration-[#047857]"
-              >
-                {children}
-              </a>
-            )
-          },
-          img({ src, alt }) {
-            return (
-              <a href={src} target="_blank" rel="noreferrer" className="my-2 inline-block">
-                <img
-                  src={src}
-                  alt={alt || 'image'}
-                  className="max-h-72 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] object-contain"
-                />
-              </a>
-            )
-          },
-          hr() {
-            return <hr className="my-3 border-[#EAECEF]" />
-          },
-          pre({ children }) {
-            return <>{children}</>
-          },
-          code({ className, children, ...props }) {
-            const m = /language-([\w-]+)/.exec(className || '')
-            const str = String(children).replace(/\n$/, '')
-            const isBlock = Boolean(m) || str.includes('\n')
-            if (m && m[1].toLowerCase() === 'mermaid') {
-              return <MermaidDiagram chart={str} />
-            }
-            if (isBlock) {
-              return <CodeBlock lang={m?.[1] || ''} code={str} />
-            }
-            return (
-              <code
-                className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[12px] text-[#065F46]"
-                {...props}
-              >
-                {children}
-              </code>
-            )
-          },
-        }}
-      >
-        {content}
-      </ReactMarkdown>
-    </div>
+    <>
+      <div className="space-y-2.5 text-[14.5px] leading-[1.7] text-[#27272A]">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm, remarkMath]}
+          rehypePlugins={[rehypeKatex]}
+          components={{
+            h1({ children }) {
+              return (
+                <h1 className="mt-5 mb-2.5 border-b border-black/[0.07] pb-1.5 text-[18px] font-semibold tracking-[-0.01em] text-[#18181B] first:mt-0">
+                  {children}
+                </h1>
+              )
+            },
+            h2({ children }) {
+              return (
+                <h2 className="mt-4 mb-2 text-[16px] font-semibold tracking-[-0.01em] text-[#18181B] first:mt-0">
+                  {children}
+                </h2>
+              )
+            },
+            h3({ children }) {
+              return (
+                <h3 className="mt-3.5 mb-1.5 text-[14.5px] font-semibold text-[#18181B] first:mt-0">
+                  {children}
+                </h3>
+              )
+            },
+            h4({ children }) {
+              return (
+                <h4 className="mt-3 mb-1 text-[13.5px] font-semibold text-[#27272A] first:mt-0">
+                  {children}
+                </h4>
+              )
+            },
+            p({ children }) {
+              return <p className="my-2 leading-[1.72] text-[#27272A] first:mt-0 last:mb-0">{children}</p>
+            },
+            strong({ children }) {
+              return <strong className="font-semibold text-[#18181B]">{children}</strong>
+            },
+            ul({ children }) {
+              return <ul className="my-2 list-disc space-y-1.5 pl-5 text-[#27272A]">{children}</ul>
+            },
+            ol({ children }) {
+              return <ol className="my-2 list-decimal space-y-1.5 pl-5 text-[#27272A]">{children}</ol>
+            },
+            li({ children }) {
+              return <li className="leading-[1.68] marker:text-[#A1A1AA]">{children}</li>
+            },
+            blockquote({ children }) {
+              return (
+                <blockquote className="my-3 rounded-r-lg border-l-[3px] border-[#D4D4D8] bg-[#FAFAFA] px-3.5 py-2 text-[13.5px] text-[#52525B]">
+                  {children}
+                </blockquote>
+              )
+            },
+            table({ children }) {
+              return (
+                <div className="my-3 overflow-x-auto rounded-[10px] border border-black/[0.08] bg-white">
+                  <table className="w-full border-collapse text-left text-[13px]">{children}</table>
+                </div>
+              )
+            },
+            thead({ children }) {
+              return <thead className="border-b border-black/[0.07] bg-[#F8F9FA] text-[#52525B]">{children}</thead>
+            },
+            th({ children }) {
+              return <th className="px-3.5 py-2 font-semibold whitespace-nowrap text-[#18181B]">{children}</th>
+            },
+            td({ children }) {
+              return <td className="border-t border-black/[0.05] px-3.5 py-2 text-[#3F3F46]">{children}</td>
+            },
+            a({ href, children }) {
+              return (
+                <a
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-[#0B7A56] underline decoration-[#0D9468]/35 underline-offset-2 transition hover:text-[#0A7C57] hover:decoration-[#0D9468]"
+                >
+                  {children}
+                </a>
+              )
+            },
+            img({ src, alt }) {
+              if (!src) return null
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onImageClick) onImageClick(src, alt)
+                    else setLightboxImage({ src, alt })
+                  }}
+                  className="group my-2.5 block max-w-[85%] overflow-hidden rounded-[10px] border border-black/[0.08] bg-[#F8F9FA] text-left transition hover:border-black/[0.16] hover:shadow-md"
+                  title="点击查看大图"
+                >
+                  <img
+                    src={src}
+                    alt={alt || '图片'}
+                    className="max-h-[300px] w-auto max-w-full cursor-zoom-in object-contain transition-transform duration-200 group-hover:scale-[1.01]"
+                    loading="lazy"
+                  />
+                </button>
+              )
+            },
+            hr() {
+              return <hr className="my-4 border-black/[0.07]" />
+            },
+            pre({ children }) {
+              return <>{children}</>
+            },
+            code({ className, children, ...props }) {
+              const m = /language-([\w-]+)/.exec(className || '')
+              const str = String(children).replace(/\n$/, '')
+              const isBlock = Boolean(m) || str.includes('\n')
+              if (m && m[1].toLowerCase() === 'mermaid') {
+                return <MermaidDiagram chart={str} />
+              }
+              if (isBlock) {
+                return <HighlightedCodeBlock lang={m?.[1] || ''} code={str} />
+              }
+              return (
+                <code
+                  className="rounded-[5px] bg-black/[0.055] px-1.5 py-0.5 font-mono text-[0.88em] text-[#18181B]"
+                  {...props}
+                >
+                  {children}
+                </code>
+              )
+            },
+          }}
+        >
+          {content}
+        </ReactMarkdown>
+      </div>
+      {lightboxImage && (
+        <ImageLightbox
+          src={lightboxImage.src}
+          alt={lightboxImage.alt}
+          onClose={() => setLightboxImage(null)}
+        />
+      )}
+    </>
   )
 }

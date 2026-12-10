@@ -227,7 +227,7 @@ export default function StorageCenterPage() {
   return (
     <div className="mx-auto max-w-[1440px] space-y-5 p-6">
       {toast && (
-        <div className="fixed right-6 bottom-6 z-50 rounded-xl border border-[#047857]/30 bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
+        <div className="fixed right-6 bottom-6 z-50 rounded-xl border border-[#0D9468]/30 bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
           {toast}
         </div>
       )}
@@ -235,7 +235,7 @@ export default function StorageCenterPage() {
       {/* Hero Status Banner */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-5">
         <div className="flex items-start gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
             <HardDrive className="h-5 w-5" />
           </div>
           <div>
@@ -263,7 +263,7 @@ export default function StorageCenterPage() {
               href={form.console_url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               打开 RustFS Web 控制台 (:9001)
@@ -293,7 +293,7 @@ export default function StorageCenterPage() {
         </div>
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
           <div className="text-[11px] text-[#86909C]">知识库原文件 (kb-docs/)</div>
-          <div className="mt-1.5 text-xl font-bold text-[#065F46]">{stats.by_prefix?.['kb-docs'] || 0}</div>
+          <div className="mt-1.5 text-xl font-bold text-[#0B7A56]">{stats.by_prefix?.['kb-docs'] || 0}</div>
           <div className="mt-0.5 text-[11px] text-[#86909C]">PDF/Word/Excel 原件永久归档</div>
         </div>
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
@@ -334,14 +334,14 @@ export default function StorageCenterPage() {
                   onClick={() => selectPreset(p)}
                   className={`rounded-xl border p-2.5 text-left transition ${
                     selected
-                      ? 'border-[#047857] bg-[#E6F4EE]/60 shadow-2xs'
-                      : 'border-[#E5E7EB] bg-white hover:border-[#047857]/40 hover:bg-[#F7F8FA]'
+                      ? 'border-[#0D9468] bg-[#EEF7F3]/60 shadow-2xs'
+                      : 'border-[#E5E7EB] bg-white hover:border-[#0D9468]/40 hover:bg-[#F7F8FA]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D2129]">
                       {p.category === 'local_s3' || p.category === 'local_fs' ? (
-                        <Server className="h-3 w-3 text-[#065F46]" />
+                        <Server className="h-3 w-3 text-[#0B7A56]" />
                       ) : (
                         <Cloud className="h-3 w-3 text-sky-600" />
                       )}
@@ -466,7 +466,7 @@ export default function StorageCenterPage() {
                       type="checkbox"
                       checked={form.use_ssl}
                       onChange={(e) => setForm({ ...form, use_ssl: e.target.checked })}
-                      className="accent-[#047857]"
+                      className="accent-[#0D9468]"
                     />
                     启用 HTTPS / TLS
                   </label>
@@ -480,7 +480,7 @@ export default function StorageCenterPage() {
                       type="checkbox"
                       checked={form.force_path_style}
                       onChange={(e) => setForm({ ...form, force_path_style: e.target.checked })}
-                      className="accent-[#047857]"
+                      className="accent-[#0D9468]"
                     />
                     Path-Style 寻址（RustFS/MinIO 勾选，阿里云 OSS 取消勾选）
                   </label>
@@ -506,7 +506,7 @@ export default function StorageCenterPage() {
                   type="button"
                   onClick={handleTest}
                   disabled={testing}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46] disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`} />
                   {testing ? '探测中...' : '连通性读写探针'}
@@ -515,7 +515,7 @@ export default function StorageCenterPage() {
                   type="button"
                   onClick={handleSave}
                   disabled={saving}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
                   {saving ? '切换中...' : '保存并热切换'}
@@ -525,23 +525,23 @@ export default function StorageCenterPage() {
           </div>
 
           {/* One-Click Cloud Migration Panel */}
-          <div className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-4">
+          <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-xs font-semibold text-[#065F46]">一键无痛迁云（RustFS ⇄ 阿里云 OSS / 腾讯云 COS / AWS S3）</div>
-                <div className="mt-0.5 text-[11px] text-[#047857]">
+                <div className="text-xs font-semibold text-[#0B7A56]">一键无痛迁云（RustFS ⇄ 阿里云 OSS / 腾讯云 COS / AWS S3）</div>
+                <div className="mt-0.5 text-[11px] text-[#0D9468]">
                   先在上方填好目标云存储参数，点击右侧按钮将当前存储内所有文件全量复制至目标桶（不删源数据，校验通过后自动切换）。
                 </div>
               </div>
               <div className="flex items-center gap-2.5">
-                <label htmlFor="storage-switch-on-migrate" className="inline-flex items-center gap-1 text-[11px] text-[#065F46]">
+                <label htmlFor="storage-switch-on-migrate" className="inline-flex items-center gap-1 text-[11px] text-[#0B7A56]">
                   <input
                     id="storage-switch-on-migrate"
                     name="switch_on_migrate"
                     type="checkbox"
                     checked={switchOnMigrate}
                     onChange={(e) => setSwitchOnMigrate(e.target.checked)}
-                    className="accent-[#047857]"
+                    className="accent-[#0D9468]"
                   />
                   迁移后自动切换
                 </label>
@@ -549,7 +549,7 @@ export default function StorageCenterPage() {
                   type="button"
                   onClick={handleMigrate}
                   disabled={migrating}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                 >
                   <ArrowRightLeft className={`h-3.5 w-3.5 ${migrating ? 'animate-spin' : ''}`} />
                   {migrating ? '迁移同步中...' : '一键迁移到上方目标'}
@@ -563,7 +563,7 @@ export default function StorageCenterPage() {
         <div className="flex flex-col rounded-2xl border border-[#E5E7EB] bg-white p-5 lg:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <FolderOpen className="h-4 w-4 text-[#065F46]" />
+              <FolderOpen className="h-4 w-4 text-[#0B7A56]" />
               <span className="text-sm font-semibold text-[#1D2129]">对象桶实时浏览器</span>
               <span className="rounded-full bg-[#F2F3F5] px-2 py-0.5 text-[10px] text-[#4E5969]">
                 {objects.length} 个文件
@@ -571,7 +571,7 @@ export default function StorageCenterPage() {
             </div>
             <label
               htmlFor="storage-object-upload"
-              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               <Upload className="h-3.5 w-3.5" />
               上传文件到当前前缀
@@ -600,8 +600,8 @@ export default function StorageCenterPage() {
                 }}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                   prefix === t.id
-                    ? 'bg-[#047857] text-white'
-                    : 'bg-[#F7F8FA] text-[#4E5969] hover:bg-[#E6F4EE] hover:text-[#065F46]'
+                    ? 'bg-[#0D9468] text-white'
+                    : 'bg-[#F7F8FA] text-[#4E5969] hover:bg-[#EEF7F3] hover:text-[#0B7A56]'
                 }`}
               >
                 {t.label}
@@ -620,7 +620,7 @@ export default function StorageCenterPage() {
               objects.map((o) => (
                 <div
                   key={o.key}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA]/60 px-3 py-2 text-xs hover:border-[#047857]/30 hover:bg-white"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA]/60 px-3 py-2 text-xs hover:border-[#0D9468]/30 hover:bg-white"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-mono text-[11px] font-medium text-[#1D2129]" title={o.key}>
@@ -649,7 +649,7 @@ export default function StorageCenterPage() {
                           setToast('下载失败：' + (err?.message || '未知错误'))
                         )
                       }}
-                      className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                      className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                       title="鉴权下载原文件"
                       aria-label={`鉴权下载 ${o.key}`}
                     >

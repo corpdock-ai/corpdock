@@ -50,7 +50,7 @@ interface TraceSummary {
 }
 
 const SPAN_BADGE: Record<string, { label: string; bg: string; text: string; bar: string }> = {
-  AGENT: { label: 'AGENT', bg: 'bg-[#E6F4EE]', text: 'text-[#065F46]', bar: '#047857' },
+  AGENT: { label: 'AGENT', bg: 'bg-[#EEF7F3]', text: 'text-[#0B7A56]', bar: '#0D9468' },
   USER: { label: 'USER', bg: 'bg-emerald-50', text: 'text-emerald-700', bar: '#059669' },
   SYSTEM: { label: 'SYSTEM', bg: 'bg-slate-100', text: 'text-slate-600', bar: '#64748B' },
   LLM: { label: 'LLM', bg: 'bg-violet-50', text: 'text-violet-700', bar: '#7C3AED' },
@@ -349,7 +349,7 @@ export default function TracesPage({
               <button
                 type="button"
                 onClick={() => copyText('tid', detail.id)}
-                className="text-[#86909C] hover:text-[#065F46]"
+                className="text-[#86909C] hover:text-[#0B7A56]"
                 title="复制 TraceId"
                 aria-label="复制 TraceId"
               >
@@ -389,21 +389,21 @@ export default function TracesPage({
             <button
               type="button"
               onClick={() => copyText('diag_json', JSON.stringify(detail, null, 2))}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
-              {copiedKey === 'diag_json' ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
+              {copiedKey === 'diag_json' ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
               {copiedKey === 'diag_json' ? '已复制 JSON' : '复制诊断包'}
             </button>
             <button
               type="button"
               onClick={() => openPromoteToEval(detail)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
             >
               <FlaskConical className="h-3 w-3" />
               沉淀为评测用例
             </button>
             {promoteToast && (
-              <span className="rounded-lg border border-[#A7D7C0] bg-[#E6F4EE] px-2.5 py-1 text-[11px] font-medium text-[#065F46]">
+              <span className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56]">
                 {promoteToast}
               </span>
             )}
@@ -419,12 +419,12 @@ export default function TracesPage({
               ) : null}
             </span>
             <span>
-              积分消耗：<strong className="font-mono text-[#065F46]">{detail.cost_credits.toFixed(4)}</strong>
+              积分消耗：<strong className="font-mono text-[#0B7A56]">{detail.cost_credits.toFixed(4)}</strong>
             </span>
             {onOpenSessionInChat && (
               <button
                 onClick={() => onOpenSessionInChat(detail.session_id, detail.agent_id)}
-                className="rounded-lg bg-[#E6F4EE] px-2.5 py-1 text-xs font-medium text-[#065F46] hover:bg-[#D1EAE0]"
+                className="rounded-lg bg-[#EEF7F3] px-2.5 py-1 text-xs font-medium text-[#0B7A56] hover:bg-[#DFF0E8]"
               >
                 在工作台打开会话
               </button>
@@ -450,7 +450,7 @@ export default function TracesPage({
                     onClick={() => setSpanFilter(f)}
                     className={`rounded-md px-2.5 py-1 font-medium transition ${
                       spanFilter === f
-                        ? 'bg-white text-[#065F46] shadow-xs'
+                        ? 'bg-white text-[#0B7A56] shadow-xs'
                         : 'text-[#4E5969] hover:text-[#1D2129]'
                     }`}
                   >
@@ -475,11 +475,11 @@ export default function TracesPage({
               <button
                 onClick={() => setSelectedSpanId('__root__')}
                 className={`grid w-full grid-cols-12 items-center px-4 py-2.5 text-left transition ${
-                  selectedSpanId === '__root__' ? 'bg-[#E6F4EE]/70' : 'hover:bg-[#F7F8FA]'
+                  selectedSpanId === '__root__' ? 'bg-[#EEF7F3]/70' : 'hover:bg-[#F7F8FA]'
                 }`}
               >
                 <div className="col-span-6 flex items-center gap-2 pr-2">
-                  <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#065F46]">
+                  <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B7A56]">
                     AGENT
                   </span>
                   <span className="truncate text-xs font-semibold text-[#1D2129]">
@@ -489,7 +489,7 @@ export default function TracesPage({
                 <div className="col-span-6 flex items-center gap-2">
                   <div className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-[#F2F3F5]">
                     <div
-                      className="absolute inset-y-0 left-0 rounded-full bg-[#047857]"
+                      className="absolute inset-y-0 left-0 rounded-full bg-[#0D9468]"
                       style={{ width: '100%' }}
                     />
                   </div>
@@ -510,7 +510,7 @@ export default function TracesPage({
                     key={sp.id}
                     onClick={() => setSelectedSpanId(sp.id)}
                     className={`grid w-full grid-cols-12 items-center px-4 py-2.5 text-left transition ${
-                      active ? 'bg-[#E6F4EE]/70' : 'hover:bg-[#F7F8FA]'
+                      active ? 'bg-[#EEF7F3]/70' : 'hover:bg-[#F7F8FA]'
                     }`}
                   >
                     <div className="col-span-6 flex items-center gap-2 pl-4 pr-2">
@@ -563,7 +563,7 @@ export default function TracesPage({
                   </>
                 ) : (
                   <>
-                    <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#065F46]">
+                    <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B7A56]">
                       AGENT
                     </span>
                     <span className="truncate text-xs font-semibold text-[#1D2129]">
@@ -577,7 +577,7 @@ export default function TracesPage({
                   onClick={() => setInspectorTab('io')}
                   className={`rounded-md px-2.5 py-1 font-medium ${
                     inspectorTab === 'io'
-                      ? 'bg-[#E6F4EE] text-[#065F46]'
+                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
                       : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                   }`}
                 >
@@ -587,7 +587,7 @@ export default function TracesPage({
                   onClick={() => setInspectorTab('attrs')}
                   className={`rounded-md px-2.5 py-1 font-medium ${
                     inspectorTab === 'attrs'
-                      ? 'bg-[#E6F4EE] text-[#065F46]'
+                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
                       : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                   }`}
                 >
@@ -611,7 +611,7 @@ export default function TracesPage({
                         onClick={() =>
                           copyText('in', selectedSpan ? selectedSpan.input : detail.input_text)
                         }
-                        className="inline-flex items-center gap-1 text-[11px] text-[#86909C] hover:text-[#065F46]"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#86909C] hover:text-[#0B7A56]"
                       >
                         {copiedKey === 'in' ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
                         复制
@@ -634,7 +634,7 @@ export default function TracesPage({
                         onClick={() =>
                           copyText('out', selectedSpan ? selectedSpan.output : detail.output_text)
                         }
-                        className="inline-flex items-center gap-1 text-[11px] text-[#86909C] hover:text-[#065F46]"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#86909C] hover:text-[#0B7A56]"
                       >
                         {copiedKey === 'out' ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
                         复制
@@ -685,7 +685,7 @@ export default function TracesPage({
             >
               <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-3.5">
                 <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-                  <FlaskConical className="h-4 w-4 text-[#047857]" />
+                  <FlaskConical className="h-4 w-4 text-[#0D9468]" />
                   沉淀生产 Trace 为回归评测用例
                 </div>
                 <button
@@ -783,7 +783,7 @@ export default function TracesPage({
                   type="button"
                   disabled={promoting || !promoteSuiteId || !promotePrompt.trim()}
                   onClick={submitPromoteToEval}
-                  className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                  className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                 >
                   {promoting ? '写入中...' : '追加到评测集'}
                 </button>
@@ -812,7 +812,7 @@ export default function TracesPage({
               onClick={() => setMode('trace')}
               className={`rounded-md px-3.5 py-1.5 font-medium transition ${
                 mode === 'trace'
-                  ? 'bg-[#047857] text-white shadow-xs'
+                  ? 'bg-[#0D9468] text-white shadow-xs'
                   : 'text-[#4E5969] hover:text-[#1D2129]'
               }`}
             >
@@ -822,7 +822,7 @@ export default function TracesPage({
               onClick={() => setMode('session')}
               className={`rounded-md px-3.5 py-1.5 font-medium transition ${
                 mode === 'session'
-                  ? 'bg-[#047857] text-white shadow-xs'
+                  ? 'bg-[#0D9468] text-white shadow-xs'
                   : 'text-[#4E5969] hover:text-[#1D2129]'
               }`}
             >
@@ -831,7 +831,7 @@ export default function TracesPage({
           </div>
           <button
             onClick={openObsModal}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
           >
             <Settings2 className="h-3.5 w-3.5" />
             外部监控接入 (OTLP / Langfuse)
@@ -854,7 +854,7 @@ export default function TracesPage({
           aria-label="按智能体筛选"
           value={agentId}
           onChange={(e) => setAgentId(e.target.value)}
-          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
+          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
         >
           <option value="">全部智能体</option>
           {agents.map((a) => (
@@ -870,7 +870,7 @@ export default function TracesPage({
           value={userId}
           onChange={(e) => setUserId(e.target.value)}
           placeholder="用户 ID (如 user-admin)"
-          className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
+          className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
         />
         <input
           id="traces-filter-session"
@@ -879,7 +879,7 @@ export default function TracesPage({
           value={sessionId}
           onChange={(e) => setSessionId(e.target.value)}
           placeholder="Session ID"
-          className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
+          className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
         />
         <input
           id="traces-filter-trace"
@@ -888,7 +888,7 @@ export default function TracesPage({
           value={traceId}
           onChange={(e) => setTraceId(e.target.value)}
           placeholder="Trace ID"
-          className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
+          className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
         />
         <select
           id="traces-filter-channel"
@@ -896,7 +896,7 @@ export default function TracesPage({
           aria-label="按来源渠道筛选"
           value={channelFilter}
           onChange={(e) => setChannelFilter(e.target.value)}
-          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
+          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
         >
           <option value="">全部渠道</option>
           <option value="web">Web 工作台</option>
@@ -913,7 +913,7 @@ export default function TracesPage({
           aria-label="按执行状态筛选"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as any)}
-          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
+          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
         >
           <option value="">全部状态</option>
           <option value="success">仅看成功</option>
@@ -925,7 +925,7 @@ export default function TracesPage({
           aria-label="按员工反馈筛选"
           value={feedbackFilter}
           onChange={(e) => setFeedbackFilter(e.target.value as any)}
-          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
+          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
         >
           <option value="">全部反馈</option>
           <option value="up">仅看 👍 点赞</option>
@@ -938,14 +938,14 @@ export default function TracesPage({
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           placeholder="搜索问答关键词 / 模型..."
-          className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
+          className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
         />
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
             disabled={filteredTraces.length === 0}
             onClick={exportFilteredTracesCSV}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46] disabled:opacity-40"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
           >
             <Download className="h-3 w-3" />
             导出 CSV ({filteredTraces.length})
@@ -959,7 +959,7 @@ export default function TracesPage({
           </button>
           <button
             onClick={() => fetchTraces()}
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#047857] px-4 text-xs font-medium text-white hover:bg-[#065F46]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56]"
           >
             <Search className="h-3.5 w-3.5" />
             搜索
@@ -972,7 +972,7 @@ export default function TracesPage({
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
           <div className="flex items-center justify-between text-xs text-[#86909C]">
             <span>Trace 总记录数</span>
-            <Activity className="h-4 w-4 text-[#065F46]" />
+            <Activity className="h-4 w-4 text-[#0B7A56]" />
           </div>
           <div className="mt-2 text-2xl font-semibold text-[#1D2129]">{summary.count}</div>
           <div className="mt-1 text-[11px] text-[#86909C]">关联活跃会话 {sessions.length} 个</div>
@@ -1077,7 +1077,7 @@ export default function TracesPage({
                         <div className="inline-flex items-center gap-2">
                           <span
                             className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-semibold text-white"
-                            style={{ backgroundColor: tr.agent_color || '#047857' }}
+                            style={{ backgroundColor: tr.agent_color || '#0D9468' }}
                           >
                             {(tr.agent_name || 'A').slice(0, 1)}
                           </span>
@@ -1119,7 +1119,7 @@ export default function TracesPage({
                       <td className="whitespace-nowrap px-4 py-3 text-right">
                         <button
                           onClick={() => openTraceDetail(tr.id)}
-                          className="whitespace-nowrap font-medium text-[#065F46] hover:underline"
+                          className="whitespace-nowrap font-medium text-[#0B7A56] hover:underline"
                         >
                           查看瀑布图
                         </button>
@@ -1169,7 +1169,7 @@ export default function TracesPage({
                           setMode('trace')
                           fetchTraces({ session_id: s.id })
                         }}
-                        className="font-medium text-[#065F46] hover:underline"
+                        className="font-medium text-[#0B7A56] hover:underline"
                       >
                         筛选 Traces
                       </button>
@@ -1216,9 +1216,9 @@ export default function TracesPage({
               </button>
             </div>
             <div className="space-y-4 p-5 text-xs">
-              <div className="rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] p-3 text-[#4E5969]">
+              <div className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] p-3 text-[#4E5969]">
                 <div className="font-semibold text-[#1D2129]">一键本地拉起 Phoenix AI Trace + Jaeger：</div>
-                <code className="mt-1 block font-mono text-[11px] text-[#065F46]">
+                <code className="mt-1 block font-mono text-[11px] text-[#0B7A56]">
                   docker compose -f docker-compose.observability.yml up -d
                 </code>
               </div>
@@ -1231,7 +1231,7 @@ export default function TracesPage({
                     type="checkbox"
                     checked={obsCfg.otlp_enabled}
                     onChange={(e) => setObsCfg({ ...obsCfg, otlp_enabled: e.target.checked })}
-                    className="h-4 w-4 accent-[#047857]"
+                    className="h-4 w-4 accent-[#0D9468]"
                   />
                   启用 OpenTelemetry OTLP/HTTP 导出（Arize Phoenix / Jaeger / Grafana Tempo）
                 </label>
@@ -1265,7 +1265,7 @@ export default function TracesPage({
                     type="checkbox"
                     checked={obsCfg.langfuse_enabled}
                     onChange={(e) => setObsCfg({ ...obsCfg, langfuse_enabled: e.target.checked })}
-                    className="h-4 w-4 accent-[#047857]"
+                    className="h-4 w-4 accent-[#0D9468]"
                   />
                   启用私有化 Langfuse 导出（Ingestion API）
                 </label>
@@ -1312,13 +1312,13 @@ export default function TracesPage({
             <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
               <button
                 onClick={() => saveObs(true)}
-                className="rounded-lg border border-[#047857] px-3.5 py-1.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                className="rounded-lg border border-[#0D9468] px-3.5 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
               >
                 保存并推送测试 Trace
               </button>
               <button
                 onClick={() => saveObs(false)}
-                className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
               >
                 仅保存配置
               </button>

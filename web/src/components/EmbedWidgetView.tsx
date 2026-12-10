@@ -82,7 +82,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
     }
   }
 
-  const brand = cfg?.primary_color || '#047857'
+  const brand = cfg?.primary_color || '#0D9468'
 
   return (
     <div className="flex h-screen w-screen flex-col bg-[#F5F7FA] text-[#1D2129]">
@@ -144,7 +144,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
                   {m.tools.map((t, i) => (
                     <span
                       key={i}
-                      className="inline-flex items-center gap-1 rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]"
+                      className="inline-flex items-center gap-1 rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] text-[#0B7A56]"
                     >
                       <Sparkles className="h-2.5 w-2.5" />
                       {t}
@@ -165,7 +165,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
               <button
                 key={i}
                 onClick={() => sendMessage(sp)}
-                className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-left text-xs text-[#4E5969] transition hover:border-[#047857] hover:text-[#065F46]"
+                className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-left text-xs text-[#4E5969] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
               >
                 {sp}
               </button>
@@ -186,7 +186,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
             onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && sendMessage()}
             placeholder="输入你的问题，按 Enter 发送..."
             disabled={sending}
-            className="h-10 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-4 text-xs focus:border-[#047857] focus:bg-white focus:outline-none"
+            className="h-10 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-4 text-xs focus:border-[#0D9468] focus:bg-white focus:outline-none"
           />
           <button
             onClick={() => sendMessage()}

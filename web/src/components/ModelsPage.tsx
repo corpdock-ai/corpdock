@@ -44,7 +44,7 @@ const ICON_STYLE: Record<string, { bg: string; fg: string; icon: any; label: str
   embedding: { bg: 'bg-[#F3EEFF]', fg: 'text-[#7C3AED]', icon: Sparkles, label: 'Embedding' },
   rerank: { bg: 'bg-[#FEF3C7]', fg: 'text-[#D97706]', icon: Filter, label: 'ReRank' },
   vlm: { bg: 'bg-[#FEECEF]', fg: 'text-[#E11D48]', icon: ImageIcon, label: '视觉' },
-  audio: { bg: 'bg-[#ECFDF5]', fg: 'text-[#065F46]', icon: Volume2, label: '语音' },
+  audio: { bg: 'bg-[#ECFDF5]', fg: 'text-[#0B7A56]', icon: Volume2, label: '语音' },
 }
 
 const PROVIDER_PRESETS = [
@@ -343,7 +343,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
     <div className="relative h-full bg-white p-7">
       {toast && (
         <div className="fixed right-8 bottom-8 z-[70] inline-flex items-center gap-1.5 rounded-xl bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
-          <CheckCircle2 className="h-3.5 w-3.5 text-[#047857]" />
+          <CheckCircle2 className="h-3.5 w-3.5 text-[#0D9468]" />
           {toast}
         </div>
       )}
@@ -371,7 +371,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
             onClick={() => setViewMode(viewMode === 'models' ? 'policies' : 'models')}
             className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
               viewMode === 'policies'
-                ? 'border-[#047857] bg-[#ECFDF5] text-[#065F46]'
+                ? 'border-[#0D9468] bg-[#ECFDF5] text-[#0B7A56]'
                 : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:bg-[#F7F8FA]'
             }`}
           >
@@ -381,17 +381,17 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
           <button
             type="button"
             onClick={() => setShowTestDrawer(true)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] transition hover:border-[#047857]/60 hover:bg-[#F7F8FA]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] transition hover:border-[#0D9468]/60 hover:bg-[#F7F8FA]"
           >
-            <PlayCircle className="h-3.5 w-3.5 text-[#047857]" />
+            <PlayCircle className="h-3.5 w-3.5 text-[#0D9468]" />
             模型测试
           </button>
           <button
             type="button"
             onClick={() => openCreate()}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] transition hover:border-[#047857] hover:bg-[#ECFDF5]/60 hover:text-[#065F46]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] transition hover:border-[#0D9468] hover:bg-[#ECFDF5]/60 hover:text-[#0B7A56]"
           >
-            <Plus className="h-3.5 w-3.5 text-[#047857]" />
+            <Plus className="h-3.5 w-3.5 text-[#0D9468]" />
             添加模型
           </button>
         </div>
@@ -426,7 +426,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     onClick={() => setCatFilter(t.id)}
                     className={`-mb-px inline-flex items-center gap-1.5 border-b-2 pb-2.5 text-xs font-medium transition ${
                       active
-                        ? 'border-[#047857] text-[#047857]'
+                        ? 'border-[#0D9468] text-[#0D9468]'
                         : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
                     }`}
                   >
@@ -434,7 +434,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     <span>{t.label}</span>
                     <span
                       className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
-                        active ? 'bg-[#E6F4EE] text-[#065F46]' : 'bg-[#F2F3F5] text-[#86909C]'
+                        active ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'bg-[#F2F3F5] text-[#86909C]'
                       }`}
                     >
                       {counts[t.id]}
@@ -453,7 +453,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
                 placeholder="搜索"
-                className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pr-3 pl-8 text-xs text-[#1D2129] placeholder:text-[#9CA3AF] focus:border-[#047857] focus:outline-none"
+                className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pr-3 pl-8 text-xs text-[#1D2129] placeholder:text-[#9CA3AF] focus:border-[#0D9468] focus:outline-none"
               />
             </div>
           </div>
@@ -469,7 +469,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                 <div
                   key={m.id}
                   onClick={() => openEdit(m)}
-                  className="group relative flex cursor-pointer items-center gap-3.5 rounded-xl border border-[#EAECEF] bg-white px-4 py-4 transition hover:border-[#047857]/60 hover:shadow-xs"
+                  className="group relative flex cursor-pointer items-center gap-3.5 rounded-xl border border-[#EAECEF] bg-white px-4 py-4 transition hover:border-[#0D9468]/60 hover:shadow-xs"
                 >
                   <div
                     className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${meta.bg} ${meta.fg}`}
@@ -481,7 +481,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     <div className="flex items-center gap-1.5 pr-14">
                       <span className="truncate text-[13px] font-semibold text-[#1D2129]">{m.name}</span>
                       {m.is_default && (
-                        <span className="shrink-0 rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]">
+                        <span className="shrink-0 rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
                           默认
                         </span>
                       )}
@@ -515,7 +515,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     </div>
                     {tr && (
                       <div
-                        className={`mt-1 text-[10px] ${tr.ok ? 'text-[#065F46]' : 'text-rose-600'}`}
+                        className={`mt-1 text-[10px] ${tr.ok ? 'text-[#0B7A56]' : 'text-rose-600'}`}
                       >
                         {tr.ok ? `● 正常 ${tr.latency_ms}ms` : `● ${tr.error || '异常'}`}
                       </div>
@@ -531,7 +531,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                       type="button"
                       onClick={() => testOneModel(m)}
                       disabled={testingId === m.id}
-                      className="rounded-md p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#047857]"
+                      className="rounded-md p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#0D9468]"
                       title="测试连通"
                     >
                       <PlayCircle className="h-3.5 w-3.5" />
@@ -561,7 +561,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
             <button
               type="button"
               onClick={() => openCreate()}
-              className="flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#D8DCE3] bg-white p-4 text-xs text-[#64748B] transition hover:border-[#047857] hover:bg-[#F2FAF6] hover:text-[#065F46]"
+              className="flex min-h-[78px] flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#D8DCE3] bg-white p-4 text-xs text-[#64748B] transition hover:border-[#0D9468] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
             >
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#F2F3F5] text-[#64748B]">
                 <Plus className="h-4 w-4" />
@@ -601,7 +601,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               <button
                 onClick={testAllModels}
                 disabled={testingAll || models.length === 0}
-                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
               >
                 <PlayCircle className="h-3.5 w-3.5" />
                 {testingAll ? '并发测速中...' : '一键并发全部测试'}
@@ -623,7 +623,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                       {tr && (
                         <div
                           className={`mt-1 inline-flex items-center gap-1 text-[11px] ${
-                            tr.ok ? 'text-[#065F46]' : 'text-rose-600'
+                            tr.ok ? 'text-[#0B7A56]' : 'text-rose-600'
                           }`}
                         >
                           {tr.ok ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
@@ -634,7 +634,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     <button
                       onClick={() => testOneModel(m)}
                       disabled={testingId === m.id}
-                      className="shrink-0 rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46] disabled:opacity-50"
+                      className="shrink-0 rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
                     >
                       {testingId === m.id ? '测试中...' : '测试'}
                     </button>
@@ -688,7 +688,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                           setMOutPrice(p.outP)
                           setModalProbeResult(null)
                         }}
-                        className="rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#4E5969] hover:border-[#047857] hover:bg-[#ECFDF5] hover:text-[#065F46]"
+                        className="rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:bg-[#ECFDF5] hover:text-[#0B7A56]"
                       >
                         {p.label}
                       </button>
@@ -811,7 +811,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                       id="model-modal-is-default"
                       name="model_is_default"
                       type="checkbox"
-                      className="accent-[#047857]"
+                      className="accent-[#0D9468]"
                       checked={mIsDefault}
                       onChange={(e) => setMIsDefault(e.target.checked)}
                     />
@@ -823,7 +823,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                         id="model-modal-vision"
                         name="model_supports_vision"
                         type="checkbox"
-                        className="accent-[#047857]"
+                        className="accent-[#0D9468]"
                         checked={mVision || mType === 'vlm'}
                         onChange={(e) => setMVision(e.target.checked)}
                       />
@@ -838,7 +838,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               <div
                 className={`mx-6 mb-2 flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[11px] ${
                   modalProbeResult.ok
-                    ? 'border-[#A7D7C0] bg-[#F2FAF6] text-[#065F46]'
+                    ? 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56]'
                     : 'border-rose-200 bg-rose-50 text-rose-700'
                 }`}
               >
@@ -856,7 +856,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                 type="button"
                 disabled={probingModal || !mBase.trim() || !mModelId.trim()}
                 onClick={probeCurrentModalModel}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
               >
                 <PlayCircle className="h-3.5 w-3.5" />
                 {probingModal ? '探测中...' : '保存前探测连通'}
@@ -873,7 +873,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                 type="button"
                 disabled={saving}
                 onClick={saveModel}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-4 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
               >
                 <Save className="h-3.5 w-3.5" />
                 {saving ? '保存中...' : editingModel ? '保存修改' : '确认添加'}

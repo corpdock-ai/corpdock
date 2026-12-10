@@ -69,10 +69,10 @@ const WikiPage = lazy(() => import('./components/WikiPage'))
 
 function PageLoader() {
   return (
-    <div className="flex h-full min-h-[240px] items-center justify-center text-xs text-[#86909C]">
-      <span className="inline-flex items-center gap-2 rounded-full border border-[#EAECEF] bg-white px-4 py-2 shadow-2xs">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-[#047857]" />
-        正在按需加载模块...
+    <div className="flex h-full min-h-[240px] items-center justify-center text-xs text-[#8E95A2]">
+      <span className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-4 py-2 shadow-2xs">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[#0D9468]" />
+        加载中...
       </span>
     </div>
   )
@@ -92,10 +92,10 @@ const DAILY_TITLES: Record<DailyNavId, string> = {
   chat: '新对话',
   portal: '应用广场',
   knowledge: '知识库',
-  wiki: '企业 Wiki',
-  agents: '智能体',
-  artifacts: '产物',
-  automations: '自动化',
+  wiki: '团队文档',
+  agents: '助手管理',
+  artifacts: '文件',
+  automations: '定时任务',
   toolbox: '工具箱',
 }
 
@@ -342,14 +342,14 @@ export default function App() {
     }
     list.push({ id: 'knowledge', label: '知识库', icon: Database })
     if (workspacePrefs.showWiki) {
-      list.push({ id: 'wiki', label: '企业 Wiki', icon: BookOpen })
+      list.push({ id: 'wiki', label: '团队文档', icon: BookOpen })
     }
-    list.push({ id: 'agents', label: '智能体', icon: Bot })
+    list.push({ id: 'agents', label: '助手管理', icon: Bot })
     if (workspacePrefs.showArtifacts) {
-      list.push({ id: 'artifacts', label: '产物', icon: FileText })
+      list.push({ id: 'artifacts', label: '文件', icon: FileText })
     }
     if (workspacePrefs.showAutomations) {
-      list.push({ id: 'automations', label: '自动化', icon: Clock })
+      list.push({ id: 'automations', label: '定时任务', icon: Clock })
     }
     if (workspacePrefs.showToolbox) {
       list.push({ id: 'toolbox', label: '工具箱', icon: Wrench, isToolbox: true })
@@ -358,7 +358,7 @@ export default function App() {
   }, [workspacePrefs])
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white text-[#1D2129]">
+    <div className="flex h-screen w-screen overflow-hidden bg-white text-[#18181B]">
       {/* Mobile Off-Canvas Drawer Backdrop (< 768px) */}
       {mobileNavOpen && (
         <div
@@ -367,28 +367,23 @@ export default function App() {
         />
       )}
 
-      {/* ==================== ULTRA-CLEAN WEKNORA-STYLE DAILY SIDEBAR ==================== */}
+      {/* ==================== CLEAN DAILY SIDEBAR ==================== */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-[#EBECEF] bg-[#FAFAFA] transition-all duration-200 md:static md:z-auto md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-black/[0.07] bg-[#F8F9FA] transition-all duration-200 md:static md:z-auto md:translate-x-0 ${
           mobileNavOpen ? 'translate-x-0 w-[260px] shadow-2xl md:shadow-none' : '-translate-x-full'
-        } ${collapsed ? 'md:w-[60px]' : 'md:w-[240px]'}`}
+        } ${collapsed ? 'md:w-[60px]' : 'md:w-[236px]'}`}
       >
         {/* Top Brand + Quick ⌘K Search & Collapse Icons */}
         <div className="flex h-13 shrink-0 items-center justify-between px-3">
           {(!collapsed || mobileNavOpen) && (
             <button
               onClick={startNewChat}
-              className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-[#EFEFEF]/60"
+              className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-black/[0.04]"
             >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#047857] text-xs font-bold text-white shadow-xs">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0D9468] text-xs font-bold text-white shadow-xs">
                 C
               </div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-[14px] font-bold tracking-tight text-[#1D2129]">CorpDock</span>
-                <span className="rounded bg-[#E6F4EE] px-1.5 py-0 text-[9px] font-semibold text-[#065F46]">
-                  企业版
-                </span>
-              </div>
+              <span className="text-[14px] font-semibold tracking-tight text-[#18181B]">企坞 CorpDock</span>
             </button>
           )}
           <div className={`flex items-center gap-0.5 ${collapsed ? 'md:mx-auto md:flex-col md:gap-1' : ''}`}>
@@ -398,30 +393,30 @@ export default function App() {
                   setMobileNavOpen(false)
                   setCmdkOpen(true)
                 }}
-                title="快捷命令与搜索 (⌘K)"
-                className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129]"
+                title="搜索 (⌘K)"
+                className="rounded-lg p-1.5 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B]"
               >
                 <Search className="h-4 w-4" />
               </button>
             )}
             <button
               onClick={() => setMobileNavOpen(false)}
-              aria-label="关闭导航抽屉"
-              className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129] md:hidden"
+              aria-label="关闭导航菜单"
+              className="rounded-lg p-1.5 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B] md:hidden"
             >
               <X className="h-4 w-4" />
             </button>
             <button
               onClick={() => setCollapsed((v) => !v)}
               title={collapsed ? '展开侧边栏' : '收起侧边栏'}
-              className="hidden rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129] md:inline-flex"
+              className="hidden rounded-lg p-1.5 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B] md:inline-flex"
             >
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
           </div>
         </div>
 
-        {/* Minimalist Daily Workspace Links (No Ops Clutter!) */}
+        {/* Minimalist Daily Workspace Links */}
         <nav className="space-y-0.5 px-2.5 pt-1 pb-2">
           {dailyNavItems.map((item) => {
             const Icon = item.icon
@@ -441,21 +436,20 @@ export default function App() {
                 title={item.label}
                 className={`group flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] transition ${
                   active
-                    ? 'bg-[#E6F4EE] font-semibold text-[#065F46]'
-                    : 'text-[#374151] hover:bg-[#EFEFEF]/80 hover:text-[#1D2129]'
+                    ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                    : 'text-[#3F3F46] hover:bg-black/[0.045] hover:text-[#18181B]'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      active ? 'text-[#047857]' : 'text-[#6B7280] group-hover:text-[#1D2129]'
+                      active ? 'text-[#0D9468]' : 'text-[#71717A] group-hover:text-[#18181B]'
                     }`}
                   />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </span>
-                {/* WeKnora-style tiny sub-capability icons on the Toolbox row */}
                 {!collapsed && item.isToolbox && (
-                  <span className="flex items-center gap-0.5 text-[#9CA3AF]">
+                  <span className="flex items-center gap-0.5 text-[#A1A1AA]">
                     <span className="rounded bg-white p-0.5 shadow-2xs">
                       <Sparkles className="h-2.5 w-2.5" />
                     </span>
@@ -472,16 +466,16 @@ export default function App() {
           })}
         </nav>
 
-        {/* Recent Conversations Stream (Direct ChatGPT / WeKnora Access) */}
+        {/* Recent Conversations */}
         {!collapsed && (
-          <div className="flex min-h-0 flex-1 flex-col border-t border-[#EFEFEF] px-2.5 pt-2.5">
-            <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] font-medium text-[#86909C]">
+          <div className="flex min-h-0 flex-1 flex-col border-t border-black/[0.06] px-2.5 pt-2.5">
+            <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] font-medium text-[#8E95A2]">
               <span>最近对话</span>
-              <span className="font-mono text-[10px]">{sessions.length}</span>
+              <span className="text-[10.5px]">{sessions.length}</span>
             </div>
             <div className="flex-1 space-y-0.5 overflow-y-auto pr-0.5 pb-2">
               {sessions.length === 0 ? (
-                <div className="px-2 py-6 text-center text-[11px] text-[#9CA3AF]">暂无对话</div>
+                <div className="px-2 py-6 text-center text-[11px] text-[#A1A1AA]">暂无对话</div>
               ) : (
                 sessions.slice(0, 20).map((s) => {
                   const isAct = nav === 'chat' && activeSidebarSessionId === s.id
@@ -490,19 +484,19 @@ export default function App() {
                     <div
                       key={s.id}
                       onClick={() => !isRenaming && openRecentSession(s)}
-                      className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-xs transition ${
+                      className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] transition ${
                         isAct
-                          ? 'bg-[#E6F4EE] font-medium text-[#065F46]'
-                          : 'text-[#4E5969] hover:bg-[#EFEFEF]/80 hover:text-[#1D2129]'
+                          ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                          : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
                       }`}
                     >
                       <span className="flex min-w-0 flex-1 items-center gap-1.5">
                         {s.pinned ? (
                           <Pin className="h-3 w-3 shrink-0 text-amber-500" />
                         ) : s.parent_session_id ? (
-                          <GitFork className="h-3 w-3 shrink-0 text-[#047857]" />
+                          <GitFork className="h-3 w-3 shrink-0 text-[#0D9468]" />
                         ) : (
-                          <MessageSquare className="h-3 w-3 shrink-0 opacity-60" />
+                          <MessageSquare className="h-3 w-3 shrink-0 opacity-55" />
                         )}
                         {isRenaming ? (
                           <input
@@ -521,8 +515,8 @@ export default function App() {
                                 setRenamingSid('')
                               }
                             }}
-                            aria-label="重命名会话标题"
-                            className="h-6 min-w-0 flex-1 rounded border border-[#047857] bg-white px-1.5 text-xs text-[#1D2129] focus:outline-none"
+                            aria-label="重命名对话标题"
+                            className="h-6 min-w-0 flex-1 rounded border border-[#0D9468] bg-white px-1.5 text-xs text-[#18181B] focus:outline-none"
                           />
                         ) : (
                           <span
@@ -532,9 +526,9 @@ export default function App() {
                               setRenamingSid(s.id)
                               setRenameDraft(s.title || '')
                             }}
-                            title={`${s.title || '未命名对话'}（双击可重命名）`}
+                            title={`${s.title || '新对话'}（双击重命名）`}
                           >
-                            {s.title || '未命名对话'}
+                            {s.title || '新对话'}
                           </span>
                         )}
                       </span>
@@ -547,7 +541,7 @@ export default function App() {
                               setRenamingSid(s.id)
                               setRenameDraft(s.title || '')
                             }}
-                            className="rounded p-0.5 text-[#86909C] hover:bg-white hover:text-[#065F46]"
+                            className="rounded p-0.5 text-[#8E95A2] hover:bg-white hover:text-[#18181B]"
                             title="重命名"
                           >
                             <Pencil className="h-2.5 w-2.5" />
@@ -558,7 +552,7 @@ export default function App() {
                             className="rounded p-0.5 hover:bg-white"
                             title={s.pinned ? '取消置顶' : '置顶'}
                           >
-                            <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#86909C]'}`} />
+                            <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#8E95A2]'}`} />
                           </button>
                           <button
                             type="button"
@@ -578,26 +572,26 @@ export default function App() {
           </div>
         )}
 
-        {/* Bottom Single Anchor: Interactive Enterprise Identity / Dept RBAC Switcher + Settings Trigger */}
-        <div className="relative mt-auto border-t border-[#EFEFEF] p-2.5">
+        {/* Bottom Identity Switcher + Settings */}
+        <div className="relative mt-auto border-t border-black/[0.06] p-2.5">
           {personaOpen && switchableUsers.length > 0 && (
-            <div className="absolute right-2.5 bottom-14 left-2.5 z-50 rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-xl">
-              <div className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold tracking-wide text-[#86909C]">
-                <span>切换体验身份 · 实时验证部门隔离</span>
-                <ShieldCheck className="h-3 w-3 text-[#047857]" />
+            <div className="absolute right-2.5 bottom-14 left-2.5 z-50 rounded-xl border border-black/[0.08] bg-white p-2 shadow-xl">
+              <div className="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-[#8E95A2]">
+                <span>切换员工身份</span>
+                <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
               </div>
-              <div className="mt-1 space-y-1">
+              <div className="mt-1 space-y-0.5">
                 {switchableUsers.map((u) => {
                   const active = (currentUser?.user_id || 'user-admin') === u.user_id
                   const roleLabel =
-                    u.role === 'super_admin' ? '企业超管' : u.role === 'dept_admin' ? '部门主管' : '普通员工'
+                    u.role === 'super_admin' ? '管理员' : u.role === 'dept_admin' ? '部门主管' : '员工'
                   return (
                     <button
                       key={u.user_id}
                       type="button"
                       onClick={() => handleSwitchPersona(u.user_id)}
                       className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition ${
-                        active ? 'bg-[#E6F4EE] text-[#065F46]' : 'hover:bg-[#F7F8FA] text-[#1D2129]'
+                        active ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#18181B] hover:bg-[#F4F5F7]'
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-2">
@@ -606,26 +600,26 @@ export default function App() {
                             u.status === 'disabled'
                               ? 'bg-rose-500'
                               : u.role === 'super_admin'
-                                ? 'bg-[#047857]'
-                                : 'bg-slate-600'
+                                ? 'bg-[#0D9468]'
+                                : 'bg-[#52525B]'
                           }`}
                         >
                           {(u.display_name || u.username || 'U').slice(0, 1).toUpperCase()}
                         </div>
                         <div className="min-w-0 leading-tight">
-                          <div className="truncate text-[11px] font-semibold">{u.display_name}</div>
-                          <div className="truncate text-[10px] text-[#86909C]">
+                          <div className="truncate text-[11.5px] font-medium">{u.display_name}</div>
+                          <div className="truncate text-[10.5px] text-[#8E95A2]">
                             {u.department_name} · {roleLabel}
-                            {u.status === 'disabled' ? ' · 已停权' : ''}
+                            {u.status === 'disabled' ? ' · 已停用' : ''}
                           </div>
                         </div>
                       </div>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#047857]" />}
+                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />}
                     </button>
                   )
                 })}
               </div>
-              <div className="mt-1.5 border-t border-[#F2F3F5] pt-1.5">
+              <div className="mt-1.5 border-t border-black/[0.06] pt-1.5">
                 {getAuthToken() ? (
                   <button
                     type="button"
@@ -635,10 +629,10 @@ export default function App() {
                       setPersonaNonce((n) => n + 1)
                       loadGlobal()
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-rose-600 hover:bg-rose-50"
                   >
                     <LogOut className="h-3.5 w-3.5" />
-                    退出当前 JWT 登录态
+                    退出登录
                   </button>
                 ) : (
                   <button
@@ -647,59 +641,59 @@ export default function App() {
                       setPersonaOpen(false)
                       setLoginModalOpen(true)
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-[#27272A] hover:bg-[#F4F5F7]"
                   >
-                    <KeyRound className="h-3.5 w-3.5" />
-                    使用企业账号签发 JWT 登录
+                    <KeyRound className="h-3.5 w-3.5 text-[#71717A]" />
+                    使用企业账号登录
                   </button>
                 )}
               </div>
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 transition hover:bg-[#EFEFEF]/80">
+          <div className="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 transition hover:bg-black/[0.045]">
             <button
               type="button"
               onClick={() =>
                 switchableUsers.length > 0 ? setPersonaOpen((v) => !v) : openSettings('general')
               }
               className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-              title="切换体验员工身份（实时验证部门级 SQL 隔离与离职停权）"
+              title="切换账号或查看个人信息"
             >
               <div
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${
                   currentUser?.status === 'disabled'
                     ? 'bg-rose-600'
                     : currentUser && currentUser.role !== 'super_admin'
-                      ? 'bg-amber-600'
-                      : 'bg-[#047857]'
+                      ? 'bg-[#52525B]'
+                      : 'bg-[#0D9468]'
                 }`}
               >
                 {(currentUser?.display_name || 'L').slice(0, 1).toUpperCase()}
               </div>
               {!collapsed && (
                 <div className="min-w-0 flex-1 leading-tight">
-                  <div className="flex items-center gap-1 truncate text-xs font-semibold text-[#1D2129]">
+                  <div className="flex items-center gap-1 truncate text-xs font-medium text-[#18181B]">
                     <span className="truncate">{currentUser?.display_name || 'Leo'}</span>
                     {switchableUsers.length > 0 && (
                       <ChevronUp
-                        className={`h-3 w-3 shrink-0 text-[#86909C] transition ${personaOpen ? 'rotate-180' : ''}`}
+                        className={`h-3 w-3 shrink-0 text-[#A1A1AA] transition ${personaOpen ? 'rotate-180' : ''}`}
                       />
                     )}
                   </div>
-                  <div className="truncate text-[10px] text-[#86909C]">
+                  <div className="truncate text-[10.5px] text-[#8E95A2]">
                     {currentUser
-                      ? `${currentUser.department_name} · ${currentUser.role === 'super_admin' ? '超管' : currentUser.role === 'dept_admin' ? '主管' : '员工'}${currentUser.auth_source === 'jwt' ? ' · JWT' : ''}`
-                      : '企业超管 · 设置'}
+                      ? `${currentUser.department_name} · ${currentUser.role === 'super_admin' ? '管理员' : currentUser.role === 'dept_admin' ? '主管' : '员工'}`
+                      : '管理员'}
                   </div>
                 </div>
               )}
             </button>
             {!collapsed && (
               <button
-                onClick={() => openSettings('models')}
-                title="系统设置与可插拔引擎 (⌘,)"
-                className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-white hover:text-[#065F46]"
+                onClick={() => openSettings('general')}
+                title="设置 (⌘,)"
+                className="rounded-lg p-1.5 text-[#71717A] transition hover:bg-white hover:text-[#18181B]"
               >
                 <Settings className="h-4 w-4" />
               </button>
@@ -709,74 +703,55 @@ export default function App() {
       </aside>
 
       {/* ==================== RIGHT CLEAN WORKSPACE CANVAS ==================== */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#FAFAFA]">
-        {/* Minimalist Top Bar (Clean & Mobile-Adaptive) */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#EAECEF] bg-white px-3 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2 text-xs">
+      <div className="flex min-w-0 flex-1 flex-col bg-white">
+        {/* Ultra-Clean Top Bar (No DevOps Pills or Jargon Subtitles) */}
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2 text-[13.5px]">
             <button
               type="button"
               aria-label="打开导航菜单"
               onClick={() => setMobileNavOpen(true)}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#EAECEF] bg-white text-[#374151] hover:border-[#047857] hover:text-[#065F46] md:hidden"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#3F3F46] hover:bg-[#F4F5F7] md:hidden"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <span className="truncate font-semibold text-[#1D2129]">{DAILY_TITLES[nav]}</span>
-            {nav === 'knowledge' && (
-              <span className="hidden truncate text-[11px] text-[#86909C] lg:inline">
-                · 支持多模态文档、父子分块、VLM 视觉识图与 2-Hop 知识图谱
-              </span>
-            )}
-            {nav === 'wiki' && (
-              <span className="hidden truncate text-[11px] text-[#86909C] lg:inline">
-                · 知识库活文档 + 私有代码仓离线 Semble DeepWiki
-              </span>
-            )}
+            <span className="truncate font-semibold text-[#18181B]">{DAILY_TITLES[nav]}</span>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 text-xs">
+          <div className="flex shrink-0 items-center gap-1.5 text-xs">
             <button
               onClick={() => setCmdkOpen(true)}
-              className="hidden h-7 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-[#FAFAFA] px-2.5 text-[11px] text-[#6B7280] transition hover:border-[#047857]/50 hover:text-[#1D2129] sm:inline-flex"
+              className="hidden h-7 items-center gap-1.5 rounded-lg border border-black/[0.08] bg-[#F8F9FA] px-2.5 text-[11.5px] text-[#71717A] transition hover:border-black/[0.15] hover:text-[#18181B] sm:inline-flex"
             >
               <Search className="h-3 w-3" />
-              <span>快捷跳转</span>
-              <kbd className="rounded bg-white px-1 font-mono text-[9px] text-[#9CA3AF]">⌘K</kbd>
+              <span>搜索</span>
+              <kbd className="rounded bg-white px-1 font-mono text-[9.5px] text-[#A1A1AA]">⌘K</kbd>
             </button>
 
-            <button
-              onClick={() => openSettings('about')}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2 sm:px-2.5 text-[11px] font-medium transition ${
-                health.status === 'ok'
-                  ? 'border-[#A7D7C0] bg-[#E6F4EE] text-[#065F46] hover:bg-[#D1EAE0]'
-                  : 'border-amber-200 bg-amber-50 text-amber-700'
-              }`}
-              title="查看 6 容器健康状态与 10 大可插拔驱动"
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  health.status === 'ok' ? 'bg-[#047857]' : 'bg-amber-500'
-                }`}
-              />
-              <span className="hidden lg:inline">
-                {health.status === 'ok' ? 'PG17 · RustFS · DocReader · 沙箱在线' : '服务检测中'}
-              </span>
-              <span className="lg:hidden">{health.status === 'ok' ? '在线' : '检测'}</span>
-            </button>
+            {health.status !== 'ok' && (
+              <button
+                onClick={() => openSettings('about')}
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-medium text-amber-700"
+                title="查看服务状态"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                连接中
+              </button>
+            )}
 
             {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
               <button
                 type="button"
                 onClick={() => setApprovalsOpen(true)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 text-[11px] font-medium transition ${
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition ${
                   pendingApprovalsCount > 0
-                    ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                    : 'border-[#EAECEF] bg-white text-[#374151] hover:border-[#047857] hover:text-[#065F46]'
+                    ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
                 }`}
-                title="查看与审批高危工具 HITL 请求"
+                title="查看待确认操作"
               >
                 <ShieldAlert className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">高危审批</span>
+                <span className="hidden sm:inline">待审批</span>
                 {pendingApprovalsCount > 0 && (
                   <span className="rounded-full bg-amber-600 px-1.5 py-0 text-[10px] font-semibold text-white">
                     {pendingApprovalsCount}
@@ -787,43 +762,42 @@ export default function App() {
 
             <button
               onClick={() => openSettings('general')}
-              aria-label="系统设置"
-              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-2 sm:px-2.5 text-[11px] font-medium text-[#374151] transition hover:border-[#047857] hover:text-[#065F46]"
+              aria-label="设置"
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-[#52525B] transition hover:bg-black/[0.045] hover:text-[#18181B]"
             >
               <Settings className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">系统设置</span>
+              <span className="hidden sm:inline">设置</span>
             </button>
           </div>
         </header>
 
-        {/* Non-Admin Department RBAC Preview Banner / Offboarding Enforcement Alert */}
+        {/* Department Preview Notice / Offboarding Alert */}
         {authDisabledMsg && (
           <div className="flex items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-5 py-2 text-xs text-rose-800">
             <span className="font-medium">{authDisabledMsg}</span>
             <button
               type="button"
               onClick={() => handleSwitchPersona('user-admin')}
-              className="rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+              className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
             >
-              切回企业超管
+              切回管理员
             </button>
           </div>
         )}
         {!authDisabledMsg && currentUser && currentUser.role !== 'super_admin' && (
-          <div className="flex items-center justify-between gap-3 border-b border-[#A7D7C0] bg-[#E6F4EE]/75 px-5 py-1.5 text-[11px] text-[#065F46]">
+          <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] bg-[#F8F9FA] px-5 py-1.5 text-[11.5px] text-[#52525B]">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
               <span>
-                当前以 <strong>{currentUser.display_name}</strong>（{currentUser.department_name}）视角运行 ·
-                知识库、Living Wiki、智能体与会话历史已按 SQL 部门边界实时隔离
+                当前视角：<strong className="font-medium text-[#18181B]">{currentUser.display_name}</strong>（{currentUser.department_name}），仅展示本部门有权限的内容
               </span>
             </div>
             <button
               type="button"
               onClick={() => handleSwitchPersona('user-admin')}
-              className="shrink-0 rounded-md border border-[#A7D7C0] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#065F46] hover:bg-[#F2FAF6]"
+              className="shrink-0 rounded-lg border border-black/[0.08] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#27272A] hover:bg-[#F4F5F7]"
             >
-              切回超管视角
+              切回管理员
             </button>
           </div>
         )}

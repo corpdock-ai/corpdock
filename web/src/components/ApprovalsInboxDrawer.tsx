@@ -109,7 +109,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
               <ShieldAlert className="h-4 w-4" />
             </div>
             <div>
@@ -152,7 +152,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
               type="button"
               onClick={() => setFilter('pending')}
               className={`rounded-md px-3 py-1 font-medium transition ${
-                filter === 'pending' ? 'bg-[#047857] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
+                filter === 'pending' ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
               }`}
             >
               待审批 ({pendingItems.length})
@@ -161,20 +161,20 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
               type="button"
               onClick={() => setFilter('all')}
               className={`rounded-md px-3 py-1 font-medium transition ${
-                filter === 'all' ? 'bg-[#047857] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
+                filter === 'all' ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
               }`}
             >
               全部记录 ({items.length})
             </button>
           </div>
-          {toast && <span className="truncate text-[11px] font-medium text-[#065F46]">{toast}</span>}
+          {toast && <span className="truncate text-[11px] font-medium text-[#0B7A56]">{toast}</span>}
         </div>
 
         {/* Body */}
         <div className="flex-1 space-y-3 overflow-y-auto p-5">
           {visible.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] py-16 text-center text-xs text-[#86909C]">
-              <ShieldCheck className="mb-2 h-8 w-8 text-[#047857]/60" />
+              <ShieldCheck className="mb-2 h-8 w-8 text-[#0D9468]/60" />
               <div className="font-medium text-[#1D2129]">
                 {filter === 'pending' ? '当前没有待处理的高危审批单' : '暂无高危操作审批记录'}
               </div>
@@ -217,7 +217,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                         isPending
                           ? 'bg-amber-100 text-amber-800'
                           : isApproved
-                            ? 'bg-[#E6F4EE] text-[#065F46]'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
                             : 'bg-rose-50 text-rose-700'
                       }`}
                     >
@@ -238,14 +238,14 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                         value={notesById[ap.id] || ''}
                         onChange={(e) => setNotesById((prev) => ({ ...prev, [ap.id]: e.target.value }))}
                         placeholder="可选：填写审批备注（同步记入企业审计日志与三端群通知）"
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] text-[#1D2129] focus:border-[#047857] focus:outline-none"
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
                       />
                       <div className="flex items-center gap-2">
                       <button
                         type="button"
                         disabled={busyId === ap.id}
                         onClick={() => decide(ap, true)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#047857] py-2 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0D9468] py-2 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         {busyId === ap.id ? '处理中...' : '批准执行'}

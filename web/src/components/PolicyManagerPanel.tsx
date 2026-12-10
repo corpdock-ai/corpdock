@@ -197,14 +197,14 @@ export default function PolicyManagerPanel({
   return (
     <div className="space-y-4">
       {/* WorkBuddy Rule Banner */}
-      <div className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-4 text-xs text-[#4E5969]">
+      <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs text-[#4E5969]">
         <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2129]">
-          <ShieldCheck className="h-4 w-4 text-[#065F46]" />
+          <ShieldCheck className="h-4 w-4 text-[#0B7A56]" />
           {resourceLabel}下发策略优先级规则（严格对齐 WorkBuddy 企业版）
         </div>
         <div className="grid gap-1 md:grid-cols-2">
           <div>
-            <span className="font-semibold text-[#065F46]">限定策略（排他白名单）</span>：范围内成员
+            <span className="font-semibold text-[#0B7A56]">限定策略（排他白名单）</span>：范围内成员
             <span className="font-medium text-[#1D2129]">仅可使用</span>所选{resourceLabel}，多条限定取交集。
           </div>
           <div>
@@ -239,7 +239,7 @@ export default function PolicyManagerPanel({
                 key={t.id}
                 onClick={() => setFilterType(t.id as any)}
                 className={`rounded-md px-3 py-1 font-medium transition ${
-                  filterType === t.id ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#4E5969] hover:text-[#1D2129]'
+                  filterType === t.id ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969] hover:text-[#1D2129]'
                 }`}
               >
                 {t.label}
@@ -260,14 +260,14 @@ export default function PolicyManagerPanel({
               setShowLookup(true)
               runLookup(lookupUserId)
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
           >
-            <UserCheck className="h-3.5 w-3.5 text-[#065F46]" />
+            <UserCheck className="h-3.5 w-3.5 text-[#0B7A56]" />
             权限查询
           </button>
           <button
             onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
           >
             <Plus className="h-3.5 w-3.5" />
             新建策略
@@ -303,7 +303,7 @@ export default function PolicyManagerPanel({
                       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                         p.policy_type === 'block'
                           ? 'bg-rose-50 text-rose-600'
-                          : 'bg-[#E6F4EE] text-[#065F46]'
+                          : 'bg-[#EEF7F3] text-[#0B7A56]'
                       }`}
                     >
                       {p.policy_type === 'block' ? '屏蔽策略' : '限定策略'}
@@ -350,7 +350,7 @@ export default function PolicyManagerPanel({
                     <div className="inline-flex items-center gap-2.5">
                       <button
                         onClick={() => openEdit(p)}
-                        className="inline-flex items-center gap-1 text-[#065F46] hover:underline"
+                        className="inline-flex items-center gap-1 text-[#0B7A56] hover:underline"
                       >
                         <Edit3 className="h-3.5 w-3.5" />
                         编辑
@@ -447,7 +447,7 @@ export default function PolicyManagerPanel({
                         htmlFor={`policy-target-${r.id}`}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
                           checked
-                            ? 'border-[#047857] bg-[#E6F4EE] font-medium text-[#065F46]'
+                            ? 'border-[#0D9468] bg-[#EEF7F3] font-medium text-[#0B7A56]'
                             : 'border-[#E5E7EB] bg-white text-[#4E5969]'
                         }`}
                       >
@@ -459,7 +459,7 @@ export default function PolicyManagerPanel({
                           onChange={() =>
                             setPTargets(checked ? pTargets.filter((x) => x !== r.id) : [...pTargets, r.id])
                           }
-                          className="accent-[#047857]"
+                          className="accent-[#0D9468]"
                         />
                         {r.name}
                       </label>
@@ -542,7 +542,7 @@ export default function PolicyManagerPanel({
               </button>
               <button
                 onClick={savePolicy}
-                className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
               >
                 保存策略并立即生效
               </button>
@@ -557,7 +557,7 @@ export default function PolicyManagerPanel({
           <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
               <div className="flex items-center gap-2">
-                <UserCheck className="h-4 w-4 text-[#065F46]" />
+                <UserCheck className="h-4 w-4 text-[#0B7A56]" />
                 <h3 className="text-sm font-semibold text-[#1D2129]">{resourceLabel}权限实时查询（模拟校验）</h3>
               </div>
               <button
@@ -590,7 +590,7 @@ export default function PolicyManagerPanel({
                 ))}
               </select>
               {evalResult && (
-                <span className="ml-auto rounded-full bg-[#E6F4EE] px-2.5 py-0.5 font-medium text-[#065F46]">
+                <span className="ml-auto rounded-full bg-[#EEF7F3] px-2.5 py-0.5 font-medium text-[#0B7A56]">
                   最终可用：{evalResult.allowed_count} / {evalResult.total_count}
                 </span>
               )}

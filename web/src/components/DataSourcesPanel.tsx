@@ -231,14 +231,14 @@ export default function DataSourcesPanel({ departments }: Props) {
   return (
     <div className="mx-auto max-w-[1280px] space-y-5 p-6">
       {/* Header & Security Promise */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-5 py-3.5">
         <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#047857] text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0D9468] text-white">
             <Database className="h-4 w-4" />
           </div>
           <div>
             <h2 className="text-sm font-semibold text-[#1D2129]">
-              企业外部只读 SQL 数据源中心（Agent 内置工具 <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#065F46]">database_query</code>）
+              企业外部只读 SQL 数据源中心（Agent 内置工具 <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#0B7A56]">database_query</code>）
             </h2>
             <p className="mt-0.5 text-xs text-[#4E5969]">
               所有 DSN 经 Go 控制面 <strong>AES-256-GCM</strong> 加密托管（零密码进模型与沙箱），强制三重防线：<strong>单语句只读语法校验 + 表白名单 + PostgreSQL 内核级 READ ONLY 事务</strong>。
@@ -246,7 +246,7 @@ export default function DataSourcesPanel({ departments }: Props) {
           </div>
         </div>
         {toast && (
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-[#065F46]">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
             <CheckCircle2 className="h-3.5 w-3.5" />
             {toast}
           </span>
@@ -257,7 +257,7 @@ export default function DataSourcesPanel({ departments }: Props) {
       <form onSubmit={handleCreate} className="space-y-4 rounded-xl border border-[#EAECEF] bg-white p-5 text-xs">
         <div className="flex items-center justify-between">
           <div className="font-semibold text-[#1D2129]">登记新的 PostgreSQL 只读业务库</div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EE] px-2.5 py-0.5 text-[10px] font-medium text-[#065F46]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
             <ShieldCheck className="h-3 w-3" />
             强制 BEGIN TRANSACTION READ ONLY
           </span>
@@ -352,8 +352,8 @@ export default function DataSourcesPanel({ departments }: Props) {
                   onClick={() => toggleDept(d.id)}
                   className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
                     active
-                      ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
-                      : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#047857]/50'
+                      ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                      : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468]/50'
                   }`}
                 >
                   {d.name}
@@ -364,7 +364,7 @@ export default function DataSourcesPanel({ departments }: Props) {
           <button
             type="submit"
             disabled={saving || !name.trim() || !dsn.trim()}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#047857] px-4 font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" />
             {saving ? '加密保存中...' : '加密登记只读数据源'}
@@ -393,7 +393,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                           ds.last_status === 'online'
-                            ? 'bg-[#E6F4EE] text-[#065F46]'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
                             : ds.last_status === 'error'
                               ? 'bg-rose-50 text-rose-700'
                               : 'bg-slate-100 text-slate-600'
@@ -408,17 +408,17 @@ export default function DataSourcesPanel({ departments }: Props) {
                     <button
                       type="button"
                       onClick={() => openConsole(ds)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
                       title="打开只读 SQL 探索工作台与表结构浏览器"
                     >
-                      <Terminal className="h-3.5 w-3.5 text-[#047857]" />
+                      <Terminal className="h-3.5 w-3.5 text-[#0D9468]" />
                       SQL 试查
                     </button>
                     <button
                       type="button"
                       disabled={testingId === ds.id}
                       onClick={() => handleTest(ds.id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-2.5 py-1.5 font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1.5 font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
                     >
                       <Zap className="h-3.5 w-3.5" />
                       {testingId === ds.id ? '探测中...' : '只读真测'}
@@ -437,7 +437,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                 {ds.description && <p className="text-[#4E5969]">{ds.description}</p>}
 
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#A7D7C0] bg-[#E6F4EE] px-2 py-0.5 font-medium text-[#065F46]">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#C5E6D8] bg-[#EEF7F3] px-2 py-0.5 font-medium text-[#0B7A56]">
                     <Lock className="h-2.5 w-2.5" />
                     {ds.allowed_dept_ids.map(deptLabel).join(', ')}
                   </span>
@@ -453,7 +453,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                   <div
                     className={`rounded-lg border px-3 py-2 text-[11px] ${
                       tr.ok
-                        ? 'border-[#A7D7C0] bg-[#E6F4EE] text-[#065F46]'
+                        ? 'border-[#C5E6D8] bg-[#EEF7F3] text-[#0B7A56]'
                         : 'border-rose-200 bg-rose-50 text-rose-700'
                     }`}
                   >
@@ -483,13 +483,13 @@ export default function DataSourcesPanel({ departments }: Props) {
           >
             <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-3.5">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
                   <Terminal className="h-4 w-4" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
                     只读 SQL 探索工作台 · {consoleDS.name}
-                    <span className="rounded-full bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
+                    <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
                       READ ONLY · 上限 {consoleDS.max_rows} 行
                     </span>
                   </div>
@@ -522,7 +522,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                       value={schemaFilter}
                       onChange={(e) => setSchemaFilter(e.target.value)}
                       placeholder="搜索表名或字段..."
-                      className="h-7 w-full rounded-lg border border-[#E5E7EB] bg-white pl-7 pr-2 text-xs focus:border-[#047857] focus:outline-none"
+                      className="h-7 w-full rounded-lg border border-[#E5E7EB] bg-white pl-7 pr-2 text-xs focus:border-[#0D9468] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -542,9 +542,9 @@ export default function DataSourcesPanel({ departments }: Props) {
                           key={`${t.schema}.${t.table}`}
                           type="button"
                           onClick={() => setSqlText(`SELECT * FROM ${t.table} LIMIT 20;`)}
-                          className="block w-full rounded-lg border border-[#EAECEF] bg-white p-2.5 text-left transition hover:border-[#047857]"
+                          className="block w-full rounded-lg border border-[#EAECEF] bg-white p-2.5 text-left transition hover:border-[#0D9468]"
                         >
-                          <div className="flex items-center justify-between gap-1 font-mono text-[11px] font-semibold text-[#065F46]">
+                          <div className="flex items-center justify-between gap-1 font-mono text-[11px] font-semibold text-[#0B7A56]">
                             <span className="inline-flex items-center gap-1 truncate">
                               <Table2 className="h-3 w-3 shrink-0" />
                               {t.table}
@@ -575,7 +575,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                         onClick={() =>
                           setSqlText('SELECT current_database() AS db_name, current_user AS role_name, NOW() AS ts;')
                         }
-                        className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                        className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                       >
                         当前库状态
                       </button>
@@ -584,14 +584,14 @@ export default function DataSourcesPanel({ departments }: Props) {
                           <button
                             type="button"
                             onClick={() => setSqlText(`SELECT * FROM ${schemaTables[0].table} LIMIT 20;`)}
-                            className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                            className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                           >
                             {schemaTables[0].table} 前 20 行
                           </button>
                           <button
                             type="button"
                             onClick={() => setSqlText(`SELECT COUNT(*) AS total_rows FROM ${schemaTables[0].table};`)}
-                            className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                            className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                           >
                             统计 {schemaTables[0].table} 行数
                           </button>
@@ -602,7 +602,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                       type="button"
                       disabled={queryRunning || !sqlText.trim()}
                       onClick={() => runReadOnlySQL()}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                     >
                       <Play className="h-3.5 w-3.5" />
                       {queryRunning ? '只读执行中...' : '安全只读执行 (⌘↵)'}
@@ -622,7 +622,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                     rows={4}
                     aria-label="只读 SQL 查询编辑器"
                     placeholder="仅允许单条 SELECT / WITH / EXPLAIN 查询；任何写入/删除语句将被三重护栏实时拦截..."
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-3 font-mono text-xs text-[#1D2129] focus:border-[#047857] focus:bg-white focus:outline-none"
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-3 font-mono text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
                   />
                   {queryError && (
                     <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
@@ -638,7 +638,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                     <>
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#F7F8FA] px-4 py-2 text-[11px] text-[#4E5969]">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-[#065F46]">返回 {queryResult.row_count} 行</span>
+                          <span className="font-semibold text-[#0B7A56]">返回 {queryResult.row_count} 行</span>
                           <span>·</span>
                           <span className="font-mono">{queryResult.duration_ms} ms</span>
                           {queryResult.truncated && (
@@ -650,7 +650,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                         <button
                           type="button"
                           onClick={exportQueryCSV}
-                          className="inline-flex items-center gap-1 rounded-md border border-[#A7D7C0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#C5E6D8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                         >
                           <Download className="h-3 w-3" />
                           导出 CSV (Excel)
@@ -659,7 +659,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                       <div className="flex-1 overflow-auto p-3">
                         <table className="w-full border-collapse text-left text-xs">
                           <thead>
-                            <tr className="bg-[#F2FAF6] text-[#065F46]">
+                            <tr className="bg-[#F6FBF9] text-[#0B7A56]">
                               {queryResult.columns.map((col) => (
                                 <th
                                   key={col}
@@ -701,7 +701,7 @@ export default function DataSourcesPanel({ departments }: Props) {
                     </>
                   ) : (
                     <div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-8 text-center text-xs text-[#86909C]">
-                      <ShieldCheck className="h-7 w-7 text-[#047857]/60" />
+                      <ShieldCheck className="h-7 w-7 text-[#0D9468]/60" />
                       <div>点击左侧表名或上方示例按钮，即可在内核级只读事务中安全验证业务数据并导出 CSV。</div>
                     </div>
                   )}

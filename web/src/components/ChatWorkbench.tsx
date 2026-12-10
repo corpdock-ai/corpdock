@@ -248,53 +248,53 @@ export default function ChatWorkbench({
   }
 
   return (
-    <div className="flex h-full min-h-0 bg-[#F5F7FA]">
+    <div className="flex h-full min-h-0 bg-white">
       {/* Left: Enterprise Session History Sidebar (hidden when App main sidebar renders Recent Chats) */}
       {!hideSidebar && (
-      <aside className="hidden w-72 shrink-0 flex-col border-r border-[#E5E7EB] bg-white lg:flex">
-        <div className="flex items-center justify-between border-b border-[#F2F3F5] px-4 py-3">
-          <span className="text-xs font-semibold text-[#1D2129]">任务会话历史</span>
+      <aside className="hidden w-72 shrink-0 flex-col border-r border-black/[0.07] bg-[#F8F9FA] lg:flex">
+        <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3">
+          <span className="text-xs font-semibold text-[#18181B]">历史对话</span>
           <div className="flex items-center gap-1">
             <button
               onClick={() => loadSessions()}
-              className="rounded-md p-1 text-[#86909C] hover:bg-[#F7F8FA] hover:text-[#1D2129]"
-              title="刷新会话列表"
+              className="rounded-md p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
+              title="刷新"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
             <button
               onClick={startNewSession}
-              className="inline-flex items-center gap-1 rounded-md bg-[#047857] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#065F46]"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0A7C57]"
             >
               <Plus className="h-3 w-3" />
-              新任务
+              新对话
             </button>
           </div>
         </div>
 
         {/* Cross-session full-text search */}
-        <div className="border-b border-[#F2F3F5] p-2.5">
+        <div className="border-b border-black/[0.06] p-2.5">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#A1A1AA]" />
             <input
               id="chat-session-search"
               name="session_search"
-              aria-label="跨会话搜索标题或聊天内容"
+              aria-label="搜索历史对话"
               value={sessionSearch}
               onChange={(e) => {
                 setSessionSearch(e.target.value)
                 loadSessions(e.target.value)
               }}
-              placeholder="跨会话搜索标题或聊天内容..."
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-2.5 text-xs focus:border-[#047857] focus:bg-white focus:outline-none"
+              placeholder="搜索历史对话..."
+              className="h-8 w-full rounded-lg border border-black/[0.08] bg-white pl-8 pr-2.5 text-xs focus:border-[#0D9468] focus:outline-none"
             />
           </div>
         </div>
 
         <div className="flex-1 space-y-1 overflow-y-auto p-2.5">
           {sessions.length === 0 ? (
-            <div className="px-3 py-10 text-center text-xs text-[#86909C]">
-              暂无匹配的历史会话，点击上方「新任务」开始
+            <div className="px-3 py-10 text-center text-xs text-[#8E95A2]">
+              暂无历史对话
             </div>
           ) : (
             sessions.map((s) => {
@@ -303,10 +303,10 @@ export default function ChatWorkbench({
                 <div
                   key={s.id}
                   onClick={() => openSession(s.id, s.agent_id)}
-                  className={`group cursor-pointer rounded-lg px-3 py-2.5 transition ${
+                  className={`group cursor-pointer rounded-lg px-3 py-2 transition ${
                     active
-                      ? 'bg-[#E6F4EE] text-[#065F46]'
-                      : 'text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]'
+                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                      : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -314,7 +314,7 @@ export default function ChatWorkbench({
                       {s.pinned ? (
                         <Pin className="h-3 w-3 shrink-0 text-amber-500" />
                       ) : s.parent_session_id ? (
-                        <GitFork className="h-3 w-3 shrink-0 text-[#047857]" />
+                        <GitFork className="h-3 w-3 shrink-0 text-[#0D9468]" />
                       ) : (
                         <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
                       )}
@@ -336,7 +336,7 @@ export default function ChatWorkbench({
                             }
                           }}
                           aria-label="编辑会话名称"
-                          className="h-6 min-w-0 flex-1 rounded border border-[#047857] bg-white px-1.5 text-xs text-[#1D2129] focus:outline-none"
+                          className="h-6 min-w-0 flex-1 rounded border border-[#0D9468] bg-white px-1.5 text-xs text-[#1D2129] focus:outline-none"
                         />
                       ) : (
                         <span
@@ -360,7 +360,7 @@ export default function ChatWorkbench({
                             setRenameDraft(s.title || '')
                           }}
                           title="重命名会话"
-                          className="rounded p-1 text-[#86909C] hover:bg-white/80 hover:text-[#065F46]"
+                          className="rounded p-1 text-[#86909C] hover:bg-white/80 hover:text-[#0B7A56]"
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
@@ -395,137 +395,118 @@ export default function ChatWorkbench({
 
       {/* Main Chat Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Selector Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAECEF] bg-white px-5 py-2.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-[#047857]" />
+        {/* Clean Minimal Sub-Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-5 py-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <Bot className="h-4 w-4 text-[#0D9468]" />
               <select
                 id="chat-agent-selector"
                 name="chat_agent_selector"
-                aria-label="选择企业智能体"
+                aria-label="选择助手"
                 value={selectedAgentId}
                 onChange={(e) => {
                   setSelectedAgentId(e.target.value)
                   startNewSession()
                 }}
-                className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#1D2129] focus:border-[#047857] focus:outline-none"
+                className="h-8 rounded-lg border border-transparent bg-transparent px-2 text-[13px] font-medium text-[#18181B] transition hover:bg-black/[0.04] focus:border-black/[0.12] focus:bg-white focus:outline-none"
               >
-                {agents.length === 0 && <option value="">通用企业智能体 (默认全工具)</option>}
+                {agents.length === 0 && <option value="">通用办公助手</option>}
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name} ({a.version})
+                    {a.name}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <Cpu className="h-3.5 w-3.5 text-[#86909C]" />
+            <span className="h-3.5 w-px bg-black/[0.08]" />
+
+            <div className="flex items-center gap-1">
+              <Cpu className="h-3.5 w-3.5 text-[#A1A1AA]" />
               <select
                 id="chat-model-selector"
                 name="chat_model_selector"
-                aria-label="选择对话模型"
+                aria-label="选择模型"
                 value={selectedModelId}
                 onChange={(e) => setSelectedModelId(e.target.value)}
-                className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#4E5969] focus:border-[#047857] focus:outline-none"
+                className="h-8 rounded-lg border border-transparent bg-transparent px-2 text-xs text-[#52525B] transition hover:bg-black/[0.04] hover:text-[#18181B] focus:border-black/[0.12] focus:bg-white focus:outline-none"
               >
                 <option value="">
-                  {currentAgent
-                    ? `跟随智能体默认模型${defaultChatModel ? ` (${defaultChatModel.name})` : ''}`
-                    : `默认模型 · ${defaultChatModel?.name || 'BYOK 聊天模型'}`}
+                  {defaultChatModel ? `默认 · ${defaultChatModel.name}` : '默认模型'}
                 </option>
                 {chatModels.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.model_id}) {m.has_api_key ? '✓' : '· 本地沙箱模式'}
+                    {m.name}
                   </option>
                 ))}
               </select>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]">
-            {estimatedContextTokens > 0 && (
+          <div className="flex items-center gap-1 text-xs text-[#71717A]">
+            {estimatedContextTokens > 0 && contextPct >= 40 && (
               <div
-                className="hidden items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 py-1 sm:inline-flex"
-                title={`当前会话上下文用量：约 ${estimatedContextTokens.toLocaleString()} / ${maxContextTokens.toLocaleString()} Tokens（超过 75% 将自动触发两阶段无损压缩）`}
+                className="hidden items-center gap-1.5 rounded-lg bg-[#F8F9FA] px-2 py-1 sm:inline-flex"
+                title={`当前对话长度占用约 ${contextPct}%，接近上限时会自动整理压缩`}
               >
-                <span className="text-[10px] text-[#4E5969]">上下文</span>
-                <span className="h-1.5 w-12 overflow-hidden rounded-full bg-[#E5E7EB]">
+                <span className="h-1.5 w-10 overflow-hidden rounded-full bg-black/[0.08]">
                   <span
                     className={`block h-full rounded-full transition-all ${
-                      contextPct >= 80 ? 'bg-rose-500' : contextPct >= 60 ? 'bg-amber-500' : 'bg-[#047857]'
+                      contextPct >= 80 ? 'bg-rose-500' : contextPct >= 60 ? 'bg-amber-500' : 'bg-[#0D9468]'
                     }`}
                     style={{ width: `${Math.max(4, contextPct)}%` }}
                   />
                 </span>
-                <span className="font-mono text-[10px] text-[#4E5969]">
-                  {estimatedContextTokens >= 1000
-                    ? `${(estimatedContextTokens / 1000).toFixed(1)}K`
-                    : estimatedContextTokens}
-                  /{Math.round(maxContextTokens / 1000)}K
-                </span>
+                <span className="text-[10.5px] text-[#71717A]">{contextPct}%</span>
               </div>
             )}
             {(events.length > 0 || activeSessionId) && (
-              <div className="inline-flex overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
+              <>
                 <button
                   type="button"
                   onClick={() => exportSession('md')}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:bg-[#F2FAF6] hover:text-[#065F46]"
-                  title="导出完整 Markdown 对话报告"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-[#52525B] transition hover:bg-black/[0.04] hover:text-[#18181B]"
+                  title="导出对话内容"
                 >
-                  <Download className="h-3 w-3" />
-                  导出 MD
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportSession('json')}
-                  className="border-l border-[#EAECEF] px-2 py-1 font-mono text-[10px] font-medium text-[#86909C] hover:bg-[#F2FAF6] hover:text-[#065F46]"
-                  title="导出结构化 JSON 事件记录（含工具入参与引文）"
-                >
-                  JSON
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">导出</span>
                 </button>
                 {activeSessionId && (
                   <button
                     type="button"
                     onClick={() => setShareOpen(true)}
-                    className="inline-flex items-center gap-1 border-l border-[#EAECEF] px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#F2FAF6]"
-                    title="生成脱敏只读报告链接发到飞书/钉钉/企微群"
+                    className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-[#52525B] transition hover:bg-black/[0.04] hover:text-[#18181B]"
+                    title="生成只读分享链接"
                   >
-                    <Share2 className="h-3 w-3" />
-                    分享
+                    <Share2 className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">分享</span>
                   </button>
                 )}
-              </div>
+              </>
             )}
             <button
               type="button"
               onClick={() => setShowCapDrawer((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#A7D7C0] bg-[#E6F4EE] px-2.5 py-0.5 font-medium text-[#065F46] transition hover:bg-[#D1EAE0]"
-              title="查看当前智能体已授权的右路工具箱、知识库与技能"
+              className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs transition ${
+                showCapDrawer
+                  ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                  : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
+              }`}
+              title="查看当前助手可用能力"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#047857]" />
-              {!currentAgent || currentAgent.sandbox_enabled ? '自主 Agent · 沙箱就绪' : '自主 Agent · 知识检索'} · {activeAgentTools.length || 33} 工具
-              <Wrench className="h-3 w-3" />
+              <Wrench className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">能力</span>
             </button>
             <button
               type="button"
               onClick={() => setShowShortcuts(true)}
-              aria-label="查看快捷键与对话指令"
-              title="快捷键与指令速查"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#EAECEF] bg-white text-[#4E5969] transition hover:border-[#047857] hover:text-[#065F46]"
+              aria-label="快捷键说明"
+              title="快捷键说明"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#71717A] transition hover:bg-black/[0.04] hover:text-[#18181B]"
             >
               <Keyboard className="h-3.5 w-3.5" />
             </button>
-            {activeSessionId && (
-              <span
-                className="max-w-[140px] truncate rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]"
-                title={activeSessionId}
-              >
-                {activeSessionId}
-              </span>
-            )}
           </div>
         </div>
 
@@ -560,31 +541,32 @@ export default function ChatWorkbench({
           </div>
 
           {showCapDrawer && (
-            <aside className="flex w-80 shrink-0 flex-col border-l border-[#EAECEF] bg-[#FAFAFA]">
-              <div className="flex items-center justify-between border-b border-[#EAECEF] bg-white px-4 py-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
-                  <Wrench className="h-3.5 w-3.5 text-[#047857]" />
-                  本智能体已授权能力 ({activeAgentTools.length})
+            <aside className="flex w-80 shrink-0 flex-col border-l border-black/[0.07] bg-[#F8F9FA]">
+              <div className="flex items-center justify-between border-b border-black/[0.06] bg-white px-4 py-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#18181B]">
+                  <Wrench className="h-3.5 w-3.5 text-[#0D9468]" />
+                  助手可用能力 ({activeAgentTools.length})
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowCapDrawer(false)}
-                  className="rounded p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+                  aria-label="关闭能力面板"
+                  className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
               </div>
               <div className="flex-1 space-y-4 overflow-y-auto p-3.5 text-xs">
                 {/* Mounted KBs & Skills */}
-                <div className="space-y-1.5 rounded-xl border border-[#EAECEF] bg-white p-3">
-                  <div className="text-[11px] font-semibold text-[#4E5969]">挂载知识库 & 企业技能</div>
+                <div className="space-y-1.5 rounded-xl border border-black/[0.06] bg-white p-3">
+                  <div className="text-[11px] font-semibold text-[#52525B]">已关联知识库与技能</div>
                   <div className="flex flex-wrap gap-1.5 pt-0.5">
                     {(currentAgent?.kb_ids || []).map((kid) => {
                       const k = (kbs || []).find((x) => x.id === kid)
                       return (
                         <span
                           key={kid}
-                          className="inline-flex items-center gap-1 rounded-md bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56]"
                         >
                           <Database className="h-2.5 w-2.5" />
                           {k?.name || kid}
@@ -596,7 +578,7 @@ export default function ChatWorkbench({
                       return (
                         <span
                           key={sid}
-                          className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700"
+                          className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2 py-0.5 text-[10.5px] font-medium text-[#3F3F46]"
                         >
                           <Sparkles className="h-2.5 w-2.5" />
                           {sk?.name || sid}
@@ -606,24 +588,19 @@ export default function ChatWorkbench({
                   </div>
                 </div>
 
-                {/* Grouped Active Right-Path Tools */}
+                {/* Grouped Active Tools */}
                 {Array.from(new Set(activeAgentTools.map((t) => t.category))).map((cat) => (
                   <div key={cat} className="space-y-1.5">
-                    <div className="px-1 text-[10px] font-semibold text-[#86909C]">{cat}</div>
+                    <div className="px-1 text-[10.5px] font-semibold text-[#8E95A2]">{cat}</div>
                     {activeAgentTools
                       .filter((t) => t.category === cat)
                       .map((t) => (
                         <div
                           key={t.id}
-                          className="rounded-lg border border-[#EAECEF] bg-white px-3 py-2"
+                          className="rounded-xl border border-black/[0.06] bg-white px-3 py-2"
                         >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="font-medium text-[#1D2129]">{t.label}</span>
-                            <span className="rounded bg-[#F5F6F8] px-1.5 py-0.5 font-mono text-[9px] text-[#6B7280]">
-                              {t.id}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 text-[11px] leading-snug text-[#6B7280]">{t.description}</div>
+                          <div className="font-medium text-[#18181B]">{t.label}</div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-[#71717A]">{t.description}</div>
                         </div>
                       ))}
                   </div>
@@ -636,7 +613,7 @@ export default function ChatWorkbench({
       <SessionShareModal
         open={shareOpen}
         sessionId={activeSessionId}
-        defaultTitle={sessions.find((s) => s.id === activeSessionId)?.title || `${currentAgent?.name || 'CorpDock'} 分析报告`}
+        defaultTitle={sessions.find((s) => s.id === activeSessionId)?.title || `${currentAgent?.name || '企坞'} 对话分享`}
         onClose={() => setShareOpen(false)}
       />
 
@@ -646,36 +623,37 @@ export default function ChatWorkbench({
           onClick={() => setShowShortcuts(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl"
+            className="w-full max-w-md rounded-2xl border border-black/[0.08] bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-3.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-                <Keyboard className="h-4 w-4 text-[#047857]" />
-                快捷键与效率指令速查
+            <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-3.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+                <Keyboard className="h-4 w-4 text-[#0D9468]" />
+                常用快捷键
               </div>
               <button
                 type="button"
+                aria-label="关闭快捷键说明"
                 onClick={() => setShowShortcuts(false)}
-                className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="divide-y divide-[#F2F3F5] px-5 py-2 text-xs">
+            <div className="divide-y divide-black/[0.05] px-5 py-2 text-xs">
               {[
-                { key: '⌘ K / Ctrl K', desc: '全局快捷跳转（对话 / 知识库 / Wiki / 产物 / 治理）' },
-                { key: '⌘ , / Ctrl ,', desc: '打开企业系统设置中心' },
-                { key: '@ 符号', desc: '在输入框中精准挂载知识库、单篇文档或企业技能' },
-                { key: '/ 符号', desc: '呼出团队斜杠快捷指令（/weekly /contract /kpi）' },
-                { key: '⌘ V / Ctrl V', desc: '直接粘贴剪贴板截图，触发多模态视觉分析' },
-                { key: 'Enter / Shift+Enter', desc: '发送指令 / 换行；运行中发送自动排队纠偏插话' },
-                { key: '双击会话标题', desc: '在侧边栏就地重命名历史会话，Enter 自动保存' },
-                { key: 'Esc', desc: '关闭引用溯源抽屉、文档原文或产物预览窗' },
+                { key: '⌘ K / Ctrl K', desc: '快速搜索和切换页面' },
+                { key: '⌘ , / Ctrl ,', desc: '打开系统设置' },
+                { key: '@', desc: '引用公司知识库、具体文档或技能' },
+                { key: '/', desc: '选择团队常用指令模板' },
+                { key: '⌘ V / Ctrl V', desc: '直接粘贴截图并让助手解读' },
+                { key: 'Enter / Shift+Enter', desc: '发送消息 / 换行' },
+                { key: '双击对话标题', desc: '直接修改历史对话名称' },
+                { key: 'Esc', desc: '关闭预览窗口或侧边栏' },
               ].map((row) => (
                 <div key={row.key} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="text-[#4E5969]">{row.desc}</span>
-                  <kbd className="shrink-0 rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1D2129]">
+                  <span className="text-[#52525B]">{row.desc}</span>
+                  <kbd className="shrink-0 rounded-md border border-black/[0.08] bg-[#F8F9FA] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#27272A]">
                     {row.key}
                   </kbd>
                 </div>

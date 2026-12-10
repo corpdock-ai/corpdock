@@ -235,7 +235,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
   return (
     <div className="max-w-4xl space-y-5 p-7">
       {toast && (
-        <div className="fixed right-6 top-6 z-50 flex items-center gap-2 rounded-lg border border-[#A7D7C0] bg-[#E6F4EE] px-4 py-2 text-xs font-medium text-[#065F46] shadow-md">
+        <div className="fixed right-6 top-6 z-50 flex items-center gap-2 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-2 text-xs font-medium text-[#0B7A56] shadow-md">
           <CheckCircle2 className="h-4 w-4" />
           {toast}
         </div>
@@ -244,15 +244,15 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1D2129]">
-            <Code2 className="h-5 w-5 text-[#047857]" />
+            <Code2 className="h-5 w-5 text-[#0D9468]" />
             API 集成与 OpenAI 兼容网关
           </h2>
           <p className="mt-1 text-xs text-[#86909C]">
             签发绑定企业员工身份的 `cd_sk_...` 密钥，让 Cursor、Dify、n8n、Python 脚本或企业 ERP 通过标准 OpenAI SDK 直接调用企坞 Agent、部门隔离知识库与 33 项工具，并自动执行离职秒停、RPM 限流与积分计费。
           </p>
         </div>
-        <div className="rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3 py-1.5 text-right">
-          <div className="text-[10px] font-medium text-[#065F46]">OpenAI Base URL</div>
+        <div className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-1.5 text-right">
+          <div className="text-[10px] font-medium text-[#0B7A56]">OpenAI Base URL</div>
           <div className="flex items-center gap-1.5 font-mono text-xs text-[#1D2129]">
             <span>{baseURL}</span>
             <button
@@ -261,7 +261,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                 navigator.clipboard?.writeText(baseURL)
                 notify('已复制 OpenAI Base URL')
               }}
-              className="rounded p-0.5 text-[#065F46] hover:bg-[#E6F4EE]"
+              className="rounded p-0.5 text-[#0B7A56] hover:bg-[#EEF7F3]"
               title="复制 Base URL"
             >
               <Copy className="h-3 w-3" />
@@ -274,7 +274,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
       <div className="grid grid-cols-3 gap-3">
         <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
           <div className="text-[11px] text-[#86909C]">生效中企业密钥</div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-[#065F46]">{activeKeyCount}</div>
+          <div className="mt-0.5 font-mono text-lg font-bold text-[#0B7A56]">{activeKeyCount}</div>
         </div>
         <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
           <div className="text-[11px] text-[#86909C]">累计 OpenAI 网关调用</div>
@@ -289,7 +289,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
       {/* Create Key Form */}
       <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-white p-5">
         <div className="flex items-center gap-2 text-xs font-semibold text-[#1D2129]">
-          <KeyRound className="h-4 w-4 text-[#047857]" />
+          <KeyRound className="h-4 w-4 text-[#0D9468]" />
           签发新的企业 API 密钥（仅存储 SHA-256 哈希，明文绝不落库）
         </div>
         <div className="grid gap-3 md:grid-cols-12">
@@ -377,14 +377,14 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
         </div>
         <div className="flex items-center justify-between pt-1">
           <div className="flex items-center gap-1.5 text-[11px] text-[#86909C]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#047857]" />
+            <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
             若绑定员工被管理员「离职停权」，其名下全部 API Key 将自动失效。
           </div>
           <button
             type="button"
             disabled={creating}
             onClick={createKey}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-4 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
           >
             <Plus className="h-3.5 w-3.5" />
             {creating ? '签发中...' : '签发 API Key'}
@@ -393,9 +393,9 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
 
         {/* One-time reveal banner */}
         {newlyCreatedKey && (
-          <div className="rounded-lg border border-[#A7D7C0] bg-[#E6F4EE] p-3.5">
+          <div className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-semibold text-[#065F46]">
+              <div className="text-xs font-semibold text-[#0B7A56]">
                 新密钥「{newlyCreatedKey.name}」已签发 —— 请立即复制，关闭后将无法再次查看完整明文！
               </div>
               <button
@@ -404,13 +404,13 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                   navigator.clipboard?.writeText(newlyCreatedKey.api_key)
                   notify('已复制完整 API Key 到剪贴板')
                 }}
-                className="inline-flex items-center gap-1 rounded-md bg-[#047857] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#065F46]"
+                className="inline-flex items-center gap-1 rounded-md bg-[#0D9468] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
               >
                 <Copy className="h-3 w-3" />
                 复制完整密钥
               </button>
             </div>
-            <div className="mt-2 select-all break-all rounded-md border border-[#A7D7C0] bg-white px-3 py-1.5 font-mono text-xs text-[#1D2129]">
+            <div className="mt-2 select-all break-all rounded-md border border-[#C5E6D8] bg-white px-3 py-1.5 font-mono text-xs text-[#1D2129]">
               {newlyCreatedKey.api_key}
             </div>
           </div>
@@ -469,7 +469,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                         ) : expired ? (
                           <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">已过期</span>
                         ) : (
-                          <span className="rounded-full bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">生效中</span>
+                          <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">生效中</span>
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-right">
@@ -508,7 +508,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
       <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#1D2129]">
-            <Terminal className="h-4 w-4 text-[#047857]" />
+            <Terminal className="h-4 w-4 text-[#0D9468]" />
             SDK / curl 快速接入示例
           </div>
           <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#F7F8FA] p-0.5 text-[11px]">
@@ -526,7 +526,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                 type="button"
                 onClick={() => setSnippetTab(t.id)}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  snippetTab === t.id ? 'bg-[#047857] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
+                  snippetTab === t.id ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
                 }`}
               >
                 {t.label}
@@ -574,7 +574,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
             type="button"
             disabled={testing || !effectiveTestKey}
             onClick={runLiveGatewayTest}
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50 md:col-span-3"
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50 md:col-span-3"
           >
             <Play className="h-3.5 w-3.5" />
             {testing ? '实弹调用中...' : '实弹验证网关'}

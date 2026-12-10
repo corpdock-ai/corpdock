@@ -36,7 +36,7 @@ export default function WikiRevisionDiffModal({
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
               <GitCompare className="h-4 w-4" />
             </div>
             <div>
@@ -46,7 +46,7 @@ export default function WikiRevisionDiffModal({
                   v{revision.revision}
                 </span>
                 <ArrowRight className="h-3.5 w-3.5 text-[#86909C]" />
-                <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[11px] text-[#065F46]">
+                <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[11px] text-[#0B7A56]">
                   当前 v{currentRevision}
                 </span>
               </div>
@@ -58,7 +58,7 @@ export default function WikiRevisionDiffModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-[#E6F4EE] px-2 py-0.5 font-mono text-[11px] font-medium text-[#065F46]">
+            <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 font-mono text-[11px] font-medium text-[#0B7A56]">
               +{diff.added} 行
             </span>
             <span className="rounded-full bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-medium text-rose-700">
@@ -70,7 +70,7 @@ export default function WikiRevisionDiffModal({
                 onRestore(revision.revision)
                 onClose()
               }}
-              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46]"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               确认回滚到 v{revision.revision}
@@ -99,7 +99,7 @@ export default function WikiRevisionDiffModal({
                     key={idx}
                     className={
                       row.kind === 'add'
-                        ? 'bg-[#E6F4EE]/75 text-[#065F46]'
+                        ? 'bg-[#EEF7F3]/75 text-[#0B7A56]'
                         : row.kind === 'del'
                           ? 'bg-rose-50/90 text-rose-800'
                           : 'bg-white text-[#4E5969]'

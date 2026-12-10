@@ -93,7 +93,7 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
       <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[#EAECEF] bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-3.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-            <Share2 className="h-4 w-4 text-[#047857]" />
+            <Share2 className="h-4 w-4 text-[#0D9468]" />
             分享只读分析报告快照
           </div>
           <button
@@ -106,8 +106,8 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
         </div>
 
         <div className="space-y-4 p-5 text-xs">
-          <div className="flex items-start gap-2 rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-3 text-[11px] text-[#065F46]">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#047857]" />
+          <div className="flex items-start gap-2 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-3 text-[11px] text-[#0B7A56]">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9468]" />
             <span>
               快照仅保留脱敏后的提问、回答、Mermaid 图表与出处标题；<strong>不会</strong>泄露思维链、原始 SQL 返回行、凭据或您的私密会话历史，且随时可一键吊销。
             </span>
@@ -152,7 +152,7 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
                   type="checkbox"
                   checked={includeTools}
                   onChange={(e) => setIncludeTools(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded accent-[#047857]"
+                  className="h-3.5 w-3.5 rounded accent-[#0D9468]"
                 />
                 展示调用工具名称徽章
               </label>
@@ -162,14 +162,14 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
               type="button"
               disabled={creating}
               onClick={handleCreate}
-              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#047857] text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D9468] text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
             >
               <Link2 className="h-3.5 w-3.5" />
               {creating ? '正在生成脱敏快照...' : '生成并复制只读分享链接'}
             </button>
 
             {msg && (
-              <div className="rounded-lg border border-[#A7D7C0] bg-[#E6F4EE] px-3 py-2 text-[11px] font-medium text-[#065F46]">
+              <div className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3 py-2 text-[11px] font-medium text-[#0B7A56]">
                 {msg}
               </div>
             )}
@@ -192,7 +192,7 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
                           {sh.revoked ? (
                             <span className="rounded bg-rose-50 px-1.5 py-0 text-[10px] text-rose-600">已吊销</span>
                           ) : (
-                            <span className="rounded bg-[#E6F4EE] px-1.5 py-0 text-[10px] text-[#065F46]">生效中</span>
+                            <span className="rounded bg-[#EEF7F3] px-1.5 py-0 text-[10px] text-[#0B7A56]">生效中</span>
                           )}
                         </div>
                         <div className="mt-0.5 text-[10px] text-[#86909C]">
@@ -208,16 +208,16 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
                               setCopiedToken(sh.token)
                               setTimeout(() => setCopiedToken(''), 1500)
                             }}
-                            className="rounded border border-[#E5E7EB] bg-white p-1 text-[#4E5969] hover:text-[#065F46]"
+                            className="rounded border border-[#E5E7EB] bg-white p-1 text-[#4E5969] hover:text-[#0B7A56]"
                             title="复制链接"
                           >
-                            {copiedToken === sh.token ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
+                            {copiedToken === sh.token ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
                           </button>
                           <a
                             href={sh.share_path}
                             target="_blank"
                             rel="noreferrer"
-                            className="rounded border border-[#E5E7EB] bg-white p-1 text-[#4E5969] hover:text-[#065F46]"
+                            className="rounded border border-[#E5E7EB] bg-white p-1 text-[#4E5969] hover:text-[#0B7A56]"
                             title="新窗口预览"
                           >
                             <ExternalLink className="h-3 w-3" />

@@ -86,13 +86,13 @@ export default function ShareSnapshotView({ token }: Props) {
       <header className="sticky top-0 z-20 border-b border-[#EAECEF] bg-white/95 backdrop-blur-xs print:hidden">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#047857] text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0D9468] text-white">
               <Bot className="h-4 w-4" />
             </div>
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
                 <span>CorpDock 企坞</span>
-                <span className="rounded-full border border-[#A7D7C0] bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
+                <span className="rounded-full border border-[#C5E6D8] bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
                   只读脱敏分享快照
                 </span>
               </div>
@@ -105,15 +105,15 @@ export default function ShareSnapshotView({ token }: Props) {
               <button
                 type="button"
                 onClick={copyMarkdown}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
               >
-                {copied ? <Check className="h-3.5 w-3.5 text-[#047857]" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? '已复制 MD' : '复制 Markdown'}
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
               >
                 <Printer className="h-3.5 w-3.5" />
                 打印 / 另存 PDF
@@ -135,7 +135,7 @@ export default function ShareSnapshotView({ token }: Props) {
             <p className="mt-2 text-xs leading-relaxed text-[#86909C]">{error}</p>
             <a
               href="/"
-              className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
+              className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
             >
               返回企坞工作台
             </a>
@@ -147,11 +147,11 @@ export default function ShareSnapshotView({ token }: Props) {
               <h1 className="text-xl font-bold text-[#1D2129]">{data.title}</h1>
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#4E5969]">
                 <span className="inline-flex items-center gap-1">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#047857]" />
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
                   分享人：<strong>{data.author_name}</strong>（{data.department_name}）
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <Bot className="h-3.5 w-3.5 text-[#047857]" />
+                  <Bot className="h-3.5 w-3.5 text-[#0D9468]" />
                   {data.agent_name}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[#86909C]">
@@ -175,7 +175,7 @@ export default function ShareSnapshotView({ token }: Props) {
               {(data.items || []).map((item, idx) =>
                 item.role === 'user' ? (
                   <div key={idx} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl border border-[#A7D7C0] bg-[#E6F4EE] px-4 py-3 text-sm leading-relaxed text-[#14532D]">
+                    <div className="max-w-[85%] rounded-2xl border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-3 text-sm leading-relaxed text-[#14532D]">
                       {item.content}
                     </div>
                   </div>
@@ -186,12 +186,12 @@ export default function ShareSnapshotView({ token }: Props) {
                   >
                     {item.tools && item.tools.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 border-b border-[#F2F3F5] pb-2.5 text-[11px] text-[#4E5969]">
-                        <Wrench className="h-3.5 w-3.5 text-[#047857]" />
+                        <Wrench className="h-3.5 w-3.5 text-[#0D9468]" />
                         <span>已调用能力：</span>
                         {item.tools.map((t) => (
                           <span
                             key={t}
-                            className="rounded-md bg-[#F2FAF6] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]"
+                            className="rounded-md bg-[#F6FBF9] px-1.5 py-0.5 font-mono text-[10px] text-[#0B7A56]"
                           >
                             {t}
                           </span>
@@ -206,7 +206,7 @@ export default function ShareSnapshotView({ token }: Props) {
                     {item.citations && item.citations.length > 0 && (
                       <div className="border-t border-[#F2F3F5] pt-3">
                         <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#4E5969]">
-                          <BookOpen className="h-3.5 w-3.5 text-[#047857]" />
+                          <BookOpen className="h-3.5 w-3.5 text-[#0D9468]" />
                           参考知识库出处 ({item.citations.length})
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -215,7 +215,7 @@ export default function ShareSnapshotView({ token }: Props) {
                               key={ci}
                               className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 py-1 text-[11px] text-[#4E5969]"
                             >
-                              <span className="font-mono font-semibold text-[#065F46]">[{c.index ?? ci + 1}]</span>
+                              <span className="font-mono font-semibold text-[#0B7A56]">[{c.index ?? ci + 1}]</span>
                               <span>{c.title || '企业文档'}</span>
                               {c.kb_name && <span className="text-[#86909C]">· {c.kb_name}</span>}
                             </span>

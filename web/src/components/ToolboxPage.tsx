@@ -26,21 +26,21 @@ export default function ToolboxPage({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Crisp Top Sub-Nav Bar (WeKnora Toolbox style) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white px-6 py-3">
+      {/* Crisp Top Sub-Nav Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-white px-6 py-3">
         <div>
-          <div className="text-sm font-semibold text-[#1D2129]">工具箱 · 扩展能力中心</div>
-          <div className="mt-0.5 text-[11px] text-[#86909C]">
-            统一管理企业技能包（Skills 2.0）、外部 MCP 连接器、只读 SQL 业务库、质量回归评测（Evals）与快捷 `/` 指令
+          <div className="text-sm font-semibold text-[#18181B]">工具箱</div>
+          <div className="mt-0.5 text-xs text-[#71717A]">
+            管理业务技能、外部系统连接、数据查询与团队常用指令。
           </div>
         </div>
-        <div className="inline-flex flex-wrap rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-1">
+        <div className="inline-flex flex-wrap rounded-xl border border-black/[0.07] bg-[#F8F9FA] p-1">
           {[
-            { id: 'skills', label: '企业技能 2.0', icon: Sparkles },
-            { id: 'connectors', label: 'MCP 连接器', icon: Plug },
-            { id: 'datasources', label: '只读数据库 (SQL)', icon: Database },
-            { id: 'evals', label: '质量评测 Evals', icon: FlaskConical },
-            { id: 'commands', label: '快捷 / 指令', icon: Terminal },
+            { id: 'skills', label: '业务技能', icon: Sparkles },
+            { id: 'connectors', label: '外部连接', icon: Plug },
+            { id: 'datasources', label: '数据查询', icon: Database },
+            { id: 'evals', label: '效果评测', icon: FlaskConical },
+            { id: 'commands', label: '常用指令', icon: Terminal },
           ].map((item) => {
             const Icon = item.icon
             const active = tab === item.id
@@ -50,8 +50,8 @@ export default function ToolboxPage({
                 onClick={() => setTab(item.id as any)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   active
-                    ? 'bg-white text-[#065F46] shadow-2xs'
-                    : 'text-[#4E5969] hover:text-[#1D2129]'
+                    ? 'bg-white text-[#0B7A56] shadow-2xs'
+                    : 'text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />

@@ -115,7 +115,7 @@ export default function SecurityCenterPage() {
                   save({ block_high_risk_skill_install: true }, '已开启高风险技能强制拦截')
                 }
               }}
-              className="h-4 w-4 accent-[#047857]"
+              className="h-4 w-4 accent-[#0D9468]"
             />
             <span className={cfg.block_high_risk_skill_install ? 'text-emerald-700' : 'text-amber-600'}>
               {cfg.block_high_risk_skill_install ? '已开启拦截' : '已关闭'}
@@ -153,7 +153,7 @@ export default function SecurityCenterPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-            <Lock className="h-4 w-4 text-[#065F46]" />
+            <Lock className="h-4 w-4 text-[#0B7A56]" />
             默认权限与沙箱护栏
           </div>
           <div className="space-y-3 text-xs">
@@ -170,7 +170,7 @@ export default function SecurityCenterPage() {
                     onClick={() => save({ default_permission_mode: m.id })}
                     className={`rounded-lg border px-3 py-2 text-left font-medium ${
                       cfg.default_permission_mode === m.id
-                        ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                        ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
                         : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]'
                     }`}
                   >
@@ -193,7 +193,7 @@ export default function SecurityCenterPage() {
                 type="checkbox"
                 checked={!!cfg.sandbox_file_backup}
                 onChange={(e) => save({ sandbox_file_backup: e.target.checked })}
-                className="h-4 w-4 accent-[#047857]"
+                className="h-4 w-4 accent-[#0D9468]"
               />
             </label>
           </div>
@@ -219,7 +219,7 @@ export default function SecurityCenterPage() {
                 type="checkbox"
                 checked={!!cfg.sensitive_data_redaction}
                 onChange={(e) => save({ sensitive_data_redaction: e.target.checked })}
-                className="h-4 w-4 accent-[#047857]"
+                className="h-4 w-4 accent-[#0D9468]"
               />
             </label>
 
@@ -237,7 +237,7 @@ export default function SecurityCenterPage() {
                 type="checkbox"
                 checked={cfg.memory_enabled !== false}
                 onChange={(e) => save({ memory_enabled: e.target.checked })}
-                className="h-4 w-4 accent-[#047857]"
+                className="h-4 w-4 accent-[#0D9468]"
               />
             </label>
           </div>
@@ -248,10 +248,10 @@ export default function SecurityCenterPage() {
       <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-            <FlaskConical className="h-4 w-4 text-[#047857]" />
+            <FlaskConical className="h-4 w-4 text-[#0D9468]" />
             安全防线实弹演练台（DLP 脱敏 + 双层 SSRF 预检）
           </div>
-          <span className="rounded-full bg-[#E6F4EE] px-2.5 py-0.5 text-[10px] font-medium text-[#065F46]">
+          <span className="rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
             实时调用 Go 策略引擎 · 仅限超管
           </span>
         </div>
@@ -265,7 +265,7 @@ export default function SecurityCenterPage() {
                 type="button"
                 disabled={testingSec || !dlpInput.trim()}
                 onClick={() => runSecurityTest('dlp')}
-                className="rounded-lg bg-[#047857] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                className="rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
               >
                 实弹脱敏
               </button>
@@ -278,11 +278,11 @@ export default function SecurityCenterPage() {
               value={dlpInput}
               onChange={(e) => setDlpInput(e.target.value)}
               placeholder="粘贴包含手机号、身份证号、OpenAI/企坞/阿里云/腾讯云密钥或 PEM 私钥的文本..."
-              className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2.5 font-mono text-[11px] text-[#1D2129] focus:border-[#047857] focus:outline-none"
+              className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2.5 font-mono text-[11px] text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
             />
             {dlpResult && (
-              <div className="space-y-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] p-3">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#065F46]">
+              <div className="space-y-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] p-3">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#0B7A56]">
                   <span>命中 {dlpResult.hits} 处敏感信息</span>
                   <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
                     手机 {dlpResult.breakdown?.phones || 0}
@@ -308,14 +308,14 @@ export default function SecurityCenterPage() {
           <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4 text-xs">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
-                <Globe className="h-3.5 w-3.5 text-[#047857]" />
+                <Globe className="h-3.5 w-3.5 text-[#0D9468]" />
                 2. 双层 SSRF URL 拦截预检
               </span>
               <button
                 type="button"
                 disabled={testingSec || !ssrfUrl.trim()}
                 onClick={() => runSecurityTest('ssrf')}
-                className="rounded-lg bg-[#047857] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                className="rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
               >
                 检测 URL
               </button>
@@ -327,7 +327,7 @@ export default function SecurityCenterPage() {
               value={ssrfUrl}
               onChange={(e) => setSsrfUrl(e.target.value)}
               placeholder="输入任意 URL 测试外网抓取与内网插件两套 SSRF 防线..."
-              className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-[11px] text-[#1D2129] focus:border-[#047857] focus:outline-none"
+              className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-[11px] text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
             />
             <div className="flex flex-wrap gap-1.5 text-[10px]">
               {[
@@ -342,7 +342,7 @@ export default function SecurityCenterPage() {
                     setSsrfUrl(s.url)
                     runSecurityTest('ssrf', s.url)
                   }}
-                  className="rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                  className="rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                 >
                   试测：{s.label}
                 </button>

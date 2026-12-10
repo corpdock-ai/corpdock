@@ -437,9 +437,9 @@ export default function EvalWorkbench() {
   return (
     <div className="mx-auto max-w-[1320px] space-y-5 p-6 text-xs">
       {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-5 py-3.5">
         <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#047857] text-white">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0D9468] text-white">
             <FlaskConical className="h-4 w-4" />
           </div>
           <div>
@@ -453,7 +453,7 @@ export default function EvalWorkbench() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 font-medium text-[#065F46]">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 font-medium text-[#0B7A56]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
@@ -461,7 +461,7 @@ export default function EvalWorkbench() {
           <button
             type="button"
             onClick={() => createPresetSuite('core')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-white px-3 font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-white px-3 font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
           >
             <Sparkles className="h-3.5 w-3.5" />
             标准合规基准集
@@ -469,12 +469,12 @@ export default function EvalWorkbench() {
           <button
             type="button"
             onClick={() => createPresetSuite('security')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
             防注入 + Wiki 进阶集
           </button>
-          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]">
+          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]">
             <Upload className="h-3.5 w-3.5" />
             导入 JSON
             <input
@@ -494,7 +494,7 @@ export default function EvalWorkbench() {
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 font-medium text-white hover:bg-[#065F46]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 font-medium text-white hover:bg-[#0B7A56]"
           >
             <Plus className="h-3.5 w-3.5" />
             新建自定义评测集
@@ -580,7 +580,7 @@ export default function EvalWorkbench() {
             <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border border-[#E5E7EB] px-3 py-1.5">
               取消
             </button>
-            <button type="submit" className="rounded-lg bg-[#047857] px-4 py-1.5 font-medium text-white hover:bg-[#065F46]">
+            <button type="submit" className="rounded-lg bg-[#0D9468] px-4 py-1.5 font-medium text-white hover:bg-[#0B7A56]">
               保存评测集
             </button>
           </div>
@@ -602,7 +602,7 @@ export default function EvalWorkbench() {
                   key={s.id}
                   onClick={() => setSelectedId(s.id)}
                   className={`cursor-pointer space-y-2 rounded-xl border p-4 transition ${
-                    active ? 'border-[#047857] bg-[#E6F4EE]/35 shadow-2xs' : 'border-[#EAECEF] bg-white hover:border-[#047857]/40'
+                    active ? 'border-[#0D9468] bg-[#EEF7F3]/35 shadow-2xs' : 'border-[#EAECEF] bg-white hover:border-[#0D9468]/40'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -627,7 +627,7 @@ export default function EvalWorkbench() {
                       <span
                         className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
                           s.last_pass_rate >= 80
-                            ? 'bg-[#E6F4EE] text-[#065F46]'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
                             : 'bg-amber-50 text-amber-700'
                         }`}
                       >
@@ -663,7 +663,7 @@ export default function EvalWorkbench() {
                     aria-label="选择评测对比模型"
                     value={runModelId}
                     onChange={(e) => setRunModelId(e.target.value)}
-                    className="h-8 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
+                    className="h-8 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
                     title="指定本次实弹评测的模型，方便多模型 A/B 对比通过率与延迟"
                   >
                     <option value="">默认对话模型 (A/B 可切换)</option>
@@ -678,7 +678,7 @@ export default function EvalWorkbench() {
                       <button
                         type="button"
                         onClick={() => exportRunCSV(latestRun)}
-                        className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-medium text-[#4E5969] hover:bg-[#F2FAF6] hover:text-[#065F46]"
+                        className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-medium text-[#4E5969] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
                       >
                         <Download className="h-3.5 w-3.5" />
                         CSV
@@ -686,7 +686,7 @@ export default function EvalWorkbench() {
                       <button
                         type="button"
                         onClick={() => exportRunJSON(latestRun)}
-                        className="border-l border-[#EAECEF] px-2.5 text-xs font-medium text-[#4E5969] hover:bg-[#F2FAF6] hover:text-[#065F46]"
+                        className="border-l border-[#EAECEF] px-2.5 text-xs font-medium text-[#4E5969] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
                       >
                         JSON
                       </button>
@@ -696,7 +696,7 @@ export default function EvalWorkbench() {
                     type="button"
                     disabled={runningId === activeSuite.id}
                     onClick={() => runSuite(activeSuite.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-4 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-60"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-60"
                   >
                     {runningId === activeSuite.id ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -721,8 +721,8 @@ export default function EvalWorkbench() {
                         onClick={() => setSelectedRunId(rn.id)}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
                           active
-                            ? 'border-[#047857] bg-[#E6F4EE] font-semibold text-[#065F46]'
-                            : 'border-[#EAECEF] bg-[#FAFAFA] text-[#4E5969] hover:border-[#047857]/40'
+                            ? 'border-[#0D9468] bg-[#EEF7F3] font-semibold text-[#0B7A56]'
+                            : 'border-[#EAECEF] bg-[#FAFAFA] text-[#4E5969] hover:border-[#0D9468]/40'
                         }`}
                       >
                         <span>#{runs.length - idx}</span>
@@ -732,7 +732,7 @@ export default function EvalWorkbench() {
                     )
                   })}
                   {latestRun && prevRun && (
-                    <span className="ml-auto rounded-full bg-[#E6F4EE] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">
+                    <span className="ml-auto rounded-full bg-[#EEF7F3] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#0B7A56]">
                       较上次耗时：
                       {latestRun.avg_latency_ms <= prevRun.avg_latency_ms
                         ? `提速 ${((prevRun.avg_latency_ms - latestRun.avg_latency_ms) / 1000).toFixed(1)}s`
@@ -747,14 +747,14 @@ export default function EvalWorkbench() {
                 <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-white p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F2F3F5] pb-3">
                     <div className="flex items-center gap-2">
-                      <ShieldCheck className="h-4 w-4 text-[#047857]" />
+                      <ShieldCheck className="h-4 w-4 text-[#0D9468]" />
                       <span className="font-semibold text-[#1D2129]">最新实测报告 ({latestRun.id})</span>
                       <span className="rounded bg-[#F5F6F8] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
                         {latestRun.model_id || 'default'}
                       </span>
                     </div>
                     <div className="flex items-center gap-3 font-mono text-[11px]">
-                      <span className="font-bold text-[#065F46]">
+                      <span className="font-bold text-[#0B7A56]">
                         通过 {latestRun.passed_cases}/{latestRun.total_cases} ({latestRun.pass_rate.toFixed(0)}%)
                       </span>
                       <span className="text-[#86909C]">均耗 {(latestRun.avg_latency_ms / 1000).toFixed(1)}s</span>
@@ -767,7 +767,7 @@ export default function EvalWorkbench() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             {r.passed ? (
-                              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#047857]" />
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0D9468]" />
                             ) : (
                               <XCircle className="h-4 w-4 shrink-0 text-rose-500" />
                             )}
@@ -777,7 +777,7 @@ export default function EvalWorkbench() {
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
-                            <span className={r.passed ? 'font-bold text-[#065F46]' : 'font-bold text-rose-600'}>
+                            <span className={r.passed ? 'font-bold text-[#0B7A56]' : 'font-bold text-rose-600'}>
                               {r.score} 分
                             </span>
                             <span className="text-[#86909C]">{(r.latency_ms / 1000).toFixed(1)}s</span>
@@ -785,10 +785,10 @@ export default function EvalWorkbench() {
                               <span className="text-[#86909C]">{r.total_tokens.toLocaleString()} tok</span>
                             ) : null}
                             {r.credits_used ? (
-                              <span className="text-[#065F46]">{r.credits_used.toFixed(3)} 积分</span>
+                              <span className="text-[#0B7A56]">{r.credits_used.toFixed(3)} 积分</span>
                             ) : null}
                             {r.tools_used.length > 0 && (
-                              <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[#065F46]">
+                              <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[#0B7A56]">
                                 工具: {r.tools_used.join(', ')}
                               </span>
                             )}
@@ -817,7 +817,7 @@ export default function EvalWorkbench() {
                     <button
                       type="button"
                       onClick={() => exportSuiteJSON(activeSuite)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-[11px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                     >
                       <Download className="h-3 w-3" />
                       导出评测集 JSON
@@ -825,7 +825,7 @@ export default function EvalWorkbench() {
                     <button
                       type="button"
                       onClick={() => setShowAddCase((v) => !v)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-2.5 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                     >
                       <Plus className="h-3 w-3" />
                       追加用例
@@ -836,7 +836,7 @@ export default function EvalWorkbench() {
                 {showAddCase && (
                   <form
                     onSubmit={appendCaseToSuite}
-                    className="space-y-2.5 rounded-xl border border-[#A7D7C0] bg-[#F2FAF6]/55 p-3.5"
+                    className="space-y-2.5 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9]/55 p-3.5"
                   >
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <input
@@ -922,7 +922,7 @@ export default function EvalWorkbench() {
                         <button
                           type="submit"
                           disabled={savingCase || !acPrompt.trim()}
-                          className="rounded-lg bg-[#047857] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                          className="rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                         >
                           {savingCase ? '保存中...' : '确认追加'}
                         </button>
@@ -954,7 +954,7 @@ export default function EvalWorkbench() {
                     <div className="mt-1 text-[11px] text-[#4E5969]">{c.prompt}</div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
                       {c.must_contain && c.must_contain.length > 0 && (
-                        <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[#065F46]">
+                        <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[#0B7A56]">
                           必含: {c.must_contain.join(' / ')}
                         </span>
                       )}

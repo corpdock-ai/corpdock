@@ -32,7 +32,7 @@ const TYPE_STYLE: Record<string, { label: string; color: string; badge: string }
   department: { label: '部门', color: '#0D9488', badge: 'bg-teal-50 text-teal-700 border-teal-200' },
   location: { label: '地点/城市', color: '#EA580C', badge: 'bg-orange-50 text-orange-700 border-orange-200' },
   product: { label: '产品/服务', color: '#9333EA', badge: 'bg-purple-50 text-purple-700 border-purple-200' },
-  policy: { label: '制度政策', color: '#065F46', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  policy: { label: '制度政策', color: '#0B7A56', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   rule: { label: '规则条款', color: '#7C3AED', badge: 'bg-violet-50 text-violet-700 border-violet-200' },
   quota: { label: '额度标准', color: '#D97706', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
   process: { label: '审批流程', color: '#DC2626', badge: 'bg-red-50 text-red-700 border-red-200' },
@@ -393,7 +393,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
               <Network className="h-4 w-4" />
             </div>
             <div>
@@ -424,7 +424,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             <button
               onClick={extractGraph}
               disabled={extracting}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
             >
               <Sparkles className={`h-3.5 w-3.5 ${extracting ? 'animate-spin' : ''}`} />
               {extracting ? '图谱抽取中...' : '一键抽取构建图谱'}
@@ -448,7 +448,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   onClick={() => setViewMode(tab.id as any)}
                   className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
                     viewMode === tab.id
-                      ? 'bg-[#E6F4EE] text-[#065F46]'
+                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
                       : 'text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]'
                   }`}
                 >
@@ -473,14 +473,14 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             )}
             <button
               onClick={() => setShowAddEnt(true)}
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 text-[11px] text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               <Plus className="h-3 w-3" />
               实体
             </button>
             <button
               onClick={() => setShowAddRel(true)}
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 text-[11px] text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               <Plus className="h-3 w-3" />
               关系
@@ -491,7 +491,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
 
       {/* Quick Manual Add Modals */}
       {showAddEnt && (
-        <div className="grid gap-2 rounded-xl border border-[#047857]/30 bg-[#E6F4EE]/40 p-3.5 sm:grid-cols-5">
+        <div className="grid gap-2 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3]/40 p-3.5 sm:grid-cols-5">
           <input
             id="kg-new-ent-name"
             name="kg_new_ent_name"
@@ -536,7 +536,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
           <div className="flex items-center gap-1.5">
             <button
               onClick={handleAddEntity}
-              className="h-8 flex-1 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white"
+              className="h-8 flex-1 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white"
             >
               保存
             </button>
@@ -614,7 +614,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                 <button
                   onClick={() => setFilterType('')}
                   className={`rounded-full px-2 py-0.5 text-[10px] ${
-                    filterType === '' ? 'bg-[#047857] text-white' : 'bg-white text-[#4E5969]'
+                    filterType === '' ? 'bg-[#0D9468] text-white' : 'bg-white text-[#4E5969]'
                   }`}
                 >
                   全部 ({entities.length})
@@ -627,7 +627,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                       key={k}
                       onClick={() => setFilterType(k)}
                       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${
-                        filterType === k ? 'bg-[#047857] text-white' : 'bg-white text-[#4E5969]'
+                        filterType === k ? 'bg-[#0D9468] text-white' : 'bg-white text-[#4E5969]'
                       }`}
                     >
                       <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: v.color }} />
@@ -646,7 +646,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                     onChange={(e) => setKeyword(e.target.value)}
                     placeholder="检索节点..."
                     aria-label="检索知识图谱节点"
-                    className="h-6 w-28 rounded-md border border-[#E5E7EB] bg-white pl-6 pr-2 text-[11px] text-[#1D2129] focus:w-36 focus:border-[#047857] focus:outline-none transition-all"
+                    className="h-6 w-28 rounded-md border border-[#E5E7EB] bg-white pl-6 pr-2 text-[11px] text-[#1D2129] focus:w-36 focus:border-[#0D9468] focus:outline-none transition-all"
                   />
                 </div>
                 <button
@@ -676,7 +676,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                     setFilterType('')
                   }}
                   title="重置缩放、筛选与节点位置"
-                  className="rounded p-1 hover:bg-white hover:text-[#065F46]"
+                  className="rounded p-1 hover:bg-white hover:text-[#0B7A56]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                 </button>
@@ -686,7 +686,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                       type="button"
                       onClick={exportGraphMermaid}
                       title="复制当前子图为 Mermaid flowchart 代码"
-                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 text-[10px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 text-[10px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                     >
                       <Copy className="h-2.5 w-2.5" />
                       Mermaid
@@ -695,7 +695,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                       type="button"
                       onClick={exportGraphJSON}
                       title="导出当前图谱实体与关系 JSON"
-                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 text-[10px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 text-[10px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                     >
                       <Download className="h-2.5 w-2.5" />
                       JSON
@@ -744,7 +744,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                           y1={s.y}
                           x2={t.x}
                           y2={t.y}
-                          stroke={highlighted ? '#047857' : '#CBD5E1'}
+                          stroke={highlighted ? '#0D9468' : '#CBD5E1'}
                           strokeWidth={highlighted ? 2.2 : 1.3}
                           markerEnd="url(#cd-arrow)"
                         />
@@ -754,8 +754,8 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                           width={Math.min(88, r.relation.length * 11 + 16)}
                           height={16}
                           rx={8}
-                          fill={highlighted ? '#E6F4EE' : '#FFFFFF'}
-                          stroke={highlighted ? '#047857' : '#E5E7EB'}
+                          fill={highlighted ? '#EEF7F3' : '#FFFFFF'}
+                          stroke={highlighted ? '#0D9468' : '#E5E7EB'}
                           strokeWidth={0.8}
                         />
                         <text
@@ -763,7 +763,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                           y={my + 2.5}
                           textAnchor="middle"
                           fontSize="9"
-                          fill={highlighted ? '#065F46' : '#64748B'}
+                          fill={highlighted ? '#0B7A56' : '#64748B'}
                         >
                           {r.relation.length > 7 ? r.relation.slice(0, 7) + '…' : r.relation}
                         </text>
@@ -820,14 +820,14 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[#1D2129]">节点检视器与关联三元组</span>
               {selectedEntity && (
-                <button onClick={() => setSelectedEntity('')} className="text-[11px] text-[#065F46] hover:underline">
+                <button onClick={() => setSelectedEntity('')} className="text-[11px] text-[#0B7A56] hover:underline">
                   显示全部
                 </button>
               )}
             </div>
 
             {selectedEntityObj ? (
-              <div className="space-y-2.5 rounded-xl border border-[#047857]/25 bg-[#E6F4EE]/35 p-3 text-xs">
+              <div className="space-y-2.5 rounded-xl border border-[#0D9468]/25 bg-[#EEF7F3]/35 p-3 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="text-sm font-semibold text-[#1D2129]">{selectedEntityObj.name}</div>
@@ -877,11 +877,11 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         onClick={() => setSelectedEntity(r.source_entity)}
-                        className="font-semibold text-[#1D2129] hover:text-[#065F46]"
+                        className="font-semibold text-[#1D2129] hover:text-[#0B7A56]"
                       >
                         {r.source_entity}
                       </button>
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#E6F4EE] px-2 py-0.5 text-[10px] text-[#065F46]">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] text-[#0B7A56]">
                         {r.relation}
                         <ArrowRight className="h-2.5 w-2.5" />
                       </span>
@@ -936,7 +936,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                     key={e.id}
                     onClick={() => setSelectedEntity(selectedEntity === e.name ? '' : e.name)}
                     className={`flex cursor-pointer items-start justify-between gap-2 rounded-lg border p-2.5 text-xs ${
-                      selectedEntity === e.name ? 'border-[#047857] bg-[#E6F4EE]/50' : 'border-[#F2F3F5] hover:bg-[#F7F8FA]'
+                      selectedEntity === e.name ? 'border-[#0D9468] bg-[#EEF7F3]/50' : 'border-[#F2F3F5] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     <div className="min-w-0">
@@ -953,7 +953,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                 <div key={r.id} className="rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] p-3 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded bg-white px-2 py-0.5 font-semibold text-[#1D2129]">{r.source_entity}</span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EE] px-2 py-0.5 text-[10px] text-[#065F46]">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] text-[#0B7A56]">
                       <GitBranch className="h-2.5 w-2.5" />
                       {r.relation}
                     </span>
@@ -995,7 +995,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             <button
               onClick={runGraphQuery}
               disabled={querying}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#047857] px-4 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
             >
               <Waypoints className="h-3.5 w-3.5" />
               {querying ? '图谱推理中...' : '执行 GraphRAG 多跳检索'}
@@ -1005,7 +1005,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
           {queryRes && (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full bg-[#E6F4EE] px-2.5 py-0.5 font-medium text-[#065F46]">
+                <span className="rounded-full bg-[#EEF7F3] px-2.5 py-0.5 font-medium text-[#0B7A56]">
                   引擎：{queryRes.engine_used}
                 </span>
                 <span className="rounded-full bg-[#F2F3F5] px-2.5 py-0.5 text-[#4E5969]">
@@ -1024,7 +1024,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                         Hop {p.hop}
                       </span>
                       <span className="font-semibold text-[#1D2129]">{p.source_entity}</span>
-                      <span className="text-[#065F46]">—[{p.relation}]→</span>
+                      <span className="text-[#0B7A56]">—[{p.relation}]→</span>
                       <span className="font-semibold text-emerald-700">{p.target_entity}</span>
                       {p.evidence && <span className="text-[11px] text-[#86909C]">｜ {p.evidence}</span>}
                     </div>
@@ -1041,7 +1041,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   <div className="text-xs font-semibold text-[#1D2129]">图谱关联原文切片 ({queryRes.linked_chunks.length})</div>
                   {queryRes.linked_chunks.map((c, i) => (
                     <div key={i} className="rounded-lg border border-[#E5E7EB] bg-white p-2.5 text-xs">
-                      <div className="font-medium text-[#065F46]">
+                      <div className="font-medium text-[#0B7A56]">
                         《{c.title}》 {c.heading_path ? `§ ${c.heading_path}` : ''}
                       </div>
                       <div className="mt-1 text-[#4E5969]">{c.content}</div>
@@ -1147,14 +1147,14 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={testLightRAG}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               测试 LightRAG 连通性
             </button>
             <button
               onClick={saveLightRAG}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
             >
               保存图谱插件配置
             </button>

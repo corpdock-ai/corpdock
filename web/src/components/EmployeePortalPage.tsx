@@ -79,43 +79,39 @@ export default function EmployeePortalPage({
   return (
     <div className="mx-auto max-w-[1400px] space-y-6 p-6">
       {/* Hero Banner */}
-      <div className="rounded-2xl border border-[#A7D7C0] bg-gradient-to-r from-[#E6F4EE]/75 via-white to-[#F2FAF6] p-6">
+      <div className="rounded-2xl border border-black/[0.07] bg-[#F8F9FA] p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#065F46] shadow-2xs">
-              <Sparkles className="h-3 w-3" />
-              CorpDock 员工 AI 应用广场 · 飞书 / 钉钉 / 企微 / Web 统一入口
-            </div>
-            <h1 className="text-xl font-bold text-[#1D2129]">今天想让哪位企业数字员工帮你干活？</h1>
-            <p className="text-xs text-[#4E5969]">
-              已按部门权限自动过滤可用智能体、企业技能包与 / 快捷指令；点击任意卡片即刻进入沙箱与 RAG 工作台。
+            <h1 className="text-xl font-semibold text-[#18181B]">应用广场</h1>
+            <p className="text-xs text-[#71717A]">
+              选择常用助手、精选技能或快捷指令，直接开始处理日常工作。
             </p>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <select
               id="portal-dept-filter"
               name="portal_dept_filter"
-              aria-label="按部门视角筛选应用广场"
+              aria-label="按部门筛选应用"
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
-              className="h-9 max-w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129]"
+              className="h-9 max-w-full rounded-xl border border-black/[0.1] bg-white px-3 text-xs font-medium text-[#18181B]"
             >
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
-                  视角：{d.name}
+                  部门：{d.name}
                 </option>
               ))}
             </select>
             <div className="relative w-full sm:w-56">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#86909C]" />
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#A1A1AA]" />
               <input
                 id="portal-search"
                 name="portal_search"
-                aria-label="搜索数字员工或能力"
+                aria-label="搜索助手或应用"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
-                placeholder="搜索数字员工或能力..."
-                className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs"
+                placeholder="搜索助手或应用..."
+                className="h-9 w-full rounded-xl border border-black/[0.1] bg-white pl-8 pr-3 text-xs"
               />
             </div>
           </div>
@@ -125,34 +121,30 @@ export default function EmployeePortalPage({
       {/* Published Agents Marketplace */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-            <Bot className="h-4 w-4 text-[#065F46]" />
-            企业已发布数字员工 ({visibleAgents.length})
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+            <Bot className="h-4 w-4 text-[#0D9468]" />
+            可用助手 ({visibleAgents.length})
           </h2>
-          <span className="text-[11px] text-[#86909C]">支持点击示例问题一键直达对话</span>
+          <span className="text-xs text-[#8E95A2]">点击卡片即可发起对话</span>
         </div>
 
         {visibleAgents.length === 0 ? (
-          <div className="rounded-2xl border border-[#A7D7C0]/80 bg-white p-6">
+          <div className="rounded-2xl border border-black/[0.08] bg-white p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="max-w-2xl space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EE] px-2.5 py-0.5 text-[11px] font-medium text-[#065F46]">
-                  <Sparkles className="h-3 w-3" />
-                  开箱即用 · 内置 33 工具通用企业助手
-                </div>
-                <h3 className="text-base font-semibold text-[#1D2129]">
-                  当前尚未发布专属智能体，可直接开启全能力通用对话
+                <h3 className="text-base font-semibold text-[#18181B]">
+                  直接开始使用通用办公助手
                 </h3>
-                <p className="text-xs leading-relaxed text-[#4E5969]">
-                  已自动挂载当前部门可见的 {kbs.length} 个企业知识库、Living Wiki、联网搜索与断网数据分析沙箱；也可前往「智能体」页为各部门定制专属提示词与工具白名单。
+                <p className="text-xs leading-relaxed text-[#71717A]">
+                  已自动关联本部门可见的 {kbs.length} 个知识库与团队文档，可直接查询资料、分析表格与整理文档。
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onLaunchChat({})}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#047857] px-4 py-2.5 text-xs font-medium text-white shadow-xs hover:bg-[#065F46]"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 py-2.5 text-xs font-medium text-white shadow-xs hover:bg-[#0A7C57]"
               >
-                立即开启通用对话
+                开始对话
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -166,7 +158,7 @@ export default function EmployeePortalPage({
                   key={sp}
                   type="button"
                   onClick={() => onLaunchChat({ prompt: sp })}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] px-3 py-2.5 text-left text-xs text-[#4E5969] transition hover:border-[#047857]/50 hover:bg-[#E6F4EE]/50 hover:text-[#065F46]"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] px-3 py-2.5 text-left text-xs text-[#4E5969] transition hover:border-[#0D9468]/50 hover:bg-[#EEF7F3]/50 hover:text-[#0B7A56]"
                 >
                   <span className="line-clamp-2">{sp}</span>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
@@ -179,14 +171,14 @@ export default function EmployeePortalPage({
           {visibleAgents.map((a) => (
             <div
               key={a.id}
-              className="flex flex-col justify-between space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#047857]/50 hover:shadow-md"
+              className="flex flex-col justify-between space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#0D9468]/50 hover:shadow-md"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div
                       className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white shadow-xs"
-                      style={{ backgroundColor: a.avatar_color || '#047857' }}
+                      style={{ backgroundColor: a.avatar_color || '#0D9468' }}
                     >
                       {a.name.slice(0, 1)}
                     </div>
@@ -234,7 +226,7 @@ export default function EmployeePortalPage({
                       <button
                         key={i}
                         onClick={() => onLaunchChat({ agentId: a.id, prompt: sp })}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] px-2.5 py-1.5 text-left text-[11px] text-[#4E5969] transition hover:border-[#047857]/40 hover:bg-[#E6F4EE]/50 hover:text-[#065F46]"
+                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] px-2.5 py-1.5 text-left text-[11px] text-[#4E5969] transition hover:border-[#0D9468]/40 hover:bg-[#EEF7F3]/50 hover:text-[#0B7A56]"
                       >
                         <span className="truncate">{sp}</span>
                         <ArrowRight className="h-3 w-3 shrink-0 opacity-60" />
@@ -246,7 +238,7 @@ export default function EmployeePortalPage({
 
               <button
                 onClick={() => onLaunchChat({ agentId: a.id })}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#047857] py-2 text-xs font-medium text-white hover:bg-[#065F46]"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0D9468] py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
               >
                 立即开始对话
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -291,7 +283,7 @@ export default function EmployeePortalPage({
                       prompt: `请严格按企业技能「${sk.name}」执行任务：`,
                     })
                   }
-                  className="shrink-0 rounded-lg border border-[#047857]/40 bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                  className="shrink-0 rounded-lg border border-[#0D9468]/40 bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                 >
                   带此技能对话
                 </button>
@@ -304,7 +296,7 @@ export default function EmployeePortalPage({
         <section className="min-w-0 space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-              <Slash className="h-4 w-4 shrink-0 text-[#065F46]" />
+              <Slash className="h-4 w-4 shrink-0 text-[#0B7A56]" />
               团队高频 / 快捷指令模板
             </h2>
             <span className="text-[11px] text-[#86909C]">{commands.length} 条可用</span>
@@ -320,9 +312,9 @@ export default function EmployeePortalPage({
                     kbIds: cmd.kb_ids,
                   })
                 }
-                className="flex flex-col items-start justify-between rounded-xl border border-[#F2F3F5] bg-[#F8FAFC] p-3 text-left transition hover:border-[#047857]/50 hover:bg-[#E6F4EE]/40"
+                className="flex flex-col items-start justify-between rounded-xl border border-[#F2F3F5] bg-[#F8FAFC] p-3 text-left transition hover:border-[#0D9468]/50 hover:bg-[#EEF7F3]/40"
               >
-                <span className="rounded bg-[#E6F4EE] px-2 py-0.5 font-mono text-xs font-semibold text-[#065F46]">
+                <span className="rounded bg-[#EEF7F3] px-2 py-0.5 font-mono text-xs font-semibold text-[#0B7A56]">
                   /{cmd.name}
                 </span>
                 <span className="mt-1.5 line-clamp-2 text-[11px] text-[#4E5969]">

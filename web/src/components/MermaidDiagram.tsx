@@ -13,9 +13,9 @@ async function loadMermaid() {
         suppressErrorRendering: true,
         theme: 'base',
         themeVariables: {
-          primaryColor: '#E6F4EE',
+          primaryColor: '#EEF7F3',
           primaryTextColor: '#1D2129',
-          primaryBorderColor: '#047857',
+          primaryBorderColor: '#0D9468',
           lineColor: '#4E5969',
           secondaryColor: '#F7F8FA',
           tertiaryColor: '#ECFDF5',
@@ -81,7 +81,7 @@ export default function MermaidDiagram({ chart }: Props) {
     <div className="my-4 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xs">
       <div className="flex items-center justify-between border-b border-[#F2F3F5] bg-[#F7F8FA] px-3 py-1.5 text-[11px] text-[#4E5969]">
         <span className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
-          <span className="h-2 w-2 rounded-full bg-[#047857]" />
+          <span className="h-2 w-2 rounded-full bg-[#0D9468]" />
           Mermaid 架构与流程图
         </span>
         <div className="flex items-center gap-1">
@@ -90,7 +90,7 @@ export default function MermaidDiagram({ chart }: Props) {
               <button
                 type="button"
                 onClick={() => setScale((s) => Math.max(0.6, +(s - 0.15).toFixed(2)))}
-                className="rounded p-1 hover:bg-white hover:text-[#065F46]"
+                className="rounded p-1 hover:bg-white hover:text-[#0B7A56]"
                 title="缩小"
                 aria-label="缩小图表"
               >
@@ -100,7 +100,7 @@ export default function MermaidDiagram({ chart }: Props) {
               <button
                 type="button"
                 onClick={() => setScale((s) => Math.min(1.8, +(s + 0.15).toFixed(2)))}
-                className="rounded p-1 hover:bg-white hover:text-[#065F46]"
+                className="rounded p-1 hover:bg-white hover:text-[#0B7A56]"
                 title="放大"
                 aria-label="放大图表"
               >
@@ -109,7 +109,7 @@ export default function MermaidDiagram({ chart }: Props) {
               <button
                 type="button"
                 onClick={() => setScale(1)}
-                className="rounded p-1 hover:bg-white hover:text-[#065F46]"
+                className="rounded p-1 hover:bg-white hover:text-[#0B7A56]"
                 title="重置缩放"
                 aria-label="重置图表缩放"
               >
@@ -120,7 +120,7 @@ export default function MermaidDiagram({ chart }: Props) {
           <button
             type="button"
             onClick={() => setShowSource((v) => !v)}
-            className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-white hover:text-[#065F46]"
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-white hover:text-[#0B7A56]"
           >
             <Code2 className="h-3 w-3" />
             {showSource ? '图表' : '源码'}
@@ -128,9 +128,9 @@ export default function MermaidDiagram({ chart }: Props) {
           <button
             type="button"
             onClick={copyCode}
-            className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-white hover:text-[#065F46]"
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-white hover:text-[#0B7A56]"
           >
-            {copied ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
+            {copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
             {copied ? '已复制' : '复制'}
           </button>
         </div>

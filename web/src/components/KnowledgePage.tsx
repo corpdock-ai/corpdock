@@ -51,7 +51,7 @@ function KBPanelLoader() {
   return (
     <div className="flex min-h-[200px] items-center justify-center p-6 text-xs text-[#86909C]">
       <span className="inline-flex items-center gap-2 rounded-full border border-[#EAECEF] bg-white px-4 py-2 shadow-2xs">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-[#047857]" />
+        <span className="h-2 w-2 animate-pulse rounded-full bg-[#0D9468]" />
         正在按需加载知识库模块...
       </span>
     </div>
@@ -635,7 +635,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 type="checkbox"
                 checked={plugins.rerank_enabled}
                 onChange={(e) => setPlugins({ ...plugins, rerank_enabled: e.target.checked })}
-                className="h-3.5 w-3.5 accent-[#047857]"
+                className="h-3.5 w-3.5 accent-[#0D9468]"
               />
               全局启用
             </label>
@@ -684,19 +684,19 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 onClick={runTestRerank}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
               >
                 <Zap className="h-3.5 w-3.5" />
                 测试 Rerank 连通
               </button>
               <button
                 onClick={savePlugins}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-4 py-1.5 font-medium text-white hover:bg-[#065F46]"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-4 py-1.5 font-medium text-white hover:bg-[#0B7A56]"
               >
                 <Save className="h-3.5 w-3.5" />
                 保存插件配置
               </button>
-              {rerankTestMsg && <span className="text-[11px] font-medium text-[#065F46]">{rerankTestMsg}</span>}
+              {rerankTestMsg && <span className="text-[11px] font-medium text-[#0B7A56]">{rerankTestMsg}</span>}
             </div>
           </div>
         </div>
@@ -705,7 +705,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
         <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
                 <Plug className="h-4 w-4" />
               </div>
               <div className="min-w-0">
@@ -722,7 +722,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 type="checkbox"
                 checked={plugins.ragflow_enabled}
                 onChange={(e) => setPlugins({ ...plugins, ragflow_enabled: e.target.checked })}
-                className="h-3.5 w-3.5 accent-[#047857]"
+                className="h-3.5 w-3.5 accent-[#0D9468]"
               />
               启用外接
             </label>
@@ -771,19 +771,19 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 onClick={testRAGFlow}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
               >
                 <Zap className="h-3.5 w-3.5" />
                 测试连接并拉取 Datasets
               </button>
               <button
                 onClick={savePlugins}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-4 py-1.5 font-medium text-white hover:bg-[#065F46]"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-4 py-1.5 font-medium text-white hover:bg-[#0B7A56]"
               >
                 <Save className="h-3.5 w-3.5" />
                 保存插件配置
               </button>
-              {ragflowTestMsg && <span className="text-[11px] font-medium text-[#065F46]">{ragflowTestMsg}</span>}
+              {ragflowTestMsg && <span className="text-[11px] font-medium text-[#0B7A56]">{ragflowTestMsg}</span>}
             </div>
             {ragflowDatasets.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -791,7 +791,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   <button
                     key={ds.id}
                     onClick={() => setPlugins({ ...plugins, ragflow_default_dataset_id: ds.id })}
-                    className="rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-2.5 py-1 text-[11px] text-[#065F46] hover:bg-[#E6F4EE]"
+                    className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-[11px] text-[#0B7A56] hover:bg-[#EEF7F3]"
                   >
                     {ds.name} ({ds.document_count} 文档) · 点击选用
                   </button>
@@ -821,7 +821,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <div className="flex items-center gap-2.5">
               <div
                 className={`flex h-9 w-9 items-center justify-center rounded-lg ${
-                  selectedKB.kb_type === 'faq' ? 'bg-amber-50 text-amber-600' : 'bg-[#E6F4EE] text-[#065F46]'
+                  selectedKB.kb_type === 'faq' ? 'bg-amber-50 text-amber-600' : 'bg-[#EEF7F3] text-[#0B7A56]'
                 }`}
               >
                 {selectedKB.kb_type === 'faq' ? <HelpCircle className="h-4 w-4" /> : <Database className="h-4 w-4" />}
@@ -869,7 +869,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               disabled={importingZip}
               onClick={() => zipImportInputRef.current?.click()}
               title="批量导入包含 Markdown/TXT 的 ZIP 文档归档（支持 Obsidian / Notion / 企坞备份）"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
             >
               <FileArchive className="h-3.5 w-3.5" />
               {importingZip ? '导入中...' : '导入 ZIP'}
@@ -885,14 +885,14 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   .catch((e) => notify('导出失败：' + e.message))
               }
               title="导出完整知识库迁移备份包（manifest + Markdown 原文 + FAQ + 知识图谱）"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               <Download className="h-3.5 w-3.5" />
               导出 ZIP
             </button>
             <button
               onClick={() => openEditWizard(selectedKB)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               <Settings2 className="h-3.5 w-3.5" />
               知识库设置（10 标签向导）
@@ -900,7 +900,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <button
               onClick={() => reindexVectors(selectedKB.id)}
               disabled={reindexing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
               {reindexing ? '向量化中...' : '本库向量重索引'}
@@ -913,7 +913,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
           <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
             <div className="text-[11px] text-[#86909C]">向量索引覆盖率</div>
             <div className="mt-1 flex items-baseline gap-2">
-              <span className="font-mono text-base font-bold text-[#065F46]">
+              <span className="font-mono text-base font-bold text-[#0B7A56]">
                 {selectedKB.chunk_count
                   ? `${Math.round(((selectedKB.vector_count ?? 0) / selectedKB.chunk_count) * 100)}%`
                   : '100%'}
@@ -937,7 +937,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
           <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
             <div className="text-[11px] text-[#86909C]">多模态 & 精排管线</div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]">
+              <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
                 Rerank: {selectedKB.advanced_config?.rerank_mode || 'auto'}
               </span>
               {selectedKB.image_processing_config?.enabled && (
@@ -955,7 +955,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
           <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
             <div className="text-[11px] text-[#86909C]">双源索引 & 图谱</div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]">
+              <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
                 RAG 混合检索
               </span>
               {selectedKB.index_wiki && (
@@ -990,7 +990,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 onClick={() => setDetailTab(t.id as any)}
                 className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-medium transition ${
                   active
-                    ? 'border-[#047857] text-[#065F46]'
+                    ? 'border-[#0D9468] text-[#0B7A56]'
                     : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
                 }`}
               >
@@ -1021,7 +1021,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             filteredDocs.length > 0 && filteredDocs.every((d) => selectedDocIds.includes(d.id))
           return (
           <div
-            className={`relative space-y-4 rounded-xl transition ${dragOverDocs ? 'ring-2 ring-[#047857] ring-offset-2' : ''}`}
+            className={`relative space-y-4 rounded-xl transition ${dragOverDocs ? 'ring-2 ring-[#0D9468] ring-offset-2' : ''}`}
             onDragOver={(e) => {
               e.preventDefault()
               if (!dragOverDocs) setDragOverDocs(true)
@@ -1038,10 +1038,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             }}
           >
             {dragOverDocs && (
-              <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#047857] bg-[#E6F4EE]/92 backdrop-blur-[1px]">
-                <FileUp className="h-8 w-8 text-[#047857]" />
-                <div className="mt-2 text-sm font-semibold text-[#065F46]">松手即可批量解析入库</div>
-                <div className="mt-1 text-xs text-[#047857]">支持 PDF / Word / Excel / PPT / 图片 / 音频 / Markdown 多文件并发入库</div>
+              <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#0D9468] bg-[#EEF7F3]/92 backdrop-blur-[1px]">
+                <FileUp className="h-8 w-8 text-[#0D9468]" />
+                <div className="mt-2 text-sm font-semibold text-[#0B7A56]">松手即可批量解析入库</div>
+                <div className="mt-1 text-xs text-[#0D9468]">支持 PDF / Word / Excel / PPT / 图片 / 音频 / Markdown 多文件并发入库</div>
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2.5">
@@ -1062,14 +1062,14 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingFile}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#065F46] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56] disabled:opacity-50"
               >
                 <FileUp className="h-3.5 w-3.5" />
                 {uploadingFile ? '批量多模态解析入库中...' : '批量上传 / 拖拽入库 (支持多选)'}
               </button>
               <button
                 onClick={() => setShowPasteDoc(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3.5 py-2 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3.5 py-2 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 粘贴新建文档
@@ -1103,7 +1103,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                       value={docSearch}
                       onChange={(e) => setDocSearch(e.target.value)}
                       placeholder="按文件名、摘要或标签筛选..."
-                      className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-7 text-xs text-[#1D2129] focus:border-[#047857] focus:bg-white focus:outline-none"
+                      className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-7 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
                     />
                     {docSearch && (
                       <button
@@ -1128,7 +1128,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                         type="button"
                         onClick={() => setDocTypeFilter(k)}
                         className={`rounded-md px-2.5 py-1 font-medium transition ${
-                          docTypeFilter === k ? 'bg-white text-[#065F46] shadow-2xs' : 'text-[#4E5969] hover:text-[#1D2129]'
+                          docTypeFilter === k ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#4E5969] hover:text-[#1D2129]'
                         }`}
                       >
                         {label}
@@ -1153,8 +1153,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                           onClick={() => setDocTagFilter(docTagFilter === tg ? '' : tg)}
                           className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
                             docTagFilter === tg
-                              ? 'bg-[#047857] text-white'
-                              : 'bg-[#E6F4EE] text-[#065F46] hover:bg-[#D1FAE5]'
+                              ? 'bg-[#0D9468] text-white'
+                              : 'bg-[#EEF7F3] text-[#0B7A56] hover:bg-[#D1FAE5]'
                           }`}
                         >
                           #{tg}
@@ -1165,8 +1165,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 </div>
 
                 {selectedDocIds.length > 0 && (
-                  <div className="flex shrink-0 items-center gap-2 rounded-lg border border-[#A7D7C0] bg-[#E6F4EE]/70 px-2.5 py-1">
-                    <span className="font-medium text-[#065F46]">已选 {selectedDocIds.length} 篇</span>
+                  <div className="flex shrink-0 items-center gap-2 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3]/70 px-2.5 py-1">
+                    <span className="font-medium text-[#0B7A56]">已选 {selectedDocIds.length} 篇</span>
                     <button
                       type="button"
                       disabled={batchBusy}
@@ -1175,7 +1175,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                         setBatchTagInput('')
                         setShowBatchTagModal(true)
                       }}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#047857]/30 bg-white px-2 py-0.5 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#0D9468]/30 bg-white px-2 py-0.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                     >
                       <Tag className="h-3 w-3" />
                       批量打标
@@ -1226,7 +1226,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                       <span
                         className={`shrink-0 font-mono text-[11px] ${
                           item.status === 'done'
-                            ? 'text-[#065F46]'
+                            ? 'text-[#0B7A56]'
                             : item.status === 'error'
                               ? 'text-rose-600'
                               : item.status === 'uploading'
@@ -1264,7 +1264,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                             setSelectedDocIds((prev) => prev.filter((id) => !fSet.has(id)))
                           }
                         }}
-                        className="accent-[#047857]"
+                        className="accent-[#0D9468]"
                       />
                     </th>
                     <th className="px-4 py-3 font-medium whitespace-nowrap">文档名称 / 自动摘要</th>
@@ -1288,7 +1288,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                       const isChecked = selectedDocIds.includes(d.id)
                       const isReparsing = reparsingDocId === d.id
                       return (
-                      <tr key={d.id} className={`hover:bg-[#F7F8FA]/80 ${isChecked ? 'bg-[#E6F4EE]/30' : ''}`}>
+                      <tr key={d.id} className={`hover:bg-[#F7F8FA]/80 ${isChecked ? 'bg-[#EEF7F3]/30' : ''}`}>
                         <td className="px-3 py-3.5 align-top">
                           <input
                             id={`kbp-doc-select-${d.id}`}
@@ -1301,7 +1301,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                                 e.target.checked ? [...prev, d.id] : prev.filter((id) => id !== d.id),
                               )
                             }
-                            className="mt-0.5 accent-[#047857]"
+                            className="mt-0.5 accent-[#0D9468]"
                           />
                         </td>
                         <td className="max-w-md px-4 py-3.5">
@@ -1311,8 +1311,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                             className="group flex items-center gap-2 text-left"
                             title="点击在线阅读全文与多模态归档图集"
                           >
-                            <BookOpen className="h-4 w-4 shrink-0 text-[#047857]" />
-                            <span className="font-semibold text-[#1D2129] group-hover:text-[#065F46] group-hover:underline">
+                            <BookOpen className="h-4 w-4 shrink-0 text-[#0D9468]" />
+                            <span className="font-semibold text-[#1D2129] group-hover:text-[#0B7A56] group-hover:underline">
                               {d.filename}
                             </span>
                           </button>
@@ -1326,7 +1326,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                                   key={tg}
                                   type="button"
                                   onClick={() => setDocTagFilter(docTagFilter === tg ? '' : tg)}
-                                  className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46] hover:bg-[#D1FAE5]"
+                                  className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56] hover:bg-[#D1FAE5]"
                                 >
                                   #{tg}
                                 </button>
@@ -1344,7 +1344,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                             className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
                               d.doc_type === 'faq'
                                 ? 'bg-amber-50 text-amber-700'
-                                : 'bg-[#E6F4EE] text-[#065F46]'
+                                : 'bg-[#EEF7F3] text-[#0B7A56]'
                             }`}
                           >
                             {d.doc_type === 'faq' ? 'FAQ 问答' : '结构化文档'}
@@ -1365,14 +1365,14 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                           <div className="inline-flex items-center gap-2.5 whitespace-nowrap">
                             <button
                               onClick={() => setPreviewDoc(d)}
-                              className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#065F46] hover:underline"
+                              className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#0B7A56] hover:underline"
                             >
                               <BookOpen className="h-3.5 w-3.5" />
                               阅读
                             </button>
                             <button
                               onClick={() => openChunkInspector(d)}
-                              className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#4E5969] hover:text-[#065F46] hover:underline"
+                              className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#4E5969] hover:text-[#0B7A56] hover:underline"
                             >
                               <Eye className="h-3.5 w-3.5" />
                               切片
@@ -1382,7 +1382,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                                 setTagEditDoc(d)
                                 setTagInput((d.tags || []).join(', '))
                               }}
-                              className="inline-flex items-center gap-1 whitespace-nowrap text-[#4E5969] hover:text-[#065F46]"
+                              className="inline-flex items-center gap-1 whitespace-nowrap text-[#4E5969] hover:text-[#0B7A56]"
                             >
                               <Tag className="h-3 w-3" />
                               标签
@@ -1392,7 +1392,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                                 disabled={isReparsing}
                                 onClick={() => reparseDoc(d)}
                                 title="从对象存储读取原始文件，按本知识库最新解析引擎与 VLM 策略重新解析入库"
-                                className="inline-flex items-center gap-1 whitespace-nowrap text-[#047857] hover:underline disabled:opacity-50"
+                                className="inline-flex items-center gap-1 whitespace-nowrap text-[#0D9468] hover:underline disabled:opacity-50"
                               >
                                 <RefreshCw className={`h-3 w-3 ${isReparsing ? 'animate-spin' : ''}`} />
                                 {isReparsing ? '解析中' : '重解析'}
@@ -1463,7 +1463,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   rows={3}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  className="w-full rounded-lg border border-[#E5E7EB] p-2.5 text-[#1D2129] focus:border-[#047857] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E5E7EB] p-2.5 text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
                 />
               </div>
               <div>
@@ -1514,7 +1514,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               <div>
                 <div className="mb-1 flex justify-between text-[#4E5969]">
                   <label htmlFor="kbp-test-vecw">向量权重 / 关键词权重</label>
-                  <span className="font-mono text-[#065F46]">
+                  <span className="font-mono text-[#0B7A56]">
                     {testVecW.toFixed(2)} / {(1 - testVecW).toFixed(2)}
                   </span>
                 </div>
@@ -1527,13 +1527,13 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   step={0.05}
                   value={testVecW}
                   onChange={(e) => setTestVecW(parseFloat(e.target.value))}
-                  className="w-full accent-[#047857]"
+                  className="w-full accent-[#0D9468]"
                 />
               </div>
               <div>
                 <div className="mb-1 flex justify-between text-[#4E5969]">
                   <label htmlFor="kbp-test-threshold">最低相似度阈值（支持自动降级）</label>
-                  <span className="font-mono text-[#065F46]">{testThreshold.toFixed(2)}</span>
+                  <span className="font-mono text-[#0B7A56]">{testThreshold.toFixed(2)}</span>
                 </div>
                 <input
                   id="kbp-test-threshold"
@@ -1544,7 +1544,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   step={0.02}
                   value={testThreshold}
                   onChange={(e) => setTestThreshold(parseFloat(e.target.value))}
-                  className="w-full accent-[#047857]"
+                  className="w-full accent-[#0D9468]"
                 />
               </div>
               <div className="space-y-2.5 border-t border-[#F2F3F5] pt-3">
@@ -1571,7 +1571,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     type="checkbox"
                     checked={testHyDE}
                     onChange={(e) => setTestHyDE(e.target.checked)}
-                    className="accent-[#047857]"
+                    className="accent-[#0D9468]"
                   />
                   启用 HyDE 假设答案增强检索（适合短问题/口语提问）
                 </label>
@@ -1582,7 +1582,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     type="checkbox"
                     checked={testMMR}
                     onChange={(e) => setTestMMR(e.target.checked)}
-                    className="accent-[#047857]"
+                    className="accent-[#0D9468]"
                   />
                   启用 MMR 多样性去重 (λ={testMMRLambda})
                 </label>
@@ -1593,7 +1593,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     type="checkbox"
                     checked={testNeighborWindow}
                     onChange={(e) => setTestNeighborWindow(e.target.checked)}
-                    className="accent-[#047857]"
+                    className="accent-[#0D9468]"
                   />
                   启用邻域上下文扩展（自动拼接前后切片 #k±1）
                 </label>
@@ -1604,7 +1604,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     type="checkbox"
                     checked={testScopeOnlyCurrent}
                     onChange={(e) => setTestScopeOnlyCurrent(e.target.checked)}
-                    className="accent-[#047857]"
+                    className="accent-[#0D9468]"
                   />
                   仅检索当前知识库（取消则跨所有授权库）
                 </label>
@@ -1623,7 +1623,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               <button
                 onClick={runRetrievalTest}
                 disabled={searching}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#047857] py-2.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D9468] py-2.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
               >
                 <Search className="h-3.5 w-3.5" />
                 {searching ? '混合检索与精排中...' : '运行召回实测'}
@@ -1633,10 +1633,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             {/* Right Hit Results with Full Score Breakdown */}
             <div className="space-y-3 lg:col-span-8">
               {searchResult && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#A7D7C0] bg-[#E6F4EE]/60 px-4 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/60 px-4 py-2.5 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-[#1D2129]">
-                      执行引擎：<span className="font-mono text-[#065F46]">{searchResult.engine_used}</span>
+                      执行引擎：<span className="font-mono text-[#0B7A56]">{searchResult.engine_used}</span>
                     </span>
                     {searchResult.rerank_driver && (
                       <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-violet-700">
@@ -1668,7 +1668,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   <div key={h.chunk_id || i} className="space-y-2 rounded-xl border border-[#EAECEF] bg-white p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded bg-[#047857] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                        <span className="rounded bg-[#0D9468] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                           [{i + 1}]
                         </span>
                         <span className="font-semibold text-[#1D2129]">{h.title}</span>
@@ -1677,7 +1677,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                             § {h.heading_path}
                           </span>
                         )}
-                        <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]">
+                        <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
                           {h.match_type}
                         </span>
                         {h.parent_resolved && (
@@ -1691,7 +1691,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                           </span>
                         )}
                       </div>
-                      <span className="font-mono text-xs font-semibold text-[#065F46]">
+                      <span className="font-mono text-xs font-semibold text-[#0B7A56]">
                         综合分 {h.score.toFixed(3)}
                       </span>
                     </div>
@@ -1714,7 +1714,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     <div className="space-y-2 border-t border-[#F2F3F5] pt-2.5">
                       <div className="grid gap-2 sm:grid-cols-3 text-[10px]">
                         {[
-                          { label: '向量语义', val: h.vector_score, color: 'bg-[#047857]' },
+                          { label: '向量语义', val: h.vector_score, color: 'bg-[#0D9468]' },
                           { label: '关键词 pg_trgm', val: h.keyword_score, color: 'bg-teal-600' },
                           { label: h.rerank_score > 0 ? 'Rerank 精排' : 'RRF 融合', val: h.rerank_score > 0 ? h.rerank_score : Math.min(1, h.rrf_score * 30), raw: h.rerank_score > 0 ? h.rerank_score : h.rrf_score, color: 'bg-violet-600' },
                         ].map((m) => (
@@ -1751,7 +1751,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                                 created_at: '',
                               } as KBDocItem)
                             }
-                            className="inline-flex items-center gap-1 rounded-md border border-[#A7D7C0] bg-[#F2FAF6] px-2 py-0.5 font-sans text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-0.5 font-sans text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                           >
                             <Eye className="h-3 w-3" />
                             阅读原文
@@ -1776,7 +1776,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => openEditWizard(selectedKB)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#E6F4EE] px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#D1EAE0]"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#EEF7F3] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#DFF0E8]"
                   >
                     <Settings2 className="h-3 w-3" />
                     打开 10 标签完整设置向导
@@ -1825,7 +1825,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                       <label
                         key={d.id}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
-                          checked ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]' : 'border-[#E5E7EB] text-[#4E5969]'
+                          checked ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]' : 'border-[#E5E7EB] text-[#4E5969]'
                         }`}
                       >
                         <input
@@ -1838,7 +1838,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                             const next = checked ? cur.filter((x) => x !== d.id) : [...cur, d.id]
                             setCfgForm({ ...cfgForm, allowed_dept_ids: next.length ? next : ['dept-root'] })
                           }}
-                          className="accent-[#047857]"
+                          className="accent-[#0D9468]"
                         />
                         {d.name}
                       </label>
@@ -1851,7 +1851,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 <div>
                   <div className="mb-1 flex justify-between font-medium text-[#4E5969]">
                     <label htmlFor="kbp-cfg-chunk-size">切片大小 (Chunk Size)</label>
-                    <span className="font-mono text-[#065F46]">{cfgForm.chunk_size || 600} 字</span>
+                    <span className="font-mono text-[#0B7A56]">{cfgForm.chunk_size || 600} 字</span>
                   </div>
                   <input
                     id="kbp-cfg-chunk-size"
@@ -1862,13 +1862,13 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     step={50}
                     value={cfgForm.chunk_size || 600}
                     onChange={(e) => setCfgForm({ ...cfgForm, chunk_size: Number(e.target.value) })}
-                    className="w-full accent-[#047857]"
+                    className="w-full accent-[#0D9468]"
                   />
                 </div>
                 <div>
                   <div className="mb-1 flex justify-between font-medium text-[#4E5969]">
                     <label htmlFor="kbp-cfg-chunk-overlap">重叠窗口 (Overlap)</label>
-                    <span className="font-mono text-[#065F46]">{cfgForm.chunk_overlap || 100} 字</span>
+                    <span className="font-mono text-[#0B7A56]">{cfgForm.chunk_overlap || 100} 字</span>
                   </div>
                   <input
                     id="kbp-cfg-chunk-overlap"
@@ -1879,7 +1879,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     step={20}
                     value={cfgForm.chunk_overlap || 100}
                     onChange={(e) => setCfgForm({ ...cfgForm, chunk_overlap: Number(e.target.value) })}
-                    className="w-full accent-[#047857]"
+                    className="w-full accent-[#0D9468]"
                   />
                 </div>
               </div>
@@ -1959,7 +1959,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     type="checkbox"
                     checked={cfgForm.mmr_enabled ?? true}
                     onChange={(e) => setCfgForm({ ...cfgForm, mmr_enabled: e.target.checked })}
-                    className="accent-[#047857]"
+                    className="accent-[#0D9468]"
                   />
                   开启 MMR 多样性去重
                 </label>
@@ -1970,7 +1970,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     type="checkbox"
                     checked={cfgForm.rerank_enabled ?? false}
                     onChange={(e) => setCfgForm({ ...cfgForm, rerank_enabled: e.target.checked })}
-                    className="accent-[#047857]"
+                    className="accent-[#0D9468]"
                   />
                   开启外部 Rerank 精排
                 </label>
@@ -1978,7 +1978,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
 
               <button
                 onClick={saveKBSettings}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-5 py-2 font-medium text-white hover:bg-[#065F46]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-5 py-2 font-medium text-white hover:bg-[#0B7A56]"
               >
                 <Save className="h-3.5 w-3.5" />
                 保存知识库配置
@@ -1989,12 +1989,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 text-xs lg:col-span-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
-                  <Scissors className="h-4 w-4 text-[#065F46]" />
+                  <Scissors className="h-4 w-4 text-[#0B7A56]" />
                   实时切片预览调试器 (WeKnora 同款)
                 </div>
                 <button
                   onClick={runChunkPreview}
-                  className="rounded-lg bg-[#E6F4EE] px-3 py-1.5 font-medium text-[#065F46] hover:bg-[#D1EAE0]"
+                  className="rounded-lg bg-[#EEF7F3] px-3 py-1.5 font-medium text-[#0B7A56] hover:bg-[#DFF0E8]"
                 >
                   预览当前滑块切分效果
                 </button>
@@ -2027,7 +2027,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   previewChunks.map((ch) => (
                     <div key={ch.chunk_index} className="rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] p-3">
                       <div className="mb-1 flex items-center justify-between text-[10px]">
-                        <span className="font-semibold text-[#065F46]">
+                        <span className="font-semibold text-[#0B7A56]">
                           Chunk #{ch.chunk_index} · {ch.heading_path || '正文'}
                         </span>
                         <span className="font-mono text-[#86909C]">{ch.char_count} 字符</span>
@@ -2073,7 +2073,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#065F46]">
+                          <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B7A56]">
                             #{ch.chunk_index}
                           </span>
                           {ch.chunk_type && ch.chunk_type !== 'text' && (
@@ -2116,7 +2116,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                         <div className="flex items-center gap-2.5">
                           <button
                             onClick={() => saveChunkEdit(ch, ch.content, !ch.enabled)}
-                            className="text-[11px] text-[#4E5969] hover:text-[#065F46]"
+                            className="text-[11px] text-[#4E5969] hover:text-[#0B7A56]"
                           >
                             {ch.enabled ? '停用切片' : '重新启用'}
                           </button>
@@ -2125,7 +2125,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                               setEditingChunkId(ch.id)
                               setEditingChunkText(ch.content)
                             }}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#065F46] hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0B7A56] hover:underline"
                           >
                             <Edit3 className="h-3 w-3" />
                             编辑
@@ -2149,7 +2149,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                             rows={4}
                             value={editingChunkText}
                             onChange={(e) => setEditingChunkText(e.target.value)}
-                            className="w-full rounded-lg border border-[#047857] p-2.5 text-xs text-[#1D2129]"
+                            className="w-full rounded-lg border border-[#0D9468] p-2.5 text-xs text-[#1D2129]"
                           />
                           <div className="flex justify-end gap-2">
                             <button
@@ -2160,7 +2160,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                             </button>
                             <button
                               onClick={() => saveChunkEdit(ch, editingChunkText, ch.enabled)}
-                              className="rounded-lg bg-[#047857] px-3 py-1 text-xs font-medium text-white"
+                              className="rounded-lg bg-[#0D9468] px-3 py-1 text-xs font-medium text-white"
                             >
                               保存并重算向量
                             </button>
@@ -2228,7 +2228,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 <button onClick={() => setShowPasteDoc(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]">
                   取消
                 </button>
-                <button onClick={uploadPasteDoc} className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white">
+                <button onClick={uploadPasteDoc} className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white">
                   切片并入库
                 </button>
               </div>
@@ -2304,7 +2304,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                       setImportingURL(false)
                     }
                   }}
-                  className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {importingURL ? '安全抓取解析中...' : '抓取并切片入库'}
                 </button>
@@ -2352,7 +2352,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     notify('文档标签已更新')
                     loadDocs(selectedKB.id)
                   }}
-                  className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white"
+                  className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white"
                 >
                   保存标签
                 </button>
@@ -2438,7 +2438,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                       setRechunking(false)
                     }
                   }}
-                  className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {rechunking ? '重切向量化中...' : '立即重切'}
                 </button>
@@ -2467,7 +2467,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     onClick={() => setBatchTagMode('append')}
                     className={`flex-1 rounded-lg border px-3 py-2 text-xs font-medium ${
                       batchTagMode === 'append'
-                        ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                        ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
                         : 'border-[#E5E7EB] text-[#4E5969]'
                     }`}
                   >
@@ -2478,7 +2478,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     onClick={() => setBatchTagMode('replace')}
                     className={`flex-1 rounded-lg border px-3 py-2 text-xs font-medium ${
                       batchTagMode === 'replace'
-                        ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                        ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
                         : 'border-[#E5E7EB] text-[#4E5969]'
                     }`}
                   >
@@ -2492,7 +2492,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   value={batchTagInput}
                   onChange={(e) => setBatchTagInput(e.target.value)}
                   placeholder="例如：2026新规, 财务制度, 必读"
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129] focus:border-[#047857] focus:outline-none"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
                 />
               </div>
               <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
@@ -2505,7 +2505,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 <button
                   disabled={batchBusy}
                   onClick={applyBatchTags}
-                  className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                  className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                 >
                   {batchBusy ? '保存中...' : '确认应用'}
                 </button>
@@ -2551,7 +2551,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 <button onClick={() => setShowFAQModal(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]">
                   取消
                 </button>
-                <button onClick={importFAQ} className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white">
+                <button onClick={importFAQ} className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white">
                   解析并向量化导入
                 </button>
               </div>
@@ -2610,14 +2610,14 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
     <div className="mx-auto max-w-[1400px] space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#1D2129]">知识库</h1>
-          <p className="mt-0.5 max-w-2xl text-xs text-[#86909C]">
-            多模态文档解析（PDF/Office/图片 VLM/音频 ASR）· 父子分块 · 2-Hop 知识图谱 · 3 模复合 Rerank · 部门级 SQL 硬隔离
+          <h1 className="text-lg font-semibold text-[#18181B]">知识库</h1>
+          <p className="mt-0.5 max-w-2xl text-xs text-[#71717A]">
+            上传并管理公司文档、制度与常见问题，按部门权限自动隔离。
           </p>
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#E6F4EE] px-3 py-1.5 text-xs font-medium text-[#065F46]">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
@@ -2626,24 +2626,24 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             onClick={() => setShowGlobalPlugins((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
               showGlobalPlugins
-                ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
-                : 'border-[#EAECEF] bg-white text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]'
+                ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                : 'border-black/[0.1] bg-white text-[#27272A] hover:bg-[#F4F5F7]'
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
-            Rerank / RAGFlow 插件
+            检索设置
           </button>
           <button
             onClick={() => reindexVectors()}
             disabled={reindexing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
             {reindexing ? '向量化中...' : '全库重索引'}
           </button>
           <button
             onClick={openCreateWizard}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#065F46]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56]"
           >
             <Plus className="h-3.5 w-3.5" />
             新建知识库
@@ -2668,20 +2668,20 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 setSelectedKbId(kb.id)
                 setDetailTab('docs')
               }}
-              className="group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-[#EAECEF] bg-white p-4 transition hover:border-[#047857]/60 hover:shadow-[0_4px_16px_rgba(4,120,87,0.10)] sm:p-5"
+              className="group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-[#EAECEF] bg-white p-4 transition hover:border-[#0D9468]/60 hover:shadow-[0_4px_16px_rgba(4,120,87,0.10)] sm:p-5"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-3">
                     <div
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                        isFAQ ? 'bg-amber-50 text-amber-600' : 'bg-[#E6F4EE] text-[#065F46]'
+                        isFAQ ? 'bg-amber-50 text-amber-600' : 'bg-[#EEF7F3] text-[#0B7A56]'
                       }`}
                     >
                       {isFAQ ? <HelpCircle className="h-5 w-5" /> : <Database className="h-5 w-5" />}
                     </div>
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-[#1D2129] group-hover:text-[#065F46]">
+                      <div className="truncate text-sm font-semibold text-[#1D2129] group-hover:text-[#0B7A56]">
                         {kb.name}
                       </div>
                       <div className="mt-0.5 truncate text-[11px] text-[#86909C]">
@@ -2697,13 +2697,13 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                         openEditWizard(kb)
                       }}
                       title="知识库设置（10 标签向导）"
-                      className="rounded-lg p-1.5 text-[#86909C] opacity-0 transition hover:bg-[#E6F4EE] hover:text-[#065F46] group-hover:opacity-100"
+                      className="rounded-lg p-1.5 text-[#86909C] opacity-0 transition hover:bg-[#EEF7F3] hover:text-[#0B7A56] group-hover:opacity-100"
                     >
                       <Settings2 className="h-3.5 w-3.5" />
                     </button>
                     <span
                       title={kb.allowed_dept_ids.map(deptLabel).join(', ')}
-                      className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-full border border-[#A7D7C0] bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46] sm:max-w-[180px]"
+                      className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-full border border-[#C5E6D8] bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56] sm:max-w-[180px]"
                     >
                       <Lock className="h-2.5 w-2.5 shrink-0" />
                       <span className="truncate">{kb.allowed_dept_ids.map(deptLabel).join(', ')}</span>
@@ -2730,7 +2730,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                   </span>
                 )}
                 {hasWiki && (
-                  <span className="rounded bg-[#E6F4EE] px-2 py-0.5 font-medium text-[#065F46]">Wiki 同步</span>
+                  <span className="rounded bg-[#EEF7F3] px-2 py-0.5 font-medium text-[#0B7A56]">Wiki 同步</span>
                 )}
                 {hasGraph && (
                   <span className="rounded bg-violet-50 px-2 py-0.5 font-medium text-violet-700">2-Hop 图谱</span>
@@ -2747,7 +2747,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
         <button
           type="button"
           onClick={openCreateWizard}
-          className="flex min-h-[168px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D1D5DB] bg-white/70 p-5 text-[#6B7280] transition hover:border-[#047857] hover:bg-[#E6F4EE]/30 hover:text-[#065F46]"
+          className="flex min-h-[168px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D1D5DB] bg-white/70 p-5 text-[#6B7280] transition hover:border-[#0D9468] hover:bg-[#EEF7F3]/30 hover:text-[#0B7A56]"
         >
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F4F6]">
             <Plus className="h-4 w-4" />

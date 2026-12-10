@@ -93,7 +93,7 @@ export default function WebSearchSettingsPanel() {
     <div className="max-w-3xl space-y-5 p-7">
       {toast && (
         <div className="fixed right-8 bottom-8 z-[70] inline-flex items-center gap-1.5 rounded-xl bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
-          <CheckCircle2 className="h-3.5 w-3.5 text-[#047857]" />
+          <CheckCircle2 className="h-3.5 w-3.5 text-[#0D9468]" />
           {toast}
         </div>
       )}
@@ -121,7 +121,7 @@ export default function WebSearchSettingsPanel() {
           id="web-search-enabled"
           name="web_search_enabled"
           type="checkbox"
-          className="h-4 w-4 accent-[#047857]"
+          className="h-4 w-4 accent-[#0D9468]"
           checked={enabled}
           onChange={(e) => setEnabled(e.target.checked)}
         />
@@ -137,13 +137,13 @@ export default function WebSearchSettingsPanel() {
               onClick={() => setProvider(p.id)}
               className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
                 active
-                  ? 'border-[#047857] bg-[#F2FAF6]'
-                  : 'border-[#EAECEF] bg-white hover:border-[#047857]/50'
+                  ? 'border-[#0D9468] bg-[#F6FBF9]'
+                  : 'border-[#EAECEF] bg-white hover:border-[#0D9468]/50'
               }`}
             >
               <div
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${
-                  active ? 'bg-[#047857] text-white' : 'bg-[#F2F3F5] text-[#4E5969]'
+                  active ? 'bg-[#0D9468] text-white' : 'bg-[#F2F3F5] text-[#4E5969]'
                 }`}
               >
                 {p.badge}
@@ -257,7 +257,7 @@ export default function WebSearchSettingsPanel() {
           type="button"
           disabled={saving}
           onClick={save}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-4 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
         >
           <Save className="h-3.5 w-3.5" />
           {saving ? '保存中...' : '保存联网配置'}
@@ -267,7 +267,7 @@ export default function WebSearchSettingsPanel() {
       {/* Live Search Smoke Test */}
       <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-white p-4 text-xs">
         <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
-          <Globe className="h-3.5 w-3.5 text-[#047857]" />
+          <Globe className="h-3.5 w-3.5 text-[#0D9468]" />
           实时搜索连通性测试
         </div>
         <div className="flex gap-2">
@@ -283,16 +283,16 @@ export default function WebSearchSettingsPanel() {
             type="button"
             disabled={testing}
             onClick={runTest}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
           >
-            <PlayCircle className="h-3.5 w-3.5 text-[#047857]" />
+            <PlayCircle className="h-3.5 w-3.5 text-[#0D9468]" />
             {testing ? '搜索中...' : '试搜'}
           </button>
         </div>
         {testOut && (
           <div
             className={`rounded-lg p-3 text-[11px] ${
-              testOut.ok ? 'bg-[#F2FAF6] text-[#065F46]' : 'bg-rose-50 text-rose-700'
+              testOut.ok ? 'bg-[#F6FBF9] text-[#0B7A56]' : 'bg-rose-50 text-rose-700'
             }`}
           >
             {testOut.ok ? (

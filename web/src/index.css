@@ -1,12 +1,37 @@
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
 
 :root {
-  --brand-primary: #047857;
-  --brand-hover: #065F46;
-  --brand-ink: #065F46;
-  --brand-soft: #E6F4EE;
-  --brand-tint: #F2FAF6;
-  --brand-border: #A7D7C0;
+  /* Clean restrained enterprise palette: 95% crisp white & warm zinc, 5% refined emerald-teal */
+  --brand-primary: #0D9468;
+  --brand-hover: #0A7C57;
+  --brand-ink: #0B7A56;
+  --brand-soft: #EEF7F3;
+  --brand-tint: #F6FBF9;
+  --brand-border: #C5E6D8;
+
+  --surface-canvas: #FFFFFF;
+  --surface-subtle: #F8F9FA;
+  --surface-muted: #F3F4F6;
+  --border-hairline: #EBECEF;
+  --text-primary: #18181B;
+  --text-secondary: #52525B;
+  --text-muted: #8E95A2;
+
+  /* WeKnora light syntax highlight palette */
+  --chat-code-bg: #F7F8FA;
+  --chat-code-header-bg: #F1F3F5;
+  --chat-code-border: rgba(0, 0, 0, 0.08);
+  --chat-code-fg: #24292E;
+  --chat-hljs-comment: #6A737D;
+  --chat-hljs-keyword: #D73A49;
+  --chat-hljs-title: #6F42C1;
+  --chat-hljs-attr: #005CC5;
+  --chat-hljs-string: #032F62;
+  --chat-hljs-builtin: #E36209;
+  --chat-hljs-name: #22863A;
+  --chat-hljs-deletion: #B31D28;
+  --chat-hljs-addition: #22863A;
 }
 
 @layer base {
@@ -16,9 +41,105 @@
   }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif;
-    background-color: #f5f7fa;
-    color: #1d2129;
+    background-color: var(--surface-subtle);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+}
+
+/* WeKnora-inspired highlight.js light code theme */
+.chat-hljs {
+  color: var(--chat-code-fg);
+  background: transparent;
+}
+.chat-hljs .hljs-comment,
+.chat-hljs .hljs-quote {
+  color: var(--chat-hljs-comment);
+  font-style: italic;
+}
+.chat-hljs .hljs-keyword,
+.chat-hljs .hljs-selector-tag,
+.chat-hljs .hljs-subst,
+.chat-hljs .hljs-doctag,
+.chat-hljs .hljs-template-tag,
+.chat-hljs .hljs-template-variable,
+.chat-hljs .hljs-type {
+  color: var(--chat-hljs-keyword);
+}
+.chat-hljs .hljs-title,
+.chat-hljs .hljs-title\.class_,
+.chat-hljs .hljs-title\.function_,
+.chat-hljs .hljs-section {
+  color: var(--chat-hljs-title);
+}
+.chat-hljs .hljs-attr,
+.chat-hljs .hljs-attribute,
+.chat-hljs .hljs-literal,
+.chat-hljs .hljs-meta,
+.chat-hljs .hljs-number,
+.chat-hljs .hljs-operator,
+.chat-hljs .hljs-variable,
+.chat-hljs .hljs-selector-attr,
+.chat-hljs .hljs-selector-class,
+.chat-hljs .hljs-selector-id {
+  color: var(--chat-hljs-attr);
+}
+.chat-hljs .hljs-string,
+.chat-hljs .hljs-regexp,
+.chat-hljs .hljs-meta .hljs-string {
+  color: var(--chat-hljs-string);
+}
+.chat-hljs .hljs-built_in,
+.chat-hljs .hljs-symbol {
+  color: var(--chat-hljs-builtin);
+}
+.chat-hljs .hljs-name,
+.chat-hljs .hljs-selector-pseudo,
+.chat-hljs .hljs-tag {
+  color: var(--chat-hljs-name);
+}
+.chat-hljs .hljs-addition {
+  color: var(--chat-hljs-addition);
+  background-color: #F0FFF4;
+}
+.chat-hljs .hljs-deletion {
+  color: var(--chat-hljs-deletion);
+  background-color: #FFEEF0;
+}
+.chat-hljs .hljs-emphasis {
+  font-style: italic;
+}
+.chat-hljs .hljs-strong {
+  font-weight: 600;
+}
+
+/* KaTeX math formula clean overflow & alignment */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 6px 2px;
+  margin: 10px 0 !important;
+}
+.katex {
+  font-size: 1.04em;
+}
+
+/* Word (.docx) inline preview stage powered by docx-preview */
+.docx-preview-stage .docx-wrapper {
+  background: #F4F5F7 !important;
+  padding: 20px 16px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.docx-preview-stage .docx-wrapper > section.docx {
+  background: #FFFFFF !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+  border-radius: 6px;
+  margin-bottom: 0 !important;
+  max-width: 100%;
 }
 
 /* Crisp subtle scrollbars */
@@ -30,9 +151,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d9dee8;
+  background: rgba(0, 0, 0, 0.14);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #b8c0d0;
+  background: rgba(0, 0, 0, 0.24);
 }

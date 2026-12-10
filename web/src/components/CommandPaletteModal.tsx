@@ -103,40 +103,40 @@ export default function CommandPaletteModal({
 
   const entries = useMemo<CommandEntry[]>(() => {
     const list: CommandEntry[] = [
-      { id: 'nav-chat', group: '日常工作区', label: '新建对话', hint: '直接开始 AI 自主任务', icon: MessageSquare, action: () => onNavigateDaily('chat') },
-      { id: 'nav-portal', group: '日常工作区', label: '员工应用广场', hint: '一键启动已发布智能体与精选技能', icon: LayoutGrid, action: () => onNavigateDaily('portal') },
-      { id: 'nav-kb', group: '日常工作区', label: '知识库与图谱', hint: '文档 RAG、FAQ、2-Hop GraphRAG', icon: Database, action: () => onNavigateDaily('knowledge') },
-      { id: 'nav-wiki', group: '日常工作区', label: '企业 Living Wiki', hint: '知识库活文档 + 私有代码仓 DeepWiki', icon: BookOpen, action: () => onNavigateDaily('wiki') },
-      { id: 'nav-agents', group: '日常工作区', label: '智能体管理', hint: '创建、版本灰度与发布范围', icon: Bot, action: () => onNavigateDaily('agents') },
-      { id: 'nav-artifacts', group: '日常工作区', label: '产物文件中心', hint: '沙箱交付 Excel / HTML / PDF', icon: FileText, action: () => onNavigateDaily('artifacts') },
-      { id: 'nav-toolbox', group: '日常工作区', label: '工具箱（技能 / MCP / 指令）', hint: 'Skills 2.0、MCP 连接器、/ 指令', icon: Wrench, action: () => onNavigateDaily('toolbox') },
-      { id: 'nav-auto', group: '日常工作区', label: '自动化任务', hint: '定时巡检与签名 Webhook', icon: Clock, action: () => onNavigateDaily('automations') },
+      { id: 'nav-chat', group: '常用功能', label: '新对话', hint: '直接开始提问或处理文件', icon: MessageSquare, action: () => onNavigateDaily('chat') },
+      { id: 'nav-portal', group: '常用功能', label: '应用广场', hint: '常用助手与团队快捷模板', icon: LayoutGrid, action: () => onNavigateDaily('portal') },
+      { id: 'nav-kb', group: '常用功能', label: '知识库', hint: '公司资料、规章制度与问答', icon: Database, action: () => onNavigateDaily('knowledge') },
+      { id: 'nav-wiki', group: '常用功能', label: '团队文档', hint: '团队协作与项目文档空间', icon: BookOpen, action: () => onNavigateDaily('wiki') },
+      { id: 'nav-agents', group: '常用功能', label: '助手管理', hint: '创建与配置各部门专属助手', icon: Bot, action: () => onNavigateDaily('agents') },
+      { id: 'nav-artifacts', group: '常用功能', label: '文件', hint: '助手生成的表格、报告与图片', icon: FileText, action: () => onNavigateDaily('artifacts') },
+      { id: 'nav-toolbox', group: '常用功能', label: '工具箱', hint: '业务技能、外部连接与常用指令', icon: Wrench, action: () => onNavigateDaily('toolbox') },
+      { id: 'nav-auto', group: '常用功能', label: '定时任务', hint: '定时巡检与自动消息推送', icon: Clock, action: () => onNavigateDaily('automations') },
 
-      { id: 'set-general', group: '系统设置（⌘,）', label: '常规设置与模块显示开关', hint: '自定义侧边栏显示哪些模块', icon: Settings, action: () => onOpenSettings('general') },
-      { id: 'set-models', group: '系统设置（⌘,）', label: '模型管理', hint: '对话 / Embedding / ReRank / 视觉 / 语音', icon: Cpu, action: () => onOpenSettings('models') },
-      { id: 'set-vectorstore', group: '系统设置（⌘,）', label: '检索与图谱引擎', hint: 'PostgreSQL 17 · pgvector + 2-Hop GraphRAG', icon: Database, action: () => onOpenSettings('vectorstore') },
-      { id: 'set-parser', group: '系统设置（⌘,）', label: '解析引擎', hint: '8 引擎矩阵：DocReader / OpenDataLoader / MinerU / PaddleOCR-VL', icon: Sparkles, action: () => onOpenSettings('parser') },
-      { id: 'set-storage', group: '系统设置（⌘,）', label: '存储引擎', hint: 'RustFS 本地 S3 · 对象桶与云迁移', icon: HardDrive, action: () => onOpenSettings('storage') },
-      { id: 'set-sandbox', group: '系统设置（⌘,）', label: '沙箱配置', hint: 'Docker 断网沙箱 + 离线 Semble', icon: Box, action: () => onOpenSettings('sandbox') },
-      { id: 'set-web-search', group: '系统设置（⌘,）', label: '网络搜索', hint: 'DuckDuckGo / 博查 / Tavily / Brave / SearXNG', icon: Globe, action: () => onOpenSettings('web_search') },
-      { id: 'set-wiki', group: '系统设置（⌘,）', label: 'Wiki 引擎', hint: 'CorpDock 双源 Living Wiki 与 Mermaid', icon: BookOpen, action: () => onOpenSettings('wiki_engine') },
-      { id: 'set-channels', group: '系统设置（⌘,）', label: 'IM 接入与网页嵌入', hint: '飞书 / 钉钉 / 企业微信 / Embed', icon: Radio, action: () => onOpenSettings('channels') },
-      { id: 'set-api-gw', group: '系统设置（⌘,）', label: 'API 集成（OpenAI 兼容网关）', hint: '签发/吊销 cd_sk_ 密钥对接 Dify / Cursor / n8n', icon: Code2, action: () => onOpenSettings('api_gateway') },
-      { id: 'set-org', group: '系统设置（⌘,）', label: '组织与三端账号', hint: '部门 RBAC、PBKDF2 密码与离职秒停', icon: Users, action: () => onOpenSettings('org') },
-      { id: 'set-billing', group: '系统设置（⌘,）', label: '计费与企业积分', hint: '主积分池、部门核算与月度额度熔断', icon: Coins, action: () => onOpenSettings('billing') },
-      { id: 'set-security', group: '系统设置（⌘,）', label: '安全中心与权限策略', hint: 'DLP 脱敏 / 高危拦截 / 权限查询', icon: ShieldCheck, action: () => onOpenSettings('security') },
-      { id: 'set-traces', group: '系统设置（⌘,）', label: '对话追踪与审计瀑布流', hint: '排查工具耗时、渠道调用链与导出诊断包', icon: Activity, action: () => onOpenSettings('traces_audit') },
-      { id: 'set-memory', group: '系统设置（⌘,）', label: '我的长期记忆', hint: '管理个性化记忆导入导出', icon: Brain, action: () => onOpenSettings('memory') },
-      { id: 'set-creds', group: '系统设置（⌘,）', label: '凭据保险库', hint: 'AES-256-GCM 托管第三方密钥与 Token', icon: KeyRound, action: () => onOpenSettings('credentials') },
-      { id: 'set-about', group: '系统设置（⌘,）', label: '版本、安全体检与 Prometheus /metrics', hint: '生产就绪度评分、PG17 索引与一键灾备', icon: Info, action: () => onOpenSettings('about') },
+      { id: 'set-general', group: '系统设置', label: '常规设置', hint: '自定义侧边栏显示哪些入口', icon: Settings, action: () => onOpenSettings('general') },
+      { id: 'set-models', group: '系统设置', label: '模型管理', hint: '配置对话、识图与检索模型', icon: Cpu, action: () => onOpenSettings('models') },
+      { id: 'set-vectorstore', group: '系统设置', label: '检索引擎', hint: '知识检索与关联分析设置', icon: Database, action: () => onOpenSettings('vectorstore') },
+      { id: 'set-parser', group: '系统设置', label: '文档解析', hint: 'PDF、Word 与图片识别配置', icon: Sparkles, action: () => onOpenSettings('parser') },
+      { id: 'set-storage', group: '系统设置', label: '文件存储', hint: '本地存储与云端对象存储配置', icon: HardDrive, action: () => onOpenSettings('storage') },
+      { id: 'set-sandbox', group: '系统设置', label: '数据处理环境', hint: '文件与表格处理资源配额', icon: Box, action: () => onOpenSettings('sandbox') },
+      { id: 'set-web-search', group: '系统设置', label: '联网搜索', hint: '配置联网搜索引擎', icon: Globe, action: () => onOpenSettings('web_search') },
+      { id: 'set-wiki', group: '系统设置', label: '文档引擎', hint: '团队文档自动整理设置', icon: BookOpen, action: () => onOpenSettings('wiki_engine') },
+      { id: 'set-channels', group: '系统设置', label: '办公群接入', hint: '飞书、钉钉、企业微信与网页嵌入', icon: Radio, action: () => onOpenSettings('channels') },
+      { id: 'set-api-gw', group: '系统设置', label: 'API 接口', hint: '管理外部系统接入密钥', icon: Code2, action: () => onOpenSettings('api_gateway') },
+      { id: 'set-org', group: '系统设置', label: '成员与部门', hint: '管理员工账号、部门与停用权限', icon: Users, action: () => onOpenSettings('org') },
+      { id: 'set-billing', group: '系统设置', label: '用量与额度', hint: '查看积分消耗与部门月度上限', icon: Coins, action: () => onOpenSettings('billing') },
+      { id: 'set-security', group: '系统设置', label: '安全与权限', hint: '敏感信息保护、审批规则与权限', icon: ShieldCheck, action: () => onOpenSettings('security') },
+      { id: 'set-traces', group: '系统设置', label: '使用记录与审计', hint: '查看调用明细与操作日志', icon: Activity, action: () => onOpenSettings('traces_audit') },
+      { id: 'set-memory', group: '系统设置', label: '个人偏好记忆', hint: '管理助手记住的工作习惯', icon: Brain, action: () => onOpenSettings('memory') },
+      { id: 'set-creds', group: '系统设置', label: '密钥管理', hint: '安全托管外部系统访问密钥', icon: KeyRound, action: () => onOpenSettings('credentials') },
+      { id: 'set-about', group: '系统设置', label: '系统状态与版本', hint: '查看系统健康状态与数据备份', icon: Info, action: () => onOpenSettings('about') },
     ]
 
     for (const s of sessions.slice(0, 6)) {
       list.push({
         id: `sess-${s.id}`,
         group: '最近对话',
-        label: s.title || s.id,
-        hint: `${s.channel || 'web'} · 点击恢复上下文`,
+        label: s.title || '新对话',
+        hint: '继续对话',
         icon: MessageSquare,
         action: () => onOpenSession(s),
       })
@@ -258,23 +258,23 @@ export default function CommandPaletteModal({
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="实时检索文档、Wiki、历史会话、技能、产物、设置或页面..."
-            className="flex-1 bg-transparent text-sm text-[#1D2129] outline-none placeholder:text-[#86909C]"
+            placeholder="搜索对话、文档、文件、应用或设置..."
+            className="flex-1 bg-transparent text-sm text-[#18181B] outline-none placeholder:text-[#A1A1AA]"
           />
           {searching ? (
-            <span className="text-[10px] text-[#047857]">检索中...</span>
+            <span className="text-[11px] text-[#0D9468]">搜索中...</span>
           ) : liveMs !== null && q.trim() ? (
-            <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]">
-              {liveHits.length} 命中 · {liveMs}ms
+            <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10.5px] text-[#0B7A56]">
+              找到 {liveHits.length} 条
             </span>
           ) : null}
-          <kbd className="rounded border border-[#E5E7EB] bg-[#F7F8FA] px-1.5 py-0.5 font-mono text-[10px] text-[#86909C]">
+          <kbd className="rounded border border-black/[0.08] bg-[#F8F9FA] px-1.5 py-0.5 font-mono text-[10px] text-[#8E95A2]">
             ESC
           </kbd>
         </div>
         <div className="max-h-[420px] overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#86909C]">未匹配到相关命令或页面</div>
+            <div className="py-10 text-center text-xs text-[#8E95A2]">没有找到相关内容</div>
           ) : (
             filtered.map((item, idx) => {
               const Icon = item.icon
@@ -283,7 +283,7 @@ export default function CommandPaletteModal({
               return (
                 <div key={item.id}>
                   {showGroup && (
-                    <div className="px-2.5 pt-2 pb-1 text-[10px] font-semibold tracking-wide text-[#86909C]">
+                    <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-medium text-[#8E95A2]">
                       {item.group}
                     </div>
                   )}
@@ -296,14 +296,14 @@ export default function CommandPaletteModal({
                       onClose()
                     }}
                     className={`flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left text-xs transition ${
-                      isAct ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#1D2129] hover:bg-[#F7F8FA]'
+                      isAct ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#18181B] hover:bg-[#F4F5F7]'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#047857]' : 'text-[#86909C]'}`} />
+                      <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#0D9468]' : 'text-[#8E95A2]'}`} />
                       <span className="truncate font-medium">{item.label}</span>
                     </span>
-                    <span className="shrink-0 truncate text-[11px] text-[#86909C]">{item.hint}</span>
+                    <span className="shrink-0 truncate text-[11px] text-[#8E95A2]">{item.hint}</span>
                   </button>
                 </div>
               )

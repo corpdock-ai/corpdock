@@ -220,7 +220,7 @@ export default function WikiBacklinkGraph({
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] px-3.5 py-2 text-[11px]">
         <div className="flex flex-wrap items-center gap-3 text-[#4E5969]">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#047857]" />
+            <span className="h-2.5 w-2.5 rounded-full bg-[#0D9468]" />
             核心 / 当前页 ({stats.totalPages})
           </span>
           <span className="inline-flex items-center gap-1.5">
@@ -247,7 +247,7 @@ export default function WikiBacklinkGraph({
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#9CA3AF" />
             </marker>
             <marker id="wiki-arrow-active" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#047857" />
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0D9468" />
             </marker>
             <marker id="wiki-arrow-broken" viewBox="0 0 10 10" refX="20" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#E11D48" />
@@ -267,7 +267,7 @@ export default function WikiBacklinkGraph({
                 y1={src.y}
                 x2={dst.x}
                 y2={dst.y}
-                stroke={e.broken ? '#F43F5E' : connectedFocus ? '#047857' : '#CBD5E1'}
+                stroke={e.broken ? '#F43F5E' : connectedFocus ? '#0D9468' : '#CBD5E1'}
                 strokeWidth={connectedFocus ? 2 : 1.2}
                 strokeDasharray={e.broken ? '4 3' : undefined}
                 strokeOpacity={focusId && !connectedFocus ? 0.3 : 0.85}
@@ -291,19 +291,19 @@ export default function WikiBacklinkGraph({
             const fill = n.isBroken
               ? '#FFF1F2'
               : isSelected
-                ? '#047857'
+                ? '#0D9468'
                 : n.isOrphan
                   ? '#FEF3C7'
                   : deg >= 3
-                    ? '#065F46'
-                    : '#E6F4EE'
+                    ? '#0B7A56'
+                    : '#EEF7F3'
             const stroke = n.isBroken
               ? '#E11D48'
               : isSelected || isHovered
-                ? '#047857'
+                ? '#0D9468'
                 : n.isOrphan
                   ? '#D97706'
-                  : '#047857'
+                  : '#0D9468'
             const textFill = isSelected || (!n.isBroken && !n.isOrphan && deg >= 3) ? '#FFFFFF' : '#1D2129'
             const shortTitle = n.title.length > 12 ? n.title.slice(0, 11) + '…' : n.title
 
@@ -325,7 +325,7 @@ export default function WikiBacklinkGraph({
                 {(isSelected || isHovered) && (
                   <circle
                     r={r + 6}
-                    fill={n.isBroken ? '#FFE4E6' : '#A7D7C0'}
+                    fill={n.isBroken ? '#FFE4E6' : '#C5E6D8'}
                     fillOpacity={0.45}
                   />
                 )}
@@ -367,7 +367,7 @@ export default function WikiBacklinkGraph({
             ) : hoveredNode.isOrphan ? (
               <Sparkles className="h-4 w-4 text-amber-500" />
             ) : (
-              <BookOpen className="h-4 w-4 text-[#047857]" />
+              <BookOpen className="h-4 w-4 text-[#0D9468]" />
             )}
             <div>
               <div className="font-semibold text-[#1D2129]">
