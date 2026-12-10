@@ -233,7 +233,7 @@ export default function AgentsWorkbench({
       }),
     })
     onReload()
-    flash('Agent 配置、22 工具白名单与 RAG 参数已保存并实时生效')
+    flash(`Agent 配置、${toolCatalog.length || 27} 工具白名单与 RAG 参数已保存并实时生效`)
   }
 
   async function handlePublishVersion() {
@@ -957,7 +957,7 @@ export default function AgentsWorkbench({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-[#1D2129]">
-                      内置 22 工具白名单控制（{editEnabledTools.length === 0 ? '当前全量放行' : `已精确勾选 ${editEnabledTools.length} 项`}）
+                      内置 {toolCatalog.length || 27} 工具白名单控制（{editEnabledTools.length === 0 ? '当前全量放行' : `已精确勾选 ${editEnabledTools.length} 项`}）
                     </div>
                     <div className="text-[11px] text-[#86909C]">
                       留空代表全部放行；一旦勾选，后端 Eino 与执行层将双重强拦截未授权内置工具

@@ -12,6 +12,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.1.3] - 2026-12-10
+
+### Added & Changed
+- **True DuckDB Vectorized `data_analysis` + Chinese CJK Font Sandbox (`sandbox/Dockerfile`, `agent_tools_v2.go`)**:
+  - Upgraded `corpdock/sandbox:latest` with **DuckDB** (2026 release) and **`fonts-wqy-zenhei`** (pre-configured Matplotlib `matplotlibrc` Chinese font, eliminating Chinese tofu boxes in sandbox-generated charts)
+  - Upgraded `data_analysis` to DuckDB read-only analytical SQL (`SELECT / WITH / DESCRIBE / SUMMARIZE` with write-statement guard), supporting GBK/GB18030/UTF-8-sig Chinese CSV auto-encoding, multi-sheet Excel merging, Parquet, and JSON/JSONL
+- **Precision Sandbox & Controlled Browser Tools (`browser_tool.go`, `docker-compose.browser.yml`, `agent_tools_v2.go`)**:
+  - Added **`sandbox_edit_file`** (Cursor/WeKnora-style exact search/replace with ambiguity guard, unified diff preview, and read-only `uploads/` protection), **`sandbox_ls`** (workspace directory tree inspector), and **`browser_browse`** (SSRF-hardened web browsing with structured DOM/links/tables extraction + optional `docker-compose.browser.yml` headless Chromium CDP sidecar), expanding the built-in catalog to **27 tools** (dynamically displayed in `AgentsWorkbench.tsx`)
+- **Critical Production Bug Fixes Caught in Live Testing (`db.go`, `eino_agent.go`)**:
+  - **One-Time Initial Seed (`db.go`)**: Recorded `initial_seed_completed` in `system_settings` so server restarts never resurrect demo agents, models, skills, or automations intentionally deleted by the admin
+  - **Nullable `agent_id` FK Resilience (`eino_agent.go`)**: Added `loadedAgent.FromDB` / `dbID()` so chatting when all custom agents have been deleted falls back cleanly to SQL `NULL` without silently breaking `sessions`, `session_events`, `traces`, `runtimes`, or `artifacts` inserts
+  - **Draft Answer Retention**: Preserved substantial multi-step conclusions if the final step only triggers an auxiliary tool like `memory_save`
+
+### Verified (`v0.1.3`)
+- Go `-race` tests (6/6 packages, including `TestApplyExactSandboxEdit` & `TestBrowseWebPageBlocksSSRF`), zero zombie resurrection after server restart, and live E2E against GBK Chinese CSV + DuckDB SQL + `sandbox_edit_file` + Chinese Matplotlib PNG artifact synced to RustFS & Postgres (verified even with 0 custom agents)
+
 ## [0.1.2] - 2026-12-10
 
 ### Added & Fixed

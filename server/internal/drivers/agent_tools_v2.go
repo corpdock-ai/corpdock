@@ -83,26 +83,56 @@ func appendRightPathToolsV2(tools []*schema.ToolInfo, ag loadedAgent) []*schema.
 	)
 
 	if ag.SandboxEnabled {
-		tools = append(tools, &schema.ToolInfo{
-			Name: "data_analysis",
-			Desc: "在隔离断网 Docker 沙箱中对上传的 CSV / Excel 表格执行只读 SQL 查询（表名固定为 dataset）或结构探查，精准统计汇总，避免把几千行表格硬塞进上下文。",
-			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
-				"file_path": {Type: schema.String, Desc: "沙箱内数据文件路径（如 /workspace/uploads/sales.xlsx 或 uploads/data.csv）", Required: true},
-				"sql":       {Type: schema.String, Desc: "针对 dataset 表的只读 SQLite SELECT 语句（留空则返回表头、行数、数据类型与前 5 行预览）", Required: false},
-				"sheet":     {Type: schema.String, Desc: "Excel 可选指定 Sheet 名（留空默认合并/读取首个工作表）", Required: false},
-			}),
-		})
+		tools = append(tools,
+			&schema.ToolInfo{
+				Name: "data_analysis",
+				Desc: "在隔离断网 Docker 沙箱中用 DuckDB 向量化 SQL 引擎对上传的 CSV（自动识别 UTF-8/GBK 中文编码）/ Excel 多工作表 / Parquet / JSON 文件执行只读 SQL 分析（主表名 dataset，也支持 DESCRIBE/SUMMARIZE 与窗口函数），精准统计汇总。",
+				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+					"file_path": {Type: schema.String, Desc: "沙箱内数据文件路径（如 /workspace/uploads/sales.xlsx、uploads/data.csv 或 uploads/metrics.parquet）", Required: true},
+					"sql":       {Type: schema.String, Desc: "针对 dataset 表的只读 DuckDB SELECT / WITH / SUMMARIZE / DESCRIBE 语句（留空则返回表头、行数、数据类型、工作表列表与前 5 行预览）", Required: false},
+					"sheet":     {Type: schema.String, Desc: "Excel 可选指定 Sheet 名（留空默认合并所有非空工作表并附带 __sheet_name 列）", Required: false},
+				}),
+			},
+			&schema.ToolInfo{
+				Name: "sandbox_edit_file",
+				Desc: "对沙箱 /workspace/ 中已有文本/脚本文件执行精准局部搜索替换（自动校验唯一性、防止重写整文件截断，拒绝修改 uploads/ 只读目录），返回简洁 Diff。",
+				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+					"path":        {Type: schema.String, Desc: "相对 /workspace 的文件路径（如 script.py 或 outputs/report.html）", Required: true},
+					"old_string":  {Type: schema.String, Desc: "文件中要被替换的精确原文本（需足够唯一，含缩进）", Required: true},
+					"new_string":  {Type: schema.String, Desc: "替换后的新文本（留空表示删除）", Required: true},
+					"replace_all": {Type: schema.Boolean, Desc: "可选：为 true 时替换所有匹配处，默认 false 仅允许唯一匹配", Required: false},
+				}),
+			},
+			&schema.ToolInfo{
+				Name: "sandbox_ls",
+				Desc: "列出沙箱 /workspace/ 目录树（含 uploads/ 员工上传文件、outputs/ 产物与工作脚本）及文件大小，便于快速摸清可用文件。",
+				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+					"path": {Type: schema.String, Desc: "可选相对目录（默认列出 /workspace 下 uploads、outputs 与根目录）", Required: false},
+				}),
+			},
+		)
 	}
 
 	if ag.NetworkPolicy != "isolated" {
-		tools = append(tools, &schema.ToolInfo{
-			Name: "web_search",
-			Desc: "通过企业受控联网搜索引擎（支持 Tavily / 博查中文 / Brave / SearXNG / DuckDuckGo）检索实时公开资讯与官方文档；返回标题、URL 与摘要，需看全文时再调 web_fetch。",
-			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
-				"query": {Type: schema.String, Desc: "搜索关键词", Required: true},
-				"count": {Type: schema.Integer, Desc: "返回结果条数（默认 5，上限 10）", Required: false},
-			}),
-		})
+		tools = append(tools,
+			&schema.ToolInfo{
+				Name: "web_search",
+				Desc: "通过企业受控联网搜索引擎（支持 SearXNG 内网自部署 / 博查中文 / Tavily / Brave / DuckDuckGo）检索实时公开资讯与官方文档；返回标题、URL 与摘要，需看全文时再调 web_fetch 或 browser_browse。",
+				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+					"query": {Type: schema.String, Desc: "搜索关键词", Required: true},
+					"count": {Type: schema.Integer, Desc: "返回结果条数（默认 5，上限 10）", Required: false},
+				}),
+			},
+			&schema.ToolInfo{
+				Name: "browser_browse",
+				Desc: "通过 SSRF 安全受控浏览器通道访问公开网页（配置 BROWSER_CDP_URL 时启用无头 Chromium JS 渲染，否则使用智能 DOM 解析），提取网页标题、正文 Markdown、表格统计与页面内关键链接列表。",
+				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+					"url":           {Type: schema.String, Desc: "要浏览的公开 http/https 网址", Required: true},
+					"include_links": {Type: schema.Boolean, Desc: "是否同时提取页面中的关键导航/参考链接（默认 true）", Required: false},
+					"max_chars":     {Type: schema.Integer, Desc: "正文最大返回字符数（默认 6000，上限 14000）", Required: false},
+				}),
+			},
+		)
 	}
 	return tools
 }
@@ -422,11 +452,19 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 		if !strings.HasPrefix(fp, "/workspace/") {
 			fp = "/workspace/" + strings.TrimPrefix(fp, "/")
 		}
-		// Ensure read-only SELECT if SQL is supplied
+		// Ensure strict read-only DuckDB/SQLite analytical SQL
 		if trimmedSQL := strings.TrimSpace(sqlStmt); trimmedSQL != "" {
 			up := strings.ToUpper(trimmedSQL)
-			if !strings.HasPrefix(up, "SELECT") && !strings.HasPrefix(up, "WITH") && !strings.HasPrefix(up, "PRAGMA") {
-				return "安全限制：data_analysis 仅允许只读 SELECT / WITH 查询语句。", map[string]any{"ok": false}, true
+			allowedStart := strings.HasPrefix(up, "SELECT") || strings.HasPrefix(up, "WITH") ||
+				strings.HasPrefix(up, "DESCRIBE") || strings.HasPrefix(up, "SUMMARIZE") ||
+				strings.HasPrefix(up, "SHOW") || strings.HasPrefix(up, "PRAGMA")
+			if !allowedStart {
+				return "安全限制：data_analysis 仅允许只读 SELECT / WITH / DESCRIBE / SUMMARIZE 查询语句。", map[string]any{"ok": false}, true
+			}
+			for _, bad := range []string{"INSERT ", "UPDATE ", "DELETE ", "DROP ", "ALTER ", "CREATE ", "COPY ", "ATTACH ", "EXPORT ", "CALL "} {
+				if strings.Contains(up, bad) {
+					return fmt.Sprintf("安全限制：禁止在只读分析 SQL 中包含写入/变更语句（%s）。", strings.TrimSpace(bad)), map[string]any{"ok": false}, true
+				}
 			}
 		}
 		rtID, err := e.sandbox.Create(ctx, req.SessionID, e.cfg.SandboxImage)
@@ -438,46 +476,187 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 			"sql":       strings.TrimSpace(sqlStmt),
 			"sheet":     strings.TrimSpace(sheet),
 		})
-		pyCode := fmt.Sprintf(`import json, sqlite3, pandas as pd
+		pyCode := fmt.Sprintf(`import json, os, pandas as pd
+try:
+    import duckdb
+    HAS_DUCKDB = True
+except Exception:
+    import sqlite3
+    HAS_DUCKDB = False
+
 cfg = json.loads(%q)
 fp = cfg["file_path"]
-if fp.lower().endswith(".csv"):
-    df = pd.read_csv(fp)
+low = fp.lower()
+sheet_names = []
+
+def read_csv_smart(path):
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "gbk", "latin1"):
+        try:
+            return pd.read_csv(path, encoding=enc)
+        except Exception:
+            continue
+    return pd.read_csv(path)
+
+if low.endswith(".csv") or low.endswith(".tsv"):
+    df = read_csv_smart(fp)
+elif low.endswith(".parquet"):
+    if HAS_DUCKDB:
+        df = duckdb.sql("SELECT * FROM read_parquet(?)", params=[fp]).df()
+    else:
+        df = pd.read_parquet(fp)
+elif low.endswith(".json") or low.endswith(".jsonl"):
+    try:
+        df = pd.read_json(fp, lines=low.endswith(".jsonl"))
+    except Exception:
+        df = pd.read_json(fp)
 else:
     if cfg["sheet"]:
         df = pd.read_excel(fp, sheet_name=cfg["sheet"])
+        sheet_names = [cfg["sheet"]]
     else:
         sheets = pd.read_excel(fp, sheet_name=None)
+        sheet_names = list(sheets.keys())
         frames = []
         for sname, sdf in sheets.items():
             if not sdf.empty:
+                sdf = sdf.dropna(how="all")
                 sdf["__sheet_name"] = str(sname)
                 frames.append(sdf)
         df = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+engine = "duckdb" if HAS_DUCKDB else "sqlite3"
 if not cfg["sql"]:
-    print(json.dumps({
+    out = {
+        "engine": engine,
         "rows": int(len(df)),
+        "sheets": sheet_names,
         "columns": [{"name": str(c), "dtype": str(df[c].dtype)} for c in df.columns],
-        "preview": json.loads(df.head(5).fillna("").to_json(orient="records", force_ascii=False))
-    }, ensure_ascii=False, indent=2))
+        "preview": json.loads(df.head(5).fillna("").to_json(orient="records", force_ascii=False)),
+    }
+    print(json.dumps(out, ensure_ascii=False, indent=2))
 else:
-    conn = sqlite3.connect(":memory:")
-    df.to_sql("dataset", conn, index=False, if_exists="replace")
-    res = pd.read_sql_query(cfg["sql"], conn)
+    if HAS_DUCKDB:
+        con = duckdb.connect(":memory:")
+        con.register("dataset", df)
+        res = con.execute(cfg["sql"]).fetchdf()
+    else:
+        conn = sqlite3.connect(":memory:")
+        df.to_sql("dataset", conn, index=False, if_exists="replace")
+        res = pd.read_sql_query(cfg["sql"], conn)
     print(json.dumps({
+        "engine": engine,
         "row_count": int(len(res)),
-        "columns": list(res.columns),
-        "rows": json.loads(res.head(50).fillna("").to_json(orient="records", force_ascii=False))
+        "columns": [str(c) for c in res.columns],
+        "rows": json.loads(res.head(60).fillna("").to_json(orient="records", force_ascii=False)),
     }, ensure_ascii=False, indent=2))
 `, string(pyPayload))
 		execRes, err := e.sandbox.Exec(ctx, rtID, []string{"python3", "-c", pyCode})
 		if err != nil {
-			return "沙箱数据分析异常: " + err.Error(), map[string]any{"ok": false}, true
+			return "沙箱 DuckDB 数据分析异常: " + err.Error(), map[string]any{"ok": false}, true
 		}
 		if execRes.ExitCode != 0 {
-			return "SQL/表格解析报错:\n" + execRes.Stderr, map[string]any{"ok": false, "exit_code": execRes.ExitCode}, true
+			return "DuckDB/表格解析报错:\n" + execRes.Stderr, map[string]any{"ok": false, "exit_code": execRes.ExitCode}, true
 		}
-		return execRes.Stdout, map[string]any{"ok": true, "file_path": fp, "sql": sqlStmt}, true
+		return execRes.Stdout, map[string]any{"ok": true, "file_path": fp, "sql": sqlStmt, "engine": "duckdb"}, true
+
+	case "sandbox_edit_file":
+		relPath, _ := args["path"].(string)
+		oldStr, _ := args["old_string"].(string)
+		newStr, _ := args["new_string"].(string)
+		replaceAll, _ := args["replace_all"].(bool)
+		cleanRel := strings.TrimPrefix(strings.TrimPrefix(filepath.Clean(strings.TrimSpace(relPath)), "/workspace/"), "/")
+		if cleanRel == "" || cleanRel == "." || strings.HasPrefix(cleanRel, "..") {
+			return "非法文件路径", map[string]any{"ok": false}, true
+		}
+		if strings.HasPrefix(cleanRel, "uploads/") || cleanRel == "uploads" {
+			return "安全策略限制：uploads/ 为员工上传只读目录，禁止修改原始文件；请将结果写入 outputs/ 或工作区脚本。", map[string]any{"ok": false}, true
+		}
+		rtID, err := e.sandbox.Create(ctx, req.SessionID, e.cfg.SandboxImage)
+		if err != nil {
+			return "启动沙箱失败: " + err.Error(), map[string]any{"ok": false}, true
+		}
+		readRes, err := e.sandbox.Exec(ctx, rtID, []string{"cat", "/workspace/" + cleanRel})
+		if err != nil || readRes.ExitCode != 0 {
+			return fmt.Sprintf("读取待编辑文件失败（/workspace/%s）：%s", cleanRel, strings.TrimSpace(readRes.Stderr)), map[string]any{"ok": false}, true
+		}
+		updated, count, diffSummary, editErr := ApplyExactSandboxEdit(readRes.Stdout, oldStr, newStr, replaceAll)
+		if editErr != nil {
+			return editErr.Error(), map[string]any{"ok": false}, true
+		}
+		if err := e.sandbox.UploadFile(ctx, req.SessionID, cleanRel, strings.NewReader(updated)); err != nil {
+			return "写回编辑结果失败: " + err.Error(), map[string]any{"ok": false}, true
+		}
+		return fmt.Sprintf("已精准修改 /workspace/%s（共替换 %d 处，新文件 %d 字节）：\n```diff\n%s```", cleanRel, count, len(updated), diffSummary),
+			map[string]any{"ok": true, "path": cleanRel, "replacements": count, "bytes": len(updated)}, true
+
+	case "sandbox_ls":
+		subPath, _ := args["path"].(string)
+		subPath = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(subPath), "/workspace/"), "/")
+		rtID, err := e.sandbox.Create(ctx, req.SessionID, e.cfg.SandboxImage)
+		if err != nil {
+			return "启动沙箱失败: " + err.Error(), map[string]any{"ok": false}, true
+		}
+		target := "/workspace"
+		if subPath != "" && subPath != "." && !strings.Contains(subPath, "..") {
+			target = "/workspace/" + subPath
+		}
+		pyLS := fmt.Sprintf(`import os
+root = %q
+if not os.path.exists(root):
+    print("目录不存在:", root)
+else:
+    entries = []
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in sorted(dns) if not d.startswith(".") and d != "__pycache__"]
+        rel_dir = os.path.relpath(dp, "/workspace")
+        for fn in sorted(fns):
+            full = os.path.join(dp, fn)
+            rel = fn if rel_dir == "." else os.path.join(rel_dir, fn)
+            try:
+                sz = os.path.getsize(full)
+            except OSError:
+                sz = 0
+            entries.append((rel, sz))
+            if len(entries) >= 120:
+                break
+        if len(entries) >= 120:
+            break
+    if not entries:
+        print("工作区暂无文件（员工上传的文件会出现在 /workspace/uploads/，交付产物请写入 /workspace/outputs/）。")
+    else:
+        for rel, sz in entries:
+            print(f"- /workspace/{rel}  ({sz:,} bytes)")
+`, target)
+		lsRes, err := e.sandbox.Exec(ctx, rtID, []string{"python3", "-c", pyLS})
+		if err != nil {
+			return "列出工作区失败: " + err.Error(), map[string]any{"ok": false}, true
+		}
+		return strings.TrimSpace(lsRes.Stdout), map[string]any{"ok": lsRes.ExitCode == 0, "path": target}, true
+
+	case "browser_browse":
+		rawURL, _ := args["url"].(string)
+		includeLinks := true
+		if v, exists := args["include_links"].(bool); exists {
+			includeLinks = v
+		}
+		maxChars := intFromAny(args["max_chars"], 6000)
+		bRes, bErr := BrowseWebPage(ctx, rawURL, maxChars, includeLinks)
+		if bErr != nil {
+			return "浏览器访问被拦截或失败: " + bErr.Error(), map[string]any{"ok": false, "url": rawURL}, true
+		}
+		var sb strings.Builder
+		fmt.Fprintf(&sb, "【受控浏览器页面提取】引擎: %s | HTTP %d | 标题: %s\nURL: %s | 表格数: %d | 正文总长: %d 字\n\n%s",
+			bRes.Engine, bRes.StatusCode, bRes.Title, bRes.URL, bRes.TablesCount, bRes.TotalChars, bRes.Markdown)
+		if len(bRes.Links) > 0 {
+			sb.WriteString("\n\n【页面关键链接】\n")
+			for i, lk := range bRes.Links {
+				fmt.Fprintf(&sb, "%d. [%s](%s)\n", i+1, lk.Text, lk.Href)
+			}
+		}
+		return sb.String(), map[string]any{
+			"ok": true, "url": bRes.URL, "title": bRes.Title, "engine": bRes.Engine,
+			"tables": bRes.TablesCount, "links_count": len(bRes.Links),
+		}, true
 
 	case "todo_write":
 		raw, _ := args["todos"].(string)
@@ -614,14 +793,17 @@ func RightPathToolsCatalog() []RightPathToolSpec {
 		{ID: "wiki_search", Label: "企业 Wiki 检索", Category: "Living Wiki", Risk: "read", Description: "搜索企业知识库活文档与私有代码仓 DeepWiki 页面"},
 		{ID: "wiki_read_page", Label: "Wiki 页面精读", Category: "Living Wiki", Risk: "read", Description: "阅读指定 Wiki 页面的完整 Markdown 正文与 Mermaid 图"},
 		{ID: "wiki_write_page", Label: "Wiki 活文档写入", Category: "Living Wiki", Risk: "write", Description: "由 Agent 沉淀新 Wiki 页面或更新修订版本（自动保留历史快照）"},
-		// 4. Web Search & Fetch (2)
-		{ID: "web_search", Label: "互联网实时搜索", Category: "联网与网页", Risk: "read", Description: "经可插拔搜索驱动（DuckDuckGo/博查/Tavily/Brave/SearXNG）联网检索", RequiresNetwork: true},
+		// 4. Web Search, Fetch & Controlled Browser (3)
+		{ID: "web_search", Label: "互联网实时搜索", Category: "联网与网页", Risk: "read", Description: "经可插拔搜索驱动（SearXNG内网自部署/博查/Tavily/Brave/DuckDuckGo）联网检索", RequiresNetwork: true},
 		{ID: "web_fetch", Label: "网页正文抓取", Category: "联网与网页", Risk: "read", Description: "经受控 Go 代理抓取公开网页并清洗为 Markdown（强制 SSRF 拦截）", RequiresNetwork: true},
-		// 5. Sandbox, SQL Data Analysis & Offline Semble Code Search (7)
-		{ID: "data_analysis", Label: "沙箱 SQL 数据分析", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网容器内用 SQLite + Pandas 对 CSV/Excel 多表执行只读 SQL 分析", RequiresSandbox: true},
-		{ID: "sandbox_bash", Label: "隔离沙箱命令执行", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网 Linux 容器内运行 Python/Shell 脚本生成 Excel/HTML/PDF 报告", RequiresSandbox: true},
-		{ID: "sandbox_write_file", Label: "沙箱文件写入", Category: "沙箱与代码分析", Risk: "write", Description: "向 /workspace/ 写入分析脚本或交付产物文件", RequiresSandbox: true},
+		{ID: "browser_browse", Label: "受控浏览器浏览", Category: "联网与网页", Risk: "read", Description: "SSRF 安全网页渲染与 DOM/表格/链接提取（可选挂接无头 Chromium CDP 边车）", RequiresNetwork: true},
+		// 5. Sandbox, DuckDB Data Analysis & Offline Semble Code Search (9)
+		{ID: "data_analysis", Label: "DuckDB SQL 数据分析", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网容器内用 DuckDB 对 CSV(UTF-8/GBK)/多表 Excel/Parquet/JSON 执行只读分析 SQL", RequiresSandbox: true},
+		{ID: "sandbox_bash", Label: "隔离沙箱命令执行", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网 Linux 容器内运行 Python/Shell 脚本生成含中文图表的 Excel/HTML/PDF 报告", RequiresSandbox: true},
+		{ID: "sandbox_write_file", Label: "沙箱文件写入", Category: "沙箱与代码分析", Risk: "write", Description: "向 /workspace/ 写入新分析脚本或交付产物文件", RequiresSandbox: true},
+		{ID: "sandbox_edit_file", Label: "沙箱精准局部编辑", Category: "沙箱与代码分析", Risk: "write", Description: "对已有沙箱脚本/报告执行精确搜索替换与唯一性校验（返回 Diff，省 Token 防截断）", RequiresSandbox: true},
 		{ID: "sandbox_read_file", Label: "沙箱文件读取", Category: "沙箱与代码分析", Risk: "read", Description: "读取员工上传到 /workspace/uploads/ 的 CSV/日志或中间结果", RequiresSandbox: true},
+		{ID: "sandbox_ls", Label: "沙箱目录树巡检", Category: "沙箱与代码分析", Risk: "read", Description: "查看 /workspace/uploads、outputs 与工作脚本清单及字节大小", RequiresSandbox: true},
 		{ID: "sandbox_list_outputs", Label: "沙箱产物清单", Category: "沙箱与代码分析", Risk: "read", Description: "列出 /workspace/outputs/ 中待交付给员工的产物文件", RequiresSandbox: true},
 		{ID: "sandbox_code_search", Label: "Semble 语义代码搜索", Category: "沙箱与代码分析", Risk: "read", Description: "离线 Model2Vec + BM25 + Tree-Sitter 精准搜代码，省 90% Token", RequiresSandbox: true},
 		{ID: "sandbox_find_related", Label: "Semble 关联代码查找", Category: "沙箱与代码分析", Risk: "read", Description: "按文件路径与行号查找上下游调用方与同模式实现", RequiresSandbox: true},

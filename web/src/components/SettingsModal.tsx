@@ -785,9 +785,9 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v0.1.2</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v0.1.3</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
-                      纯右路 Agentic RAG · 24 工具箱 · 断线续传 RunHub + 多模态 VLM + 自部署 SearXNG
+                      纯右路 Agentic RAG · 27 工具箱 · DuckDB 数据分析 + 受控浏览器 + 断线续传 RunHub
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">

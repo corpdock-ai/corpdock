@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/rand"
 	"mime"
 	"net/http"
@@ -89,6 +90,7 @@ type loadedSkill struct {
 
 type loadedAgent struct {
 	ID             string
+	FromDB         bool
 	Name           string
 	VersionTag     string
 	SystemPrompt   string
@@ -107,6 +109,16 @@ type loadedAgent struct {
 	EnableHyDE     bool
 }
 
+// dbID returns a nullable foreign-key pointer so sessions/traces/artifacts/runtimes never violate FK constraints
+// when all custom agents have been deleted and the built-in default assistant handles the chat.
+func (a loadedAgent) dbID() *string {
+	if !a.FromDB || strings.TrimSpace(a.ID) == "" {
+		return nil
+	}
+	id := a.ID
+	return &id
+}
+
 type loadedModel struct {
 	ID      string
 	Name    string
@@ -122,18 +134,16 @@ type boundMCPTool struct {
 
 func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overrideModelID, userID string) (loadedAgent, loadedModel) {
 	ag := loadedAgent{
-		ID:             "agent-analyst",
-		Name:           "企业数据分析与交付专家",
+		ID:             "",
+		FromDB:         false,
+		Name:           "CorpDock 企业全能助手",
 		VersionTag:     "V1.0",
-		SystemPrompt:   "你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用沙箱、知识库与 MCP 工具交付真实结果。",
+		SystemPrompt:   "你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用沙箱、DuckDB 数据分析、知识库与 MCP 工具交付真实结果；如果末尾调用了 memory_save 等辅助工具，最终回复仍需完整交付用户所需的结论与关键数据。",
 		SandboxEnabled: true,
 		NetworkPolicy:  "none",
 		MaxIterations:  10,
 		RAGTopK:        6,
 		RerankMode:     "auto",
-	}
-	if agentID == "" {
-		agentID = "agent-analyst"
 	}
 
 	var dbModelID *string
@@ -141,14 +151,39 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 	var baseVer, rerankMode string
 	var maxIter, ragTopK int
 	var enableHyDE bool
-	err := e.store.Pool.QueryRow(ctx, `
-		SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
-		       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
-		       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 10),
-		       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE)
-		FROM agents WHERE id=$1
-	`, agentID).Scan(&ag.ID, &ag.Name, &baseVer, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &ag.NetworkPolicy, &skillIDs, &connIDs, &kbIDs, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE)
+	scanAgent := func(row interface{ Scan(...any) error }) error {
+		return row.Scan(&ag.ID, &ag.Name, &baseVer, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &ag.NetworkPolicy, &skillIDs, &connIDs, &kbIDs, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE)
+	}
+	var err error
+	if strings.TrimSpace(agentID) != "" {
+		err = scanAgent(e.store.Pool.QueryRow(ctx, `
+			SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
+			       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
+			       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 10),
+			       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE)
+			FROM agents WHERE id=$1
+		`, agentID))
+	} else {
+		err = scanAgent(e.store.Pool.QueryRow(ctx, `
+			SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
+			       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
+			       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 10),
+			       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE)
+			FROM agents ORDER BY created_at ASC LIMIT 1
+		`))
+	}
+	if err != nil && strings.TrimSpace(agentID) != "" {
+		// If requested agent was deleted, fall back cleanly to first remaining agent if any
+		err = scanAgent(e.store.Pool.QueryRow(ctx, `
+			SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
+			       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
+			       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 10),
+			       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE)
+			FROM agents ORDER BY created_at ASC LIMIT 1
+		`))
+	}
 	if err == nil {
+		ag.FromDB = true
 		ag.VersionTag = baseVer
 		ag.KBIDs = kbIDs
 		ag.ConnectorIDs = connIDs
@@ -533,11 +568,13 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 	if r := []rune(title); len(r) > 28 {
 		title = string(r[:28]) + "..."
 	}
-	_, _ = e.store.Pool.Exec(ctx, `
+	if _, sErr := e.store.Pool.Exec(ctx, `
 		INSERT INTO sessions (id, agent_id, user_id, channel, title, status)
 		VALUES ($1, $2, $3, $4, $5, 'active')
 		ON CONFLICT (id) DO UPDATE SET updated_at = NOW()
-	`, req.SessionID, ag.ID, req.UserID, req.Channel, title)
+	`, req.SessionID, ag.dbID(), req.UserID, req.Channel, title); sErr != nil {
+		log.Printf("[eino] upsert session %s warning: %v", req.SessionID, sErr)
+	}
 
 	var seq int
 	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq), 0) FROM session_events WHERE session_id=$1`, req.SessionID).Scan(&seq)
@@ -623,7 +660,7 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 					input_text, output_text, status, duration_ms, first_token_ms,
 					prompt_tokens, completion_tokens, tokens_used, cost_usd, cost_credits, spans
 				) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb)
-			`, traceID, req.SessionID, ag.ID, ag.VersionTag, lm.ModelID, req.UserID, req.Channel,
+			`, traceID, req.SessionID, ag.dbID(), ag.VersionTag, lm.ModelID, req.UserID, req.Channel,
 				req.Prompt, finalOutput, traceStatus, totalDur, ttftMs,
 				pTok, cTok, totTok, costUSD, costCredits, string(spansJSON))
 
@@ -742,11 +779,11 @@ func (e *EinoAgentEngine) ensureSandbox(ctx context.Context, req core.RunRequest
 		INSERT INTO runtimes (id, agent_id, session_id, driver, container_id, workspace_path, status, last_active_at)
 		VALUES ($1, $2, $3, $4, $5, $6, 'running', NOW())
 		ON CONFLICT (id) DO UPDATE SET status='running', container_id=$5, last_active_at=NOW()
-	`, "rt-"+sanitizeID(req.SessionID), ag.ID, req.SessionID, e.cfg.SandboxDriver, rtID, wsPath)
+	`, "rt-"+sanitizeID(req.SessionID), ag.dbID(), req.SessionID, e.cfg.SandboxDriver, rtID, wsPath)
 	return rtID, nil
 }
 
-func (e *EinoAgentEngine) syncArtifacts(ctx context.Context, sessionID, agentID string, emit func(core.EventType, string, map[string]any)) []map[string]any {
+func (e *EinoAgentEngine) syncArtifacts(ctx context.Context, sessionID string, agentID *string, emit func(core.EventType, string, map[string]any)) []map[string]any {
 	if e.sandbox == nil {
 		return nil
 	}
@@ -883,6 +920,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}, cbHandler)
 
 	var turnCitations []map[string]any
+	var lastSubstantialDraft string
 	failureTracker := NewToolFailureTracker()
 	maxSteps := ag.MaxIterations
 	if maxSteps < 2 || maxSteps > 20 {
@@ -970,8 +1008,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		messages = append(messages, resp)
 
 		if len(resp.ToolCalls) == 0 {
-			e.syncArtifacts(ctx, req.SessionID, ag.ID, emit)
+			e.syncArtifacts(ctx, req.SessionID, ag.dbID(), emit)
 			outText := resp.Content
+			if len([]rune(strings.TrimSpace(outText))) < 140 && len([]rune(lastSubstantialDraft)) > 150 {
+				outText = strings.TrimSpace(lastSubstantialDraft) + "\n\n" + strings.TrimSpace(outText)
+			}
 			redactedCnt := 0
 			if e.isRedactionEnabled(ctx) {
 				outText, redactedCnt = gov.RedactSensitiveText(outText)
@@ -992,6 +1033,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		}
 
 		if strings.TrimSpace(resp.Content) != "" {
+			if len([]rune(strings.TrimSpace(resp.Content))) > 150 {
+				lastSubstantialDraft = strings.TrimSpace(resp.Content)
+			}
 			emit(core.EventThinking, resp.Content, map[string]any{"step": step})
 		}
 
@@ -1006,7 +1050,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				_, _ = e.store.Pool.Exec(context.Background(), `
 					INSERT INTO approval_requests (id, session_id, agent_id, user_id, connector_id, tool_name, tool_args, status)
 					VALUES ($1,$2,$3,$4,$5,$6,$7,'pending')
-				`, apprID, req.SessionID, ag.ID, req.UserID, bm.Connector.ID, bm.ToolName, argsJSON)
+				`, apprID, req.SessionID, ag.dbID(), req.UserID, bm.Connector.ID, bm.ToolName, argsJSON)
 
 				spIdx := recorder.BeginSpan("APPROVAL", "hitl.gate:"+bm.ToolName, argsJSON)
 				recorder.EndSpan(spIdx, "ok", "已挂起等待人工审批 ("+apprID+")", "", 0, 0, 0)
@@ -1089,7 +1133,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		}
 	}
 
-	e.syncArtifacts(ctx, req.SessionID, ag.ID, emit)
+	e.syncArtifacts(ctx, req.SessionID, ag.dbID(), emit)
 	emit(core.EventMessage, fmt.Sprintf("已达到单次任务最大自主步数上限（%d 步），以上为已完成阶段的执行结果与产物。", maxSteps), nil)
 	emit(core.EventDone, "", nil)
 }
@@ -1168,7 +1212,7 @@ print(f"SUCCESS: Generated Excel & HTML | Total={total:.1f}万元")
 	recorder.EndSpan(sp2, "ok", eRes, "", 0, 0, 0)
 	emit(core.EventToolResult, eRes, map[string]any{"tool": "sandbox_bash", "meta": eMeta})
 
-	artifacts := e.syncArtifacts(ctx, req.SessionID, ag.ID, emit)
+	artifacts := e.syncArtifacts(ctx, req.SessionID, ag.dbID(), emit)
 	emit(core.EventMessage, fmt.Sprintf("任务已完成！已在隔离 Docker 沙箱生成 **%d 份真实产物**。", len(artifacts)), map[string]any{"artifacts_count": len(artifacts)})
 	emit(core.EventDone, "", nil)
 }

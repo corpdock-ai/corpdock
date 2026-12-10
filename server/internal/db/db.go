@@ -100,8 +100,23 @@ func (s *Store) Migrate(ctx context.Context) error {
 	return nil
 }
 
-// SeedDefaults inserts idempotent starter enterprise departments, users, agents, skills, KBs, and module settings.
+// SeedDefaults inserts idempotent starter enterprise departments, users, agents, skills, KBs, and module settings
+// ONLY on a brand-new database. Once initial seeding is recorded (or existing users are detected),
+// subsequent restarts never resurrect demo agents, models, skills, or automations deleted by the admin.
 func (s *Store) SeedDefaults(ctx context.Context) error {
+	var seededFlag int
+	if err := s.Pool.QueryRow(ctx, `SELECT 1 FROM system_settings WHERE key='initial_seed_completed'`).Scan(&seededFlag); err == nil {
+		return nil
+	}
+	var existingUsers int
+	if err := s.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM users`).Scan(&existingUsers); err == nil && existingUsers > 0 {
+		// Existing deployment upgrading into one-time seed tracking: mark completed without resurrecting deleted rows
+		_, _ = s.Pool.Exec(ctx, `
+			INSERT INTO system_settings (key, value) VALUES ('initial_seed_completed', '{"seeded":true,"migrated":true}'::jsonb)
+			ON CONFLICT (key) DO NOTHING
+		`)
+		return nil
+	}
 	stmts := []string{
 		`INSERT INTO departments (id, name, parent_id) VALUES
 			('dept-root', '总公司（全员）', NULL),
@@ -533,5 +548,9 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 			return fmt.Errorf("seed defaults failed: %w", err)
 		}
 	}
+	_, _ = s.Pool.Exec(ctx, `
+		INSERT INTO system_settings (key, value) VALUES ('initial_seed_completed', '{"seeded":true}'::jsonb)
+		ON CONFLICT (key) DO NOTHING
+	`)
 	return nil
 }

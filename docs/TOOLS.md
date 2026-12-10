@@ -1,4 +1,4 @@
-# CorpDock v0.1.1 纯右路 Agentic RAG 工具全清单（23 内置工具 + 动态 MCP）
+# CorpDock v0.1.3 纯右路 Agentic RAG 工具全清单（27 内置工具 + 动态 MCP）
 
 CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构：不维护割裂的“静态问答流”，而是把企业知识库、图谱、Living Wiki、长期记忆、联网搜索、断网沙箱 SQL 数据分析、离线 Semble 代码检索与企业 MCP 连接器统一拆分为细粒度工具，由大模型按任务自主规划、多轮组合调用，并受**按智能体粒度的工具白名单**与**部门级 SQL 硬隔离**双重约束。
 
@@ -33,30 +33,34 @@ CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构�
 | `wiki_read_page` | Wiki 页面精读 | 只读 | 读取指定 Wiki 页面的完整 Markdown 正文与 Mermaid 架构图 |
 | `wiki_write_page` | Wiki 活文档写入 | 写入 | 由 Agent 自动新建或修订企业 Wiki 页面（支持 Mermaid 与 `[[双向链接]]`，自动留存不可篡改历史快照 `wiki_revisions`） |
 
-## 四、企业受控联网与网页抓取（2 个工具）
+## 四、企业受控联网与网页浏览（3 个工具）
 
 | 工具名 | 中文名称 | 风险级别 | 核心能力与触发场景 |
 | --- | --- | --- | --- |
-| `web_search` | 互联网实时搜索 | 只读 | 通过可插拔驱动（`DuckDuckGo` / `博查 Bocha` / `Tavily` / `Brave` / `SearXNG`）检索公开信息，受域名黑名单与企业总开关管控 |
+| `web_search` | 互联网实时搜索 | 只读 | 通过可插拔驱动（默认内网自部署 `SearXNG` / `博查 Bocha` / `Tavily` / `Brave` / `DuckDuckGo`）检索公开信息，受域名黑名单与企业总开关管控 |
 | `web_fetch` | 网页正文抓取 | 只读 | 经受控 Go 控制面抓取公开网页并清洗为 Markdown（支持长页面 `offset` 分页续读，**强制拦截内网 IP / localhost / 云元数据 SSRF**） |
+| `browser_browse` | 受控浏览器浏览 | 只读 | SSRF 安全受控网页渲染与结构化 DOM/表格/链接提取（可选通过 `docker-compose.browser.yml` 挂接无头 Chromium CDP 边车） |
 
-## 五、断网沙箱、SQL 数据分析与离线 Semble 代码检索（7 个工具）
+## 五、断网沙箱、DuckDB 数据分析与离线 Semble 代码检索（9 个工具）
 
 | 工具名 | 中文名称 | 风险级别 | 核心能力与触发场景 |
 | --- | --- | --- | --- |
-| `data_analysis` | 沙箱 SQL 数据分析 | 沙箱执行 | 在 `--network=none` 隔离容器中自动将 `/workspace/uploads/` 中的 CSV / 多 Sheet Excel 载入只读 SQLite + Pandas 并执行 SQL 聚合分析 |
-| `sandbox_bash` | 隔离沙箱命令执行 | 沙箱执行 | 运行 Python 3.12（预装 `pandas/openpyxl/matplotlib/docx/pptx/semble`）生成可下载交付物写入 `/workspace/outputs/` |
-| `sandbox_write_file` | 沙箱文件写入 | 写入 | 向 `/workspace/` 写入分析脚本、Markdown 或可视化 HTML 报告 |
+| `data_analysis` | DuckDB SQL 数据分析 | 沙箱执行 | 在 `--network=none` 隔离容器中用真 **DuckDB** 向量化 SQL 引擎分析 CSV（自动识别 UTF-8/GBK 中文编码）、多工作表 Excel、Parquet 与 JSON（支持只读 `SELECT / WITH / SUMMARIZE / DESCRIBE`） |
+| `sandbox_bash` | 隔离沙箱命令执行 | 沙箱执行 | 运行 Python 3.12（预装 `duckdb/pandas/openpyxl/matplotlib+文泉驿中文字体/docx/pptx/semble`）生成高清中文图表与可下载交付物 |
+| `sandbox_write_file` | 沙箱文件写入 | 写入 | 向 `/workspace/` 写入全新分析脚本、Markdown 或可视化 HTML 报告 |
+| `sandbox_edit_file` | 沙箱精准局部编辑 | 写入 | 对已有沙箱脚本/报告执行精确搜索替换（唯一性防歧义校验 + 返回 Diff + 保护 `uploads/` 只读），省 Token 防截断 |
 | `sandbox_read_file` | 沙箱文件读取 | 只读 | 读取上传的附件、脚本日志或中间文件 |
+| `sandbox_ls` | 沙箱目录树巡检 | 只读 | 列出 `/workspace/` 下 `uploads/`、`outputs/` 与脚本清单及文件大小 |
 | `sandbox_list_outputs` | 沙箱产物清单 | 只读 | 列出 `/workspace/outputs/` 中待同步归档至 RustFS/S3 的最终交付文件 |
 | `sandbox_code_search` | Semble 语义代码搜索 | 只读 | 离线运行 MinishLab `semble`（Model2Vec + BM25 + Tree-Sitter），在断网容器内精准定位函数与行号，比整文件读取省 90%+ Token |
 | `sandbox_find_related` | Semble 关联代码查找 | 只读 | 按 `file_path + line` 追溯上下游调用方与同模式实现，适合代码审查与重构影响面评估 |
 
-## 六、任务规划与企业技能（2 个工具）
+## 六、任务规划、澄清追问与企业技能（3 个工具）
 
 | 工具名 | 中文名称 | 风险级别 | 核心能力与触发场景 |
 | --- | --- | --- | --- |
 | `todo_write` | 结构化任务规划 | 写入 | 为复杂多步任务拆解进度清单并在前端对话流中实时渲染任务勾选状态卡 |
+| `ask_user` | 结构化澄清追问 | 只读 | 需求存在歧义时向用户弹出带快捷选项按钮的确认卡片，避免盲猜返工 |
 | `skill_read_file` | 企业技能包读取 | 只读 | 按需读取挂载到 `/workspace/skills/<slug>/` 的多文件 `SKILL.md`、规范手册与脚本 |
 
 ## 七、动态企业 MCP 工具（`mcp__<connector>__<tool>`）
