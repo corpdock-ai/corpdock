@@ -9,8 +9,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Long-connection Feishu `larkws` / DingTalk `Stream` / WeCom `AIBot WS` background worker auto-start daemon
-- WeKnora-grade grounding self-check, token-aware long-session compaction, and PG17 query index tuning
+- PG17 composite & HNSW vector index migration (`009_perf_indexes.sql`) + high-concurrency `-race` stress suite
+- Global `⌘K` live enterprise search (Sessions + KBs + Docs + Wiki + Agents + Skills) & one-click CSV/JSON exports
+
+## [0.1.7] - 2026-12-10
+
+### Added & Optimized
+- **WeKnora-Grade Dynamic Grounding, Anti-Injection & Anti-Over-Search Guardrails (`agent_grounding_compaction.go`, `eino_agent.go`)**:
+  - Added `FormatGroundingGuidance(registeredToolNames)` dynamically adapting to each Agent's enabled tools: evidence-first grounding, untrusted-content prompt-injection firewall, public-search privacy redline (never leak internal docs to `web_search`), and bounded 1–2 lookup anti-over-search discipline
+  - Added **Department-Scoped Knowledge & Wiki Profile Injection** (`buildAuthorizedKnowledgeProfile`): injects a compact `<authorized_enterprise_knowledge>` routing directory (KB types, doc counts, sample titles, Wiki spaces) filtered by full multi-level department ancestry (`loadUserDepartments` recursive chain) so Step 1 routes accurately without wasted discovery turns
+- **Token-Aware Two-Stage Context Compaction & Overflow Auto-Recovery (`agent_grounding_compaction.go`, `eino_agent.go`)**:
+  - Added CJK+Latin+Vision token estimator (`EstimateMessagesTokens`) and `CompactInLoopMessages` (Stage 1 micro-prunes bulky old `tool` outputs while preserving recent tail; Stage 2 safely folds oldest turns on clean user boundaries without breaking tool-call pairs)
+  - Added `IsContextOverflowError` emergency 50%-budget auto-compaction + 1-shot retry before failing
+- **Tool-Free Final Synthesis & Hallucinated Citation Sanitizer (`eino_agent.go`, `agent_grounding_compaction.go`)**:
+  - Added `synthesizeFinalAnswer` (WeKnora `finalize.go` pattern) so reaching `maxSteps` or receiving an empty completion triggers a tool-free streaming synthesis of all gathered evidence instead of dropping results
+  - Added `SanitizeCitationMarkers` removing out-of-range hallucinated `[N]` indices while preserving valid citations, Markdown links, and fenced code blocks
+
+### Verified (`v0.1.7`)
+- Go `-race` tests (6/6 packages, including `agent_grounding_compaction_test.go` covering dynamic grounding, 2-stage compaction, overflow detection, and citation sanitization)
+- Live E2E under `user-sales1`: 0-tool KB profile routing accurately listed 3 authorized KBs + 1 Wiki while strictly hiding `kb-finance`; grounding benchmark after anti-over-search tuning dropped from **10 tools (~105s)** down to **3 tools (27.7s, 3.8x faster)** with zero hallucination on nonexistent policies
 
 ## [0.1.6] - 2026-12-10
 

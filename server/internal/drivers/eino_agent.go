@@ -121,12 +121,13 @@ func (a loadedAgent) dbID() *string {
 }
 
 type loadedModel struct {
-	ID             string
-	Name           string
-	BaseURL        string
-	APIKey         string
-	ModelID        string
-	SupportsVision bool
+	ID               string
+	Name             string
+	BaseURL          string
+	APIKey           string
+	ModelID          string
+	SupportsVision   bool
+	MaxContextTokens int
 }
 
 type boundMCPTool struct {
@@ -288,10 +289,14 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 	tryLoadModel := func(q string, args ...any) bool {
 		var id, name, base, encKey, mid string
 		var vision bool
-		if err := e.store.Pool.QueryRow(ctx, q, args...).Scan(&id, &name, &base, &encKey, &mid, &vision); err != nil {
+		var maxCtx int
+		if err := e.store.Pool.QueryRow(ctx, q, args...).Scan(&id, &name, &base, &encKey, &mid, &vision, &maxCtx); err != nil {
 			return false
 		}
-		lm.ID, lm.Name, lm.BaseURL, lm.ModelID, lm.SupportsVision = id, name, base, mid, vision
+		if maxCtx <= 0 {
+			maxCtx = 96000
+		}
+		lm.ID, lm.Name, lm.BaseURL, lm.ModelID, lm.SupportsVision, lm.MaxContextTokens = id, name, base, mid, vision, maxCtx
 		if encKey != "" {
 			if dec, err := e.vault.Decrypt(encKey); err == nil && dec != "" {
 				lm.APIKey = dec
@@ -302,19 +307,19 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 	}
 
 	if overrideModelID != "" {
-		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE) FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
+		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 96000) FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
 			// keep loaded metadata even if no key
 		}
 	} else {
 		// Try agent's configured model first; if it has no API key yet, fallback to any default model that DOES have a key!
 		loadedKey := false
 		if targetModel != "" {
-			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE) FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
+			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 96000) FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
 		}
 		if !loadedKey {
-			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
+			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 96000) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
 				// No key in DB at all; load default chat metadata for display
-				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
+				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 96000) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
 				if e.cfg.LLMAPIKey != "" {
 					lm.APIKey = e.cfg.LLMAPIKey
 				}
@@ -761,13 +766,100 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 
 func (e *EinoAgentEngine) loadUserDepartments(ctx context.Context, userID string) []string {
 	depts := []string{"dept-root"}
+	seen := map[string]bool{"dept-root": true}
 	var deptID *string
 	if err := e.store.Pool.QueryRow(ctx, `SELECT department_id FROM users WHERE id=$1`, userID).Scan(&deptID); err == nil && deptID != nil && *deptID != "" {
-		if *deptID != "dept-root" {
-			depts = append(depts, *deptID)
+		cur := *deptID
+		for hop := 0; hop < 6 && cur != "" && !seen[cur]; hop++ {
+			depts = append(depts, cur)
+			seen[cur] = true
+			var parent *string
+			if e.store.Pool.QueryRow(ctx, `SELECT parent_id FROM departments WHERE id=$1`, cur).Scan(&parent) != nil || parent == nil {
+				break
+			}
+			cur = *parent
 		}
 	}
 	return depts
+}
+
+// buildAuthorizedKnowledgeProfile builds a compact department-scoped directory of authorized KBs & Wiki spaces
+// (inspired by WeKnora's knowledge_base_profile_prompt) so the Agent routes directly on Step 1.
+func (e *EinoAgentEngine) buildAuthorizedKnowledgeProfile(ctx context.Context, userDepts []string, boundKBIDs []string) string {
+	if e.store == nil {
+		return ""
+	}
+	var sb strings.Builder
+	kbCount := 0
+	q := `
+		SELECT kb.id, kb.name, COALESCE(kb.kb_type,'document'), COALESCE(kb.description,''),
+		       (SELECT COUNT(*) FROM kb_documents d WHERE d.kb_id = kb.id) AS doc_cnt
+		FROM knowledge_bases kb
+		WHERE kb.allowed_dept_ids && $1::text[]
+	`
+	qArgs := []any{userDepts}
+	if len(boundKBIDs) > 0 {
+		q += ` AND kb.id = ANY($2)`
+		qArgs = append(qArgs, boundKBIDs)
+	}
+	q += ` ORDER BY kb.created_at ASC LIMIT 12`
+	if rows, err := e.store.Pool.Query(ctx, q, qArgs...); err == nil {
+		for rows.Next() {
+			var id, name, kbType, desc string
+			var docCnt int
+			if rows.Scan(&id, &name, &kbType, &desc, &docCnt) != nil {
+				continue
+			}
+			kbCount++
+			if kbCount == 1 {
+				sb.WriteString("\n\n<authorized_enterprise_knowledge>\n")
+				sb.WriteString("当前员工部门已授权的知识库与 Living Wiki 目录（仅用于首轮精准路由，回答事实前须调用检索工具取证）：\n")
+			}
+			var sampleDocs []string
+			if dRows, dErr := e.store.Pool.Query(ctx, `SELECT filename FROM kb_documents WHERE kb_id=$1 ORDER BY created_at DESC LIMIT 3`, id); dErr == nil {
+				for dRows.Next() {
+					var fn string
+					if dRows.Scan(&fn) == nil && fn != "" {
+						sampleDocs = append(sampleDocs, fn)
+					}
+				}
+				dRows.Close()
+			}
+			sampleHint := ""
+			if len(sampleDocs) > 0 {
+				sampleHint = " | 示例文档: " + strings.Join(sampleDocs, ", ")
+			}
+			fmt.Fprintf(&sb, "- [KB:%s] 《%s》 (类型=%s, %d 篇文档%s)\n", id, name, kbType, docCnt, sampleHint)
+		}
+		rows.Close()
+	}
+
+	wikiCount := 0
+	if wRows, err := e.store.Pool.Query(ctx, `
+		SELECT id, name, COALESCE(source_type,'kb'), page_count
+		FROM wiki_spaces WHERE allowed_dept_ids && $1::text[]
+		ORDER BY updated_at DESC LIMIT 6
+	`, userDepts); err == nil {
+		for wRows.Next() {
+			var sid, sname, stype string
+			var pcnt int
+			if wRows.Scan(&sid, &sname, &stype, &pcnt) != nil {
+				continue
+			}
+			wikiCount++
+			if kbCount == 0 && wikiCount == 1 {
+				sb.WriteString("\n\n<authorized_enterprise_knowledge>\n")
+				sb.WriteString("当前员工部门已授权的 Living Wiki 目录（仅用于路由，回答事实前须调用 wiki_search/wiki_read_page）：\n")
+			}
+			fmt.Fprintf(&sb, "- [Wiki:%s] 《%s》 (类型=%s, %d 页)\n", sid, sname, stype, pcnt)
+		}
+		wRows.Close()
+	}
+
+	if kbCount > 0 || wikiCount > 0 {
+		sb.WriteString("</authorized_enterprise_knowledge>")
+	}
+	return sb.String()
 }
 
 func (e *EinoAgentEngine) ensureSandbox(ctx context.Context, req core.RunRequest, ag loadedAgent) (string, error) {
@@ -884,6 +976,16 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 
 	sysPrompt := ag.SystemPrompt
+	// Inject WeKnora-grade dynamic grounding & anti-prompt-injection guardrails tailored strictly to registered tools
+	registeredNames := make([]string, 0, len(tools))
+	for _, ti := range tools {
+		registeredNames = append(registeredNames, ti.Name)
+	}
+	sysPrompt += FormatGroundingGuidance(registeredNames)
+	// Inject department-scoped authorized KB & Wiki routing profile so Step 1 routes with zero wasted turns
+	if kbProfile := e.buildAuthorizedKnowledgeProfile(ctx, userDepts, ag.KBIDs); kbProfile != "" {
+		sysPrompt += kbProfile
+	}
 	// Cross-Session Long-Term Memory Injection (if enabled in Security Center)
 	if e.isMemoryEnabled(ctx) {
 		if memText := e.loadActiveUserMemories(ctx, req.UserID); memText != "" {
@@ -933,14 +1035,37 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	if maxSteps < 2 || maxSteps > 20 {
 		maxSteps = 10
 	}
+	compactTriggerTokens := 72000
+	if lm.MaxContextTokens > 0 {
+		compactTriggerTokens = int(float64(lm.MaxContextTokens) * 0.72)
+		if compactTriggerTokens < 16000 {
+			compactTriggerTokens = 16000
+		}
+	}
 	for step := 1; step <= maxSteps; step++ {
 		if ctx.Err() != nil {
 			emit(core.EventMessage, "当前任务已中止。", map[string]any{"canceled": true, "steps": step - 1})
 			emit(core.EventDone, "", nil)
 			return
 		}
-		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream() with 1-shot transient start retry!
+		// Pre-flight token-aware context compaction (Stage 1 tool micro-pruning + Stage 2 history folding)
+		if compacted, cStats := CompactInLoopMessages(messages, compactTriggerTokens); cStats.Applied {
+			messages = compacted
+			emit(core.EventThinking, fmt.Sprintf("上下文预算自愈压缩（%s）：估算 Token 由 %d 降至 %d（剪枝旧工具 %d 条 / 折叠旧消息 %d 条）",
+				cStats.Stage, cStats.TokensBefore, cStats.TokensAfter, cStats.PrunedTools, cStats.FoldedMsgs), map[string]any{
+				"compaction": true, "stage": cStats.Stage, "tokens_before": cStats.TokensBefore, "tokens_after": cStats.TokensAfter,
+			})
+		}
+
+		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream() with overflow auto-compaction & 1-shot transient retry!
 		streamReader, err := chatModel.Stream(cbCtx, messages)
+		if err != nil && ctx.Err() == nil && IsContextOverflowError(err) {
+			if emergency, cStats := CompactInLoopMessages(messages, compactTriggerTokens/2); cStats.Applied {
+				messages = emergency
+				emit(core.EventThinking, fmt.Sprintf("检测到模型上下文窗口溢出，已自动紧急压缩（%d → %d tokens）并重试本轮推理", cStats.TokensBefore, cStats.TokensAfter), map[string]any{"compaction_overflow": true})
+				streamReader, err = chatModel.Stream(cbCtx, messages)
+			}
+		}
 		if err != nil && ctx.Err() == nil {
 			time.Sleep(1500 * time.Millisecond)
 			streamReader, err = chatModel.Stream(cbCtx, messages)
@@ -1020,16 +1145,26 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			if len([]rune(strings.TrimSpace(outText))) < 140 && len([]rune(lastSubstantialDraft)) > 150 {
 				outText = strings.TrimSpace(lastSubstantialDraft) + "\n\n" + strings.TrimSpace(outText)
 			}
+			// Guard against completely empty final model reply (WeKnora finalize_empty protection)
+			if strings.TrimSpace(outText) == "" {
+				outText = e.synthesizeFinalAnswer(cbCtx, lm, messages, step, "模型上一轮未返回正文，请基于已收集的上下文和工具证据完整回答用户问题。", emit)
+			}
+			// Strip hallucinated out-of-range citation indices like [99] when only N citations were actually retrieved
+			cleanedCitations := 0
+			if len(turnCitations) > 0 {
+				outText, cleanedCitations = SanitizeCitationMarkers(outText, len(turnCitations))
+			}
 			redactedCnt := 0
 			if e.isRedactionEnabled(ctx) {
 				outText, redactedCnt = gov.RedactSensitiveText(outText)
 			}
 			msgMeta := map[string]any{
-				"steps":          step,
-				"model":          lm.ModelID,
-				"version":        ag.VersionTag,
-				"redacted_count": redactedCnt,
-				"streamed":       true,
+				"steps":             step,
+				"model":             lm.ModelID,
+				"version":           ag.VersionTag,
+				"redacted_count":    redactedCnt,
+				"citations_cleaned": cleanedCitations,
+				"streamed":          true,
 			}
 			if len(turnCitations) > 0 {
 				msgMeta["citations"] = turnCitations
@@ -1141,8 +1276,93 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 
 	e.syncArtifacts(ctx, req.SessionID, ag.dbID(), emit)
-	emit(core.EventMessage, fmt.Sprintf("已达到单次任务最大自主步数上限（%d 步），以上为已完成阶段的执行结果与产物。", maxSteps), nil)
+	finalOut := e.synthesizeFinalAnswer(cbCtx, lm, messages, maxSteps,
+		fmt.Sprintf("已达到单次任务最大工具调用轮次上限（%d 步），工具调用阶段已结束。请基于目前所有已取得的真实工具证据和已生成的交付文件，向用户做清晰、完整、实事求是的最终总结；明确区分已完成项与尚未完成项，绝不宣称未执行的操作已成功。", maxSteps),
+		emit)
+	if strings.TrimSpace(finalOut) == "" {
+		if strings.TrimSpace(lastSubstantialDraft) != "" {
+			finalOut = lastSubstantialDraft
+		} else {
+			finalOut = fmt.Sprintf("已达到单次任务最大自主步数上限（%d 步），以上为已完成阶段的执行结果与产物。", maxSteps)
+		}
+	}
+	if len(turnCitations) > 0 {
+		finalOut, _ = SanitizeCitationMarkers(finalOut, len(turnCitations))
+	}
+	if e.isRedactionEnabled(ctx) {
+		finalOut, _ = gov.RedactSensitiveText(finalOut)
+	}
+	finalMeta := map[string]any{
+		"steps":                maxSteps,
+		"model":                lm.ModelID,
+		"version":              ag.VersionTag,
+		"max_steps_synthesized": true,
+	}
+	if len(turnCitations) > 0 {
+		finalMeta["citations"] = turnCitations
+	}
+	emit(core.EventMessage, finalOut, finalMeta)
 	emit(core.EventDone, "", nil)
+}
+
+// synthesizeFinalAnswer runs a dedicated tool-free streaming synthesis call (WeKnora finalize.go pattern)
+// when maxSteps is reached or a provider returns an empty completion.
+func (e *EinoAgentEngine) synthesizeFinalAnswer(
+	ctx context.Context,
+	lm loadedModel,
+	messages []*schema.Message,
+	step int,
+	notice string,
+	emit func(core.EventType, string, map[string]any),
+) string {
+	if ctx.Err() != nil {
+		return ""
+	}
+	toolFreeModel, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{
+		BaseURL:    lm.BaseURL,
+		APIKey:     lm.APIKey,
+		Model:      lm.ModelID,
+		HTTPClient: NewStreamingHTTPClient(),
+	})
+	if err != nil {
+		return ""
+	}
+	synthMsgs := make([]*schema.Message, 0, len(messages)+1)
+	synthMsgs = append(synthMsgs, messages...)
+	synthMsgs = append(synthMsgs, schema.UserMessage("<runtime_event>"+notice+"</runtime_event>"))
+
+	sr, err := toolFreeModel.Stream(ctx, synthMsgs)
+	if err != nil {
+		return ""
+	}
+	defer sr.Close()
+
+	var chunks []*schema.Message
+	for {
+		chunk, rErr := sr.Recv()
+		if errors.Is(rErr, io.EOF) {
+			break
+		}
+		if rErr != nil {
+			break
+		}
+		if chunk == nil {
+			continue
+		}
+		chunks = append(chunks, chunk)
+		if chunk.Content != "" {
+			emit(core.EventMessageDelta, chunk.Content, map[string]any{"step": step + 1, "final_synthesis": true})
+		}
+	}
+	if len(chunks) == 0 {
+		return ""
+	}
+	resp, err := schema.ConcatMessages(chunks)
+	if err != nil || resp == nil {
+		return ""
+	}
+	clean, _ := StripOrphanThinkTags(resp.Content)
+	return strings.TrimSpace(clean)
 }
 
 // runLocalEnterpriseClosedLoop executes REAL PostgreSQL RAG and REAL Docker Sandbox Python code
