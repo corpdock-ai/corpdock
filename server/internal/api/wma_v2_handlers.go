@@ -103,9 +103,26 @@ func (s *Server) handleUpdateAgentPublishScope(w http.ResponseWriter, r *http.Re
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
+	p := PrincipalFromContext(r.Context())
 	if body.PublishScope == "" {
-		body.PublishScope = "all"
+		if p.IsSuperAdmin() {
+			body.PublishScope = "all"
+		} else {
+			body.PublishScope = "specific_depts"
+		}
 	}
+	if body.PublishScope == "all" && !p.IsSuperAdmin() {
+		s.audit(r.Context(), r, "rbac_denied", "agent", id, map[string]any{"action": "publish_all"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "将智能体发布到全公司范围仅限企业超级管理员执行"})
+		return
+	}
+	scopedDepts, scopeErr := resolveManagedDeptScope(p, body.AllowedDeptIDs)
+	if scopeErr != nil {
+		s.audit(r.Context(), r, "rbac_denied", "agent", id, map[string]any{"requested_depts": body.AllowedDeptIDs})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+		return
+	}
+	body.AllowedDeptIDs = scopedDepts
 	_, err := s.store.Pool.Exec(r.Context(),
 		`UPDATE agents SET publish_scope=$2, allowed_dept_ids=$3, updated_at=NOW() WHERE id=$1`,
 		id, body.PublishScope, body.AllowedDeptIDs)

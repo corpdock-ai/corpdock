@@ -217,6 +217,47 @@ check(
     f"status={c} depts={sum_depts} users={sum_users}",
 )
 
+# 6d. Cross-Dept Scope Escalation, Member Full-Access Guard, Memory Import Cap & Embed Agent Guard
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/agents",
+    token=t_sales,
+    body={"name": "smoke-cross-dept-agent", "allowed_dept_ids": ["dept-fin"]},
+)
+check("dept_admin blocked creating Agent for sibling dept-fin -> 403", c == 403, f"got {c} body={b[:120]}")
+
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/knowledge-bases",
+    token=t_sales,
+    body={"name": "smoke-cross-dept-kb", "allowed_dept_ids": ["dept-root"]},
+)
+check("dept_admin blocked creating company-wide dept-root KB -> 403", c == 403, f"got {c} body={b[:120]}")
+
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/embed-channels",
+    token=t_sales,
+    body={"name": "smoke-unscoped-embed"},
+)
+check("dept_admin blocked creating unscoped embed channel -> 400", c == 400, f"got {c} body={b[:120]}")
+
+c, b, _ = http_req(
+    "PATCH",
+    "/api/v1/sessions/sess-smoke-nonexistent",
+    token=t_fin,
+    body={"permission_mode": "full_access"},
+)
+check("member blocked enabling full_access permission mode -> 403", c == 403, f"got {c} body={b[:120]}")
+
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/memories/import",
+    token=t_fin,
+    body={"raw_text": "A" * 140000},
+)
+check("memory batch import rejects >128KiB payload -> 400", c == 400, f"got {c} body={b[:120]}")
+
 # 7. Tri-IM Webhook Challenge Handshake (Non-destructive)
 c, b, _ = http_req(
     "POST",

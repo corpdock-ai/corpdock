@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 )
@@ -158,4 +159,37 @@ func (s *Server) canAccessWikiSpace(ctx context.Context, spaceID string) bool {
 		)
 	`, spaceID, p.DeptChain).Scan(&allowed)
 	return err == nil && allowed
+}
+
+// resolveManagedDeptScope prevents dept_admin or non-super-admin principals from creating or re-scoping
+// Agents, Knowledge Bases, or Connectors into sibling departments or company-wide dept-root scope.
+func resolveManagedDeptScope(p RequestPrincipal, requested []string) ([]string, error) {
+	cleaned := make([]string, 0, len(requested))
+	seen := make(map[string]bool, len(requested))
+	for _, raw := range requested {
+		d := strings.TrimSpace(raw)
+		if d != "" && !seen[d] {
+			seen[d] = true
+			cleaned = append(cleaned, d)
+		}
+	}
+	if p.IsSuperAdmin() {
+		if len(cleaned) == 0 {
+			return []string{"dept-root"}, nil
+		}
+		return cleaned, nil
+	}
+	ownDept := strings.TrimSpace(p.DepartmentID)
+	if ownDept == "" {
+		ownDept = "dept-root"
+	}
+	if len(cleaned) == 0 {
+		return []string{ownDept}, nil
+	}
+	for _, d := range cleaned {
+		if d != ownDept {
+			return nil, fmt.Errorf("当前部门管理员无权将资源授权给非本部门范围 (%s)，仅限本部门 (%s)", d, ownDept)
+		}
+	}
+	return cleaned, nil
 }

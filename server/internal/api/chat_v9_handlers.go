@@ -28,9 +28,10 @@ func (s *Server) handleSearchSessions(w http.ResponseWriter, r *http.Request) {
 		FROM sessions s
 		LEFT JOIN agents a ON a.id = s.agent_id
 		LEFT JOIN session_events e ON e.session_id = s.id
-		WHERE (s.title ILIKE '%' || $1 || '%' OR e.content ILIKE '%' || $1 || '%')
+		WHERE s.channel NOT IN ('eval', 'openai_api')
+		  AND (s.title ILIKE '%' || $1 || '%' ESCAPE '\' OR e.content ILIKE '%' || $1 || '%' ESCAPE '\')
 	`
-	args := []any{q}
+	args := []any{escapeAuditLike(q)}
 	if !p.IsSuperAdmin() {
 		sqlStr += ` AND s.user_id = $2`
 		args = append(args, p.UserID)
@@ -81,7 +82,13 @@ func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE sessions SET pinned=$2, updated_at=NOW() WHERE id=$1`, id, *body.Pinned)
 	}
 	if body.PermissionMode != nil {
+		p := PrincipalFromContext(r.Context())
 		pm := *body.PermissionMode
+		if pm == "full_access" && !p.IsDeptOrSuperAdmin() {
+			s.audit(r.Context(), r, "rbac_denied", "session", id, map[string]any{"action": "enable_full_access"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "开启全权免审批模式仅限部门主管或企业超级管理员"})
+			return
+		}
 		if pm != "full_access" {
 			pm = "default_safe"
 		}

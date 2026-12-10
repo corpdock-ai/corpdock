@@ -181,9 +181,14 @@ func (s *Server) handleCreateConnectorV7(w http.ResponseWriter, r *http.Request)
 	if body.TimeoutSec <= 0 {
 		body.TimeoutSec = 30
 	}
-	if len(body.AllowedDeptIDs) == 0 {
-		body.AllowedDeptIDs = []string{"dept-root"}
+	p := PrincipalFromContext(r.Context())
+	scopedDepts, scopeErr := resolveManagedDeptScope(p, body.AllowedDeptIDs)
+	if scopeErr != nil {
+		s.audit(r.Context(), r, "rbac_denied", "connector", "create", map[string]any{"requested_depts": body.AllowedDeptIDs})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+		return
 	}
+	body.AllowedDeptIDs = scopedDepts
 	allowJSON, _ := json.Marshal(nonNilSlice(body.ToolAllowlist))
 	hitlJSON, _ := json.Marshal(nonNilSlice(body.RequireApprovalTools))
 	authCfg := defaultJSONObj(body.AuthConfig)
@@ -241,6 +246,16 @@ func (s *Server) handleUpdateConnectorV7(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
+	}
+	if len(body.AllowedDeptIDs) > 0 {
+		p := PrincipalFromContext(r.Context())
+		scopedDepts, scopeErr := resolveManagedDeptScope(p, body.AllowedDeptIDs)
+		if scopeErr != nil {
+			s.audit(r.Context(), r, "rbac_denied", "connector", id, map[string]any{"requested_depts": body.AllowedDeptIDs})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+			return
+		}
+		body.AllowedDeptIDs = scopedDepts
 	}
 	var allowPtr, hitlPtr, authPtr, hdrPtr *string
 	if body.ToolAllowlist != nil {
@@ -481,8 +496,15 @@ func (s *Server) handleCreateAutomationV7(w http.ResponseWriter, r *http.Request
 	}
 	id := "auto-" + uuid.NewString()[:8]
 	var agentPtr any
-	if strings.TrimSpace(body.AgentID) != "" {
-		agentPtr = strings.TrimSpace(body.AgentID)
+	if aid := strings.TrimSpace(body.AgentID); aid != "" {
+		if p := PrincipalFromContext(r.Context()); !p.IsSuperAdmin() && s.store != nil {
+			if exists, allowed := s.canAccessAgent(r.Context(), aid); exists && !allowed {
+				s.audit(r.Context(), r, "rbac_denied", "automation", id, map[string]any{"agent_id": aid})
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到定时任务"})
+				return
+			}
+		}
+		agentPtr = aid
 	}
 	_, err := s.store.Pool.Exec(r.Context(), `
 		INSERT INTO automation_tasks (id, name, agent_id, cron_expr, schedule_preset, prompt, push_channels, webhook_targets, enabled)
@@ -525,6 +547,15 @@ func (s *Server) handleUpdateAutomationV7(w http.ResponseWriter, r *http.Request
 		if err := validateWebhookTargets(body.WebhookTargets); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
+		}
+	}
+	if aid := strings.TrimSpace(body.AgentID); aid != "" {
+		if p := PrincipalFromContext(r.Context()); !p.IsSuperAdmin() && s.store != nil {
+			if exists, allowed := s.canAccessAgent(r.Context(), aid); exists && !allowed {
+				s.audit(r.Context(), r, "rbac_denied", "automation", id, map[string]any{"agent_id": aid})
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到定时任务"})
+				return
+			}
 		}
 	}
 	var pcPtr, whPtr *string
@@ -877,15 +908,27 @@ func (s *Server) handleImportMemories(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "raw_text is required"})
 		return
 	}
+	const maxMemoryImportBytes = 128 * 1024
+	const maxMemoryImportLines = 200
+	if len(body.RawText) > maxMemoryImportBytes {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单次导入记忆文本不能超过 128 KiB"})
+		return
+	}
 	p := PrincipalFromContext(r.Context())
 	if !p.IsSuperAdmin() || body.UserID == "" {
 		body.UserID = p.UserID
 	}
 	count := 0
 	for _, line := range strings.Split(body.RawText, "\n") {
+		if count >= maxMemoryImportLines {
+			break
+		}
 		line = strings.TrimSpace(strings.TrimLeft(line, "-*•0123456789. "))
 		if len([]rune(line)) < 4 {
 			continue
+		}
+		if len([]rune(line)) > 500 {
+			line = string([]rune(line)[:500])
 		}
 		_, err := s.store.Pool.Exec(r.Context(), `
 			INSERT INTO user_memories (id, user_id, category, content, status, source)
@@ -895,7 +938,7 @@ func (s *Server) handleImportMemories(w http.ResponseWriter, r *http.Request) {
 			count++
 		}
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"imported": count})
+	writeJSON(w, http.StatusCreated, map[string]any{"imported": count, "max_per_import": maxMemoryImportLines})
 }
 
 func (s *Server) handleExportMemories(w http.ResponseWriter, r *http.Request) {
@@ -917,7 +960,8 @@ func (s *Server) handleExportMemories(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="corpdock-memories-%s.json"`, uid))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="corpdock-memories-%s.json"`, sanitizeDownloadFilename(uid)))
 	_ = json.NewEncoder(w).Encode(map[string]any{"user_id": uid, "exported_at": time.Now().UTC(), "memories": items})
 }
 
@@ -1051,8 +1095,21 @@ func (s *Server) handleCreateEmbedChannel(w http.ResponseWriter, r *http.Request
 	id := "emb-" + uuid.NewString()[:8]
 	tok := "em_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	var agentPtr any
-	if strings.TrimSpace(body.AgentID) != "" {
-		agentPtr = strings.TrimSpace(body.AgentID)
+	p := PrincipalFromContext(r.Context())
+	aid := strings.TrimSpace(body.AgentID)
+	if aid == "" && !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "部门管理员创建网页嵌入渠道必须绑定本部门可见的专属智能体 (agent_id)"})
+		return
+	}
+	if aid != "" {
+		if !p.IsSuperAdmin() && s.store != nil {
+			if exists, allowed := s.canAccessAgent(r.Context(), aid); exists && !allowed {
+				s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"agent_id": aid})
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体发布为网页嵌入渠道"})
+				return
+			}
+		}
+		agentPtr = aid
 	}
 
 	_, err := s.store.Pool.Exec(r.Context(), `
@@ -1082,6 +1139,15 @@ func (s *Server) handleUpdateEmbedChannel(w http.ResponseWriter, r *http.Request
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
+	}
+	if aid := strings.TrimSpace(body.AgentID); aid != "" {
+		if p := PrincipalFromContext(r.Context()); !p.IsSuperAdmin() && s.store != nil {
+			if exists, allowed := s.canAccessAgent(r.Context(), aid); exists && !allowed {
+				s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"agent_id": aid})
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到网页嵌入渠道"})
+				return
+			}
+		}
 	}
 	var origPtr *string
 	if body.AllowedOrigins != nil {
@@ -1182,10 +1248,18 @@ func (s *Server) handleEmbedPublicChat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "prompt is required"})
 		return
 	}
+	if len([]rune(body.Prompt)) > 8000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "嵌入对话单次输入不能超过 8000 字"})
+		return
+	}
+	expectedPrefix := "sess-emb-" + id + "-"
 	isNew := false
-	if body.SessionID == "" {
-		body.SessionID = "sess-emb-" + uuid.NewString()[:8]
+	if strings.TrimSpace(body.SessionID) == "" {
+		body.SessionID = expectedPrefix + uuid.NewString()[:8]
 		isNew = true
+	} else if !strings.HasPrefix(body.SessionID, expectedPrefix) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无效的嵌入渠道会话标识"})
+		return
 	}
 
 	if isNew {

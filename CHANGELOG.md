@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.82] - 2026-12-10
+### Security — Deep Chat/Artifact/Agent/Embed/Memory Boundary Hardening (`53`-Check Smoke Suite)
+- **Artifact Download Stored-XSS Neutralization (`router.go`)**: Added `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and `isActiveWebContent` downgrade (`application/octet-stream` + `attachment` even with `?inline=1`) to `GET /api/v1/artifacts/{id}/download`, neutralizing malicious `.svg`/`.html`/`.js` sandbox artifacts.
+- **Chat Stream Session Hijacking, Cross-Dept Agent/KB & `full_access` Guards (`router.go`, `chat_v9_handlers.go`)**: Enforced `canAccessSession`, `canAccessAgent`, and `canAccessKB` inside `POST /api/v1/chat/stream`; blocked regular `member` accounts from escalating `permission_mode` to `full_access` via `PATCH /api/v1/sessions/{id}` or `/chat/stream`; escaped `ILIKE` wildcards and filtered internal `eval`/`openai_api` channels in `GET /api/v1/sessions/search`.
+- **Department Scope Escalation Prevention (`rbac_guard.go`, `wma_handlers.go`, `wma_v2_handlers.go`, `workbuddy_v7_handlers.go`)**: Added `resolveManagedDeptScope` preventing `dept_admin` accounts from creating or re-scoping Agents, Knowledge Bases, or MCP Connectors into sibling departments or company-wide `dept-root` / `publish_scope: "all"` scope; enforced `canAccessAgent` on Automation and Embed Channel agent bindings, required explicit `agent_id` for `dept_admin` embed channels, restricted public `/embed/{id}/chat` sessions to channel-owned `sess-emb-<id>-` prefixes + 8,000-char prompt cap, capped `/memories/import` to 128 KiB / 200 lines, and sanitized memory export filenames. Added race-clean `round81_security_test.go` and expanded `make smoke` to **53 live assertions**.
+
 ## [0.1.81] - 2026-12-10
 ### Security, Ops & Docs — Billing Summary Dept Isolation, Backup Script CLI Args & Full Open-Source Docs Sync
 - **Dept-Admin Billing Summary Isolation (`v3_handlers.go`, `scripts/smoke-e2e.sh`)**: Scoped `GET /api/v1/billing/summary` (`totals`, `by_user`, `by_model`, `by_department`, `daily_trend`, `ledger`) strictly to `p.DepartmentID` for `dept_admin` principals (matching `GET /api/v1/billing/export`), and expanded `make smoke` to **48 live assertions**.

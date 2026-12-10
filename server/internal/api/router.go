@@ -419,7 +419,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.81",
+		"version":        "0.1.82",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
@@ -496,6 +496,36 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	p := PrincipalFromContext(r.Context())
 	if !p.IsSuperAdmin() || strings.TrimSpace(req.UserID) == "" {
 		req.UserID = p.UserID
+	}
+	if req.SessionID != "" && !s.canAccessSession(r.Context(), req.SessionID) {
+		s.audit(r.Context(), r, "rbac_denied", "session", req.SessionID, map[string]any{"action": "chat_stream_hijack"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权向其他员工的私密会话发送消息"})
+		return
+	}
+	if req.AgentID != "" && !p.IsSuperAdmin() && s.store != nil {
+		if exists, allowed := s.canAccessAgent(r.Context(), req.AgentID); exists && !allowed {
+			s.audit(r.Context(), r, "rbac_denied", "agent", req.AgentID, map[string]any{"action": "chat_stream_agent"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权调用该专属智能体"})
+			return
+		}
+	}
+	if len(req.ScopedKBIDs) > 0 && !p.IsSuperAdmin() && s.store != nil {
+		safeKBs := make([]string, 0, len(req.ScopedKBIDs))
+		for _, kid := range req.ScopedKBIDs {
+			kid = strings.TrimSpace(kid)
+			if kid != "" && s.canAccessKB(r.Context(), kid) {
+				safeKBs = append(safeKBs, kid)
+			}
+		}
+		if len(safeKBs) == 0 {
+			s.audit(r.Context(), r, "rbac_denied", "knowledge_base", strings.Join(req.ScopedKBIDs, ","), map[string]any{"action": "chat_stream_kb"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权检索指定的专属知识库"})
+			return
+		}
+		req.ScopedKBIDs = safeKBs
+	}
+	if req.PermissionMode == "full_access" && !p.IsDeptOrSuperAdmin() {
+		req.PermissionMode = "default_safe"
 	}
 	if req.SessionID == "" {
 		req.SessionID = "sess-" + uuid.NewString()[:8]
@@ -838,9 +868,18 @@ func (s *Server) handleDownloadArtifact(w http.ResponseWriter, r *http.Request) 
 	}
 	defer rc.Close()
 
-	w.Header().Set("Content-Type", mt)
-	if r.URL.Query().Get("inline") != "1" {
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fn))
+	active := isActiveWebContent(mt, fn)
+	safeName := sanitizeDownloadFilename(fn)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	if active {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", safeName))
+	} else {
+		w.Header().Set("Content-Type", mt)
+		if r.URL.Query().Get("inline") != "1" {
+			w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", safeName))
+		}
 	}
 	_, _ = io.Copy(w, rc)
 }

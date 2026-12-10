@@ -207,6 +207,14 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
 	}
+	p := PrincipalFromContext(r.Context())
+	scopedDepts, scopeErr := resolveManagedDeptScope(p, body.AllowedDeptIDs)
+	if scopeErr != nil {
+		s.audit(r.Context(), r, "rbac_denied", "agent", "create", map[string]any{"requested_depts": body.AllowedDeptIDs})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+		return
+	}
+	body.AllowedDeptIDs = scopedDepts
 	id := "agent-" + uuid.NewString()[:8]
 	if body.Slug == "" {
 		body.Slug = id
@@ -216,9 +224,6 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(body.Channels) == 0 {
 		body.Channels = []string{"web", "feishu", "dingtalk", "wecom"}
-	}
-	if len(body.AllowedDeptIDs) == 0 {
-		body.AllowedDeptIDs = []string{"dept-root"}
 	}
 	startersJSON, _ := json.Marshal(nonNilSlice(body.StarterPrompts))
 	channelsJSON, _ := json.Marshal(body.Channels)
@@ -683,12 +688,17 @@ func (s *Server) handleCreateKB(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
 		return
 	}
+	p := PrincipalFromContext(r.Context())
+	scopedDepts, scopeErr := resolveManagedDeptScope(p, body.AllowedDeptIDs)
+	if scopeErr != nil {
+		s.audit(r.Context(), r, "rbac_denied", "knowledge_base", "create", map[string]any{"requested_depts": body.AllowedDeptIDs})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+		return
+	}
+	body.AllowedDeptIDs = scopedDepts
 	id := "kb-" + uuid.NewString()[:8]
 	if body.KBType == "" {
 		body.KBType = "document"
-	}
-	if len(body.AllowedDeptIDs) == 0 {
-		body.AllowedDeptIDs = []string{"dept-root"}
 	}
 	if body.ParserDriver == "" {
 		body.ParserDriver = "weknora-docreader"
