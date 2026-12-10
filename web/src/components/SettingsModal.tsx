@@ -9,6 +9,7 @@ import {
   Cpu,
   Database,
   FileSearch,
+  Globe,
   HardDrive,
   Info,
   KeyRound,
@@ -34,9 +35,11 @@ import BillingPage from './BillingPage'
 import CommandsMemoryPage from './CommandsMemoryPage'
 import EnterprisePage from './EnterprisePage'
 import ModelsPage from './ModelsPage'
+import ParserEngineSettingsPanel from './ParserEngineSettingsPanel'
 import SecurityCenterPage from './SecurityCenterPage'
 import StorageCenterPage from './StorageCenterPage'
 import TracesPage from './TracesPage'
+import WebSearchSettingsPanel from './WebSearchSettingsPanel'
 
 export interface WorkspaceModulePrefs {
   showPortal: boolean
@@ -70,6 +73,7 @@ export type SettingsSectionId =
   | 'parser'
   | 'storage'
   | 'sandbox'
+  | 'web_search'
   | 'wiki_engine'
   | 'about'
 
@@ -129,9 +133,10 @@ const SETTINGS_GROUPS: Array<{
     title: '数据与扩展',
     items: [
       { id: 'vectorstore', label: '检索与图谱引擎', icon: Database },
-      { id: 'parser', label: '文档解析引擎', icon: FileSearch },
+      { id: 'parser', label: '解析引擎', icon: FileSearch },
       { id: 'storage', label: '存储引擎', icon: HardDrive },
       { id: 'sandbox', label: '沙箱配置', icon: Box },
+      { id: 'web_search', label: '网络搜索', icon: Globe },
       { id: 'wiki_engine', label: 'Wiki 引擎', icon: BookOpen },
     ],
   },
@@ -180,9 +185,6 @@ export default function SettingsModal({
   const [sandboxMemMB, setSandboxMemMB] = useState(512)
   const [sandboxIdleMins, setSandboxIdleMins] = useState(15)
   const [showRuntimes, setShowRuntimes] = useState(false)
-  const [parserEndpoint, setParserEndpoint] = useState('docreader:50051')
-  const [parserInfo, setParserInfo] = useState<any>(null)
-  const [testingParser, setTestingParser] = useState(false)
 
   function notify(msg: string) {
     setToast(msg)
@@ -200,17 +202,14 @@ export default function SettingsModal({
 
   async function loadPluggableStates() {
     try {
-      const [mRes, gRes, wRes, dRes, pRes] = await Promise.all([
+      const [mRes, gRes, wRes, dRes] = await Promise.all([
         apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules').catch(() => ({ modules: {} })),
         apiJSON<any>('/api/v1/graph/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/wiki/plugins').catch(() => ({})),
         apiJSON<{ drivers: Record<string, any> }>('/api/v1/system/drivers').catch(() => ({ drivers: {} })),
-        apiJSON<{ driver?: string; info?: any }>('/api/v1/parser/info').catch(() => ({ info: null })),
       ])
       const mods: Record<string, any> = mRes.modules || {}
       setModulesCfg(mods)
-      setParserEndpoint(mods.doc_parser?.endpoint || 'docreader:50051')
-      setParserInfo(pRes?.info || null)
       if (mods.sandbox_runtime) {
         if (typeof mods.sandbox_runtime.enabled === 'boolean') setSandboxEnabled(mods.sandbox_runtime.enabled)
         if (mods.sandbox_runtime.image) setSandboxImage(mods.sandbox_runtime.image)
@@ -234,26 +233,6 @@ export default function SettingsModal({
     } catch {}
   }
 
-  async function testDocParserConnection() {
-    setTestingParser(true)
-    try {
-      const res = await apiJSON<any>('/api/v1/parser/test', {
-        method: 'POST',
-        body: JSON.stringify({ endpoint: parserEndpoint }),
-      })
-      setParserInfo(res)
-      if (res?.ok) {
-        notify(`WeKnora DocReader 在线（${res.version || 'ready'} · ${res.latency_ms}ms）`)
-      } else {
-        notify(`探测失败：${res?.error || '无法连接 gRPC 服务'}`)
-      }
-    } catch (e: any) {
-      notify(`探测异常：${e?.message || '请求失败'}`)
-    } finally {
-      setTestingParser(false)
-    }
-  }
-
   useEffect(() => {
     if (open) {
       loadPluggableStates()
@@ -274,21 +253,6 @@ export default function SettingsModal({
     })
     notify('PostgreSQL 17 检索与 2-Hop GraphRAG 默认配置已保存')
     loadPluggableStates()
-  }
-
-  async function saveDocParser(endpoint: string) {
-    const next = {
-      ...modulesCfg,
-      doc_parser: {
-        ...(modulesCfg.doc_parser || {}),
-        active: 'weknora-docreader',
-        endpoint: endpoint.trim() || 'docreader:50051',
-        options: ['weknora-docreader'],
-      },
-    }
-    await apiJSON('/api/v1/system/modules', { method: 'PUT', body: JSON.stringify(next) })
-    setModulesCfg(next)
-    notify('WeKnora DocReader 端点配置已保存')
   }
 
   async function saveDefaultSandboxConfig() {
@@ -340,13 +304,13 @@ export default function SettingsModal({
         )}
 
         {/* Left Settings Navigation (Exact WeKnora Clean Grouped Sidebar) */}
-        <aside className="flex w-[224px] shrink-0 flex-col border-r border-[#E5E7EB] bg-[#FAFAFA]">
+        <aside className="flex w-[224px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#FAFAFA]">
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#EFEFEF] px-5">
             <span className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-              <Settings className="h-4 w-4 text-[#165DFF]" />
+              <Settings className="h-4 w-4 text-[#07C160]" />
               设置
             </span>
-            <span className="rounded bg-[#EDF2FE] px-1.5 py-0.5 font-mono text-[10px] text-[#165DFF]">⌘,</span>
+            <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#059669]">⌘,</span>
           </div>
 
           <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3.5">
@@ -366,11 +330,11 @@ export default function SettingsModal({
                         }}
                         className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition ${
                           active
-                            ? 'bg-[#EDF2FE] font-semibold text-[#165DFF]'
+                            ? 'bg-[#E8F8EE] font-semibold text-[#059669]'
                             : 'text-[#4E5969] hover:bg-[#EFEFEF]/70 hover:text-[#1D2129]'
                         }`}
                       >
-                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#165DFF]' : 'text-[#86909C]'}`} />
+                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#07C160]' : 'text-[#86909C]'}`} />
                         <span className="truncate">{it.label}</span>
                       </button>
                     )
@@ -426,7 +390,7 @@ export default function SettingsModal({
                           }}
                           className={`rounded-md px-3 py-1 font-medium transition ${
                             workspacePrefs.defaultHome === opt.id
-                              ? 'bg-white text-[#165DFF] shadow-2xs'
+                              ? 'bg-white text-[#059669] shadow-2xs'
                               : 'text-[#4E5969]'
                           }`}
                         >
@@ -451,7 +415,7 @@ export default function SettingsModal({
                     return (
                       <label
                         key={m.key}
-                        className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#E5E7EB] px-4 py-3 transition hover:border-[#165DFF]/40 hover:bg-[#FAFAFA]"
+                        className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAECEF] px-4 py-3 transition hover:border-[#07C160]/40 hover:bg-[#FAFAFA]"
                       >
                         <div>
                           <div className="text-xs font-semibold text-[#1D2129]">{m.label}</div>
@@ -459,7 +423,7 @@ export default function SettingsModal({
                         </div>
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[#165DFF]"
+                          className="h-4 w-4 accent-[#07C160]"
                           checked={checked}
                           onChange={(e) => {
                             onUpdateWorkspacePrefs({ ...workspacePrefs, [m.key]: e.target.checked })
@@ -491,7 +455,7 @@ export default function SettingsModal({
                   <button
                     onClick={() => setTraceAuditTab('traces')}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      traceAuditTab === 'traces' ? 'bg-[#EDF2FE] text-[#165DFF]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
+                      traceAuditTab === 'traces' ? 'bg-[#E8F8EE] text-[#059669]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     对话记录与 Span 追踪
@@ -499,7 +463,7 @@ export default function SettingsModal({
                   <button
                     onClick={() => setTraceAuditTab('audit')}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      traceAuditTab === 'audit' ? 'bg-[#EDF2FE] text-[#165DFF]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
+                      traceAuditTab === 'audit' ? 'bg-[#E8F8EE] text-[#059669]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     企业安全审计日志
@@ -540,9 +504,9 @@ export default function SettingsModal({
                 </div>
 
                 {/* Active Default PG17 Card */}
-                <div className="flex items-start justify-between gap-3 rounded-xl border border-[#165DFF]/30 bg-[#EDF2FE]/40 p-4">
+                <div className="flex items-start justify-between gap-3 rounded-xl border border-[#07C160]/30 bg-[#E8F8EE]/45 p-4">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
                       <Database className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
@@ -600,7 +564,7 @@ export default function SettingsModal({
                     </div>
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-[#165DFF]"
+                      className="h-4 w-4 accent-[#07C160]"
                       checked={!!graphPlugins.graphrag_auto_fuse}
                       onChange={(e) => setGraphPlugins({ ...graphPlugins, graphrag_auto_fuse: e.target.checked })}
                     />
@@ -609,7 +573,7 @@ export default function SettingsModal({
                   <button
                     type="button"
                     onClick={saveDefaultGraphConfig}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56]"
                   >
                     <Save className="h-3.5 w-3.5" />
                     保存默认配置
@@ -618,136 +582,14 @@ export default function SettingsModal({
               </div>
             )}
 
-            {/* 5B. DEFAULT DOCUMENT PARSER ENGINE (Official Standalone WeKnora DocReader MIT gRPC) */}
-            {section === 'parser' && (
-              <div className="max-w-3xl space-y-5 p-7">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="text-lg font-semibold text-[#1D2129]">文档解析引擎</h2>
-                    <p className="mt-1 text-xs text-[#86909C]">
-                      默认内置腾讯开源 MIT 协议独立镜像 <strong>WeKnora DocReader (gRPC :50051)</strong>，支持 PDF / Word / Excel / PPT / XMind / EPUB / 图片 OCR，抽取图片自动归档至对象存储。
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={testingParser}
-                    onClick={testDocParserConnection}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF] disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${testingParser ? 'animate-spin' : ''}`} />
-                    {testingParser ? '探测中...' : '探测连通性'}
-                  </button>
-                </div>
-
-                {/* Active Default WeKnora DocReader Card + Live Status */}
-                <div
-                  className={`rounded-xl border p-4 text-xs ${
-                    parserInfo?.ok
-                      ? 'border-emerald-200 bg-emerald-50/50 text-emerald-950'
-                      : 'border-amber-200 bg-amber-50/60 text-amber-950'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#165DFF] shadow-2xs">
-                        <FileSearch className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-[#1D2129]">WeKnora DocReader (MIT 独立镜像)</span>
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                            DEFAULT
-                          </span>
-                          <span className="inline-flex items-center gap-1 font-medium">
-                            <span className={`h-1.5 w-1.5 rounded-full ${parserInfo?.ok ? 'bg-emerald-500' : 'bg-amber-500'}`} />
-                            {parserInfo?.ok ? `WeKnora DocReader 在线 · ${parserInfo.endpoint}` : '未连通'}
-                          </span>
-                        </div>
-                        <div className="mt-1 text-[11px] text-[#4E5969]">
-                          PDF / Office / XMind / EPUB / 图片 OCR · gRPC 流式传输 · 内嵌图片直存 RustFS
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 font-mono text-[11px]">
-                      {parserInfo?.version && (
-                        <span className="rounded bg-white px-2 py-0.5 text-[#1D2129]">{parserInfo.version}</span>
-                      )}
-                      {typeof parserInfo?.latency_ms === 'number' && (
-                        <span className="text-[#4E5969]">{parserInfo.latency_ms} ms</span>
-                      )}
-                    </div>
-                  </div>
-                  {parserInfo?.ok && Array.isArray(parserInfo.engines) && parserInfo.engines.length > 0 ? (
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {parserInfo.engines.map((eng: any) => (
-                        <span
-                          key={eng.name}
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] ${
-                            eng.available
-                              ? 'border-emerald-200 bg-white text-emerald-800'
-                              : 'border-gray-200 bg-white/60 text-gray-500'
-                          }`}
-                          title={eng.unavailable_reason || eng.description || ''}
-                        >
-                          <span className="font-mono font-semibold">{eng.name}</span>
-                          {Array.isArray(eng.file_types) && eng.file_types.length > 0 && (
-                            <span className="text-[10px] text-[#86909C]">
-                              ({eng.file_types.slice(0, 8).join(', ')}
-                              {eng.file_types.length > 8 ? ` +${eng.file_types.length - 8}` : ''})
-                            </span>
-                          )}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    parserInfo?.error && (
-                      <div className="mt-2 font-mono text-[11px] text-amber-800">{parserInfo.error}</div>
-                    )
-                  )}
-                </div>
-
-                {/* Default DocReader Endpoint Config */}
-                <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-5">
-                  <div className="text-xs font-semibold text-[#1D2129]">默认 gRPC 服务配置</div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">gRPC 服务端点地址</label>
-                    <input
-                      value={parserEndpoint}
-                      onChange={(e) => setParserEndpoint(e.target.value)}
-                      placeholder="docreader:50051"
-                      className="h-8 w-full max-w-md rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                    />
-                  </div>
-                  <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px] text-blue-900">
-                    上游镜像一键升级（无需改代码，自动跟进最新格式与 OCR 优化）：
-                    <code className="ml-1 rounded bg-white px-1.5 py-0.5 font-mono text-[10px]">
-                      docker compose pull docreader && docker compose up -d docreader
-                    </code>
-                  </div>
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => saveDocParser(parserEndpoint)}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                      保存默认配置
-                    </button>
-                    <button
-                      type="button"
-                      disabled={testingParser}
-                      onClick={testDocParserConnection}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
-                    >
-                      测试 gRPC 连接
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+            {/* 5B. PARSER ENGINES MATRIX (Screenshot 2: 8-Engine Cards + Slide-over Config Drawer) */}
+            {section === 'parser' && <ParserEngineSettingsPanel />}
 
             {/* 5C. DEFAULT OBJECT STORAGE ENGINE (Direct RustFS / S3 Configuration & Browser) */}
             {section === 'storage' && <StorageCenterPage />}
+
+            {/* 5D-WEB. PLUGGABLE WEB SEARCH ENGINES (DuckDuckGo / Bocha / Tavily / Brave / SearXNG) */}
+            {section === 'web_search' && <WebSearchSettingsPanel />}
 
             {/* 5D. DEFAULT SANDBOX CONFIG (Docker + Offline Semble Built-in) */}
             {section === 'sandbox' && (
@@ -761,7 +603,7 @@ export default function SettingsModal({
                   </div>
                   <button
                     onClick={() => setShowRuntimes((v) => !v)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
                   >
                     <Box className="h-3.5 w-3.5" />
                     {showRuntimes ? '返回默认配置' : '查看实时活跃容器'}
@@ -772,8 +614,8 @@ export default function SettingsModal({
                   <AssetsPage section="runtimes" agents={agents} onReloadGlobal={onReloadGlobal} />
                 ) : (
                   <>
-                    <div className="flex items-start gap-3 rounded-xl border border-[#165DFF]/30 bg-[#EDF2FE]/40 p-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
+                    <div className="flex items-start gap-3 rounded-xl border border-[#07C160]/30 bg-[#E8F8EE]/45 p-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
                         <Box className="h-5 w-5" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -799,7 +641,7 @@ export default function SettingsModal({
                         </div>
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[#165DFF]"
+                          className="h-4 w-4 accent-[#07C160]"
                           checked={sandboxEnabled}
                           onChange={(e) => setSandboxEnabled(e.target.checked)}
                         />
@@ -851,7 +693,7 @@ export default function SettingsModal({
                       <button
                         type="button"
                         onClick={saveDefaultSandboxConfig}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56]"
                       >
                         <Save className="h-3.5 w-3.5" />
                         保存默认配置
@@ -872,8 +714,8 @@ export default function SettingsModal({
                   </p>
                 </div>
 
-                <div className="flex items-start gap-3 rounded-xl border border-[#165DFF]/30 bg-[#EDF2FE]/40 p-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
+                <div className="flex items-start gap-3 rounded-xl border border-[#07C160]/30 bg-[#E8F8EE]/45 p-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
                     <Sparkles className="h-5 w-5" />
                   </div>
                   <div>
@@ -913,7 +755,7 @@ export default function SettingsModal({
                     </div>
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-[#165DFF]"
+                      className="h-4 w-4 accent-[#07C160]"
                       checked={wikiPlugins.auto_mermaid !== false}
                       onChange={(e) => setWikiPlugins({ ...wikiPlugins, auto_mermaid: e.target.checked })}
                     />
@@ -922,7 +764,7 @@ export default function SettingsModal({
                   <button
                     type="button"
                     onClick={saveDefaultWikiConfig}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56]"
                   >
                     <Save className="h-3.5 w-3.5" />
                     保存默认配置
@@ -941,16 +783,16 @@ export default function SettingsModal({
                   </p>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4 text-xs">
+                  <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v1.3.0</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v2.0.0</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
-                      逐字真流式 SSE + 独立 WeKnora DocReader (MIT gRPC)
+                      纯右路 Agentic RAG · 22 工具箱 · 多模态 VLM/ASR + 父子分块 + 3 模复合 Rerank
                     </div>
                   </div>
-                  <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4 text-xs">
+                  <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">后端服务健康状态</div>
-                    <div className="mt-1 flex items-center gap-2 text-base font-bold text-emerald-700">
+                    <div className="mt-1 flex items-center gap-2 text-base font-bold text-[#059669]">
                       <CheckCircle2 className="h-4 w-4" />
                       {health.status === 'ok' ? '5 容器全栈在线' : '检测中'}
                     </div>
@@ -959,12 +801,12 @@ export default function SettingsModal({
                     </div>
                   </div>
                 </div>
-                <div className="rounded-xl border border-[#E5E7EB] p-4">
+                <div className="rounded-xl border border-[#EAECEF] p-4">
                   <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[#1D2129]">
-                    <span>当前激活的 7 大可插拔 Go 驱动（Registry）</span>
+                    <span>当前激活的 10 大可插拔 Go 驱动（Registry）</span>
                     <button
                       onClick={loadPluggableStates}
-                      className="inline-flex items-center gap-1 text-[11px] font-normal text-[#165DFF]"
+                      className="inline-flex items-center gap-1 text-[11px] font-normal text-[#059669] hover:underline"
                     >
                       <RefreshCw className="h-3 w-3" />
                       刷新

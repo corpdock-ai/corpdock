@@ -10,6 +10,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [2.0.0] - 2026-12-10
+
+### Added & Changed
+- **Pure Right-Path Agentic RAG Architecture + Full 23-Tool WeKnora-Parity Toolset (`agent_tools_v2.go`, `web_search_v2.go`, `eino_agent.go`, `docs/TOOLS.md`)**:
+  - Standardized CorpDock strictly on the autonomous ReAct right-hand path (CloudWeGo Eino) sharing one pluggable knowledge base foundation, completing full parity with Tencent/WeKnora's `internal/agent/tools/` suite:
+    - Added **`kb_grep_chunks`** (exact literal/code/amount substring match), **`kb_chunk_snippet`** (dual-mode `chunk_id` OR `doc_id + chunk_index` ±N neighbor window reader), **`memory_search`** (on-demand long-term memory recall), **`search_conversations`** (cross-session history search), **`wiki_write_page`** (agent-driven Living Wiki authoring with immutable revision snapshots), **`data_analysis`** (isolated offline Docker Python+SQLite+Pandas read-only SQL over CSV & multi-sheet Excel), **`web_search`** (5 pluggable providers), upgraded **`web_fetch`** (SSRF-hardened HTML→Markdown + offset pagination), and **`todo_write`** (structured task plan rendered as inline checklist cards in chat)
+  - **Per-Agent 23-Tool Whitelist & Dedicated RAG Tuning (`008_agent_tools_v2.sql`, `GET /api/v1/tools/catalog`, `AgentsWorkbench.tsx`)**:
+    - Added `enabled_tools`, `max_iterations`, `rag_top_k`, `rerank_mode`, and `enable_hyde` per Agent with defense-in-depth enforcement in both `buildToolInfos()` and `executeTool()`, plus one-click policy templates (`全量放行` / `纯合规只读问答` / `沙箱数据分析`)
+- **10 Pluggable Go Core Interfaces & Multimodal SOTA RAG v2 (`007_rag_v2_multimodal_pluggable.sql`, `chunker_v2.go`, `rag_v2_pipeline.go`, `multimodal_v2.go`)**:
+  - Expanded Go `core.Registry` from 7 to **10 pluggable interfaces** by adding `ChunkingStrategy`, `Reranker`, and `MultimodalProcessor`
+  - **Adaptive Parent-Child (Small-to-Big) & Table-Safe Chunker (`AdaptiveChunker`)**: supports `auto / heading / heuristic / fixed` strategies, atomic Markdown table & fenced code block protection (with header repetition on oversized tables), Contextual Retrieval headers, Parent-Child indexing with automatic parent restoration on retrieval, and optional synthetic question indexing
+  - **3-Mode Composite Reranker + HyDE**: automatic cascade across `remote` (Cross-Encoder API) → `llm` (zero-sidecar listwise LLM reranking) → `local` (zero-latency Chinese bigram composite) + HyDE hypothetical document embedding + 1.3x Living Wiki boost + 1.25x FAQ boost
+  - **Multimodal Image VLM/OCR + Audio ASR**: standalone & PDF/DOCX-embedded images archived automatically to RustFS/S3 (`kb-images/`) with Vision LLM captioning/OCR; audio files (`.mp3/.wav/.m4a/.flac/.ogg`) transcribed via OpenAI-compatible Whisper/SenseVoice endpoints; inline image thumbnails rendered in Chunk Inspector, Retrieval Playground, Document Reader, and Chat Citation Drawer
+  - **8-Engine Document Parser Matrix (`GET/PUT /api/v1/parser/engines`, `ParserEngineSettingsPanel.tsx`)**: live 2-column monogram cards (`内置 / Simple / MarkItDown / OpenDataLoader / MinerU / MinerU Cloud / PaddleOCR-VL / PaddleOCR-VL Cloud`) with live availability probes and slide-over override configuration drawer (AES-256-GCM encrypted keys + SSRF URL guard)
+  - **5-Provider Enterprise Web Search Settings (`GET/PUT /api/v1/web-search/settings`, `POST /api/v1/web-search/test`, `WebSearchSettingsPanel.tsx`)**: hot-swappable `DuckDuckGo` / `Bocha (博查)` / `Tavily` / `Brave` / `SearXNG` + domain blocklist + live test bar
+  - **Customizable Knowledge Graph v2**: per-KB custom entity/relation tags + live AI domain tag recommendation (`POST /api/v1/knowledge-bases/recommend-graph-tags`) + auto-extract on upload
+- **Complete WeKnora-Grade Pure-White & Emerald UI Overhaul + Flagship Daily UX**:
+  - **5-Category Model Hub (`ModelsPage.tsx`)**: exact crisp layout with underlined emerald count tabs (`全部 / 对话 / Embedding / ReRank / 视觉 / 语音`), live search, interactive `[▶ 模型测试]` drawer, quick presets, and single-line zero-wrap cards
+  - **10-Tab Create & Edit Knowledge Base Wizard (`KnowledgeBaseWizardModal.tsx`)**: full 2-pane wizard (`基本信息 / 模型配置 / 向量存储 / 解析引擎 / 分块设置 / 图像处理 / 音频处理 / 知识图谱 / 高级设置 / 存储引擎`) with RAG/Wiki dual-strategy cards (auto-creating linked Wiki spaces) and live chunking debugger
+  - **Document Online Reader Drawer (`DocumentPreviewDrawer.tsx`, `GET /api/v1/knowledge-bases/{id}/documents/{docId}`)**: full rendered Markdown + GFM tables + Mermaid + left TOC outline + Multi-Modal Archived Image Gallery + batch multi-file upload queue + KB Indexing Overview Strip
+  - **Upgraded Chat Workbench (`AgentChatPanel.tsx`, `ChatWorkbench.tsx`, `RichMarkdown.tsx`)**: real-time `AbortController` Stop Generation, Regenerate Last Turn, clickable right-side **Agent Capabilities & 23-Tool Drawer**, inline `todo_write` checklist cards, friendly Chinese badges for all 23 tools, multimodal citation image previews, and unified `#FFFFFF / #EAECEF / #07C160` pure-white emerald harmony across all 22 frontend components
+  - **Zero-502 Nginx Upstream Resilience (`web/nginx.conf`)**: enabled Docker embedded DNS `resolver 127.0.0.11 valid=10s` with dynamic upstream variable so recreating `corpdock-server` never causes stale-IP 502 errors
+
+### Verified (v2.0.0 Production Release)
+- **Go `go vet ./... && go test -race -count=1 ./...`**: 6/6 packages PASS with 0 data races (including chunker, composite reranker, SSRF guard, mock Tavily/Bocha parsers, `todo_write`, and 23-tool whitelist policy tests)
+- **Frontend `tsc -b && vite build`**: 0 TypeScript errors across all 3,953 modules
+- **3 Rounds of Live 5-Container E2E Verification** against real `deepseek-v4-flash-0731` + PG17 + RustFS + WeKnora DocReader `v0.9.1` + offline Docker Sandbox: verified 10 registered drivers, 8 parser engines, 23-tool catalog, Parent-Child Small-to-Big retrieval, multimodal PNG upload, `llm-listwise` rerank (score `0.939`), live `hyde_used: true`, AI graph tag recommendation, real sandboxed SQL `data_analysis` over CSV (`华东 ¥200,000`), `todo_write` + `kb_grep_chunks` + dual-mode `kb_chunk_snippet`, `web_fetch` SSRF guard, per-Agent tool whitelist enforcement, zero-502 server restart, and 3 Chrome DevTools visual screenshot audits (0 console errors)
+
 ## [1.3.0] - 2026-12-10
 
 ### Added & Changed

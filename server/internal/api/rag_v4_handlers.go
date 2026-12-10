@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
@@ -17,24 +18,37 @@ import (
 func (s *Server) handleUpdateKB(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
-		Name                string   `json:"name"`
-		Description         string   `json:"description"`
-		KBType              string   `json:"kb_type"`
-		AllowedDeptIDs      []string `json:"allowed_dept_ids"`
-		ParserDriver        string   `json:"parser_driver"`
-		EmbeddingDriver     string   `json:"embedding_driver"`
-		EmbeddingModel      string   `json:"embedding_model"`
-		ChunkSize           int      `json:"chunk_size"`
-		ChunkOverlap        int      `json:"chunk_overlap"`
-		RetrievalMode       string   `json:"retrieval_mode"`
-		VectorWeight        float64  `json:"vector_weight"`
-		KeywordWeight       float64  `json:"keyword_weight"`
-		SimilarityThreshold float64  `json:"similarity_threshold"`
-		RerankEnabled       bool     `json:"rerank_enabled"`
-		MMREnabled          bool     `json:"mmr_enabled"`
-		MMRLambda           float64  `json:"mmr_lambda"`
-		FAQScoreBoost       float64  `json:"faq_score_boost"`
-		ExternalDatasetID   string   `json:"external_dataset_id"`
+		Name                  string          `json:"name"`
+		Description           string          `json:"description"`
+		KBType                string          `json:"kb_type"`
+		AllowedDeptIDs        []string        `json:"allowed_dept_ids"`
+		ParserDriver          string          `json:"parser_driver"`
+		EmbeddingDriver       string          `json:"embedding_driver"`
+		EmbeddingModel        string          `json:"embedding_model"`
+		ChunkSize             int             `json:"chunk_size"`
+		ChunkOverlap          int             `json:"chunk_overlap"`
+		RetrievalMode         string          `json:"retrieval_mode"`
+		VectorWeight          float64         `json:"vector_weight"`
+		KeywordWeight         float64         `json:"keyword_weight"`
+		SimilarityThreshold   float64         `json:"similarity_threshold"`
+		RerankEnabled         bool            `json:"rerank_enabled"`
+		MMREnabled            bool            `json:"mmr_enabled"`
+		MMRLambda             float64         `json:"mmr_lambda"`
+		FAQScoreBoost         float64         `json:"faq_score_boost"`
+		ExternalDatasetID     string          `json:"external_dataset_id"`
+		IndexRAG              *bool           `json:"index_rag"`
+		IndexWiki             *bool           `json:"index_wiki"`
+		EmbeddingModelID      *string         `json:"embedding_model_id"`
+		LLMModelID            *string         `json:"llm_model_id"`
+		RerankModelID         *string         `json:"rerank_model_id"`
+		VLMModelID            *string         `json:"vlm_model_id"`
+		ASRModelID            *string         `json:"asr_model_id"`
+		ParserEngineRules     json.RawMessage `json:"parser_engine_rules"`
+		ChunkingConfig        json.RawMessage `json:"chunking_config"`
+		ImageProcessingConfig json.RawMessage `json:"image_processing_config"`
+		AudioProcessingConfig json.RawMessage `json:"audio_processing_config"`
+		GraphConfig           json.RawMessage `json:"graph_config"`
+		AdvancedConfig        json.RawMessage `json:"advanced_config"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -71,14 +85,34 @@ func (s *Server) handleUpdateKB(w http.ResponseWriter, r *http.Request) {
 		    chunk_size=$9, chunk_overlap=$10, retrieval_mode=$11,
 		    vector_weight=$12, keyword_weight=$13, similarity_threshold=$14,
 		    rerank_enabled=$15, mmr_enabled=$16, mmr_lambda=$17,
-		    faq_score_boost=$18, external_dataset_id=$19
+		    faq_score_boost=$18, external_dataset_id=$19,
+		    index_rag=COALESCE($20, index_rag),
+		    index_wiki=COALESCE($21, index_wiki),
+		    embedding_model_id=COALESCE($22, embedding_model_id),
+		    llm_model_id=COALESCE($23, llm_model_id),
+		    rerank_model_id=COALESCE($24, rerank_model_id),
+		    vlm_model_id=COALESCE($25, vlm_model_id),
+		    asr_model_id=COALESCE($26, asr_model_id),
+		    parser_engine_rules=CASE WHEN $27::text <> '' THEN $27::jsonb ELSE parser_engine_rules END,
+		    chunking_config=CASE WHEN $28::text <> '' THEN $28::jsonb ELSE chunking_config END,
+		    image_processing_config=CASE WHEN $29::text <> '' THEN $29::jsonb ELSE image_processing_config END,
+		    audio_processing_config=CASE WHEN $30::text <> '' THEN $30::jsonb ELSE audio_processing_config END,
+		    graph_config=CASE WHEN $31::text <> '' THEN $31::jsonb ELSE graph_config END,
+		    advanced_config=CASE WHEN $32::text <> '' THEN $32::jsonb ELSE advanced_config END
 		WHERE id=$1
 	`, id, body.Name, body.Description, body.KBType, body.AllowedDeptIDs,
 		body.ParserDriver, body.EmbeddingDriver, body.EmbeddingModel,
 		body.ChunkSize, body.ChunkOverlap, body.RetrievalMode,
 		body.VectorWeight, body.KeywordWeight, body.SimilarityThreshold,
 		body.RerankEnabled, body.MMREnabled, body.MMRLambda,
-		body.FAQScoreBoost, body.ExternalDatasetID)
+		body.FAQScoreBoost, body.ExternalDatasetID,
+		body.IndexRAG, body.IndexWiki, body.EmbeddingModelID, body.LLMModelID, body.RerankModelID, body.VLMModelID, body.ASRModelID,
+		strings.TrimSpace(string(body.ParserEngineRules)),
+		strings.TrimSpace(string(body.ChunkingConfig)),
+		strings.TrimSpace(string(body.ImageProcessingConfig)),
+		strings.TrimSpace(string(body.AudioProcessingConfig)),
+		strings.TrimSpace(string(body.GraphConfig)),
+		strings.TrimSpace(string(body.AdvancedConfig)))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -143,6 +177,63 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	docID := r.PathValue("docId")
+	var id, kID, fn, dt, parser, rawMD, sum, srcURL, customSep, objKey, objProv, st string
+	var cCnt, vCnt, chars int
+	var objSize int64
+	var hRaw json.RawMessage
+	var tags []string
+	var ts time.Time
+	err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT d.id, d.kb_id, d.filename, COALESCE(d.doc_type,'document'), d.parser_used,
+		       COALESCE(d.raw_markdown,''),
+		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id) AS chunk_cnt,
+		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
+		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
+		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), COALESCE(d.custom_separator,''),
+		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
+		       d.status, d.created_at
+		FROM kb_documents d
+		WHERE d.id=$1 AND d.kb_id=$2
+	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &rawMD, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &st, &ts)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "document not found"})
+		return
+	}
+
+	images := make([]map[string]any, 0)
+	if irows, ierr := s.store.Pool.Query(r.Context(), `
+		SELECT id, chunk_index, COALESCE(heading_path,''), COALESCE(image_url,''), content
+		FROM kb_chunks
+		WHERE doc_id=$1 AND COALESCE(image_url,'') <> ''
+		ORDER BY chunk_index ASC
+		LIMIT 40
+	`, docID); ierr == nil {
+		for irows.Next() {
+			var cid, hp, iurl, capText string
+			var cidx int
+			if irows.Scan(&cid, &cidx, &hp, &iurl, &capText) == nil {
+				images = append(images, map[string]any{
+					"chunk_id": cid, "chunk_index": cidx, "heading_path": hp,
+					"image_url": iurl, "caption": capText,
+				})
+			}
+		}
+		irows.Close()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser,
+		"raw_markdown": rawMD, "chunk_count": cCnt, "vector_count": vCnt, "char_count": chars,
+		"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
+		"source_url": srcURL, "custom_separator": customSep,
+		"object_key": objKey, "object_size": objSize, "storage_provider": objProv,
+		"status": st, "created_at": ts, "images": images,
+	})
+}
+
 func (s *Server) handleDeleteKBDoc(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
 	docID := r.PathValue("docId")
@@ -158,8 +249,9 @@ func (s *Server) handleDeleteKBDoc(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleListDocChunks(w http.ResponseWriter, r *http.Request) {
 	docID := r.PathValue("docId")
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, kb_id, doc_id, chunk_index, COALESCE(heading_path,''), content,
-		       (embedding IS NOT NULL) AS has_vector, COALESCE(metadata,'{}'::jsonb), enabled, created_at
+		SELECT id, kb_id, doc_id, chunk_index, COALESCE(heading_path,''),
+		       COALESCE(chunk_type,'text'), COALESCE(parent_chunk_id,''), COALESCE(image_url,''), COALESCE(context_header,''),
+		       content, (embedding IS NOT NULL) AS has_vector, COALESCE(metadata,'{}'::jsonb), enabled, created_at
 		FROM kb_chunks
 		WHERE doc_id=$1
 		ORDER BY chunk_index ASC
@@ -172,15 +264,17 @@ func (s *Server) handleListDocChunks(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, kID, dID, hp, content string
+		var id, kID, dID, hp, cType, pID, imgURL, ctxHdr, content string
 		var idx int
 		var hasVec, enabled bool
 		var meta json.RawMessage
 		var ts time.Time
-		if rows.Scan(&id, &kID, &dID, &idx, &hp, &content, &hasVec, &meta, &enabled, &ts) == nil {
+		if rows.Scan(&id, &kID, &dID, &idx, &hp, &cType, &pID, &imgURL, &ctxHdr, &content, &hasVec, &meta, &enabled, &ts) == nil {
 			items = append(items, map[string]any{
 				"id": id, "kb_id": kID, "doc_id": dID, "chunk_index": idx,
-				"heading_path": hp, "content": content, "char_count": len([]rune(content)),
+				"heading_path": hp, "chunk_type": cType, "parent_chunk_id": pID,
+				"image_url": imgURL, "context_header": ctxHdr,
+				"content": content, "char_count": len([]rune(content)),
 				"has_vector": hasVec, "metadata": meta, "enabled": enabled, "created_at": ts,
 			})
 		}
@@ -260,13 +354,20 @@ func (s *Server) handleImportFAQ(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleChunkPreview powers the WeKnora-style real-time chunking debugger (KBChunkingDebug).
+// handleChunkPreview powers the WeKnora-style real-time multi-strategy + parent-child chunking debugger.
 func (s *Server) handleChunkPreview(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Filename     string `json:"filename"`
-		Content      string `json:"content"`
-		ChunkSize    int    `json:"chunk_size"`
-		ChunkOverlap int    `json:"chunk_overlap"`
+		Filename            string   `json:"filename"`
+		Content             string   `json:"content"`
+		Strategy            string   `json:"strategy"`
+		ChunkSize           int      `json:"chunk_size"`
+		ChunkOverlap        int      `json:"chunk_overlap"`
+		Separators          []string `json:"separators"`
+		EnableParentChild   bool     `json:"enable_parent_child"`
+		ParentChunkSize     int      `json:"parent_chunk_size"`
+		ChildChunkSize      int      `json:"child_chunk_size"`
+		PreserveTables      *bool    `json:"preserve_tables"`
+		EnableContextPrefix *bool    `json:"enable_context_prefix"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Content) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "content is required"})
@@ -275,12 +376,53 @@ func (s *Server) handleChunkPreview(w http.ResponseWriter, r *http.Request) {
 	if body.Filename == "" {
 		body.Filename = "示例文档.md"
 	}
-	chunks, headings, summary := drivers.ChunkMarkdownHeaderAware(body.Filename, body.Content, body.ChunkSize, body.ChunkOverlap)
+	preserve := true
+	if body.PreserveTables != nil {
+		preserve = *body.PreserveTables
+	}
+	ctxPref := true
+	if body.EnableContextPrefix != nil {
+		ctxPref = *body.EnableContextPrefix
+	}
+	units := drivers.NewAdaptiveChunker().Split(body.Content, core.ChunkingOptions{
+		Strategy:            body.Strategy,
+		ChunkSize:           body.ChunkSize,
+		ChunkOverlap:        body.ChunkOverlap,
+		Separators:          body.Separators,
+		EnableParentChild:   body.EnableParentChild,
+		ParentChunkSize:     body.ParentChunkSize,
+		ChildChunkSize:      body.ChildChunkSize,
+		PreserveTables:      preserve,
+		EnableContextPrefix: ctxPref,
+		DocTitle:            body.Filename,
+	})
+	_, headings, summary := drivers.ChunkMarkdownHeaderAware(body.Filename, body.Content, max(body.ChunkSize, 600), max(body.ChunkOverlap, 0))
 	writeJSON(w, http.StatusOK, map[string]any{
-		"chunks":   chunks,
+		"chunks":   units,
 		"headings": headings,
 		"summary":  summary,
-		"count":    len(chunks),
+		"count":    len(units),
+	})
+}
+
+func (s *Server) handleRecommendGraphTags(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"entity_types":   []string{"组织/部门", "人物/角色", "制度/规范", "流程/审批", "金额/标准", "系统/工具"},
+			"relation_types": []string{"属于", "负责", "审批", "适用于", "限制", "触发"},
+		})
+		return
+	}
+	ents, rels := pgk.GenerateDomainGraphTags(r.Context(), body.Name, body.Description)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"entity_types":   ents,
+		"relation_types": rels,
 	})
 }
 

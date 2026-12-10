@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/observability"
 	"github.com/google/uuid"
@@ -365,11 +366,44 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
 		return
 	}
-	md, err := s.registry.Parser.ParseToMarkdown(r.Context(), cleanName, bytes.NewReader(rawBytes))
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "文档解析失败: " + err.Error()})
-		return
+
+	pgk, isPG := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	var md string
+	parserUsed := s.registry.Parser.Name()
+	var parsedImages []core.ParsedImageAsset
+
+	if dr, ok := s.registry.Parser.(*drivers.WeKnoraDocReaderParser); ok {
+		kbCfg := drivers.DefaultKBFullConfig()
+		if isPG {
+			kbCfg = pgk.LoadKBConfig(r.Context(), kbID)
+		}
+		rich, pErr := dr.ParseRich(r.Context(), cleanName, bytes.NewReader(rawBytes), drivers.DocParseOptions{
+			Rules:       kbCfg.ParserEngineRules,
+			EnableVLM:   kbCfg.ImageProcessing.Enabled,
+			VLMPipeline: kbCfg.ImageProcessing.Pipeline,
+			VLMModelID:  kbCfg.ImageProcessing.VLMModelID,
+			VLMPrompt:   kbCfg.ImageProcessing.CustomPrompt,
+			MaxImages:   kbCfg.ImageProcessing.MaxImagesPerDoc,
+			EnableASR:   kbCfg.AudioProcessing.Enabled,
+			ASRModelID:  kbCfg.AudioProcessing.ASRModelID,
+			ASRLanguage: kbCfg.AudioProcessing.Language,
+			ASRPrompt:   kbCfg.AudioProcessing.Prompt,
+		})
+		if pErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "文档解析失败: " + pErr.Error()})
+			return
+		}
+		md = rich.Markdown
+		parserUsed = rich.EngineUsed
+		parsedImages = rich.Images
+	} else {
+		md, err = s.registry.Parser.ParseToMarkdown(r.Context(), cleanName, bytes.NewReader(rawBytes))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "文档解析失败: " + err.Error()})
+			return
+		}
 	}
+
 	docID := "doc-" + uuid.NewString()[:8]
 	objKey := ""
 	objSize := int64(len(rawBytes))
@@ -384,23 +418,35 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	_, err = s.store.Pool.Exec(r.Context(), `
 		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, status, object_key, object_size, storage_provider)
 		VALUES ($1,$2,$3,$4,$5,'indexing',$6,$7,$8)
-	`, docID, kbID, cleanName, md, s.registry.Parser.Name(), objKey, objSize, objProv)
+	`, docID, kbID, cleanName, md, parserUsed, objKey, objSize, objProv)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	var depts []string
-	_ = s.store.Pool.QueryRow(r.Context(), `SELECT allowed_dept_ids FROM knowledge_bases WHERE id=$1`, kbID).Scan(&depts)
-	if err := s.registry.Knowledge.IndexMarkdown(r.Context(), kbID, docID, md, depts); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
+	chunkCount := 0
+	if isPG {
+		if cnt, iErr := pgk.IndexDocumentV2(r.Context(), kbID, docID, cleanName, md, parsedImages); iErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": iErr.Error()})
+			return
+		} else {
+			chunkCount = cnt
+		}
+	} else {
+		var depts []string
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT allowed_dept_ids FROM knowledge_bases WHERE id=$1`, kbID).Scan(&depts)
+		if err := s.registry.Knowledge.IndexMarkdown(r.Context(), kbID, docID, md, depts); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	s.audit(r.Context(), r, "upload_kb_file", "kb_document", docID, map[string]any{
-		"kb_id": kbID, "filename": cleanName, "chars": len(md), "object_key": objKey, "storage_provider": objProv,
+		"kb_id": kbID, "filename": cleanName, "chars": len(md), "chunks": chunkCount,
+		"images": len(parsedImages), "parser": parserUsed, "object_key": objKey, "storage_provider": objProv,
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"id": docID, "kb_id": kbID, "filename": cleanName, "parser": s.registry.Parser.Name(),
-		"chars": len(md), "status": "indexed", "object_key": objKey, "storage_provider": objProv,
+		"id": docID, "kb_id": kbID, "filename": cleanName, "parser": parserUsed,
+		"chars": len(md), "chunks": chunkCount, "images": len(parsedImages),
+		"status": "indexed", "object_key": objKey, "storage_provider": objProv,
 	})
 }
 

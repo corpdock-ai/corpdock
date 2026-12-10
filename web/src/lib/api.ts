@@ -49,6 +49,49 @@ export interface AgentItem {
   enabled: boolean
   updated_at: string
   session_count: number
+  enabled_tools?: string[]
+  max_iterations?: number
+  rag_top_k?: number
+  rerank_mode?: string
+  enable_hyde?: boolean
+}
+
+export interface RightPathToolSpec {
+  id: string
+  label: string
+  category: string
+  risk: 'read' | 'write' | 'exec' | string
+  description: string
+  requires_sandbox?: boolean
+  requires_network?: boolean
+}
+
+export interface KBDocDetailItem {
+  id: string
+  kb_id: string
+  filename: string
+  doc_type: string
+  parser_used: string
+  raw_markdown: string
+  chunk_count: number
+  vector_count: number
+  char_count: number
+  summary: string
+  headings: string[]
+  tags: string[]
+  source_url?: string
+  object_key?: string
+  object_size?: number
+  storage_provider?: string
+  status: string
+  created_at: string
+  images: Array<{
+    chunk_id: string
+    chunk_index: number
+    heading_path: string
+    image_url: string
+    caption: string
+  }>
 }
 
 export interface AgentVersionItem {
@@ -141,14 +184,18 @@ export interface CitationItem {
   content: string
   neighbor?: string
   score: number
+  rerank_score?: number
   match_type: string
+  chunk_type?: string
+  image_url?: string
+  parent_resolved?: boolean
 }
 
 export interface ModelItem {
   id: string
   name: string
   provider_type: string
-  model_type?: 'chat' | 'embedding' | 'rerank' | 'vlm'
+  model_type?: 'chat' | 'embedding' | 'rerank' | 'vlm' | 'audio'
   source?: 'builtin' | 'custom'
   base_url: string
   has_api_key: boolean
@@ -363,9 +410,77 @@ export interface KBItem {
   mmr_lambda?: number
   faq_score_boost?: number
   external_dataset_id?: string
+  index_rag?: boolean
+  index_wiki?: boolean
+  embedding_model_id?: string
+  llm_model_id?: string
+  rerank_model_id?: string
+  vlm_model_id?: string
+  asr_model_id?: string
+  parser_engine_rules?: Array<{ group: string; extensions: string[]; engine: string }>
+  chunking_config?: {
+    strategy?: 'auto' | 'heading' | 'heuristic' | 'fixed' | string
+    chunk_size?: number
+    chunk_overlap?: number
+    separators?: string[]
+    enable_parent_child?: boolean
+    parent_chunk_size?: number
+    child_chunk_size?: number
+    preserve_tables?: boolean
+    enable_context_prefix?: boolean
+  }
+  image_processing_config?: {
+    enabled?: boolean
+    pipeline?: 'smart_vlm_ocr' | 'vlm_caption' | 'ocr_only' | string
+    vlm_model_id?: string
+    custom_prompt?: string
+    max_images_per_doc?: number
+  }
+  audio_processing_config?: {
+    enabled?: boolean
+    asr_model_id?: string
+    language?: string
+    prompt?: string
+  }
+  graph_config?: {
+    enabled?: boolean
+    auto_extract_on_upload?: boolean
+    mode?: 'llm' | 'rule' | string
+    entity_types?: string[]
+    relation_types?: string[]
+    custom_instructions?: string
+    max_hops?: number
+    auto_fuse?: boolean
+  }
+  advanced_config?: {
+    enable_question_gen?: boolean
+    question_count?: number
+    question_instructions?: string
+    enable_hyde?: boolean
+    enable_query_expansion?: boolean
+    enable_parent_resolve?: boolean
+    enable_neighbor_expand?: boolean
+    rerank_mode?: 'auto' | 'remote' | 'llm' | 'local' | 'off' | string
+    rerank_threshold?: number
+    wiki_boost_factor?: number
+  }
   doc_count: number
   chunk_count?: number
   vector_count?: number
+  entity_count?: number
+}
+
+export interface ParserCatalogItem {
+  id: string
+  badge: string
+  badge_color: string
+  display_name: string
+  description: string
+  file_types: string[]
+  available: boolean
+  unavailable_reason?: string
+  configurable: boolean
+  config_fields?: string[]
 }
 
 export interface KBDocItem {
@@ -392,6 +507,10 @@ export interface KBChunkItem {
   doc_id: string
   chunk_index: number
   heading_path: string
+  chunk_type?: 'text' | 'parent' | 'child' | 'image' | 'question' | 'faq' | 'wiki_page' | string
+  parent_chunk_id?: string
+  image_url?: string
+  context_header?: string
   content: string
   char_count: number
   has_vector: boolean
@@ -408,6 +527,9 @@ export interface RankedHitItem {
   heading_path: string
   content: string
   doc_type: string
+  chunk_type?: string
+  image_url?: string
+  parent_resolved?: boolean
   vector_score: number
   keyword_score: number
   rrf_score: number

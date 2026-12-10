@@ -381,7 +381,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
           {currentMeta.createLabel && (
             <button
               onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0E42D2]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#06AD56]"
             >
               <Plus className="h-3.5 w-3.5" />
               {currentMeta.createLabel}
@@ -399,14 +399,14 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="输入关键词快速筛选..."
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#165DFF] focus:outline-none"
+              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#07C160] focus:outline-none"
             />
           </div>
           {section === 'artifacts' && (
             <select
               value={artifactAgentFilter}
               onChange={(e) => setArtifactAgentFilter(e.target.value)}
-              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#07C160] focus:outline-none"
             >
               <option value="">全部智能体</option>
               {agents.map((a) => (
@@ -425,12 +425,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
           {filteredSkills.map((s) => (
             <div
               key={s.id}
-              className="flex flex-col justify-between rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#165DFF]/40 hover:shadow-xs"
+              className="flex flex-col justify-between rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#07C160]/40 hover:shadow-xs"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#E8F8EE] text-[#059669]">
                       <Sparkles className="h-4 w-4" />
                     </div>
                     <div>
@@ -455,7 +455,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 </span>
                 <button
                   onClick={() => setPreviewSkill(s)}
-                  className="inline-flex items-center gap-1 font-medium text-[#165DFF] hover:underline"
+                  className="inline-flex items-center gap-1 font-medium text-[#059669] hover:underline"
                 >
                   <Eye className="h-3.5 w-3.5" />
                   查看 SKILL.md
@@ -493,7 +493,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                   <tr key={c.id} className="hover:bg-[#F7F8FA]/80">
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E8F8EE] text-[#059669]">
                           <Plug className="h-4 w-4" />
                         </div>
                         <div>
@@ -506,7 +506,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                       <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#4E5969]">
                         {c.transport || 'streamable_http'}
                       </span>
-                      <div className="mt-1 font-mono text-[11px] text-[#165DFF]">{c.endpoint_url}</div>
+                      <div className="mt-1 font-mono text-[11px] text-[#059669]">{c.endpoint_url}</div>
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex flex-wrap gap-1">
@@ -550,7 +550,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                         <button
                           onClick={() => syncConnector(c)}
                           disabled={syncingConnId === c.id}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE] disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#059669] hover:bg-[#E8F8EE] disabled:opacity-50"
                         >
                           <RefreshCw className={`h-3 w-3 ${syncingConnId === c.id ? 'animate-spin' : ''}`} />
                           同步工具
@@ -562,7 +562,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                             setTestToolArgs(displayTools[0] === 'read_wiki_structure' ? '{"repoName":"cloudwego/eino"}' : '{}')
                             setTestToolOut('')
                           }}
-                          className="rounded-lg bg-[#165DFF] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                          className="rounded-lg bg-[#07C160] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#06AD56]"
                         >
                           试调
                         </button>
@@ -634,7 +634,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                             setRotateTarget(cr)
                             setRotateSecret('')
                           }}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#059669] hover:bg-[#E8F8EE]"
                         >
                           <RotateCw className="h-3 w-3" />
                           轮换密钥
@@ -676,7 +676,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 onClick={() => setArtTypeFilter(t.id)}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                   artTypeFilter === t.id
-                    ? 'bg-[#EDF2FE] text-[#165DFF]'
+                    ? 'bg-[#E8F8EE] text-[#059669]'
                     : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                 }`}
               >
@@ -725,7 +725,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                           <div className="flex items-center gap-2.5">
                             <div
                               className={`flex h-8 w-8 items-center justify-center rounded-lg ${
-                                isExcel ? 'bg-emerald-50 text-emerald-600' : 'bg-[#EDF2FE] text-[#165DFF]'
+                                isExcel ? 'bg-emerald-50 text-emerald-600' : 'bg-[#E8F8EE] text-[#059669]'
                               }`}
                             >
                               {isExcel ? (
@@ -764,7 +764,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                                     }
                                   }
                                 }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
                               >
                                 <Eye className="h-3 w-3" />
                                 预览
@@ -773,7 +773,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                             {onJumpToSessionTrace && (
                               <button
                                 onClick={() => onJumpToSessionTrace(a.session_id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-xs font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
                               >
                                 <ExternalLink className="h-3 w-3" />
                                 溯源
@@ -782,7 +782,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                             <a
                               href={a.download_url}
                               download={a.filename}
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#07C160] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#06AD56]"
                             >
                               <Download className="h-3 w-3" />
                               下载
@@ -820,7 +820,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                         <div className="text-[11px] text-[#86909C]">绑定智能体：{agentName}</div>
                       </div>
                     </div>
-                    <span className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 font-mono text-[11px] font-medium text-[#165DFF]">
+                    <span className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 font-mono text-[11px] font-medium text-[#059669]">
                       {au.cron_expr}
                     </span>
                   </div>
@@ -833,7 +833,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                     {(au.push_channels || []).map((c) => (
                       <span
                         key={c}
-                        className="rounded bg-[#EDF2FE] px-2 py-0.5 text-[10px] font-medium uppercase text-[#165DFF]"
+                        className="rounded bg-[#E8F8EE] px-2 py-0.5 text-[10px] font-medium uppercase text-[#059669]"
                       >
                         {c}
                       </span>
@@ -847,7 +847,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                   <button
                     onClick={() => runAutomationNow(au.id)}
                     disabled={runningAutoId === au.id}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#07C160] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56] disabled:opacity-50"
                   >
                     <Play className="h-3 w-3" />
                     {runningAutoId === au.id ? '执行中...' : '立即试跑'}
@@ -959,7 +959,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                       value={skillName}
                       onChange={(e) => setSkillName(e.target.value)}
                       placeholder="例如：合同风控审查 SOP"
-                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129] focus:border-[#07C160] focus:outline-none"
                     />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
@@ -988,7 +988,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                       value={skillMD}
                       onChange={(e) => setSkillMD(e.target.value)}
                       placeholder="# Skill 指令内容 (Markdown)..."
-                      className="w-full rounded-lg border border-[#E5E7EB] p-2.5 font-mono text-xs text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+                      className="w-full rounded-lg border border-[#E5E7EB] p-2.5 font-mono text-xs text-[#1D2129] focus:border-[#07C160] focus:outline-none"
                     />
                   </div>
                 </>
@@ -1140,7 +1140,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                   else if (section === 'credentials') addCredential()
                   else if (section === 'automations') addAutomation()
                 }}
-                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
               >
                 确认保存
               </button>
@@ -1170,7 +1170,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                   value={rotateSecret}
                   onChange={(e) => setRotateSecret(e.target.value)}
                   placeholder="输入新密钥，提交后即时重加密生效"
-                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129] focus:border-[#07C160] focus:outline-none"
                 />
               </div>
             </div>
@@ -1183,7 +1183,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
               </button>
               <button
                 onClick={handleRotate}
-                className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
               >
                 确认轮换
               </button>
@@ -1247,7 +1247,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
               <button
                 onClick={callConnectorTool}
                 disabled={callingTool}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 font-medium text-white hover:bg-[#06AD56] disabled:opacity-50"
               >
                 <Play className="h-3.5 w-3.5" />
                 {callingTool ? '正在调用远端 MCP...' : '立即发送 JSON-RPC tools/call'}
@@ -1277,7 +1277,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 <a
                   href={previewArtifact.download_url}
                   download={previewArtifact.filename}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#07C160] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   下载文件

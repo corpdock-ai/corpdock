@@ -221,7 +221,7 @@ export default function StorageCenterPage() {
   return (
     <div className="mx-auto max-w-[1440px] space-y-5 p-6">
       {toast && (
-        <div className="fixed right-6 bottom-6 z-50 rounded-xl border border-[#165DFF]/30 bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
+        <div className="fixed right-6 bottom-6 z-50 rounded-xl border border-[#07C160]/30 bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
           {toast}
         </div>
       )}
@@ -229,7 +229,7 @@ export default function StorageCenterPage() {
       {/* Hero Status Banner */}
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-5">
         <div className="flex items-start gap-3.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
             <HardDrive className="h-5 w-5" />
           </div>
           <div>
@@ -257,7 +257,7 @@ export default function StorageCenterPage() {
               href={form.console_url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               打开 RustFS Web 控制台 (:9001)
@@ -287,7 +287,7 @@ export default function StorageCenterPage() {
         </div>
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
           <div className="text-[11px] text-[#86909C]">知识库原文件 (kb-docs/)</div>
-          <div className="mt-1.5 text-xl font-bold text-[#165DFF]">{stats.by_prefix?.['kb-docs'] || 0}</div>
+          <div className="mt-1.5 text-xl font-bold text-[#059669]">{stats.by_prefix?.['kb-docs'] || 0}</div>
           <div className="mt-0.5 text-[11px] text-[#86909C]">PDF/Word/Excel 原件永久归档</div>
         </div>
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
@@ -328,14 +328,14 @@ export default function StorageCenterPage() {
                   onClick={() => selectPreset(p)}
                   className={`rounded-xl border p-2.5 text-left transition ${
                     selected
-                      ? 'border-[#165DFF] bg-[#EDF2FE]/60 shadow-2xs'
-                      : 'border-[#E5E7EB] bg-white hover:border-[#165DFF]/40 hover:bg-[#F7F8FA]'
+                      ? 'border-[#07C160] bg-[#E8F8EE]/60 shadow-2xs'
+                      : 'border-[#E5E7EB] bg-white hover:border-[#07C160]/40 hover:bg-[#F7F8FA]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D2129]">
                       {p.category === 'local_s3' || p.category === 'local_fs' ? (
-                        <Server className="h-3 w-3 text-[#165DFF]" />
+                        <Server className="h-3 w-3 text-[#059669]" />
                       ) : (
                         <Cloud className="h-3 w-3 text-sky-600" />
                       )}
@@ -465,7 +465,7 @@ export default function StorageCenterPage() {
                   type="button"
                   onClick={handleTest}
                   disabled={testing}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF] disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669] disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`} />
                   {testing ? '探测中...' : '连通性读写探针'}
@@ -474,7 +474,7 @@ export default function StorageCenterPage() {
                   type="button"
                   onClick={handleSave}
                   disabled={saving}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56] disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
                   {saving ? '切换中...' : '保存并热切换'}
@@ -519,13 +519,13 @@ export default function StorageCenterPage() {
         <div className="flex flex-col rounded-2xl border border-[#E5E7EB] bg-white p-5 lg:col-span-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <FolderOpen className="h-4 w-4 text-[#165DFF]" />
+              <FolderOpen className="h-4 w-4 text-[#059669]" />
               <span className="text-sm font-semibold text-[#1D2129]">对象桶实时浏览器</span>
               <span className="rounded-full bg-[#F2F3F5] px-2 py-0.5 text-[10px] text-[#4E5969]">
                 {objects.length} 个文件
               </span>
             </div>
-            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]">
+            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]">
               <Upload className="h-3.5 w-3.5" />
               上传文件到当前前缀
               <input
@@ -551,8 +551,8 @@ export default function StorageCenterPage() {
                 }}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                   prefix === t.id
-                    ? 'bg-[#165DFF] text-white'
-                    : 'bg-[#F7F8FA] text-[#4E5969] hover:bg-[#EDF2FE] hover:text-[#165DFF]'
+                    ? 'bg-[#07C160] text-white'
+                    : 'bg-[#F7F8FA] text-[#4E5969] hover:bg-[#E8F8EE] hover:text-[#059669]'
                 }`}
               >
                 {t.label}
@@ -571,7 +571,7 @@ export default function StorageCenterPage() {
               objects.map((o) => (
                 <div
                   key={o.key}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA]/60 px-3 py-2 text-xs hover:border-[#165DFF]/30 hover:bg-white"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA]/60 px-3 py-2 text-xs hover:border-[#07C160]/30 hover:bg-white"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-mono text-[11px] font-medium text-[#1D2129]" title={o.key}>
@@ -594,7 +594,7 @@ export default function StorageCenterPage() {
                   <div className="flex shrink-0 items-center gap-1">
                     <a
                       href={`/api/v1/storage/download?key=${encodeURIComponent(o.key)}`}
-                      className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                      className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
                       title="下载原文件"
                     >
                       <Download className="h-3.5 w-3.5" />

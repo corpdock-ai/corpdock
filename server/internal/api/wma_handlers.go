@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -76,7 +77,9 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(a.model_provider_id,''), COALESCE(m.name, m.model_id, '默认模型'), a.system_prompt, a.skill_ids,
 		       a.connector_ids, a.kb_ids, a.channels, a.sandbox_enabled, a.network_policy, a.version,
 		       a.publish_scope, a.access_config, a.allowed_dept_ids, a.enabled, a.updated_at,
-		       (SELECT COUNT(*) FROM sessions s WHERE s.agent_id = a.id) AS session_count
+		       (SELECT COUNT(*) FROM sessions s WHERE s.agent_id = a.id) AS session_count,
+		       COALESCE(a.enabled_tools, ARRAY[]::TEXT[]), COALESCE(a.max_iterations, 10),
+		       COALESCE(a.rag_top_k, 6), COALESCE(a.rerank_mode, 'auto'), COALESCE(a.enable_hyde, FALSE)
 		FROM agents a
 		LEFT JOIN model_providers m ON m.id = a.model_provider_id
 		ORDER BY a.created_at ASC
@@ -89,13 +92,16 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, slug, name, avatar, color, desc, welcome, mid, mname, sysPrompt, netPol, ver, pubScope string
+		var id, slug, name, avatar, color, desc, welcome, mid, mname, sysPrompt, netPol, ver, pubScope, rerankMode string
 		var starters, channels, accessCfg json.RawMessage
-		var skills, conns, kbs, depts []string
-		var sbEnabled, enabled bool
+		var skills, conns, kbs, depts, enabledTools []string
+		var sbEnabled, enabled, enableHyDE bool
 		var updated time.Time
-		var sessCnt int
-		if rows.Scan(&id, &slug, &name, &avatar, &color, &desc, &welcome, &starters, &mid, &mname, &sysPrompt, &skills, &conns, &kbs, &channels, &sbEnabled, &netPol, &ver, &pubScope, &accessCfg, &depts, &enabled, &updated, &sessCnt) == nil {
+		var sessCnt, maxIter, ragTopK int
+		if rows.Scan(&id, &slug, &name, &avatar, &color, &desc, &welcome, &starters, &mid, &mname, &sysPrompt, &skills, &conns, &kbs, &channels, &sbEnabled, &netPol, &ver, &pubScope, &accessCfg, &depts, &enabled, &updated, &sessCnt, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE) == nil {
+			if enabledTools == nil {
+				enabledTools = []string{}
+			}
 			items = append(items, map[string]any{
 				"id": id, "slug": slug, "name": name, "avatar": avatar, "avatar_color": color, "description": desc,
 				"welcome_message": welcome, "starter_prompts": starters, "model_provider_id": mid, "model_name": mname,
@@ -103,10 +109,17 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 				"channels": channels, "sandbox_enabled": sbEnabled, "network_policy": netPol,
 				"version": ver, "publish_scope": pubScope, "access_config": accessCfg,
 				"allowed_dept_ids": depts, "enabled": enabled, "updated_at": updated, "session_count": sessCnt,
+				"enabled_tools": enabledTools, "max_iterations": maxIter, "rag_top_k": ragTopK,
+				"rerank_mode": rerankMode, "enable_hyde": enableHyDE,
 			})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *Server) handleListToolsCatalog(w http.ResponseWriter, r *http.Request) {
+	items := drivers.RightPathToolsCatalog()
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "count": len(items)})
 }
 
 func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
@@ -178,6 +191,11 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 		ConnectorIDs    []string `json:"connector_ids"`
 		KBIDs           []string `json:"kb_ids"`
 		Channels        []string `json:"channels"`
+		EnabledTools    []string `json:"enabled_tools"`
+		MaxIterations   int      `json:"max_iterations"`
+		RAGTopK         int      `json:"rag_top_k"`
+		RerankMode      string   `json:"rerank_mode"`
+		EnableHyDE      bool     `json:"enable_hyde"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -189,6 +207,18 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.NetworkPolicy == "" {
 		body.NetworkPolicy = "none"
+	}
+	if body.MaxIterations < 2 || body.MaxIterations > 20 {
+		body.MaxIterations = 10
+	}
+	if body.RAGTopK < 1 || body.RAGTopK > 20 {
+		body.RAGTopK = 6
+	}
+	if body.RerankMode == "" {
+		body.RerankMode = "auto"
+	}
+	if body.EnabledTools == nil {
+		body.EnabledTools = []string{}
 	}
 	startersJSON, _ := json.Marshal(body.StarterPrompts)
 	if len(body.StarterPrompts) == 0 {
@@ -202,9 +232,11 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 		UPDATE agents
 		SET name=$2, description=$3, welcome_message=$4, starter_prompts=$5::jsonb, system_prompt=$6,
 		    model_provider_id=$7, sandbox_enabled=$8, network_policy=$9, enabled=$10,
-		    skill_ids=$11, connector_ids=$12, kb_ids=$13, channels=$14::jsonb, updated_at=NOW()
+		    skill_ids=$11, connector_ids=$12, kb_ids=$13, channels=$14::jsonb,
+		    enabled_tools=$15, max_iterations=$16, rag_top_k=$17, rerank_mode=$18, enable_hyde=$19,
+		    updated_at=NOW()
 		WHERE id=$1
-	`, id, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), body.SystemPrompt, mid, body.SandboxEnabled, body.NetworkPolicy, body.Enabled, body.SkillIDs, body.ConnectorIDs, body.KBIDs, string(chJSON))
+	`, id, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), body.SystemPrompt, mid, body.SandboxEnabled, body.NetworkPolicy, body.Enabled, body.SkillIDs, body.ConnectorIDs, body.KBIDs, string(chJSON), body.EnabledTools, body.MaxIterations, body.RAGTopK, body.RerankMode, body.EnableHyDE)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -475,9 +507,16 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 		       kb.chunk_size, kb.chunk_overlap, kb.retrieval_mode, kb.vector_weight, kb.keyword_weight,
 		       kb.similarity_threshold, kb.rerank_enabled, kb.mmr_enabled, kb.mmr_lambda,
 		       kb.faq_score_boost, COALESCE(kb.external_dataset_id,''),
+		       COALESCE(kb.index_rag,TRUE), COALESCE(kb.index_wiki,FALSE),
+		       COALESCE(kb.embedding_model_id,''), COALESCE(kb.llm_model_id,''), COALESCE(kb.rerank_model_id,''),
+		       COALESCE(kb.vlm_model_id,''), COALESCE(kb.asr_model_id,''),
+		       COALESCE(kb.parser_engine_rules,'[]'::jsonb), COALESCE(kb.chunking_config,'{}'::jsonb),
+		       COALESCE(kb.image_processing_config,'{}'::jsonb), COALESCE(kb.audio_processing_config,'{}'::jsonb),
+		       COALESCE(kb.graph_config,'{}'::jsonb), COALESCE(kb.advanced_config,'{}'::jsonb),
 		       (SELECT COUNT(*) FROM kb_documents d WHERE d.kb_id = kb.id) AS doc_count,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id) AS chunk_count,
-		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id AND c.embedding IS NOT NULL) AS vector_count
+		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id AND c.embedding IS NOT NULL) AS vector_count,
+		       (SELECT COUNT(*) FROM kb_entities e WHERE e.kb_id = kb.id) AS entity_count
 		FROM knowledge_bases kb ORDER BY kb.created_at ASC
 	`)
 	if err != nil {
@@ -489,13 +528,17 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, name, desc, kbType, pd, ed, em, rMode, extDS string
+		var embMID, llmMID, rrMID, vlmMID, asrMID string
+		var rulesRaw, chkRaw, imgRaw, audRaw, grpRaw, advRaw json.RawMessage
 		var depts []string
-		var dims, cSize, cOver, docCnt, chkCnt, vecCnt int
+		var dims, cSize, cOver, docCnt, chkCnt, vecCnt, entCnt int
 		var vW, kW, thresh, mmrL, faqB float64
-		var rerankOn, mmrOn bool
+		var rerankOn, mmrOn, idxRAG, idxWiki bool
 		if rows.Scan(&id, &name, &desc, &kbType, &depts, &pd, &ed, &em, &dims,
 			&cSize, &cOver, &rMode, &vW, &kW, &thresh, &rerankOn, &mmrOn, &mmrL, &faqB, &extDS,
-			&docCnt, &chkCnt, &vecCnt) == nil {
+			&idxRAG, &idxWiki, &embMID, &llmMID, &rrMID, &vlmMID, &asrMID,
+			&rulesRaw, &chkRaw, &imgRaw, &audRaw, &grpRaw, &advRaw,
+			&docCnt, &chkCnt, &vecCnt, &entCnt) == nil {
 			items = append(items, map[string]any{
 				"id": id, "name": name, "description": desc, "kb_type": kbType, "allowed_dept_ids": depts,
 				"parser_driver": pd, "embedding_driver": ed, "embedding_model": em, "embedding_dimensions": dims,
@@ -503,7 +546,13 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 				"vector_weight": vW, "keyword_weight": kW, "similarity_threshold": thresh,
 				"rerank_enabled": rerankOn, "mmr_enabled": mmrOn, "mmr_lambda": mmrL,
 				"faq_score_boost": faqB, "external_dataset_id": extDS,
-				"doc_count": docCnt, "chunk_count": chkCnt, "vector_count": vecCnt,
+				"index_rag": idxRAG, "index_wiki": idxWiki,
+				"embedding_model_id": embMID, "llm_model_id": llmMID, "rerank_model_id": rrMID,
+				"vlm_model_id": vlmMID, "asr_model_id": asrMID,
+				"parser_engine_rules": rulesRaw, "chunking_config": chkRaw,
+				"image_processing_config": imgRaw, "audio_processing_config": audRaw,
+				"graph_config": grpRaw, "advanced_config": advRaw,
+				"doc_count": docCnt, "chunk_count": chkCnt, "vector_count": vecCnt, "entity_count": entCnt,
 			})
 		}
 	}
@@ -512,16 +561,29 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateKB(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name            string   `json:"name"`
-		Description     string   `json:"description"`
-		KBType          string   `json:"kb_type"`
-		AllowedDeptIDs  []string `json:"allowed_dept_ids"`
-		ParserDriver    string   `json:"parser_driver"`
-		EmbeddingDriver string   `json:"embedding_driver"`
-		EmbeddingModel  string   `json:"embedding_model"`
-		ChunkSize       int      `json:"chunk_size"`
-		ChunkOverlap    int      `json:"chunk_overlap"`
-		RetrievalMode   string   `json:"retrieval_mode"`
+		Name                  string          `json:"name"`
+		Description           string          `json:"description"`
+		KBType                string          `json:"kb_type"`
+		AllowedDeptIDs        []string        `json:"allowed_dept_ids"`
+		ParserDriver          string          `json:"parser_driver"`
+		EmbeddingDriver       string          `json:"embedding_driver"`
+		EmbeddingModel        string          `json:"embedding_model"`
+		ChunkSize             int             `json:"chunk_size"`
+		ChunkOverlap          int             `json:"chunk_overlap"`
+		RetrievalMode         string          `json:"retrieval_mode"`
+		IndexRAG              *bool           `json:"index_rag"`
+		IndexWiki             *bool           `json:"index_wiki"`
+		EmbeddingModelID      string          `json:"embedding_model_id"`
+		LLMModelID            string          `json:"llm_model_id"`
+		RerankModelID         string          `json:"rerank_model_id"`
+		VLMModelID            string          `json:"vlm_model_id"`
+		ASRModelID            string          `json:"asr_model_id"`
+		ParserEngineRules     json.RawMessage `json:"parser_engine_rules"`
+		ChunkingConfig        json.RawMessage `json:"chunking_config"`
+		ImageProcessingConfig json.RawMessage `json:"image_processing_config"`
+		AudioProcessingConfig json.RawMessage `json:"audio_processing_config"`
+		GraphConfig           json.RawMessage `json:"graph_config"`
+		AdvancedConfig        json.RawMessage `json:"advanced_config"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
@@ -552,16 +614,54 @@ func (s *Server) handleCreateKB(w http.ResponseWriter, r *http.Request) {
 	if body.RetrievalMode == "" {
 		body.RetrievalMode = "hybrid"
 	}
+	indexRAG := true
+	if body.IndexRAG != nil {
+		indexRAG = *body.IndexRAG
+	}
+	indexWiki := false
+	if body.IndexWiki != nil {
+		indexWiki = *body.IndexWiki
+	}
+	jsonOr := func(raw json.RawMessage, fallback string) string {
+		if len(strings.TrimSpace(string(raw))) > 1 {
+			return string(raw)
+		}
+		return fallback
+	}
+	rulesJSON := jsonOr(body.ParserEngineRules, `[{"group":"pdf","extensions":["pdf"],"engine":"builtin"},{"group":"office","extensions":["doc","docx","xls","xlsx","ppt","pptx"],"engine":"builtin"},{"group":"text","extensions":["md","markdown","txt","csv","html","htm","epub","xmind"],"engine":"simple"},{"group":"image","extensions":["png","jpg","jpeg","webp","bmp","gif","tiff"],"engine":"builtin"}]`)
+	chkJSON := jsonOr(body.ChunkingConfig, fmt.Sprintf(`{"strategy":"auto","chunk_size":%d,"chunk_overlap":%d,"separators":["\n\n","\n","。","！","？"],"enable_parent_child":false,"parent_chunk_size":2400,"child_chunk_size":400,"preserve_tables":true,"enable_context_prefix":true}`, body.ChunkSize, body.ChunkOverlap))
+	imgJSON := jsonOr(body.ImageProcessingConfig, `{"enabled":true,"pipeline":"smart_vlm_ocr","vlm_model_id":"","custom_prompt":"","max_images_per_doc":12}`)
+	audJSON := jsonOr(body.AudioProcessingConfig, `{"enabled":false,"asr_model_id":"","language":"zh","prompt":""}`)
+	grpJSON := jsonOr(body.GraphConfig, `{"enabled":true,"auto_extract_on_upload":false,"mode":"llm","entity_types":["组织/部门","人物/角色","制度/规范","流程/审批","金额/标准","系统/工具","风险条款","文档"],"relation_types":["属于","负责","审批","适用于","限制","触发","包含","关联"],"custom_instructions":"","max_hops":2,"auto_fuse":true}`)
+	advJSON := jsonOr(body.AdvancedConfig, `{"enable_question_gen":false,"question_count":3,"question_instructions":"","enable_hyde":false,"enable_query_expansion":true,"enable_parent_resolve":true,"enable_neighbor_expand":true,"rerank_mode":"auto","rerank_threshold":0.2,"wiki_boost_factor":1.3}`)
+
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO knowledge_bases (id, name, description, kb_type, allowed_dept_ids, parser_driver, embedding_driver, embedding_model, chunk_size, chunk_overlap, retrieval_mode)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-	`, id, body.Name, body.Description, body.KBType, body.AllowedDeptIDs, body.ParserDriver, body.EmbeddingDriver, body.EmbeddingModel, body.ChunkSize, body.ChunkOverlap, body.RetrievalMode)
+		INSERT INTO knowledge_bases (
+			id, name, description, kb_type, allowed_dept_ids, parser_driver, embedding_driver, embedding_model,
+			chunk_size, chunk_overlap, retrieval_mode, index_rag, index_wiki,
+			embedding_model_id, llm_model_id, rerank_model_id, vlm_model_id, asr_model_id,
+			parser_engine_rules, chunking_config, image_processing_config, audio_processing_config, graph_config, advanced_config
+		)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::jsonb,$20::jsonb,$21::jsonb,$22::jsonb,$23::jsonb,$24::jsonb)
+	`, id, body.Name, body.Description, body.KBType, body.AllowedDeptIDs, body.ParserDriver, body.EmbeddingDriver, body.EmbeddingModel,
+		body.ChunkSize, body.ChunkOverlap, body.RetrievalMode, indexRAG, indexWiki,
+		body.EmbeddingModelID, body.LLMModelID, body.RerankModelID, body.VLMModelID, body.ASRModelID,
+		rulesJSON, chkJSON, imgJSON, audJSON, grpJSON, advJSON)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "create_kb", "knowledge_base", id, map[string]any{"name": body.Name, "kb_type": body.KBType, "parser": body.ParserDriver})
-	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name})
+	// If Wiki Knowledge Base indexing strategy is enabled, automatically provision a linked Living Wiki space!
+	wikiSpaceID := ""
+	if indexWiki {
+		wikiSpaceID = "wiki-" + uuid.NewString()[:8]
+		_, _ = s.store.Pool.Exec(r.Context(), `
+			INSERT INTO wiki_spaces (id, name, slug, description, source_type, kb_id, granularity, status, progress_note, allowed_dept_ids)
+			VALUES ($1,$2,$3,$4,'kb',$5,'standard','idle','已随知识库自动创建，上传文档后可一键合成互链 Wiki 页面',$6)
+		`, wikiSpaceID, body.Name+" · Living Wiki", wikiSpaceID, body.Description, id, body.AllowedDeptIDs)
+	}
+	s.audit(r.Context(), r, "create_kb", "knowledge_base", id, map[string]any{"name": body.Name, "kb_type": body.KBType, "index_rag": indexRAG, "index_wiki": indexWiki})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name, "wiki_space_id": wikiSpaceID})
 }
 
 func (s *Server) handleUploadKBDoc(w http.ResponseWriter, r *http.Request) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Bot,
   Cpu,
+  Database,
   Download,
   GitFork,
   MessageSquare,
@@ -9,13 +10,17 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Sparkles,
   Trash2,
+  Wrench,
+  X,
 } from 'lucide-react'
 import {
   AgentEvent,
   AgentItem,
   KBItem,
   ModelItem,
+  RightPathToolSpec,
   SessionItem,
   SkillItem,
   apiJSON,
@@ -62,9 +67,22 @@ export default function ChatWorkbench({
   const [activeSessionId, setActiveSessionId] = useState<string>(initialSessionId || '')
   const [events, setEvents] = useState<AgentEvent[]>([])
   const [prefill, setPrefill] = useState<{ prompt?: string; skillSlug?: string; kbIds?: string[] }>({})
+  const [showCapDrawer, setShowCapDrawer] = useState(false)
+  const [toolCatalog, setToolCatalog] = useState<RightPathToolSpec[]>([])
 
   const currentAgent = agents.find((a) => a.id === selectedAgentId) ?? agents[0]
   const chatModels = models.filter((m) => !m.model_type || m.model_type === 'chat')
+  const activeAgentTools = toolCatalog.filter((t) => {
+    if (t.requires_sandbox && currentAgent && !currentAgent.sandbox_enabled) return false
+    const wl = currentAgent?.enabled_tools || []
+    return wl.length === 0 || wl.includes(t.id) || wl.includes('*')
+  })
+
+  useEffect(() => {
+    apiJSON<{ items: RightPathToolSpec[] }>('/api/v1/tools/catalog')
+      .then((res) => setToolCatalog(res.items || []))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (!selectedAgentId && agents[0]?.id) {
@@ -180,7 +198,7 @@ export default function ChatWorkbench({
             </button>
             <button
               onClick={startNewSession}
-              className="inline-flex items-center gap-1 rounded-md bg-[#165DFF] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0E42D2]"
+              className="inline-flex items-center gap-1 rounded-md bg-[#07C160] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#06AD56]"
             >
               <Plus className="h-3 w-3" />
               新任务
@@ -199,7 +217,7 @@ export default function ChatWorkbench({
                 loadSessions(e.target.value)
               }}
               placeholder="跨会话搜索标题或聊天内容..."
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-2.5 text-xs focus:border-[#165DFF] focus:bg-white focus:outline-none"
+              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-2.5 text-xs focus:border-[#07C160] focus:bg-white focus:outline-none"
             />
           </div>
         </div>
@@ -218,7 +236,7 @@ export default function ChatWorkbench({
                   onClick={() => openSession(s.id, s.agent_id)}
                   className={`group cursor-pointer rounded-lg px-3 py-2.5 transition ${
                     active
-                      ? 'bg-[#EDF2FE] text-[#165DFF]'
+                      ? 'bg-[#E8F8EE] text-[#059669]'
                       : 'text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]'
                   }`}
                 >
@@ -265,17 +283,17 @@ export default function ChatWorkbench({
       {/* Main Chat Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Selector Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB] bg-white px-5 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAECEF] bg-white px-5 py-2.5">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-[#165DFF]" />
+              <Bot className="h-4 w-4 text-[#07C160]" />
               <select
                 value={selectedAgentId}
                 onChange={(e) => {
                   setSelectedAgentId(e.target.value)
                   startNewSession()
                 }}
-                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+                className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#1D2129] focus:border-[#07C160] focus:outline-none"
               >
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -290,7 +308,7 @@ export default function ChatWorkbench({
               <select
                 value={selectedModelId}
                 onChange={(e) => setSelectedModelId(e.target.value)}
-                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969] focus:border-[#165DFF] focus:outline-none"
+                className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#4E5969] focus:border-[#07C160] focus:outline-none"
               >
                 <option value="">跟随智能体默认模型</option>
                 {chatModels.map((m) => (
@@ -306,18 +324,22 @@ export default function ChatWorkbench({
             {events.length > 0 && (
               <button
                 onClick={exportMarkdown}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
               >
                 <Download className="h-3 w-3" />
                 导出 MD
               </button>
             )}
-            {currentAgent?.sandbox_enabled && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-medium text-emerald-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                Docker 隔离沙箱就绪
-              </span>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowCapDrawer((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#C2ECD3] bg-[#E8F8EE] px-2.5 py-0.5 font-medium text-[#059669] transition hover:bg-[#D8F3E2]"
+              title="查看当前智能体已授权的右路工具箱、知识库与技能"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" />
+              {currentAgent?.sandbox_enabled ? '沙箱' : '纯RAG'} · {activeAgentTools.length || 23} 工具就绪
+              <Wrench className="h-3 w-3" />
+            </button>
             {activeSessionId && (
               <span
                 className="max-w-[140px] truncate rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]"
@@ -329,32 +351,107 @@ export default function ChatWorkbench({
           </div>
         </div>
 
-        {/* Reusable Flagship AgentChatPanel */}
-        <div className="min-h-0 flex-1 bg-white">
-          <AgentChatPanel
-            agent={currentAgent}
-            modelProviderId={selectedModelId}
-            sessionId={activeSessionId}
-            onSessionChange={(sid) => setActiveSessionId(sid)}
-            events={events}
-            onEventsChange={setEvents}
-            kbs={kbs}
-            skills={skills}
-            prefillPrompt={prefill.prompt}
-            prefillSkillSlug={prefill.skillSlug}
-            prefillKbIds={prefill.kbIds}
-            onConsumedPrefill={() => setPrefill({})}
-            onForkedSession={(newSid) => {
-              loadSessions()
-              onSessionsChanged?.()
-              openSession(newSid, selectedAgentId)
-            }}
-            onCompleted={() => {
-              loadSessions()
-              onSessionsChanged?.()
-              onArtifactsUpdated?.()
-            }}
-          />
+        {/* Reusable Flagship AgentChatPanel + Right Capabilities Drawer */}
+        <div className="relative flex min-h-0 flex-1 bg-white">
+          <div className="min-w-0 flex-1">
+            <AgentChatPanel
+              agent={currentAgent}
+              modelProviderId={selectedModelId}
+              sessionId={activeSessionId}
+              onSessionChange={(sid) => setActiveSessionId(sid)}
+              events={events}
+              onEventsChange={setEvents}
+              kbs={kbs}
+              skills={skills}
+              prefillPrompt={prefill.prompt}
+              prefillSkillSlug={prefill.skillSlug}
+              prefillKbIds={prefill.kbIds}
+              onConsumedPrefill={() => setPrefill({})}
+              onForkedSession={(newSid) => {
+                loadSessions()
+                onSessionsChanged?.()
+                openSession(newSid, selectedAgentId)
+              }}
+              onCompleted={() => {
+                loadSessions()
+                onSessionsChanged?.()
+                onArtifactsUpdated?.()
+              }}
+            />
+          </div>
+
+          {showCapDrawer && (
+            <aside className="flex w-80 shrink-0 flex-col border-l border-[#EAECEF] bg-[#FAFAFA]">
+              <div className="flex items-center justify-between border-b border-[#EAECEF] bg-white px-4 py-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
+                  <Wrench className="h-3.5 w-3.5 text-[#07C160]" />
+                  本智能体已授权能力 ({activeAgentTools.length})
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCapDrawer(false)}
+                  className="rounded p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="flex-1 space-y-4 overflow-y-auto p-3.5 text-xs">
+                {/* Mounted KBs & Skills */}
+                <div className="space-y-1.5 rounded-xl border border-[#EAECEF] bg-white p-3">
+                  <div className="text-[11px] font-semibold text-[#4E5969]">挂载知识库 & 企业技能</div>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {(currentAgent?.kb_ids || []).map((kid) => {
+                      const k = (kbs || []).find((x) => x.id === kid)
+                      return (
+                        <span
+                          key={kid}
+                          className="inline-flex items-center gap-1 rounded-md bg-[#E8F8EE] px-2 py-0.5 text-[10px] font-medium text-[#059669]"
+                        >
+                          <Database className="h-2.5 w-2.5" />
+                          {k?.name || kid}
+                        </span>
+                      )
+                    })}
+                    {(currentAgent?.skill_ids || []).map((sid) => {
+                      const sk = (skills || []).find((x) => x.id === sid)
+                      return (
+                        <span
+                          key={sid}
+                          className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-0.5 text-[10px] font-medium text-violet-700"
+                        >
+                          <Sparkles className="h-2.5 w-2.5" />
+                          {sk?.name || sid}
+                        </span>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* Grouped Active Right-Path Tools */}
+                {Array.from(new Set(activeAgentTools.map((t) => t.category))).map((cat) => (
+                  <div key={cat} className="space-y-1.5">
+                    <div className="px-1 text-[10px] font-semibold text-[#86909C]">{cat}</div>
+                    {activeAgentTools
+                      .filter((t) => t.category === cat)
+                      .map((t) => (
+                        <div
+                          key={t.id}
+                          className="rounded-lg border border-[#EAECEF] bg-white px-3 py-2"
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="font-medium text-[#1D2129]">{t.label}</span>
+                            <span className="rounded bg-[#F5F6F8] px-1.5 py-0.5 font-mono text-[9px] text-[#6B7280]">
+                              {t.id}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-[#6B7280]">{t.description}</div>
+                        </div>
+                      ))}
+                  </div>
+                ))}
+              </div>
+            </aside>
+          )}
         </div>
       </div>
     </div>

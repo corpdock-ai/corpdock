@@ -100,6 +100,11 @@ type loadedAgent struct {
 	KBIDs          []string
 	ConnectorIDs   []string
 	Connectors     []loadedConnector
+	EnabledTools   []string
+	MaxIterations  int
+	RAGTopK        int
+	RerankMode     string
+	EnableHyDE     bool
 }
 
 type loadedModel struct {
@@ -123,23 +128,41 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 		SystemPrompt:   "你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用沙箱、知识库与 MCP 工具交付真实结果。",
 		SandboxEnabled: true,
 		NetworkPolicy:  "none",
+		MaxIterations:  10,
+		RAGTopK:        6,
+		RerankMode:     "auto",
 	}
 	if agentID == "" {
 		agentID = "agent-analyst"
 	}
 
 	var dbModelID *string
-	var skillIDs, connIDs, kbIDs []string
-	var baseVer string
+	var skillIDs, connIDs, kbIDs, enabledTools []string
+	var baseVer, rerankMode string
+	var maxIter, ragTopK int
+	var enableHyDE bool
 	err := e.store.Pool.QueryRow(ctx, `
 		SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
-		       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids
+		       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
+		       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 10),
+		       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE)
 		FROM agents WHERE id=$1
-	`, agentID).Scan(&ag.ID, &ag.Name, &baseVer, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &ag.NetworkPolicy, &skillIDs, &connIDs, &kbIDs)
+	`, agentID).Scan(&ag.ID, &ag.Name, &baseVer, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &ag.NetworkPolicy, &skillIDs, &connIDs, &kbIDs, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE)
 	if err == nil {
 		ag.VersionTag = baseVer
 		ag.KBIDs = kbIDs
 		ag.ConnectorIDs = connIDs
+		ag.EnabledTools = enabledTools
+		if maxIter >= 2 && maxIter <= 20 {
+			ag.MaxIterations = maxIter
+		}
+		if ragTopK >= 1 && ragTopK <= 20 {
+			ag.RAGTopK = ragTopK
+		}
+		if rerankMode != "" {
+			ag.RerankMode = rerankMode
+		}
+		ag.EnableHyDE = enableHyDE
 
 		// Weighted Traffic Version Routing across agent_versions (if traffic_weight > 0)
 		type verCand struct {
@@ -860,7 +883,10 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}, cbHandler)
 
 	var turnCitations []map[string]any
-	const maxSteps = 8
+	maxSteps := ag.MaxIterations
+	if maxSteps < 2 || maxSteps > 20 {
+		maxSteps = 10
+	}
 	for step := 1; step <= maxSteps; step++ {
 		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream()!
 		streamReader, err := chatModel.Stream(cbCtx, messages)
@@ -1209,11 +1235,26 @@ func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]bou
 	if ag.NetworkPolicy != "isolated" {
 		tools = append(tools, &schema.ToolInfo{
 			Name: "web_fetch",
-			Desc: "通过受控控制面安全抓取公开网页或 JSON 接口文本内容（沙箱容器本身仍保持断网隔离）。",
+			Desc: "通过受控控制面安全抓取公开网页并自动转为结构化 Markdown（含 SSRF 防护与分页 offset，沙箱容器保持断网隔离）。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
-				"url": {Type: schema.String, Desc: "要读取的 http/https URL", Required: true},
+				"url":    {Type: schema.String, Desc: "要读取的公开 http/https URL", Required: true},
+				"offset": {Type: schema.Integer, Desc: "可选字符偏移量，用于长网页续读（默认 0）", Required: false},
 			}),
 		})
+	}
+
+	// Register full WeKnora right-path Agentic RAG & execution toolset (kb_grep_chunks, kb_chunk_snippet, memory_search, search_conversations, wiki_write_page, data_analysis, web_search, todo_write)
+	tools = appendRightPathToolsV2(tools, ag)
+
+	// Enforce per-Agent built-in tool whitelist if configured (empty = all tools enabled)
+	if len(ag.EnabledTools) > 0 {
+		filtered := make([]*schema.ToolInfo, 0, len(tools))
+		for _, t := range tools {
+			if IsToolAllowed(ag, t.Name) {
+				filtered = append(filtered, t)
+			}
+		}
+		tools = filtered
 	}
 
 	// Dynamically attach REAL external MCP connector tools!
@@ -1259,6 +1300,16 @@ func (e *EinoAgentEngine) executeTool(
 ) (string, map[string]any) {
 	var args map[string]any
 	_ = json.Unmarshal([]byte(argsJSON), &args)
+
+	// Defense-in-depth: block built-in tools disabled in this Agent's enabled_tools whitelist
+	if _, isMCP := mcpTools[toolName]; !isMCP && !IsToolAllowed(ag, toolName) {
+		return fmt.Sprintf("安全策略拦截：当前智能体未授权调用内置工具「%s」。请在智能体配置的「工具白名单」中开启。", toolName), map[string]any{"ok": false, "blocked_by_policy": true}
+	}
+
+	// 0. Right-path Agentic RAG & Web Tools v2 (kb_grep_chunks, kb_chunk_snippet, memory_search, search_conversations, web_search, upgraded Markdown web_fetch, wiki_write_page, data_analysis, todo_write)
+	if out, meta, handled := e.executeRightPathToolV2(ctx, req, ag, userDepts, toolName, args); handled {
+		return out, meta
+	}
 
 	// 1. Dynamic External MCP Tool Call
 	if bm, ok := mcpTools[toolName]; ok {
@@ -1405,13 +1456,20 @@ func (e *EinoAgentEngine) executeTool(
 			effectiveKBs = req.ScopedKBIDs
 		}
 		if pgk, ok := e.knowledge.(*PGKnowledgeEngine); ok {
+			topK := ag.RAGTopK
+			if topK <= 0 {
+				topK = 6
+			}
+			useHyDE := ag.EnableHyDE
 			resp, err := pgk.AdvancedSearch(ctx, AdvancedSearchRequest{
 				Query:          rewrittenQ,
 				UserDeptIDs:    userDepts,
 				KBIDs:          effectiveKBs,
 				DocIDs:         req.ScopedDocIDs,
-				TopK:           5,
+				TopK:           topK,
 				NeighborWindow: 1,
+				RerankMode:     ag.RerankMode,
+				UseHyDE:        &useHyDE,
 			})
 			if err != nil {
 				return "知识库检索出错: " + err.Error(), map[string]any{"ok": false}
@@ -1431,18 +1489,25 @@ func (e *EinoAgentEngine) executeTool(
 					sec = fmt.Sprintf("%s § %s", h.Title, h.HeadingPath)
 				}
 				fmt.Fprintf(&b, "[%d] 《%s》 (doc_id=%s, score=%.2f, match=%s)\n%s\n", i+1, sec, h.DocumentID, h.Score, h.MatchType, h.Content)
+				if h.ImageURL != "" {
+					fmt.Fprintf(&b, "  [关联图片] %s\n", h.ImageURL)
+				}
 				if h.NeighborContext != "" {
 					fmt.Fprintf(&b, "  [邻域上下文] %s\n", h.NeighborContext)
 				}
 				b.WriteString("\n")
 				citations = append(citations, map[string]any{
-					"index":        i + 1,
-					"chunk_id":     h.ChunkID,
-					"document_id":  h.DocumentID,
-					"kb_id":        h.KBID,
-					"kb_name":      h.KBName,
-					"title":        h.Title,
-					"heading_path": h.HeadingPath,
+					"index":           i + 1,
+					"chunk_id":        h.ChunkID,
+					"document_id":     h.DocumentID,
+					"kb_id":           h.KBID,
+					"kb_name":         h.KBName,
+					"title":           h.Title,
+					"heading_path":    h.HeadingPath,
+					"chunk_type":      h.ChunkType,
+					"image_url":       h.ImageURL,
+					"parent_resolved": h.ParentResolved,
+					"rerank_score":    h.RerankScore,
 					"content":      h.Content,
 					"neighbor":     h.NeighborContext,
 					"score":        h.Score,

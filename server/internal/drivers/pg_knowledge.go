@@ -46,6 +46,9 @@ type AdvancedSearchRequest struct {
 	UseMMR              *bool    `json:"use_mmr"`
 	MMRLambda           float64  `json:"mmr_lambda"`
 	UseRerank           *bool    `json:"use_rerank"`
+	RerankMode          string   `json:"rerank_mode,omitempty"` // auto | remote | llm | local | off
+	UseHyDE             *bool    `json:"use_hyde,omitempty"`
+	EnableHyDE          *bool    `json:"enable_hyde,omitempty"`
 	UseGraph            *bool    `json:"use_graph,omitempty"`
 	FAQBoost            float64  `json:"faq_score_boost"`
 }
@@ -54,6 +57,8 @@ type AdvancedSearchResponse struct {
 	Items        []RankedHit     `json:"items"`
 	EngineUsed   string          `json:"engine_used"`
 	Reranked     bool            `json:"reranked"`
+	RerankDriver string          `json:"rerank_driver,omitempty"`
+	HyDEUsed     bool            `json:"hyde_used,omitempty"`
 	MMREnabled   bool            `json:"mmr_enabled"`
 	GraphUsed    bool            `json:"graph_used,omitempty"`
 	GraphPaths   []GraphPathEdge `json:"graph_paths,omitempty"`
@@ -171,13 +176,12 @@ func (p *PGKnowledgeEngine) resolveEmbedding(ctx context.Context) core.Embedding
 	return p.embedding
 }
 
-// IndexMarkdown satisfies core.KnowledgeEngine and delegates to Header-Aware Overlapping Chunking using KB settings.
+// IndexMarkdown satisfies core.KnowledgeEngine and delegates to the v2.0 multi-strategy/parent-child indexer.
 func (p *PGKnowledgeEngine) IndexMarkdown(ctx context.Context, kbID string, docID string, markdown string, deptIDs []string) error {
-	chunkSize, chunkOverlap := 600, 100
 	filename := docID
-	_ = p.store.Pool.QueryRow(ctx, `SELECT chunk_size, chunk_overlap FROM knowledge_bases WHERE id=$1`, kbID).Scan(&chunkSize, &chunkOverlap)
 	_ = p.store.Pool.QueryRow(ctx, `SELECT filename FROM kb_documents WHERE id=$1`, docID).Scan(&filename)
-	return p.IndexStructured(ctx, kbID, docID, filename, markdown, chunkSize, chunkOverlap)
+	_, err := p.IndexDocumentV2(ctx, kbID, docID, filename, markdown, nil)
+	return err
 }
 
 // IndexStructured chunks Markdown with #/## heading breadcrumbs + overlap, extracts TOC/summary, and embeds 1024d pgvector.
@@ -521,10 +525,24 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	}
 
 	plugCfg := p.LoadRAGPluginSettings(ctx)
-	useRerank := plugCfg.RerankEnabled
-	if req.UseRerank != nil {
-		useRerank = *req.UseRerank
+	kbCfg := DefaultKBFullConfig()
+	if len(req.KBIDs) == 1 {
+		kbCfg = p.LoadKBConfig(ctx, req.KBIDs[0])
 	}
+	rerankMode := strings.TrimSpace(req.RerankMode)
+	if rerankMode == "" {
+		rerankMode = firstNonEmpty(kbCfg.Advanced.RerankMode, "auto")
+	}
+	if req.UseRerank != nil && !*req.UseRerank {
+		rerankMode = "off"
+	}
+	wantHyDE := kbCfg.Advanced.EnableHyDE
+	if req.UseHyDE != nil {
+		wantHyDE = *req.UseHyDE
+	} else if req.EnableHyDE != nil {
+		wantHyDE = *req.EnableHyDE
+	}
+	hydeUsed := false
 
 	// 0. Check if external RAGFlow plugin is enabled AND selected in Module Space
 	if plugCfg.RAGFlowEnabled && p.isRAGFlowModuleActive(ctx) && p.vault != nil {
@@ -548,43 +566,63 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	candLimit := max(20, req.TopK*4)
 	var vecHits, kwHits []RankedHit
 
-	// Leg 1: pgvector 1024d Cosine Similarity
+	// Leg 1: pgvector 1024d Cosine Similarity (+ Optional HyDE Hypothetical Document Embedding)
 	if (req.RetrievalMode == "hybrid" || req.RetrievalMode == "vector") && q != "" {
-		if emb := p.resolveEmbedding(ctx); emb != nil {
-			if vecs, err := emb.Embed(ctx, []string{q}); err == nil && len(vecs) == 1 && len(vecs[0]) == 1024 {
-				vecStr := formatVector(vecs[0])
-				sqlV := `
-					SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
-					       COALESCE(d.doc_type,'document'), GREATEST(0, 1.0 - (c.embedding <=> $1::vector)) AS vscore
-					FROM kb_chunks c
-					JOIN kb_documents d ON d.id = c.doc_id
-					JOIN knowledge_bases kb ON kb.id = c.kb_id
-					WHERE c.enabled = TRUE AND c.embedding IS NOT NULL
-					  AND kb.allowed_dept_ids && $2::text[]
-				`
-				args := []any{vecStr, req.UserDeptIDs}
-				if len(req.KBIDs) > 0 {
-					args = append(args, req.KBIDs)
-					sqlV += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
+		if emb := p.resolveEmbeddingForKB(ctx, kbCfg); emb != nil {
+			embedQueries := []string{q}
+			if wantHyDE {
+				if hydeText, ok := p.GenerateHyDEPassage(ctx, q, kbCfg.LLMModelID); ok {
+					embedQueries = append(embedQueries, hydeText)
+					hydeUsed = true
 				}
-				if len(req.DocIDs) > 0 {
-					args = append(args, req.DocIDs)
-					sqlV += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(args))
-				}
-				if len(req.Tags) > 0 {
-					args = append(args, req.Tags)
-					sqlV += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(args), len(args))
-				}
-				args = append(args, candLimit)
-				sqlV += fmt.Sprintf(` ORDER BY vscore DESC LIMIT $%d`, len(args))
-				if rows, err := p.store.Pool.Query(ctx, sqlV, args...); err == nil {
-					for rows.Next() {
-						var h RankedHit
-						if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.VectorScore) == nil {
-							vecHits = append(vecHits, h)
-						}
+			}
+			if vecs, err := emb.Embed(ctx, embedQueries); err == nil && len(vecs) >= 1 && len(vecs[0]) == 1024 {
+				seenVec := map[string]int{}
+				for _, qVec := range vecs {
+					if len(qVec) != 1024 {
+						continue
 					}
-					rows.Close()
+					vecStr := formatVector(qVec)
+					sqlV := `
+						SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
+						       COALESCE(d.doc_type,'document'), GREATEST(0, 1.0 - (c.embedding <=> $1::vector)) AS vscore
+						FROM kb_chunks c
+						JOIN kb_documents d ON d.id = c.doc_id
+						JOIN knowledge_bases kb ON kb.id = c.kb_id
+						WHERE c.enabled = TRUE AND c.embedding IS NOT NULL
+						  AND kb.allowed_dept_ids && $2::text[]
+					`
+					args := []any{vecStr, req.UserDeptIDs}
+					if len(req.KBIDs) > 0 {
+						args = append(args, req.KBIDs)
+						sqlV += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
+					}
+					if len(req.DocIDs) > 0 {
+						args = append(args, req.DocIDs)
+						sqlV += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(args))
+					}
+					if len(req.Tags) > 0 {
+						args = append(args, req.Tags)
+						sqlV += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(args), len(args))
+					}
+					args = append(args, candLimit)
+					sqlV += fmt.Sprintf(` ORDER BY vscore DESC LIMIT $%d`, len(args))
+					if rows, err := p.store.Pool.Query(ctx, sqlV, args...); err == nil {
+						for rows.Next() {
+							var h RankedHit
+							if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.VectorScore) == nil {
+								if idx, dup := seenVec[h.ChunkID]; dup {
+									if h.VectorScore > vecHits[idx].VectorScore {
+										vecHits[idx].VectorScore = h.VectorScore
+									}
+								} else {
+									seenVec[h.ChunkID] = len(vecHits)
+									vecHits = append(vecHits, h)
+								}
+							}
+						}
+						rows.Close()
+					}
 				}
 			}
 		}
@@ -710,19 +748,47 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		}
 	}
 
-	// 4. Optional External Reranker (/rerank API)
+	// 3.5 Parent-Child Small-to-Big Resolution + Wiki Boost (1.3x) + Multimodal Image Metadata
+	if kbCfg.Advanced.EnableParentResolve {
+		fused = p.ResolveParentAndEnrichHits(ctx, fused, kbCfg.Advanced.WikiBoostFactor)
+	}
+
+	// 4. Pluggable 3-Mode Composite Reranker (Remote Cross-Encoder / LLM Listwise / Local Hybrid)
 	reranked := false
-	if useRerank && len(fused) > 1 && p.vault != nil {
-		rKey, _ := p.vault.Decrypt(plugCfg.RerankAPIKeyEncrypted)
-		if rKey != "" && plugCfg.RerankBaseURL != "" {
-			reranker := &ExternalReranker{
-				BaseURL: plugCfg.RerankBaseURL,
-				APIKey:  rKey,
-				Model:   plugCfg.RerankModel,
+	rerankDriver := "off"
+	if rerankMode != "off" && len(fused) > 1 {
+		reranker := NewCompositeReranker(p.store, p.vault)
+		capN := min(20, len(fused))
+		cands := make([]core.RerankCandidate, capN)
+		for i := 0; i < capN; i++ {
+			cands[i] = core.RerankCandidate{
+				ID:             fused[i].ChunkID,
+				Text:           fused[i].Content,
+				RetrievalScore: fused[i].Score,
+				ChunkType:      fused[i].ChunkType,
+				IsFAQ:          fused[i].DocType == "faq",
 			}
-			if rr, err := reranker.Rerank(ctx, q, fused[:min(20, len(fused))], min(20, len(fused))); err == nil {
-				fused = rr
+		}
+		if rrScores, drv, rErr := reranker.RerankWithMode(ctx, q, cands, rerankMode, kbCfg.RerankModelID, kbCfg.LLMModelID); rErr == nil && len(rrScores) > 0 {
+			reordered := make([]RankedHit, 0, len(rrScores))
+			for _, sc := range rrScores {
+				if sc.Index >= 0 && sc.Index < capN {
+					h := fused[sc.Index]
+					h.RerankScore = sc.ModelScore
+					h.Score = sc.CompositeScore
+					if h.DocType == "faq" && req.FAQBoost > 1.0 {
+						h.Score = math.Min(1.0, h.Score*req.FAQBoost)
+					}
+					if !strings.Contains(h.MatchType, "rerank") {
+						h.MatchType += "+rerank"
+					}
+					reordered = append(reordered, h)
+				}
+			}
+			if len(reordered) > 0 {
+				fused = reordered
 				reranked = true
+				rerankDriver = drv
 			}
 		}
 	}
@@ -750,11 +816,14 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	} else if len(vecHits) > 0 && len(kwHits) == 0 {
 		engineLabel = "pgvector (Semantic)"
 	}
+	if hydeUsed {
+		engineLabel += "+HyDE"
+	}
 	if graphUsed {
 		engineLabel += "+GraphRAG"
 	}
 	if reranked {
-		engineLabel += "+Rerank"
+		engineLabel += "+Rerank(" + rerankDriver + ")"
 	}
 	if useMMR {
 		engineLabel += "+MMR"
@@ -764,6 +833,8 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		Items:        finalHits,
 		EngineUsed:   engineLabel,
 		Reranked:     reranked,
+		RerankDriver: rerankDriver,
+		HyDEUsed:     hydeUsed,
 		MMREnabled:   useMMR,
 		GraphUsed:    graphUsed,
 		GraphPaths:   graphPaths,

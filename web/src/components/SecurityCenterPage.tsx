@@ -78,7 +78,7 @@ export default function SecurityCenterPage() {
                   save({ block_high_risk_skill_install: true }, '已开启高风险技能强制拦截')
                 }
               }}
-              className="h-4 w-4 accent-[#165DFF]"
+              className="h-4 w-4 accent-[#07C160]"
             />
             <span className={cfg.block_high_risk_skill_install ? 'text-emerald-700' : 'text-amber-600'}>
               {cfg.block_high_risk_skill_install ? '已开启拦截' : '已关闭'}
@@ -116,7 +116,7 @@ export default function SecurityCenterPage() {
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-            <Lock className="h-4 w-4 text-[#165DFF]" />
+            <Lock className="h-4 w-4 text-[#059669]" />
             默认权限与沙箱护栏
           </div>
           <div className="space-y-3 text-xs">
@@ -132,7 +132,7 @@ export default function SecurityCenterPage() {
                     onClick={() => save({ default_permission_mode: m.id })}
                     className={`rounded-lg border px-3 py-2 text-left font-medium ${
                       cfg.default_permission_mode === m.id
-                        ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]'
+                        ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]'
                         : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]'
                     }`}
                   >
@@ -150,7 +150,7 @@ export default function SecurityCenterPage() {
                 type="checkbox"
                 checked={!!cfg.sandbox_file_backup}
                 onChange={(e) => save({ sandbox_file_backup: e.target.checked })}
-                className="h-4 w-4 accent-[#165DFF]"
+                className="h-4 w-4 accent-[#07C160]"
               />
             </label>
           </div>
@@ -171,7 +171,7 @@ export default function SecurityCenterPage() {
                 type="checkbox"
                 checked={!!cfg.sensitive_data_redaction}
                 onChange={(e) => save({ sensitive_data_redaction: e.target.checked })}
-                className="h-4 w-4 accent-[#165DFF]"
+                className="h-4 w-4 accent-[#07C160]"
               />
             </label>
 
@@ -184,7 +184,7 @@ export default function SecurityCenterPage() {
                 type="checkbox"
                 checked={cfg.memory_enabled !== false}
                 onChange={(e) => save({ memory_enabled: e.target.checked })}
-                className="h-4 w-4 accent-[#165DFF]"
+                className="h-4 w-4 accent-[#07C160]"
               />
             </label>
           </div>

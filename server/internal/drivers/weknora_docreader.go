@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/corpdock-ai/corpdock/server/internal/docreaderpb"
 	"github.com/google/uuid"
@@ -41,15 +42,73 @@ type DocReaderEngineItem struct {
 	UnavailableReason string   `json:"unavailable_reason,omitempty"`
 }
 
+// ParserEngineRule binds file extensions inside a KB to a preferred parser engine.
+type ParserEngineRule struct {
+	Group      string   `json:"group"`
+	Extensions []string `json:"extensions"`
+	Engine     string   `json:"engine"`
+}
+
+// ParserEngineOverrides stores server-wide engine configuration overrides (secrets encrypted at rest).
+type ParserEngineOverrides struct {
+	BuiltinAddr                    string `json:"builtin_addr"`
+	MinerUEndpoint                 string `json:"mineru_endpoint"`
+	MinerUAPIKeyEncrypted          string `json:"mineru_api_key_encrypted,omitempty"`
+	MinerUCloudAPIKeyEncrypted     string `json:"mineru_cloud_api_key_encrypted,omitempty"`
+	PaddleOCRVLEndpoint            string `json:"paddleocr_vl_endpoint"`
+	PaddleOCRVLModel               string `json:"paddleocr_vl_model"`
+	PaddleOCRVLCloudAPIKeyEnc      string `json:"paddleocr_vl_cloud_api_key_encrypted,omitempty"`
+	OpenDataLoaderEnabled          bool   `json:"opendataloader_enabled"`
+}
+
+// ParserCatalogItem matches WeKnora's 2-column Parser Engine status & configuration card grid.
+type ParserCatalogItem struct {
+	ID                string   `json:"id"`
+	Badge             string   `json:"badge"`
+	BadgeColor        string   `json:"badge_color"`
+	DisplayName       string   `json:"display_name"`
+	Description       string   `json:"description"`
+	FileTypes         []string `json:"file_types"`
+	Available         bool     `json:"available"`
+	UnavailableReason string   `json:"unavailable_reason,omitempty"`
+	Configurable      bool     `json:"configurable"`
+	ConfigFields      []string `json:"config_fields,omitempty"`
+}
+
+// DocParseOptions carries per-KB engine rules & multimodal hints into rich document parsing.
+type DocParseOptions struct {
+	Rules         []ParserEngineRule
+	ForcedEngine  string
+	EnableVLM     bool
+	VLMPipeline   string
+	VLMModelID    string
+	VLMPrompt     string
+	MaxImages     int
+	EnableASR     bool
+	ASRModelID    string
+	ASRLanguage   string
+	ASRPrompt     string
+}
+
+// ParseRichResult returns Markdown + every extracted/uploaded image asset (archived in ObjectStore).
+type ParseRichResult struct {
+	Markdown   string                  `json:"markdown"`
+	EngineUsed string                  `json:"engine_used"`
+	Images     []core.ParsedImageAsset `json:"images,omitempty"`
+}
+
 // WeKnoraDocReaderParser implements core.DocParser using Tencent's MIT-licensed
 // standalone WeKnora DocReader gRPC microservice (wechatopenai/weknora-docreader).
-// It streams parsed Markdown + extracted images via ReadStream and archives images
-// directly into CorpDock's active ObjectStore (RustFS / Aliyun OSS / Tencent COS / AWS S3).
+// It streams parsed Markdown + extracted images via ReadStream, archives images
+// into CorpDock's active ObjectStore (RustFS / Aliyun OSS / Tencent COS / AWS S3),
+// and optionally runs VLM caption+OCR / Audio ASR enrichment.
 type WeKnoraDocReaderParser struct {
 	DefaultAddr string
 	AuthToken   string
 	Store       *db.Store
+	Vault       *crypto.Vault
 	ObjectStore core.ObjectStore
+	Multimodal  core.MultimodalProcessor
 }
 
 func NewWeKnoraDocReaderParser(addr, authToken string, store *db.Store, objStore core.ObjectStore) *WeKnoraDocReaderParser {
@@ -64,13 +123,42 @@ func NewWeKnoraDocReaderParser(addr, authToken string, store *db.Store, objStore
 	}
 }
 
+func (w *WeKnoraDocReaderParser) WithVault(v *crypto.Vault) *WeKnoraDocReaderParser {
+	w.Vault = v
+	return w
+}
+
+func (w *WeKnoraDocReaderParser) WithMultimodal(m core.MultimodalProcessor) *WeKnoraDocReaderParser {
+	w.Multimodal = m
+	return w
+}
+
 func (w *WeKnoraDocReaderParser) Name() string {
 	return fmt.Sprintf("weknora-docreader (gRPC %s)", w.resolveAddr(context.Background()))
 }
 
+func (w *WeKnoraDocReaderParser) LoadOverrides(ctx context.Context) ParserEngineOverrides {
+	ov := ParserEngineOverrides{
+		BuiltinAddr:           w.DefaultAddr,
+		OpenDataLoaderEnabled: true,
+	}
+	if w.Store == nil {
+		return ov
+	}
+	var raw json.RawMessage
+	if err := w.Store.Pool.QueryRow(ctx, `SELECT value FROM system_settings WHERE key='parser_engine_overrides'`).Scan(&raw); err == nil && len(raw) > 0 {
+		_ = json.Unmarshal(raw, &ov)
+	}
+	if strings.TrimSpace(ov.BuiltinAddr) == "" {
+		ov.BuiltinAddr = w.DefaultAddr
+	}
+	return ov
+}
+
 func (w *WeKnoraDocReaderParser) resolveConfig(ctx context.Context) (active, endpoint string) {
 	active = "weknora-docreader"
-	endpoint = w.DefaultAddr
+	ov := w.LoadOverrides(ctx)
+	endpoint = ov.BuiltinAddr
 	if w.Store != nil {
 		var raw json.RawMessage
 		if err := w.Store.Pool.QueryRow(ctx, `SELECT value->'doc_parser' FROM system_settings WHERE key='pluggable_modules'`).Scan(&raw); err == nil && len(raw) > 0 {
@@ -126,20 +214,191 @@ func dialDocReader(addr string) (*grpc.ClientConn, error) {
 	)
 }
 
-// ParseToMarkdown streams a document to the standalone WeKnora DocReader gRPC service,
-// archives any extracted images into CorpDock's ObjectStore (RustFS / OSS / S3), and rewrites image links.
+func (w *WeKnoraDocReaderParser) buildOverridesMap(ctx context.Context) map[string]string {
+	ov := w.LoadOverrides(ctx)
+	out := map[string]string{}
+	if ov.MinerUEndpoint != "" {
+		out["mineru_endpoint"] = ov.MinerUEndpoint
+	}
+	if w.Vault != nil && ov.MinerUAPIKeyEncrypted != "" {
+		if dec, err := w.Vault.Decrypt(ov.MinerUAPIKeyEncrypted); err == nil && dec != "" {
+			out["mineru_api_key"] = dec
+		}
+	}
+	if w.Vault != nil && ov.MinerUCloudAPIKeyEncrypted != "" {
+		if dec, err := w.Vault.Decrypt(ov.MinerUCloudAPIKeyEncrypted); err == nil && dec != "" {
+			out["mineru_cloud_api_key"] = dec
+		}
+	}
+	if ov.PaddleOCRVLEndpoint != "" {
+		out["paddleocr_vl_url"] = ov.PaddleOCRVLEndpoint
+	}
+	if ov.PaddleOCRVLModel != "" {
+		out["paddleocr_vl_model"] = ov.PaddleOCRVLModel
+	}
+	if w.Vault != nil && ov.PaddleOCRVLCloudAPIKeyEnc != "" {
+		if dec, err := w.Vault.Decrypt(ov.PaddleOCRVLCloudAPIKeyEnc); err == nil && dec != "" {
+			out["paddleocr_vl_cloud_api_key"] = dec
+		}
+	}
+	return out
+}
+
+func pickEngineForExt(ext string, opts DocParseOptions) string {
+	if strings.TrimSpace(opts.ForcedEngine) != "" {
+		return strings.TrimSpace(opts.ForcedEngine)
+	}
+	ext = strings.ToLower(strings.TrimPrefix(ext, "."))
+	for _, r := range opts.Rules {
+		for _, candidate := range r.Extensions {
+			if strings.EqualFold(strings.TrimPrefix(candidate, "."), ext) && strings.TrimSpace(r.Engine) != "" {
+				return strings.TrimSpace(r.Engine)
+			}
+		}
+	}
+	switch ext {
+	case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
+		return "simple"
+	default:
+		return "builtin"
+	}
+}
+
+func isImageExt(ext string) bool {
+	switch strings.ToLower(strings.TrimPrefix(ext, ".")) {
+	case "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff":
+		return true
+	}
+	return false
+}
+
+func isAudioExt(ext string) bool {
+	switch strings.ToLower(strings.TrimPrefix(ext, ".")) {
+	case "mp3", "wav", "m4a", "flac", "ogg", "webm":
+		return true
+	}
+	return false
+}
+
+func mimeForExt(ext string) string {
+	switch strings.ToLower(strings.TrimPrefix(ext, ".")) {
+	case "jpg", "jpeg":
+		return "image/jpeg"
+	case "webp":
+		return "image/webp"
+	case "gif":
+		return "image/gif"
+	case "bmp":
+		return "image/bmp"
+	case "tiff":
+		return "image/tiff"
+	default:
+		return "image/png"
+	}
+}
+
+// ParseToMarkdown implements core.DocParser cleanly using default options.
 func (w *WeKnoraDocReaderParser) ParseToMarkdown(ctx context.Context, filename string, content io.Reader) (string, error) {
+	res, err := w.ParseRich(ctx, filename, content, DocParseOptions{})
+	if err != nil {
+		return "", err
+	}
+	return res.Markdown, nil
+}
+
+// ParseRich executes full multi-engine parsing + RustFS image archiving + optional VLM image captioning/OCR + Audio ASR.
+func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string, content io.Reader, opts DocParseOptions) (*ParseRichResult, error) {
 	data, err := io.ReadAll(io.LimitReader(content, 50<<20))
 	if err != nil {
-		return "", fmt.Errorf("read upload bytes: %w", err)
+		return nil, fmt.Errorf("read upload bytes: %w", err)
 	}
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(filename)), ".")
 	if ext == "" {
 		ext = "txt"
 	}
 
+	// 1. Audio files -> OpenAI-compatible ASR (Whisper / SenseVoice)
+	if isAudioExt(ext) {
+		if w.Multimodal != nil && opts.EnableASR {
+			transcript, aErr := w.Multimodal.TranscribeAudio(ctx, opts.ASRModelID, filename, data, opts.ASRLanguage, opts.ASRPrompt)
+			if aErr == nil && strings.TrimSpace(transcript) != "" {
+				md := fmt.Sprintf("# 音频转写：%s\n\n%s\n", filepath.Base(filename), transcript)
+				return &ParseRichResult{Markdown: md, EngineUsed: "asr-whisper"}, nil
+			}
+			if aErr != nil {
+				return nil, fmt.Errorf("音频转写失败: %w", aErr)
+			}
+		}
+		return nil, fmt.Errorf("当前知识库尚未启用「音频处理」或未配置语音 ASR 模型，请在知识库设置中开启")
+	}
+
+	// 2. Standalone image uploads -> Archive in RustFS + VLM Caption/OCR (or DocReader OCR)
+	if isImageExt(ext) {
+		batchID := uuid.NewString()[:8]
+		mt := mimeForExt(ext)
+		imgAsset := core.ParsedImageAsset{
+			Filename: filepath.Base(filename),
+			MimeType: mt,
+			Data:     data,
+		}
+		if w.ObjectStore != nil {
+			objKey := fmt.Sprintf("kb-images/%s/%s", batchID, filepath.Base(filename))
+			if meta, putErr := w.ObjectStore.Put(ctx, objKey, bytes.NewReader(data), int64(len(data)), mt); putErr == nil {
+				imgAsset.ObjectKey = meta.Key
+				imgAsset.PublicURL = "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
+			}
+		}
+		var sections []string
+		sections = append(sections, fmt.Sprintf("# 图片文档：%s", filepath.Base(filename)))
+		if imgAsset.PublicURL != "" {
+			sections = append(sections, fmt.Sprintf("![%s](%s)", filepath.Base(filename), imgAsset.PublicURL))
+		}
+		engineUsed := "simple-image"
+		if opts.EnableVLM && w.Multimodal != nil {
+			capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, mt, data, opts.VLMPipeline, opts.VLMPrompt)
+			if vErr == nil {
+				imgAsset.Caption = capText
+				imgAsset.OCRText = ocrText
+				engineUsed = "vlm-" + firstNonEmpty(opts.VLMPipeline, "smart_vlm_ocr")
+				if capText != "" {
+					sections = append(sections, "## 视觉语义理解\n"+capText)
+				}
+				if ocrText != "" {
+					sections = append(sections, "## 图片文字提取 (OCR)\n"+ocrText)
+				}
+			}
+		}
+		// If VLM wasn't enabled or failed, try DocReader built-in OCR as graceful fallback
+		if imgAsset.Caption == "" && imgAsset.OCRText == "" {
+			if md, _, gErr := w.parseViaGRPC(ctx, w.resolveAddr(ctx), filename, ext, data, "builtin"); gErr == nil && strings.TrimSpace(md) != "" {
+				imgAsset.OCRText = strings.TrimSpace(md)
+				sections = append(sections, "## DocReader OCR 提取\n"+strings.TrimSpace(md))
+				engineUsed = "weknora-docreader:builtin"
+			} else {
+				sections = append(sections, "（已归档原图；在知识库「图像处理」中配置视觉 VLM 模型可自动提取图表与文字内容）")
+			}
+		}
+		return &ParseRichResult{
+			Markdown:   strings.Join(sections, "\n\n"),
+			EngineUsed: engineUsed,
+			Images:     []core.ParsedImageAsset{imgAsset},
+		}, nil
+	}
+
+	// 3. Pick engine by per-KB rules
+	selectedEngine := pickEngineForExt(ext, opts)
+	if selectedEngine == "simple" {
+		switch ext {
+		case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
+			return &ParseRichResult{Markdown: string(data), EngineUsed: "simple"}, nil
+		case "html", "htm":
+			_, htmlMD := CleanHTMLToMarkdown(string(data))
+			return &ParseRichResult{Markdown: htmlMD, EngineUsed: "simple"}, nil
+		}
+		selectedEngine = "builtin"
+	}
+
 	active, rawEndpoint := w.resolveConfig(ctx)
-	// Optional external HTTP sidecar support when enterprise admin explicitly switches to MinerU / Docling HTTP URL
 	if (active == "mineru" || active == "docling") && (strings.HasPrefix(rawEndpoint, "http://") || strings.HasPrefix(rawEndpoint, "https://")) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawEndpoint, bytes.NewReader(data))
 		if err == nil {
@@ -149,7 +408,7 @@ func (w *WeKnoraDocReaderParser) ParseToMarkdown(ctx context.Context, filename s
 				defer resp.Body.Close()
 				if resp.StatusCode == http.StatusOK {
 					if b, rErr := io.ReadAll(resp.Body); rErr == nil && strings.TrimSpace(string(b)) != "" {
-						return string(b), nil
+						return &ParseRichResult{Markdown: string(b), EngineUsed: active}, nil
 					}
 				}
 			}
@@ -157,30 +416,89 @@ func (w *WeKnoraDocReaderParser) ParseToMarkdown(ctx context.Context, filename s
 	}
 
 	addr := normalizeGRPCAddr(rawEndpoint)
-	md, grpcErr := w.parseViaGRPC(ctx, addr, filename, ext, data)
-	if grpcErr == nil {
-		return md, nil
+	grpcEngine := selectedEngine
+	if grpcEngine == "" || grpcEngine == "weknora-docreader" || grpcEngine == "anydoc" {
+		grpcEngine = "builtin"
+	}
+	md, images, grpcErr := w.parseViaGRPC(ctx, addr, filename, ext, data, grpcEngine)
+	if grpcErr != nil {
+		// Graceful fallback to builtin if a specialized engine (e.g. opendataloader / mineru) failed
+		if grpcEngine != "builtin" {
+			if fbMD, fbImgs, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin"); fbErr == nil {
+				md, images, grpcErr = fbMD, fbImgs, nil
+				grpcEngine = "builtin (fallback)"
+			}
+		}
+	}
+	if grpcErr != nil {
+		// Plain-text UTF-8 fallback ONLY when gRPC service is unreachable in unit tests / dev
+		switch ext {
+		case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
+			return &ParseRichResult{Markdown: string(data), EngineUsed: "simple-fallback"}, nil
+		}
+		return nil, fmt.Errorf("WeKnora DocReader (%s, engine=%s) 解析 %s 失败: %w", addr, grpcEngine, filename, grpcErr)
 	}
 
-	// Plain-text UTF-8 fallback ONLY when gRPC service is unreachable in unit tests / dev
-	switch ext {
-	case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
-		return string(data), nil
+	// 4. Optional VLM Multimodal enrichment for embedded PDF/DOCX/PPTX images!
+	if opts.EnableVLM && w.Multimodal != nil && len(images) > 0 {
+		limit := opts.MaxImages
+		if limit <= 0 {
+			limit = 12
+		}
+		var annotations []string
+		for i := range images {
+			if i >= limit || len(images[i].Data) == 0 {
+				break
+			}
+			capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, images[i].MimeType, images[i].Data, opts.VLMPipeline, opts.VLMPrompt)
+			if vErr != nil {
+				continue
+			}
+			images[i].Caption = capText
+			images[i].OCRText = ocrText
+			var descParts []string
+			if capText != "" {
+				descParts = append(descParts, capText)
+			}
+			if ocrText != "" {
+				descParts = append(descParts, "OCR: "+ocrText)
+			}
+			if len(descParts) > 0 {
+				note := strings.Join(descParts, " | ")
+				if images[i].PublicURL != "" {
+					annotations = append(annotations, fmt.Sprintf("- ![%s](%s) — %s", images[i].Filename, images[i].PublicURL, note))
+				} else {
+					annotations = append(annotations, fmt.Sprintf("- [%s] %s", images[i].Filename, note))
+				}
+			}
+		}
+		if len(annotations) > 0 {
+			md = strings.TrimRight(md, "\n") + "\n\n## 文档插图多模态理解 (VLM)\n" + strings.Join(annotations, "\n") + "\n"
+		}
 	}
-	return "", fmt.Errorf("WeKnora DocReader (%s) 解析 %s 失败: %w", addr, filename, grpcErr)
+
+	return &ParseRichResult{
+		Markdown:   md,
+		EngineUsed: fmt.Sprintf("weknora-docreader:%s", grpcEngine),
+		Images:     images,
+	}, nil
 }
 
-func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filename, ext string, data []byte) (string, error) {
+func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filename, ext string, data []byte, parserEngine string) (string, []core.ParsedImageAsset, error) {
 	conn, err := dialDocReader(addr)
 	if err != nil {
-		return "", fmt.Errorf("dial docreader %s: %w", addr, err)
+		return "", nil, fmt.Errorf("dial docreader %s: %w", addr, err)
 	}
 	defer conn.Close()
 
 	client := docreaderpb.NewDocReaderClient(conn)
-	callCtx, cancel := context.WithTimeout(w.authContext(ctx, ""), 120*time.Second)
+	callCtx, cancel := context.WithTimeout(w.authContext(ctx, ""), 150*time.Second)
 	defer cancel()
 
+	if strings.TrimSpace(parserEngine) == "" {
+		parserEngine = "builtin"
+	}
+	overrides := w.buildOverridesMap(ctx)
 	req := &docreaderpb.ReadRequest{
 		FileContent: data,
 		FileName:    filename,
@@ -188,18 +506,19 @@ func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filenam
 		Title:       strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename)),
 		RequestId:   "cd-" + uuid.NewString()[:8],
 		Config: &docreaderpb.ReadConfig{
-			ParserEngine: "builtin",
+			ParserEngine:          parserEngine,
+			ParserEngineOverrides: overrides,
 		},
 	}
 
 	stream, err := client.ReadStream(callCtx, req)
 	if err != nil {
-		return "", fmt.Errorf("ReadStream rpc: %w", err)
+		return "", nil, fmt.Errorf("ReadStream rpc: %w", err)
 	}
 
 	var markdown string
 	batchID := uuid.NewString()[:8]
-	var images []*docreaderpb.ImageRef
+	var rawImages []*docreaderpb.ImageRef
 
 	for {
 		frame, rErr := stream.Recv()
@@ -207,56 +526,63 @@ func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filenam
 			break
 		}
 		if rErr != nil {
-			return "", fmt.Errorf("ReadStream recv: %w", rErr)
+			return "", nil, fmt.Errorf("ReadStream recv: %w", rErr)
 		}
 		switch p := frame.GetPayload().(type) {
 		case *docreaderpb.ReadStreamResponse_Meta:
 			if p.Meta != nil {
 				if p.Meta.GetError() != "" {
-					return "", fmt.Errorf("docreader error: %s", p.Meta.GetError())
+					return "", nil, fmt.Errorf("docreader error: %s", p.Meta.GetError())
 				}
 				markdown = p.Meta.GetMarkdownContent()
 			}
 		case *docreaderpb.ReadStreamResponse_Image:
 			if p.Image != nil {
-				images = append(images, p.Image)
+				rawImages = append(rawImages, p.Image)
 			}
 		}
 	}
 
 	// Persist extracted document images directly into CorpDock's ObjectStore (RustFS / Aliyun OSS / S3)
-	if w.ObjectStore != nil && len(images) > 0 {
-		for idx, img := range images {
-			if len(img.GetImageData()) == 0 {
-				continue
-			}
-			imgName := filepath.Base(strings.TrimSpace(img.GetFilename()))
-			if imgName == "" || imgName == "." || imgName == "/" {
-				imgName = fmt.Sprintf("img-%d.png", idx+1)
-			}
+	assets := make([]core.ParsedImageAsset, 0, len(rawImages))
+	for idx, img := range rawImages {
+		if len(img.GetImageData()) == 0 {
+			continue
+		}
+		imgName := filepath.Base(strings.TrimSpace(img.GetFilename()))
+		if imgName == "" || imgName == "." || imgName == "/" {
+			imgName = fmt.Sprintf("img-%d.png", idx+1)
+		}
+		mt := strings.TrimSpace(img.GetMimeType())
+		if mt == "" {
+			mt = "image/png"
+		}
+		asset := core.ParsedImageAsset{
+			Filename:    imgName,
+			MimeType:    mt,
+			OriginalRef: strings.TrimSpace(img.GetOriginalRef()),
+			Data:        img.GetImageData(),
+		}
+		if w.ObjectStore != nil {
 			objKey := fmt.Sprintf("kb-images/%s/%s", batchID, imgName)
-			mt := strings.TrimSpace(img.GetMimeType())
-			if mt == "" {
-				mt = "image/png"
-			}
-			meta, putErr := w.ObjectStore.Put(ctx, objKey, bytes.NewReader(img.GetImageData()), int64(len(img.GetImageData())), mt)
-			if putErr != nil {
-				continue
-			}
-			publicURL := "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
-			if orig := strings.TrimSpace(img.GetOriginalRef()); orig != "" {
-				markdown = strings.ReplaceAll(markdown, orig, publicURL)
-			}
-			if fn := strings.TrimSpace(img.GetFilename()); fn != "" {
-				markdown = strings.ReplaceAll(markdown, "("+fn+")", "("+publicURL+")")
+			if meta, putErr := w.ObjectStore.Put(ctx, objKey, bytes.NewReader(img.GetImageData()), int64(len(img.GetImageData())), mt); putErr == nil {
+				asset.ObjectKey = meta.Key
+				asset.PublicURL = "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
+				if asset.OriginalRef != "" {
+					markdown = strings.ReplaceAll(markdown, asset.OriginalRef, asset.PublicURL)
+				}
+				if fn := strings.TrimSpace(img.GetFilename()); fn != "" {
+					markdown = strings.ReplaceAll(markdown, "("+fn+")", "("+asset.PublicURL+")")
+				}
 			}
 		}
+		assets = append(assets, asset)
 	}
 
 	if strings.TrimSpace(markdown) == "" {
-		return "", fmt.Errorf("docreader returned empty markdown for %s", filename)
+		return "", assets, fmt.Errorf("docreader returned empty markdown for %s", filename)
 	}
-	return markdown, nil
+	return markdown, assets, nil
 }
 
 // Inspect probes a WeKnora DocReader gRPC endpoint via GetInfo + ListEngines.
@@ -303,4 +629,152 @@ func (w *WeKnoraDocReaderParser) Inspect(ctx context.Context, addrOverride, toke
 	res.OK = true
 	res.LatencyMs = time.Since(start).Milliseconds()
 	return res
+}
+
+// Catalog builds the complete WeKnora-style 2-column parser engine catalog (live gRPC + native + optional self-hosted/cloud engines).
+func (w *WeKnoraDocReaderParser) Catalog(ctx context.Context) (DocReaderInfo, []ParserCatalogItem, map[string]any) {
+	info := w.Inspect(ctx, "", "")
+	ov := w.LoadOverrides(ctx)
+
+	liveMap := map[string]DocReaderEngineItem{}
+	for _, e := range info.Engines {
+		liveMap[strings.ToLower(e.Name)] = e
+	}
+
+	builtinLive, hasBuiltin := liveMap["builtin"]
+	mdLive, hasMD := liveMap["markitdown"]
+	odlLive, hasODL := liveMap["opendataloader"]
+
+	hasKey := func(enc string) bool {
+		if w.Vault == nil || enc == "" {
+			return false
+		}
+		d, err := w.Vault.Decrypt(enc)
+		return err == nil && strings.TrimSpace(d) != ""
+	}
+	maskKey := func(enc string) string {
+		if w.Vault == nil || enc == "" {
+			return ""
+		}
+		d, _ := w.Vault.Decrypt(enc)
+		return crypto.Mask(d)
+	}
+
+	catalog := []ParserCatalogItem{
+		{
+			ID:                "builtin",
+			Badge:             "内",
+			BadgeColor:        "emerald",
+			DisplayName:       "内置",
+			Description:       "DocReader 内置解析引擎（docx/pdf/xlsx/pptx/xmind 等复杂格式）",
+			FileTypes:         firstSlice(builtinLive.FileTypes, []string{"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "epub", "xmind", "html", "png", "jpg"}),
+			Available:         info.OK && (!hasBuiltin || builtinLive.Available),
+			UnavailableReason: firstNonEmpty(builtinLive.UnavailableReason, info.Error),
+			Configurable:      true,
+			ConfigFields:      []string{"builtin_addr"},
+		},
+		{
+			ID:           "simple",
+			Badge:        "S",
+			BadgeColor:   "slate",
+			DisplayName:  "Simple",
+			Description:  "简单格式 & 图片解析（Go 进程内解析，无需外部服务）",
+			FileTypes:    []string{"md", "txt", "csv", "json", "html", "png", "jpg", "jpeg", "webp"},
+			Available:    true,
+			Configurable: false,
+		},
+		{
+			ID:                "markitdown",
+			Badge:             "M",
+			BadgeColor:        "sky",
+			DisplayName:       "MarkItDown",
+			Description:       "Microsoft MarkItDown 文档转换工具（支持 PDF/Office/CSV/HTML 等）",
+			FileTypes:         firstSlice(mdLive.FileTypes, []string{"csv", "doc", "docx", "md", "pdf", "ppt", "pptx", "xls", "xlsx"}),
+			Available:         info.OK && hasMD && mdLive.Available,
+			UnavailableReason: firstNonEmpty(mdLive.UnavailableReason, "依赖 WeKnora DocReader 服务"),
+			Configurable:      false,
+		},
+		{
+			ID:                "opendataloader",
+			Badge:             "O",
+			BadgeColor:        "indigo",
+			DisplayName:       "OpenDataLoader",
+			Description:       "OpenDataLoader PDF 解析引擎（高精度版面与多栏分析，内置 Java 11+）",
+			FileTypes:         firstSlice(odlLive.FileTypes, []string{"pdf"}),
+			Available:         info.OK && hasODL && odlLive.Available && ov.OpenDataLoaderEnabled,
+			UnavailableReason: firstNonEmpty(odlLive.UnavailableReason, "未启用或 DocReader 未连通"),
+			Configurable:      true,
+			ConfigFields:      []string{"opendataloader_enabled"},
+		},
+		{
+			ID:                "mineru",
+			Badge:             "M",
+			BadgeColor:        "violet",
+			DisplayName:       "MinerU",
+			Description:       "MinerU 自部署服务（复杂学术公式与扫描版面恢复）",
+			FileTypes:         []string{"pdf", "png", "jpg"},
+			Available:         strings.TrimSpace(ov.MinerUEndpoint) != "",
+			UnavailableReason: "未配置 MinerU 自部署服务地址",
+			Configurable:      true,
+			ConfigFields:      []string{"mineru_endpoint", "mineru_api_key"},
+		},
+		{
+			ID:                "mineru_cloud",
+			Badge:             "M",
+			BadgeColor:        "purple",
+			DisplayName:       "MinerU Cloud",
+			Description:       "MinerU Cloud API（云端按量高精度 PDF 解析）",
+			FileTypes:         []string{"pdf", "doc", "docx", "ppt", "pptx"},
+			Available:         hasKey(ov.MinerUCloudAPIKeyEncrypted),
+			UnavailableReason: "未配置 MinerU Cloud API Key",
+			Configurable:      true,
+			ConfigFields:      []string{"mineru_cloud_api_key"},
+		},
+		{
+			ID:                "paddleocr_vl",
+			Badge:             "P",
+			BadgeColor:        "fuchsia",
+			DisplayName:       "PaddleOCR-VL",
+			Description:       "PaddleOCR-VL 自部署服务（中文扫描件与手写体视觉 OCR）",
+			FileTypes:         []string{"pdf", "png", "jpg", "jpeg", "webp"},
+			Available:         strings.TrimSpace(ov.PaddleOCRVLEndpoint) != "",
+			UnavailableReason: "未配置 PaddleOCR-VL 自部署端点",
+			Configurable:      true,
+			ConfigFields:      []string{"paddleocr_vl_endpoint", "paddleocr_vl_model"},
+		},
+		{
+			ID:                "paddleocr_vl_cloud",
+			Badge:             "P",
+			BadgeColor:        "pink",
+			DisplayName:       "PaddleOCR-VL Cloud",
+			Description:       "PaddleOCR-VL 云 API（百度飞桨 AI Studio 云端 OCR）",
+			FileTypes:         []string{"pdf", "png", "jpg", "jpeg"},
+			Available:         hasKey(ov.PaddleOCRVLCloudAPIKeyEnc),
+			UnavailableReason: "未配置 PaddleOCR-VL Cloud API Key",
+			Configurable:      true,
+			ConfigFields:      []string{"paddleocr_vl_cloud_api_key"},
+		},
+	}
+
+	sanitizedOverrides := map[string]any{
+		"builtin_addr":               ov.BuiltinAddr,
+		"mineru_endpoint":            ov.MinerUEndpoint,
+		"has_mineru_api_key":         hasKey(ov.MinerUAPIKeyEncrypted),
+		"masked_mineru_api_key":      maskKey(ov.MinerUAPIKeyEncrypted),
+		"has_mineru_cloud_api_key":   hasKey(ov.MinerUCloudAPIKeyEncrypted),
+		"masked_mineru_cloud_key":    maskKey(ov.MinerUCloudAPIKeyEncrypted),
+		"paddleocr_vl_endpoint":      ov.PaddleOCRVLEndpoint,
+		"paddleocr_vl_model":         ov.PaddleOCRVLModel,
+		"has_paddleocr_cloud_key":    hasKey(ov.PaddleOCRVLCloudAPIKeyEnc),
+		"masked_paddleocr_cloud_key": maskKey(ov.PaddleOCRVLCloudAPIKeyEnc),
+		"opendataloader_enabled":     ov.OpenDataLoaderEnabled,
+	}
+	return info, catalog, sanitizedOverrides
+}
+
+func firstSlice(a, b []string) []string {
+	if len(a) > 0 {
+		return a
+	}
+	return b
 }

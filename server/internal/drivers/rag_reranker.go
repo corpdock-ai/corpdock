@@ -32,6 +32,9 @@ type RankedHit struct {
 	MatchType       string  `json:"match_type"` // hybrid | vector | keyword | reranked | ragflow
 	FAQBoosted      bool    `json:"faq_boosted"`
 	ChunkIndex      int     `json:"chunk_index,omitempty"`
+	ChunkType       string  `json:"chunk_type,omitempty"`
+	ImageURL        string  `json:"image_url,omitempty"`
+	ParentResolved  bool    `json:"parent_resolved,omitempty"`
 	NeighborContext string  `json:"neighbor_context,omitempty"`
 }
 

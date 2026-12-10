@@ -140,3 +140,76 @@ type ObjectStore interface {
 	Stat(ctx context.Context, key string) (ObjectMeta, error)
 	HealthCheck(ctx context.Context) error
 }
+
+// ChunkUnit represents a single flat, parent, or child chunk emitted by a pluggable ChunkingStrategy.
+type ChunkUnit struct {
+	Index         int            `json:"index"`
+	ParentIndex   int            `json:"parent_index"` // -1 when flat or itself a parent chunk
+	ChunkType     string         `json:"chunk_type"`   // text | parent | child | image | question
+	HeadingPath   string         `json:"heading_path"`
+	ContextHeader string         `json:"context_header,omitempty"`
+	Content       string         `json:"content"`
+	Metadata      map[string]any `json:"metadata,omitempty"`
+}
+
+// ChunkingOptions configures WeKnora-grade multi-strategy + parent-child + contextual chunking.
+type ChunkingOptions struct {
+	Strategy            string   `json:"strategy"` // auto | heading | heuristic | fixed
+	ChunkSize           int      `json:"chunk_size"`
+	ChunkOverlap        int      `json:"chunk_overlap"`
+	Separators          []string `json:"separators,omitempty"`
+	EnableParentChild   bool     `json:"enable_parent_child"`
+	ParentChunkSize     int      `json:"parent_chunk_size"`
+	ChildChunkSize      int      `json:"child_chunk_size"`
+	PreserveTables      bool     `json:"preserve_tables"`
+	EnableContextPrefix bool     `json:"enable_context_prefix"`
+	DocTitle            string   `json:"doc_title,omitempty"`
+	DocSummary          string   `json:"doc_summary,omitempty"`
+}
+
+// 8. ChunkingStrategy abstracts pluggable document segmentation (auto / heading / heuristic / fixed / parent-child).
+type ChunkingStrategy interface {
+	Name() string
+	Split(markdown string, opts ChunkingOptions) []ChunkUnit
+}
+
+// RerankCandidate is a retrieval passage passed to a pluggable Reranker.
+type RerankCandidate struct {
+	ID            string  `json:"id"`
+	Text          string  `json:"text"`
+	RetrievalScore float64 `json:"retrieval_score"`
+	ChunkType     string  `json:"chunk_type,omitempty"`
+	IsFAQ         bool    `json:"is_faq,omitempty"`
+}
+
+// RerankScore represents a single scored candidate returned by a pluggable Reranker.
+type RerankScore struct {
+	Index          int     `json:"index"`
+	ModelScore     float64 `json:"model_score"`
+	CompositeScore float64 `json:"composite_score"`
+}
+
+// 9. Reranker abstracts cross-encoder, LLM listwise, and composite heuristic reranking.
+type Reranker interface {
+	Name() string
+	Rerank(ctx context.Context, query string, candidates []RerankCandidate) ([]RerankScore, error)
+}
+
+// ParsedImageAsset represents an image extracted during parsing or uploaded directly.
+type ParsedImageAsset struct {
+	Filename    string `json:"filename"`
+	MimeType    string `json:"mime_type"`
+	ObjectKey   string `json:"object_key"`
+	PublicURL   string `json:"public_url"`
+	OriginalRef string `json:"original_ref,omitempty"`
+	Caption     string `json:"caption,omitempty"`
+	OCRText     string `json:"ocr_text,omitempty"`
+	Data        []byte `json:"-"`
+}
+
+// 10. MultimodalProcessor abstracts pluggable VLM image understanding (caption+OCR) and Audio ASR transcription.
+type MultimodalProcessor interface {
+	Name() string
+	DescribeImage(ctx context.Context, vlmModelID string, mimeType string, imgBytes []byte, pipeline string, customPrompt string) (caption string, ocrText string, err error)
+	TranscribeAudio(ctx context.Context, asrModelID string, filename string, audioBytes []byte, language string, prompt string) (transcript string, err error)
+}

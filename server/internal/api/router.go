@@ -134,6 +134,7 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}", s.handleUpdateKB)
 	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}", s.handleDeleteKB)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents", s.handleListKBDocs)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents/{docId}", s.handleGetKBDocument)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents", s.handleUploadKBDoc)
 	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}/documents/{docId}", s.handleDeleteKBDoc)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents/{docId}/chunks", s.handleListDocChunks)
@@ -171,9 +172,20 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/rag/rerank/test", s.handleTestRerank)
 	mux.HandleFunc("POST /api/v1/rag/ragflow/test", s.handleTestRAGFlow)
 
-	// v1.3.0 Official Standalone WeKnora DocReader (MIT) gRPC Parser Diagnostics
+	// v1.3 -> v2.0 Official Standalone WeKnora DocReader (MIT) gRPC Parser Catalog & Overrides
 	mux.HandleFunc("GET /api/v1/parser/info", s.handleGetParserInfo)
 	mux.HandleFunc("POST /api/v1/parser/test", s.handleTestParser)
+	mux.HandleFunc("GET /api/v1/parser/engines", s.handleListParserEngines)
+	mux.HandleFunc("PUT /api/v1/parser/engines", s.handleUpdateParserEngines)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/recommend-graph-tags", s.handleRecommendGraphTags)
+
+	// v2.0 Built-in Right-Path 22-Tool Catalog (Per-Agent Policy Picker)
+	mux.HandleFunc("GET /api/v1/tools/catalog", s.handleListToolsCatalog)
+
+	// v2.0 Pluggable Enterprise Web Search Settings (DuckDuckGo / SearXNG / Tavily / Bocha / Brave)
+	mux.HandleFunc("GET /api/v1/web-search/settings", s.handleGetWebSearchSettings)
+	mux.HandleFunc("PUT /api/v1/web-search/settings", s.handleUpdateWebSearchSettings)
+	mux.HandleFunc("POST /api/v1/web-search/test", s.handleTestWebSearch)
 
 	// Billing, Credits & Observability
 	mux.HandleFunc("GET /api/v1/billing/summary", s.handleBillingSummary)
@@ -318,7 +330,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "1.3.0",
+		"version":        "2.0.0",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

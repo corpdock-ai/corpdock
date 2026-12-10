@@ -195,7 +195,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
           </div>
           <button
             onClick={() => loadEntries()}
-            className="h-8 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+            className="h-8 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
           >
             筛选
           </button>
@@ -211,14 +211,14 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={`/api/v1/knowledge-bases/${kbId}/faq/export?format=csv`}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
           >
             <Download className="h-3.5 w-3.5" />
             导出 CSV
           </a>
           <a
             href={`/api/v1/knowledge-bases/${kbId}/faq/export?format=json`}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
           >
             <Download className="h-3.5 w-3.5" />
             JSON
@@ -235,7 +235,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
           </button>
           <button
             onClick={openCreate}
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#165DFF] px-3 text-xs font-medium text-white hover:bg-[#0E42D2]"
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#07C160] px-3 text-xs font-medium text-white hover:bg-[#06AD56]"
           >
             <Plus className="h-3.5 w-3.5" />
             新建结构化 FAQ
@@ -249,7 +249,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
           onClick={() => setSelectedTag('')}
           className={`rounded-full border px-3 py-1 text-xs ${
             selectedTag === ''
-              ? 'border-[#165DFF] bg-[#EDF2FE] font-medium text-[#165DFF]'
+              ? 'border-[#07C160] bg-[#E8F8EE] font-medium text-[#059669]'
               : 'border-[#E5E7EB] bg-white text-[#4E5969]'
           }`}
         >
@@ -261,7 +261,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
             onClick={() => setSelectedTag(t)}
             className={`rounded-full border px-3 py-1 text-xs ${
               selectedTag === t
-                ? 'border-[#165DFF] bg-[#EDF2FE] font-medium text-[#165DFF]'
+                ? 'border-[#07C160] bg-[#E8F8EE] font-medium text-[#059669]'
                 : 'border-[#E5E7EB] bg-white text-[#4E5969]'
             }`}
           >
@@ -298,7 +298,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => openEdit(e)}
-                  className="rounded-lg border border-[#E5E7EB] p-1.5 text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                  className="rounded-lg border border-[#E5E7EB] p-1.5 text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                 </button>
@@ -317,7 +317,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] font-medium text-[#4E5969]">相似问法：</span>
                     {e.similar_questions.map((sq, i) => (
-                      <span key={i} className="rounded-md bg-[#EDF2FE] px-2 py-0.5 text-[11px] text-[#165DFF]">
+                      <span key={i} className="rounded-md bg-[#E8F8EE] px-2 py-0.5 text-[11px] text-[#059669]">
                         {sq}
                       </span>
                     ))}
@@ -385,7 +385,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-medium text-[#165DFF]">相似问法（每行一条，参与向量召回）</label>
+                  <label className="mb-1 block font-medium text-[#059669]">相似问法（每行一条，参与向量召回）</label>
                   <textarea
                     value={simQs}
                     onChange={(e) => setSimQs(e.target.value)}
@@ -432,11 +432,11 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
                   </select>
                 </div>
                 <label className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={isRec} onChange={(e) => setIsRec(e.target.checked)} className="accent-[#165DFF]" />
+                  <input type="checkbox" checked={isRec} onChange={(e) => setIsRec(e.target.checked)} className="accent-[#07C160]" />
                   标记推荐问答
                 </label>
                 <label className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="accent-[#165DFF]" />
+                  <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} className="accent-[#07C160]" />
                   启用检索
                 </label>
               </div>
@@ -447,7 +447,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
               </button>
               <button
                 onClick={saveEntry}
-                className="rounded-lg bg-[#165DFF] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                className="rounded-lg bg-[#07C160] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
               >
                 保存并向量化
               </button>
@@ -496,13 +496,13 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
               </button>
               <button
                 onClick={() => runBatch(true)}
-                className="rounded-lg border border-[#165DFF] px-4 py-1.5 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+                className="rounded-lg border border-[#07C160] px-4 py-1.5 text-xs font-medium text-[#059669] hover:bg-[#E8F8EE]"
               >
                 先执行去重预检 (Dry Run)
               </button>
               <button
                 onClick={() => runBatch(false)}
-                className="rounded-lg bg-[#165DFF] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                className="rounded-lg bg-[#07C160] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
               >
                 确认写入
               </button>

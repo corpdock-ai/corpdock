@@ -44,7 +44,7 @@ export default function ToolboxPage({
                 onClick={() => setTab(item.id as any)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   active
-                    ? 'bg-white text-[#165DFF] shadow-2xs'
+                    ? 'bg-white text-[#059669] shadow-2xs'
                     : 'text-[#4E5969] hover:text-[#1D2129]'
                 }`}
               >

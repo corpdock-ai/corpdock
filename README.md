@@ -32,21 +32,23 @@
 
 - **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、多轮指代改写、跨会话长期记忆（`memory_save`）、断点持久化与人工审批中断（HITL）。
 - **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行、**离线 Semble 语义代码检索（`sandbox_code_search` / `sandbox_find_related`）**与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸、10 规则静态恶意技能拦截与 SSRF/DLP 脱敏防线）中完成，密钥零入箱。
-- **全面对标 WorkBuddy 企业版 + WeKnora + DeepWiki（v1.3.0 · 4C16G 主流企业版）**：
-  - **5 容器轻量企业底座**：单机 `corpdock-postgres` (PG17+pgvector) + **`corpdock-rustfs` (Apache-2.0 本地 S3)** + **`corpdock-docreader` (腾讯开源 WeKnora DocReader MIT 独立 gRPC 镜像)** + `corpdock-server` + `corpdock-web`，3 分钟 `docker compose up -d` 跑通。
+- **全面对标 WorkBuddy 企业版 + WeKnora 纯右路 Agentic RAG（v2.0.0 · 4C16G 主流企业版）**：
+  - **纯右路自主 Agentic RAG + 23 个内置企业工具箱**：坚持大模型 ReAct 自主规划主干，把 RAG 检索、图谱、Wiki、记忆、联网、沙箱 SQL 与 Semble 代码检索全部拆为细粒度工具（`kb_search` / `kb_graph_query` / `kb_list_docs` / `kb_read_doc` / `kb_grep_chunks` / `kb_chunk_snippet` / `memory_search` / `memory_save` / `search_conversations` / `wiki_search` / `wiki_read_page` / `wiki_write_page` / `web_search` / `web_fetch` / `data_analysis` / `sandbox_*` / `todo_write` / `skill_read_file`），并支持**按智能体粒度配置 23 工具白名单、最大自主步数与专属 RAG 参数**（详解见 [docs/TOOLS.md](./docs/TOOLS.md)）。
+  - **10 大全链路可插拔 Go 接口**：在原有 7 大接口之上新增 `ChunkingStrategy`、`Reranker`、`MultimodalProcessor`，任何一环（解析、分块、识图/ASR、向量检索、精排、联网搜索、沙箱、对象存储）均可按企业规模热切换。
+  - **多模态 RAG v2（VLM 识图 + 音频 ASR + 父子分块 + 3 模复合精排 + HyDE）**：
+    - **8 引擎文档解析矩阵**：内置官方 MIT 独立镜像 `WeKnora DocReader`（`内置 / Simple / MarkItDown / OpenDataLoader` 开箱即用）+ 一键配置 `MinerU / MinerU Cloud / PaddleOCR-VL / PaddleOCR-VL Cloud`；支持单次批量多文件上传，抽取的图片自动归档至 RustFS/S3 并由 VLM 生成语义描述，音频经 Whisper/SenseVoice 转写入库。
+    - **SOTA 自适应与父子分层分块（Small-to-Big）**：支持 `auto / heading / heuristic / fixed`、Markdown 表格/代码块原子防断、Contextual Retrieval 上下文面包屑前缀、小块精准召回→自动还原完整大父块，并提供实时试切调试器与文档在线阅读抽屉（含目录 TOC + 归档图集 + Mermaid）。
+    - **3 模复合 Reranker + HyDE**：支持 `remote`（BGE/Jina/百炼 Cross-Encoder）→ `llm`（零边车大模型 Listwise 精排）→ `local`（零延迟中文双字复合精排）自动择优降级，叠加 HyDE 假设答案增强、MMR 去重、FAQ 1.25x 与 Living Wiki 1.3x 加权。
+  - **5 引擎可插拔企业联网搜索**：支持 `DuckDuckGo`（免 Key 开箱用）/ `博查中文搜索 (Bocha)` / `Tavily` / `Brave` / `SearXNG`（内网自部署），配合强制 SSRF 拦截的 `web_fetch` HTML→Markdown 抓取代理。
+  - **WeKnora 级清爽纯白 UI 与 10 标签知识库向导**：全站统一纯白卡片 + `#EAECEF` 柔边 + `#07C160` 翠绿交互体系，提供「6 标签模型配置中心（对话 / Embedding / ReRank / 视觉 / 语音）」「8 卡解析引擎面板」「10 标签新建/编辑知识库向导」「对话实时停止/重新生成与 23 工具能力抽屉」。
+  - **5 容器轻量企业底座**：单机 `corpdock-postgres` (PG17+pgvector) + **`corpdock-rustfs` (Apache-2.0 本地 S3)** + **`corpdock-docreader` (腾讯开源 WeKnora DocReader MIT 独立 gRPC 镜像)** + `corpdock-server` + `corpdock-web`，3 分钟 `docker compose up -d` 跑通（Nginx 内置 Docker 动态 DNS 解析，热更新后端零 502）。
   - **真·逐字流式 SSE 对话 + 零缓冲代理**：基于 CloudWeGo Eino `chatModel.Stream()` 实时推送 `thinking_delta` / `message_delta` 逐字打字机输出，配合流式回调无竞态 Token/积分精确核算与 Nginx `proxy_buffering off; gzip off`。
-  - **全量独立官方 WeKnora DocReader（MIT 协议 · gRPC :50051）**：告别自维护 Python 解析脚本，直接拉取官方多架构独立镜像解析 PDF / Word / Excel / PPT / XMind / EPUB / 图片 OCR，抽取的图片自动归档至 RustFS / 阿里云 OSS / S3 并重写内联链接，上游更新只需一行 `docker compose pull docreader`。
-  - **企业对象存储中心（RustFS 本地 S3 + 一键无痛切云）**：默认内置 2026 主流开源 Rust 对象存储 **RustFS**（Apache-2.0，S3 API `:9000` + Web 控制台 `:9001`，完美替代已归档的 MinIO 社区版），自动归档知识库原文件、沙箱交付产物、技能包与私有代码仓 ZIP；后台支持 **一键热切换与跨云全量数据迁移** 至 **阿里云 OSS / 腾讯云 COS / 火山 TOS / 华为 OBS / AWS S3 / Cloudflare R2 / MinIO / 本地盘**。
-  - **WeKnora 级 LLM 深度知识图谱 + 2-Hop GraphRAG + 可插拔 HKUDS/LightRAG**：支持 15 类企业实体与同义别名大模型深度抽取、PG17 `WITH RECURSIVE` 2-Hop 多跳推理（自动融合进混合检索 RRF + 内置 `kb_graph_query` 智能体工具）、交互式力导向 SVG 可视化图谱画布与手动增删改；同时内置真实 **HKUDS/LightRAG REST 适配器** 与 `docker-compose.lightrag.yml` 一键挂载。
-  - **双源企业 Living Wiki 中心（知识库活文档 + 私有代码仓 Semble DeepWiki）**：
-    - **知识库 → Living Wiki**（对标腾讯 WeKnora Wiki）：多阶段自动规划目录树与合成页面，内置 **Mermaid.js 实时架构/流程图渲染**、`[[双向链接]]` 与反向链接面板、`[1][2]` 原文溯源、**Wiki Lint 健康诊断**（断链/孤立页/过期源检测）、人工编辑保护锁与版本历史回滚、一键同步回知识库 RAG 及 ZIP 导出归档 RustFS。
-    - **私有代码仓 `.zip` → 私有 DeepWiki**（对标 DeepWiki-Open + 离线 MinishLab Semble）：上传私有源码包归档到 RustFS，在断网沙箱内用离线 Semble 语义定位核心模块与行号，并行生成带 Mermaid 架构/时序图与 `file:line` 溯源的私有 DeepWiki，源码零出内网；同时提供 `wiki_search` / `wiki_read_page` 智能体工具。
-  - **企业技能 2.0**：标准多文件技能包（`SKILL.md`/`manifest.yaml`/`scripts/`/`references/`/`assets/`）、安全 ZIP 导入导出（Zip-Slip 防护）、10 规则静态扫描与风险特批审计、二级分类、精选技能、统一策略引擎（`屏蔽 > 限定交集 > 可见范围` + 权限查询）、调用统计与真实沙箱 `/workspace/skills/<slug>/` 挂载执行。
-  - **WeKnora 级精装混合 RAG**：原生 `pgvector` + `pg_trgm` 中文混合检索、标题重叠/自定义分隔符一键重切、RRF+MMR+GraphRAG 融合、专用 FAQ 工作台（标准问/相似问/**反例问精准防误召回** + SHA-256 去重干跑导入 + CSV/JSON 导出）、SSRF 安全 Web URL 导入、文档标签筛选、邻域上下文扩展 (`#k±1`)；大客户可一键热切 **BGE-Reranker / RAGFlow**。
-  - **旗舰对话与企业门户**：员工 AI 应用广场、对话 `@知识库/@文档/@技能` 提及、`/` 企业自定义指令、聊天内 **Mermaid 架构图实时渲染**、可点击 `[1][2]` 引用溯源抽屉、会话分叉/回滚/置顶/跨会话搜索/导出 Markdown、回答一键存入知识库、👍/👎 Trace 反馈、HMAC-SHA256 签名自动化 Webhook、以及免登录 Token+限流保护的 **Web 网页嵌入渠道（`/embed/{id}`）**。
+  - **企业对象存储中心（RustFS 本地 S3 + 一键无痛切云）**：默认内置 2026 主流开源 Rust 对象存储 **RustFS**（Apache-2.0，S3 API `:9000` + Web 控制台 `:9001`），支持 **一键热切换与跨云全量数据迁移** 至 **阿里云 OSS / 腾讯云 COS / 火山 TOS / 华为 OBS / AWS S3 / Cloudflare R2 / MinIO / 本地盘**。
+  - **可定制 LLM 知识图谱 v2 + 2-Hop GraphRAG + 可插拔 HKUDS/LightRAG**：支持按知识库自定义实体/关系标签 + AI 一键推荐领域标签、PG17 `WITH RECURSIVE` 2-Hop 多跳推理（自动融合 RRF + `kb_graph_query`）、力导向 SVG 画布与 `HKUDS/LightRAG` 适配器。
+  - **双源企业 Living Wiki 中心（知识库活文档 + 私有代码仓 Semble DeepWiki）**：支持知识库一键同步创建互链 Wiki、私有源码 `.zip` 离线 Semble DeepWiki、Mermaid 架构图、`[[双向链接]]`、Wiki Lint 诊断、人工锁与 `wiki_write_page` 智能体自主写作。
+  - **企业技能 2.0 & 旗舰治理**：多文件 `SKILL.md` 技能包 + 10 规则静态安全扫描、统一资源策略引擎（`屏蔽 > 限定交集 > 可见范围`）、企业积分池与月度额度熔断、DLP 脱敏、OTLP/Langfuse 追踪、HMAC 签名自动化 Webhook 与 Web 网页嵌入挂件（`/embed/{id}`）。
 - **三端无感融合 + 独立 Web 工作台**：同时支持 **飞书（长连接） / 钉钉（Stream） / 企业微信（AIBot 长连接）** 免公网 IP 接入，以及独立现代 React Web 工作台与网页嵌入挂件。
-- **全链路 7 大可插拔接口**：`AgentEngine`、`SandboxRuntime`、`KnowledgeEngine`、`ObjectStore`、`DocParser`、`EmbeddingProvider`、`ChannelAdapter` 全部面向 Go Interface 设计，随时热替换 RustFS / 阿里云 OSS / AWS S3 / LightRAG / RAGFlow / OpenSandbox / E2B / MinerU。
-- **四类模型中心与企业治理**：统一托管 `Chat / Embedding / Rerank / VLM` 四类模型 + 排序 + 部门策略管控、部门树 RBAC、离职秒停、企业主积分池与按人月度额度熔断、Streamable HTTP MCP 网关、安全中心（DLP 脱敏/高危技能拦截）、OpenTelemetry OTLP / Langfuse 追踪与全链路审计日志。
+- **五类模型中心与企业治理**：统一托管 `对话 / Embedding / ReRank / 视觉 (VLM) / 语音 (ASR)` 五类模型 + 连通实测抽屉 + 部门策略管控、部门树 RBAC、离职秒停、Streamable HTTP MCP 网关与全链路审计日志。
 
 ---
 
@@ -82,19 +84,22 @@ flowchart TD
     Parser --> RAG
 ```
 
-### 7 大可插拔核心层
+### 10 大可插拔核心层（`server/internal/core/interfaces.go`）
 
 | 可插拔层（Go 接口） | 默认内置（4C16G 开箱即跑） | 进阶可替换插件 | 核心解决什么问题 |
 | --- | --- | --- | --- |
-| `AgentEngine` | **CloudWeGo Eino** | Google ADK-Go / ACP | 多轮思考、断点持久化与审批暂停 |
-| `SandboxRuntime` | **Docker SDK + 离线 Semble** | OpenSandbox / E2B | 隔离跑脚本、语义查代码与交付 Office/图表 |
-| `KnowledgeEngine` | **PG17 pgvector + pg_trgm + 2-Hop GraphRAG** | **HKUDS/LightRAG & RAGFlow（已内置适配器）** | 部门 SQL 硬隔离 + LLM 图谱多跳 + 外部精排 |
-| `ObjectStore` | **RustFS（Apache-2.0 本地 S3）** | **阿里云 OSS / 腾讯云 COS / AWS S3 / R2 / MinIO** | 原始文档、产物与代码包归档，一键跨云迁移 |
-| `DocParser` | **WeKnora DocReader（MIT 官方独立镜像 gRPC）** | MinerU / Docling | 解析 PDF/Office/XMind/OCR + 图片归档 S3 |
-| `EmbeddingProvider` | **OpenAI 兼容（BGE-M3 / Qwen）** | Ollama / vLLM 本地模型 | 文档与查询文本向量化，按库可换 |
-| `ChannelAdapter` | **飞书 + 钉钉 + 企微** | Slack / Telegram / Web | 员工聊天窗零安装无感干活 |
+| `AgentEngine` | **CloudWeGo Eino（纯右路 23 工具）** | Google ADK-Go / ACP | 多轮思考、工具白名单、断点与 HITL 审批 |
+| `SandboxRuntime` | **Docker SDK + 离线 Semble + SQLite** | OpenSandbox / E2B | 隔离跑脚本、SQL 查表、语义搜代码与出文件 |
+| `KnowledgeEngine` | **PG17 pgvector + pg_trgm + 2-Hop GraphRAG** | **HKUDS/LightRAG & RAGFlow** | 部门 SQL 硬隔离 + HyDE + 父子溯源 + 图谱 |
+| `ChunkingStrategy` | **AdaptiveChunker（父子 + 表格防断）** | 自定义语义分块器 | Small-to-Big 父子分块与上下文前缀增强 |
+| `Reranker` | **CompositeReranker（Remote/LLM/Local）** | BGE-Reranker / Jina / 百炼 | 三模自动降级精排与自适应阈值过滤 |
+| `MultimodalProcessor` | **OpenAI 兼容 VLM 识图 + Whisper ASR** | Qwen-VL / SenseVoice 本地 | 图片语义理解 OCR 与音视频语音转写 |
+| `DocParser` | **WeKnora DocReader（8 引擎 gRPC 矩阵）** | OpenDataLoader / MinerU / PaddleOCR-VL | 全格式文档解析与内嵌图自动归档 S3 |
+| `ObjectStore` | **RustFS（Apache-2.0 本地 S3）** | **阿里云 OSS / 腾讯云 COS / AWS S3 / R2** | 原始文档、图片、产物归档与一键跨云迁移 |
+| `EmbeddingProvider` | **OpenAI 兼容（1024d BGE-M3 / Qwen）** | Ollama / vLLM 本地模型 | 文档与查询文本向量化，按知识库独立指定 |
+| `ChannelAdapter` | **Web 工作台 + 网页嵌入（M2 接三端 IM）** | 飞书 / 钉钉 / 企业微信 / Slack | 员工聊天窗零安装无感干活与统一账号管控 |
 
-> 更多接口定义、数据模型、模块拆分与 WorkBuddy 企业版功能逐项核对请查看 [ARCHITECTURE.md](./ARCHITECTURE.md)、[WMA 功能对齐矩阵](./docs/WMA_PARITY.md)、[API 文档](./docs/API.md) 与 [可插拔驱动开发指南](./docs/PLUGINS.md)。
+> 更多接口定义、23 工具手册与接口规范请查看 [ARCHITECTURE.md](./ARCHITECTURE.md)、[23 个右路 Agent 工具全清单](./docs/TOOLS.md)、[WMA 功能对齐矩阵](./docs/WMA_PARITY.md)、[API 文档](./docs/API.md) 与 [可插拔驱动开发指南](./docs/PLUGINS.md)。
 
 ---
 

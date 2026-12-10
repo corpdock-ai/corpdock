@@ -27,6 +27,12 @@ var v5SQL string
 //go:embed migrations/006_graph_wiki_storage_v11.sql
 var v6SQL string
 
+//go:embed migrations/007_rag_v2_multimodal_pluggable.sql
+var v7SQL string
+
+//go:embed migrations/008_agent_tools_v2.sql
+var v8SQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -84,6 +90,12 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if _, err := s.Pool.Exec(ctx, v6SQL); err != nil {
 		return fmt.Errorf("run 006_graph_wiki_storage_v11.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v7SQL); err != nil {
+		return fmt.Errorf("run 007_rag_v2_multimodal_pluggable.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v8SQL); err != nil {
+		return fmt.Errorf("run 008_agent_tools_v2.sql migration: %w", err)
 	}
 	return nil
 }
@@ -476,6 +488,44 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		 WHERE key = 'pluggable_modules'
 		   AND (value->'doc_parser'->>'active' = 'markitdown' OR COALESCE(value->'doc_parser'->>'endpoint', '') = '')`,
 		`UPDATE knowledge_bases SET parser_driver = 'weknora-docreader' WHERE parser_driver = 'markitdown'`,
+
+		// ==================== v2.0.0 Seeds: Parser Engine Overrides & Rich KB Defaults ====================
+		`INSERT INTO system_settings (key, value) VALUES
+			('parser_engine_overrides', '{
+				"builtin_addr": "docreader:50051",
+				"mineru_endpoint": "",
+				"mineru_api_key_encrypted": "",
+				"mineru_cloud_api_key_encrypted": "",
+				"paddleocr_vl_endpoint": "",
+				"paddleocr_vl_model": "",
+				"paddleocr_vl_cloud_api_key_encrypted": "",
+				"opendataloader_enabled": true
+			}'::jsonb)
+		 ON CONFLICT (key) DO NOTHING`,
+
+		`UPDATE knowledge_bases
+		 SET chunking_config = '{"strategy":"auto","chunk_size":600,"chunk_overlap":100,"separators":["\n\n","\n","。","！","？"],"enable_parent_child":false,"parent_chunk_size":2400,"child_chunk_size":400,"preserve_tables":true,"enable_context_prefix":true}'::jsonb
+		 WHERE chunking_config = '{}'::jsonb`,
+
+		`UPDATE knowledge_bases
+		 SET image_processing_config = '{"enabled":true,"pipeline":"smart_vlm_ocr","vlm_model_id":"","custom_prompt":"","max_images_per_doc":12}'::jsonb
+		 WHERE image_processing_config = '{}'::jsonb`,
+
+		`UPDATE knowledge_bases
+		 SET audio_processing_config = '{"enabled":false,"asr_model_id":"","language":"zh","prompt":""}'::jsonb
+		 WHERE audio_processing_config = '{}'::jsonb`,
+
+		`UPDATE knowledge_bases
+		 SET graph_config = '{"enabled":true,"auto_extract_on_upload":false,"mode":"llm","entity_types":["组织/部门","人物/角色","制度/规范","流程/审批","金额/标准","系统/工具","风险条款","文档"],"relation_types":["属于","负责","审批","适用于","限制","触发","包含","关联"],"custom_instructions":"","max_hops":2,"auto_fuse":true}'::jsonb
+		 WHERE graph_config = '{}'::jsonb`,
+
+		`UPDATE knowledge_bases
+		 SET advanced_config = '{"enable_question_gen":false,"question_count":3,"question_instructions":"","enable_hyde":false,"enable_query_expansion":true,"enable_parent_resolve":true,"enable_neighbor_expand":true,"rerank_mode":"auto","rerank_threshold":0.2,"wiki_boost_factor":1.3}'::jsonb
+		 WHERE advanced_config = '{}'::jsonb`,
+
+		`UPDATE knowledge_bases
+		 SET parser_engine_rules = '[{"group":"pdf","extensions":["pdf"],"engine":"builtin"},{"group":"office","extensions":["doc","docx","xls","xlsx","ppt","pptx"],"engine":"builtin"},{"group":"text","extensions":["md","markdown","txt","csv","html","htm","epub","xmind"],"engine":"simple"},{"group":"image","extensions":["png","jpg","jpeg","webp","bmp","gif","tiff"],"engine":"builtin"}]'::jsonb
+		 WHERE parser_engine_rules = '[]'::jsonb`,
 	}
 
 	for _, q := range stmts {

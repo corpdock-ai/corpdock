@@ -8,6 +8,7 @@ import {
   Cpu,
   Database,
   FileText,
+  Globe,
   HardDrive,
   LayoutGrid,
   MessageSquare,
@@ -63,11 +64,12 @@ export default function CommandPaletteModal({
       { id: 'nav-auto', group: '日常工作区', label: '自动化任务', hint: '定时巡检与签名 Webhook', icon: Clock, action: () => onNavigateDaily('automations') },
 
       { id: 'set-general', group: '系统设置（⌘,）', label: '常规设置与模块显示开关', hint: '自定义侧边栏显示哪些模块', icon: Settings, action: () => onOpenSettings('general') },
-      { id: 'set-models', group: '系统设置（⌘,）', label: '模型管理', hint: 'Chat / Embedding / Rerank / VLM', icon: Cpu, action: () => onOpenSettings('models') },
+      { id: 'set-models', group: '系统设置（⌘,）', label: '模型管理', hint: '对话 / Embedding / ReRank / 视觉 / 语音', icon: Cpu, action: () => onOpenSettings('models') },
       { id: 'set-vectorstore', group: '系统设置（⌘,）', label: '检索与图谱引擎', hint: 'PostgreSQL 17 · pgvector + 2-Hop GraphRAG', icon: Database, action: () => onOpenSettings('vectorstore') },
-      { id: 'set-parser', group: '系统设置（⌘,）', label: '文档解析引擎', hint: 'WeKnora DocReader (MIT 独立 gRPC)', icon: Sparkles, action: () => onOpenSettings('parser') },
+      { id: 'set-parser', group: '系统设置（⌘,）', label: '解析引擎', hint: '8 引擎矩阵：DocReader / OpenDataLoader / MinerU / PaddleOCR-VL', icon: Sparkles, action: () => onOpenSettings('parser') },
       { id: 'set-storage', group: '系统设置（⌘,）', label: '存储引擎', hint: 'RustFS 本地 S3 · 对象桶与云迁移', icon: HardDrive, action: () => onOpenSettings('storage') },
       { id: 'set-sandbox', group: '系统设置（⌘,）', label: '沙箱配置', hint: 'Docker 断网沙箱 + 离线 Semble', icon: Box, action: () => onOpenSettings('sandbox') },
+      { id: 'set-web-search', group: '系统设置（⌘,）', label: '网络搜索', hint: 'DuckDuckGo / 博查 / Tavily / Brave / SearXNG', icon: Globe, action: () => onOpenSettings('web_search') },
       { id: 'set-wiki', group: '系统设置（⌘,）', label: 'Wiki 引擎', hint: 'CorpDock 双源 Living Wiki 与 Mermaid', icon: BookOpen, action: () => onOpenSettings('wiki_engine') },
       { id: 'set-channels', group: '系统设置（⌘,）', label: 'IM 接入与网页嵌入', hint: '飞书 / 钉钉 / 企业微信 / Embed', icon: Radio, action: () => onOpenSettings('channels') },
       { id: 'set-org', group: '系统设置（⌘,）', label: '组织与三端账号', hint: '部门 RBAC 与离职秒停', icon: Users, action: () => onOpenSettings('org') },
@@ -175,11 +177,11 @@ export default function CommandPaletteModal({
                       onClose()
                     }}
                     className={`flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left text-xs transition ${
-                      isAct ? 'bg-[#EDF2FE] text-[#165DFF]' : 'text-[#1D2129] hover:bg-[#F7F8FA]'
+                      isAct ? 'bg-[#E8F8EE] text-[#059669]' : 'text-[#1D2129] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#165DFF]' : 'text-[#86909C]'}`} />
+                      <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#07C160]' : 'text-[#86909C]'}`} />
                       <span className="truncate font-medium">{item.label}</span>
                     </span>
                     <span className="shrink-0 truncate text-[11px] text-[#86909C]">{item.hint}</span>

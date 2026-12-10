@@ -448,7 +448,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               setCreateMode('zip')
               setShowCreate(true)
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0E42D2]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#06AD56]"
           >
             <Upload className="h-3.5 w-3.5" />
             上传 / 新建技能包
@@ -471,7 +471,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
             onClick={() => setTab(t.id as SkillsTab)}
             className={`border-b-2 pb-2.5 text-xs font-medium transition ${
               tab === t.id
-                ? 'border-[#165DFF] text-[#165DFF]'
+                ? 'border-[#07C160] text-[#059669]'
                 : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
             }`}
           >
@@ -512,7 +512,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                       setSelectedIds([])
                     }}
                     className={`rounded-md px-3 py-1 font-medium transition ${
-                      sourceFilter === s.id ? 'bg-[#EDF2FE] text-[#165DFF]' : 'text-[#4E5969]'
+                      sourceFilter === s.id ? 'bg-[#E8F8EE] text-[#059669]' : 'text-[#4E5969]'
                     }`}
                   >
                     {s.label}
@@ -533,15 +533,15 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
             </div>
 
             {selectedIds.length > 0 && (
-              <div className="flex items-center gap-2 rounded-lg border border-[#D4E3FC] bg-[#EDF2FE] px-3 py-1.5 text-xs">
-                <span className="font-semibold text-[#165DFF]">已选 {selectedIds.length} 项：</span>
+              <div className="flex items-center gap-2 rounded-lg border border-[#C2ECD3] bg-[#E8F8EE] px-3 py-1.5 text-xs">
+                <span className="font-semibold text-[#059669]">已选 {selectedIds.length} 项：</span>
                 <button onClick={() => runBatch('enable')} className="rounded bg-white px-2.5 py-1 font-medium text-emerald-700 hover:bg-emerald-50">
                   批量启用
                 </button>
                 <button onClick={() => runBatch('disable')} className="rounded bg-white px-2.5 py-1 font-medium text-[#4E5969] hover:bg-[#F7F8FA]">
                   批量停用
                 </button>
-                <button onClick={() => setShowBatchScope(true)} className="rounded bg-white px-2.5 py-1 font-medium text-[#165DFF] hover:bg-[#F0F6FF]">
+                <button onClick={() => setShowBatchScope(true)} className="rounded bg-white px-2.5 py-1 font-medium text-[#059669] hover:bg-[#F6FDF9]">
                   批量改可见范围
                 </button>
               </div>
@@ -560,7 +560,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                       onChange={(e) =>
                         setSelectedIds(e.target.checked ? filteredSkills.map((s) => s.id) : [])
                       }
-                      className="accent-[#165DFF]"
+                      className="accent-[#07C160]"
                     />
                   </th>
                   <th className="px-3 py-3">技能名称 / 包结构</th>
@@ -587,17 +587,17 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                               e.target.checked ? [...selectedIds, sk.id] : selectedIds.filter((x) => x !== sk.id),
                             )
                           }
-                          className="accent-[#165DFF]"
+                          className="accent-[#07C160]"
                         />
                       </td>
                       <td className="max-w-sm px-3 py-3">
                         <div className="flex items-start gap-2.5">
-                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E8F8EE] text-[#059669]">
                             <Sparkles className="h-4 w-4" />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
-                              <button onClick={() => openSkillIDE(sk)} className="truncate hover:text-[#165DFF]">
+                              <button onClick={() => openSkillIDE(sk)} className="truncate hover:text-[#059669]">
                                 {sk.name}
                               </button>
                               {sk.is_featured && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />}
@@ -605,7 +605,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                             <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#86909C]">
                               <span>{sk.slug}</span>
                               <span>·</span>
-                              <span className="text-[#165DFF]">{sk.file_count ?? 1} 个包文件</span>
+                              <span className="text-[#059669]">{sk.file_count ?? 1} 个包文件</span>
                             </div>
                           </div>
                         </div>
@@ -615,7 +615,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                         <span
                           className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-[10px] ${
                             sk.source === 'builtin'
-                              ? 'bg-[#EDF2FE] text-[#165DFF]'
+                              ? 'bg-[#E8F8EE] text-[#059669]'
                               : 'bg-[#F2F3F5] text-[#4E5969]'
                           }`}
                         >
@@ -668,21 +668,21 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                           checked={sk.enabled}
                           title={isBlocked ? '命中高危扫描阻断，不可直接启用' : '启用或停用技能'}
                           onChange={() => toggleSkillEnabled(sk)}
-                          className="h-4 w-4 accent-[#165DFF] disabled:cursor-not-allowed disabled:opacity-40"
+                          className="h-4 w-4 accent-[#07C160] disabled:cursor-not-allowed disabled:opacity-40"
                         />
                       </td>
                       <td className="px-3 py-3 text-right">
                         <div className="inline-flex items-center gap-2">
                           <button
                             onClick={() => openSkillIDE(sk)}
-                            className="inline-flex items-center gap-1 font-medium text-[#165DFF] hover:underline"
+                            className="inline-flex items-center gap-1 font-medium text-[#059669] hover:underline"
                           >
                             <FolderOpen className="h-3.5 w-3.5" />
                             文件与配置
                           </button>
                           <a
                             href={`/api/v1/skills/${sk.id}/export-zip`}
-                            className="text-[#4E5969] hover:text-[#165DFF]"
+                            className="text-[#4E5969] hover:text-[#059669]"
                             title="导出 .zip 技能包"
                           >
                             <Download className="h-3.5 w-3.5" />
@@ -718,18 +718,18 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     type="checkbox"
                     checked={secCfg.featured_skills_enabled !== false}
                     onChange={(e) => saveSecPatch({ featured_skills_enabled: e.target.checked })}
-                    className="accent-[#165DFF]"
+                    className="accent-[#07C160]"
                   />
                   显示在客户端
                 </label>
-                <span className="rounded-full bg-[#EDF2FE] px-2.5 py-0.5 font-medium text-[#165DFF]">
+                <span className="rounded-full bg-[#E8F8EE] px-2.5 py-0.5 font-medium text-[#059669]">
                   当前精选 {featuredSkills.length} / {secCfg.featured_skills_limit || 20}
                 </span>
               </div>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {featuredSkills.map((sk) => (
-                <div key={sk.id} className="rounded-xl border border-[#D4E3FC] bg-[#F7FAFF] p-3.5">
+                <div key={sk.id} className="rounded-xl border border-[#C2ECD3] bg-[#F6FDF9] p-3.5">
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-[#1D2129]">{sk.name}</span>
                     <button onClick={() => toggleFeatured(sk)} className="text-[10px] text-rose-500 hover:underline">
@@ -758,7 +758,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                       className={`shrink-0 rounded-md px-2.5 py-1 text-[11px] font-medium ${
                         sk.is_featured
                           ? 'bg-amber-50 text-amber-700'
-                          : 'bg-[#EDF2FE] text-[#165DFF] hover:bg-[#165DFF] hover:text-white'
+                          : 'bg-[#E8F8EE] text-[#059669] hover:bg-[#07C160] hover:text-white'
                       }`}
                     >
                       {sk.is_featured ? '已精选 ★' : '+ 加入精选'}
@@ -786,7 +786,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                         type="checkbox"
                         checked={c.visible}
                         onChange={(e) => updateCategory(c.id, { visible: e.target.checked })}
-                        className="accent-[#165DFF]"
+                        className="accent-[#07C160]"
                       />
                       显示
                     </label>
@@ -807,7 +807,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               </div>
               <button
                 onClick={() => setShowNewCat(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#06AD56]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 新增二级分类
@@ -898,7 +898,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     }
                     className={`rounded-lg border px-3 py-2 text-left font-medium ${
                       cur === opt.id
-                        ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]'
+                        ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]'
                         : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]'
                     }`}
                   >
@@ -924,7 +924,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   onClick={() => saveSecPatch({ new_builtin_skill_default_enabled: o.val })}
                   className={`rounded-lg border px-4 py-2 font-medium ${
                     (secCfg.new_builtin_skill_default_enabled ?? true) === o.val
-                      ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]'
+                      ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]'
                       : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]'
                   }`}
                 >
@@ -946,7 +946,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   key={d}
                   onClick={() => setStatsDays(d as any)}
                   className={`rounded-lg px-3 py-1.5 font-medium ${
-                    statsDays === d ? 'bg-[#165DFF] text-white' : 'border border-[#E5E7EB] bg-white text-[#4E5969]'
+                    statsDays === d ? 'bg-[#07C160] text-white' : 'border border-[#E5E7EB] bg-white text-[#4E5969]'
                   }`}
                 >
                   近 {d} 天
@@ -955,7 +955,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
             </div>
             <a
               href={`/api/v1/skills/stats?days=${statsDays}&export=csv`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#059669] hover:bg-[#E8F8EE]"
             >
               <Download className="h-3.5 w-3.5" />
               导出 CSV 报表
@@ -965,7 +965,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
           <div className="grid gap-4 md:grid-cols-3">
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
               <div className="text-xs text-[#86909C]">累计真实技能调用次数（近 {statsDays} 天）</div>
-              <div className="mt-1 text-2xl font-bold text-[#165DFF]">{stats?.total_invokes ?? 0}</div>
+              <div className="mt-1 text-2xl font-bold text-[#059669]">{stats?.total_invokes ?? 0}</div>
             </div>
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
               <div className="text-xs text-[#86909C]">技能与 Agent 挂载绑定总数</div>
@@ -980,7 +980,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
           {(stats?.trend || []).length > 0 && (
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
               <div className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
-                <BarChart3 className="h-4 w-4 text-[#165DFF]" />
+                <BarChart3 className="h-4 w-4 text-[#059669]" />
                 每日调用趋势
               </div>
               <div className="h-48 w-full">
@@ -990,7 +990,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     <XAxis dataKey="day" tick={{ fontSize: 11 }} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                     <Tooltip />
-                    <Area type="monotone" dataKey="invokes" stroke="#165DFF" fill="#EDF2FE" strokeWidth={2} />
+                    <Area type="monotone" dataKey="invokes" stroke="#07C160" fill="#EDF2FE" strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -1015,7 +1015,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     <td className="px-4 py-3 font-medium text-[#1D2129]">{it.skill_name}</td>
                     <td className="px-4 py-3 text-[#4E5969]">{it.source === 'builtin' ? '官方内置' : '企业自建'}</td>
                     <td className="px-4 py-3 text-[#4E5969]">{it.category}</td>
-                    <td className="px-4 py-3 font-mono font-semibold text-[#165DFF]">{it.invoke_count}</td>
+                    <td className="px-4 py-3 font-mono font-semibold text-[#059669]">{it.invoke_count}</td>
                     <td className="px-4 py-3 font-mono text-[#4E5969]">{it.unique_users}</td>
                     <td className="px-4 py-3 font-mono text-[#4E5969]">{it.bound_agents}</td>
                   </tr>
@@ -1032,14 +1032,14 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
           <div className="flex h-[88vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <div className="flex items-center gap-2.5">
-                <FolderOpen className="h-4 w-4 text-[#165DFF]" />
+                <FolderOpen className="h-4 w-4 text-[#059669]" />
                 <div>
                   <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
                     {ideSkill.name}
                     <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#4E5969]">
                       /workspace/skills/{ideSkill.slug}/
                     </span>
-                    <span className="rounded bg-[#EDF2FE] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#165DFF]">
+                    <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#059669]">
                       {ideSkill.version}
                     </span>
                   </div>
@@ -1051,7 +1051,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               <div className="flex items-center gap-2">
                 <a
                   href={`/api/v1/skills/${ideSkill.id}/export-zip`}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   导出 .zip
@@ -1070,7 +1070,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     <span className="font-semibold text-[#1D2129]">技能包文件树 ({ideFiles.length})</span>
                     <button
                       onClick={() => setShowNewFileInput((v) => !v)}
-                      className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#165DFF] hover:underline"
+                      className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#059669] hover:underline"
                     >
                       <Plus className="h-3 w-3" />
                       新建文件
@@ -1083,11 +1083,11 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                         value={newFilePath}
                         onChange={(e) => setNewFilePath(e.target.value)}
                         placeholder="如 scripts/run.py 或 references/guide.md"
-                        className="h-8 flex-1 rounded-lg border border-[#165DFF] bg-white px-2 font-mono text-[11px]"
+                        className="h-8 flex-1 rounded-lg border border-[#07C160] bg-white px-2 font-mono text-[11px]"
                       />
                       <button
                         onClick={createIDEFile}
-                        className="rounded-lg bg-[#165DFF] px-2.5 text-[11px] font-medium text-white"
+                        className="rounded-lg bg-[#07C160] px-2.5 text-[11px] font-medium text-white"
                       >
                         创建
                       </button>
@@ -1100,7 +1100,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                         key={f.path}
                         className={`flex items-center justify-between rounded-lg px-2.5 py-2 transition ${
                           activeFilePath === f.path
-                            ? 'bg-[#EDF2FE] font-medium text-[#165DFF]'
+                            ? 'bg-[#E8F8EE] font-medium text-[#059669]'
                             : 'text-[#4E5969] hover:bg-white'
                         }`}
                       >
@@ -1136,7 +1136,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                           <label
                             key={d.id}
                             className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[11px] ${
-                              checked ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]' : 'border-[#E5E7EB] bg-white text-[#4E5969]'
+                              checked ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]' : 'border-[#E5E7EB] bg-white text-[#4E5969]'
                             }`}
                           >
                             <input
@@ -1145,7 +1145,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                               onChange={() =>
                                 setIdeDepts(checked ? ideDepts.filter((x) => x !== d.id) : [...ideDepts, d.id])
                               }
-                              className="accent-[#165DFF]"
+                              className="accent-[#07C160]"
                             />
                             {d.name}
                           </label>
@@ -1185,7 +1185,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
 
                   <button
                     onClick={saveIDEScopeAndEnv}
-                    className="w-full rounded-lg border border-[#165DFF] bg-white py-1.5 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+                    className="w-full rounded-lg border border-[#07C160] bg-white py-1.5 text-xs font-medium text-[#059669] hover:bg-[#E8F8EE]"
                   >
                     保存权限范围与环境变量
                   </button>
@@ -1198,7 +1198,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   <span className="font-mono font-semibold text-[#1D2129]">{activeFilePath}</span>
                   <button
                     onClick={saveIDEFile}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
                   >
                     <Save className="h-3.5 w-3.5" />
                     保存文件并触发安全扫描
@@ -1246,7 +1246,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 <div className="flex items-center gap-2">
                   <a
                     href={`/api/v1/skills/${scanModalSkill.id}/scan-report?format=md`}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#165DFF]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#059669]"
                   >
                     <Download className="h-3.5 w-3.5" />
                     下载报告 (.md)
@@ -1338,7 +1338,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     onClick={() => setCreateMode(m.id as any)}
                     className={`rounded-lg border px-3.5 py-2 font-medium ${
                       createMode === m.id
-                        ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]'
+                        ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]'
                         : 'border-[#E5E7EB] text-[#4E5969]'
                     }`}
                   >
@@ -1404,7 +1404,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               </div>
 
               {createMode === 'zip' ? (
-                <div className="rounded-xl border border-dashed border-[#165DFF]/50 bg-[#F5F9FF] p-5 text-center">
+                <div className="rounded-xl border border-dashed border-[#07C160]/50 bg-[#F5F9FF] p-5 text-center">
                   <input
                     ref={zipRef}
                     type="file"
@@ -1416,14 +1416,14 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     }}
                   />
                   <p className="text-xs font-medium text-[#1D2129]">
-                    规范目录结构：根目录含 <code className="text-[#165DFF]">SKILL.md</code>，可选{' '}
+                    规范目录结构：根目录含 <code className="text-[#059669]">SKILL.md</code>，可选{' '}
                     <code>manifest.yaml</code> / <code>scripts/</code> / <code>references/</code> / <code>assets/</code>
                   </p>
                   <p className="mt-1 text-[11px] text-[#86909C]">上传后自动校验 Zip-Slip 并运行静态安全扫描</p>
                   <button
                     disabled={zipUploading}
                     onClick={() => zipRef.current?.click()}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white hover:bg-[#06AD56]"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     {zipUploading ? '解压并扫描中...' : '选择本地 .zip 技能包上传'}
@@ -1446,7 +1446,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   type="checkbox"
                   checked={newSaveEnable}
                   onChange={(e) => setNewSaveEnable(e.target.checked)}
-                  className="accent-[#165DFF]"
+                  className="accent-[#07C160]"
                 />
                 扫描通过后自动启用并下发
               </label>
@@ -1456,7 +1456,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 <button onClick={() => setShowCreate(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]">
                   取消
                 </button>
-                <button onClick={createManualSkill} className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]">
+                <button onClick={createManualSkill} className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]">
                   创建并触发安全扫描
                 </button>
               </div>
@@ -1474,12 +1474,12 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               {departments.map((d) => {
                 const c = batchDepts.includes(d.id)
                 return (
-                  <label key={d.id} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 ${c ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]' : 'border-[#E5E7EB]'}`}>
+                  <label key={d.id} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 ${c ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]' : 'border-[#E5E7EB]'}`}>
                     <input
                       type="checkbox"
                       checked={c}
                       onChange={() => setBatchDepts(c ? batchDepts.filter((x) => x !== d.id) : [...batchDepts, d.id])}
-                      className="accent-[#165DFF]"
+                      className="accent-[#07C160]"
                     />
                     {d.name}
                   </label>
@@ -1490,7 +1490,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               <button onClick={() => setShowBatchScope(false)} className="rounded-lg border border-[#E5E7EB] px-3 py-1.5">
                 取消
               </button>
-              <button onClick={() => runBatch('scope')} className="rounded-lg bg-[#165DFF] px-4 py-1.5 font-medium text-white">
+              <button onClick={() => runBatch('scope')} className="rounded-lg bg-[#07C160] px-4 py-1.5 font-medium text-white">
                 确认批量更新
               </button>
             </div>
@@ -1515,8 +1515,8 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 {departments.map((d) => {
                   const c = catDepts.includes(d.id)
                   return (
-                    <label key={d.id} className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 ${c ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]' : 'border-[#E5E7EB]'}`}>
-                      <input type="checkbox" checked={c} onChange={() => setCatDepts(c ? catDepts.filter((x) => x !== d.id) : [...catDepts, d.id])} className="accent-[#165DFF]" />
+                    <label key={d.id} className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-1 ${c ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]' : 'border-[#E5E7EB]'}`}>
+                      <input type="checkbox" checked={c} onChange={() => setCatDepts(c ? catDepts.filter((x) => x !== d.id) : [...catDepts, d.id])} className="accent-[#07C160]" />
                       {d.name}
                     </label>
                   )
@@ -1525,7 +1525,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
             </div>
             <div className="flex justify-end gap-2 pt-2">
               <button onClick={() => setShowNewCat(false)} className="rounded-lg border border-[#E5E7EB] px-3 py-1.5">取消</button>
-              <button onClick={createCategory} className="rounded-lg bg-[#165DFF] px-4 py-1.5 font-medium text-white">创建分类</button>
+              <button onClick={createCategory} className="rounded-lg bg-[#07C160] px-4 py-1.5 font-medium text-white">创建分类</button>
             </div>
           </div>
         </div>

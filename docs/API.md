@@ -1,10 +1,10 @@
-# CorpDock REST & SSE API 参考（v1.3.0）
+# CorpDock REST & SSE API 参考（v2.0.0）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
 ## 1. 系统与可插拔模块空间
 - `GET /api/v1/health`：服务与 PostgreSQL 连通性健康检查
-- `GET /api/v1/system/drivers`：查看当前已挂载的 6 大核心 Go Driver
+- `GET /api/v1/system/drivers`：查看当前已挂载的 10 大可插拔核心 Go Driver（Registry）
 - `GET /api/v1/system/modules`：读取数据库中的模块空间热插拔配置
 - `PUT /api/v1/system/modules`：更新 `agent_engine` / `sandbox_runtime` / `knowledge_engine` / `doc_parser` / `embedding_provider` 策略
 
@@ -128,7 +128,17 @@
 - `GET /api/v1/wikis/{id}/export`：导出完整 Markdown ZIP 并自动归档快照至 RustFS/S3（`wiki/exports/...`）
 - `GET/PUT /api/v1/wiki/plugins`：Wiki 引擎与外部 DeepWiki 插件配置
 
-## 13. 独立官方 WeKnora DocReader 文档解析诊断（v1.3.0）
+## 13. 独立官方 WeKnora DocReader 文档解析与 8 引擎矩阵（v1.3 → v2.0）
 
 - `GET /api/v1/parser/info`：调用 WeKnora DocReader gRPC `GetInfo` + `ListEngines`，返回实时在线状态、版本、延迟及全部可用引擎与支持的文件后缀列表
 - `POST /api/v1/parser/test`：支持传入自定义 `endpoint` 与 `auth_token`，实时探测目标 DocReader gRPC 节点连通性与能力
+- `GET /api/v1/parser/engines`：返回 8 大解析引擎状态矩阵（`内置 / Simple / MarkItDown / OpenDataLoader / MinerU / MinerU Cloud / PaddleOCR-VL / PaddleOCR-VL Cloud`）与当前脱敏覆盖配置
+- `PUT /api/v1/parser/engines`：持久化解析引擎端点与云 API Key（AES-256-GCM 加密 + SSRF 校验），在解析调用时优先透传给 DocReader
+
+## 14. v2.0.0 纯右路 Agent 工具目录、多模态 RAG、文档阅读与企业联网搜索
+
+- `GET /api/v1/tools/catalog`：返回 23 个内置右路 Agent 工具的分组目录、风险级别与能力说明，供智能体配置页「工具白名单」与对话页能力抽屉消费
+- `GET /api/v1/knowledge-bases/{id}/documents/{docId}`：获取单篇文档的完整解析 Markdown、自动摘要、目录 TOC、标签、切片统计与 RustFS 多模态归档图片列表（用于前端「文档在线阅读抽屉」）
+- `POST /api/v1/knowledge-bases/recommend-graph-tags`：基于知识库名称与领域描述，由大模型一键推荐专属知识图谱实体标签与关系类型
+- `POST /api/v1/knowledge-bases/search`（v2.0 增强字段）：新增 `rerank_mode`（`auto | remote | llm | local | off`）与 `use_hyde`（布尔），响应新增 `rerank_driver`、`hyde_used` 与每条命中的 `parent_resolved`、`image_url`、`chunk_type`
+- `GET / PUT /api/v1/web-search/settings`、`POST /api/v1/web-search/test`：配置 5 大可插拔企业联网搜索引擎（`duckduckgo / bocha / tavily / brave / searxng`）、域名黑名单与总开关，并支持在线试搜验证

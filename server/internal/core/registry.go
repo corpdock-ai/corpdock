@@ -4,13 +4,16 @@ import "fmt"
 
 // Registry manages all active pluggable drivers selected by configuration.
 type Registry struct {
-	Agent     AgentEngine
-	Sandbox   SandboxRuntime
-	Knowledge KnowledgeEngine
-	Parser    DocParser
-	Embedding EmbeddingProvider
-	Storage   ObjectStore
-	Channels  map[string]ChannelAdapter
+	Agent      AgentEngine
+	Sandbox    SandboxRuntime
+	Knowledge  KnowledgeEngine
+	Parser     DocParser
+	Embedding  EmbeddingProvider
+	Storage    ObjectStore
+	Chunker    ChunkingStrategy
+	Reranker   Reranker
+	Multimodal MultimodalProcessor
+	Channels   map[string]ChannelAdapter
 }
 
 func NewRegistry() *Registry {
@@ -30,13 +33,16 @@ func (r *Registry) Summary() map[string]any {
 		channels = append(channels, name)
 	}
 	return map[string]any{
-		"agent_engine":       safeName(r.Agent),
-		"sandbox_runtime":    safeName(r.Sandbox),
-		"knowledge_engine":   safeName(r.Knowledge),
-		"doc_parser":         safeName(r.Parser),
-		"embedding_provider": safeName(r.Embedding),
-		"object_storage":     safeName(r.Storage),
-		"channels":           channels,
+		"agent_engine":         safeName(r.Agent),
+		"sandbox_runtime":      safeName(r.Sandbox),
+		"knowledge_engine":     safeName(r.Knowledge),
+		"doc_parser":           safeName(r.Parser),
+		"chunking_strategy":    safeName(r.Chunker),
+		"reranker":             safeName(r.Reranker),
+		"multimodal_processor": safeName(r.Multimodal),
+		"embedding_provider":   safeName(r.Embedding),
+		"object_storage":       safeName(r.Storage),
+		"channels":             channels,
 	}
 }
 

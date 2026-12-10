@@ -64,8 +64,13 @@ func main() {
 	} else {
 		log.Printf("ObjectStore ready: %s", objStore.Name())
 	}
-	parser := drivers.NewWeKnoraDocReaderParser(cfg.DocReaderAddr, cfg.DocReaderAuthToken, store, objStore)
-	log.Printf("DocParser ready: %s", parser.Name())
+	multimodal := drivers.NewOpenAIMultimodalProcessor(store, vault)
+	parser := drivers.NewWeKnoraDocReaderParser(cfg.DocReaderAddr, cfg.DocReaderAuthToken, store, objStore).
+		WithVault(vault).
+		WithMultimodal(multimodal)
+	chunker := drivers.NewAdaptiveChunker()
+	reranker := drivers.NewCompositeReranker(store, vault)
+	log.Printf("DocParser ready: %s | Chunker: %s | Reranker: %s", parser.Name(), chunker.Name(), reranker.Name())
 	billing := gov.NewBillingEngine(store)
 	exporter := observability.NewExporter(store)
 	agentEngine := drivers.NewEinoAgentEngine(cfg, store, vault, sb, kb, billing, exporter).WithObjectStore(objStore)
@@ -80,6 +85,9 @@ func main() {
 	reg.Parser = parser
 	reg.Embedding = emb
 	reg.Storage = objStore
+	reg.Chunker = chunker
+	reg.Reranker = reranker
+	reg.Multimodal = multimodal
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -88,7 +96,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("CorpDock v1.3.0 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s, storage=%s)",
+		log.Printf("CorpDock v2.0.0 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s, storage=%s)",
 			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Parser.Name(), reg.Storage.Name())
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)

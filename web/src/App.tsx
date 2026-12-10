@@ -257,12 +257,12 @@ export default function App() {
               onClick={startNewChat}
               className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-[#EFEFEF]/60"
             >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#165DFF] text-xs font-bold text-white shadow-xs">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#07C160] text-xs font-bold text-white shadow-xs">
                 C
               </div>
               <div className="flex items-baseline gap-1.5">
                 <span className="text-[14px] font-bold tracking-tight text-[#1D2129]">CorpDock</span>
-                <span className="rounded bg-[#EDF2FE] px-1 py-0 text-[9px] font-semibold text-[#165DFF]">
+                <span className="rounded bg-[#E8F8EE] px-1.5 py-0 text-[9px] font-semibold text-[#059669]">
                   企业版
                 </span>
               </div>
@@ -307,14 +307,14 @@ export default function App() {
                 title={item.label}
                 className={`group flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] transition ${
                   active
-                    ? 'bg-[#EDF2FE] font-semibold text-[#165DFF]'
+                    ? 'bg-[#E8F8EE] font-semibold text-[#059669]'
                     : 'text-[#374151] hover:bg-[#EFEFEF]/80 hover:text-[#1D2129]'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Icon
                     className={`h-4 w-4 shrink-0 ${
-                      active ? 'text-[#165DFF]' : 'text-[#6B7280] group-hover:text-[#1D2129]'
+                      active ? 'text-[#07C160]' : 'text-[#6B7280] group-hover:text-[#1D2129]'
                     }`}
                   />
                   {!collapsed && <span className="truncate">{item.label}</span>}
@@ -357,7 +357,7 @@ export default function App() {
                       onClick={() => openRecentSession(s)}
                       className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-xs transition ${
                         isAct
-                          ? 'bg-[#EDF2FE] font-medium text-[#165DFF]'
+                          ? 'bg-[#E8F8EE] font-medium text-[#059669]'
                           : 'text-[#4E5969] hover:bg-[#EFEFEF]/80 hover:text-[#1D2129]'
                       }`}
                     >
@@ -415,9 +415,9 @@ export default function App() {
             </button>
             {!collapsed && (
               <button
-                onClick={() => openSettings('vectorstore')}
+                onClick={() => openSettings('models')}
                 title="系统设置与可插拔引擎 (⌘,)"
-                className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-white hover:text-[#165DFF]"
+                className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-white hover:text-[#059669]"
               >
                 <Settings className="h-4 w-4" />
               </button>
@@ -427,14 +427,14 @@ export default function App() {
       </aside>
 
       {/* ==================== RIGHT CLEAN WORKSPACE CANVAS ==================== */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#F7F8FA]">
+      <div className="flex min-w-0 flex-1 flex-col bg-[#FAFAFA]">
         {/* Minimalist Top Bar (Clean & Unobtrusive) */}
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#EBECEF] bg-white px-5">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#EAECEF] bg-white px-5">
           <div className="flex items-center gap-2 text-xs">
             <span className="font-semibold text-[#1D2129]">{DAILY_TITLES[nav]}</span>
             {nav === 'knowledge' && (
               <span className="hidden text-[11px] text-[#86909C] sm:inline">
-                · 支持文档、FAQ 问答与 LLM 2-Hop 知识图谱
+                · 支持多模态文档、父子分块、VLM 视觉识图与 2-Hop 知识图谱
               </span>
             )}
             {nav === 'wiki' && (
@@ -447,7 +447,7 @@ export default function App() {
           <div className="flex items-center gap-2 text-xs">
             <button
               onClick={() => setCmdkOpen(true)}
-              className="hidden h-7 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 text-[11px] text-[#6B7280] transition hover:border-[#165DFF]/50 hover:text-[#1D2129] sm:inline-flex"
+              className="hidden h-7 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-[#FAFAFA] px-2.5 text-[11px] text-[#6B7280] transition hover:border-[#07C160]/50 hover:text-[#1D2129] sm:inline-flex"
             >
               <Search className="h-3 w-3" />
               <span>快捷跳转</span>
@@ -458,22 +458,22 @@ export default function App() {
               onClick={() => openSettings('about')}
               className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition ${
                 health.status === 'ok'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70'
+                  ? 'border-[#C2ECD3] bg-[#E8F8EE] text-[#059669] hover:bg-[#D8F3E2]'
                   : 'border-amber-200 bg-amber-50 text-amber-700'
               }`}
-              title="查看四容器健康状态与可插拔驱动"
+              title="查看 5 容器健康状态与 10 大可插拔驱动"
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  health.status === 'ok' ? 'bg-emerald-500' : 'bg-amber-500'
+                  health.status === 'ok' ? 'bg-[#07C160]' : 'bg-amber-500'
                 }`}
               />
-              {health.status === 'ok' ? 'PG17 · RustFS · 沙箱在线' : '服务检测中'}
+              {health.status === 'ok' ? 'PG17 · RustFS · DocReader · 沙箱在线' : '服务检测中'}
             </button>
 
             <button
               onClick={() => openSettings('general')}
-              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-medium text-[#374151] transition hover:border-[#165DFF] hover:text-[#165DFF]"
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-[11px] font-medium text-[#374151] transition hover:border-[#07C160] hover:text-[#059669]"
             >
               <Settings className="h-3.5 w-3.5" />
               <span>系统设置</span>
@@ -522,7 +522,7 @@ export default function App() {
           )}
 
           {nav === 'knowledge' && (
-            <KnowledgePage departments={departments} onReloadGlobal={loadGlobal} />
+            <KnowledgePage models={models} departments={departments} onReloadGlobal={loadGlobal} />
           )}
 
           {nav === 'wiki' && <WikiPage kbs={kbs} onReloadGlobal={loadGlobal} />}

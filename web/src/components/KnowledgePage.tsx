@@ -10,6 +10,7 @@ import {
   FileUp,
   Globe,
   HelpCircle,
+  Image as ImageIcon,
   Layers,
   Lock,
   Network,
@@ -19,6 +20,7 @@ import {
   Save,
   Scissors,
   Search,
+  Settings2,
   Sliders,
   Sparkles,
   Tag,
@@ -31,14 +33,18 @@ import {
   KBChunkItem,
   KBDocItem,
   KBItem,
+  ModelItem,
   RAGPluginsConfig,
   RankedHitItem,
   apiJSON,
 } from '../lib/api'
+import DocumentPreviewDrawer from './DocumentPreviewDrawer'
 import KBFAQWorkbench from './KBFAQWorkbench'
 import KBGraphPanel from './KBGraphPanel'
+import KnowledgeBaseWizardModal from './KnowledgeBaseWizardModal'
 
 interface Props {
+  models: ModelItem[]
   departments: DepartmentItem[]
   onReloadGlobal?: () => void
 }
@@ -54,7 +60,7 @@ const SAMPLE_CHUNK_MD = `# 2026 差旅与采购报销规范
 ## 3. 分层审批权限
 单笔 2000 元以下由直属部门主管审批；2000 元及以上须财务主管复核并提交总经理审批。`
 
-export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
+export default function KnowledgePage({ models, departments, onReloadGlobal }: Props) {
   const [kbs, setKbs] = useState<KBItem[]>([])
   const [selectedKbId, setSelectedKbId] = useState<string | null>(null)
   const [detailTab, setDetailTab] = useState<'docs' | 'faq' | 'graph' | 'search' | 'settings' | 'plugins'>('docs')
@@ -64,19 +70,17 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
   // Global plugins view shortcut
   const [showGlobalPlugins, setShowGlobalPlugins] = useState(false)
 
-  // Create KB modal
-  const [showCreateKB, setShowCreateKB] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newDesc, setNewDesc] = useState('')
-  const [newType, setNewType] = useState<'document' | 'faq'>('document')
-  const [newDepts, setNewDepts] = useState<string[]>(['dept-root'])
-  const [newParser, setNewParser] = useState('weknora-docreader')
-  const [newChunkSize, setNewChunkSize] = useState(600)
-  const [newChunkOverlap, setNewChunkOverlap] = useState(100)
+  // v2.0 10-Tab Create / Edit KB Wizard Modal (Screenshot 3 Parity)
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [wizardMode, setWizardMode] = useState<'create' | 'edit'>('create')
+  const [wizardKB, setWizardKB] = useState<KBItem | null>(null)
 
-  // Detail: Documents & Chunks
+  // Detail: Documents, Batch Upload Queue & Chunks
   const [docs, setDocs] = useState<KBDocItem[]>([])
   const [uploadingFile, setUploadingFile] = useState(false)
+  const [uploadQueue, setUploadQueue] = useState<
+    Array<{ name: string; status: 'pending' | 'uploading' | 'done' | 'error'; detail?: string }>
+  >([])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [showPasteDoc, setShowPasteDoc] = useState(false)
   const [docFilename, setDocFilename] = useState('')
@@ -108,8 +112,9 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
   const [testTags, setTestTags] = useState('')
   const [testNeighborWindow, setTestNeighborWindow] = useState(true)
 
-  // Chunk Inspector Modal
+  // Chunk Inspector Modal & Document Preview Drawer
   const [inspectDoc, setInspectDoc] = useState<KBDocItem | null>(null)
+  const [previewDoc, setPreviewDoc] = useState<KBDocItem | null>(null)
   const [chunks, setChunks] = useState<KBChunkItem[]>([])
   const [editingChunkId, setEditingChunkId] = useState<string | null>(null)
   const [editingChunkText, setEditingChunkText] = useState('')
@@ -123,11 +128,14 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
   const [testThreshold, setTestThreshold] = useState(0.18)
   const [testMMR, setTestMMR] = useState(true)
   const [testMMRLambda, setTestMMRLambda] = useState(0.7)
-  const [testRerank, setTestRerank] = useState(false)
+  const [testRerankMode, setTestRerankMode] = useState<'auto' | 'remote' | 'llm' | 'local' | 'off'>('auto')
+  const [testHyDE, setTestHyDE] = useState(false)
   const [testScopeOnlyCurrent, setTestScopeOnlyCurrent] = useState(false)
   const [searchResult, setSearchResult] = useState<{
     items: RankedHitItem[]
     engine_used: string
+    rerank_driver?: string
+    hyde_used?: boolean
     latency_ms: number
   } | null>(null)
   const [searching, setSearching] = useState(false)
@@ -202,31 +210,21 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
       setTestThreshold(selectedKB.similarity_threshold ?? 0.18)
       setTestMMR(selectedKB.mmr_enabled ?? true)
       setTestMMRLambda(selectedKB.mmr_lambda ?? 0.7)
-      setTestRerank(selectedKB.rerank_enabled ?? false)
+      setTestRerankMode((selectedKB.advanced_config?.rerank_mode as any) || (selectedKB.rerank_enabled ? 'auto' : 'local'))
+      setTestHyDE(!!selectedKB.advanced_config?.enable_hyde)
     }
   }, [selectedKbId, kbs.length])
 
-  async function createKB() {
-    if (!newName.trim()) return
-    await apiJSON('/api/v1/knowledge-bases', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: newName.trim(),
-        description: newDesc.trim() || (newType === 'faq' ? '结构化企业 FAQ 问答库' : '企业部门隔离文档知识库'),
-        kb_type: newType,
-        allowed_dept_ids: newDepts.length ? newDepts : ['dept-root'],
-        parser_driver: newParser,
-        chunk_size: newChunkSize,
-        chunk_overlap: newChunkOverlap,
-        retrieval_mode: 'hybrid',
-      }),
-    })
-    setNewName('')
-    setNewDesc('')
-    setShowCreateKB(false)
-    notify('知识库创建成功')
-    refreshKBs()
-    onReloadGlobal?.()
+  function openCreateWizard() {
+    setWizardMode('create')
+    setWizardKB(null)
+    setWizardOpen(true)
+  }
+
+  function openEditWizard(kb: KBItem) {
+    setWizardMode('edit')
+    setWizardKB(kb)
+    setWizardOpen(true)
   }
 
   async function saveKBSettings() {
@@ -248,23 +246,53 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
     onReloadGlobal?.()
   }
 
-  async function uploadFile(file: File) {
+  async function uploadFiles(files: FileList | File[]) {
     if (!selectedKB) return
+    const list = Array.from(files)
+    if (list.length === 0) return
     setUploadingFile(true)
+    setUploadQueue(list.map((f) => ({ name: f.name, status: 'pending' })))
+    let successCount = 0
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-      const res = await fetch(`/api/v1/knowledge-bases/${selectedKB.id}/upload`, {
-        method: 'POST',
-        body: fd,
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        notify(`文件解析失败：${data.error || res.statusText}`)
-      } else {
-        notify(`已通过 ${data.parser} 解析 ${data.filename} 并完成标题重叠切片与 1024 维向量化`)
+      for (let idx = 0; idx < list.length; idx++) {
+        const file = list[idx]
+        setUploadQueue((prev) =>
+          prev.map((it, i) => (i === idx ? { ...it, status: 'uploading', detail: '解析与入库中...' } : it)),
+        )
+        try {
+          const fd = new FormData()
+          fd.append('file', file)
+          const res = await fetch(`/api/v1/knowledge-bases/${selectedKB.id}/upload`, {
+            method: 'POST',
+            body: fd,
+          })
+          const data = await res.json()
+          if (!res.ok) {
+            setUploadQueue((prev) =>
+              prev.map((it, i) =>
+                i === idx ? { ...it, status: 'error', detail: data.error || res.statusText } : it,
+              ),
+            )
+          } else {
+            successCount++
+            const detail = `${data.parser || 'docreader'} · ${data.chunk_count ?? ''} 切片${data.images_count ? ` · ${data.images_count} 图` : ''}`
+            setUploadQueue((prev) =>
+              prev.map((it, i) => (i === idx ? { ...it, status: 'done', detail } : it)),
+            )
+          }
+        } catch (err: any) {
+          setUploadQueue((prev) =>
+            prev.map((it, i) => (i === idx ? { ...it, status: 'error', detail: err?.message || '网络异常' } : it)),
+          )
+        }
+      }
+      if (successCount > 0) {
+        notify(`批量解析入库完成：成功 ${successCount}/${list.length} 份文件`)
         loadDocs(selectedKB.id)
         refreshKBs()
+        onReloadGlobal?.()
+      } else {
+        notify('文件解析失败，请查看队列中的错误提示')
       }
     } finally {
       setUploadingFile(false)
@@ -349,30 +377,36 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
   async function runRetrievalTest() {
     setSearching(true)
     try {
-      const res = await apiJSON<{ items: RankedHitItem[]; engine_used: string; latency_ms: number }>(
-        '/api/v1/knowledge-bases/search',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            query,
-            user_dept_ids: [testDept],
-            kb_ids: testScopeOnlyCurrent && selectedKB ? [selectedKB.id] : [],
-            retrieval_mode: testMode,
-            top_k: testTopK,
-            vector_weight: testVecW,
-            keyword_weight: Number((1 - testVecW).toFixed(2)),
-            similarity_threshold: testThreshold,
-            use_mmr: testMMR,
-            mmr_lambda: testMMRLambda,
-            use_rerank: testRerank,
-            tags: testTags
-              .split(/[,，\s]+/)
-              .map((x) => x.trim())
-              .filter(Boolean),
-            neighbor_window: testNeighborWindow ? 1 : 0,
-          }),
-        },
-      )
+      const res = await apiJSON<{
+        items: RankedHitItem[]
+        engine_used: string
+        rerank_driver?: string
+        hyde_used?: boolean
+        latency_ms: number
+      }>('/api/v1/knowledge-bases/search', {
+        method: 'POST',
+        body: JSON.stringify({
+          query,
+          user_dept_ids: [testDept],
+          kb_ids: testScopeOnlyCurrent && selectedKB ? [selectedKB.id] : [],
+          retrieval_mode: testMode,
+          top_k: testTopK,
+          vector_weight: testVecW,
+          keyword_weight: Number((1 - testVecW).toFixed(2)),
+          similarity_threshold: testThreshold,
+          use_mmr: testMMR,
+          mmr_lambda: testMMRLambda,
+          use_rerank: testRerankMode !== 'off',
+          rerank_mode: testRerankMode,
+          use_hyde: testHyDE,
+          enable_hyde: testHyDE,
+          tags: testTags
+            .split(/[,，\s]+/)
+            .map((x) => x.trim())
+            .filter(Boolean),
+          neighbor_window: testNeighborWindow ? 1 : 0,
+        }),
+      })
       setSearchResult(res)
     } finally {
       setSearching(false)
@@ -464,7 +498,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 type="checkbox"
                 checked={plugins.rerank_enabled}
                 onChange={(e) => setPlugins({ ...plugins, rerank_enabled: e.target.checked })}
-                className="h-3.5 w-3.5 accent-[#165DFF]"
+                className="h-3.5 w-3.5 accent-[#07C160]"
               />
               全局启用
             </label>
@@ -507,19 +541,19 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 onClick={runTestRerank}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#059669] hover:bg-[#E8F8EE]"
               >
                 <Zap className="h-3.5 w-3.5" />
                 测试 Rerank 连通
               </button>
               <button
                 onClick={savePlugins}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-4 py-1.5 font-medium text-white hover:bg-[#0E42D2]"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#07C160] px-4 py-1.5 font-medium text-white hover:bg-[#06AD56]"
               >
                 <Save className="h-3.5 w-3.5" />
                 保存插件配置
               </button>
-              {rerankTestMsg && <span className="text-[11px] font-medium text-[#165DFF]">{rerankTestMsg}</span>}
+              {rerankTestMsg && <span className="text-[11px] font-medium text-[#059669]">{rerankTestMsg}</span>}
             </div>
           </div>
         </div>
@@ -528,7 +562,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
         <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E8F8EE] text-[#059669]">
                 <Plug className="h-4 w-4" />
               </div>
               <div className="min-w-0">
@@ -543,7 +577,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 type="checkbox"
                 checked={plugins.ragflow_enabled}
                 onChange={(e) => setPlugins({ ...plugins, ragflow_enabled: e.target.checked })}
-                className="h-3.5 w-3.5 accent-[#165DFF]"
+                className="h-3.5 w-3.5 accent-[#07C160]"
               />
               启用外接
             </label>
@@ -586,19 +620,19 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 onClick={testRAGFlow}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#165DFF] hover:bg-[#EDF2FE]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#059669] hover:bg-[#E8F8EE]"
               >
                 <Zap className="h-3.5 w-3.5" />
                 测试连接并拉取 Datasets
               </button>
               <button
                 onClick={savePlugins}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#165DFF] px-4 py-1.5 font-medium text-white hover:bg-[#0E42D2]"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#07C160] px-4 py-1.5 font-medium text-white hover:bg-[#06AD56]"
               >
                 <Save className="h-3.5 w-3.5" />
                 保存插件配置
               </button>
-              {ragflowTestMsg && <span className="text-[11px] font-medium text-[#165DFF]">{ragflowTestMsg}</span>}
+              {ragflowTestMsg && <span className="text-[11px] font-medium text-[#059669]">{ragflowTestMsg}</span>}
             </div>
             {ragflowDatasets.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-1">
@@ -606,7 +640,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                   <button
                     key={ds.id}
                     onClick={() => setPlugins({ ...plugins, ragflow_default_dataset_id: ds.id })}
-                    className="rounded-lg border border-[#D4E3FC] bg-[#F0F6FF] px-2.5 py-1 text-[11px] text-[#165DFF] hover:bg-[#EDF2FE]"
+                    className="rounded-lg border border-[#C2ECD3] bg-[#F6FDF9] px-2.5 py-1 text-[11px] text-[#059669] hover:bg-[#E8F8EE]"
                   >
                     {ds.name} ({ds.document_count} 文档) · 点击选用
                   </button>
@@ -636,7 +670,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             <div className="flex items-center gap-2.5">
               <div
                 className={`flex h-9 w-9 items-center justify-center rounded-lg ${
-                  selectedKB.kb_type === 'faq' ? 'bg-amber-50 text-amber-600' : 'bg-[#EDF2FE] text-[#165DFF]'
+                  selectedKB.kb_type === 'faq' ? 'bg-amber-50 text-amber-600' : 'bg-[#E8F8EE] text-[#059669]'
                 }`}
               >
                 {selectedKB.kb_type === 'faq' ? <HelpCircle className="h-4 w-4" /> : <Database className="h-4 w-4" />}
@@ -667,9 +701,16 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
               </span>
             )}
             <button
+              onClick={() => openEditWizard(selectedKB)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              知识库设置（10 标签向导）
+            </button>
+            <button
               onClick={() => reindexVectors(selectedKB.id)}
               disabled={reindexing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#059669] hover:bg-[#E8F8EE] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
               {reindexing ? '向量化中...' : '本库向量重索引'}
@@ -677,14 +718,78 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
           </div>
         </div>
 
+        {/* KB Indexing & Pluggable Pipeline Overview Strip */}
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
+            <div className="text-[11px] text-[#86909C]">向量索引覆盖率</div>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-mono text-base font-bold text-[#059669]">
+                {selectedKB.chunk_count
+                  ? `${Math.round(((selectedKB.vector_count ?? 0) / selectedKB.chunk_count) * 100)}%`
+                  : '100%'}
+              </span>
+              <span className="text-[11px] text-[#86909C]">
+                {selectedKB.vector_count ?? 0}/{selectedKB.chunk_count ?? 0} 切片
+              </span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
+            <div className="text-[11px] text-[#86909C]">分块策略</div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-[#1D2129]">
+                {selectedKB.chunking_config?.enable_parent_child ? '父子分块 (Small-to-Big)' : '智能标题重叠分块'}
+              </span>
+              <span className="rounded bg-[#F5F6F8] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                {selectedKB.chunk_size ?? 600}±{selectedKB.chunk_overlap ?? 100}
+              </span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
+            <div className="text-[11px] text-[#86909C]">多模态 & 精排管线</div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 text-[10px] font-medium text-[#059669]">
+                Rerank: {selectedKB.advanced_config?.rerank_mode || 'auto'}
+              </span>
+              {selectedKB.image_processing_config?.enabled && (
+                <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
+                  VLM 识图开
+                </span>
+              )}
+              {selectedKB.advanced_config?.enable_hyde && (
+                <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                  HyDE
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
+            <div className="text-[11px] text-[#86909C]">双源索引 & 图谱</div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 text-[10px] font-medium text-[#059669]">
+                RAG 混合检索
+              </span>
+              {selectedKB.index_wiki && (
+                <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                  Living Wiki
+                </span>
+              )}
+              {selectedKB.graph_config?.enabled && (
+                <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
+                  2-Hop 图谱
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
         {/* 6 Horizontal Underline Tabs */}
-        <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB]">
+        <div className="flex flex-wrap items-center gap-5 border-b border-[#EAECEF]">
           {[
             { id: 'docs', label: `文档与切片 (${docs.length})`, icon: FileText },
             { id: 'faq', label: 'FAQ 问答工作台', icon: HelpCircle },
             { id: 'graph', label: '知识图谱 & GraphRAG', icon: Network },
             { id: 'search', label: '召回与 RBAC 调试台', icon: Search },
-            { id: 'settings', label: '切片与检索配置', icon: Sliders },
+            { id: 'settings', label: '切片调试与快捷配置', icon: Sliders },
             { id: 'plugins', label: 'Rerank 与 RAGFlow 插件', icon: Plug },
           ].map((t) => {
             const Icon = t.icon
@@ -695,7 +800,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 onClick={() => setDetailTab(t.id as any)}
                 className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-medium transition ${
                   active
-                    ? 'border-[#165DFF] text-[#165DFF]'
+                    ? 'border-[#07C160] text-[#059669]'
                     : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
                 }`}
               >
@@ -713,43 +818,88 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.xmind,.epub,.html,.htm,.png,.jpg,.jpeg,.webp,.md,.txt,.csv"
+                multiple
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.xmind,.epub,.html,.htm,.png,.jpg,.jpeg,.webp,.gif,.bmp,.mp3,.wav,.m4a,.flac,.ogg,.md,.txt,.csv"
                 className="hidden"
                 onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  if (f) uploadFile(f)
+                  const files = e.target.files
+                  if (files && files.length > 0) uploadFiles(files)
                 }}
               />
               <button
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploadingFile}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#06AD56] disabled:opacity-50"
               >
                 <FileUp className="h-3.5 w-3.5" />
-                {uploadingFile ? 'WeKnora DocReader 解析入库中...' : '上传 PDF / Word / Excel / PPT / XMind / 图片'}
+                {uploadingFile ? '批量多模态解析入库中...' : '批量上传文档 / 图片 / 音频 (支持多选)'}
               </button>
               <button
                 onClick={() => setShowPasteDoc(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3.5 py-2 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 粘贴新建文档
               </button>
               <button
                 onClick={() => setShowURLModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3.5 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-100/70"
               >
                 <Globe className="h-3.5 w-3.5" />
                 导入网页 URL
               </button>
               <button
                 onClick={() => setShowFAQModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs font-medium text-amber-700 hover:bg-amber-100/70"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
                 快速导入 FAQ
               </button>
             </div>
+
+            {uploadQueue.length > 0 && (
+              <div className="rounded-xl border border-[#EAECEF] bg-white p-3.5 text-xs">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-semibold text-[#1D2129]">
+                    批量上传队列 ({uploadQueue.filter((q) => q.status === 'done').length}/{uploadQueue.length})
+                  </span>
+                  {!uploadingFile && (
+                    <button
+                      onClick={() => setUploadQueue([])}
+                      className="text-[11px] text-[#86909C] hover:text-[#1D2129]"
+                    >
+                      收起记录
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  {uploadQueue.map((item, i) => (
+                    <div
+                      key={`${item.name}-${i}`}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-[#FAFAFA] px-3 py-1.5"
+                    >
+                      <span className="truncate font-medium text-[#1D2129]">{item.name}</span>
+                      <span
+                        className={`shrink-0 font-mono text-[11px] ${
+                          item.status === 'done'
+                            ? 'text-[#059669]'
+                            : item.status === 'error'
+                              ? 'text-rose-600'
+                              : item.status === 'uploading'
+                                ? 'text-amber-600'
+                                : 'text-[#86909C]'
+                        }`}
+                      >
+                        {item.status === 'pending' && '等待中'}
+                        {item.status === 'uploading' && '解析中...'}
+                        {item.status === 'done' && `✓ ${item.detail || '完成'}`}
+                        {item.status === 'error' && `✕ ${item.detail || '失败'}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
               <table className="w-full text-left text-xs">
@@ -773,10 +923,17 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     docs.map((d) => (
                       <tr key={d.id} className="hover:bg-[#F7F8FA]/80">
                         <td className="max-w-md px-4 py-3.5">
-                          <div className="flex items-center gap-2">
-                            <BookOpen className="h-4 w-4 shrink-0 text-[#165DFF]" />
-                            <span className="font-semibold text-[#1D2129]">{d.filename}</span>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDoc(d)}
+                            className="group flex items-center gap-2 text-left"
+                            title="点击在线阅读全文与多模态归档图集"
+                          >
+                            <BookOpen className="h-4 w-4 shrink-0 text-[#07C160]" />
+                            <span className="font-semibold text-[#1D2129] group-hover:text-[#059669] group-hover:underline">
+                              {d.filename}
+                            </span>
+                          </button>
                           {d.summary && (
                             <div className="mt-1 line-clamp-1 text-[11px] text-[#86909C]">{d.summary}</div>
                           )}
@@ -785,7 +942,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                               {(d.tags || []).map((tg) => (
                                 <span
                                   key={tg}
-                                  className="rounded bg-[#EDF2FE] px-1.5 py-0.5 text-[10px] font-medium text-[#165DFF]"
+                                  className="rounded bg-[#E8F8EE] px-1.5 py-0.5 text-[10px] font-medium text-[#059669]"
                                 >
                                   #{tg}
                                 </span>
@@ -803,7 +960,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                             className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
                               d.doc_type === 'faq'
                                 ? 'bg-amber-50 text-amber-700'
-                                : 'bg-[#EDF2FE] text-[#165DFF]'
+                                : 'bg-[#E8F8EE] text-[#059669]'
                             }`}
                           >
                             {d.doc_type === 'faq' ? 'FAQ 问答' : '结构化文档'}
@@ -823,8 +980,15 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                         <td className="whitespace-nowrap px-4 py-3.5 text-right">
                           <div className="inline-flex items-center gap-2.5 whitespace-nowrap">
                             <button
+                              onClick={() => setPreviewDoc(d)}
+                              className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#059669] hover:underline"
+                            >
+                              <BookOpen className="h-3.5 w-3.5" />
+                              阅读
+                            </button>
+                            <button
                               onClick={() => openChunkInspector(d)}
-                              className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#165DFF] hover:underline"
+                              className="inline-flex items-center gap-1 whitespace-nowrap font-medium text-[#4E5969] hover:text-[#059669] hover:underline"
                             >
                               <Eye className="h-3.5 w-3.5" />
                               切片
@@ -834,7 +998,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                                 setTagEditDoc(d)
                                 setTagInput((d.tags || []).join(', '))
                               }}
-                              className="inline-flex items-center gap-1 whitespace-nowrap text-[#4E5969] hover:text-[#165DFF]"
+                              className="inline-flex items-center gap-1 whitespace-nowrap text-[#4E5969] hover:text-[#059669]"
                             >
                               <Tag className="h-3 w-3" />
                               标签
@@ -895,7 +1059,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                   rows={3}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  className="w-full rounded-lg border border-[#E5E7EB] p-2.5 text-[#1D2129] focus:border-[#165DFF] focus:outline-none"
+                  className="w-full rounded-lg border border-[#E5E7EB] p-2.5 text-[#1D2129] focus:border-[#07C160] focus:outline-none"
                 />
               </div>
               <div>
@@ -940,7 +1104,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
               <div>
                 <div className="mb-1 flex justify-between text-[#4E5969]">
                   <span>向量权重 / 关键词权重</span>
-                  <span className="font-mono text-[#165DFF]">
+                  <span className="font-mono text-[#059669]">
                     {testVecW.toFixed(2)} / {(1 - testVecW).toFixed(2)}
                   </span>
                 </div>
@@ -951,13 +1115,13 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                   step={0.05}
                   value={testVecW}
                   onChange={(e) => setTestVecW(parseFloat(e.target.value))}
-                  className="w-full accent-[#165DFF]"
+                  className="w-full accent-[#07C160]"
                 />
               </div>
               <div>
                 <div className="mb-1 flex justify-between text-[#4E5969]">
                   <span>最低相似度阈值（支持自动降级）</span>
-                  <span className="font-mono text-[#165DFF]">{testThreshold.toFixed(2)}</span>
+                  <span className="font-mono text-[#059669]">{testThreshold.toFixed(2)}</span>
                 </div>
                 <input
                   type="range"
@@ -966,34 +1130,48 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                   step={0.02}
                   value={testThreshold}
                   onChange={(e) => setTestThreshold(parseFloat(e.target.value))}
-                  className="w-full accent-[#165DFF]"
+                  className="w-full accent-[#07C160]"
                 />
               </div>
-              <div className="space-y-2 border-t border-[#F2F3F5] pt-3">
+              <div className="space-y-2.5 border-t border-[#F2F3F5] pt-3">
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">重排精排引擎（Composite Reranker）</label>
+                  <select
+                    value={testRerankMode}
+                    onChange={(e) => setTestRerankMode(e.target.value as any)}
+                    className="h-8 w-full rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#1D2129]"
+                  >
+                    <option value="auto">自动择优（远程 Cross-Encoder → LLM → 本地精排）</option>
+                    <option value="remote">仅外部 Rerank API（BGE / Jina / 百炼）</option>
+                    <option value="llm">零边车 LLM 语义精排（复用当前对话模型）</option>
+                    <option value="local">零延迟本地中文双字复合精排</option>
+                    <option value="off">关闭精排（纯 RRF 融合）</option>
+                  </select>
+                </div>
+                <label className="flex items-center gap-2 text-[#1D2129]">
+                  <input
+                    type="checkbox"
+                    checked={testHyDE}
+                    onChange={(e) => setTestHyDE(e.target.checked)}
+                    className="accent-[#07C160]"
+                  />
+                  启用 HyDE 假设答案增强检索（适合短问题/口语提问）
+                </label>
                 <label className="flex items-center gap-2 text-[#1D2129]">
                   <input
                     type="checkbox"
                     checked={testMMR}
                     onChange={(e) => setTestMMR(e.target.checked)}
-                    className="accent-[#165DFF]"
+                    className="accent-[#07C160]"
                   />
                   启用 MMR 多样性去重 (λ={testMMRLambda})
                 </label>
                 <label className="flex items-center gap-2 text-[#1D2129]">
                   <input
                     type="checkbox"
-                    checked={testRerank}
-                    onChange={(e) => setTestRerank(e.target.checked)}
-                    className="accent-[#165DFF]"
-                  />
-                  启用外部 Rerank 模型二次精排
-                </label>
-                <label className="flex items-center gap-2 text-[#1D2129]">
-                  <input
-                    type="checkbox"
                     checked={testNeighborWindow}
                     onChange={(e) => setTestNeighborWindow(e.target.checked)}
-                    className="accent-[#165DFF]"
+                    className="accent-[#07C160]"
                   />
                   启用邻域上下文扩展（自动拼接前后切片 #k±1）
                 </label>
@@ -1002,7 +1180,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     type="checkbox"
                     checked={testScopeOnlyCurrent}
                     onChange={(e) => setTestScopeOnlyCurrent(e.target.checked)}
-                    className="accent-[#165DFF]"
+                    className="accent-[#07C160]"
                   />
                   仅检索当前知识库（取消则跨所有授权库）
                 </label>
@@ -1012,27 +1190,39 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     value={testTags}
                     onChange={(e) => setTestTags(e.target.value)}
                     placeholder="如：差旅报销, 2026制度"
-                    className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 text-xs"
+                    className="h-8 w-full rounded-lg border border-[#EAECEF] px-2.5 text-xs"
                   />
                 </div>
               </div>
               <button
                 onClick={runRetrievalTest}
                 disabled={searching}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#165DFF] py-2.5 text-xs font-medium text-white hover:bg-[#0E42D2] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#07C160] py-2.5 text-xs font-medium text-white hover:bg-[#06AD56] disabled:opacity-50"
               >
                 <Search className="h-3.5 w-3.5" />
-                {searching ? '混合检索中...' : '运行召回实测'}
+                {searching ? '混合检索与精排中...' : '运行召回实测'}
               </button>
             </div>
 
             {/* Right Hit Results with Full Score Breakdown */}
             <div className="space-y-3 lg:col-span-8">
               {searchResult && (
-                <div className="flex flex-wrap items-center justify-between rounded-xl border border-[#D4E3FC] bg-[#F0F6FF] px-4 py-2.5 text-xs">
-                  <span className="font-medium text-[#1D2129]">
-                    执行引擎：<span className="font-mono text-[#165DFF]">{searchResult.engine_used}</span>
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C2ECD3] bg-[#E8F8EE]/60 px-4 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-[#1D2129]">
+                      执行引擎：<span className="font-mono text-[#059669]">{searchResult.engine_used}</span>
+                    </span>
+                    {searchResult.rerank_driver && (
+                      <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-violet-700">
+                        Rerank: {searchResult.rerank_driver}
+                      </span>
+                    )}
+                    {searchResult.hyde_used && (
+                      <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-amber-700">
+                        HyDE ✓
+                      </span>
+                    )}
+                  </div>
                   <span className="font-mono text-[#4E5969]">
                     命中 {searchResult.items.length} 条 · 耗时 {searchResult.latency_ms}ms
                   </span>
@@ -1040,19 +1230,19 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
               )}
 
               {!searchResult ? (
-                <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-white py-20 text-center text-xs text-[#86909C]">
-                  调整左侧参数并点击「运行召回实测」，即可直观查看每条切片的向量分、pg_trgm 关键词分、RRF 融合分与 FAQ 加权明细。
+                <div className="rounded-xl border border-dashed border-[#EAECEF] bg-white py-20 text-center text-xs text-[#86909C]">
+                  调整左侧参数并点击「运行召回实测」，即可直观查看每条切片的向量分、pg_trgm 关键词分、RRF 融合分、父块溯源与 3 模 Rerank 精排明细。
                 </div>
               ) : searchResult.items.length === 0 ? (
-                <div className="rounded-xl border border-[#E5E7EB] bg-white py-16 text-center text-xs text-[#86909C]">
+                <div className="rounded-xl border border-[#EAECEF] bg-white py-16 text-center text-xs text-[#86909C]">
                   未命中任何片段（可能被部门 RBAC 硬隔离拦截或未达相似度阈值）。
                 </div>
               ) : (
                 searchResult.items.map((h, i) => (
-                  <div key={h.chunk_id || i} className="space-y-2 rounded-xl border border-[#E5E7EB] bg-white p-4">
+                  <div key={h.chunk_id || i} className="space-y-2 rounded-xl border border-[#EAECEF] bg-white p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="rounded bg-[#165DFF] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                        <span className="rounded bg-[#07C160] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
                           [{i + 1}]
                         </span>
                         <span className="font-semibold text-[#1D2129]">{h.title}</span>
@@ -1061,19 +1251,33 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                             § {h.heading_path}
                           </span>
                         )}
-                        <span className="rounded bg-[#EDF2FE] px-1.5 py-0.5 text-[10px] font-medium text-[#165DFF]">
+                        <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 text-[10px] font-medium text-[#059669]">
                           {h.match_type}
                         </span>
+                        {h.parent_resolved && (
+                          <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                            父块溯源 Small-to-Big
+                          </span>
+                        )}
                         {h.faq_boosted && (
                           <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
                             FAQ 优先加权
                           </span>
                         )}
                       </div>
-                      <span className="font-mono text-xs font-semibold text-emerald-700">
+                      <span className="font-mono text-xs font-semibold text-[#059669]">
                         综合分 {h.score.toFixed(3)}
                       </span>
                     </div>
+                    {h.image_url && (
+                      <a href={h.image_url} target="_blank" rel="noreferrer" className="block">
+                        <img
+                          src={h.image_url}
+                          alt={h.title}
+                          className="max-h-44 rounded-lg border border-[#EAECEF] bg-[#FAFAFA] object-contain"
+                        />
+                      </a>
+                    )}
                     <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#4E5969]">{h.content}</p>
                     {h.neighbor_context && (
                       <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-2.5 text-[11px] leading-relaxed text-[#4E5969] whitespace-pre-wrap">
@@ -1099,15 +1303,24 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
         {detailTab === 'settings' && (
           <div className="grid gap-5 lg:grid-cols-12">
             {/* Left Settings Form */}
-            <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5 text-xs lg:col-span-6">
+            <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-white p-5 text-xs lg:col-span-6">
               <div className="flex items-center justify-between border-b border-[#F2F3F5] pb-3">
-                <span className="text-sm font-semibold text-[#1D2129]">知识库切片、检索与权限配置</span>
-                <button
-                  onClick={() => deleteKB(selectedKB.id)}
-                  className="text-rose-600 hover:underline"
-                >
-                  删除该知识库
-                </button>
+                <span className="text-sm font-semibold text-[#1D2129]">知识库快捷配置</span>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => openEditWizard(selectedKB)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#E8F8EE] px-2.5 py-1 text-[11px] font-medium text-[#059669] hover:bg-[#D8F3E2]"
+                  >
+                    <Settings2 className="h-3 w-3" />
+                    打开 10 标签完整设置向导
+                  </button>
+                  <button
+                    onClick={() => deleteKB(selectedKB.id)}
+                    className="text-rose-600 hover:underline"
+                  >
+                    删除该知识库
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1141,7 +1354,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                       <label
                         key={d.id}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
-                          checked ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]' : 'border-[#E5E7EB] text-[#4E5969]'
+                          checked ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]' : 'border-[#E5E7EB] text-[#4E5969]'
                         }`}
                       >
                         <input
@@ -1152,7 +1365,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                             const next = checked ? cur.filter((x) => x !== d.id) : [...cur, d.id]
                             setCfgForm({ ...cfgForm, allowed_dept_ids: next.length ? next : ['dept-root'] })
                           }}
-                          className="accent-[#165DFF]"
+                          className="accent-[#07C160]"
                         />
                         {d.name}
                       </label>
@@ -1165,7 +1378,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 <div>
                   <div className="mb-1 flex justify-between font-medium text-[#4E5969]">
                     <span>切片大小 (Chunk Size)</span>
-                    <span className="font-mono text-[#165DFF]">{cfgForm.chunk_size || 600} 字</span>
+                    <span className="font-mono text-[#059669]">{cfgForm.chunk_size || 600} 字</span>
                   </div>
                   <input
                     type="range"
@@ -1174,13 +1387,13 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     step={50}
                     value={cfgForm.chunk_size || 600}
                     onChange={(e) => setCfgForm({ ...cfgForm, chunk_size: Number(e.target.value) })}
-                    className="w-full accent-[#165DFF]"
+                    className="w-full accent-[#07C160]"
                   />
                 </div>
                 <div>
                   <div className="mb-1 flex justify-between font-medium text-[#4E5969]">
                     <span>重叠窗口 (Overlap)</span>
-                    <span className="font-mono text-[#165DFF]">{cfgForm.chunk_overlap || 100} 字</span>
+                    <span className="font-mono text-[#059669]">{cfgForm.chunk_overlap || 100} 字</span>
                   </div>
                   <input
                     type="range"
@@ -1189,7 +1402,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     step={20}
                     value={cfgForm.chunk_overlap || 100}
                     onChange={(e) => setCfgForm({ ...cfgForm, chunk_overlap: Number(e.target.value) })}
-                    className="w-full accent-[#165DFF]"
+                    className="w-full accent-[#07C160]"
                   />
                 </div>
               </div>
@@ -1257,7 +1470,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     type="checkbox"
                     checked={cfgForm.mmr_enabled ?? true}
                     onChange={(e) => setCfgForm({ ...cfgForm, mmr_enabled: e.target.checked })}
-                    className="accent-[#165DFF]"
+                    className="accent-[#07C160]"
                   />
                   开启 MMR 多样性去重
                 </label>
@@ -1266,7 +1479,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     type="checkbox"
                     checked={cfgForm.rerank_enabled ?? false}
                     onChange={(e) => setCfgForm({ ...cfgForm, rerank_enabled: e.target.checked })}
-                    className="accent-[#165DFF]"
+                    className="accent-[#07C160]"
                   />
                   开启外部 Rerank 精排
                 </label>
@@ -1274,7 +1487,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
 
               <button
                 onClick={saveKBSettings}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-5 py-2 font-medium text-white hover:bg-[#0E42D2]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-5 py-2 font-medium text-white hover:bg-[#06AD56]"
               >
                 <Save className="h-3.5 w-3.5" />
                 保存知识库配置
@@ -1285,12 +1498,12 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 text-xs lg:col-span-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
-                  <Scissors className="h-4 w-4 text-[#165DFF]" />
+                  <Scissors className="h-4 w-4 text-[#059669]" />
                   实时切片预览调试器 (WeKnora 同款)
                 </div>
                 <button
                   onClick={runChunkPreview}
-                  className="rounded-lg bg-[#EDF2FE] px-3 py-1.5 font-medium text-[#165DFF] hover:bg-[#dce6fd]"
+                  className="rounded-lg bg-[#E8F8EE] px-3 py-1.5 font-medium text-[#059669] hover:bg-[#D8F3E2]"
                 >
                   预览当前滑块切分效果
                 </button>
@@ -1320,7 +1533,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                   previewChunks.map((ch) => (
                     <div key={ch.chunk_index} className="rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] p-3">
                       <div className="mb-1 flex items-center justify-between text-[10px]">
-                        <span className="font-semibold text-[#165DFF]">
+                        <span className="font-semibold text-[#059669]">
                           Chunk #{ch.chunk_index} · {ch.heading_path || '正文'}
                         </span>
                         <span className="font-mono text-[#86909C]">{ch.char_count} 字符</span>
@@ -1365,10 +1578,33 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                       }`}
                     >
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <span className="rounded bg-[#EDF2FE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#165DFF]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#059669]">
                             #{ch.chunk_index}
                           </span>
+                          {ch.chunk_type && ch.chunk_type !== 'text' && (
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                ch.chunk_type === 'parent'
+                                  ? 'bg-indigo-50 text-indigo-700'
+                                  : ch.chunk_type === 'child'
+                                    ? 'bg-sky-50 text-sky-700'
+                                    : ch.chunk_type === 'image'
+                                      ? 'bg-rose-50 text-rose-700'
+                                      : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {ch.chunk_type === 'parent'
+                                ? '父块 Parent'
+                                : ch.chunk_type === 'child'
+                                  ? '子块 Child'
+                                  : ch.chunk_type === 'image'
+                                    ? '多模态图片 Image'
+                                    : ch.chunk_type === 'question'
+                                      ? '合成问题 Question'
+                                      : ch.chunk_type}
+                            </span>
+                          )}
                           {ch.heading_path && (
                             <span className="rounded bg-[#F2F3F5] px-2 py-0.5 text-[10px] text-[#4E5969]">
                               § {ch.heading_path}
@@ -1386,7 +1622,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                         <div className="flex items-center gap-2.5">
                           <button
                             onClick={() => saveChunkEdit(ch, ch.content, !ch.enabled)}
-                            className="text-[11px] text-[#4E5969] hover:text-[#165DFF]"
+                            className="text-[11px] text-[#4E5969] hover:text-[#059669]"
                           >
                             {ch.enabled ? '停用切片' : '重新启用'}
                           </button>
@@ -1395,7 +1631,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                               setEditingChunkId(ch.id)
                               setEditingChunkText(ch.content)
                             }}
-                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#165DFF] hover:underline"
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#059669] hover:underline"
                           >
                             <Edit3 className="h-3 w-3" />
                             编辑
@@ -1416,7 +1652,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                             rows={4}
                             value={editingChunkText}
                             onChange={(e) => setEditingChunkText(e.target.value)}
-                            className="w-full rounded-lg border border-[#165DFF] p-2.5 text-xs text-[#1D2129]"
+                            className="w-full rounded-lg border border-[#07C160] p-2.5 text-xs text-[#1D2129]"
                           />
                           <div className="flex justify-end gap-2">
                             <button
@@ -1427,14 +1663,30 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                             </button>
                             <button
                               onClick={() => saveChunkEdit(ch, editingChunkText, ch.enabled)}
-                              className="rounded-lg bg-[#165DFF] px-3 py-1 text-xs font-medium text-white"
+                              className="rounded-lg bg-[#07C160] px-3 py-1 text-xs font-medium text-white"
                             >
                               保存并重算向量
                             </button>
                           </div>
                         </div>
                       ) : (
-                        <div className="whitespace-pre-wrap leading-relaxed text-[#4E5969]">{ch.content}</div>
+                        <div className="space-y-2">
+                          {ch.context_header && (
+                            <div className="rounded bg-[#FAFAFA] px-2.5 py-1 text-[10px] text-[#86909C]">
+                              上下文面包屑：{ch.context_header}
+                            </div>
+                          )}
+                          {ch.image_url && (
+                            <a href={ch.image_url} target="_blank" rel="noreferrer" className="inline-block">
+                              <img
+                                src={ch.image_url}
+                                alt={`chunk-${ch.chunk_index}`}
+                                className="max-h-48 rounded-lg border border-[#EAECEF] bg-[#FAFAFA] object-contain"
+                              />
+                            </a>
+                          )}
+                          <div className="whitespace-pre-wrap leading-relaxed text-[#4E5969]">{ch.content}</div>
+                        </div>
                       )}
                     </div>
                   )
@@ -1473,7 +1725,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 <button onClick={() => setShowPasteDoc(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]">
                   取消
                 </button>
-                <button onClick={uploadPasteDoc} className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white">
+                <button onClick={uploadPasteDoc} className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white">
                   切片并入库
                 </button>
               </div>
@@ -1545,7 +1797,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                       setImportingURL(false)
                     }
                   }}
-                  className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {importingURL ? '安全抓取解析中...' : '抓取并切片入库'}
                 </button>
@@ -1591,7 +1843,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                     notify('文档标签已更新')
                     loadDocs(selectedKB.id)
                   }}
-                  className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white"
+                  className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white"
                 >
                   保存标签
                 </button>
@@ -1671,7 +1923,7 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                       setRechunking(false)
                     }
                   }}
-                  className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {rechunking ? '重切向量化中...' : '立即重切'}
                 </button>
@@ -1711,13 +1963,51 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 <button onClick={() => setShowFAQModal(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]">
                   取消
                 </button>
-                <button onClick={importFAQ} className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white">
+                <button onClick={importFAQ} className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white">
                   解析并向量化导入
                 </button>
               </div>
             </div>
           </div>
         )}
+        {/* Document Online Reader Drawer (Markdown + Mermaid + TOC + Archived Images) */}
+        <DocumentPreviewDrawer
+          kbId={selectedKB.id}
+          docId={previewDoc?.id || null}
+          onClose={() => setPreviewDoc(null)}
+          onOpenChunks={() => {
+            if (previewDoc) {
+              const target = previewDoc
+              setPreviewDoc(null)
+              openChunkInspector(target)
+            }
+          }}
+          onOpenRechunk={() => {
+            if (previewDoc) {
+              const target = previewDoc
+              setPreviewDoc(null)
+              setRechunkDoc(target)
+              setRechunkSize(selectedKB.chunk_size || 600)
+              setRechunkOverlap(selectedKB.chunk_overlap || 100)
+              setRechunkSep(target.custom_separator || '')
+            }
+          }}
+        />
+
+        {/* 10-Tab Knowledge Base Edit Wizard Modal */}
+        <KnowledgeBaseWizardModal
+          open={wizardOpen}
+          mode={wizardMode}
+          initialKB={wizardKB}
+          models={models}
+          departments={departments}
+          onClose={() => setWizardOpen(false)}
+          onSaved={() => {
+            notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
+            refreshKBs()
+            onReloadGlobal?.()
+          }}
+        />
       </div>
     )
   }
@@ -1727,14 +2017,14 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#1D2129]">企业知识库中心 (Agentic RAG · v1.0 全功能版)</h1>
+          <h1 className="text-lg font-semibold text-[#1D2129]">知识库</h1>
           <p className="mt-0.5 max-w-2xl text-xs text-[#86909C]">
-            单机 PG17 原生实现 pgvector + pg_trgm 中文混合检索、FAQ 相似问/反例问隔离、Web URL 抓取、邻域上下文扩展与纯 PG 轻量知识图谱；大客户可一键外接 Rerank / RAGFlow。
+            多模态文档解析（PDF/Office/图片 VLM/音频 ASR）· 父子分块 · 2-Hop 知识图谱 · 3 模复合 Rerank · 部门级 SQL 硬隔离
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#C2ECD3] bg-[#E8F8EE] px-3 py-1.5 text-xs font-medium text-[#059669]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
@@ -1743,24 +2033,24 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
             onClick={() => setShowGlobalPlugins((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
               showGlobalPlugins
-                ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]'
-                : 'border-[#E5E7EB] bg-white text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]'
+                ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]'
+                : 'border-[#EAECEF] bg-white text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]'
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
-            Rerank / RAGFlow 外接插件
+            Rerank / RAGFlow 插件
           </button>
           <button
             onClick={() => reindexVectors()}
             disabled={reindexing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#165DFF] hover:bg-[#EDF2FE] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
-            {reindexing ? '向量化中...' : '全库向量重索引'}
+            {reindexing ? '向量化中...' : '全库重索引'}
           </button>
           <button
-            onClick={() => setShowCreateKB(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#165DFF] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0E42D2]"
+            onClick={openCreateWizard}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#06AD56]"
           >
             <Plus className="h-3.5 w-3.5" />
             新建知识库
@@ -1770,10 +2060,14 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
 
       {showGlobalPlugins && renderPluginsPanel()}
 
-      {/* KB Cards Grid */}
+      {/* Clean White WeKnora-Style KB Cards Grid */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {kbs.map((kb) => {
           const isFAQ = kb.kb_type === 'faq'
+          const hasParentChild = !!kb.chunking_config?.enable_parent_child
+          const hasVLM = !!kb.image_processing_config?.enabled
+          const hasWiki = !!kb.index_wiki
+          const hasGraph = !!kb.graph_config?.enabled
           return (
             <div
               key={kb.id}
@@ -1781,165 +2075,110 @@ export default function KnowledgePage({ departments, onReloadGlobal }: Props) {
                 setSelectedKbId(kb.id)
                 setDetailTab('docs')
               }}
-              className="group cursor-pointer rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#165DFF]/60 hover:shadow-sm"
+              className="group relative flex cursor-pointer flex-col justify-between rounded-xl border border-[#EAECEF] bg-white p-5 transition hover:border-[#07C160]/60 hover:shadow-[0_4px_16px_rgba(7,193,96,0.08)]"
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                      isFAQ ? 'bg-amber-50 text-amber-600' : 'bg-[#EDF2FE] text-[#165DFF]'
-                    }`}
-                  >
-                    {isFAQ ? <HelpCircle className="h-5 w-5" /> : <Database className="h-5 w-5" />}
+              <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                        isFAQ ? 'bg-amber-50 text-amber-600' : 'bg-[#E8F8EE] text-[#059669]'
+                      }`}
+                    >
+                      {isFAQ ? <HelpCircle className="h-5 w-5" /> : <Database className="h-5 w-5" />}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-[#1D2129] group-hover:text-[#059669]">
+                        {kb.name}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-[#86909C]">
+                        {kb.doc_count} 篇文档 · {kb.chunk_count ?? 0} 切片 · {kb.vector_count ?? 0} 向量
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-sm font-semibold text-[#1D2129] group-hover:text-[#165DFF]">
-                      {kb.name}
-                    </div>
-                    <div className="text-[11px] text-[#86909C]">
-                      {kb.doc_count} 篇文档 · {kb.chunk_count ?? 0} 切片 · {kb.vector_count ?? 0} 向量
-                    </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        openEditWizard(kb)
+                      }}
+                      title="知识库设置（10 标签向导）"
+                      className="rounded-lg p-1.5 text-[#86909C] opacity-0 transition hover:bg-[#E8F8EE] hover:text-[#059669] group-hover:opacity-100"
+                    >
+                      <Settings2 className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#C2ECD3] bg-[#E8F8EE] px-2 py-0.5 text-[10px] font-medium text-[#059669]">
+                      <Lock className="h-2.5 w-2.5" />
+                      {kb.allowed_dept_ids.map(deptLabel).join(', ')}
+                    </span>
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
-                  <Lock className="h-2.5 w-2.5" />
-                  {kb.allowed_dept_ids.map(deptLabel).join(', ')}
-                </span>
+
+                <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#4E5969]">
+                  {kb.description || '企业部门隔离知识库'}
+                </p>
               </div>
 
-              <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#4E5969]">
-                {kb.description || '企业部门隔离知识库'}
-              </p>
-
-              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-[#F2F3F5] pt-3 font-mono text-[10px] text-[#4E5969]">
-                <span className="rounded bg-[#F7F8FA] px-2 py-0.5">
-                  {isFAQ ? 'FAQ 1.25x' : `切片 ${kb.chunk_size ?? 600}±${kb.chunk_overlap ?? 100}`}
+              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-[#F2F3F5] pt-3 text-[10px] text-[#4E5969]">
+                <span className="rounded bg-[#F7F8FA] px-2 py-0.5 font-mono">
+                  {isFAQ ? 'FAQ 1.25x' : `${kb.chunk_size ?? 600}±${kb.chunk_overlap ?? 100}`}
                 </span>
-                <span className="rounded bg-[#F7F8FA] px-2 py-0.5">
-                  {kb.retrieval_mode || 'hybrid'} {kb.mmr_enabled !== false ? '+MMR' : ''}
-                </span>
-                <span className="rounded bg-[#F7F8FA] px-2 py-0.5">{kb.parser_driver}</span>
+                {hasParentChild && (
+                  <span className="rounded bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">父子分块</span>
+                )}
+                {hasVLM && (
+                  <span className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
+                    <ImageIcon className="h-2.5 w-2.5" />
+                    VLM 识图
+                  </span>
+                )}
+                {hasWiki && (
+                  <span className="rounded bg-[#E8F8EE] px-2 py-0.5 font-medium text-[#059669]">Wiki 同步</span>
+                )}
+                {hasGraph && (
+                  <span className="rounded bg-violet-50 px-2 py-0.5 font-medium text-violet-700">2-Hop 图谱</span>
+                )}
                 {kb.external_dataset_id && (
-                  <span className="rounded bg-[#EDF2FE] px-2 py-0.5 text-[#165DFF]">RAGFlow 映射</span>
+                  <span className="rounded bg-sky-50 px-2 py-0.5 font-medium text-sky-700">RAGFlow</span>
                 )}
               </div>
             </div>
           )
         })}
+
+        {/* Dashed + Create KB Card (Clean WeKnora Style) */}
+        <button
+          type="button"
+          onClick={openCreateWizard}
+          className="flex min-h-[168px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D1D5DB] bg-white/70 p-5 text-[#6B7280] transition hover:border-[#07C160] hover:bg-[#E8F8EE]/30 hover:text-[#059669]"
+        >
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F4F6]">
+            <Plus className="h-4 w-4" />
+          </span>
+          <span className="text-xs font-medium">新建知识库</span>
+          <span className="text-[11px] text-[#9CA3AF]">支持文档 / FAQ / Wiki / 图谱 / 多模态</span>
+        </button>
       </div>
 
-      {/* Create KB Modal */}
-      {showCreateKB && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
-              <h3 className="text-sm font-semibold text-[#1D2129]">新建企业隔离知识库</h3>
-              <button onClick={() => setShowCreateKB(false)} className="text-[#86909C]">
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-3.5 p-5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">知识库名称</label>
-                  <input
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="例如：销售话术与合同库"
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">知识库类型</label>
-                  <select
-                    value={newType}
-                    onChange={(e) => setNewType(e.target.value as any)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#1D2129]"
-                  >
-                    <option value="document">文档知识库 (PDF/Word/MD)</option>
-                    <option value="faq">FAQ 问答库 (1.25x 精准优先)</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">简介</label>
-                <input
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="说明本库覆盖哪些制度或业务文档"
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">授权可见部门 (SQL 硬隔离)</label>
-                <div className="flex flex-wrap gap-2">
-                  {departments.map((d) => {
-                    const checked = newDepts.includes(d.id)
-                    return (
-                      <label
-                        key={d.id}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 ${
-                          checked ? 'border-[#165DFF] bg-[#EDF2FE] text-[#165DFF]' : 'border-[#E5E7EB] text-[#4E5969]'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setNewDepts(checked ? newDepts.filter((x) => x !== d.id) : [...newDepts, d.id])
-                          }
-                          className="accent-[#165DFF]"
-                        />
-                        {d.name}
-                      </label>
-                    )
-                  })}
-                </div>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">解析引擎</label>
-                  <select
-                    value={newParser}
-                    onChange={(e) => setNewParser(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[#1D2129]"
-                  >
-                    <option value="weknora-docreader">WeKnora DocReader (默认)</option>
-                    <option value="mineru">MinerU (OCR)</option>
-                    <option value="docling">Docling</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">切片字数</label>
-                  <input
-                    type="number"
-                    value={newChunkSize}
-                    onChange={(e) => setNewChunkSize(Number(e.target.value) || 600)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-[#1D2129]"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">重叠字数</label>
-                  <input
-                    type="number"
-                    value={newChunkOverlap}
-                    onChange={(e) => setNewChunkOverlap(Number(e.target.value) || 100)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-[#1D2129]"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
-              <button onClick={() => setShowCreateKB(false)} className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]">
-                取消
-              </button>
-              <button onClick={createKB} className="rounded-lg bg-[#165DFF] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0E42D2]">
-                创建知识库
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 10-Tab Knowledge Base Create / Edit Wizard Modal (Screenshot 3 Parity) */}
+      <KnowledgeBaseWizardModal
+        open={wizardOpen}
+        mode={wizardMode}
+        initialKB={wizardKB}
+        models={models}
+        departments={departments}
+        onClose={() => setWizardOpen(false)}
+        onSaved={(createdId) => {
+          notify(wizardMode === 'create' ? '知识库创建成功' : '知识库 10 项全量配置已更新')
+          refreshKBs()
+          onReloadGlobal?.()
+          if (wizardMode === 'create' && createdId) {
+            setSelectedKbId(createdId)
+            setDetailTab('docs')
+          }
+        }}
+      />
     </div>
   )
 }
