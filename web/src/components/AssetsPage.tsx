@@ -431,9 +431,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
       {/* Filter Bar */}
       {section !== 'runtimes' && (
         <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
             <input
+              id="assets-keyword-filter"
+              name="assets_keyword_filter"
+              aria-label="输入关键词快速筛选产物与资产"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="输入关键词快速筛选..."
@@ -442,6 +445,9 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
           </div>
           {section === 'artifacts' && (
             <select
+              id="assets-agent-filter"
+              name="assets_agent_filter"
+              aria-label="按智能体筛选产物"
               value={artifactAgentFilter}
               onChange={(e) => setArtifactAgentFilter(e.target.value)}
               className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"

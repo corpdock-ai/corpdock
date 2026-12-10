@@ -536,13 +536,16 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#86909C]" />
                 <input
+                  id="skill-search-input"
+                  name="skill_search"
+                  aria-label="按技能名称或 slug 搜索"
                   value={keyword}
                   onChange={(e) => {
                     setKeyword(e.target.value)
                     setSelectedIds([])
                   }}
                   placeholder="按技能名称 / slug 搜索..."
-                  className="h-9 w-56 rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129]"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129] sm:w-56"
                 />
               </div>
 
@@ -568,6 +571,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               </div>
 
               <select
+                id="skill-scan-filter"
+                name="skill_scan_filter"
+                aria-label="按安全扫描状态筛选技能"
                 value={scanFilter}
                 onChange={(e) => setScanFilter(e.target.value as any)}
                 className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969]"
@@ -602,6 +608,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 <tr>
                   <th className="w-9 px-3 py-3">
                     <input
+                      id="skills-select-all"
+                      name="skills_select_all"
+                      aria-label="全选技能"
                       type="checkbox"
                       checked={filteredSkills.length > 0 && selectedIds.length === filteredSkills.length}
                       onChange={(e) =>
@@ -627,6 +636,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     <tr key={sk.id} className="hover:bg-[#FAFBFC]">
                       <td className="px-3 py-3">
                         <input
+                          id={`skill-select-${sk.id}`}
+                          name={`skill_select_${sk.id}`}
+                          aria-label={`选择技能 ${sk.name}`}
                           type="checkbox"
                           checked={selectedIds.includes(sk.id)}
                           onChange={(e) =>
@@ -710,6 +722,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                       </td>
                       <td className="px-3 py-3">
                         <input
+                          id={`skill-toggle-${sk.id}`}
+                          name={`skill_toggle_${sk.id}`}
+                          aria-label={isBlocked ? `技能 ${sk.name} 命中高危扫描不可启用` : `启用或停用技能 ${sk.name}`}
                           type="checkbox"
                           disabled={isBlocked}
                           checked={sk.enabled}

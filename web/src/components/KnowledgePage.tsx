@@ -2477,7 +2477,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
 
   // ==================== VIEW 1: KNOWLEDGE BASES LIST GRID ====================
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+    <div className="mx-auto max-w-[1400px] space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-[#1D2129]">知识库</h1>
@@ -2485,7 +2485,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
             多模态文档解析（PDF/Office/图片 VLM/音频 ASR）· 父子分块 · 2-Hop 知识图谱 · 3 模复合 Rerank · 部门级 SQL 硬隔离
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {toast && (
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#E6F4EE] px-3 py-1.5 text-xs font-medium text-[#065F46]">
               <CheckCircle2 className="h-3.5 w-3.5" />
@@ -2524,7 +2524,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
       {showGlobalPlugins && renderPluginsPanel()}
 
       {/* Clean White WeKnora-Style KB Cards Grid */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {kbs.map((kb) => {
           const isFAQ = kb.kb_type === 'faq'
           const hasParentChild = !!kb.chunking_config?.enable_parent_child
@@ -2538,7 +2538,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                 setSelectedKbId(kb.id)
                 setDetailTab('docs')
               }}
-              className="group relative flex cursor-pointer flex-col justify-between rounded-xl border border-[#EAECEF] bg-white p-5 transition hover:border-[#047857]/60 hover:shadow-[0_4px_16px_rgba(4,120,87,0.10)]"
+              className="group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-[#EAECEF] bg-white p-4 transition hover:border-[#047857]/60 hover:shadow-[0_4px_16px_rgba(4,120,87,0.10)] sm:p-5"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
@@ -2571,9 +2571,12 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                     >
                       <Settings2 className="h-3.5 w-3.5" />
                     </button>
-                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#A7D7C0] bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
-                      <Lock className="h-2.5 w-2.5" />
-                      {kb.allowed_dept_ids.map(deptLabel).join(', ')}
+                    <span
+                      title={kb.allowed_dept_ids.map(deptLabel).join(', ')}
+                      className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-full border border-[#A7D7C0] bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46] sm:max-w-[180px]"
+                    >
+                      <Lock className="h-2.5 w-2.5 shrink-0" />
+                      <span className="truncate">{kb.allowed_dept_ids.map(deptLabel).join(', ')}</span>
                     </span>
                   </div>
                 </div>

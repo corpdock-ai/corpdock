@@ -377,19 +377,25 @@ export default function AgentsWorkbench({
             <Plus className="h-4 w-4" />
             创建 Agent
           </button>
-          <div className="flex items-center gap-2">
-            <div className="relative">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="relative flex-1 sm:flex-initial">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
               <input
+                id="agent-search-input"
+                name="agent_search"
+                aria-label="搜索 Agent 名称或 ID"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="搜索 Agent 名称或 ID..."
-                className="w-64 rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-3 text-xs text-[#1D2129] outline-none focus:border-[#047857]"
+                className="w-full rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-3 text-xs text-[#1D2129] outline-none focus:border-[#047857] sm:w-64"
               />
             </div>
             <button
+              type="button"
               onClick={onReload}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#4E5969] hover:bg-[#F2F3F5]"
+              title="刷新智能体列表"
+              aria-label="刷新智能体列表"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#4E5969] hover:bg-[#F2F3F5]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>

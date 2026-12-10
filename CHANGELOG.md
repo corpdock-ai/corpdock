@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.58] - 2026-12-10
+### Fixed & Polished — Mobile `390×844` Responsive Overflow Fix & Accessibility (`a11y`) Polish
+- **Zero Mobile Horizontal Overflow (`KnowledgePage.tsx`, `EmployeePortalPage.tsx`)**: Eliminated `90px` mobile overflow on Knowledge Base (fixed CSS Grid `min-width: auto`, unwrapped department pill, and `shrink-0` top action bar) and `447px` mobile overflow on Employee Portal (added `grid-cols-1`, `min-w-0` on featured skills/commands sections, and mobile-fluid search bar).
+- **Accessibility (`a11y`) & Native Chrome Form Compliance (`AgentChatPanel.tsx`, `AgentsWorkbench.tsx`, `WikiPage.tsx`, `SkillsPage.tsx`, `EmployeePortalPage.tsx`, `AssetsPage.tsx`)**: Added semantic `id`, `name`, and `aria-label` attributes to main chat composer, portal/asset/agent/skills filters, wiki space/granularity/overwrite controls, and skill enablement/selection checkboxes; achieved `0` unlabeled buttons, `0` missing `id/name` form controls, and `0` Chrome DevTools `[issue]`/`error`/`warn` entries across all 8 primary views.
+
 ## [0.1.57] - 2026-12-10
 ### Verified & Docs Sync — Full Open-Source Docs Sync, Backup/Restore Dry-Run & 60-Concurrency Soak
 - **Open-Source Documentation Sync (`README.md`, `docs/API.md`, `docs/DEPLOYMENT.md`)**: Updated capability matrix, API reference (Section 20 covering `v0.1.38`–`v0.1.57` endpoints), and production ops runbook (`make smoke`, `corpdock_llm_retries_total`, 60-concurrency benchmark).

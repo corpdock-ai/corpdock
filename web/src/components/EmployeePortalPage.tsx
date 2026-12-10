@@ -91,11 +91,14 @@ export default function EmployeePortalPage({
               已按部门权限自动过滤可用智能体、企业技能包与 / 快捷指令；点击任意卡片即刻进入沙箱与 RAG 工作台。
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <select
+              id="portal-dept-filter"
+              name="portal_dept_filter"
+              aria-label="按部门视角筛选应用广场"
               value={deptFilter}
               onChange={(e) => setDeptFilter(e.target.value)}
-              className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129]"
+              className="h-9 max-w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129]"
             >
               {departments.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -103,13 +106,16 @@ export default function EmployeePortalPage({
                 </option>
               ))}
             </select>
-            <div className="relative">
+            <div className="relative w-full sm:w-56">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#86909C]" />
               <input
+                id="portal-search"
+                name="portal_search"
+                aria-label="搜索数字员工或能力"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="搜索数字员工或能力..."
-                className="h-9 w-56 rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs"
+                className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs"
               />
             </div>
           </div>
@@ -252,12 +258,12 @@ export default function EmployeePortalPage({
       </section>
 
       {/* Featured Skills & Slash Commands 2-Column Strip */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Featured Skills */}
-        <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5">
-          <div className="flex items-center justify-between">
+        <section className="min-w-0 space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-              <Star className="h-4 w-4 text-amber-500" />
+              <Star className="h-4 w-4 shrink-0 text-amber-500" />
               企业精选技能推荐（一键 @ 挂载）
             </h2>
             <span className="text-[11px] text-[#86909C]">{shownFeatured.length} 项精选</span>
@@ -266,12 +272,12 @@ export default function EmployeePortalPage({
             {shownFeatured.map((sk: any) => (
               <div
                 key={sk.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-[#F2F3F5] bg-[#F8FAFC] p-3"
+                className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F2F3F5] bg-[#F8FAFC] p-3 sm:flex-nowrap sm:gap-3"
               >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-[#1D2129]">{sk.name}</span>
-                    <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-xs font-semibold text-[#1D2129]">{sk.name}</span>
+                    <span className="max-w-full truncate rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
                       @{sk.slug}
                     </span>
                   </div>
@@ -295,15 +301,15 @@ export default function EmployeePortalPage({
         </section>
 
         {/* Enterprise Slash Commands */}
-        <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-5">
-          <div className="flex items-center justify-between">
+        <section className="min-w-0 space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-              <Slash className="h-4 w-4 text-[#065F46]" />
+              <Slash className="h-4 w-4 shrink-0 text-[#065F46]" />
               团队高频 / 快捷指令模板
             </h2>
             <span className="text-[11px] text-[#86909C]">{commands.length} 条可用</span>
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {commands.map((cmd) => (
               <button
                 key={cmd.id}

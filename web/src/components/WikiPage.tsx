@@ -374,9 +374,12 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <select
+                id="wiki-space-select"
+                name="wiki_space"
+                aria-label="切换企业 Wiki 空间"
                 value={activeSpaceId}
                 onChange={(e) => setActiveSpaceId(e.target.value)}
-                className="h-7 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-xs font-medium text-[#1D2129]"
+                className="h-7 max-w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-xs font-medium text-[#1D2129]"
               >
                 {spaces.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -425,6 +428,9 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
               </label>
             )}
             <select
+              id="wiki-granularity-select"
+              name="wiki_granularity"
+              aria-label="Wiki 生成粒度"
               value={granularity}
               onChange={(e) => setGranularity(e.target.value)}
               className="h-8 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2 text-xs"
@@ -434,8 +440,10 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
               <option value="standard">标准版 (4-5页)</option>
               <option value="exhaustive">详尽版 (6+页)</option>
             </select>
-            <label className="inline-flex items-center gap-1 text-[11px] text-[#4E5969]">
+            <label htmlFor="wiki-force-overwrite" className="inline-flex items-center gap-1 text-[11px] text-[#4E5969]">
               <input
+                id="wiki-force-overwrite"
+                name="wiki_force_overwrite"
                 type="checkbox"
                 checked={forceOverwrite}
                 onChange={(e) => setForceOverwrite(e.target.checked)}

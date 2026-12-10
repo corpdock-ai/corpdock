@@ -1842,6 +1842,9 @@ export default function AgentChatPanel({
                 <Paperclip className="h-4 w-4" />
               </button>
               <input
+                id="chat-prompt-input"
+                name="chat_prompt"
+                aria-label="输入问题或指令"
                 value={prompt}
                 onChange={(e) => handlePromptChange(e.target.value)}
                 onPaste={handlePaste}
