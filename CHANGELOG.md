@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.88] - 2026-12-10
+### Quality, Security & Final 8-Hour Milestone Alignment — Core Foundation Coverage (`crypto` 90.5%, `observability` 88.0%, `security` 78.4%) & Live OpenAI SSE E2E
+- **Core Foundation Coverage Sprint (`vault_edge_test.go`, `security_edge_test.go`, `tracer_edge_test.go`)**: Added race-clean boundary tests for AES-256-GCM tamper/cross-key/PBKDF2 malformed hash defenses (`internal/crypto` **`79.8% → 90.5%`**), Eino `OnStart`/`OnEnd`/`OnEndWithStreamOutput`/`OnError` callback lifecycle (`internal/observability` **`76.0% → 88.0%`**), and Windows PE/Mach-O/PDF magic bytes + IPv6/SafeHTTPClient SSRF guards (`internal/security` **`75.0% → 78.4%`**).
+- **Live OpenAI Gateway Streaming E2E**: Verified `POST /v1/chat/completions` (`stream: true`, `include_usage: true`) with a scoped `cd_sk_...` key against live `deepseek-v4.1-flash` (`HTTP 200`, streamed chunks, usage payload, `[DONE]`, and `X-RateLimit-Remaining-Requests: 29/30`) with zero-residue cleanup.
+- **Full Monorepo & Docs Synchronization**: Aligned `server/`, `web/`, `README.md`, `ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/TOOLS.md`, and `docs/WMA_PARITY.md` to **`v0.1.88`**.
+
 ## [0.1.87] - 2026-12-10
 ### Quality, CI & Live Regression — Zero-Dep Node 22 Frontend Unit Test Suite, `cronPreview` Range Guard & 2,042 req/s Soak Verification
 - **Zero-Dependency Frontend TypeScript Unit Tests (`web/tests/lib.test.ts`, `web/package.json`, `.github/workflows/ci.yml`)**: Added native Node 22 `node --test` unit test coverage for `cronPreview.ts`, `textDiff.ts` (LCS + >250k fallback), `skillTemplates.ts`, `connectorTemplates.ts`, `workspacePrefs.ts`, and `api.ts` formatters with zero added npm dependencies, and wired `npm test` into GitHub Actions CI.
