@@ -1241,11 +1241,12 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			outs := make([]parOut, len(resp.ToolCalls))
 			for i, tc := range resp.ToolCalls {
 				emit(core.EventToolCall, tc.Function.Name, map[string]any{
-					"call_id":  tc.ID,
-					"tool":     tc.Function.Name,
-					"args":     tc.Function.Arguments,
-					"step":     step,
-					"parallel": true,
+					"call_id":    tc.ID,
+					"tool":       tc.Function.Name,
+					"args":       tc.Function.Arguments,
+					"step":       step,
+					"parallel":   true,
+					"batch_size": len(resp.ToolCalls),
 				})
 				outs[i].spanIdx = recorder.BeginSpan("TOOL", tc.Function.Name, tc.Function.Arguments)
 			}

@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.20] - 2026-12-10
+### Fixed & Improved — Chat Workbench Pro UX Polish & Parallel Tool Card Mapping
+- **Parallel Tool Result Ordering Fix (`AgentChatPanel.tsx`)**: Fixed `buildDisplayBlocks` to match `tool_result` events by exact tool name in FIFO order (instead of reverse-walking unresolved blocks), preventing swapped outputs during parallel read-only multi-tool turns, and surfaced a live **`⚡ 并发 ×N`** pill on `ToolInspectorCard`.
+- **Live Context Window Meter & Dual MD/JSON Export (`ChatWorkbench.tsx`)**: Added an inline session context meter (`上下文 12.4K/128K` with forest-emerald / amber / rose thresholds for 2-stage compaction), upgraded the header export control to authenticated server-side **MD + JSON** export with local fallback, updated fallback tool count to `33`, harmonized Artifact Card colors to deep forest-emerald (`#047857`), and added `id`/`name`/`aria-label` accessibility attributes.
+
 ## [0.1.19] - 2026-12-10
 ### Added — Enterprise OpenAI-Compatible API Gateway & Scoped API Keys (`cd_sk_...`)
 - **OpenAI-Compatible Gateway (`server/internal/api/openai_gateway_handlers.go`)**: Full `GET /v1/models` and `POST /v1/chat/completions` (both standard JSON `stream: false` and OpenAI SSE `stream: true` with `stream_options.include_usage` + `[DONE]`), proxied via Nginx `location /v1/` (`gzip off`, `proxy_buffering off`), allowing Cursor, Dify, n8n, Python `openai` SDK, and internal ERP/OA scripts to invoke CorpDock Agents, department-isolated RAG, and all 33 tools.

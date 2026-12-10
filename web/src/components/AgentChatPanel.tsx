@@ -77,11 +77,14 @@ interface Props {
 
 type ToolBlock = {
   kind: 'tool'
+  callId?: string
   tool: string
   args: string
   result?: string
   meta?: Record<string, any>
   step?: number
+  parallel?: boolean
+  batchSize?: number
 }
 
 type DisplayBlock =
@@ -125,32 +128,67 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
     } else if (ev.type === 'tool_call') {
       blocks.push({
         kind: 'tool',
+        callId: ev.metadata?.call_id ? String(ev.metadata.call_id) : undefined,
         tool: ev.content || String(ev.metadata?.tool ?? 'tool'),
         args: String(ev.metadata?.args ?? JSON.stringify(ev.metadata ?? {}, null, 2)),
         step: Number(ev.metadata?.step ?? 0) || undefined,
+        parallel: Boolean(ev.metadata?.parallel),
+        batchSize: Number(ev.metadata?.batch_size ?? 0) || undefined,
       })
     } else if (ev.type === 'tool_result') {
       const cits = ev.metadata?.meta?.citations || ev.metadata?.citations
       if (Array.isArray(cits) && cits.length > 0) {
         pendingCitations = cits
       }
+      const evCallId = ev.metadata?.call_id ? String(ev.metadata.call_id) : ''
+      const evTool = String(ev.metadata?.tool ?? '')
       let attached = false
-      for (let i = blocks.length - 1; i >= 0; i--) {
-        const b = blocks[i]
-        if (b.kind === 'tool' && b.result === undefined) {
-          b.result = ev.content ?? ''
-          b.meta = ev.metadata
-          attached = true
-          break
+      // 1. Exact call_id match (guarantees 1:1 mapping even when same tool runs twice in parallel)
+      if (evCallId) {
+        for (let i = 0; i < blocks.length; i++) {
+          const b = blocks[i]
+          if (b.kind === 'tool' && b.result === undefined && b.callId === evCallId) {
+            b.result = ev.content ?? ''
+            b.meta = ev.metadata
+            if (ev.metadata?.parallel) b.parallel = true
+            attached = true
+            break
+          }
+        }
+      }
+      // 2. Fallback: FIFO match on exact tool name
+      if (!attached && evTool) {
+        for (let i = 0; i < blocks.length; i++) {
+          const b = blocks[i]
+          if (b.kind === 'tool' && b.result === undefined && b.tool === evTool) {
+            b.result = ev.content ?? ''
+            b.meta = ev.metadata
+            if (ev.metadata?.parallel) b.parallel = true
+            attached = true
+            break
+          }
+        }
+      }
+      if (!attached) {
+        for (let i = blocks.length - 1; i >= 0; i--) {
+          const b = blocks[i]
+          if (b.kind === 'tool' && b.result === undefined) {
+            b.result = ev.content ?? ''
+            b.meta = ev.metadata
+            if (ev.metadata?.parallel) b.parallel = true
+            attached = true
+            break
+          }
         }
       }
       if (!attached) {
         blocks.push({
           kind: 'tool',
-          tool: String(ev.metadata?.tool ?? 'tool'),
+          tool: evTool || 'tool',
           args: '{}',
           result: ev.content ?? '',
           meta: ev.metadata,
+          parallel: Boolean(ev.metadata?.parallel),
         })
       }
     } else if (ev.type === 'artifact' && ev.metadata) {
@@ -422,6 +460,15 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
           {block.step && (
             <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] font-medium text-[#4E5969]">
               Step {block.step}
+            </span>
+          )}
+          {(block.parallel || block.meta?.parallel || block.meta?.meta?.parallel) && (
+            <span
+              className="inline-flex items-center gap-0.5 rounded-full border border-[#A7D7C0] bg-[#F2FAF6] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]"
+              title="只读多工具同轮并行执行，显著降低响应耗时"
+            >
+              <Zap className="h-2.5 w-2.5" />
+              并发{block.batchSize && block.batchSize > 1 ? ` ×${block.batchSize}` : ''}
             </span>
           )}
           <span
@@ -1066,10 +1113,10 @@ export default function AgentChatPanel({
                   return (
                     <div
                       key={idx}
-                      className="flex items-center justify-between rounded-xl border border-[#B7EB8F] bg-[#F6FFED] px-4 py-3"
+                      className="flex items-center justify-between rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] px-4 py-3"
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#00B42A]/10 text-[#00B42A]">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#047857]">
                           {String(art.filename).endsWith('.xlsx') ? (
                             <FileSpreadsheet className="h-5 w-5" />
                           ) : (

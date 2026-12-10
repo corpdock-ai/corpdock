@@ -24,6 +24,7 @@ import {
   SessionItem,
   SkillItem,
   apiJSON,
+  downloadWithAuth,
 } from '../lib/api'
 import AgentChatPanel from './AgentChatPanel'
 
@@ -73,6 +74,23 @@ export default function ChatWorkbench({
   const currentAgent = selectedAgentId ? agents.find((a) => a.id === selectedAgentId) : agents[0]
   const chatModels = models.filter((m) => !m.model_type || m.model_type === 'chat')
   const defaultChatModel = chatModels.find((m) => m.is_default) || chatModels[0]
+  const activeChatModel = chatModels.find((m) => m.id === selectedModelId) || defaultChatModel
+  const maxContextTokens = activeChatModel?.capabilities?.max_context_tokens || 128000
+  const estimatedContextTokens = (() => {
+    let lastPrompt = 0
+    let fallbackChars = 0
+    for (const ev of events) {
+      if (ev.type === 'done' && ev.metadata) {
+        const pt = Number(ev.metadata.prompt_tokens || 0)
+        const ct = Number(ev.metadata.completion_tokens || 0)
+        if (pt + ct > lastPrompt) lastPrompt = pt + ct
+      }
+      if (ev.content) fallbackChars += ev.content.length
+    }
+    if (lastPrompt > 0) return lastPrompt
+    return Math.round(fallbackChars * 0.65)
+  })()
+  const contextPct = Math.min(100, Math.round((estimatedContextTokens / Math.max(1000, maxContextTokens)) * 100))
   const activeAgentTools = toolCatalog.filter((t) => {
     if (t.requires_sandbox && currentAgent && !currentAgent.sandbox_enabled) return false
     const wl = currentAgent?.enabled_tools || []
@@ -160,8 +178,31 @@ export default function ChatWorkbench({
     loadSessions()
   }
 
-  function exportMarkdown() {
+  async function exportSession(fmt: 'md' | 'json') {
+    if (activeSessionId) {
+      try {
+        await downloadWithAuth(
+          `/api/v1/sessions/${encodeURIComponent(activeSessionId)}/export?format=${fmt}`,
+          `corpdock-${activeSessionId}.${fmt}`,
+        )
+        return
+      } catch {
+        // Fallback to local client export for unsaved/in-memory events
+      }
+    }
     if (events.length === 0) return
+    if (fmt === 'json') {
+      const blob = new Blob([JSON.stringify({ session_id: activeSessionId || 'unsaved', events }, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `corpdock-${activeSessionId || 'chat'}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+      return
+    }
     const lines: string[] = [
       `# ${currentAgent?.name || 'CorpDock'} 对话导出`,
       `- Session ID: \`${activeSessionId || 'unsaved'}\``,
@@ -291,6 +332,9 @@ export default function ChatWorkbench({
             <div className="flex items-center gap-2">
               <Bot className="h-4 w-4 text-[#047857]" />
               <select
+                id="chat-agent-selector"
+                name="chat_agent_selector"
+                aria-label="选择企业智能体"
                 value={selectedAgentId}
                 onChange={(e) => {
                   setSelectedAgentId(e.target.value)
@@ -310,6 +354,9 @@ export default function ChatWorkbench({
             <div className="flex items-center gap-1.5">
               <Cpu className="h-3.5 w-3.5 text-[#86909C]" />
               <select
+                id="chat-model-selector"
+                name="chat_model_selector"
+                aria-label="选择对话模型"
                 value={selectedModelId}
                 onChange={(e) => setSelectedModelId(e.target.value)}
                 className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#4E5969] focus:border-[#047857] focus:outline-none"
@@ -328,15 +375,49 @@ export default function ChatWorkbench({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] text-[#86909C]">
-            {events.length > 0 && (
-              <button
-                onClick={exportMarkdown}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]">
+            {estimatedContextTokens > 0 && (
+              <div
+                className="hidden items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 py-1 sm:inline-flex"
+                title={`当前会话上下文用量：约 ${estimatedContextTokens.toLocaleString()} / ${maxContextTokens.toLocaleString()} Tokens（超过 75% 将自动触发两阶段无损压缩）`}
               >
-                <Download className="h-3 w-3" />
-                导出 MD
-              </button>
+                <span className="text-[10px] text-[#4E5969]">上下文</span>
+                <span className="h-1.5 w-12 overflow-hidden rounded-full bg-[#E5E7EB]">
+                  <span
+                    className={`block h-full rounded-full transition-all ${
+                      contextPct >= 80 ? 'bg-rose-500' : contextPct >= 60 ? 'bg-amber-500' : 'bg-[#047857]'
+                    }`}
+                    style={{ width: `${Math.max(4, contextPct)}%` }}
+                  />
+                </span>
+                <span className="font-mono text-[10px] text-[#4E5969]">
+                  {estimatedContextTokens >= 1000
+                    ? `${(estimatedContextTokens / 1000).toFixed(1)}K`
+                    : estimatedContextTokens}
+                  /{Math.round(maxContextTokens / 1000)}K
+                </span>
+              </div>
+            )}
+            {(events.length > 0 || activeSessionId) && (
+              <div className="inline-flex overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
+                <button
+                  type="button"
+                  onClick={() => exportSession('md')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:bg-[#F2FAF6] hover:text-[#065F46]"
+                  title="导出完整 Markdown 对话报告"
+                >
+                  <Download className="h-3 w-3" />
+                  导出 MD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportSession('json')}
+                  className="border-l border-[#EAECEF] px-2 py-1 font-mono text-[10px] font-medium text-[#86909C] hover:bg-[#F2FAF6] hover:text-[#065F46]"
+                  title="导出结构化 JSON 事件记录（含工具入参与引文）"
+                >
+                  JSON
+                </button>
+              </div>
             )}
             <button
               type="button"
@@ -345,7 +426,7 @@ export default function ChatWorkbench({
               title="查看当前智能体已授权的右路工具箱、知识库与技能"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#047857]" />
-              {!currentAgent || currentAgent.sandbox_enabled ? '自主 Agent · 沙箱就绪' : '自主 Agent · 知识检索'} · {activeAgentTools.length || 29} 工具
+              {!currentAgent || currentAgent.sandbox_enabled ? '自主 Agent · 沙箱就绪' : '自主 Agent · 知识检索'} · {activeAgentTools.length || 33} 工具
               <Wrench className="h-3 w-3" />
             </button>
             {activeSessionId && (
