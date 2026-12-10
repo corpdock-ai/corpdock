@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.46] - 2026-12-10
+### Added — Enterprise Organization & Employee Onboarding 2.0 + Bilingual CSV HR Roster Batch Import
+- **HR Roster Batch Import & Org Lifecycle APIs (`server/internal/api/org_roster.go`, `org_roster_test.go`, `enterprise_handlers.go`, `router.go`)**:
+  - Added `POST /api/v1/users/import-csv` (`super_admin` only) supporting UTF-8/BOM CSV with bilingual Chinese/English headers (`用户名/username`, `姓名/display_name`, `邮箱`, `部门`, `角色`, `月度预算`, `飞书ID`, `钉钉ID`, `企微ID`) — auto-creating missing departments, idempotently upserting users, and binding Tri-IM identities in one call.
+  - Added `DELETE /api/v1/departments/{id}` (guards `dept-root` and non-empty departments) and `DELETE /api/v1/users/{id}` (guards `user-admin` and self-deletion).
+  - Upgraded `POST /api/v1/users` (role normalization, optional PBKDF2 initial password, `409 Conflict` duplicate guard) and `PATCH /api/v1/users/{id}` (supports department, display name, email, role, budget, and active/disabled status).
+- **Organization & Tri-IM Management UI (`web/src/components/EnterprisePage.tsx`)**: Added inline **新建部门** & custom dept deletion, **新增员工** modal, **花名册 CSV 批量导入** modal (with 1-click template download + file/paste import summary), employee keyword search, inline row **编辑** (dept/role/budget), and 1-click IM binding unlink (`×`).
+
 ## [0.1.45] - 2026-12-10
 ### Added & Hardened — Context-Aware LLM Exponential Backoff Retry & Prometheus Retry Telemetry
 - **Transient LLM Retry Engine (`server/internal/drivers/agent_resilience.go`, `agent_resilience_retry_test.go`)**: Implemented `IsRetryableLLMError` (retries `429/500/502/503/504/EOF/connection reset`, fails fast with 0 retries on permanent `400/401/403/404/invalid_api_key/insufficient_quota`) and generic `RetryWithBackoff[T]` with context-cancelable exponential backoff (`800ms → 1.6s → 3.2s`, max `6s`).

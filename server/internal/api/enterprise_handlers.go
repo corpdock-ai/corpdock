@@ -431,37 +431,58 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		DepartmentID     string  `json:"department_id"`
 		Role             string  `json:"role"`
 		MonthlyBudgetUSD float64 `json:"monthly_budget_usd"`
+		Password         string  `json:"password"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Username == "" || body.DisplayName == "" {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Username) == "" || strings.TrimSpace(body.DisplayName) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "username and display_name are required"})
 		return
 	}
-	id := "user-" + uuid.NewString()[:8]
-	if body.Role == "" {
-		body.Role = "member"
-	}
+	username := strings.TrimSpace(body.Username)
+	displayName := strings.TrimSpace(body.DisplayName)
+	role := normalizeEnterpriseRole(body.Role)
 	if body.MonthlyBudgetUSD <= 0 {
-		body.MonthlyBudgetUSD = 20.0
+		body.MonthlyBudgetUSD = 30.0
 	}
-	var dept *string
-	if body.DepartmentID != "" {
-		dept = &body.DepartmentID
+	var pwHash string
+	if strings.TrimSpace(body.Password) != "" {
+		if len(strings.TrimSpace(body.Password)) < 8 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "初始密码长度至少 8 位"})
+			return
+		}
+		h, hErr := crypto.HashPassword(strings.TrimSpace(body.Password))
+		if hErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": hErr.Error()})
+			return
+		}
+		pwHash = h
+	}
+	id := "user-" + uuid.NewString()[:8]
+	deptID := strings.TrimSpace(body.DepartmentID)
+	if deptID == "" {
+		deptID = "dept-root"
 	}
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd)
-		VALUES ($1,$2,$3,$4,$5,$6,$7)
-	`, id, body.Username, body.DisplayName, body.Email, dept, body.Role, body.MonthlyBudgetUSD)
+		INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd, password_hash)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+	`, id, username, displayName, strings.TrimSpace(body.Email), deptID, role, body.MonthlyBudgetUSD, pwHash)
 	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(err.Error(), "23505") {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": fmt.Sprintf("用户名 %q 已存在", username)})
+			return
+		}
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "create_user", "user", id, map[string]any{"username": body.Username, "role": body.Role})
-	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "username": body.Username})
+	s.audit(r.Context(), r, "create_user", "user", id, map[string]any{"username": username, "role": role, "department_id": deptID})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "username": username, "role": role})
 }
 
 func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
+		DisplayName      *string  `json:"display_name"`
+		Email            *string  `json:"email"`
+		DepartmentID     *string  `json:"department_id"`
 		Status           *string  `json:"status"`
 		MonthlyBudgetUSD *float64 `json:"monthly_budget_usd"`
 		Role             *string  `json:"role"`
@@ -470,16 +491,37 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
+	if body.DisplayName != nil && strings.TrimSpace(*body.DisplayName) != "" {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET display_name=$2, updated_at=NOW() WHERE id=$1`, id, strings.TrimSpace(*body.DisplayName))
+	}
+	if body.Email != nil {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET email=$2, updated_at=NOW() WHERE id=$1`, id, strings.TrimSpace(*body.Email))
+	}
+	if body.DepartmentID != nil && strings.TrimSpace(*body.DepartmentID) != "" {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET department_id=$2, updated_at=NOW() WHERE id=$1`, id, strings.TrimSpace(*body.DepartmentID))
+	}
 	if body.Status != nil {
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET status=$2, updated_at=NOW() WHERE id=$1`, id, *body.Status)
+		st := strings.TrimSpace(*body.Status)
+		if st != "active" && st != "disabled" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be active or disabled"})
+			return
+		}
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET status=$2, updated_at=NOW() WHERE id=$1`, id, st)
 	}
 	if body.MonthlyBudgetUSD != nil {
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET monthly_budget_usd=$2, updated_at=NOW() WHERE id=$1`, id, *body.MonthlyBudgetUSD)
+		b := *body.MonthlyBudgetUSD
+		if b < 0 {
+			b = 0
+		}
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET monthly_budget_usd=$2, updated_at=NOW() WHERE id=$1`, id, b)
 	}
 	if body.Role != nil {
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET role=$2, updated_at=NOW() WHERE id=$1`, id, *body.Role)
+		role := normalizeEnterpriseRole(*body.Role)
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET role=$2, updated_at=NOW() WHERE id=$1`, id, role)
 	}
-	s.audit(r.Context(), r, "patch_user", "user", id, map[string]any{"status": body.Status, "budget": body.MonthlyBudgetUSD})
+	s.audit(r.Context(), r, "patch_user", "user", id, map[string]any{
+		"status": body.Status, "budget": body.MonthlyBudgetUSD, "role": body.Role, "department_id": body.DepartmentID,
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
 }
 

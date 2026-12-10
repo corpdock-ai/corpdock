@@ -10,6 +10,7 @@ import {
   Layers,
   Link2,
   MessageSquare,
+  Pencil,
   Plus,
   RotateCw,
   Save,
@@ -17,7 +18,10 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Upload,
+  UserPlus,
   UserX,
+  X,
   Zap,
 } from 'lucide-react'
 import {
@@ -94,6 +98,34 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [simBusy, setSimBusy] = useState(false)
   const [simResult, setSimResult] = useState<any>(null)
   const [cardDecisionMsg, setCardDecisionMsg] = useState('')
+
+  // Org 2.0: Department creation, Employee onboarding, Inline edit, CSV Roster Import
+  const [orgKeyword, setOrgKeyword] = useState('')
+  const [newDeptName, setNewDeptName] = useState('')
+  const [showAddDept, setShowAddDept] = useState(false)
+  const [showAddUser, setShowAddUser] = useState(false)
+  const [nuUsername, setNuUsername] = useState('')
+  const [nuDisplay, setNuDisplay] = useState('')
+  const [nuEmail, setNuEmail] = useState('')
+  const [nuDept, setNuDept] = useState('dept-root')
+  const [nuRole, setNuRole] = useState<'member' | 'dept_admin' | 'super_admin'>('member')
+  const [nuBudget, setNuBudget] = useState(30)
+  const [nuPassword, setNuPassword] = useState('')
+  const [editUserId, setEditUserId] = useState('')
+  const [editDeptId, setEditDeptId] = useState('')
+  const [editRole, setEditRole] = useState('member')
+  const [editBudget, setEditBudget] = useState(30)
+  const [showImportCSV, setShowImportCSV] = useState(false)
+  const [csvText, setCsvText] = useState('')
+  const [csvImporting, setCsvImporting] = useState(false)
+  const [csvResult, setCsvResult] = useState<{
+    created: number
+    updated: number
+    departments_created: number
+    bindings_created: number
+    skipped: number
+    errors?: string[]
+  } | null>(null)
 
   function notify(msg: string) {
     setToast(msg)
@@ -230,6 +262,137 @@ export default function EnterprisePage({ section, agents, models, departments, o
     setBindExtId('')
     notify('三端 IM 身份映射已绑定')
     loadEnterpriseData()
+  }
+
+  async function removeIMBinding(userId: string, bindId: string) {
+    await apiJSON(`/api/v1/users/${userId}/im-bindings/${bindId}`, { method: 'DELETE' })
+    notify('已解除该 IM 账号绑定')
+    loadEnterpriseData()
+  }
+
+  async function createDepartment() {
+    if (!newDeptName.trim()) return
+    try {
+      await apiJSON('/api/v1/departments', {
+        method: 'POST',
+        body: JSON.stringify({ name: newDeptName.trim(), parent_id: 'dept-root' }),
+      })
+      setNewDeptName('')
+      setShowAddDept(false)
+      notify('企业部门已创建')
+      onReloadGlobal()
+    } catch (e: any) {
+      notify('创建部门失败：' + (e?.message || e))
+    }
+  }
+
+  async function deleteDepartment(d: DepartmentItem) {
+    if (!confirm(`确定删除部门「${d.name}」？`)) return
+    try {
+      await apiJSON(`/api/v1/departments/${d.id}`, { method: 'DELETE' })
+      notify(`已删除部门「${d.name}」`)
+      onReloadGlobal()
+    } catch (e: any) {
+      notify(e?.message || '删除部门失败')
+    }
+  }
+
+  async function createUser() {
+    if (!nuUsername.trim() || !nuDisplay.trim()) {
+      notify('请填写用户名和员工姓名')
+      return
+    }
+    try {
+      await apiJSON('/api/v1/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          username: nuUsername.trim(),
+          display_name: nuDisplay.trim(),
+          email: nuEmail.trim(),
+          department_id: nuDept || 'dept-root',
+          role: nuRole,
+          monthly_budget_usd: nuBudget,
+          password: nuPassword.trim(),
+        }),
+      })
+      setShowAddUser(false)
+      setNuUsername('')
+      setNuDisplay('')
+      setNuEmail('')
+      setNuPassword('')
+      setNuRole('member')
+      setNuBudget(30)
+      notify('新员工账号已创建并生效')
+      loadEnterpriseData()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify('创建员工失败：' + (e?.message || e))
+    }
+  }
+
+  async function saveEditUser(uid: string) {
+    try {
+      await apiJSON(`/api/v1/users/${uid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          department_id: editDeptId,
+          role: editRole,
+          monthly_budget_usd: editBudget,
+        }),
+      })
+      setEditUserId('')
+      notify('员工部门、角色与月度预算已更新')
+      loadEnterpriseData()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify('更新失败：' + (e?.message || e))
+    }
+  }
+
+  async function deleteUser(u: UserItem) {
+    if (!confirm(`确认彻底删除员工「${u.display_name} (${u.username})」？`)) return
+    try {
+      await apiJSON(`/api/v1/users/${u.id}`, { method: 'DELETE' })
+      notify(`已删除员工「${u.display_name}」`)
+      loadEnterpriseData()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify(e?.message || '删除员工失败')
+    }
+  }
+
+  function downloadRosterTemplate() {
+    const sample =
+      '\uFEFF用户名,姓名,邮箱,部门,角色,月度预算,飞书ID,钉钉ID,企微ID\r\n' +
+      'chenming,陈明,chenming@company.cn,研发中心,dept_admin,80,ou_feishu_chen,dt_chen,\r\n' +
+      'linlin,林琳,linlin@company.cn,市场增长部,member,30,,,wc_linlin\r\n'
+    const blob = new Blob([sample], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'corpdock-roster-template.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function submitRosterCSV() {
+    if (!csvText.trim()) return
+    setCsvImporting(true)
+    setCsvResult(null)
+    try {
+      const res = await apiJSON<any>('/api/v1/users/import-csv', {
+        method: 'POST',
+        body: JSON.stringify({ csv: csvText }),
+      })
+      setCsvResult(res)
+      notify(`花名册导入完成：新增 ${res.created} 人 · 更新 ${res.updated} 人 · 自动建部门 ${res.departments_created} 个`)
+      loadEnterpriseData()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify('批量导入失败：' + (e?.message || e))
+    } finally {
+      setCsvImporting(false)
+    }
   }
 
   async function saveChannel(ch: ChannelConfigItem) {
@@ -1317,16 +1480,100 @@ export default function EnterprisePage({ section, agents, models, departments, o
           </div>
 
           <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-            <div className="flex flex-wrap items-center gap-2 border-b border-[#F2F3F5] px-5 py-3">
-              <span className="text-xs font-medium text-[#86909C]">企业部门：</span>
-              {departments.map((d) => (
-                <span
-                  key={d.id}
-                  className="rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-0.5 text-xs text-[#4E5969]"
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F2F3F5] px-5 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-[#86909C]">企业部门 ({departments.length})：</span>
+                {departments.map((d) => (
+                  <span
+                    key={d.id}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-0.5 text-xs text-[#4E5969]"
+                  >
+                    {d.name}
+                    {d.id !== 'dept-root' && (
+                      <button
+                        type="button"
+                        onClick={() => deleteDepartment(d)}
+                        title={`删除部门 ${d.name}`}
+                        className="rounded-full text-[#9CA3AF] hover:text-rose-600"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </span>
+                ))}
+                {showAddDept ? (
+                  <div className="inline-flex items-center gap-1">
+                    <input
+                      autoFocus
+                      value={newDeptName}
+                      onChange={(e) => setNewDeptName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') createDepartment()
+                        if (e.key === 'Escape') setShowAddDept(false)
+                      }}
+                      placeholder="部门名称（如 研发中心）"
+                      className="h-7 w-36 rounded-lg border border-[#047857] px-2 text-xs text-[#1D2129] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={createDepartment}
+                      className="h-7 rounded-lg bg-[#047857] px-2.5 text-[11px] font-medium text-white hover:bg-[#065F46]"
+                    >
+                      保存
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddDept(false)}
+                      className="h-7 rounded-lg border border-[#E5E7EB] px-2 text-[11px] text-[#4E5969]"
+                    >
+                      取消
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowAddDept(true)}
+                    className="inline-flex items-center gap-1 rounded-full border border-dashed border-[#047857] bg-[#F2FAF6] px-2.5 py-0.5 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                  >
+                    <Plus className="h-3 w-3" />
+                    新建部门
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
+                  <input
+                    value={orgKeyword}
+                    onChange={(e) => setOrgKeyword(e.target.value)}
+                    placeholder="搜索姓名 / 邮箱 / 部门..."
+                    className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-7 pr-2 text-xs text-[#1D2129] focus:border-[#047857] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCsvResult(null)
+                    setShowImportCSV(true)
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE]"
                 >
-                  {d.name}
-                </span>
-              ))}
+                  <Upload className="h-3.5 w-3.5" />
+                  花名册 CSV 批量导入
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNuDept(departments[0]?.id || 'dept-root')
+                    setShowAddUser(true)
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46]"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  新增员工
+                </button>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -1340,114 +1587,411 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2F3F5]">
-                  {users.map((u) => {
-                    const pct = Math.min(100, (u.used_budget_usd / Math.max(u.monthly_budget_usd, 1)) * 100)
-                    return (
-                      <tr key={u.id} className="hover:bg-[#F7F8FA]/80">
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-[#1D2129]">{u.display_name}</div>
-                          <div className="text-[11px] text-[#86909C]">{u.email}</div>
-                        </td>
-                        <td className="px-4 py-3 text-[#4E5969]">
-                          {u.department_name} ·{' '}
-                          <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]">
-                            {u.role}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono text-[11px] text-[#1D2129]">
-                            ${u.used_budget_usd.toFixed(2)} / ${u.monthly_budget_usd.toFixed(0)}
-                          </div>
-                          <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-[#F2F3F5]">
-                            <div
-                              className="h-full rounded-full bg-[#047857]"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1">
-                            {(u.im_bindings || []).length === 0 ? (
-                              <span className="text-[#86909C]">未绑定</span>
+                  {users
+                    .filter(
+                      (u) =>
+                        !orgKeyword.trim() ||
+                        u.display_name.toLowerCase().includes(orgKeyword.toLowerCase()) ||
+                        u.username.toLowerCase().includes(orgKeyword.toLowerCase()) ||
+                        (u.email || '').toLowerCase().includes(orgKeyword.toLowerCase()) ||
+                        (u.department_name || '').toLowerCase().includes(orgKeyword.toLowerCase()),
+                    )
+                    .map((u) => {
+                      const pct = Math.min(100, (u.used_budget_usd / Math.max(u.monthly_budget_usd, 1)) * 100)
+                      const isEditingRow = editUserId === u.id
+                      return (
+                        <tr key={u.id} className="hover:bg-[#F7F8FA]/80">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-[#1D2129]">{u.display_name}</div>
+                            <div className="text-[11px] text-[#86909C]">
+                              @{u.username} {u.email ? `· ${u.email}` : ''}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-[#4E5969]">
+                            {isEditingRow ? (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <select
+                                  value={editDeptId}
+                                  onChange={(e) => setEditDeptId(e.target.value)}
+                                  className="h-7 rounded border border-[#047857] bg-white px-1.5 text-[11px]"
+                                >
+                                  {departments.map((d) => (
+                                    <option key={d.id} value={d.id}>
+                                      {d.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                <select
+                                  value={editRole}
+                                  onChange={(e) => setEditRole(e.target.value)}
+                                  className="h-7 rounded border border-[#047857] bg-white px-1.5 text-[11px]"
+                                >
+                                  <option value="member">member</option>
+                                  <option value="dept_admin">dept_admin</option>
+                                  <option value="super_admin">super_admin</option>
+                                </select>
+                              </div>
                             ) : (
-                              u.im_bindings.map((b) => (
-                                <span
-                                  key={b.id}
-                                  className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700"
-                                >
-                                  {b.platform}:{b.external_user_id}
+                              <>
+                                {u.department_name} ·{' '}
+                                <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]">
+                                  {u.role}
                                 </span>
-                              ))
+                              </>
                             )}
-                          </div>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {pwUserId === u.id ? (
+                          </td>
+                          <td className="px-4 py-3">
+                            {isEditingRow ? (
                               <div className="inline-flex items-center gap-1">
+                                <span className="font-mono text-[11px] text-[#86909C]">$</span>
                                 <input
-                                  type="password"
-                                  autoComplete="new-password"
-                                  value={pwInput}
-                                  onChange={(e) => setPwInput(e.target.value)}
-                                  placeholder="至少8位新密码"
-                                  className="h-7 w-28 rounded-md border border-[#047857] px-2 text-[11px]"
+                                  type="number"
+                                  min={0}
+                                  step={5}
+                                  value={editBudget}
+                                  onChange={(e) => setEditBudget(Number(e.target.value) || 0)}
+                                  className="h-7 w-20 rounded border border-[#047857] px-2 font-mono text-[11px]"
                                 />
-                                <button
-                                  type="button"
-                                  onClick={() => saveUserPassword(u.id)}
-                                  className="h-7 rounded-md bg-[#047857] px-2 text-[10px] font-medium text-white"
-                                >
-                                  存
-                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="font-mono text-[11px] text-[#1D2129]">
+                                  ${u.used_budget_usd.toFixed(2)} / ${u.monthly_budget_usd.toFixed(0)}
+                                </div>
+                                <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-[#F2F3F5]">
+                                  <div
+                                    className="h-full rounded-full bg-[#047857]"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap gap-1">
+                              {(u.im_bindings || []).length === 0 ? (
+                                <span className="text-[#86909C]">未绑定</span>
+                              ) : (
+                                u.im_bindings.map((b) => (
+                                  <span
+                                    key={b.id}
+                                    className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700"
+                                  >
+                                    {b.platform}:{b.external_user_id}
+                                    <button
+                                      type="button"
+                                      onClick={() => removeIMBinding(u.id, b.id)}
+                                      title="解除绑定"
+                                      className="text-emerald-600/70 hover:text-rose-600"
+                                    >
+                                      <X className="h-2.5 w-2.5" />
+                                    </button>
+                                  </span>
+                                ))
+                              )}
+                            </div>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {isEditingRow ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => saveEditUser(u.id)}
+                                    className="h-7 rounded-md bg-[#047857] px-2.5 text-[11px] font-medium text-white"
+                                  >
+                                    保存
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditUserId('')}
+                                    className="h-7 rounded-md border border-[#E5E7EB] px-2 text-[11px] text-[#4E5969]"
+                                  >
+                                    取消
+                                  </button>
+                                </>
+                              ) : (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setPwUserId('')
+                                    setEditUserId(u.id)
+                                    setEditDeptId(u.department_id || 'dept-root')
+                                    setEditRole(u.role)
+                                    setEditBudget(u.monthly_budget_usd)
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                                  title="调整部门、角色与月度预算"
+                                >
+                                  <Pencil className="h-3 w-3" />
+                                  编辑
+                                </button>
+                              )}
+                              {pwUserId === u.id ? (
+                                <div className="inline-flex items-center gap-1">
+                                  <input
+                                    type="password"
+                                    autoComplete="new-password"
+                                    value={pwInput}
+                                    onChange={(e) => setPwInput(e.target.value)}
+                                    placeholder="至少8位新密码"
+                                    className="h-7 w-28 rounded-md border border-[#047857] px-2 text-[11px]"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => saveUserPassword(u.id)}
+                                    className="h-7 rounded-md bg-[#047857] px-2 text-[10px] font-medium text-white"
+                                  >
+                                    存
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPwUserId('')
+                                      setPwInput('')
+                                    }}
+                                    className="h-7 rounded-md border border-[#E5E7EB] px-1.5 text-[10px] text-[#4E5969]"
+                                  >
+                                    取消
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPwUserId(u.id)
                                     setPwInput('')
                                   }}
-                                  className="h-7 rounded-md border border-[#E5E7EB] px-1.5 text-[10px] text-[#4E5969]"
+                                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                                    (u as any).has_password
+                                      ? 'border-[#A7D7C0] bg-[#F2FAF6] text-[#065F46]'
+                                      : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]'
+                                  }`}
+                                  title="为该员工设置或重置登录密码"
                                 >
-                                  取消
+                                  {(u as any).has_password ? '已设密码 · 重置' : '设密码'}
                                 </button>
-                              </div>
-                            ) : (
+                              )}
                               <button
-                                type="button"
-                                onClick={() => {
-                                  setPwUserId(u.id)
-                                  setPwInput('')
-                                }}
-                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium ${
-                                  (u as any).has_password
-                                    ? 'border-[#A7D7C0] bg-[#F2FAF6] text-[#065F46]'
-                                    : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]'
+                                onClick={() => toggleUserStatus(u)}
+                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                                  u.status === 'active'
+                                    ? 'border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
+                                    : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                                 }`}
-                                title="为该员工设置或重置登录密码"
                               >
-                                {(u as any).has_password ? '已设密码 · 重置' : '设密码'}
+                                <UserX className="h-3 w-3" />
+                                {u.status === 'active' ? '正常 · 一键停权' : '已停权 · 点击恢复'}
                               </button>
-                            )}
-                            <button
-                              onClick={() => toggleUserStatus(u)}
-                              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium ${
-                                u.status === 'active'
-                                  ? 'border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
-                                  : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                              }`}
-                            >
-                              <UserX className="h-3 w-3" />
-                              {u.status === 'active' ? '正常 · 一键停权' : '已停权 · 点击恢复'}
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )
-                  })}
+                              {u.id !== 'user-admin' && (
+                                <button
+                                  type="button"
+                                  onClick={() => deleteUser(u)}
+                                  title="删除员工账号"
+                                  className="rounded-lg border border-rose-200 p-1 text-rose-500 hover:bg-rose-50"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
                 </tbody>
               </table>
             </div>
           </div>
+
+          {/* Add Single Employee Modal */}
+          {showAddUser && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+              <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
+                <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                    <UserPlus className="h-4 w-4 text-[#047857]" />
+                    新增企业员工账号
+                  </div>
+                  <button type="button" onClick={() => setShowAddUser(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="grid gap-3 p-5 text-xs sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">登录用户名 *</label>
+                    <input
+                      value={nuUsername}
+                      onChange={(e) => setNuUsername(e.target.value)}
+                      placeholder="如：wangwu"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">员工姓名 *</label>
+                    <input
+                      value={nuDisplay}
+                      onChange={(e) => setNuDisplay(e.target.value)}
+                      placeholder="如：王五 (研发工程师)"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">企业邮箱</label>
+                    <input
+                      value={nuEmail}
+                      onChange={(e) => setNuEmail(e.target.value)}
+                      placeholder="wangwu@company.cn"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">所属部门</label>
+                    <select
+                      value={nuDept}
+                      onChange={(e) => setNuDept(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+                    >
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">权限角色</label>
+                    <select
+                      value={nuRole}
+                      onChange={(e) => setNuRole(e.target.value as any)}
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+                    >
+                      <option value="member">普通员工 (member)</option>
+                      <option value="dept_admin">部门主管 (dept_admin)</option>
+                      <option value="super_admin">企业超管 (super_admin)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">月度消费熔断 (USD)</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={nuBudget}
+                      onChange={(e) => setNuBudget(Number(e.target.value) || 0)}
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block font-medium text-[#4E5969]">初始登录密码（可选，填写时至少 8 位）</label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={nuPassword}
+                      onChange={(e) => setNuPassword(e.target.value)}
+                      placeholder="留空则稍后设置"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddUser(false)}
+                    className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={createUser}
+                    className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                  >
+                    立即创建员工
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Batch CSV Roster Import Modal */}
+          {showImportCSV && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+              <div className="w-full max-w-2xl rounded-2xl bg-white shadow-xl">
+                <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                    <Upload className="h-4 w-4 text-[#047857]" />
+                    企业花名册 CSV 批量导入（自动建部门 + 三端 IM 绑定）
+                  </div>
+                  <button type="button" onClick={() => setShowImportCSV(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <div className="space-y-3 p-5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#D4E9DF] bg-[#F2FAF6] px-3.5 py-2.5 text-[#065F46]">
+                    <span>支持中/英表头：用户名、姓名、邮箱、部门、角色、月度预算、飞书ID、钉钉ID、企微ID</span>
+                    <button
+                      type="button"
+                      onClick={downloadRosterTemplate}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#047857] bg-white px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                    >
+                      <Download className="h-3 w-3" />
+                      下载标准模板 CSV
+                    </button>
+                  </div>
+                  <div>
+                    <input
+                      type="file"
+                      accept=".csv,text/csv"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0]
+                        if (!f) return
+                        const reader = new FileReader()
+                        reader.onload = () => setCsvText(String(reader.result || ''))
+                        reader.readAsText(f, 'utf-8')
+                      }}
+                      className="block w-full text-xs text-[#4E5969] file:mr-3 file:rounded-lg file:border-0 file:bg-[#E6F4EE] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#065F46]"
+                    />
+                  </div>
+                  <textarea
+                    value={csvText}
+                    onChange={(e) => setCsvText(e.target.value)}
+                    rows={7}
+                    placeholder={'用户名,姓名,邮箱,部门,角色,月度预算,飞书ID,钉钉ID,企微ID\nchenming,陈明,chenming@company.cn,研发中心,dept_admin,80,ou_xxx,,'}
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-3 font-mono text-[11px] text-[#1D2129] focus:border-[#047857] focus:bg-white focus:outline-none"
+                  />
+                  {csvResult && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">
+                      <div className="font-semibold">
+                        导入完成：新增 {csvResult.created} 人 · 更新 {csvResult.updated} 人 · 新建部门 {csvResult.departments_created} 个 · 绑定 IM {csvResult.bindings_created} 条
+                      </div>
+                      {csvResult.errors && csvResult.errors.length > 0 && (
+                        <ul className="mt-1 list-disc pl-4 text-[11px] text-amber-800">
+                          {csvResult.errors.slice(0, 5).map((e, i) => (
+                            <li key={i}>{e}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowImportCSV(false)}
+                    className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
+                  >
+                    关闭
+                  </button>
+                  <button
+                    type="button"
+                    disabled={csvImporting || !csvText.trim()}
+                    onClick={submitRosterCSV}
+                    className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                  >
+                    {csvImporting ? '批量导入中...' : '立即导入花名册'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
