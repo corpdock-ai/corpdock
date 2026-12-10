@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.15）
+# CorpDock REST & SSE API 参考（v0.1.57）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -197,4 +197,16 @@
 - `POST /api/v1/auth/password`：自助修改或超管重置用户 PBKDF2-HMAC-SHA256 密码（120,000 次迭代 + 16 字节随机盐）
 - `POST /api/v1/billing/reset-monthly-budgets`（`super_admin`）：月初一键清零全员月度已用积分
 - `GET /api/v1/system/diagnostics`（`dept_admin`+）：返回数据库体积、118 索引状态、对象存储连通性与 6 项 **生产就绪度体检评分（`readiness_checks`）**
-- `GET /metrics` 与 `GET /api/v1/system/metrics`（`dept_admin`+）：标准 Prometheus 0.0.4 文本监控指标端点
+- `GET /metrics` 与 `GET /api/v1/system/metrics`（`dept_admin`+）：标准 Prometheus 0.0.4 文本监控指标端点（含 `corpdock_llm_retries_total` 上游重试计数、`corpdock_entities_total` 与钱包余额）
+
+## 20. 纵深安全、开发体验与运维增强（`v0.1.38`–`v0.1.57`）
+
+- `GET /api/v1/artifacts/{id}/preview` & `DELETE /api/v1/artifacts/{id}`：支持纯 Go 原生 `.xlsx` 多 Sheet 表格在线预览；删除产物或会话自动级联回收 RustFS/S3 对象；产物下载与预览严格校验会话所有权（防跨用户 IDOR）
+- `POST /api/v1/connectors/probe`（`dept_admin`+）：保存前实时探测 MCP 端点连通性、延迟与 `tools/list` 发现（强制 SSRF 阻断云元数据与平台内部容器）
+- `POST /api/v1/models/probe`（`super_admin`）：保存前实时探测 Chat / Embedding / Rerank / VLM / Audio 模型延迟（支持本地 Ollama 免 Key 探测与 1x 上游 5xx 短退避重试）
+- `GET /api/v1/datasources/{id}/schema` & `POST /api/v1/datasources/{id}/query`（`dept_admin`+）：在线只读 SQL 试查工作台（只读事务 + AST/关键字校验 + 表白名单 + 审计留痕）
+- `POST /api/v1/users/import-csv`、`DELETE /api/v1/departments/{id}`、`DELETE /api/v1/users/{id}`（`super_admin`）：支持中英文表头 HR 花名册批量导入（自动建部门 + 幂等更新 + 三端 IM 账号绑定）
+- `PUT /api/v1/evals/suites/{id}`（`dept_admin`+）：在线增删改评测用例、JSON 导入导出，并与 Traces 瀑布图「沉淀为评测用例」闭环联动
+- `POST /api/v1/security/self-test`（`super_admin`）：安全中心实时 DLP 脱敏（手机号/身份证/OpenAI/企坞/阿里云 `LTAI`/腾讯云 `AKID`/PEM 私钥）与双层 SSRF 拦截演练端点
+- `GET /api/v1/storage/download` & `GET /api/v1/storage/objects`：对象列表与私有对象下载严格锁定 `super_admin`，仅对无路径穿越的 `kb-images/`、`chat-images/` 附 `?inline=1` 放行内联图片访问
+- OpenAI 兼容网关标准限流头：`/v1/models` 与 `/v1/chat/completions` 统一返回 `X-RateLimit-Limit-Requests`、`X-RateLimit-Remaining-Requests`、`X-RateLimit-Reset-Requests` 与 `429 Retry-After` (`rate_limit_error`)

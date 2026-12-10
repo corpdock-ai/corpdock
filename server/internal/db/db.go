@@ -362,7 +362,7 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 			('sf-excel-md', 'skill-excel-report', 'SKILL.md', E'# Skill: Excel 数据清洗与可视化报表\n\n## 触发时机\n当用户上传 Excel / CSV 或要求生成经营分析报表、图表、多 Sheet 汇总时使用。\n\n## 执行步骤\n1. 使用 sandbox_bash 检查 /workspace/uploads/ 中的输入数据。\n2. 优先复用 /workspace/skills/excel-data-report/scripts/analyze_excel.py 脚手架进行统计。\n3. 参考 references/chart_style.md 配色规范，生成带图表的 HTML 与 Excel 输出到 /workspace/outputs/。\n', 420),
 			('sf-excel-yaml', 'skill-excel-report', 'manifest.yaml', E'name: excel-data-report\nversion: v1.0.0\ncategory: 数据分析\nauthor: corpdock-builtin\ndescription: 读取 Excel/CSV 自动清洗并交付可视化 HTML 与多 Sheet 报表\nenv_vars:\n  - REPORT_BRAND_NAME\n', 195),
 			('sf-excel-py', 'skill-excel-report', 'scripts/analyze_excel.py', E'#!/usr/bin/env python3\n"""CorpDock Enterprise Excel/CSV quick summary helper."""\nimport sys, json, os\n\ndef summarize_csv(path: str):\n    import pandas as pd\n    df = pd.read_csv(path) if path.endswith(".csv") else pd.read_excel(path)\n    info = {\n        "rows": int(len(df)),\n        "columns": list(df.columns),\n        "numeric_summary": json.loads(df.describe().to_json()),\n    }\n    print(json.dumps(info, ensure_ascii=False, indent=2))\n\nif __name__ == "__main__":\n    if len(sys.argv) < 2:\n        print("Usage: python3 analyze_excel.py <input.csv|xlsx>")\n        sys.exit(1)\n    summarize_csv(sys.argv[1])\n', 560),
-			('sf-excel-ref', 'skill-excel-report', 'references/chart_style.md', E'# CorpDock 企业报表视觉规范\n- 主色：#165DFF（企坞蓝）\n- 辅助色：#00B42A（正向增长）、#FF7D00（风险提示）、#F53F3F（超标告警）\n- 字体：Inter, PingFang SC, Microsoft YaHei\n- 输出约定：所有最终交付物必须写入 /workspace/outputs/。\n', 260),
+			('sf-excel-ref', 'skill-excel-report', 'references/chart_style.md', E'# CorpDock 企业报表视觉规范\n- 主色：#047857（企坞深森绿）\n- 辅助色：#065F46（深绿强调）、#D97706（风险提示）、#DC2626（超标告警）\n- 字体：Inter, PingFang SC, Microsoft YaHei\n- 输出约定：所有最终交付物必须写入 /workspace/outputs/。\n', 260),
 			('sf-policy-md', 'skill-policy-qa', 'SKILL.md', E'# Skill: 企业制度精准问答与引用溯源\n\n## 核心原则\n1. 先调用 kb_search 或 kb_list_docs 核查最新制度，禁止凭记忆编造金额或审批人。\n2. 回答正文必须保留 [1][2] 引用标记并附来源章节。\n', 180),
 			('sf-contract-md', 'skill-contract-audit', 'SKILL.md', E'# Skill: 采购与销售合同红线审查\n\n## 触发时机\n当员工上传合同、报价单或要求排查法务条款风险时调用。\n\n## 审查步骤\n1. 先读取 references/redlines.md 载入公司最新法务红线清单。\n2. 逐条输出风险等级（高/中/低）、原文摘录、修改建议措辞。\n', 290),
 			('sf-contract-ref', 'skill-contract-audit', 'references/redlines.md', E'# 企业合同法务审查红线清单（2026 版）\n1. **付款账期**：采购预付款原则上不超过 30%，尾款须验收合格后支付。\n2. **违约责任**：单方违约金上限不得超过合同总额 20%，拒绝无限连带赔偿条款。\n3. **知识产权**：委托定制开发的源码与文档著作权归我司所有。\n4. **争议解决**：优先约定原告所在地或上海浦东新区人民法院管辖。\n', 330),
@@ -388,7 +388,7 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 
 		// Seed starter Web Embed Channel (WeKnora 网页嵌入渠道)
 		`INSERT INTO embed_channels (id, name, agent_id, publish_token, allowed_origins, primary_color, page_title, welcome_message, widget_position, rate_limit_per_min, enabled) VALUES
-			('emb-portal-hr', '企业内网行政与制度问答挂件', 'agent-hr-policy', 'em_corpdock_hr_portal_demo_token_01', '["*"]'::jsonb, '#165DFF', '企坞制度问答助手', '你好！我可以帮你查询差旅报销标准、开票税号、WiFi 与 VPN 申请流程。', 'bottom-right', 30, TRUE)
+			('emb-portal-hr', '企业内网行政与制度问答挂件', 'agent-hr-policy', 'em_corpdock_hr_portal_demo_token_01', '["*"]'::jsonb, '#047857', '企坞制度问答助手', '你好！我可以帮你查询差旅报销标准、开票税号、WiFi 与 VPN 申请流程。', 'bottom-right', 30, TRUE)
 		 ON CONFLICT (id) DO NOTHING`,
 
 		// Enrich DeepWiki starter connector with v0.5 auth_type & source

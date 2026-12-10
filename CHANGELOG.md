@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.57] - 2026-12-10
+### Verified & Docs Sync — Full Open-Source Docs Sync, Backup/Restore Dry-Run & 60-Concurrency Soak
+- **Open-Source Documentation Sync (`README.md`, `docs/API.md`, `docs/DEPLOYMENT.md`)**: Updated capability matrix, API reference (Section 20 covering `v0.1.38`–`v0.1.57` endpoints), and production ops runbook (`make smoke`, `corpdock_llm_retries_total`, 60-concurrency benchmark).
+- **Seed Brand Unification (`db.go`)**: Unified remaining seed chart style reference and demo embed channel color from legacy `#165DFF` to deep forest-emerald `#047857`.
+- **Verified Disaster Recovery & 60-Concurrency Load Soak**: Executed live `make backup` + `scripts/restore.sh --dry-run` (SHA-256 verified, 247 database objects intact) and 60-concurrency 1,800-request mixed soak (`2,027.5 req/s`, `0` errors, `p50 12.0ms`, `p99 142.6ms`, `12→12` goroutines, zero memory/connection leaks).
+
 ## [0.1.56] - 2026-12-10
 ### Fixed & Hardened — Embed Channel Nullable Agent FK Fix, Origin Whitelist Enforcement, Token Masking & Tri-IM Outbound SSRF Guard
 - **Fixed Embed Channel FK 500 & Default Palette (`workbuddy_v7_handlers.go`, `EnterprisePage.tsx`)**: Replaced hardcoded nonexistent `"agent-hr-policy"` default with nullable `agent_id` (routing cleanly to CorpDock's General Agent when 0 custom agents exist), added「通用全能企业助手（默认）」dropdown option, and unified default widget `primary_color` from legacy `#165DFF` to `#047857`.
