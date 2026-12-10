@@ -26,6 +26,7 @@ export type SettingsSectionId =
   | 'traces_audit'
   | 'models'
   | 'channels'
+  | 'api_gateway'
   | 'vectorstore'
   | 'parser'
   | 'storage'

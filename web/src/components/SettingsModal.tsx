@@ -5,6 +5,7 @@ import {
   Box,
   Brain,
   CheckCircle2,
+  Code2,
   Coins,
   Cpu,
   Database,
@@ -30,6 +31,7 @@ import {
   ModelItem,
   apiJSON,
 } from '../lib/api'
+import ApiGatewayPanel from './ApiGatewayPanel'
 import AssetsPage from './AssetsPage'
 import BillingPage from './BillingPage'
 import CommandsMemoryPage from './CommandsMemoryPage'
@@ -41,41 +43,13 @@ import StorageCenterPage from './StorageCenterPage'
 import TracesPage from './TracesPage'
 import WebSearchSettingsPanel from './WebSearchSettingsPanel'
 
-export interface WorkspaceModulePrefs {
-  showPortal: boolean
-  showWiki: boolean
-  showArtifacts: boolean
-  showAutomations: boolean
-  showToolbox: boolean
-  defaultHome: 'chat' | 'portal' | 'knowledge'
-}
-
-export const DEFAULT_WORKSPACE_PREFS: WorkspaceModulePrefs = {
-  showPortal: true,
-  showWiki: true,
-  showArtifacts: true,
-  showAutomations: true,
-  showToolbox: true,
-  defaultHome: 'chat',
-}
-
-export type SettingsSectionId =
-  | 'general'
-  | 'memory'
-  | 'credentials'
-  | 'org'
-  | 'billing'
-  | 'security'
-  | 'traces_audit'
-  | 'models'
-  | 'channels'
-  | 'vectorstore'
-  | 'parser'
-  | 'storage'
-  | 'sandbox'
-  | 'web_search'
-  | 'wiki_engine'
-  | 'about'
+import {
+  DEFAULT_WORKSPACE_PREFS,
+  SettingsSectionId,
+  WorkspaceModulePrefs,
+} from '../lib/workspacePrefs'
+export { DEFAULT_WORKSPACE_PREFS }
+export type { SettingsSectionId, WorkspaceModulePrefs }
 
 interface Props {
   open: boolean
@@ -127,7 +101,10 @@ const SETTINGS_GROUPS: Array<{
   },
   {
     title: '发布与集成',
-    items: [{ id: 'channels', label: 'IM 与网页嵌入', icon: Radio }],
+    items: [
+      { id: 'channels', label: 'IM 与网页嵌入', icon: Radio },
+      { id: 'api_gateway', label: 'API 集成 (OpenAI)', icon: Code2 },
+    ],
   },
   {
     title: '数据与扩展',
@@ -523,6 +500,7 @@ export default function SettingsModal({
             {section === 'channels' && (
               <EnterprisePage section="channels" agents={agents} models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
             )}
+            {section === 'api_gateway' && <ApiGatewayPanel agents={agents} />}
 
             {/* 5A. DEFAULT VECTOR / RETRIEVAL & GRAPH ENGINE (PostgreSQL 17 Built-in) */}
             {section === 'vectorstore' && (

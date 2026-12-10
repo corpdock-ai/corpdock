@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.19] - 2026-12-10
+### Added — Enterprise OpenAI-Compatible API Gateway & Scoped API Keys (`cd_sk_...`)
+- **OpenAI-Compatible Gateway (`server/internal/api/openai_gateway_handlers.go`)**: Full `GET /v1/models` and `POST /v1/chat/completions` (both standard JSON `stream: false` and OpenAI SSE `stream: true` with `stream_options.include_usage` + `[DONE]`), proxied via Nginx `location /v1/` (`gzip off`, `proxy_buffering off`), allowing Cursor, Dify, n8n, Python `openai` SDK, and internal ERP/OA scripts to invoke CorpDock Agents, department-isolated RAG, and all 33 tools.
+- **Scoped Enterprise API Key Lifecycle (`cd_sk_...`)**: High-entropy 192-bit keys stored strictly as SHA-256 hashes (plaintext shown once at creation), bound to an enterprise employee (inheriting exact department RBAC, instant offboarding kill-switch, and credit billing), optional pinned Agent, expiration date, and in-memory sliding-window RPM rate limiting; management routes (`/api/v1/api-keys`) locked to `super_admin`.
+- **API Integration Workbench (`web/src/components/ApiGatewayPanel.tsx`)**: Added under `系统设置 → 发布与集成 → API 集成 (OpenAI)` with 1-click key creation/revocation, ready-to-copy `cURL` / SSE / Python `openai` snippets, and an in-panel live `/v1/chat/completions` verifier.
+
 ## [0.1.18] - 2026-12-10
 ### Added — Tri-IM Outbound Group Robot Push Engine & Automation Delivery Closure
 - **Real-Time Tri-IM Outbound Delivery (`server/internal/gov/im_outbound.go`)**: Native card & markdown push engine for Feishu Interactive Cards (HMAC-SHA256 `timestamp+sign`), DingTalk Group Robots (`timestamp+sign` query signing), and WeCom Group Robots, enforcing SSRF validation (`security.ValidateExternalURL`) and strict platform business `errcode`/`StatusCode` verification.

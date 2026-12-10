@@ -21,7 +21,7 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 		       s.created_at, s.updated_at
 		FROM sessions s
 		LEFT JOIN agents a ON a.id = s.agent_id
-		WHERE s.channel <> 'eval'
+		WHERE s.channel NOT IN ('eval', 'openai_api')
 	`
 	var qArgs []any
 	if !p.IsSuperAdmin() || scope == "mine" {

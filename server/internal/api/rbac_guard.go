@@ -24,6 +24,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 			"/api/v1/departments",
 			"/api/v1/models",
 			"/api/v1/credentials",
+			"/api/v1/api-keys",
 			"/api/v1/policies",
 			"/api/v1/security/",
 			"/api/v1/billing/",
@@ -46,9 +47,10 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 	}
 	if method == http.MethodGet {
 		if strings.HasPrefix(path, "/api/v1/credentials") ||
+			strings.HasPrefix(path, "/api/v1/api-keys") ||
 			path == "/api/v1/storage/settings" ||
 			path == "/api/v1/observability/settings" {
-			return false, "super_admin", "凭据保险库与底层连接配置仅限企业超级管理员查看"
+			return false, "super_admin", "凭据保险库、API 密钥与底层连接配置仅限企业超级管理员查看"
 		}
 	}
 

@@ -32,8 +32,9 @@ type Server struct {
 	billing   *gov.BillingEngine
 	exporter  *observability.Exporter
 	scheduler *gov.AutomationScheduler
-	runHub    *drivers.RunHub
-	imManager *drivers.IMManager
+	runHub        *drivers.RunHub
+	imManager     *drivers.IMManager
+	apiKeyLimiter *apiKeyRateLimiter
 }
 
 func NewServer(
@@ -53,8 +54,9 @@ func NewServer(
 		billing:   billing,
 		exporter:  exporter,
 		scheduler: scheduler,
-		runHub:    drivers.NewRunHub(),
-		imManager: drivers.NewIMManager(),
+		runHub:        drivers.NewRunHub(),
+		imManager:     drivers.NewIMManager(),
+		apiKeyLimiter: newAPIKeyRateLimiter(),
 	}
 	if reg != nil {
 		if eino, ok := reg.Agent.(*drivers.EinoAgentEngine); ok {
@@ -271,6 +273,14 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/channels/{platform}/test-connection", s.handleChannelTestConnection)
 	mux.HandleFunc("POST /api/v1/channels/{platform}/send-test", s.handleChannelSendTest)
 
+	// Enterprise Scoped API Keys & OpenAI-Compatible API Gateway (v0.1.19)
+	mux.HandleFunc("GET /api/v1/api-keys", s.handleListAPIKeys)
+	mux.HandleFunc("POST /api/v1/api-keys", s.handleCreateAPIKey)
+	mux.HandleFunc("POST /api/v1/api-keys/{id}/revoke", s.handleRevokeAPIKey)
+	mux.HandleFunc("DELETE /api/v1/api-keys/{id}", s.handleDeleteAPIKey)
+	mux.HandleFunc("GET /v1/models", s.handleOpenAIListModels)
+	mux.HandleFunc("POST /v1/chat/completions", s.handleOpenAIChatCompletions)
+
 	// Automations 2.0 (Visual Schedule + Run Logs + Signed Webhooks)
 	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomationsV7)
 	mux.HandleFunc("POST /api/v1/automations", s.handleCreateAutomationV7)
@@ -380,7 +390,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.18",
+		"version":        "0.1.19",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
