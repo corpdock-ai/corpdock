@@ -101,7 +101,7 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 
 	b.WriteString("# HELP corpdock_build_info Static build metadata for CorpDock server.\n")
 	b.WriteString("# TYPE corpdock_build_info gauge\n")
-	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.50", runtime.Version())
+	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.51", runtime.Version())
 
 	b.WriteString("# HELP corpdock_uptime_seconds Server uptime in seconds.\n")
 	b.WriteString("# TYPE corpdock_uptime_seconds gauge\n")
@@ -194,7 +194,7 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 				(SELECT COUNT(*) FROM kb_documents),
 				(SELECT COUNT(*) FROM kb_chunks),
 				(SELECT COUNT(*) FROM wiki_pages),
-				(SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL),
+				(SELECT COUNT(*) FROM api_keys WHERE revoked = FALSE),
 				(SELECT COUNT(*) FROM approval_requests WHERE status='pending'),
 				(SELECT COUNT(*) FROM eval_suites),
 				COALESCE((SELECT balance_credits FROM enterprise_wallets LIMIT 1), 0)

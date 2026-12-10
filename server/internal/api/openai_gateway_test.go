@@ -53,11 +53,22 @@ func TestExtractOpenAIPrompt(t *testing.T) {
 
 func TestAPIKeyRateLimiter(t *testing.T) {
 	lim := newAPIKeyRateLimiter()
-	if !lim.Allow("key-1", 2) || !lim.Allow("key-1", 2) {
-		t.Fatalf("first two requests should pass")
+	ok1, rem1, reset1 := lim.AllowWithInfo("key-1", 2)
+	if !ok1 || rem1 != 1 || reset1 < 1 {
+		t.Fatalf("first request should pass with remaining=1, got ok=%v rem=%d reset=%d", ok1, rem1, reset1)
 	}
-	if lim.Allow("key-1", 2) {
-		t.Fatalf("third request in same minute should be throttled")
+	ok2, rem2, _ := lim.AllowWithInfo("key-1", 2)
+	if !ok2 || rem2 != 0 {
+		t.Fatalf("second request should pass with remaining=0, got ok=%v rem=%d", ok2, rem2)
+	}
+	ok3, rem3, reset3 := lim.AllowWithInfo("key-1", 2)
+	if ok3 || rem3 != 0 || reset3 < 1 {
+		t.Fatalf("third request in same minute should be throttled, got ok=%v rem=%d reset=%d", ok3, rem3, reset3)
+	}
+	rec := httptest.NewRecorder()
+	writeRateLimitHeaders(rec, 2, rem3, reset3, true)
+	if rec.Header().Get("X-RateLimit-Limit-Requests") != "2" || rec.Header().Get("X-RateLimit-Remaining-Requests") != "0" || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("missing expected rate-limit headers: %+v", rec.Header())
 	}
 	if !lim.Allow("key-2", 2) {
 		t.Fatalf("independent key should pass")

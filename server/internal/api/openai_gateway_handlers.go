@@ -27,8 +27,13 @@ func newAPIKeyRateLimiter() *apiKeyRateLimiter {
 }
 
 func (l *apiKeyRateLimiter) Allow(keyID string, rpm int) bool {
+	ok, _, _ := l.AllowWithInfo(keyID, rpm)
+	return ok
+}
+
+func (l *apiKeyRateLimiter) AllowWithInfo(keyID string, rpm int) (allowed bool, remaining int, resetSec int) {
 	if l == nil || rpm <= 0 {
-		return true
+		return true, 0, 0
 	}
 	now := time.Now()
 	cutoff := now.Add(-time.Minute)
@@ -43,11 +48,35 @@ func (l *apiKeyRateLimiter) Allow(keyID string, rpm int) bool {
 	}
 	if len(kept) >= rpm {
 		l.buckets[keyID] = kept
-		return false
+		wait := int(time.Until(kept[0].Add(time.Minute)).Seconds()) + 1
+		if wait < 1 {
+			wait = 1
+		}
+		return false, 0, wait
 	}
 	kept = append(kept, now)
 	l.buckets[keyID] = kept
-	return true
+	rem := rpm - len(kept)
+	if rem < 0 {
+		rem = 0
+	}
+	reset := int(time.Until(kept[0].Add(time.Minute)).Seconds()) + 1
+	if reset < 1 {
+		reset = 1
+	}
+	return true, rem, reset
+}
+
+func writeRateLimitHeaders(w http.ResponseWriter, limit, remaining, resetSec int, throttled bool) {
+	if limit <= 0 {
+		return
+	}
+	w.Header().Set("X-RateLimit-Limit-Requests", fmt.Sprintf("%d", limit))
+	w.Header().Set("X-RateLimit-Remaining-Requests", fmt.Sprintf("%d", remaining))
+	w.Header().Set("X-RateLimit-Reset-Requests", fmt.Sprintf("%ds", resetSec))
+	if throttled && resetSec > 0 {
+		w.Header().Set("Retry-After", fmt.Sprintf("%d", resetSec))
+	}
 }
 
 // GenerateEnterpriseAPIKey creates a high-entropy scoped key ("cd_sk_" + 48 hex chars),
@@ -148,6 +177,8 @@ type authenticatedAPIKey struct {
 	UserID       string
 	AgentID      string
 	RateLimitRPM int
+	RemainingRPM int
+	ResetSec     int
 	Principal    RequestPrincipal
 }
 
@@ -162,7 +193,7 @@ func writeOpenAIError(w http.ResponseWriter, status int, msg, errType, code stri
 	})
 }
 
-func (s *Server) authenticateAPIKey(r *http.Request) (*authenticatedAPIKey, int, string, string) {
+func (s *Server) authenticateAPIKey(w http.ResponseWriter, r *http.Request) (*authenticatedAPIKey, int, string, string, string) {
 	raw := ""
 	if auth := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(strings.ToLower(auth), "bearer ") {
 		raw = strings.TrimSpace(auth[7:])
@@ -171,10 +202,10 @@ func (s *Server) authenticateAPIKey(r *http.Request) (*authenticatedAPIKey, int,
 		raw = strings.TrimSpace(r.Header.Get("X-API-Key"))
 	}
 	if raw == "" || !strings.HasPrefix(raw, "cd_sk_") {
-		return nil, http.StatusUnauthorized, "Missing or malformed CorpDock API Key (expected Authorization: Bearer cd_sk_...)", "invalid_api_key"
+		return nil, http.StatusUnauthorized, "Missing or malformed CorpDock API Key (expected Authorization: Bearer cd_sk_...)", "authentication_error", "invalid_api_key"
 	}
 	if s.store == nil {
-		return nil, http.StatusServiceUnavailable, "Database unavailable", "server_error"
+		return nil, http.StatusServiceUnavailable, "Database unavailable", "server_error", "server_error"
 	}
 	h := HashAPIKey(raw)
 	var rec authenticatedAPIKey
@@ -185,31 +216,35 @@ func (s *Server) authenticateAPIKey(r *http.Request) (*authenticatedAPIKey, int,
 		FROM api_keys WHERE key_hash=$1 LIMIT 1
 	`, h).Scan(&rec.ID, &rec.Name, &rec.KeyPrefix, &rec.UserID, &rec.AgentID, &rec.RateLimitRPM, &revoked, &expiresAt)
 	if err != nil {
-		return nil, http.StatusUnauthorized, "Invalid API Key", "invalid_api_key"
+		return nil, http.StatusUnauthorized, "Invalid API Key", "authentication_error", "invalid_api_key"
 	}
 	if revoked {
-		return nil, http.StatusUnauthorized, "This API Key has been revoked", "api_key_revoked"
+		return nil, http.StatusUnauthorized, "This API Key has been revoked", "authentication_error", "api_key_revoked"
 	}
 	if expiresAt != nil && expiresAt.Before(time.Now()) {
-		return nil, http.StatusUnauthorized, "This API Key has expired", "api_key_expired"
+		return nil, http.StatusUnauthorized, "This API Key has expired", "authentication_error", "api_key_expired"
 	}
 	p, ok := s.loadPrincipalFromDB(r.Context(), rec.UserID, "api_key:"+rec.ID)
 	if !ok {
-		return nil, http.StatusUnauthorized, "Bound enterprise user no longer exists", "user_not_found"
+		return nil, http.StatusUnauthorized, "Bound enterprise user no longer exists", "authentication_error", "user_not_found"
 	}
 	if p.Status == "disabled" {
-		return nil, http.StatusForbidden, "Bound enterprise user has been offboarded / disabled", "user_disabled"
+		return nil, http.StatusForbidden, "Bound enterprise user has been offboarded / disabled", "permission_error", "user_disabled"
 	}
-	if !s.apiKeyLimiter.Allow(rec.ID, rec.RateLimitRPM) {
-		return nil, http.StatusTooManyRequests, fmt.Sprintf("API Key rate limit exceeded (%d req/min)", rec.RateLimitRPM), "rate_limit_exceeded"
+	allowed, rem, resetSec := s.apiKeyLimiter.AllowWithInfo(rec.ID, rec.RateLimitRPM)
+	writeRateLimitHeaders(w, rec.RateLimitRPM, rem, resetSec, !allowed)
+	if !allowed {
+		return nil, http.StatusTooManyRequests, fmt.Sprintf("API Key rate limit exceeded (%d req/min, retry after %ds)", rec.RateLimitRPM, resetSec), "rate_limit_error", "rate_limit_exceeded"
 	}
+	rec.RemainingRPM = rem
+	rec.ResetSec = resetSec
 	rec.Principal = p
 	go func(kid string) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		_, _ = s.store.Pool.Exec(ctx, `UPDATE api_keys SET usage_count = usage_count + 1, last_used_at = NOW() WHERE id=$1`, kid)
 	}(rec.ID)
-	return &rec, http.StatusOK, "", ""
+	return &rec, http.StatusOK, "", "", ""
 }
 
 // ==================== ADMIN API KEY MANAGEMENT (/api/v1/api-keys) ====================
@@ -323,9 +358,9 @@ func (s *Server) handleDeleteAPIKey(w http.ResponseWriter, r *http.Request) {
 // ==================== OPENAI-COMPATIBLE GATEWAY (/v1/models & /v1/chat/completions) ====================
 
 func (s *Server) handleOpenAIListModels(w http.ResponseWriter, r *http.Request) {
-	authKey, status, msg, code := s.authenticateAPIKey(r)
+	authKey, status, msg, errType, code := s.authenticateAPIKey(w, r)
 	if authKey == nil {
-		writeOpenAIError(w, status, msg, "authentication_error", code)
+		writeOpenAIError(w, status, msg, errType, code)
 		return
 	}
 	now := time.Now().Unix()
@@ -339,7 +374,17 @@ func (s *Server) handleOpenAIListModels(w http.ResponseWriter, r *http.Request) 
 		},
 	}
 	if s.store != nil {
-		if rows, err := s.store.Pool.Query(r.Context(), `SELECT id, name, slug FROM agents WHERE status='active' ORDER BY updated_at DESC`); err == nil {
+		agentQ := `SELECT id, name, slug FROM agents WHERE enabled=TRUE`
+		var agentArgs []any
+		if authKey.AgentID != "" {
+			agentQ += ` AND id=$1`
+			agentArgs = append(agentArgs, authKey.AgentID)
+		} else if !authKey.Principal.IsSuperAdmin() {
+			agentQ += ` AND (cardinality(allowed_dept_ids)=0 OR allowed_dept_ids && $1::text[])`
+			agentArgs = append(agentArgs, authKey.Principal.DeptChain)
+		}
+		agentQ += ` ORDER BY updated_at DESC`
+		if rows, err := s.store.Pool.Query(r.Context(), agentQ, agentArgs...); err == nil {
 			for rows.Next() {
 				var id, name, slug string
 				if rows.Scan(&id, &name, &slug) == nil {
@@ -403,9 +448,9 @@ func (s *Server) resolveGatewayRoute(ctx context.Context, requestedModel, keyPin
 }
 
 func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Request) {
-	authKey, status, msg, code := s.authenticateAPIKey(r)
+	authKey, status, msg, errType, code := s.authenticateAPIKey(w, r)
 	if authKey == nil {
-		writeOpenAIError(w, status, msg, "authentication_error", code)
+		writeOpenAIError(w, status, msg, errType, code)
 		return
 	}
 	var body struct {
@@ -432,6 +477,19 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 	}
 
 	agentID, modelOverride, modelLabel := s.resolveGatewayRoute(r.Context(), body.Model, authKey.AgentID)
+	if agentID != "" && s.store != nil && !authKey.Principal.IsSuperAdmin() {
+		var allowed bool
+		_ = s.store.Pool.QueryRow(r.Context(), `
+			SELECT EXISTS(
+				SELECT 1 FROM agents
+				WHERE id=$1 AND enabled=TRUE AND (cardinality(allowed_dept_ids)=0 OR allowed_dept_ids && $2::text[])
+			)
+		`, agentID, authKey.Principal.DeptChain).Scan(&allowed)
+		if !allowed {
+			writeOpenAIError(w, http.StatusForbidden, "Bound enterprise user does not have department access to target agent "+agentID, "permission_error", "agent_access_denied")
+			return
+		}
+	}
 	sessionID := strings.TrimSpace(r.Header.Get("X-CorpDock-Session-ID"))
 	if sessionID == "" {
 		sessionID = "sess-api-" + uuid.NewString()[:8]

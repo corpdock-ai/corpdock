@@ -51,7 +51,8 @@ export default function ApiGatewayPanel({ agents }: Props) {
 
   // Shown ONCE immediately after creation
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<{ name: string; api_key: string; key_prefix: string } | null>(null)
-  const [snippetTab, setSnippetTab] = useState<'curl' | 'python' | 'stream'>('curl')
+  const [customTestKey, setCustomTestKey] = useState('')
+  const [snippetTab, setSnippetTab] = useState<'curl' | 'stream' | 'python' | 'node' | 'tools'>('curl')
 
   // Live playground test
   const [testPrompt, setTestPrompt] = useState('用一句话说明企业报销或当前可用知识范围')
@@ -59,7 +60,11 @@ export default function ApiGatewayPanel({ agents }: Props) {
   const [testOutput, setTestOutput] = useState<string>('')
 
   const baseURL = `${window.location.origin}/v1`
-  const sampleKey = newlyCreatedKey?.api_key || 'cd_sk_your_enterprise_api_key'
+  const effectiveTestKey = customTestKey.trim() || newlyCreatedKey?.api_key || ''
+  const sampleKey = effectiveTestKey || 'cd_sk_your_enterprise_api_key'
+  const activeKeyCount = keys.filter((k) => !k.revoked && k.user_status !== 'disabled').length
+  const totalCallsCount = keys.reduce((acc, k) => acc + (Number(k.usage_count) || 0), 0)
+  const revokedOrDisabledCount = keys.length - activeKeyCount
 
   function notify(msg: string) {
     setToast(msg)
@@ -104,6 +109,7 @@ export default function ApiGatewayPanel({ agents }: Props) {
         }),
       })
       setNewlyCreatedKey({ name: res.name, api_key: res.api_key, key_prefix: res.key_prefix })
+      setCustomTestKey(res.api_key)
       setName('')
       notify('企业 API Key 已签发（明文仅展示一次，请立即复制保存）')
       await loadAll()
@@ -127,8 +133,8 @@ export default function ApiGatewayPanel({ agents }: Props) {
   }
 
   async function runLiveGatewayTest() {
-    if (!newlyCreatedKey?.api_key) {
-      notify('请先在上方签发一个新密钥，再直接用明文密钥实弹验证 OpenAI 网关')
+    if (!effectiveTestKey) {
+      notify('请先在上方签发新密钥，或在下方粘贴已保存的 cd_sk_... 明文密钥')
       return
     }
     setTesting(true)
@@ -139,7 +145,7 @@ export default function ApiGatewayPanel({ agents }: Props) {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${newlyCreatedKey.api_key}`,
+          Authorization: `Bearer ${effectiveTestKey}`,
         },
         body: JSON.stringify({
           model: 'corpdock-default',
@@ -149,15 +155,19 @@ export default function ApiGatewayPanel({ agents }: Props) {
       })
       const data = await res.json()
       const ms = Math.round(performance.now() - t0)
+      const rlLimit = res.headers.get('X-RateLimit-Limit-Requests')
+      const rlRem = res.headers.get('X-RateLimit-Remaining-Requests')
+      const rlText = rlLimit ? ` · 限流余量 ${rlRem}/${rlLimit} RPM` : ''
       if (!res.ok) {
-        setTestOutput(`HTTP ${res.status} 错误：\n${JSON.stringify(data, null, 2)}`)
+        setTestOutput(`HTTP ${res.status} 错误${rlText}：\n${JSON.stringify(data, null, 2)}`)
       } else {
         const reply = data?.choices?.[0]?.message?.content || ''
         const meta = data?.corpdock_meta || {}
         const usage = data?.usage || {}
         setTestOutput(
-          `✅ 200 OK · 耗时 ${ms}ms · Tokens: ${usage.total_tokens ?? 0} · 部门: ${meta.department || '-'} · 工具: ${(meta.tools_used || []).join(', ') || '无'}\n\n${reply}`,
+          `✅ 200 OK · 耗时 ${ms}ms${rlText} · Tokens: ${usage.total_tokens ?? 0} · 部门: ${meta.department || '-'} · 工具: ${(meta.tools_used || []).join(', ') || '无'}\n\n${reply}`,
         )
+        await loadAll()
       }
     } catch (e: any) {
       setTestOutput(`请求异常: ${e?.message || e}`)
@@ -166,7 +176,7 @@ export default function ApiGatewayPanel({ agents }: Props) {
     }
   }
 
-  const snippets: Record<'curl' | 'python' | 'stream', string> = {
+  const snippets: Record<'curl' | 'stream' | 'python' | 'node' | 'tools', string> = {
     curl: `curl ${baseURL}/chat/completions \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer ${sampleKey}" \\
@@ -195,6 +205,31 @@ resp = client.chat.completions.create(
     messages=[{"role": "user", "content": "帮我查一下北京出差住宿和餐补标准"}],
 )
 print(resp.choices[0].message.content)`,
+    node: `import OpenAI from 'openai'
+
+const client = new OpenAI({
+  baseURL: '${baseURL}',
+  apiKey: '${sampleKey}',
+})
+
+const stream = await client.chat.completions.create({
+  model: 'corpdock-default', // 或指定 'agent:<智能体ID>'
+  stream: true,
+  messages: [{ role: 'user', content: '核查本月出差报销和采购审批阈值' }],
+})
+
+for await (const chunk of stream) {
+  process.stdout.write(chunk.choices[0]?.delta?.content ?? '')
+}`,
+    tools: `# Cursor / Dify / n8n / LangChain / Cherry Studio 统一接入参数
+Base URL : ${baseURL}
+API Key  : ${sampleKey}
+Model ID : corpdock-default   (或先调用 GET ${baseURL}/models 查看部门可见智能体 agent:xxx)
+
+# LangChain Python 示例：
+from langchain_openai import ChatOpenAI
+llm = ChatOpenAI(base_url="${baseURL}", api_key="${sampleKey}", model="corpdock-default")
+print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
   }
 
   return (
@@ -232,6 +267,22 @@ print(resp.choices[0].message.content)`,
               <Copy className="h-3 w-3" />
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Gateway KPI Summary */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
+          <div className="text-[11px] text-[#86909C]">生效中企业密钥</div>
+          <div className="mt-0.5 font-mono text-lg font-bold text-[#065F46]">{activeKeyCount}</div>
+        </div>
+        <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
+          <div className="text-[11px] text-[#86909C]">累计 OpenAI 网关调用</div>
+          <div className="mt-0.5 font-mono text-lg font-bold text-[#1D2129]">{totalCallsCount.toLocaleString()} 次</div>
+        </div>
+        <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
+          <div className="text-[11px] text-[#86909C]">已吊销 / 离职失效</div>
+          <div className="mt-0.5 font-mono text-lg font-bold text-[#4E5969]">{revokedOrDisabledCount}</div>
         </div>
       </div>
 
@@ -460,12 +511,14 @@ print(resp.choices[0].message.content)`,
             <Terminal className="h-4 w-4 text-[#047857]" />
             SDK / curl 快速接入示例
           </div>
-          <div className="flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#F7F8FA] p-0.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#F7F8FA] p-0.5 text-[11px]">
             {(
               [
-                { id: 'curl', label: 'cURL 非流式' },
-                { id: 'stream', label: 'cURL SSE 流式' },
-                { id: 'python', label: 'Python OpenAI SDK' },
+                { id: 'curl', label: 'cURL' },
+                { id: 'stream', label: 'SSE 流式' },
+                { id: 'python', label: 'Python' },
+                { id: 'node', label: 'Node.js / TS' },
+                { id: 'tools', label: 'Cursor / Dify / LangChain' },
               ] as const
             ).map((t) => (
               <button
@@ -499,23 +552,32 @@ print(resp.choices[0].message.content)`,
         </div>
 
         {/* Live Test Bar */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="grid gap-2 pt-1 md:grid-cols-12">
+          <input
+            id="api-gateway-test-key"
+            name="api_gateway_test_key"
+            type="password"
+            value={customTestKey}
+            onChange={(e) => setCustomTestKey(e.target.value)}
+            placeholder="粘贴已有 cd_sk_... 密钥（刚签发时自动填入）"
+            className="h-8 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129] md:col-span-4"
+          />
           <input
             id="api-gateway-test-prompt"
             name="api_gateway_test_prompt"
             value={testPrompt}
             onChange={(e) => setTestPrompt(e.target.value)}
-            placeholder="输入问题，使用刚签发的密钥实弹测试 /v1/chat/completions..."
-            className="h-8 flex-1 rounded-lg border border-[#E5E7EB] px-2.5 text-xs text-[#1D2129]"
+            placeholder="输入问题，实弹测试 /v1/chat/completions..."
+            className="h-8 rounded-lg border border-[#E5E7EB] px-2.5 text-xs text-[#1D2129] md:col-span-5"
           />
           <button
             type="button"
-            disabled={testing || !newlyCreatedKey}
+            disabled={testing || !effectiveTestKey}
             onClick={runLiveGatewayTest}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50"
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50 md:col-span-3"
           >
             <Play className="h-3.5 w-3.5" />
-            {testing ? '实弹调用中...' : '实弹验证 /v1/chat/completions'}
+            {testing ? '实弹调用中...' : '实弹验证网关'}
           </button>
         </div>
         {testOutput && (

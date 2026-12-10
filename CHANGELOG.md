@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.51] - 2026-12-10
+### Fixed & Improved — OpenAI Gateway Standard Rate-Limit Headers, Agent RBAC, Metrics SQL Fix & SDK DX
+- **Standard Rate-Limit Headers & OpenAI Error Types (`openai_gateway_handlers.go`)**: Added `AllowWithInfo` returning exact remaining quota & window reset seconds, emitting `X-RateLimit-Limit-Requests`, `X-RateLimit-Remaining-Requests`, `X-RateLimit-Reset-Requests`, and `Retry-After` (on `429 rate_limit_error`) across `/v1/models` and `/v1/chat/completions`.
+- **Fixed `/v1/models` Agent Query & Cross-Dept Agent RBAC**: Replaced invalid `agents.status='active'` column filter with `enabled=TRUE` plus department `allowed_dept_ids` filtering; enforced department RBAC when `/v1/chat/completions` targets a specific `agent:<id>`.
+- **Fixed Prometheus Entity & Wallet Balance SQL (`metrics_handlers.go`)**: Corrected `api_keys.revoked_at IS NULL` to `revoked = FALSE` so `corpdock_entities_total` and `corpdock_wallet_balance_credits` report accurate live PostgreSQL 17 counts.
+- **API Gateway DX Upgrade (`ApiGatewayPanel.tsx`)**: Added active keys / total invocations / revoked KPI bar, **Node.js / TypeScript** & **Cursor / Dify / LangChain** code snippet tabs, existing-key paste input in Live Playground, and live rate-limit remaining quota display.
+
 ## [0.1.50] - 2026-12-10
 ### Added & Security Fix — One-Command Live E2E Smoke Suite (`make smoke`) & Internal Container SSRF Guard
 - **One-Command Live E2E & Security Smoke Harness (`scripts/smoke-e2e.sh` + `make smoke`)**: Added a 27-point zero-residue automated live stack verifier covering health/PG17/HNSW/RustFS, Nginx frontend, 3-role JWT auth, Prometheus `/metrics`, RBAC policy firewall, cross-department KB/Graph/FAQ/Wiki IDOR guards, SSRF guards, Feishu webhook challenge handshake, and OpenAI Gateway `cd_sk_...` create/verify/revoke/delete lifecycle. Wired `bash -n scripts/smoke-e2e.sh` into GitHub Actions CI.
