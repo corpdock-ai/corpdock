@@ -99,13 +99,34 @@ func (s *Server) executeIMBridgeMessage(
 		}
 	}
 
+	// Handle explicit multi-turn IM context reset commands without burning LLM tokens
+	if drivers.IsResetSessionCommand(text) {
+		nextSess := s.imManager.RotateChatSession(plat, firstNonEmptyLocal(chatID, extUID), resolved.UserID)
+		s.imManager.RecordInbound(plat, false)
+		msg := fmt.Sprintf("已为您开启全新 %s 对话上下文（新会话 ID: `%s`）。请直接发送您的下一个问题。", platDisplayName(plat), nextSess)
+		return map[string]any{
+			"ok":                  true,
+			"blocked":             false,
+			"session_reset":       true,
+			"platform":            plat,
+			"session_id":          nextSess,
+			"resolved_user":       resolved,
+			"reply_text":          msg,
+			"tools_used":          []string{},
+			"citations":           []any{},
+			"artifacts":           []map[string]any{},
+			"native_card_payload": drivers.BuildPlatformReplyCard(plat, "已开启全新对话", msg, nil, nil, resolved.DepartmentName),
+		}
+	}
+
 	// Lookup configured default agent for this IM channel
 	var defaultAgentID string
 	if s.store != nil {
 		_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(default_agent_id,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&defaultAgentID)
 	}
 
-	sessionID := fmt.Sprintf("sess-%s-%s", plat, uuid.NewString()[:8])
+	// Deterministic per-(platform, chatID, userID) session ID so multi-turn IM conversations keep context!
+	sessionID := s.imManager.ResolveChatSessionID(plat, firstNonEmptyLocal(chatID, extUID), resolved.UserID)
 	replyText := ""
 	toolsUsed := make([]string, 0)
 	artifacts := make([]map[string]any, 0)
@@ -257,8 +278,20 @@ func (s *Server) handleChannelBridgeStatus(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleChannelWebhookGet(w http.ResponseWriter, r *http.Request) {
 	plat := strings.ToLower(r.PathValue("platform"))
-	// WeCom URL verification echostr
+	// WeCom URL verification echostr (verifies msg_signature when token & signature are both supplied)
 	if echostr := r.URL.Query().Get("echostr"); echostr != "" {
+		if sig := r.URL.Query().Get("msg_signature"); sig != "" && s.store != nil && s.vault != nil {
+			var encSecret string
+			_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encSecret)
+			if secret, _ := s.vault.Decrypt(encSecret); secret != "" {
+				if !drivers.VerifyWeComSignature(secret, r.URL.Query().Get("timestamp"), r.URL.Query().Get("nonce"), echostr, sig) {
+					s.imManager.RecordSignatureRejected(plat)
+					s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"stage": "url_verify"})
+					writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid wecom echostr signature"})
+					return
+				}
+			}
+		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(echostr))
@@ -279,7 +312,7 @@ func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Optional signature verification if channel secret AND platform signature header are both provided
+	// Cryptographic signature & replay-window verification when channel secret and platform signature header are provided
 	if s.store != nil && s.vault != nil {
 		var encSecret string
 		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encSecret)
@@ -287,22 +320,34 @@ func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request
 			switch plat {
 			case "feishu":
 				if sig := r.Header.Get("X-Lark-Signature"); sig != "" {
-					if !drivers.VerifyFeishuSignature(r.Header.Get("X-Lark-Request-Timestamp"), r.Header.Get("X-Lark-Request-Nonce"), secret, raw, sig) {
-						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid feishu signature"})
+					ts := r.Header.Get("X-Lark-Request-Timestamp")
+					if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
+						!drivers.VerifyFeishuSignature(ts, r.Header.Get("X-Lark-Request-Nonce"), secret, raw, sig) {
+						s.imManager.RecordSignatureRejected(plat)
+						s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"timestamp": ts})
+						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired feishu signature"})
 						return
 					}
 				}
 			case "dingtalk":
 				if sig := r.Header.Get("sign"); sig != "" {
-					if !drivers.VerifyDingTalkSignature(r.Header.Get("timestamp"), secret, sig) {
-						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid dingtalk signature"})
+					ts := r.Header.Get("timestamp")
+					if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
+						!drivers.VerifyDingTalkSignature(ts, secret, sig) {
+						s.imManager.RecordSignatureRejected(plat)
+						s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"timestamp": ts})
+						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired dingtalk signature"})
 						return
 					}
 				}
 			case "wecom":
 				if sig := r.URL.Query().Get("msg_signature"); sig != "" {
-					if !drivers.VerifyWeComSignature(secret, r.URL.Query().Get("timestamp"), r.URL.Query().Get("nonce"), "", sig) {
-						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid wecom signature"})
+					ts := r.URL.Query().Get("timestamp")
+					if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
+						!drivers.VerifyWeComSignature(secret, ts, r.URL.Query().Get("nonce"), "", sig) {
+						s.imManager.RecordSignatureRejected(plat)
+						s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"timestamp": ts})
+						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired wecom signature"})
 						return
 					}
 				}
@@ -319,6 +364,16 @@ func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusOK, map[string]string{"challenge": msg.Challenge})
 		return
 	}
+	// Idempotency dedup: prevent Feishu/DingTalk/WeCom webhook retries from double-executing Agent & double-charging credits!
+	if msg.MessageID != "" && s.imManager.CheckAndMarkEvent(plat, msg.MessageID) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"duplicate":  true,
+			"platform":   plat,
+			"message_id": msg.MessageID,
+		})
+		return
+	}
 	if msg.IsCardAction && msg.ApprovalID != "" {
 		reviewer := msg.ExternalUserID
 		if ru := s.resolveIMUserBinding(r.Context(), plat, msg.ExternalUserID); ru.Found {
@@ -330,6 +385,34 @@ func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request
 	}
 	if strings.TrimSpace(msg.Text) == "" {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ignored": true, "reason": "empty_text"})
+		return
+	}
+
+	// Production fast-ack mode (?async=1): ack within <10ms to avoid Feishu/DingTalk 3s webhook timeouts,
+	// run Agent asynchronously, and push the result to the platform's configured outbound webhook if present.
+	if r.URL.Query().Get("async") == "1" {
+		go func(m *drivers.IMIncomingMessage) {
+			bgCtx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+			defer cancel()
+			res := s.executeIMBridgeMessage(bgCtx, nil, plat, m.ExternalUserID, m.ChatID, m.Text, true)
+			reply, _ := res["reply_text"].(string)
+			if strings.TrimSpace(reply) != "" {
+				gov.BroadcastIMNotification(bgCtx, s.store, s.vault, gov.IMOutboundMessage{
+					Title:        fmt.Sprintf("CorpDock · %s 异步回复", platDisplayName(plat)),
+					Status:       "success",
+					Source:       "im_async_reply",
+					MarkdownBody: reply,
+					MetaLines:    []string{"渠道: " + platDisplayName(plat), "消息 ID: " + m.MessageID},
+				})
+			}
+		}(msg)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":         true,
+			"accepted":   true,
+			"async":      true,
+			"platform":   plat,
+			"message_id": msg.MessageID,
+		})
 		return
 	}
 

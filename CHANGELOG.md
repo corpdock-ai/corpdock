@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.31] - 2026-12-10
+### Added & Hardened — Tri-IM Webhook Idempotency Dedup, Replay Protection, Multi-Turn Sessions & Async Fast-Ack
+- **5-Minute TTL Webhook Event Deduplication (`im_manager.go` + `im_v2_handlers.go`)**: Deduplicates retried Feishu / DingTalk / WeCom webhook events by `(platform, message_id/event_id)` in O(1), preventing duplicate Agent executions and double token billing (`dedup_dropped` exposed in live bridge telemetry).
+- **Replay-Window Timestamp & Signature Verification (`im_bridge.go` + `im_v2_handlers.go`)**: Enforces `±5 min` Unix seconds/milliseconds timestamp skew validation alongside cryptographic HMAC/SHA256/SHA1 verification across Feishu, DingTalk, and WeCom (including `GET` WeCom `echostr` verification), tracking `signature_rejected` counters + audit trails.
+- **Persistent Multi-Turn IM Conversations & `/new` Reset (`im_manager.go` + `im_v2_handlers.go`)**: Replaced per-message random UUIDs with deterministic per-`(platform, chat_id, user_id)` session keys (`sess-im-<plat>-<hash>`) so employees retain conversation context in Feishu/DingTalk/WeCom, plus zero-token `/new`, `/reset`, `新对话` epoch rotation commands.
+- **Production Fast-Ack Async Webhook Mode (`?async=1`)**: Returns `200 OK {accepted: true}` in ~2ms to avoid Feishu/DingTalk 3-second webhook timeouts, executes the Agent asynchronously, and pushes final reply cards via configured outbound webhooks.
+
 ## [0.1.30] - 2026-12-10
 ### Added & Fixed — Agent Version LCS Diff & 1-Click Rollback, SMB Skill Starter Templates & Nil-Slice SQL Fix
 - **1-Click Agent Version Rollback & Traffic Cutover (`POST /api/v1/agents/{id}/versions/{vid}/rollback`)**: Restores an immutable `agent_versions` snapshot (`model_provider_id`, `system_prompt`, `welcome_message`, `starter_prompts`, `skill_ids`, `connector_ids`, `kb_ids`) onto the live Agent and shifts 100% traffic cleanly with full audit trail.

@@ -337,6 +337,43 @@ func VerifyWeComSignature(token, timestamp, nonce, msgEncrypt, expectedSig strin
 	return hmac.Equal([]byte(strings.ToLower(got)), []byte(strings.ToLower(strings.TrimSpace(expectedSig))))
 }
 
+// VerifyTimestampSkew rejects stale or future-dated webhook timestamps (supporting both Unix seconds
+// for Feishu/WeCom and Unix milliseconds for DingTalk) to mitigate replay attacks.
+func VerifyTimestampSkew(tsRaw string, maxSkew time.Duration) bool {
+	s := strings.TrimSpace(tsRaw)
+	if s == "" {
+		return false
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n <= 0 {
+		return false
+	}
+	var parsed time.Time
+	if n > 1_000_000_000_000 { // milliseconds (DingTalk)
+		parsed = time.UnixMilli(n)
+	} else { // seconds (Feishu / WeCom)
+		parsed = time.Unix(n, 0)
+	}
+	delta := time.Since(parsed)
+	if delta < 0 {
+		delta = -delta
+	}
+	if maxSkew <= 0 {
+		maxSkew = 5 * time.Minute
+	}
+	return delta <= maxSkew
+}
+
+// IsResetSessionCommand detects explicit user commands to reset their multi-turn IM chat context.
+func IsResetSessionCommand(text string) bool {
+	switch strings.ToLower(strings.TrimSpace(text)) {
+	case "/new", "/reset", "/clear", "新对话", "重置对话", "清空上下文":
+		return true
+	default:
+		return false
+	}
+}
+
 // ==================== NATIVE PLATFORM REPLY & APPROVAL CARD BUILDERS ====================
 
 // BuildPlatformReplyCard renders a genuine Feishu Card v2 / DingTalk ActionCard / WeCom TemplateCard JSON payload.

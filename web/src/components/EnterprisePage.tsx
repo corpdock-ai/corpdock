@@ -705,7 +705,15 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </div>
                       {(() => {
                         const rt = bridgePlatforms.find((b) => b.platform === ch.platform)?.runtime
-                        if (!rt || (!rt.inbound_messages && !rt.card_callbacks && !rt.outbound_messages)) return null
+                        if (
+                          !rt ||
+                          (!rt.inbound_messages &&
+                            !rt.card_callbacks &&
+                            !rt.outbound_messages &&
+                            !rt.dedup_dropped &&
+                            !rt.signature_rejected)
+                        )
+                          return null
                         return (
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-[#065F46]">
                             <span>入站 {rt.inbound_messages || 0}</span>
@@ -713,7 +721,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
                             <span>推送 {rt.outbound_messages || 0}</span>
                             <span>·</span>
                             <span>回调 {rt.card_callbacks || 0}</span>
+                            {rt.dedup_dropped > 0 && <span className="text-indigo-700">· 防重 {rt.dedup_dropped}</span>}
                             {rt.blocked_messages > 0 && <span className="text-amber-700">· 拦截 {rt.blocked_messages}</span>}
+                            {rt.signature_rejected > 0 && (
+                              <span className="text-rose-700">· 验签拒 {rt.signature_rejected}</span>
+                            )}
                           </div>
                         )
                       })()}

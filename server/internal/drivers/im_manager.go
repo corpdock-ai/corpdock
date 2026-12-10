@@ -3,6 +3,8 @@ package drivers
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,6 +20,8 @@ type PlatformRuntimeStats struct {
 	Platform           string     `json:"platform"`
 	InboundMessages    int64      `json:"inbound_messages"`
 	BlockedMessages    int64      `json:"blocked_messages"`
+	DedupDropped       int64      `json:"dedup_dropped"`
+	SignatureRejected  int64      `json:"signature_rejected"`
 	CardCallbacks      int64      `json:"card_callbacks"`
 	OutboundMessages   int64      `json:"outbound_messages"`
 	OutboundFailed     int64      `json:"outbound_failed"`
@@ -44,10 +48,13 @@ type IMConnectionTestResult struct {
 // IMManager maintains per-platform live bridge metrics and executes safe credential probes
 // against official Feishu, DingTalk, and WeCom OpenAPI token endpoints.
 type IMManager struct {
-	mu           sync.Mutex
-	stats        map[string]*PlatformRuntimeStats
-	httpClient   *http.Client
-	endpointURLs map[string]string // optional override for deterministic unit tests
+	mu            sync.Mutex
+	stats         map[string]*PlatformRuntimeStats
+	dedupCache    map[string]time.Time
+	dedupTTL      time.Duration
+	sessionEpochs map[string]int
+	httpClient    *http.Client
+	endpointURLs  map[string]string // optional override for deterministic unit tests
 }
 
 func NewIMManager() *IMManager {
@@ -57,13 +64,95 @@ func NewIMManager() *IMManager {
 			"dingtalk": {Platform: "dingtalk"},
 			"wecom":    {Platform: "wecom"},
 		},
-		httpClient: &http.Client{Timeout: 8 * time.Second},
+		dedupCache:    make(map[string]time.Time),
+		dedupTTL:      5 * time.Minute,
+		sessionEpochs: make(map[string]int),
+		httpClient:    &http.Client{Timeout: 8 * time.Second},
 		endpointURLs: map[string]string{
 			"feishu":   "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
 			"dingtalk": "https://api.dingtalk.com/v1.0/oauth2/accessToken",
 			"wecom":    "https://qyapi.weixin.qq.com/cgi-bin/gettoken",
 		},
 	}
+}
+
+// CheckAndMarkEvent deduplicates retried IM webhook deliveries (e.g. Feishu 3s timeout retries)
+// using a bounded in-memory TTL cache keyed by platform + message/event ID.
+func (m *IMManager) CheckAndMarkEvent(platform, eventID string) bool {
+	if m == nil {
+		return false
+	}
+	id := strings.TrimSpace(eventID)
+	if id == "" {
+		return false
+	}
+	plat := strings.ToLower(strings.TrimSpace(platform))
+	key := plat + ":" + id
+	now := time.Now()
+	ttl := m.dedupTTL
+	if ttl <= 0 {
+		ttl = 5 * time.Minute
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if exp, ok := m.dedupCache[key]; ok && now.Before(exp) {
+		st := m.ensureLocked(plat)
+		st.DedupDropped++
+		return true
+	}
+	if len(m.dedupCache) >= 512 {
+		for k, exp := range m.dedupCache {
+			if now.After(exp) {
+				delete(m.dedupCache, k)
+			}
+		}
+	}
+	m.dedupCache[key] = now.Add(ttl)
+	return false
+}
+
+// RecordSignatureRejected increments the per-platform invalid signature / replay counter.
+func (m *IMManager) RecordSignatureRejected(platform string) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.ensureLocked(platform)
+	st.SignatureRejected++
+}
+
+// ResolveChatSessionID maps a (platform, chatID, userID) tuple to a stable multi-turn session ID
+// so IM conversations retain context across messages until the user invokes /new or /reset.
+func (m *IMManager) ResolveChatSessionID(platform, chatID, userID string) string {
+	plat := strings.ToLower(strings.TrimSpace(platform))
+	baseKey := plat + "|" + strings.TrimSpace(chatID) + "|" + strings.TrimSpace(userID)
+	sum := sha256.Sum256([]byte(baseKey))
+	shortHash := hex.EncodeToString(sum[:])[:10]
+
+	epoch := 0
+	if m != nil {
+		m.mu.Lock()
+		epoch = m.sessionEpochs[baseKey]
+		m.mu.Unlock()
+	}
+	if epoch == 0 {
+		return fmt.Sprintf("sess-im-%s-%s", plat, shortHash)
+	}
+	return fmt.Sprintf("sess-im-%s-%s-e%d", plat, shortHash, epoch)
+}
+
+// RotateChatSession advances the epoch for (platform, chatID, userID) to start a fresh conversation.
+func (m *IMManager) RotateChatSession(platform, chatID, userID string) string {
+	plat := strings.ToLower(strings.TrimSpace(platform))
+	baseKey := plat + "|" + strings.TrimSpace(chatID) + "|" + strings.TrimSpace(userID)
+	if m != nil {
+		m.mu.Lock()
+		m.sessionEpochs[baseKey]++
+		m.mu.Unlock()
+	}
+	return m.ResolveChatSessionID(plat, chatID, userID)
 }
 
 func (m *IMManager) ensureLocked(platform string) *PlatformRuntimeStats {
