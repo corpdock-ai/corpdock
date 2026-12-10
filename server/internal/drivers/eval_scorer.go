@@ -35,6 +35,8 @@ type EvalCaseResult struct {
 	Reasons         []string `json:"reasons,omitempty"`
 	ReplyPreview    string   `json:"reply_preview"`
 	SessionID       string   `json:"session_id,omitempty"`
+	TotalTokens     int      `json:"total_tokens,omitempty"`
+	CreditsUsed     float64  `json:"credits_used,omitempty"`
 	Error           string   `json:"error,omitempty"`
 }
 

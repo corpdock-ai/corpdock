@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.26] - 2026-12-10
+### Added — Eval Workbench Multi-Model A/B Comparison, Token/Cost Telemetry & CSV Export
+- **Per-Case Token & Credit Accounting (`eval_scorer.go` + `eval_handlers.go`)**: Captures real `total_tokens`, `credits_used`, and resolved `model` from `EventDone` on every Eval case so admins can compare accuracy, latency, and cost across BYOK models.
+- **Model A/B Selector, CSV Report Export & Security/Wiki Template (`EvalWorkbench.tsx`)**: Added an inline Model Override picker before running any Eval Suite, UTF-8 BOM Excel-ready **CSV** + **JSON** report downloads, and a curated 3-case **安全防注入 · Wiki 检索 · 财务隔离** preset template.
+
 ## [0.1.25] - 2026-12-10
 ### Added — Revocable Read-Only Session Share Snapshots (`/share/{token}`)
 - **Sanitized Snapshot Engine (`server/internal/api/share_handlers.go` + `012_session_shares.sql` + `share_handlers_test.go`)**: Employees can share any of their own completed sessions (`canAccessSession`) as a cryptographically random, revocable, time-bounded read-only snapshot (`/share/sh_...`) — stripping internal chain-of-thought, raw tool arguments/stdout, and private credentials while preserving rich Markdown, Mermaid diagrams, citations, and optional tool badges.

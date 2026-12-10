@@ -228,6 +228,8 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 		toolsUsed := make([]string, 0)
 		seenTools := map[string]bool{}
 		citCount := 0
+		caseTokens := 0
+		caseCredits := 0.0
 		if runErr != nil {
 			errStr = runErr.Error()
 		} else {
@@ -248,6 +250,18 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 					} else if citsAny, ok := ev.Metadata["citations"].([]any); ok {
 						citCount = len(citsAny)
 					}
+				case core.EventDone:
+					if m, ok := ev.Metadata["model"].(string); ok && m != "" {
+						resolvedModel = m
+					}
+					if t, ok := ev.Metadata["total_tokens"].(int); ok {
+						caseTokens = t
+					} else if t, ok := ev.Metadata["total_tokens"].(float64); ok {
+						caseTokens = int(t)
+					}
+					if cr, ok := ev.Metadata["cost_credits"].(float64); ok {
+						caseCredits = cr
+					}
 				case core.EventError:
 					if errStr == "" {
 						errStr = ev.Content
@@ -261,6 +275,8 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 		graded := drivers.ScoreEvalCase(c, reply, toolsUsed, citCount, durMs, errStr)
 		graded.TestUserID = uid
 		graded.SessionID = sid
+		graded.TotalTokens = caseTokens
+		graded.CreditsUsed = caseCredits
 		if graded.Passed {
 			passedCnt++
 		}
