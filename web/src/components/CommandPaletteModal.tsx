@@ -20,7 +20,16 @@ import {
   Users,
   Wrench,
 } from 'lucide-react'
-import { SessionItem } from '../lib/api'
+import { SessionItem, apiJSON } from '../lib/api'
+
+interface LiveGlobalHit {
+  kind: 'session' | 'kb_doc' | 'wiki_page' | 'agent' | 'skill' | 'artifact' | string
+  group: string
+  id: string
+  label: string
+  hint: string
+  meta?: Record<string, any>
+}
 
 export interface CommandEntry {
   id: string
@@ -50,7 +59,41 @@ export default function CommandPaletteModal({
 }: Props) {
   const [q, setQ] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
+  const [liveHits, setLiveHits] = useState<LiveGlobalHit[]>([])
+  const [liveMs, setLiveMs] = useState<number | null>(null)
+  const [searching, setSearching] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const kw = q.trim()
+    if (!kw) {
+      setLiveHits([])
+      setLiveMs(null)
+      setSearching(false)
+      return
+    }
+    let cancelled = false
+    const timer = setTimeout(() => {
+      setSearching(true)
+      apiJSON<{ items: LiveGlobalHit[]; elapsed_ms?: number }>(`/api/v1/search/global?q=${encodeURIComponent(kw)}`)
+        .then((res) => {
+          if (cancelled) return
+          setLiveHits(res.items || [])
+          setLiveMs(typeof res.elapsed_ms === 'number' ? res.elapsed_ms : null)
+        })
+        .catch(() => {
+          if (!cancelled) setLiveHits([])
+        })
+        .finally(() => {
+          if (!cancelled) setSearching(false)
+        })
+    }, 160)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [open, q])
 
   const entries = useMemo<CommandEntry[]>(() => {
     const list: CommandEntry[] = [
@@ -93,21 +136,69 @@ export default function CommandPaletteModal({
   const filtered = useMemo(() => {
     const kw = q.trim().toLowerCase()
     if (!kw) return entries
-    return entries.filter(
+    const staticHits = entries.filter(
       (e) =>
         e.label.toLowerCase().includes(kw) ||
         e.hint.toLowerCase().includes(kw) ||
         e.group.toLowerCase().includes(kw),
     )
-  }, [entries, q])
+    const dynamicHits: CommandEntry[] = liveHits.map((h) => {
+      const iconMap: Record<string, any> = {
+        session: MessageSquare,
+        kb_doc: Database,
+        wiki_page: BookOpen,
+        agent: Bot,
+        skill: Sparkles,
+        artifact: FileText,
+      }
+      return {
+        id: `live-${h.kind}-${h.id}`,
+        group: `实时命中 · ${h.group}`,
+        label: h.label,
+        hint: h.hint,
+        icon: iconMap[h.kind] || Search,
+        action: () => {
+          if (h.kind === 'session') {
+            onOpenSession({
+              id: String(h.meta?.session_id || h.id),
+              agent_id: String(h.meta?.agent_id || ''),
+              agent_name: '',
+              user_id: '',
+              channel: String(h.meta?.channel || 'web'),
+              title: h.label,
+              status: 'active',
+              created_at: '',
+              updated_at: '',
+            })
+          } else if (h.kind === 'kb_doc') {
+            onNavigateDaily('knowledge')
+          } else if (h.kind === 'wiki_page') {
+            onNavigateDaily('wiki')
+          } else if (h.kind === 'agent') {
+            onNavigateDaily('agents')
+          } else if (h.kind === 'skill') {
+            onNavigateDaily('toolbox')
+          } else if (h.kind === 'artifact') {
+            onNavigateDaily('artifacts')
+          }
+        },
+      }
+    })
+    return [...dynamicHits, ...staticHits]
+  }, [entries, liveHits, q, onNavigateDaily, onOpenSession])
 
   useEffect(() => {
     if (open) {
       setQ('')
       setActiveIdx(0)
       setTimeout(() => inputRef.current?.focus(), 30)
+      const onGlobalKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') onClose()
+      }
+      window.addEventListener('keydown', onGlobalKey)
+      return () => window.removeEventListener('keydown', onGlobalKey)
     }
-  }, [open])
+  }, [open, onClose])
 
   useEffect(() => {
     setActiveIdx(0)
@@ -147,9 +238,16 @@ export default function CommandPaletteModal({
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索页面、可插拔引擎（RustFS / LightRAG / DocReader）、设置或最近对话..."
+            placeholder="实时检索文档、Wiki、历史会话、技能、产物、设置或页面..."
             className="flex-1 bg-transparent text-sm text-[#1D2129] outline-none placeholder:text-[#86909C]"
           />
+          {searching ? (
+            <span className="text-[10px] text-[#047857]">检索中...</span>
+          ) : liveMs !== null && q.trim() ? (
+            <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]">
+              {liveHits.length} 命中 · {liveMs}ms
+            </span>
+          ) : null}
           <kbd className="rounded border border-[#E5E7EB] bg-[#F7F8FA] px-1.5 py-0.5 font-mono text-[10px] text-[#86909C]">
             ESC
           </kbd>

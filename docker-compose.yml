@@ -1,4 +1,4 @@
-# CorpDock (企坞) v0.1.1 — 4C 16G Enterprise Single-Host 6-Container Stack
+# CorpDock (企坞) v0.1.9 — Enterprise Single-Host 6-Container Stack
 # Stack: PostgreSQL 17 (pgvector + pg_trgm) + RustFS (Apache-2.0 S3) + WeKnora DocReader (MIT gRPC Parser) + SearXNG (Intranet Meta-Search) + Go Eino Server + React Web Console
 # Optional external LightRAG GraphRAG sidecar: docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d
 services:
@@ -107,6 +107,8 @@ services:
         required: false
     environment:
       CORPDOCK_PORT: 8080
+      CORPDOCK_AUTH_MODE: ${CORPDOCK_AUTH_MODE:-optional}
+      CORPDOCK_MASTER_KEY: ${CORPDOCK_MASTER_KEY:-corpdock-dev-master-key-change-me}
       DATABASE_URL: postgres://corpdock:corpdock@postgres:5432/corpdock?sslmode=disable
       CORPDOCK_WORKSPACE_ROOT: /tmp/corpdock-workspaces
       CORPDOCK_OBJECT_ROOT: /tmp/corpdock-objects

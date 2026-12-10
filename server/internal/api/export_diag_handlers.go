@@ -287,3 +287,176 @@ func (s *Server) handleSystemDiagnostics(w http.ResponseWriter, r *http.Request)
 		"checked_at":       time.Now().UTC(),
 	})
 }
+
+// ==================== GLOBAL ⌘K LIVE ENTERPRISE SEARCH (RBAC-ENFORCED) ====================
+
+func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
+	t0 := time.Now()
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"query": "", "items": []any{}, "elapsed_ms": 0})
+		return
+	}
+	p := PrincipalFromContext(r.Context())
+	items := make([]map[string]any, 0, 24)
+
+	// 1. Sessions (strict user isolation for non-admins)
+	sessSQL := `
+		SELECT DISTINCT s.id, COALESCE(s.title,''), COALESCE(s.agent_id,''), COALESCE(s.channel,'web'), s.updated_at
+		FROM sessions s
+		LEFT JOIN session_events e ON e.session_id = s.id
+		WHERE (s.title ILIKE '%' || $1 || '%' OR e.content ILIKE '%' || $1 || '%')
+	`
+	sessArgs := []any{q}
+	if !p.IsSuperAdmin() {
+		sessSQL += ` AND s.user_id = $2`
+		sessArgs = append(sessArgs, p.UserID)
+	}
+	sessSQL += ` ORDER BY s.updated_at DESC LIMIT 6`
+	if rows, err := s.store.Pool.Query(r.Context(), sessSQL, sessArgs...); err == nil {
+		for rows.Next() {
+			var id, title, aid, ch string
+			var ts time.Time
+			if rows.Scan(&id, &title, &aid, &ch, &ts) == nil {
+				items = append(items, map[string]any{
+					"kind": "session", "group": "历史会话", "id": id,
+					"label": firstNonEmptyLocal(title, id),
+					"hint":  fmt.Sprintf("渠道 %s · %s", ch, ts.Format("01-02 15:04")),
+					"meta":  map[string]any{"session_id": id, "agent_id": aid, "channel": ch},
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// 2. Knowledge Base Documents (strict dept RBAC)
+	docSQL := `
+		SELECT d.id, d.kb_id, kb.name, d.filename, COALESCE(d.summary,'')
+		FROM kb_documents d
+		JOIN knowledge_bases kb ON kb.id = d.kb_id
+		WHERE (d.filename ILIKE '%' || $1 || '%' OR COALESCE(d.summary,'') ILIKE '%' || $1 || '%' OR kb.name ILIKE '%' || $1 || '%')
+	`
+	docArgs := []any{q}
+	if !p.IsSuperAdmin() {
+		docSQL += ` AND kb.allowed_dept_ids && $2::text[]`
+		docArgs = append(docArgs, p.DeptChain)
+	}
+	docSQL += ` ORDER BY d.created_at DESC LIMIT 6`
+	if rows, err := s.store.Pool.Query(r.Context(), docSQL, docArgs...); err == nil {
+		for rows.Next() {
+			var did, kbid, kbname, fn, sum string
+			if rows.Scan(&did, &kbid, &kbname, &fn, &sum) == nil {
+				items = append(items, map[string]any{
+					"kind": "kb_doc", "group": "知识库文档", "id": did,
+					"label": fn,
+					"hint":  fmt.Sprintf("所属知识库：%s", kbname),
+					"meta":  map[string]any{"doc_id": did, "kb_id": kbid, "kb_name": kbname},
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// 3. Living Wiki Pages (strict dept RBAC)
+	wikiSQL := `
+		SELECT wp.id, wp.space_id, ws.name, wp.slug, wp.title, wp.revision
+		FROM wiki_pages wp
+		JOIN wiki_spaces ws ON ws.id = wp.space_id
+		WHERE (wp.title ILIKE '%' || $1 || '%' OR wp.content_md ILIKE '%' || $1 || '%' OR wp.slug ILIKE '%' || $1 || '%')
+	`
+	wikiArgs := []any{q}
+	if !p.IsSuperAdmin() {
+		wikiSQL += ` AND ws.allowed_dept_ids && $2::text[]`
+		wikiArgs = append(wikiArgs, p.DeptChain)
+	}
+	wikiSQL += ` ORDER BY wp.updated_at DESC LIMIT 6`
+	if rows, err := s.store.Pool.Query(r.Context(), wikiSQL, wikiArgs...); err == nil {
+		for rows.Next() {
+			var pid, sid, sname, slug, title string
+			var rev int
+			if rows.Scan(&pid, &sid, &sname, &slug, &title, &rev) == nil {
+				items = append(items, map[string]any{
+					"kind": "wiki_page", "group": "企业 Living Wiki", "id": pid,
+					"label": title,
+					"hint":  fmt.Sprintf("空间 %s · [[%s]] · v%d", sname, slug, rev),
+					"meta":  map[string]any{"page_id": pid, "space_id": sid, "slug": slug},
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// 4. Agents
+	agSQL := `SELECT id, name, COALESCE(description,''), version FROM agents WHERE (name ILIKE '%' || $1 || '%' OR slug ILIKE '%' || $1 || '%' OR description ILIKE '%' || $1 || '%')`
+	agArgs := []any{q}
+	if !p.IsSuperAdmin() {
+		agSQL += ` AND enabled=TRUE AND (publish_scope='all' OR allowed_dept_ids && $2::text[])`
+		agArgs = append(agArgs, p.DeptChain)
+	}
+	agSQL += ` LIMIT 4`
+	if rows, err := s.store.Pool.Query(r.Context(), agSQL, agArgs...); err == nil {
+		for rows.Next() {
+			var id, name, desc, ver string
+			if rows.Scan(&id, &name, &desc, &ver) == nil {
+				items = append(items, map[string]any{
+					"kind": "agent", "group": "托管智能体", "id": id,
+					"label": fmt.Sprintf("%s (%s)", name, ver),
+					"hint":  firstNonEmptyLocal(desc, id),
+					"meta":  map[string]any{"agent_id": id},
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// 5. Skills
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, slug, name, COALESCE(category,'通用'), COALESCE(description,'')
+		FROM skills
+		WHERE enabled=TRUE AND (name ILIKE '%' || $1 || '%' OR slug ILIKE '%' || $1 || '%' OR description ILIKE '%' || $1 || '%')
+		LIMIT 4
+	`, q); err == nil {
+		for rows.Next() {
+			var id, slug, name, cat, desc string
+			if rows.Scan(&id, &slug, &name, &cat, &desc) == nil {
+				items = append(items, map[string]any{
+					"kind": "skill", "group": "企业技能 2.0", "id": id,
+					"label": name,
+					"hint":  fmt.Sprintf("%s · /%s · %s", cat, slug, desc),
+					"meta":  map[string]any{"skill_id": id, "slug": slug},
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// 6. Artifacts
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT a.id, a.filename, a.session_id, a.mime_type
+		FROM artifacts a
+		LEFT JOIN sessions s ON s.id = a.session_id
+		WHERE a.filename ILIKE '%' || $1 || '%'
+		  AND ($2::boolean OR COALESCE(s.user_id,'') = '' OR s.user_id = $3)
+		ORDER BY a.created_at DESC LIMIT 4
+	`, q, p.IsSuperAdmin(), p.UserID); err == nil {
+		for rows.Next() {
+			var id, fn, sid, mt string
+			if rows.Scan(&id, &fn, &sid, &mt) == nil {
+				items = append(items, map[string]any{
+					"kind": "artifact", "group": "沙箱产物", "id": id,
+					"label": fn,
+					"hint":  fmt.Sprintf("%s · 会话 %s", mt, sid),
+					"meta":  map[string]any{"artifact_id": id, "session_id": sid},
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"query":      q,
+		"count":      len(items),
+		"items":      items,
+		"elapsed_ms": time.Since(t0).Milliseconds(),
+	})
+}

@@ -9,8 +9,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Global `⌘K` live enterprise search (`GET /api/v1/search/global`) across Sessions, Docs, Wiki, Agents, Skills & Artifacts
-- Production SMB Self-Hosting & Operations Handbook (`docs/DEPLOYMENT.md`)
+- Mid-run Agent steering (`POST /api/v1/sessions/{id}/steer`) & instant `data_schema` / `read_artifact` / `wiki_rename_page` tools
+
+## [0.1.9] - 2026-12-10
+
+### Added & Improved
+- **Department-Scoped Global `⌘K` Live Enterprise Search (`export_diag_handlers.go`, `router.go`, `CommandPaletteModal.tsx`)**:
+  - Added `GET /api/v1/search/global?q=...` searching across 6 enterprise entities in parallel (`sessions`, `kb_documents`, `wiki_pages`, `agents`, `skills`, `artifacts`) powered by the new `009` `pg_trgm` GIN indexes while strictly enforcing user/department RBAC
+  - Upgraded `⌘K` Command Palette with debounced live backend search, hit count & millisecond latency pill (`13 命中 · 14ms`), direct cross-workspace navigation, and global `Escape` close listener
+- **Production Operations Handbook & Compose Sync (`docs/DEPLOYMENT.md`, `.env.example`, `docker-compose.yml`)**:
+  - Authored complete SMB self-hosting & production ops guide (`docs/DEPLOYMENT.md`) covering hardware sizing, `CORPDOCK_AUTH_MODE=required` hardening, zero-buffering Nginx SSE proxy config, Feishu/DingTalk/WeCom webhook setup, PG17 + RustFS backup/restore scripts, and zero-downtime `v0.1.x` upgrades
+  - Updated `.env.example` and `docker-compose.yml` to reflect the full 6-container stack (`CORPDOCK_AUTH_MODE`, `CORPDOCK_MASTER_KEY`, DocReader, RustFS, SearXNG)
+
+### Verified (`v0.1.9`)
+- Go `-race` tests (6/6 packages), Vite production build (0 errors), live global search API (`13 hits in 10ms` for `差旅`, zero `kb-finance` leakage to `user-sales1`), and Chrome DevTools visual verification of both `⌘K` live hits and PG17/Go runtime diagnostics (0 console errors)
 
 ## [0.1.8] - 2026-12-10
 
