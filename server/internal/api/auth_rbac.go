@@ -308,27 +308,37 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		UserID   string `json:"user_id"`
-		Username string `json:"username"`
-		Email    string `json:"email"`
+		Identifier string `json:"identifier"`
+		UserID     string `json:"user_id"`
+		Username   string `json:"username"`
+		Email      string `json:"email"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	uid := strings.TrimSpace(body.UserID)
-	if uid == "" && s.store != nil {
-		ident := strings.TrimSpace(body.Username)
-		if ident == "" {
-			ident = strings.TrimSpace(body.Email)
-		}
-		if ident != "" {
-			_ = s.store.Pool.QueryRow(r.Context(), `SELECT id FROM users WHERE username=$1 OR email=$1 LIMIT 1`, ident).Scan(&uid)
-		}
+	ident := strings.TrimSpace(body.Identifier)
+	if ident == "" {
+		ident = strings.TrimSpace(body.UserID)
 	}
-	if uid == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "user_id, username, or email is required"})
+	if ident == "" {
+		ident = strings.TrimSpace(body.Username)
+	}
+	if ident == "" {
+		ident = strings.TrimSpace(body.Email)
+	}
+	if ident == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "identifier, user_id, username, or email is required"})
 		return
+	}
+	uid := ident
+	if s.store != nil {
+		var resolved string
+		if err := s.store.Pool.QueryRow(r.Context(), `
+			SELECT id FROM users WHERE id=$1 OR LOWER(username)=LOWER($1) OR LOWER(email)=LOWER($1) LIMIT 1
+		`, ident).Scan(&resolved); err == nil && resolved != "" {
+			uid = resolved
+		}
 	}
 	p, ok := s.loadPrincipalFromDB(r.Context(), uid, "jwt")
 	if !ok {

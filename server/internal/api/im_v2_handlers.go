@@ -69,6 +69,7 @@ func (s *Server) executeIMBridgeMessage(
 	resolved := s.resolveIMUserBinding(ctx, plat, extUID)
 
 	if !resolved.Found {
+		s.imManager.RecordInbound(plat, true)
 		msg := fmt.Sprintf("您的 %s 账号（`%s`）尚未绑定企坞企业账号，无法访问企业知识库或沙箱。请联系管理员在「系统设置 → 组织与三端账号」完成绑定。", platDisplayName(plat), extUID)
 		s.audit(ctx, r, "im_blocked_unbound", "channel", plat, map[string]any{"external_user_id": extUID})
 		return map[string]any{
@@ -83,6 +84,7 @@ func (s *Server) executeIMBridgeMessage(
 	}
 
 	if resolved.Status == "disabled" {
+		s.imManager.RecordInbound(plat, true)
 		msg := fmt.Sprintf("企业安全策略拦截：员工「%s」已离职停权，飞书 / 钉钉 / 企业微信三端 AI 访问权限已同步吊销。", resolved.DisplayName)
 		s.audit(ctx, r, "im_blocked_offboarded", "user", resolved.UserID, map[string]any{"platform": plat, "external_user_id": extUID})
 		return map[string]any{
@@ -173,6 +175,7 @@ func (s *Server) executeIMBridgeMessage(
 
 	title := fmt.Sprintf("CorpDock · %s 数字员工回复", platDisplayName(plat))
 	nativeCard := drivers.BuildPlatformReplyCard(plat, title, replyText, toolsUsed, artifacts, resolved.DepartmentName)
+	s.imManager.RecordInbound(plat, false)
 	s.audit(ctx, r, "im_bridge_message", "channel", plat, map[string]any{
 		"user_id": resolved.UserID, "external_user_id": extUID, "chat_id": chatID,
 		"session_id": sessionID, "tools_used": toolsUsed, "real_agent": runRealAgent,
@@ -241,6 +244,7 @@ func (s *Server) handleChannelBridgeStatus(w http.ResponseWriter, r *http.Reques
 			"bound_count":   len(bindings),
 			"bindings":      bindings,
 			"session_count": sessCnt,
+			"runtime":       s.imManager.Snapshot(plat),
 		})
 	}
 
@@ -434,6 +438,7 @@ func (s *Server) handleChannelCardCallback(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) resolveIMCardApproval(ctx context.Context, r *http.Request, plat, approvalID string, approved bool, reviewer string) map[string]any {
+	s.imManager.RecordCardCallback(plat)
 	status := "rejected"
 	msg := fmt.Sprintf("已在 %s 卡片中拒绝审批单 `%s`，高危操作已拦截并写入审计日志。", platDisplayName(plat), approvalID)
 	if approved {
@@ -463,6 +468,47 @@ func (s *Server) resolveIMCardApproval(ctx context.Context, r *http.Request, pla
 		"output":              out,
 		"native_card_payload": drivers.BuildPlatformReplyCard(plat, "HITL 审批已处理 ("+status+")", msg, nil, nil, "安全审批"),
 	}
+}
+
+func (s *Server) handleChannelTestConnection(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可执行 IM 通道连通真测"})
+		return
+	}
+	plat := strings.ToLower(strings.TrimSpace(r.PathValue("platform")))
+	var body struct {
+		AppID     string `json:"app_id"`
+		AppSecret string `json:"app_secret"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	appID := strings.TrimSpace(body.AppID)
+	appSecret := strings.TrimSpace(body.AppSecret)
+
+	// Fall back to saved encrypted channel_configs if unsaved fields were omitted
+	if s.store != nil && (appID == "" || appSecret == "") {
+		var dbAppID, encSecret string
+		if s.store.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(app_id,''), COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1
+		`, plat).Scan(&dbAppID, &encSecret) == nil {
+			if appID == "" {
+				appID = strings.TrimSpace(dbAppID)
+			}
+			if appSecret == "" && encSecret != "" && s.vault != nil {
+				if dec, err := s.vault.Decrypt(encSecret); err == nil {
+					appSecret = strings.TrimSpace(dec)
+				}
+			}
+		}
+	}
+
+	res := s.imManager.TestPlatformCredentials(r.Context(), plat, appID, appSecret)
+	s.audit(r.Context(), r, "test_im_connection", "channel", plat, map[string]any{
+		"configured": res.Configured, "ok": res.OK, "latency_ms": res.LatencyMs, "error_code": res.ErrorCode,
+	})
+	writeJSON(w, http.StatusOK, res)
 }
 
 func platDisplayName(plat string) string {

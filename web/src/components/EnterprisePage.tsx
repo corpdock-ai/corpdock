@@ -75,6 +75,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
   // Tri-IM Bridge status & Live Interactive Simulator (v0.1.6)
   const [channelSecrets, setChannelSecrets] = useState<Record<string, string>>({})
+  const [channelTestRes, setChannelTestRes] = useState<Record<string, { ok: boolean; configured: boolean; latency_ms?: number; message: string }>>({})
+  const [channelTesting, setChannelTesting] = useState<string>('')
   const [bridgePlatforms, setBridgePlatforms] = useState<any[]>([])
   const [simPlat, setSimPlat] = useState<'feishu' | 'dingtalk' | 'wecom'>('feishu')
   const [simExtId, setSimExtId] = useState('ou_demo_leo_feishu')
@@ -197,6 +199,29 @@ export default function EnterprisePage({ section, agents, models, departments, o
     loadEnterpriseData()
   }
 
+  async function testChannelConnection(ch: ChannelConfigItem) {
+    setChannelTesting(ch.platform)
+    try {
+      const res = await apiJSON<{ ok: boolean; configured: boolean; latency_ms: number; message: string }>(
+        `/api/v1/channels/${ch.platform}/test-connection`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            app_id: ch.app_id,
+            app_secret: channelSecrets[ch.platform] || '',
+          }),
+        },
+      )
+      setChannelTestRes((p) => ({ ...p, [ch.platform]: res }))
+      notify(res.message)
+      loadEnterpriseData().catch(() => {})
+    } catch (e: any) {
+      setChannelTestRes((p) => ({ ...p, [ch.platform]: { ok: false, configured: false, message: e?.message || '连通测试失败' } }))
+    } finally {
+      setChannelTesting('')
+    }
+  }
+
   async function runIMSimulation(opts?: {
     platform?: 'feishu' | 'dingtalk' | 'wecom'
     extId?: string
@@ -312,6 +337,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
             />
             <input
               type="password"
+              autoComplete="new-password"
               value={mKey}
               onChange={(e) => setMKey(e.target.value)}
               placeholder="API Key (AES加密)"
@@ -484,14 +510,14 @@ export default function EnterprisePage({ section, agents, models, departments, o
             {channels.map((ch, idx) => (
               <div key={ch.id} className="flex flex-col justify-between space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
                         <MessageSquare className="h-4 w-4" />
                       </div>
-                      <span className="text-sm font-semibold text-[#1D2129]">{ch.name}</span>
+                      <span className="truncate text-sm font-semibold text-[#1D2129]" title={ch.name}>{ch.name}</span>
                     </div>
-                    <span className="rounded-full bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                    <span className="shrink-0 rounded-full bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
                       {ch.mode}
                     </span>
                   </div>
@@ -517,6 +543,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">App Secret / 验签密钥（AES-256-GCM 托管）</label>
                       <input
                         type="password"
+                        autoComplete="new-password"
                         value={channelSecrets[ch.platform] || ''}
                         onChange={(e) => setChannelSecrets((p) => ({ ...p, [ch.platform]: e.target.value }))}
                         placeholder={ch.has_secret ? `已加密托管 (${ch.masked_secret || '••••'})，留空不修改` : '填入平台 App Secret 或签名密钥'}
@@ -564,7 +591,30 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       <div className="mt-0.5 truncate font-mono text-[10px] text-[#4E5969]">
                         /api/v1/channels/{ch.platform}/webhook
                       </div>
+                      {(() => {
+                        const rt = bridgePlatforms.find((b) => b.platform === ch.platform)?.runtime
+                        if (!rt || (!rt.inbound_messages && !rt.card_callbacks)) return null
+                        return (
+                          <div className="mt-1 flex items-center gap-2 text-[10px] text-[#065F46]">
+                            <span>实时入站 {rt.inbound_messages || 0}</span>
+                            <span>·</span>
+                            <span>审批回调 {rt.card_callbacks || 0}</span>
+                            {rt.blocked_messages > 0 && <span className="text-amber-700">· 拦截 {rt.blocked_messages}</span>}
+                          </div>
+                        )
+                      })()}
                     </div>
+                    {channelTestRes[ch.platform] && (
+                      <div
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${
+                          channelTestRes[ch.platform].ok
+                            ? 'border-[#A7D7C0] bg-[#E6F4EE] text-[#065F46]'
+                            : 'border-amber-200 bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {channelTestRes[ch.platform].message}
+                      </div>
+                    )}
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">版本路由策略</label>
                       <select
@@ -596,12 +646,23 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </div>
                 </div>
 
-                <button
-                  onClick={() => saveChannel(ch)}
-                  className="w-full rounded-lg bg-[#047857] py-2 text-xs font-medium text-white hover:bg-[#065F46]"
-                >
-                  保存通道配置
-                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={channelTesting === ch.platform}
+                    onClick={() => testChannelConnection(ch)}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] py-2 text-xs font-medium text-[#065F46] transition hover:bg-[#E6F4EE] disabled:opacity-50"
+                  >
+                    <Zap className="h-3.5 w-3.5" />
+                    {channelTesting === ch.platform ? '检测中...' : '连通真测'}
+                  </button>
+                  <button
+                    onClick={() => saveChannel(ch)}
+                    className="flex-1 rounded-lg bg-[#047857] py-2 text-xs font-medium text-white hover:bg-[#065F46]"
+                  >
+                    保存配置
+                  </button>
+                </div>
               </div>
             ))}
           </div>

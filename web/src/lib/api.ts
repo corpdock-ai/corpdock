@@ -919,6 +919,24 @@ export function apiHeaders(extra?: HeadersInit): Record<string, string> {
   return out
 }
 
+export class ApiError extends Error {
+  status: number
+  code?: string
+  constructor(status: number, message: string, code?: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+export async function logoutSession(): Promise<void> {
+  try {
+    await fetch('/api/v1/auth/logout', { method: 'POST', headers: apiHeaders() })
+  } catch {}
+  setAuthToken('')
+  setActiveUserId('')
+}
+
 export async function apiJSON<T>(url: string, init?: RequestInit): Promise<T> {
   const headers = apiHeaders({ 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> ?? {}) })
   const res = await fetch(url, {
@@ -927,7 +945,14 @@ export async function apiJSON<T>(url: string, init?: RequestInit): Promise<T> {
   })
   if (!res.ok) {
     const text = await res.text()
-    throw new Error(text || `HTTP ${res.status}`)
+    let msg = text || `HTTP ${res.status}`
+    let code: string | undefined
+    try {
+      const parsed = JSON.parse(text)
+      if (parsed?.error) msg = String(parsed.error)
+      if (parsed?.code) code = String(parsed.code)
+    } catch {}
+    throw new ApiError(res.status, msg, code)
   }
   return res.json() as Promise<T>
 }

@@ -33,6 +33,7 @@ type Server struct {
 	exporter  *observability.Exporter
 	scheduler *gov.AutomationScheduler
 	runHub    *drivers.RunHub
+	imManager *drivers.IMManager
 }
 
 func NewServer(
@@ -53,6 +54,7 @@ func NewServer(
 		exporter:  exporter,
 		scheduler: scheduler,
 		runHub:    drivers.NewRunHub(),
+		imManager: drivers.NewIMManager(),
 	}
 	if reg != nil {
 		if eino, ok := reg.Agent.(*drivers.EinoAgentEngine); ok {
@@ -252,6 +254,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/channels/{platform}/webhook", s.handleChannelWebhookPost)
 	mux.HandleFunc("POST /api/v1/channels/{platform}/simulate", s.handleChannelSimulate)
 	mux.HandleFunc("POST /api/v1/channels/{platform}/card-callback", s.handleChannelCardCallback)
+	mux.HandleFunc("POST /api/v1/channels/{platform}/test-connection", s.handleChannelTestConnection)
 
 	// Automations 2.0 (Visual Schedule + Run Logs + Signed Webhooks)
 	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomationsV7)
@@ -362,7 +365,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.10",
+		"version":        "0.1.11",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

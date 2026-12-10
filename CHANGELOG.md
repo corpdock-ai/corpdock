@@ -9,7 +9,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Managed IM long-connection runtime worker & enterprise self-service JWT sign-in UI (`LoginModal`)
+- Knowledge Base ZIP export, batch vector health diagnostics & WeKnora FAQ negative-question regression verification
+
+## [0.1.11] - 2026-12-10
+
+### Added & Improved
+- **Enterprise Self-Service HS256 JWT Login Gate (`LoginModal.tsx`, `api.ts`, `App.tsx`)**:
+  - Added typed `ApiError` (`status`, `code`) and `logoutSession()` helper in `web/src/lib/api.ts`
+  - Created `LoginModal.tsx`: automatically renders a clean full-screen enterprise login screen when `CORPDOCK_AUTH_MODE=required` returns HTTP `401`, and also allows on-demand HS256 JWT sign-in/sign-out directly from the bottom-left workspace identity menu (with `JWT` indicator badge and live `403 user_disabled` offboarding block message)
+- **Managed Tri-IM Official Credential Verifier & Live Telemetry (`im_manager.go`, `im_manager_test.go`, `im_v2_handlers.go`, `EnterprisePage.tsx`)**:
+  - Added `IMManager` tracking live per-platform inbound, blocked, and HITL card-callback counters (`GET /api/v1/channels/bridge-status` `runtime` field)
+  - Added admin-only `POST /api/v1/channels/{platform}/test-connection` probing official Feishu (`tenant_access_token/internal`), DingTalk (`v1.0/oauth2/accessToken`), and WeCom (`cgi-bin/gettoken`) APIs with latency timing and structured missing-credential / error-code diagnostics (zero secret/token leakage)
+  - Added **「连通真测」** buttons and live telemetry counters onto each Feishu/DingTalk/WeCom card in `EnterprisePage.tsx`
+
+### Verified (`v0.1.11`)
+- Go `-race` tests (6/6 packages, including `im_manager_test.go` mock OpenAPI & 12-goroutine telemetry tests), Vite build (0 errors), live Docker deployment, live `/test-connection` + JWT login/logout API & Chrome DevTools visual audit (0 console errors)
 
 ## [0.1.10] - 2026-12-10
 

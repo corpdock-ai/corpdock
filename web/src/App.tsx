@@ -8,7 +8,9 @@ import {
   Database,
   FileText,
   GitFork,
+  KeyRound,
   LayoutGrid,
+  LogOut,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -34,7 +36,10 @@ import {
   ModelItem,
   SessionItem,
   SkillItem,
+  ApiError,
   apiJSON,
+  getAuthToken,
+  logoutSession,
   setActiveUserId,
 } from './lib/api'
 import AgentsWorkbench from './components/AgentsWorkbench'
@@ -45,6 +50,7 @@ import CommandPaletteModal from './components/CommandPaletteModal'
 import EmbedWidgetView from './components/EmbedWidgetView'
 import EmployeePortalPage from './components/EmployeePortalPage'
 import KnowledgePage from './components/KnowledgePage'
+import LoginModal from './components/LoginModal'
 import SettingsModal, {
   DEFAULT_WORKSPACE_PREFS,
   SettingsSectionId,
@@ -118,6 +124,8 @@ export default function App() {
   const [switchableUsers, setSwitchableUsers] = useState<AuthPrincipal[]>([])
   const [personaOpen, setPersonaOpen] = useState(false)
   const [authDisabledMsg, setAuthDisabledMsg] = useState('')
+  const [authRequired, setAuthRequired] = useState(false)
+  const [loginModalOpen, setLoginModalOpen] = useState(false)
   const [health, setHealth] = useState<{
     status: string
     version?: string
@@ -144,7 +152,26 @@ export default function App() {
   async function loadGlobal() {
     setAuthDisabledMsg('')
     try {
-      const me = await apiJSON<AuthMeResponse>('/api/v1/auth/me').catch(() => null)
+      let me: AuthMeResponse | null = null
+      try {
+        me = await apiJSON<AuthMeResponse>('/api/v1/auth/me')
+        setAuthRequired(false)
+      } catch (err: any) {
+        if (err instanceof ApiError && err.status === 401) {
+          setAuthRequired(true)
+          setCurrentUser(null)
+          const h = await apiJSON<any>('/api/v1/health').catch(() => ({ status: 'ok' }))
+          setHealth(h)
+          return
+        }
+        if (err instanceof ApiError && err.status === 403 && err.code === 'user_disabled') {
+          setAuthDisabledMsg(err.message)
+          setAgents([])
+          setKbs([])
+          setSessions([])
+          return
+        }
+      }
       if (me?.user) {
         setCurrentUser(me.user)
         setSwitchableUsers(me.switchable_users || [])
@@ -476,6 +503,35 @@ export default function App() {
                   )
                 })}
               </div>
+              <div className="mt-1.5 border-t border-[#F2F3F5] pt-1.5">
+                {getAuthToken() ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await logoutSession()
+                      setPersonaOpen(false)
+                      setPersonaNonce((n) => n + 1)
+                      loadGlobal()
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium text-rose-600 hover:bg-rose-50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    退出当前 JWT 登录态
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPersonaOpen(false)
+                      setLoginModalOpen(true)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" />
+                    使用企业账号签发 JWT 登录
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -511,7 +567,7 @@ export default function App() {
                   </div>
                   <div className="truncate text-[10px] text-[#86909C]">
                     {currentUser
-                      ? `${currentUser.department_name} · ${currentUser.role === 'super_admin' ? '超管' : currentUser.role === 'dept_admin' ? '主管' : '员工'}`
+                      ? `${currentUser.department_name} · ${currentUser.role === 'super_admin' ? '超管' : currentUser.role === 'dept_admin' ? '主管' : '员工'}${currentUser.auth_source === 'jwt' ? ' · JWT' : ''}`
                       : '企业超管 · 设置'}
                   </div>
                 </div>
@@ -565,7 +621,7 @@ export default function App() {
                   ? 'border-[#A7D7C0] bg-[#E6F4EE] text-[#065F46] hover:bg-[#D1EAE0]'
                   : 'border-amber-200 bg-amber-50 text-amber-700'
               }`}
-              title="查看 5 容器健康状态与 10 大可插拔驱动"
+              title="查看 6 容器健康状态与 10 大可插拔驱动"
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
@@ -698,6 +754,18 @@ export default function App() {
       </div>
 
       {/* ==================== WEKNORA-STYLE CENTERED SETTINGS MODAL ==================== */}
+      <LoginModal
+        open={authRequired || loginModalOpen}
+        requiredMode={authRequired}
+        onClose={() => setLoginModalOpen(false)}
+        onLoggedIn={() => {
+          setAuthRequired(false)
+          setLoginModalOpen(false)
+          setPersonaNonce((n) => n + 1)
+          loadGlobal()
+        }}
+      />
+
       <SettingsModal
         open={settingsOpen}
         section={settingsSection}
