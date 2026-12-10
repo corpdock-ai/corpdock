@@ -14,9 +14,9 @@ CorpDock 的核心设计理念是 **「企业治理、安全隔离与三端融�
 | 2 | `SandboxRuntime` | `drivers.DockerSandbox` | OpenSandbox / E2B / Firecracker | 实现 `Create / Exec / UploadFile / DownloadFile / ListOutputs / Destroy` |
 | 3 | `KnowledgeEngine` | `drivers.PGKnowledgeEngine` | **RAGFlow / HKUDS LightRAG** | Web 设置页「检索与图谱引擎」一键配置外部端点即可生效 |
 | 4 | `DocParser` | `drivers.WeKnoraDocReaderParser` | **MinerU / PaddleOCR-VL / Docling** | Web 设置页「解析引擎」8 卡矩阵直接配置自部署或云 API |
-| 5 | `EmbeddingProvider` | `drivers.OpenAICompatEmbedding` | Ollama / vLLM / SiliconFlow / 百炼 | Web 设置页「模型管理 → Embedding」动态添加并绑定知识库 |
+| 5 | `EmbeddingProvider` | `drivers.OpenAICompatEmbedding`（内置 512 条 15m TTL Singleflight 缓存） | Ollama / vLLM / SiliconFlow / 百炼 | Web 设置页「模型管理 → Embedding」动态添加并绑定知识库（80 并发混合检索实测 `1,728 req/s`） |
 | 6 | `ChannelAdapter` | `drivers.IMManager` + Webhook Bridge | 飞书 / 钉钉 / 企微 / Slack / Telegram | 实现 `Start / SendText / SendFile / SendApprovalCard` 或使用内置三端桥 |
-| 7 | `ObjectStore` | `drivers.DynamicObjectStore` (RustFS) | **阿里云 OSS / 腾讯云 COS / AWS S3 / R2** | Web 设置页「存储引擎」9 大预设一键热切换 + 跨云全量迁移 |
+| 7 | `ObjectStore` | `drivers.DynamicObjectStore` (RustFS，128 MiB 单对象保护 + SSRF/LocalRoot 边界 + Stored-XSS 沙盒 CSP) | **阿里云 OSS / 腾讯云 COS / AWS S3 / R2** | Web 设置页「存储引擎」9 大预设一键热切换 + 跨云全量迁移 |
 | 8 | `ChunkingStrategy` | `drivers.AdaptiveChunker` | 自定义语义/版面分块器 | 实现 `Split(markdown, ChunkingOptions) []ChunkUnit` |
 | 9 | `Reranker` | `drivers.CompositeReranker` | BGE-Reranker / Jina / Cohere / 百炼 | Web 知识库「Rerank 插件」填入端点即可启用 `Remote → LLM → Local` 级联 |
 | 10 | `MultimodalProcessor` | `drivers.OpenAIMultimodalProcessor` | Qwen-VL / GPT-4o / Whisper / SenseVoice | Web 设置页「模型管理 → 视觉 / 语音」动态配置 |

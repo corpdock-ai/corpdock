@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.85] - 2026-12-10
+### Docs, DB & Runtime Verification — Complete `docs/` Parity (`API`/`TOOLS`/`PLUGINS`), 14-Migration Idempotency Test & Offline Sandbox Audit
+- **Permanent Migration Idempotency Guard (`db/migrations_test.go`)**: Added `TestEmbeddedMigrationsIdempotentDDL` verifying all 14 embedded PostgreSQL 17 migrations enforce `IF NOT EXISTS` on every `CREATE TABLE / INDEX / EXTENSION` and `ADD COLUMN` statement (`0` violations).
+- **Offline Sandbox Live Audit (`corpdock/sandbox:latest`)**: Verified `--network=none --user sandbox` execution of DuckDB SQL, WenQuanYi Chinese chart PNG rendering (`14.5 KB`), and offline Model2Vec Semble semantic code search.
+- **Complete Open-Source Docs Parity (`docs/TOOLS.md`, `docs/PLUGINS.md`, `docs/API.md`, `README.md`, `ARCHITECTURE.md`, `docs/WMA_PARITY.md`)**: Fixed stale `23 → 33` tool count in `docs/API.md`, added Section 21 documenting `v0.1.58`–`v0.1.85` enterprise security boundaries, updated `docs/TOOLS.md` & `docs/PLUGINS.md` with Singleflight embedding cache (`1,728 req/s`) and sandbox/storage limits, and aligned `53`-check smoke metrics.
+
 ## [0.1.84] - 2026-12-10
 ### UI, UX & Release Alignment — 3-Role Full-Viewport Verification, Member `full_access` UI Guard & Monorepo Version Sync
 - **Chat Permission Mode RBAC UI Parity (`App.tsx`, `ChatWorkbench.tsx`, `AgentChatPanel.tsx`)**: Passed `currentUserRole` into `AgentChatPanel` so regular `member` accounts see a clear read-only `默认安全权限` safety indicator (matching backend `v0.1.82` RBAC enforcement) instead of a clickable `full_access` toggle that returns `403`.

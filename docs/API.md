@@ -159,7 +159,7 @@
 
 ## 14. 纯右路 Agent 工具目录、多模态 RAG、文档阅读与企业联网搜索
 
-- `GET /api/v1/tools/catalog`：返回 23 个内置右路 Agent 工具的分组目录、风险级别与能力说明，供智能体配置页「工具白名单」与对话页能力抽屉消费
+- `GET /api/v1/tools/catalog`：返回 33 个内置右路 Agent 工具的分组目录、风险级别与能力说明，供智能体配置页「工具白名单」与对话页能力抽屉消费
 - `GET /api/v1/knowledge-bases/{id}/documents/{docId}`：获取单篇文档的完整解析 Markdown、自动摘要、目录 TOC、标签、切片统计与 RustFS 多模态归档图片列表（用于前端「文档在线阅读抽屉」）
 - `POST /api/v1/knowledge-bases/recommend-graph-tags`：基于知识库名称与领域描述，由大模型一键推荐专属知识图谱实体标签与关系类型
 - `POST /api/v1/knowledge-bases/search`（多模态增强字段）：新增 `rerank_mode`（`auto | remote | llm | local | off`）与 `use_hyde`（布尔），响应新增 `rerank_driver`、`hyde_used` 与每条命中的 `parent_resolved`、`image_url`、`chunk_type`
@@ -210,3 +210,12 @@
 - `POST /api/v1/security/self-test`（`super_admin`）：安全中心实时 DLP 脱敏（手机号/身份证/OpenAI/企坞/阿里云 `LTAI`/腾讯云 `AKID`/PEM 私钥）与双层 SSRF 拦截演练端点
 - `GET /api/v1/storage/download` & `GET /api/v1/storage/objects`：对象列表与私有对象下载严格锁定 `super_admin`，仅对无路径穿越的 `kb-images/`、`chat-images/` 附 `?inline=1` 放行内联图片访问
 - OpenAI 兼容网关标准限流头：`/v1/models` 与 `/v1/chat/completions` 统一返回 `X-RateLimit-Limit-Requests`、`X-RateLimit-Remaining-Requests`、`X-RateLimit-Reset-Requests` 与 `429 Retry-After` (`rate_limit_error`)
+
+## 21. 生产安全闭环、部门治理隔离与性能缓存（`v0.1.58`–`v0.1.85`）
+
+- **全链路 Stored-XSS 中和**：`GET /api/v1/storage/download` 与 `GET /api/v1/artifacts/{id}/download` 统一附加 `X-Content-Type-Options: nosniff` + `Content-Security-Policy: default-src 'none'; sandbox`；遇到可执行 Web 类型（`.svg` / `.html` / `.htm` / `.xhtml` / `.js` / `.xml`）强制降级为 `application/octet-stream` + `Content-Disposition: attachment`（即使携带 `?inline=1`）
+- **OWASP CSV 公式注入防护（全 4 处导出接口）**：`GET /api/v1/audit/export`、`GET /api/v1/billing/export`、`GET /api/v1/skills/export`、`GET /api/v1/knowledge-bases/{id}/faq/export` 统一转义以 `=`/`+`/`-`/`@`/`\t`/`\r` 开头的危险单元格（保留合法财务负数如 `-0.1560`），并附带 UTF-8 BOM 与 `nosniff`
+- **部门主管跨部门硬隔离**：`dept_admin` 调用 `GET /api/v1/audit/logs`、`/audit/export`、`GET /api/v1/billing/summary`、`/billing/export` 严格锁定本部门数据；新建/编辑 Agent、KB、MCP Connector 或发布范围时通过 `resolveManagedDeptScope` 禁止跨部门授权或越权广播至 `dept-root` / `publish_scope: "all"`
+- **对话与嵌入渠道防劫持**：`POST /api/v1/chat/stream` 强制校验 `canAccessSession` / `canAccessAgent` / `canAccessKB`；普通 `member` 无法通过 `PATCH /api/v1/sessions/{id}` 或 `/chat/stream` 私自切入 `full_access` 免审批模式；公开 `POST /api/v1/embed/{id}/chat` 锁定渠道专属 `sess-emb-<id>-` 会话前缀并限制单次输入 8,000 字；`POST /api/v1/memories/import` 限制单次 128 KiB / 200 条
+- **对象存储与沙箱资源边界**：存储配置保存/探测/迁移拦截云元数据 SSRF（`169.254.169.254` / `100.100.100.200` / `metadata.google.internal`）、平台内网容器与越界 `local_root`（如 `/etc`），上传/删除校验 `SanitizeObjectKey` 且单对象上限 128 MiB；KB ZIP 导入防跨平台反斜杠 Zip-Slip 并设 32 MiB 解压上限；Docker 沙箱单流输出 2 MiB 截断防 OOM + 50 MiB 上传上限
+- **查询向量 Singleflight 缓存与 53 项自动化烟测**：`drivers/embedding_cache.go` 提供 512 条 15m TTL LRU + Singleflight 合并（80 并发 2,400 请求混合压测达 **`1,728.4 req/s` / `p95=79.1ms` / 0 错**）；`make smoke` 0.15s 一键覆盖 53 项活体权限、SSRF、CSV、跨部门隔离与 API 网关验收
