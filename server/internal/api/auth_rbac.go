@@ -180,9 +180,6 @@ func isPublicAuthExemptPath(path string) bool {
 	if strings.HasPrefix(path, "/api/v1/storage/download") {
 		return true
 	}
-	if strings.HasPrefix(path, "/api/v1/artifacts/") && strings.HasSuffix(path, "/download") {
-		return true
-	}
 	if strings.HasPrefix(path, "/api/v1/channels/") && strings.HasSuffix(path, "/webhook") {
 		return true
 	}

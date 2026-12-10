@@ -51,8 +51,11 @@ import {
   CustomCommandItem,
   KBItem,
   SkillItem,
+  XLSXSheetPreview,
   apiHeaders,
   apiJSON,
+  downloadWithAuth,
+  fetchBlobUrlWithAuth,
   formatBytes,
 } from '../lib/api'
 
@@ -535,6 +538,52 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   )
 }
 
+function AuthImageThumb({
+  url,
+  alt,
+  onOpen,
+}: {
+  url: string
+  alt: string
+  onOpen: (blobUrl: string) => void
+}) {
+  const [blobUrl, setBlobUrl] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    let created = ''
+    fetchBlobUrlWithAuth(url)
+      .then((u) => {
+        if (!alive) {
+          URL.revokeObjectURL(u)
+          return
+        }
+        created = u
+        setBlobUrl(u)
+      })
+      .catch(() => {
+        if (alive) setFailed(true)
+      })
+    return () => {
+      alive = false
+      if (created) URL.revokeObjectURL(created)
+    }
+  }, [url])
+
+  if (failed || !blobUrl) return null
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(blobUrl)}
+      className="mt-2.5 block overflow-hidden rounded-lg border border-[#D4E9DF] bg-white p-1.5 text-left transition hover:border-[#047857]"
+      title="点击放大查看图表"
+    >
+      <img src={blobUrl} alt={alt} className="max-h-60 max-w-full rounded object-contain" />
+    </button>
+  )
+}
+
 export default function AgentChatPanel({
   agent,
   modelProviderId,
@@ -560,7 +609,15 @@ export default function AgentChatPanel({
   const [uploading, setUploading] = useState(false)
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([])
   const [uploadedImages, setUploadedImages] = useState<Array<{ filename: string; object_key: string; image_url: string }>>([])
-  const [previewUrl, setPreviewUrl] = useState<{ title: string; url: string } | null>(null)
+  const [previewUrl, setPreviewUrl] = useState<{
+    title: string
+    kind: 'html' | 'image' | 'xlsx'
+    url?: string
+    revokeOnClose?: boolean
+    sheets?: XLSXSheetPreview[]
+    activeSheet?: number
+    downloadUrl: string
+  } | null>(null)
   const [actionToast, setActionToast] = useState('')
   const [pendingSteers, setPendingSteers] = useState<string[]>([])
   const [steeringBusy, setSteeringBusy] = useState(false)
@@ -1109,48 +1166,132 @@ export default function AgentChatPanel({
                 }
                 if (b.kind === 'artifact') {
                   const art = b.artifact
-                  const isHtml = String(art.filename || '').endsWith('.html')
+                  const fn = String(art.filename || '')
+                  const lowerFn = fn.toLowerCase()
+                  const isHtml = lowerFn.endsWith('.html') || lowerFn.endsWith('.htm')
+                  const isXlsx = lowerFn.endsWith('.xlsx')
+                  const isImage =
+                    /\.(png|jpe?g|webp|gif|svg)$/i.test(lowerFn) ||
+                    String(art.mime_type || '').startsWith('image/')
+                  const downloadUrl = String(art.download_url || '')
+                  const artId = String(art.id || '')
+
+                  const closePreview = () => {
+                    if (previewUrl?.revokeOnClose && previewUrl.url) {
+                      URL.revokeObjectURL(previewUrl.url)
+                    }
+                    setPreviewUrl(null)
+                  }
+
+                  const openHtmlPreview = async () => {
+                    try {
+                      const blob = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
+                      setPreviewUrl({
+                        title: fn,
+                        kind: 'html',
+                        url: blob,
+                        revokeOnClose: true,
+                        downloadUrl,
+                      })
+                    } catch {
+                      showToast('无法加载产物预览')
+                    }
+                  }
+
+                  const openXlsxPreview = async () => {
+                    if (!artId) return
+                    try {
+                      const data = await apiJSON<{
+                        previewable: boolean
+                        language: string
+                        sheets?: XLSXSheetPreview[]
+                      }>(`/api/v1/artifacts/${artId}/preview`)
+                      if (data.sheets && data.sheets.length > 0) {
+                        setPreviewUrl({
+                          title: fn,
+                          kind: 'xlsx',
+                          sheets: data.sheets,
+                          activeSheet: 0,
+                          downloadUrl,
+                        })
+                      } else {
+                        showToast('该 Excel 文件暂无可预览工作表')
+                      }
+                    } catch {
+                      showToast('Excel 预览加载失败，请直接下载查看')
+                    }
+                  }
+
+                  void closePreview
                   return (
                     <div
                       key={idx}
-                      className="flex items-center justify-between rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] px-4 py-3"
+                      className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] px-4 py-3"
                     >
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#047857]">
-                          {String(art.filename).endsWith('.xlsx') ? (
-                            <FileSpreadsheet className="h-5 w-5" />
-                          ) : (
-                            <FileText className="h-5 w-5" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium text-[#1D2129]">{art.filename}</div>
-                          <div className="text-[11px] text-[#4E5969]">
-                            隔离沙箱产物 · {formatBytes(Number(art.size_bytes || 0))}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#047857]">
+                            {isXlsx || lowerFn.endsWith('.csv') ? (
+                              <FileSpreadsheet className="h-5 w-5" />
+                            ) : (
+                              <FileText className="h-5 w-5" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-medium text-[#1D2129]">{fn}</div>
+                            <div className="text-[11px] text-[#4E5969]">
+                              隔离沙箱产物 · {formatBytes(Number(art.size_bytes || 0))}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        {isHtml && (
+                        <div className="flex shrink-0 items-center gap-2">
+                          {isHtml && (
+                            <button
+                              type="button"
+                              onClick={openHtmlPreview}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              预览网页
+                            </button>
+                          )}
+                          {isXlsx && artId && (
+                            <button
+                              type="button"
+                              onClick={openXlsxPreview}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                            >
+                              <Table2 className="h-3.5 w-3.5" />
+                              预览表格
+                            </button>
+                          )}
                           <button
+                            type="button"
                             onClick={() =>
-                              setPreviewUrl({ title: art.filename, url: `${art.download_url}?inline=1` })
+                              downloadWithAuth(downloadUrl, fn).catch(() => showToast('文件下载失败'))
                             }
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
                           >
-                            <Eye className="h-3.5 w-3.5" />
-                            预览
+                            <Download className="h-3.5 w-3.5" />
+                            下载
                           </button>
-                        )}
-                        <a
-                          href={art.download_url}
-                          download={art.filename}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          下载
-                        </a>
+                        </div>
                       </div>
+                      {isImage && downloadUrl && (
+                        <AuthImageThumb
+                          url={`${downloadUrl}?inline=1`}
+                          alt={fn}
+                          onOpen={(blob) =>
+                            setPreviewUrl({
+                              title: fn,
+                              kind: 'image',
+                              url: blob,
+                              revokeOnClose: false,
+                              downloadUrl,
+                            })
+                          }
+                        />
+                      )}
                     </div>
                   )
                 }
@@ -1891,17 +2032,118 @@ export default function AgentChatPanel({
         </div>
       )}
 
-      {/* Inline HTML Preview Modal */}
+      {/* Inline Artifact Preview Modal (HTML / Image / Excel Table) */}
       {previewUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-6 backdrop-blur-[2px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 sm:p-6 backdrop-blur-[2px]">
           <div className="flex h-[84vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3">
-              <span className="text-sm font-semibold text-[#1D2129]">产物在线预览 · {previewUrl.title}</span>
-              <button onClick={() => setPreviewUrl(null)} className="rounded-lg p-1 text-[#4E5969] hover:bg-[#F2F3F5]">
-                <X className="h-4 w-4" />
-              </button>
+              <span className="truncate text-sm font-semibold text-[#1D2129]">
+                产物在线预览 · {previewUrl.title}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadWithAuth(previewUrl.downloadUrl, previewUrl.title).catch(() =>
+                      showToast('文件下载失败'),
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  下载文件
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (previewUrl.revokeOnClose && previewUrl.url) URL.revokeObjectURL(previewUrl.url)
+                    setPreviewUrl(null)
+                  }}
+                  className="rounded-lg p-1 text-[#4E5969] hover:bg-[#F2F3F5]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-            <iframe src={previewUrl.url} title={previewUrl.title} sandbox="allow-scripts" className="flex-1 bg-white" />
+            {previewUrl.kind === 'xlsx' && previewUrl.sheets ? (
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#F7F8FA] px-4 py-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {previewUrl.sheets.map((sh, i) => (
+                      <button
+                        key={sh.name + i}
+                        type="button"
+                        onClick={() => setPreviewUrl((p) => (p ? { ...p, activeSheet: i } : p))}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                          (previewUrl.activeSheet || 0) === i
+                            ? 'bg-[#047857] text-white'
+                            : 'bg-white text-[#4E5969] border border-[#E5E7EB] hover:border-[#047857]'
+                        }`}
+                      >
+                        {sh.name} ({sh.total_rows} 行)
+                      </button>
+                    ))}
+                  </div>
+                  {previewUrl.sheets[previewUrl.activeSheet || 0]?.truncated && (
+                    <span className="text-[11px] text-amber-700">已预览前 120 行，完整数据请下载查看</span>
+                  )}
+                </div>
+                <div className="flex-1 overflow-auto bg-white p-4">
+                  {(() => {
+                    const sheet = previewUrl.sheets[previewUrl.activeSheet || 0]
+                    if (!sheet || sheet.rows.length === 0) {
+                      return <div className="py-12 text-center text-xs text-[#86909C]">该工作表暂无数据</div>
+                    }
+                    const [header, ...bodyRows] = sheet.rows
+                    return (
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="bg-[#F2FAF6] text-[#065F46]">
+                            <th className="w-10 border border-[#E5E7EB] px-2 py-1.5 text-center font-mono text-[10px] text-[#86909C]">
+                              #
+                            </th>
+                            {header.map((cell, ci) => (
+                              <th key={ci} className="whitespace-nowrap border border-[#E5E7EB] px-3 py-2 font-semibold">
+                                {cell || `列 ${ci + 1}`}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {bodyRows.map((row, ri) => (
+                            <tr key={ri} className={ri % 2 === 1 ? 'bg-[#F9FAFB]' : 'bg-white'}>
+                              <td className="border border-[#E5E7EB] px-2 py-1.5 text-center font-mono text-[10px] text-[#86909C]">
+                                {ri + 2}
+                              </td>
+                              {header.map((_, ci) => (
+                                <td key={ci} className="whitespace-nowrap border border-[#E5E7EB] px-3 py-1.5 text-[#1D2129]">
+                                  {row[ci] ?? ''}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )
+                  })()}
+                </div>
+              </div>
+            ) : previewUrl.kind === 'image' && previewUrl.url ? (
+              <div className="flex flex-1 items-center justify-center overflow-auto bg-[#F7F8FA] p-6">
+                <img
+                  src={previewUrl.url}
+                  alt={previewUrl.title}
+                  className="max-h-full max-w-full rounded-lg border border-[#E5E7EB] bg-white shadow-sm object-contain"
+                />
+              </div>
+            ) : (
+              <iframe
+                src={previewUrl.url}
+                title={previewUrl.title}
+                sandbox="allow-scripts"
+                className="flex-1 bg-white"
+              />
+            )}
           </div>
         </div>
       )}

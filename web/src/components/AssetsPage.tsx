@@ -28,8 +28,10 @@ import {
   CredentialItem,
   RuntimeItem,
   SkillItem,
+  XLSXSheetPreview,
   apiJSON,
   downloadWithAuth,
+  fetchBlobUrlWithAuth,
   formatBytes,
 } from '../lib/api'
 
@@ -65,7 +67,11 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
     language: string
     content: string
     truncated?: boolean
+    sheets?: XLSXSheetPreview[]
   } | null>(null)
+  const [previewSheetIdx, setPreviewSheetIdx] = useState(0)
+  const [previewBlobUrl, setPreviewBlobUrl] = useState('')
+  const [deletingArtifactId, setDeletingArtifactId] = useState('')
   const [artTypeFilter, setArtTypeFilter] = useState<'all' | 'office' | 'code' | 'web'>('all')
   const [rotateTarget, setRotateTarget] = useState<CredentialItem | null>(null)
   const [rotateSecret, setRotateSecret] = useState('')
@@ -97,6 +103,30 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
   const [autoAgentId, setAutoAgentId] = useState(agents[0]?.id || 'agent-analyst')
   const [autoCron, setAutoCron] = useState('0 9 * * 1-5')
   const [autoPrompt, setAutoPrompt] = useState('')
+
+  function closePreviewArtifact() {
+    if (previewBlobUrl) {
+      URL.revokeObjectURL(previewBlobUrl)
+      setPreviewBlobUrl('')
+    }
+    setPreviewArtifact(null)
+    setPreviewTextData(null)
+    setPreviewSheetIdx(0)
+  }
+
+  async function deleteArtifact(a: ArtifactItem) {
+    if (!confirm(`确定彻底删除交付产物「${a.filename}」？（将同步释放对象存储空间，不可恢复）`)) return
+    setDeletingArtifactId(a.id)
+    try {
+      await apiJSON(`/api/v1/artifacts/${a.id}`, { method: 'DELETE' })
+      notify(`已清理产物「${a.filename}」并回收存储`)
+      refreshAll()
+    } catch (e: any) {
+      notify('删除失败：' + (e?.message || '未知错误'))
+    } finally {
+      setDeletingArtifactId('')
+    }
+  }
 
   function notify(msg: string) {
     setToast(msg)
@@ -725,7 +755,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                   return list.map((a) => {
                     const isExcel = a.filename.endsWith('.xlsx') || a.filename.endsWith('.csv')
                     const canPreview =
-                      /\.(html|htm|md|txt|json|csv|py|go|ts|js|yaml|yml|sql|sh)$/i.test(a.filename) ||
+                      /\.(html|htm|md|txt|json|csv|xlsx|py|go|ts|js|yaml|yml|sql|sh)$/i.test(a.filename) ||
                       a.mime_type?.startsWith('image/')
                     return (
                       <tr key={a.id} className="hover:bg-[#F7F8FA]/80">
@@ -761,14 +791,27 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                             {canPreview && (
                               <button
                                 onClick={async () => {
+                                  if (previewBlobUrl) {
+                                    URL.revokeObjectURL(previewBlobUrl)
+                                    setPreviewBlobUrl('')
+                                  }
                                   setPreviewArtifact(a)
                                   setPreviewTextData(null)
-                                  if (!a.filename.toLowerCase().endsWith('.html') && !a.mime_type?.startsWith('image/')) {
+                                  setPreviewSheetIdx(0)
+                                  const lower = a.filename.toLowerCase()
+                                  if (lower.endsWith('.html') || lower.endsWith('.htm') || a.mime_type?.startsWith('image/')) {
+                                    try {
+                                      const blob = await fetchBlobUrlWithAuth(`${a.download_url}?inline=1`)
+                                      setPreviewBlobUrl(blob)
+                                    } catch {
+                                      notify('预览加载失败，请直接下载')
+                                    }
+                                  } else {
                                     try {
                                       const data = await apiJSON<any>(`/api/v1/artifacts/${a.id}/preview`)
                                       setPreviewTextData(data)
                                     } catch {
-                                      // fallback to iframe
+                                      notify('文本/表格预览加载失败')
                                     }
                                   }
                                 }}
@@ -798,6 +841,15 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                             >
                               <Download className="h-3 w-3" />
                               下载
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingArtifactId === a.id}
+                              onClick={() => deleteArtifact(a)}
+                              title="彻底删除产物并回收对象存储"
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3 w-3" />
                             </button>
                           </div>
                         </td>
@@ -1286,23 +1338,91 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <a
-                  href={previewArtifact.download_url}
-                  download={previewArtifact.filename}
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadWithAuth(previewArtifact.download_url, previewArtifact.filename).catch((e) =>
+                      notify('下载失败：' + (e?.message || '未知错误')),
+                    )
+                  }
                   className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   下载文件
-                </a>
+                </button>
                 <button
-                  onClick={() => setPreviewArtifact(null)}
+                  type="button"
+                  onClick={closePreviewArtifact}
                   className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F7F8FA]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
             </div>
-            {previewTextData ? (
+            {previewTextData?.language === 'xlsx_table' && previewTextData.sheets ? (
+              <div className="flex flex-1 flex-col overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#F7F8FA] px-4 py-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {previewTextData.sheets.map((sh, i) => (
+                      <button
+                        key={sh.name + i}
+                        type="button"
+                        onClick={() => setPreviewSheetIdx(i)}
+                        className={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                          previewSheetIdx === i
+                            ? 'bg-[#047857] text-white'
+                            : 'border border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#047857]'
+                        }`}
+                      >
+                        {sh.name} ({sh.total_rows} 行)
+                      </button>
+                    ))}
+                  </div>
+                  {previewTextData.sheets[previewSheetIdx]?.truncated && (
+                    <span className="text-[11px] text-amber-700">已预览前 120 行，完整数据请下载查看</span>
+                  )}
+                </div>
+                <div className="flex-1 overflow-auto bg-white p-4">
+                  {(() => {
+                    const sheet = previewTextData.sheets?.[previewSheetIdx]
+                    if (!sheet || sheet.rows.length === 0) {
+                      return <div className="py-12 text-center text-xs text-[#86909C]">该工作表暂无数据</div>
+                    }
+                    const [header, ...bodyRows] = sheet.rows
+                    return (
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead>
+                          <tr className="bg-[#F2FAF6] text-[#065F46]">
+                            <th className="w-10 border border-[#E5E7EB] px-2 py-1.5 text-center font-mono text-[10px] text-[#86909C]">
+                              #
+                            </th>
+                            {header.map((cell, ci) => (
+                              <th key={ci} className="whitespace-nowrap border border-[#E5E7EB] px-3 py-2 font-semibold">
+                                {cell || `列 ${ci + 1}`}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {bodyRows.map((row, ri) => (
+                            <tr key={ri} className={ri % 2 === 1 ? 'bg-[#F9FAFB]' : 'bg-white'}>
+                              <td className="border border-[#E5E7EB] px-2 py-1.5 text-center font-mono text-[10px] text-[#86909C]">
+                                {ri + 2}
+                              </td>
+                              {header.map((_, ci) => (
+                                <td key={ci} className="whitespace-nowrap border border-[#E5E7EB] px-3 py-1.5 text-[#1D2129]">
+                                  {row[ci] ?? ''}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )
+                  })()}
+                </div>
+              </div>
+            ) : previewTextData ? (
               <div className="flex-1 overflow-auto bg-[#0F172A] p-5 font-mono text-xs leading-relaxed text-slate-100">
                 <div className="mb-3 flex items-center justify-between border-b border-slate-700 pb-2 text-[11px] text-slate-400">
                   <span>语法视图：{previewTextData.language || 'text'}</span>
@@ -1310,9 +1430,21 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 </div>
                 <pre className="whitespace-pre-wrap">{previewTextData.content}</pre>
               </div>
+            ) : previewArtifact.mime_type?.startsWith('image/') ? (
+              <div className="flex flex-1 items-center justify-center overflow-auto bg-[#F7F8FA] p-6">
+                {previewBlobUrl ? (
+                  <img
+                    src={previewBlobUrl}
+                    alt={previewArtifact.filename}
+                    className="max-h-full max-w-full rounded-lg border border-[#E5E7EB] bg-white shadow-sm object-contain"
+                  />
+                ) : (
+                  <span className="text-xs text-[#86909C]">正在加载图片预览...</span>
+                )}
+              </div>
             ) : (
               <iframe
-                src={`${previewArtifact.download_url}?inline=1`}
+                src={previewBlobUrl || `${previewArtifact.download_url}?inline=1`}
                 title={previewArtifact.filename}
                 sandbox="allow-scripts"
                 className="flex-1 w-full bg-white"

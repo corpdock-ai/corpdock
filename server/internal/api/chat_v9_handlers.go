@@ -95,9 +95,29 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他员工的私密会话"})
 		return
 	}
+	// Reclaim archived artifact objects in RustFS/S3 before removing session rows
+	gcCount := 0
+	if rows, err := s.store.Pool.Query(r.Context(), `SELECT COALESCE(object_key,'') FROM artifacts WHERE session_id=$1`, id); err == nil {
+		var keys []string
+		for rows.Next() {
+			var k string
+			if rows.Scan(&k) == nil && k != "" {
+				keys = append(keys, k)
+			}
+		}
+		rows.Close()
+		if s.registry != nil && s.registry.Storage != nil {
+			for _, k := range keys {
+				if s.registry.Storage.Delete(r.Context(), k) == nil {
+					gcCount++
+				}
+			}
+		}
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM artifacts WHERE session_id=$1`, id)
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM sessions WHERE id=$1`, id)
-	s.audit(r.Context(), r, "delete_session", "session", id, nil)
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+	s.audit(r.Context(), r, "delete_session", "session", id, map[string]any{"artifact_object_gc": gcCount})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "artifact_object_gc": gcCount})
 }
 
 func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
@@ -241,6 +261,27 @@ func (s *Server) handlePreviewArtifact(w http.ResponseWriter, r *http.Request) {
 	defer rc.Close()
 
 	ext := strings.ToLower(filepath.Ext(fn))
+	if ext == ".xlsx" {
+		rawXlsx, rErr := io.ReadAll(io.LimitReader(rc, 16<<20))
+		if rErr != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "读取 Excel 失败: " + rErr.Error()})
+			return
+		}
+		sheets, pErr := parseXLSXPreview(rawXlsx, 8, 120, 40)
+		if pErr != nil {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"id": artID, "filename": fn, "mime_type": mt, "size_bytes": sz,
+				"previewable": false, "language": "binary",
+				"content": "Excel 解析预览失败（" + pErr.Error() + "），请点击下载查看。",
+			})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"id": artID, "filename": fn, "mime_type": mt, "size_bytes": sz,
+			"previewable": true, "language": "xlsx_table", "sheets": sheets, "content": "",
+		})
+		return
+	}
 	langMap := map[string]string{
 		".py": "python", ".go": "go", ".ts": "typescript", ".tsx": "tsx", ".js": "javascript",
 		".json": "json", ".md": "markdown", ".csv": "csv", ".html": "html", ".htm": "html",
@@ -265,6 +306,27 @@ func (s *Server) handlePreviewArtifact(w http.ResponseWriter, r *http.Request) {
 		"id": artID, "filename": fn, "mime_type": mt, "size_bytes": sz,
 		"previewable": true, "language": lang, "truncated": truncated, "content": string(raw),
 	})
+}
+
+func (s *Server) handleDeleteArtifact(w http.ResponseWriter, r *http.Request) {
+	artID := r.PathValue("id")
+	var sid, fn, objKey string
+	if err := s.store.Pool.QueryRow(r.Context(),
+		`SELECT session_id, filename, COALESCE(object_key,'') FROM artifacts WHERE id=$1`, artID).
+		Scan(&sid, &fn, &objKey); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "产物不存在"})
+		return
+	}
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他员工的私密沙箱产物"})
+		return
+	}
+	if objKey != "" && s.registry != nil && s.registry.Storage != nil {
+		_ = s.registry.Storage.Delete(r.Context(), objKey)
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM artifacts WHERE id=$1`, artID)
+	s.audit(r.Context(), r, "delete_artifact", "artifact", artID, map[string]any{"filename": fn, "object_gc": objKey != ""})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": artID, "object_gc": objKey != ""})
 }
 
 // ==================== 4. EMPLOYEE PORTAL & @MENTION AUTOCOMPLETE FEED ====================

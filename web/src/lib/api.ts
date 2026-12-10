@@ -979,6 +979,23 @@ export async function apiJSON<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export interface XLSXSheetPreview {
+  name: string
+  rows: string[][]
+  total_rows: number
+  truncated?: boolean
+}
+
+export async function fetchBlobUrlWithAuth(url: string): Promise<string> {
+  const res = await fetch(url, { headers: apiHeaders() })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(text || `HTTP ${res.status}`)
+  }
+  const blob = await res.blob()
+  return URL.createObjectURL(blob)
+}
+
 export async function downloadWithAuth(url: string, fallbackFilename: string): Promise<void> {
   const res = await fetch(url, { headers: apiHeaders() })
   if (!res.ok) {

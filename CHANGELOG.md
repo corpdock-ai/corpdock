@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.38] - 2026-12-10
+### Added & Hardened — Native Excel Multi-Sheet Preview, Authenticated Image Thumbnails, Artifact IDOR Fix & RustFS GC
+- **Zero-Dependency Native `.xlsx` Table Preview (`server/internal/api/xlsx_preview.go` + `xlsx_preview_test.go`)**: Added pure-Go stdlib `archive/zip` + `encoding/xml` Excel workbook parser (`GET /api/v1/artifacts/{id}/preview` returns `language: "xlsx_table"` with bounded multi-sheet `sheets[]` rows, sharedStrings, and inlineStr).
+- **Artifact RBAC IDOR Security Fix (`server/internal/api/auth_rbac.go`, `router.go`, `auth_rbac_test.go`)**: Closed a cross-user artifact download IDOR by removing `/api/v1/artifacts/{id}/download` from `isPublicAuthExemptPath` and enforcing `canAccessSession` across `/preview`, `/download`, and `DELETE /api/v1/artifacts/{id}`; migrated all frontend artifact previews and downloads to JWT-authenticated `fetchBlobUrlWithAuth` / `downloadWithAuth`.
+- **Single-Artifact & Session Cascade RustFS GC (`server/internal/api/chat_v9_handlers.go`)**: Added `DELETE /api/v1/artifacts/{id}` with session ownership verification and RustFS/S3 object reclamation, plus cascade artifact object GC inside `DELETE /api/v1/sessions/{id}`.
+- **Interactive Preview UI (`web/src/components/AgentChatPanel.tsx`, `AssetsPage.tsx`, `web/src/lib/api.ts`)**: Added inline authenticated chart/image thumbnails (`AuthImageThumb`) with click-to-zoom lightbox and `.xlsx` multi-sheet table preview modal in both Chat and Artifacts Center, plus 1-click artifact deletion.
+
 ## [0.1.37] - 2026-12-10
 ### Added & Hardened — Server-Side Audit Log Explorer, Security Alerts Filter & Role-Gated Settings Navigation
 - **Unified Parameterized Audit Filtering & Security Alerts (`enterprise_handlers.go` + `export_diag_handlers.go` + `audit_filter_test.go`)**: Added shared `buildAuditQueryFilters` supporting `?q=`, `?action=`, `?days=1|7|30`, and `?security_only=1` (14 security/governance critical actions) across both `GET /api/v1/audit/logs` (with live 7-day `security_alert_count`) and `GET /api/v1/audit/export` (`csv` & `json`).

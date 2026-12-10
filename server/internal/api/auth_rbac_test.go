@@ -58,6 +58,13 @@ func TestWithAuthPrincipal_RequiredVsOptional(t *testing.T) {
 		t.Fatalf("expected 200 on health in required mode, got %d", recHealth.Code)
 	}
 
+	// Artifact downloads MUST NOT bypass authentication (prevents cross-user IDOR)
+	recArt := httptest.NewRecorder()
+	hReq.ServeHTTP(recArt, httptest.NewRequest(http.MethodGet, "/api/v1/artifacts/art-secret01/download", nil))
+	if recArt.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on unauthenticated artifact download in required mode, got %d", recArt.Code)
+	}
+
 	// Valid JWT succeeds in required mode
 	tok, _ := SignPrincipalToken("k-123", "user-fin1", "member", "dept-fin", time.Hour)
 	reqWithTok := httptest.NewRequest(http.MethodGet, "/api/v1/agents", nil)

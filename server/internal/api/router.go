@@ -106,6 +106,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/public/shares/{token}", s.handleGetPublicShare)
 	mux.HandleFunc("GET /api/v1/artifacts", s.handleListArtifacts)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/preview", s.handlePreviewArtifact)
+	mux.HandleFunc("DELETE /api/v1/artifacts/{id}", s.handleDeleteArtifact)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/download", s.handleDownloadArtifact)
 	mux.HandleFunc("GET /api/v1/portal/overview", s.handlePortalOverview)
 
@@ -410,7 +411,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.37",
+		"version":        "0.1.38",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
@@ -812,6 +813,10 @@ func (s *Server) handleDownloadArtifact(w http.ResponseWriter, r *http.Request) 
 		Scan(&sid, &fn, &rp, &mt, &objKey)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact not found"})
+		return
+	}
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权下载其他员工的私密沙箱产物"})
 		return
 	}
 
