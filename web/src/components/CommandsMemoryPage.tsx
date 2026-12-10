@@ -12,7 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON, getActiveUserId } from '../lib/api'
+import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON, downloadWithAuth, getActiveUserId } from '../lib/api'
 
 interface Props {
   kbs: KBItem[]
@@ -293,13 +293,19 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 <Upload className="h-3.5 w-3.5" />
                 从其他 AI 导入
               </button>
-              <a
-                href={`/api/v1/memories/export${getActiveUserId() ? `?user_id=${encodeURIComponent(getActiveUserId())}` : ''}`}
+              <button
+                type="button"
+                onClick={() =>
+                  downloadWithAuth(
+                    `/api/v1/memories/export${getActiveUserId() ? `?user_id=${encodeURIComponent(getActiveUserId())}` : ''}`,
+                    'corpdock-memories.json',
+                  ).catch((e) => notify('导出失败: ' + e.message))
+                }
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
               >
                 <Download className="h-3.5 w-3.5" />
                 导出 JSON
-              </a>
+              </button>
               <button
                 onClick={openCreateMem}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46]"

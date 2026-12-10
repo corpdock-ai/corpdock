@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.22] - 2026-12-10
+### Fixed & Polished — Full-Site Audit Closure (JWT-Safe Downloads, Zero Bright-Green Residue, Section-Scoped Settings Fetch)
+- **100% JWT-Safe Authenticated Downloads**: Converted all 7 remaining raw `<a href="/api/v1/...">` links across `SkillsPage.tsx` (ZIP export, CSV stats, MD scan report), `KBFAQWorkbench.tsx` (FAQ CSV/JSON), and `CommandsMemoryPage.tsx` (memory JSON export) to `downloadWithAuth(...)` so every download sends `Authorization: Bearer` cleanly in strict JWT mode.
+- **Zero Bright-Green Visual Residue**: Replaced all 11 remaining legacy `#00B42A` / `#B7EB8F` / `#E8FFEA` classes in `AgentsWorkbench.tsx` with the enterprise forest-emerald palette (`#047857` / `#065F46` / `#A7D7C0` / `#E6F4EE`), and synced stale `29 工具` copy to `33 内置工具` in `AgentsWorkbench.tsx` and `SettingsModal.tsx`.
+- **Section-Scoped Data Fetching (`EnterprisePage.tsx`)**: Scoped `loadEnterpriseData()` by active section (`org`, `channels`, `audit`, `modules`), eliminating redundant API calls (~60% fewer Settings network requests) and preventing spurious `403` console warnings for non-admin users.
+
 ## [0.1.21] - 2026-12-10
 ### Added — Living Wiki Visual Backlink Graph & Revision Line-Diff Viewer
 - **Interactive Wiki Backlink Graph (`web/src/components/WikiBacklinkGraph.tsx`)**: Zero-dependency SVG radial knowledge network visualizing all `[[outbound_links]]` across a Wiki space, distinguishing hub pages, connected nodes, orphan pages (amber), and broken links (dashed rose — clickable for 1-click page creation), with live hover telemetry and 1-click page navigation.

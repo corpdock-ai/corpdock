@@ -327,7 +327,7 @@ export default function AgentsWorkbench({
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-semibold text-[#1D2129]">Agents</h1>
           {toast && (
-            <span className="rounded-lg border border-[#B7EB8F] bg-[#F6FFED] px-3 py-1.5 text-xs font-medium text-[#00B42A]">
+            <span className="rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3 py-1.5 text-xs font-medium text-[#065F46]">
               {toast}
             </span>
           )}
@@ -399,7 +399,7 @@ export default function AgentsWorkbench({
                         <p className="text-xs leading-relaxed text-[#86909C]">
                           {search.trim()
                             ? '请尝试调整搜索关键词，或清空筛选查看全部托管智能体。'
-                            : '在「新对话」中可直接使用内置通用企业智能体（全 29 工具就绪）；也可以按岗位创建专属智能体，或按需一键恢复 2 个企业示例模板。'}
+                            : '在「新对话」中可直接使用内置通用企业智能体（全 33 工具就绪）；也可以按岗位创建专属智能体，或按需一键恢复 2 个企业示例模板。'}
                         </p>
                         {!search.trim() && (
                           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
@@ -459,7 +459,7 @@ export default function AgentsWorkbench({
                               title="复制 ID"
                             >
                               {copiedId === ag.id ? (
-                                <Check className="h-3 w-3 text-[#00B42A]" />
+                                <Check className="h-3 w-3 text-[#047857]" />
                               ) : (
                                 <Copy className="h-3 w-3" />
                               )}
@@ -479,7 +479,7 @@ export default function AgentsWorkbench({
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                             ag.sandbox_enabled
-                              ? 'bg-[#E8FFEA] text-[#00B42A]'
+                              ? 'bg-[#E6F4EE] text-[#065F46]'
                               : 'bg-[#F2F3F5] text-[#4E5969]'
                           }`}
                         >
@@ -496,7 +496,7 @@ export default function AgentsWorkbench({
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5">
-                      <span className="inline-block whitespace-nowrap rounded-full bg-[#E8FFEA] px-2.5 py-0.5 text-[10px] font-medium text-[#00B42A]">
+                      <span className="inline-block whitespace-nowrap rounded-full bg-[#E6F4EE] px-2.5 py-0.5 text-[10px] font-medium text-[#065F46]">
                         {ag.publish_scope === 'all'
                           ? '全员可见'
                           : ag.publish_scope === 'none'
@@ -665,7 +665,7 @@ export default function AgentsWorkbench({
           </button>
           <div className="flex items-center gap-2">
             {toast && (
-              <span className="rounded-lg border border-[#B7EB8F] bg-[#F6FFED] px-3 py-1 text-xs font-medium text-[#00B42A]">
+              <span className="rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3 py-1 text-xs font-medium text-[#065F46]">
                 {toast}
               </span>
             )}
@@ -699,7 +699,7 @@ export default function AgentsWorkbench({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-[#1D2129]">{selectedAgent.name}</span>
-                <span className="rounded bg-[#E8FFEA] px-1.5 py-0.5 text-[10px] font-medium text-[#00B42A]">
+                <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]">
                   已发布
                 </span>
                 <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">
@@ -1310,7 +1310,7 @@ export default function AgentsWorkbench({
                     </div>
                     <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-[11px] text-[#4E5969]">
                       <span>版本策略：{chCfg?.version_policy === 'pinned' ? '指定版本' : '跟随最新主流版本'}</span>
-                      <span className={enabled ? 'text-[#00B42A] font-medium' : 'text-[#86909C]'}>
+                      <span className={enabled ? 'text-[#047857] font-medium' : 'text-[#86909C]'}>
                         {enabled ? '● 已绑定渠道' : '○ 未启用'}
                       </span>
                     </div>
@@ -1424,8 +1424,8 @@ export default function AgentsWorkbench({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">
                 {[
-                  { id: 'traffic', label: '用户流量', dot: 'bg-[#00B42A]' },
-                  { id: 'cost', label: '成本消耗', dot: 'bg-[#047857]' },
+                  { id: 'traffic', label: '用户流量', dot: 'bg-[#047857]' },
+                  { id: 'cost', label: '成本消耗', dot: 'bg-[#065F46]' },
                   { id: 'latency', label: '性能耗时', dot: 'bg-[#7C3AED]' },
                   { id: 'quality', label: '质量状态', dot: 'bg-[#F59E0B]' },
                 ].map((p) => (
@@ -1434,7 +1434,7 @@ export default function AgentsWorkbench({
                     onClick={() => setMonitorCategory(p.id as any)}
                     className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
                       monitorCategory === p.id
-                        ? 'bg-[#00B42A] text-white shadow-sm'
+                        ? 'bg-[#047857] text-white shadow-sm'
                         : 'border border-[#E5E7EB] bg-white text-[#4E5969] hover:text-[#1D2129]'
                     }`}
                   >
@@ -1468,7 +1468,7 @@ export default function AgentsWorkbench({
               </div>
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
                 <div className="text-xs text-[#86909C]">积分 / Token 消耗</div>
-                <div className="mt-2 text-2xl font-bold text-[#00B42A]">
+                <div className="mt-2 text-2xl font-bold text-[#065F46]">
                   {(kpi?.credits_used ?? 0).toFixed(2)}
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] text-[#86909C]">
@@ -1484,7 +1484,7 @@ export default function AgentsWorkbench({
               </div>
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
                 <div className="text-xs text-[#86909C]">单次对话耗时 P50/P90/P99</div>
-                <div className="mt-2 font-mono text-sm font-bold text-[#00B42A]">
+                <div className="mt-2 font-mono text-sm font-bold text-[#065F46]">
                   {formatMs(kpi?.duration_p50_ms ?? 0)} / {formatMs(kpi?.duration_p90_ms ?? 0)} /{' '}
                   {formatMs(kpi?.duration_p99_ms ?? 0)}
                 </div>

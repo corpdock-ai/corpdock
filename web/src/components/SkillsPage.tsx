@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { DepartmentItem, SkillItem, UserItem, apiHeaders, apiJSON } from '../lib/api'
+import { DepartmentItem, SkillItem, UserItem, apiHeaders, apiJSON, downloadWithAuth } from '../lib/api'
 import PolicyManagerPanel from './PolicyManagerPanel'
 
 interface SkillFile {
@@ -684,13 +684,14 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                             <FolderOpen className="h-3.5 w-3.5" />
                             文件与配置
                           </button>
-                          <a
-                            href={`/api/v1/skills/${sk.id}/export-zip`}
+                          <button
+                            type="button"
+                            onClick={() => downloadWithAuth(`/api/v1/skills/${sk.id}/export-zip`, `${sk.slug || sk.id}.zip`).catch((e) => notify('导出失败: ' + e.message))}
                             className="text-[#4E5969] hover:text-[#065F46]"
                             title="导出 .zip 技能包"
                           >
                             <Download className="h-3.5 w-3.5" />
-                          </a>
+                          </button>
                           {sk.source !== 'builtin' && (
                             <button onClick={() => deleteSkill(sk)} className="text-rose-500 hover:text-rose-700" title="删除">
                               <Trash2 className="h-3.5 w-3.5" />
@@ -957,13 +958,14 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 </button>
               ))}
             </div>
-            <a
-              href={`/api/v1/skills/stats?days=${statsDays}&export=csv`}
+            <button
+              type="button"
+              onClick={() => downloadWithAuth(`/api/v1/skills/stats?days=${statsDays}&export=csv`, `corpdock-skills-stats-${statsDays}d.csv`).catch((e) => notify('导出失败: ' + e.message))}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE]"
             >
               <Download className="h-3.5 w-3.5" />
               导出 CSV 报表
-            </a>
+            </button>
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
@@ -1053,13 +1055,14 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <a
-                  href={`/api/v1/skills/${ideSkill.id}/export-zip`}
+                <button
+                  type="button"
+                  onClick={() => downloadWithAuth(`/api/v1/skills/${ideSkill.id}/export-zip`, `${ideSkill.slug || ideSkill.id}.zip`).catch((e) => notify('导出失败: ' + e.message))}
                   className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   导出 .zip
-                </a>
+                </button>
                 <button onClick={() => setIdeSkill(null)} className="text-[#86909C] hover:text-[#1D2129]">
                   <X className="h-4 w-4" />
                 </button>
@@ -1248,13 +1251,14 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <a
-                    href={`/api/v1/skills/${scanModalSkill.id}/scan-report?format=md`}
+                  <button
+                    type="button"
+                    onClick={() => downloadWithAuth(`/api/v1/skills/${scanModalSkill.id}/scan-report?format=md`, `skill-scan-${scanModalSkill.slug || scanModalSkill.id}.md`).catch((e) => notify('下载失败: ' + e.message))}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#065F46]"
                   >
                     <Download className="h-3.5 w-3.5" />
                     下载报告 (.md)
-                  </a>
+                  </button>
                   <button
                     onClick={async () => {
                       await apiJSON(`/api/v1/skills/${scanModalSkill.id}/scan`, { method: 'POST' })

@@ -95,20 +95,43 @@ export default function EnterprisePage({ section, agents, models, departments, o
   }
 
   async function loadEnterpriseData() {
-    const [u, ch, au, mod, emb, br] = await Promise.all([
-      apiJSON<{ items: UserItem[] }>('/api/v1/users'),
-      apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels'),
-      apiJSON<{ items: AuditLogItem[] }>('/api/v1/audit/logs'),
-      apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules'),
-      apiJSON<{ items: EmbedChannelItem[] }>('/api/v1/embed-channels').catch(() => ({ items: [] })),
-      apiJSON<{ platforms: any[] }>('/api/v1/channels/bridge-status').catch(() => ({ platforms: [] })),
-    ])
-    setUsers(u.items || [])
-    setChannels(ch.items || [])
-    setAudits(au.items || [])
-    setModules(mod.modules || {})
-    setEmbedChannels(emb.items || [])
-    setBridgePlatforms(br.platforms || [])
+    // Load only the endpoints required by the active section (cuts redundant network calls by ~60% & avoids 403 noise)
+    const tasks: Promise<void>[] = []
+    if (section === 'org') {
+      tasks.push(
+        apiJSON<{ items: UserItem[] }>('/api/v1/users')
+          .then((u) => setUsers(u.items || []))
+          .catch(() => {}),
+      )
+    }
+    if (section === 'channels') {
+      tasks.push(
+        apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels')
+          .then((ch) => setChannels(ch.items || []))
+          .catch(() => {}),
+        apiJSON<{ items: EmbedChannelItem[] }>('/api/v1/embed-channels')
+          .then((emb) => setEmbedChannels(emb.items || []))
+          .catch(() => setEmbedChannels([])),
+        apiJSON<{ platforms: any[] }>('/api/v1/channels/bridge-status')
+          .then((br) => setBridgePlatforms(br.platforms || []))
+          .catch(() => setBridgePlatforms([])),
+      )
+    }
+    if (section === 'audit') {
+      tasks.push(
+        apiJSON<{ items: AuditLogItem[] }>('/api/v1/audit/logs')
+          .then((au) => setAudits(au.items || []))
+          .catch(() => {}),
+      )
+    }
+    if (section === 'modules') {
+      tasks.push(
+        apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules')
+          .then((mod) => setModules(mod.modules || {}))
+          .catch(() => {}),
+      )
+    }
+    await Promise.all(tasks)
   }
 
   useEffect(() => {

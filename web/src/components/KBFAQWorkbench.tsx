@@ -14,7 +14,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { FAQEntryItem, apiJSON } from '../lib/api'
+import { FAQEntryItem, apiJSON, downloadWithAuth } from '../lib/api'
 
 interface Props {
   kbId: string
@@ -209,20 +209,22 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={`/api/v1/knowledge-bases/${kbId}/faq/export?format=csv`}
+          <button
+            type="button"
+            onClick={() => downloadWithAuth(`/api/v1/knowledge-bases/${kbId}/faq/export?format=csv`, `faq-${kbId}.csv`).catch((e) => onNotify('导出失败: ' + e.message))}
             className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
           >
             <Download className="h-3.5 w-3.5" />
             导出 CSV
-          </a>
-          <a
-            href={`/api/v1/knowledge-bases/${kbId}/faq/export?format=json`}
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadWithAuth(`/api/v1/knowledge-bases/${kbId}/faq/export?format=json`, `faq-${kbId}.json`).catch((e) => onNotify('导出失败: ' + e.message))}
             className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
           >
             <Download className="h-3.5 w-3.5" />
             JSON
-          </a>
+          </button>
           <button
             onClick={() => {
               setDryRunResult(null)
