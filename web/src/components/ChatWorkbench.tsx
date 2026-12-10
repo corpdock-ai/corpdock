@@ -34,6 +34,9 @@ interface Props {
   initialKbIds?: string[]
   onClearInitial?: () => void
   onArtifactsUpdated?: () => void
+  onSessionsChanged?: () => void
+  hideSidebar?: boolean
+  newSessionNonce?: number
 }
 
 export default function ChatWorkbench({
@@ -48,6 +51,9 @@ export default function ChatWorkbench({
   initialKbIds,
   onClearInitial,
   onArtifactsUpdated,
+  onSessionsChanged,
+  hideSidebar = false,
+  newSessionNonce = 0,
 }: Props) {
   const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId || agents[0]?.id || 'agent-analyst')
   const [selectedModelId, setSelectedModelId] = useState<string>('')
@@ -110,6 +116,12 @@ export default function ChatWorkbench({
     setEvents([])
   }
 
+  useEffect(() => {
+    if (newSessionNonce > 0) {
+      startNewSession()
+    }
+  }, [newSessionNonce])
+
   async function togglePin(e: React.MouseEvent, s: SessionItem) {
     e.stopPropagation()
     await apiJSON(`/api/v1/sessions/${s.id}`, {
@@ -153,7 +165,8 @@ export default function ChatWorkbench({
 
   return (
     <div className="flex h-full min-h-0 bg-[#F5F7FA]">
-      {/* Left: Enterprise Session History Sidebar (Search + Pin + Fork Badge + Delete) */}
+      {/* Left: Enterprise Session History Sidebar (hidden when App main sidebar renders Recent Chats) */}
+      {!hideSidebar && (
       <aside className="hidden w-72 shrink-0 flex-col border-r border-[#E5E7EB] bg-white lg:flex">
         <div className="flex items-center justify-between border-b border-[#F2F3F5] px-4 py-3">
           <span className="text-xs font-semibold text-[#1D2129]">任务会话历史</span>
@@ -247,6 +260,7 @@ export default function ChatWorkbench({
           )}
         </div>
       </aside>
+      )}
 
       {/* Main Chat Area */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -329,10 +343,12 @@ export default function ChatWorkbench({
             onConsumedPrefill={() => setPrefill({})}
             onForkedSession={(newSid) => {
               loadSessions()
+              onSessionsChanged?.()
               openSession(newSid, selectedAgentId)
             }}
             onCompleted={() => {
               loadSessions()
+              onSessionsChanged?.()
               onArtifactsUpdated?.()
             }}
           />

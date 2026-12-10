@@ -9,6 +9,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned (M2)
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
+- Native Go gRPC client wiring for Tencent WeKnora DocReader (`docreader:50051`)
+
+## [1.2.0] - 2026-12-10
+
+### Changed & Added
+- **WeKnora-Inspired Daily Workspace vs. Centered Settings Modal UI Refactor (`App.tsx`, `SettingsModal.tsx`, `ToolboxPage.tsx`, `CommandPaletteModal.tsx`)**:
+  - **Minimalist Daily Sidebar**: Streamlined from 21 cluttered Ops entries to clean daily entries (`新对话`, `应用广场`, `知识库`, `企业 Wiki`, `智能体`, `产物`, `自动化`, `工具箱`) + live **Recent Conversations** list (with pin/delete/switch) + bottom single user/settings anchor (`Leo · 企业超管`)
+  - **Unified Toolbox (`ToolboxPage.tsx`)**: Consolidated Skills 2.0, MCP Connectors 2.0, and Custom `/` Slash Commands into a single tabbed daily hub
+  - **Global Command Palette (`⌘K` / `Ctrl+K`) & Settings Shortcut (`⌘,` / `Ctrl+,`)**: Instant fuzzy jump to any daily page, pluggable engine, governance setting, or recent chat
+  - **Centered WeKnora-Style Settings Modal (`SettingsModal.tsx`)**: Organized all non-daily admin & pluggable infrastructure into 6 clean groups (`工作台与个人`, `企业治理`, `模型`, `发布与集成`, `数据与扩展`, `平台`)
+  - **Pluggable Engine Card Architecture (`数据与扩展`)**: Unified default engine cards + dashed `+ 添加实例` cards for Retrieval/Graph (`PG17` / `LightRAG` / `RAGFlow` / `Rerank`), Document Parsers (`MarkItDown` / `WeKnora DocReader (MIT)` / `MinerU` / `Docling`), Object Storage (`RustFS` / `Aliyun OSS` / `Tencent COS` / `AWS S3` / `R2`), Sandbox (`Docker + Semble` / `E2B` / `OpenSandbox`), and Wiki Engine (`CorpDock Dual-Source` / `DeepWiki-Open`)
+  - **Toggleable Workspace Modules (`常规与模块显示`)**: Admins/users can live-toggle visibility of `应用广场`, `企业 Wiki`, `产物`, `自动化`, `工具箱` and choose default landing view (`新对话` / `应用广场` / `知识库`)
+- **WeKnora DocReader (MIT) Sidecar Compose (`docker-compose.docreader.yml`)**:
+  - Added ready-to-run sidecar overlay (`wechatopenai/weknora-docreader:latest`, gRPC `:50051`) pre-wired to CorpDock's built-in RustFS S3 storage (`rustfs:9000`)
 
 ## [1.1.0] - 2026-12-10
 

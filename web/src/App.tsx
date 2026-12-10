@@ -1,31 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  Activity,
   BookOpen,
   Bot,
-  Box,
-  Brain,
-  Building2,
-  ChevronDown,
-  ChevronRight,
   Clock,
-  Coins,
-  Cpu,
   Database,
   FileText,
-  HardDrive,
-  KeyRound,
-  Layers,
+  GitFork,
   LayoutGrid,
   MessageSquare,
-  MessageSquareText,
   PanelLeftClose,
   PanelLeftOpen,
+  Pin,
   Plug,
-  Radio,
-  ShieldCheck,
+  Search,
+  Settings,
   Sparkles,
-  Users,
+  SquarePen,
+  Terminal,
+  Trash2,
+  Wrench,
 } from 'lucide-react'
 import {
   AgentItem,
@@ -34,129 +27,57 @@ import {
   DepartmentItem,
   KBItem,
   ModelItem,
+  SessionItem,
   SkillItem,
   apiJSON,
 } from './lib/api'
 import AgentsWorkbench from './components/AgentsWorkbench'
 import AssetsPage from './components/AssetsPage'
 import AutomationsPage from './components/AutomationsPage'
-import BillingPage from './components/BillingPage'
 import ChatWorkbench from './components/ChatWorkbench'
-import CommandsMemoryPage from './components/CommandsMemoryPage'
-import ConnectorsPage from './components/ConnectorsPage'
+import CommandPaletteModal from './components/CommandPaletteModal'
 import EmbedWidgetView from './components/EmbedWidgetView'
 import EmployeePortalPage from './components/EmployeePortalPage'
-import EnterprisePage from './components/EnterprisePage'
 import KnowledgePage from './components/KnowledgePage'
-import ModelsPage from './components/ModelsPage'
-import SecurityCenterPage from './components/SecurityCenterPage'
-import SkillsPage from './components/SkillsPage'
-import StorageCenterPage from './components/StorageCenterPage'
-import TracesPage from './components/TracesPage'
+import SettingsModal, {
+  DEFAULT_WORKSPACE_PREFS,
+  SettingsSectionId,
+  WorkspaceModulePrefs,
+} from './components/SettingsModal'
+import ToolboxPage from './components/ToolboxPage'
 import WikiPage from './components/WikiPage'
 
-type NavId =
-  | 'portal'
+type DailyNavId =
   | 'chat'
-  | 'agents'
-  | 'skills'
-  | 'connectors'
-  | 'credentials'
-  | 'commands'
-  | 'channels'
-  | 'automations'
-  | 'traces'
-  | 'models'
-  | 'artifacts'
-  | 'runtimes'
+  | 'portal'
   | 'knowledge'
   | 'wiki'
-  | 'storage'
-  | 'modules'
-  | 'org'
-  | 'billing'
-  | 'security'
-  | 'audit'
+  | 'agents'
+  | 'artifacts'
+  | 'automations'
+  | 'toolbox'
 
-interface NavGroup {
-  id: string
-  label: string
-  icon: any
-  items: Array<{ id: NavId; label: string; icon: any }>
+const DAILY_TITLES: Record<DailyNavId, string> = {
+  chat: '新对话',
+  portal: '应用广场',
+  knowledge: '知识库',
+  wiki: '企业 Wiki',
+  agents: '智能体',
+  artifacts: '产物',
+  automations: '自动化',
+  toolbox: '工具箱',
 }
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    id: 'build',
-    label: '智能体构建',
-    icon: Sparkles,
-    items: [
-      { id: 'agents', label: 'Agents', icon: Bot },
-      { id: 'skills', label: '技能', icon: Sparkles },
-      { id: 'connectors', label: '连接器', icon: Plug },
-      { id: 'credentials', label: '凭证管理', icon: KeyRound },
-      { id: 'commands', label: '指令与记忆', icon: Brain },
-    ],
-  },
-  {
-    id: 'run',
-    label: '智能体运行',
-    icon: Activity,
-    items: [
-      { id: 'channels', label: '渠道接入', icon: Radio },
-      { id: 'automations', label: '自动化任务', icon: Clock },
-      { id: 'traces', label: '对话记录', icon: MessageSquareText },
-    ],
-  },
-  {
-    id: 'manage',
-    label: '智能体管理',
-    icon: ShieldCheck,
-    items: [
-      { id: 'models', label: '模型管理', icon: Cpu },
-      { id: 'artifacts', label: '产物文件', icon: FileText },
-      { id: 'runtimes', label: '沙箱运行时', icon: Box },
-      { id: 'knowledge', label: '知识库与图谱', icon: Database },
-      { id: 'wiki', label: '企业 Wiki 中心', icon: BookOpen },
-      { id: 'storage', label: '对象存储中心', icon: HardDrive },
-      { id: 'modules', label: '模块空间', icon: Layers },
-    ],
-  },
-  {
-    id: 'enterprise',
-    label: '企业内互通',
-    icon: Building2,
-    items: [
-      { id: 'org', label: '组织与三端账号', icon: Users },
-      { id: 'billing', label: '计费与积分中心', icon: Coins },
-      { id: 'security', label: '安全中心', icon: ShieldCheck },
-      { id: 'audit', label: '安全审计日志', icon: FileText },
-    ],
-  },
-]
+const PREFS_STORAGE_KEY = 'corpdock_workspace_prefs_v12'
 
-const NAV_TITLE: Record<NavId, string> = {
-  portal: '员工 AI 应用广场',
-  chat: '独立对话工作台',
-  agents: 'Agents 管理',
-  skills: '技能管理',
-  connectors: 'MCP 连接器 2.0',
-  credentials: '凭证管理',
-  commands: '自定义 / 指令与跨会话记忆',
-  channels: '渠道接入与网页嵌入',
-  automations: '自动化任务与签名 Webhook',
-  traces: '对话记录与会话追踪',
-  models: '模型管理',
-  artifacts: '产物文件中心',
-  runtimes: '沙箱运行时',
-  knowledge: '企业知识库 · RAG & 知识图谱',
-  wiki: '企业 Living Wiki 中心（知识库 + 私有代码仓 DeepWiki）',
-  storage: '对象存储中心（RustFS 本地 S3 · 一键切云）',
-  modules: '模块空间',
-  org: '组织与三端账号',
-  billing: '计费与企业积分中心',
-  security: '安全中心 · 综合管理',
-  audit: '安全审计日志',
+function loadLocalPrefs(): WorkspaceModulePrefs {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY)
+    if (raw) {
+      return { ...DEFAULT_WORKSPACE_PREFS, ...JSON.parse(raw) }
+    }
+  } catch {}
+  return DEFAULT_WORKSPACE_PREFS
 }
 
 export default function App() {
@@ -168,14 +89,12 @@ export default function App() {
     return <EmbedWidgetView channelId={embedChannelId} initialToken={urlParams.get('token') || ''} />
   }
 
-  const [nav, setNav] = useState<NavId>('agents')
+  const [workspacePrefs, setWorkspacePrefs] = useState<WorkspaceModulePrefs>(loadLocalPrefs)
+  const [nav, setNav] = useState<DailyNavId>(() => loadLocalPrefs().defaultHome || 'chat')
   const [collapsed, setCollapsed] = useState(false)
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    build: true,
-    run: true,
-    manage: true,
-    enterprise: true,
-  })
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general')
+  const [cmdkOpen, setCmdkOpen] = useState(false)
 
   // Shared enterprise state
   const [agents, setAgents] = useState<AgentItem[]>([])
@@ -185,12 +104,17 @@ export default function App() {
   const [kbs, setKbs] = useState<KBItem[]>([])
   const [channels, setChannels] = useState<ChannelConfigItem[]>([])
   const [departments, setDepartments] = useState<DepartmentItem[]>([])
-  const [health, setHealth] = useState<{ status: string; sandbox?: string; version?: string }>({
-    status: 'checking',
-  })
+  const [sessions, setSessions] = useState<SessionItem[]>([])
+  const [activeSidebarSessionId, setActiveSidebarSessionId] = useState('')
+  const [newChatNonce, setNewChatNonce] = useState(0)
+  const [health, setHealth] = useState<{
+    status: string
+    version?: string
+    storage_driver?: string
+    object_storage?: string
+    database?: string
+  }>({ status: 'checking' })
 
-  // Cross-page navigation context
-  const [jumpTraceSession, setJumpTraceSession] = useState<string>('')
   const [jumpChatCtx, setJumpChatCtx] = useState<{
     sessionId?: string
     agentId?: string
@@ -199,9 +123,16 @@ export default function App() {
     kbIds?: string[]
   } | null>(null)
 
+  async function loadSessions() {
+    try {
+      const sRes = await apiJSON<{ items: SessionItem[] }>('/api/v1/sessions')
+      setSessions(sRes.items || [])
+    } catch {}
+  }
+
   async function loadGlobal() {
     try {
-      const [h, a, m, s, c, k, ch, d] = await Promise.all([
+      const [h, ag, mo, sk, co, kb, ch, dp, ss] = await Promise.all([
         apiJSON<any>('/api/v1/health'),
         apiJSON<{ items: AgentItem[] }>('/api/v1/agents'),
         apiJSON<{ items: ModelItem[] }>('/api/v1/models'),
@@ -210,15 +141,17 @@ export default function App() {
         apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases'),
         apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels'),
         apiJSON<{ items: DepartmentItem[] }>('/api/v1/departments'),
+        apiJSON<{ items: SessionItem[] }>('/api/v1/sessions'),
       ])
       setHealth(h)
-      setAgents(a.items || [])
-      setModels(m.items || [])
-      setSkills(s.items || [])
-      setConnectors(c.items || [])
-      setKbs(k.items || [])
+      setAgents(ag.items || [])
+      setModels(mo.items || [])
+      setSkills(sk.items || [])
+      setConnectors(co.items || [])
+      setKbs(kb.items || [])
       setChannels(ch.items || [])
-      setDepartments(d.items || [])
+      setDepartments(dp.items || [])
+      setSessions(ss.items || [])
     } catch {
       setHealth({ status: 'offline' })
     }
@@ -228,165 +161,347 @@ export default function App() {
     loadGlobal()
   }, [])
 
-  function toggleGroup(id: string) {
-    setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }))
+  // Global Keyboard Shortcuts: ⌘K (Command Palette) & ⌘, (Settings Modal)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCmdkOpen((v) => !v)
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
+        e.preventDefault()
+        setSettingsOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  function updatePrefs(next: WorkspaceModulePrefs) {
+    setWorkspacePrefs(next)
+    try {
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next))
+    } catch {}
   }
 
+  function openSettings(sec: SettingsSectionId = 'general') {
+    setSettingsSection(sec)
+    setSettingsOpen(true)
+  }
+
+  function startNewChat() {
+    setActiveSidebarSessionId('')
+    setJumpChatCtx(null)
+    setNewChatNonce((n) => n + 1)
+    setNav('chat')
+  }
+
+  function openRecentSession(s: SessionItem) {
+    setActiveSidebarSessionId(s.id)
+    setJumpChatCtx({ sessionId: s.id, agentId: s.agent_id })
+    setNav('chat')
+  }
+
+  async function togglePinSession(e: React.MouseEvent, s: SessionItem) {
+    e.stopPropagation()
+    await apiJSON(`/api/v1/sessions/${s.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ pinned: !s.pinned }),
+    })
+    loadSessions()
+  }
+
+  async function deleteSidebarSession(e: React.MouseEvent, s: SessionItem) {
+    e.stopPropagation()
+    if (!confirm(`确认删除会话「${s.title || s.id}」？`)) return
+    await apiJSON(`/api/v1/sessions/${s.id}`, { method: 'DELETE' })
+    if (activeSidebarSessionId === s.id) startNewChat()
+    loadSessions()
+  }
+
+  const dailyNavItems = useMemo(() => {
+    const list: Array<{ id: DailyNavId; label: string; icon: any; isToolbox?: boolean }> = [
+      { id: 'chat', label: '新对话', icon: SquarePen },
+    ]
+    if (workspacePrefs.showPortal) {
+      list.push({ id: 'portal', label: '应用广场', icon: LayoutGrid })
+    }
+    list.push({ id: 'knowledge', label: '知识库', icon: Database })
+    if (workspacePrefs.showWiki) {
+      list.push({ id: 'wiki', label: '企业 Wiki', icon: BookOpen })
+    }
+    list.push({ id: 'agents', label: '智能体', icon: Bot })
+    if (workspacePrefs.showArtifacts) {
+      list.push({ id: 'artifacts', label: '产物', icon: FileText })
+    }
+    if (workspacePrefs.showAutomations) {
+      list.push({ id: 'automations', label: '自动化', icon: Clock })
+    }
+    if (workspacePrefs.showToolbox) {
+      list.push({ id: 'toolbox', label: '工具箱', icon: Wrench, isToolbox: true })
+    }
+    return list
+  }, [workspacePrefs])
+
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#F5F7FA] text-[#1D2129]">
-      {/* Left Collapsible Grouped Sidebar (WorkBuddy Managed Agents Style) */}
+    <div className="flex h-screen w-screen overflow-hidden bg-white text-[#1D2129]">
+      {/* ==================== ULTRA-CLEAN WEKNORA-STYLE DAILY SIDEBAR ==================== */}
       <aside
-        className={`flex shrink-0 flex-col border-r border-[#E5E7EB] bg-white transition-all duration-200 ${
-          collapsed ? 'w-16' : 'w-56'
+        className={`flex shrink-0 flex-col border-r border-[#EBECEF] bg-[#FAFAFA] transition-all duration-200 ${
+          collapsed ? 'w-[60px]' : 'w-[240px]'
         }`}
       >
-        {/* Brand Header */}
-        <div className="flex h-14 items-center gap-2.5 border-b border-[#F2F3F5] px-4">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#165DFF] text-sm font-bold text-white shadow-xs">
-            C
-          </div>
+        {/* Top Brand + Quick ⌘K Search & Collapse Icons */}
+        <div className="flex h-13 shrink-0 items-center justify-between px-3">
           {!collapsed && (
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-sm font-semibold text-[#1D2129]">CorpDock 企坞</div>
-              <div className="truncate text-[10px] font-medium text-[#86909C]">Managed Agents</div>
-            </div>
-          )}
-        </div>
-
-        {/* Employee Portal + Standalone Chat Shortcuts */}
-        <div className="space-y-1.5 px-2.5 pt-3 pb-2">
-          <button
-            onClick={() => setNav('portal')}
-            title="员工 AI 应用广场"
-            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
-              nav === 'portal'
-                ? 'bg-[#165DFF] text-white shadow-xs'
-                : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#1D2129] hover:border-[#165DFF]/40 hover:bg-[#EDF2FE]/50 hover:text-[#165DFF]'
-            }`}
-          >
-            <LayoutGrid className="h-4 w-4 shrink-0" />
-            {!collapsed && <span className="truncate">员工应用广场</span>}
-          </button>
-          <button
-            onClick={() => setNav('chat')}
-            title="独立对话工作台"
-            className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition ${
-              nav === 'chat'
-                ? 'bg-[#165DFF] text-white shadow-xs'
-                : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#1D2129] hover:border-[#165DFF]/40 hover:bg-[#EDF2FE]/50 hover:text-[#165DFF]'
-            }`}
-          >
-            <MessageSquare className="h-4 w-4 shrink-0" />
-            {!collapsed && <span className="truncate">独立对话工作台</span>}
-          </button>
-        </div>
-
-        {/* Collapsible Navigation Groups */}
-        <nav className="flex-1 space-y-1.5 overflow-y-auto px-2.5 py-1.5">
-          {NAV_GROUPS.map((group) => {
-            const GroupIcon = group.icon
-            const isOpen = openGroups[group.id]
-            return (
-              <div key={group.id}>
-                {!collapsed && (
-                  <button
-                    onClick={() => toggleGroup(group.id)}
-                    className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs font-semibold text-[#1D2129] hover:bg-[#F7F8FA]"
-                  >
-                    <span className="flex items-center gap-2">
-                      <GroupIcon className="h-3.5 w-3.5 text-[#86909C]" />
-                      {group.label}
-                    </span>
-                    {isOpen ? (
-                      <ChevronDown className="h-3.5 w-3.5 text-[#86909C]" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5 text-[#86909C]" />
-                    )}
-                  </button>
-                )}
-
-                {(collapsed || isOpen) && (
-                  <div className={collapsed ? 'space-y-1' : 'ml-3.5 mt-0.5 space-y-0.5 border-l border-[#E5E7EB] pl-2'}>
-                    {group.items.map((item) => {
-                      const Icon = item.icon
-                      const active = nav === item.id
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => setNav(item.id)}
-                          title={item.label}
-                          className={`relative flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition ${
-                            active
-                              ? 'bg-[#EDF2FE] font-medium text-[#165DFF]'
-                              : 'text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]'
-                          }`}
-                        >
-                          {active && !collapsed && (
-                            <span className="absolute -left-[9px] top-1.5 bottom-1.5 w-[2.5px] rounded-full bg-[#165DFF]" />
-                          )}
-                          <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#165DFF]' : 'text-[#86909C]'}`} />
-                          {!collapsed && <span className="truncate">{item.label}</span>}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
+            <button
+              onClick={startNewChat}
+              className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-[#EFEFEF]/60"
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#165DFF] text-xs font-bold text-white shadow-xs">
+                C
               </div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-[14px] font-bold tracking-tight text-[#1D2129]">CorpDock</span>
+                <span className="rounded bg-[#EDF2FE] px-1 py-0 text-[9px] font-semibold text-[#165DFF]">
+                  企业版
+                </span>
+              </div>
+            </button>
+          )}
+          <div className={`flex items-center gap-0.5 ${collapsed ? 'mx-auto flex-col gap-1' : ''}`}>
+            {!collapsed && (
+              <button
+                onClick={() => setCmdkOpen(true)}
+                title="快捷命令与搜索 (⌘K)"
+                className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129]"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              onClick={() => setCollapsed((v) => !v)}
+              title={collapsed ? '展开侧边栏' : '收起侧边栏'}
+              className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129]"
+            >
+              {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+
+        {/* Minimalist Daily Workspace Links (No Ops Clutter!) */}
+        <nav className="space-y-0.5 px-2.5 pt-1 pb-2">
+          {dailyNavItems.map((item) => {
+            const Icon = item.icon
+            const active = nav === item.id && (item.id !== 'chat' || !activeSidebarSessionId)
+            return (
+              <button
+                key={item.id}
+                onClick={() => {
+                  if (item.id === 'chat') {
+                    startNewChat()
+                  } else {
+                    setActiveSidebarSessionId('')
+                    setNav(item.id)
+                  }
+                }}
+                title={item.label}
+                className={`group flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] transition ${
+                  active
+                    ? 'bg-[#EDF2FE] font-semibold text-[#165DFF]'
+                    : 'text-[#374151] hover:bg-[#EFEFEF]/80 hover:text-[#1D2129]'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2.5">
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      active ? 'text-[#165DFF]' : 'text-[#6B7280] group-hover:text-[#1D2129]'
+                    }`}
+                  />
+                  {!collapsed && <span className="truncate">{item.label}</span>}
+                </span>
+                {/* WeKnora-style tiny sub-capability icons on the Toolbox row */}
+                {!collapsed && item.isToolbox && (
+                  <span className="flex items-center gap-0.5 text-[#9CA3AF]">
+                    <span className="rounded bg-white p-0.5 shadow-2xs">
+                      <Sparkles className="h-2.5 w-2.5" />
+                    </span>
+                    <span className="rounded bg-white p-0.5 shadow-2xs">
+                      <Plug className="h-2.5 w-2.5" />
+                    </span>
+                    <span className="rounded bg-white p-0.5 shadow-2xs">
+                      <Terminal className="h-2.5 w-2.5" />
+                    </span>
+                  </span>
+                )}
+              </button>
             )
           })}
         </nav>
 
-        {/* Bottom Collapse Toggle */}
-        <div className="border-t border-[#F2F3F5] p-2.5">
-          <button
-            onClick={() => setCollapsed((v) => !v)}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]"
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="mx-auto h-4 w-4 text-[#86909C]" />
-            ) : (
-              <>
-                <PanelLeftClose className="h-4 w-4 text-[#86909C]" />
-                <span>收起导航</span>
-              </>
+        {/* Recent Conversations Stream (Direct ChatGPT / WeKnora Access) */}
+        {!collapsed && (
+          <div className="flex min-h-0 flex-1 flex-col border-t border-[#EFEFEF] px-2.5 pt-2.5">
+            <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] font-medium text-[#86909C]">
+              <span>最近对话</span>
+              <span className="font-mono text-[10px]">{sessions.length}</span>
+            </div>
+            <div className="flex-1 space-y-0.5 overflow-y-auto pr-0.5 pb-2">
+              {sessions.length === 0 ? (
+                <div className="px-2 py-6 text-center text-[11px] text-[#9CA3AF]">暂无对话</div>
+              ) : (
+                sessions.slice(0, 20).map((s) => {
+                  const isAct = nav === 'chat' && activeSidebarSessionId === s.id
+                  return (
+                    <div
+                      key={s.id}
+                      onClick={() => openRecentSession(s)}
+                      className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-xs transition ${
+                        isAct
+                          ? 'bg-[#EDF2FE] font-medium text-[#165DFF]'
+                          : 'text-[#4E5969] hover:bg-[#EFEFEF]/80 hover:text-[#1D2129]'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {s.pinned ? (
+                          <Pin className="h-3 w-3 shrink-0 text-amber-500" />
+                        ) : s.parent_session_id ? (
+                          <GitFork className="h-3 w-3 shrink-0 text-indigo-500" />
+                        ) : (
+                          <MessageSquare className="h-3 w-3 shrink-0 opacity-60" />
+                        )}
+                        <span className="truncate">{s.title || '未命名对话'}</span>
+                      </span>
+                      <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                        <button
+                          onClick={(e) => togglePinSession(e, s)}
+                          className="rounded p-0.5 hover:bg-white"
+                          title={s.pinned ? '取消置顶' : '置顶'}
+                        >
+                          <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#86909C]'}`} />
+                        </button>
+                        <button
+                          onClick={(e) => deleteSidebarSession(e, s)}
+                          className="rounded p-0.5 text-rose-500 hover:bg-white"
+                          title="删除"
+                        >
+                          <Trash2 className="h-2.5 w-2.5" />
+                        </button>
+                      </span>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Bottom Single Anchor: User Profile + Settings Modal Trigger */}
+        <div className="mt-auto border-t border-[#EFEFEF] p-2.5">
+          <div className="flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 transition hover:bg-[#EFEFEF]/80">
+            <button
+              onClick={() => openSettings('general')}
+              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+              title="打开系统设置中心 (⌘,)"
+            >
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-semibold text-white">
+                L
+              </div>
+              {!collapsed && (
+                <div className="min-w-0 leading-tight">
+                  <div className="truncate text-xs font-semibold text-[#1D2129]">Leo</div>
+                  <div className="truncate text-[10px] text-[#86909C]">企业超管 · 设置</div>
+                </div>
+              )}
+            </button>
+            {!collapsed && (
+              <button
+                onClick={() => openSettings('vectorstore')}
+                title="系统设置与可插拔引擎 (⌘,)"
+                className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-white hover:text-[#165DFF]"
+              >
+                <Settings className="h-4 w-4" />
+              </button>
             )}
-          </button>
+          </div>
         </div>
       </aside>
 
-      {/* Right Main Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Crisp White Top Header Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#E5E7EB] bg-white px-6">
+      {/* ==================== RIGHT CLEAN WORKSPACE CANVAS ==================== */}
+      <div className="flex min-w-0 flex-1 flex-col bg-[#F7F8FA]">
+        {/* Minimalist Top Bar (Clean & Unobtrusive) */}
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#EBECEF] bg-white px-5">
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-[#86909C]">企坞企业控制台</span>
-            <span className="text-[#D1D5DB]">/</span>
-            <span className="font-semibold text-[#1D2129]">{NAV_TITLE[nav]}</span>
+            <span className="font-semibold text-[#1D2129]">{DAILY_TITLES[nav]}</span>
+            {nav === 'knowledge' && (
+              <span className="hidden text-[11px] text-[#86909C] sm:inline">
+                · 支持文档、FAQ 问答与 LLM 2-Hop 知识图谱
+              </span>
+            )}
+            {nav === 'wiki' && (
+              <span className="hidden text-[11px] text-[#86909C] sm:inline">
+                · 知识库活文档 + 私有代码仓离线 Semble DeepWiki
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              onClick={() => setCmdkOpen(true)}
+              className="hidden h-7 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-2.5 text-[11px] text-[#6B7280] transition hover:border-[#165DFF]/50 hover:text-[#1D2129] sm:inline-flex"
+            >
+              <Search className="h-3 w-3" />
+              <span>快捷跳转</span>
+              <kbd className="rounded bg-white px-1 font-mono text-[9px] text-[#9CA3AF]">⌘K</kbd>
+            </button>
+
+            <button
+              onClick={() => openSettings('about')}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition ${
                 health.status === 'ok'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70'
                   : 'border-amber-200 bg-amber-50 text-amber-700'
               }`}
+              title="查看四容器健康状态与可插拔驱动"
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   health.status === 'ok' ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
-              {health.status === 'ok' ? 'PG17 + RustFS + Docker 沙箱在线' : '后端连接检测中'}
-            </span>
-            <span className="hidden rounded-full border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 py-1 font-mono text-[11px] text-[#4E5969] sm:inline-block">
-              v1.1.0 · Apache-2.0
-            </span>
+              {health.status === 'ok' ? 'PG17 · RustFS · 沙箱在线' : '服务检测中'}
+            </button>
+
+            <button
+              onClick={() => openSettings('general')}
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] font-medium text-[#374151] transition hover:border-[#165DFF] hover:text-[#165DFF]"
+            >
+              <Settings className="h-3.5 w-3.5" />
+              <span>系统设置</span>
+            </button>
           </div>
         </header>
 
-        {/* Scrollable Content View */}
+        {/* Main Workspace Canvas */}
         <main className="min-h-0 flex-1 overflow-y-auto">
+          {nav === 'chat' && (
+            <ChatWorkbench
+              agents={agents}
+              models={models}
+              kbs={kbs}
+              skills={skills}
+              hideSidebar
+              newSessionNonce={newChatNonce}
+              initialSessionId={jumpChatCtx?.sessionId}
+              initialAgentId={jumpChatCtx?.agentId}
+              initialPrompt={jumpChatCtx?.prompt}
+              initialSkillSlug={jumpChatCtx?.skillSlug}
+              initialKbIds={jumpChatCtx?.kbIds}
+              onClearInitial={() => setJumpChatCtx(null)}
+              onArtifactsUpdated={loadGlobal}
+              onSessionsChanged={loadSessions}
+            />
+          )}
+
           {nav === 'portal' && (
             <EmployeePortalPage
               agents={agents}
@@ -394,6 +509,7 @@ export default function App() {
               kbs={kbs}
               departments={departments}
               onLaunchChat={(opts) => {
+                setActiveSidebarSessionId('')
                 setJumpChatCtx({
                   agentId: opts.agentId,
                   prompt: opts.prompt,
@@ -405,21 +521,11 @@ export default function App() {
             />
           )}
 
-          {nav === 'chat' && (
-            <ChatWorkbench
-              agents={agents}
-              models={models}
-              kbs={kbs}
-              skills={skills}
-              initialSessionId={jumpChatCtx?.sessionId}
-              initialAgentId={jumpChatCtx?.agentId}
-              initialPrompt={jumpChatCtx?.prompt}
-              initialSkillSlug={jumpChatCtx?.skillSlug}
-              initialKbIds={jumpChatCtx?.kbIds}
-              onClearInitial={() => setJumpChatCtx(null)}
-              onArtifactsUpdated={loadGlobal}
-            />
+          {nav === 'knowledge' && (
+            <KnowledgePage departments={departments} onReloadGlobal={loadGlobal} />
           )}
+
+          {nav === 'wiki' && <WikiPage kbs={kbs} onReloadGlobal={loadGlobal} />}
 
           {nav === 'agents' && (
             <AgentsWorkbench
@@ -433,76 +539,65 @@ export default function App() {
             />
           )}
 
-          {nav === 'skills' && <SkillsPage departments={departments} onReloadGlobal={loadGlobal} />}
-
-          {nav === 'connectors' && <ConnectorsPage departments={departments} onReloadGlobal={loadGlobal} />}
-
-          {nav === 'commands' && <CommandsMemoryPage kbs={kbs} />}
+          {nav === 'artifacts' && (
+            <AssetsPage
+              section="artifacts"
+              agents={agents}
+              onReloadGlobal={loadGlobal}
+              onJumpToSessionTrace={() => openSettings('traces_audit')}
+            />
+          )}
 
           {nav === 'automations' && (
             <AutomationsPage
               agents={agents}
-              onJumpToSessionTrace={(sid) => {
-                setJumpTraceSession(sid)
-                setNav('traces')
-              }}
+              onJumpToSessionTrace={() => openSettings('traces_audit')}
             />
           )}
 
-          {(nav === 'credentials' || nav === 'artifacts' || nav === 'runtimes') && (
-            <AssetsPage
-              section={nav}
-              agents={agents}
-              onReloadGlobal={loadGlobal}
-              onJumpToSessionTrace={(sid) => {
-                setJumpTraceSession(sid)
-                setNav('traces')
-              }}
-            />
-          )}
-
-          {nav === 'traces' && (
-            <TracesPage
-              agents={agents}
-              initialSessionId={jumpTraceSession}
-              onClearInitialSession={() => setJumpTraceSession('')}
-              onOpenSessionInChat={(sessionId, agentId) => {
-                setJumpChatCtx({ sessionId, agentId })
-                setNav('chat')
-              }}
-            />
-          )}
-
-          {nav === 'knowledge' && (
-            <KnowledgePage departments={departments} onReloadGlobal={loadGlobal} />
-          )}
-
-          {nav === 'wiki' && <WikiPage kbs={kbs} onReloadGlobal={loadGlobal} />}
-
-          {nav === 'storage' && <StorageCenterPage />}
-
-          {nav === 'models' && (
-            <ModelsPage models={models} departments={departments} onReloadGlobal={loadGlobal} />
-          )}
-
-          {nav === 'security' && <SecurityCenterPage />}
-
-          {nav === 'billing' && <BillingPage />}
-
-          {(nav === 'modules' ||
-            nav === 'channels' ||
-            nav === 'org' ||
-            nav === 'audit') && (
-            <EnterprisePage
-              section={nav}
-              agents={agents}
-              models={models}
-              departments={departments}
-              onReloadGlobal={loadGlobal}
-            />
+          {nav === 'toolbox' && (
+            <ToolboxPage departments={departments} kbs={kbs} onReloadGlobal={loadGlobal} />
           )}
         </main>
       </div>
+
+      {/* ==================== WEKNORA-STYLE CENTERED SETTINGS MODAL ==================== */}
+      <SettingsModal
+        open={settingsOpen}
+        section={settingsSection}
+        onChangeSection={setSettingsSection}
+        onClose={() => setSettingsOpen(false)}
+        workspacePrefs={workspacePrefs}
+        onUpdateWorkspacePrefs={updatePrefs}
+        agents={agents}
+        models={models}
+        kbs={kbs}
+        departments={departments}
+        health={health}
+        onReloadGlobal={loadGlobal}
+        onOpenSessionInChat={(sessionId, agentId) => {
+          setActiveSidebarSessionId(sessionId)
+          setJumpChatCtx({ sessionId, agentId })
+          setNav('chat')
+        }}
+      />
+
+      {/* ==================== GLOBAL ⌘K COMMAND PALETTE ==================== */}
+      <CommandPaletteModal
+        open={cmdkOpen}
+        onClose={() => setCmdkOpen(false)}
+        sessions={sessions}
+        onNavigateDaily={(id) => {
+          if (id === 'chat') {
+            startNewChat()
+          } else {
+            setActiveSidebarSessionId('')
+            setNav(id as DailyNavId)
+          }
+        }}
+        onOpenSettings={(sec) => openSettings(sec as SettingsSectionId)}
+        onOpenSession={openRecentSession}
+      />
     </div>
   )
 }

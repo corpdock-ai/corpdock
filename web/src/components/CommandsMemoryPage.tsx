@@ -16,6 +16,8 @@ import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON } from '../lib/api'
 
 interface Props {
   kbs: KBItem[]
+  initialTab?: 'commands' | 'memories'
+  hideTabs?: boolean
 }
 
 const MEM_CATEGORIES: Record<string, { label: string; color: string }> = {
@@ -33,8 +35,8 @@ const IMPORT_PROMPT_TEMPLATE = `请把你目前对我（岗位、常用工作流
   {"category": "fact", "content": "..."}
 ]`
 
-export default function CommandsMemoryPage({ kbs }: Props) {
-  const [tab, setTab] = useState<'commands' | 'memories'>('commands')
+export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideTabs = false }: Props) {
+  const [tab, setTab] = useState<'commands' | 'memories'>(initialTab)
   const [commands, setCommands] = useState<CustomCommandItem[]>([])
   const [memories, setMemories] = useState<UserMemoryItem[]>([])
   const [memCatFilter, setMemCatFilter] = useState('')
@@ -243,30 +245,36 @@ export default function CommandsMemoryPage({ kbs }: Props) {
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB]">
-        <div className="flex gap-1">
-          <button
-            onClick={() => setTab('commands')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-medium transition ${
-              tab === 'commands'
-                ? 'border-[#165DFF] text-[#165DFF]'
-                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
-            }`}
-          >
-            <Slash className="h-3.5 w-3.5" />
-            企业 / 自定义指令 ({commands.length})
-          </button>
-          <button
-            onClick={() => setTab('memories')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-medium transition ${
-              tab === 'memories'
-                ? 'border-[#165DFF] text-[#165DFF]'
-                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
-            }`}
-          >
-            <Brain className="h-3.5 w-3.5" />
-            跨会话长期记忆 ({memories.length})
-          </button>
-        </div>
+        {!hideTabs ? (
+          <div className="flex gap-1">
+            <button
+              onClick={() => setTab('commands')}
+              className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-medium transition ${
+                tab === 'commands'
+                  ? 'border-[#165DFF] text-[#165DFF]'
+                  : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
+              }`}
+            >
+              <Slash className="h-3.5 w-3.5" />
+              企业 / 自定义指令 ({commands.length})
+            </button>
+            <button
+              onClick={() => setTab('memories')}
+              className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-medium transition ${
+                tab === 'memories'
+                  ? 'border-[#165DFF] text-[#165DFF]'
+                  : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
+              }`}
+            >
+              <Brain className="h-3.5 w-3.5" />
+              跨会话长期记忆 ({memories.length})
+            </button>
+          </div>
+        ) : (
+          <div className="py-2 text-xs font-semibold text-[#1D2129]">
+            {tab === 'commands' ? `企业 / 自定义指令 (${commands.length})` : `跨会话长期记忆 (${memories.length})`}
+          </div>
+        )}
 
         <div className="mb-1.5 flex items-center gap-2">
           {tab === 'commands' ? (
