@@ -13,8 +13,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 )
 
@@ -324,4 +327,65 @@ func DeliverIMWebhook(ctx context.Context, platform, webhookURL, signSecret stri
 	res.Status = "success"
 	res.Message = fmt.Sprintf("卡片推送成功（HTTP %d，耗时 %dms）", resp.StatusCode, latency)
 	return res
+}
+
+// BroadcastIMNotification pushes a structured alert/approval card concurrently to every IM channel
+// (Feishu / DingTalk / WeCom) that has an encrypted outbound group robot webhook configured.
+func BroadcastIMNotification(ctx context.Context, store *db.Store, vault *crypto.Vault, msg IMOutboundMessage) []IMOutboundResult {
+	if store == nil || store.Pool == nil {
+		return nil
+	}
+	qCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	rows, err := store.Pool.Query(qCtx, `
+		SELECT platform, COALESCE(outbound_webhook_enc,''), COALESCE(outbound_sign_enc,'')
+		FROM channel_configs
+		WHERE COALESCE(outbound_webhook_enc,'') <> ''
+	`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	type target struct {
+		plat string
+		url  string
+		sign string
+	}
+	var targets []target
+	for rows.Next() {
+		var plat, encURL, encSign string
+		if rows.Scan(&plat, &encURL, &encSign) != nil || strings.TrimSpace(encURL) == "" {
+			continue
+		}
+		decURL := strings.TrimSpace(encURL)
+		decSign := strings.TrimSpace(encSign)
+		if vault != nil {
+			if d, err := vault.Decrypt(encURL); err == nil {
+				decURL = strings.TrimSpace(d)
+			}
+			if encSign != "" {
+				if d, err := vault.Decrypt(encSign); err == nil {
+					decSign = strings.TrimSpace(d)
+				}
+			}
+		}
+		if decURL != "" {
+			targets = append(targets, target{plat: plat, url: decURL, sign: decSign})
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	results := make([]IMOutboundResult, len(targets))
+	var wg sync.WaitGroup
+	for i, t := range targets {
+		wg.Add(1)
+		go func(idx int, tgt target) {
+			defer wg.Done()
+			results[idx] = DeliverIMWebhook(qCtx, tgt.plat, tgt.url, tgt.sign, msg, false)
+		}(i, t)
+	}
+	wg.Wait()
+	return results
 }

@@ -2,15 +2,18 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/observability"
 	"github.com/google/uuid"
 )
@@ -248,33 +251,59 @@ func (s *Server) handleCallConnectorTool(w http.ResponseWriter, r *http.Request)
 // ==================== 3. HITL APPROVAL QUEUE ====================
 
 func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT a.id, a.session_id, a.agent_id, a.user_id, a.connector_id, COALESCE(c.name, a.connector_id),
+	p := PrincipalFromContext(r.Context())
+	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
+	q := `
+		SELECT a.id, a.session_id, a.agent_id, a.user_id,
+		       COALESCE(u.display_name, a.user_id), COALESCE(d.name, '总公司（全员）'),
+		       a.connector_id, COALESCE(c.name, a.connector_id),
 		       a.tool_name, a.tool_args, a.status, a.reviewer_id, a.tool_output, a.created_at, a.resolved_at
 		FROM approval_requests a
 		LEFT JOIN connectors c ON c.id = a.connector_id
-		ORDER BY a.created_at DESC LIMIT 50
-	`)
+		LEFT JOIN users u ON u.id = a.user_id
+		LEFT JOIN departments d ON d.id = u.department_id
+		WHERE 1=1
+	`
+	var args []any
+	idx := 1
+	if !p.IsDeptOrSuperAdmin() {
+		q += fmt.Sprintf(" AND a.user_id = $%d", idx)
+		args = append(args, p.UserID)
+		idx++
+	}
+	if statusFilter != "" {
+		q += fmt.Sprintf(" AND a.status = $%d", idx)
+		args = append(args, statusFilter)
+		idx++
+	}
+	q += " ORDER BY CASE a.status WHEN 'pending' THEN 0 ELSE 1 END, a.created_at DESC LIMIT 60"
+
+	rows, err := s.store.Pool.Query(r.Context(), q, args...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	defer rows.Close()
 	items := make([]map[string]any, 0)
+	pendingCnt := 0
 	for rows.Next() {
-		var id, sid, aid, uid, cid, cname, tname, targs, st, rev, out string
+		var id, sid, aid, uid, reqName, deptName, cid, cname, tname, targs, st, rev, out string
 		var created time.Time
 		var resolved *time.Time
-		if rows.Scan(&id, &sid, &aid, &uid, &cid, &cname, &tname, &targs, &st, &rev, &out, &created, &resolved) == nil {
+		if rows.Scan(&id, &sid, &aid, &uid, &reqName, &deptName, &cid, &cname, &tname, &targs, &st, &rev, &out, &created, &resolved) == nil {
+			if st == "pending" {
+				pendingCnt++
+			}
 			items = append(items, map[string]any{
 				"id": id, "session_id": sid, "agent_id": aid, "user_id": uid,
+				"requester_name": reqName, "department_name": deptName,
 				"connector_id": cid, "connector_name": cname, "tool_name": tname, "tool_args": targs,
 				"status": st, "reviewer_id": rev, "tool_output": out,
 				"created_at": created, "resolved_at": resolved,
 			})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "pending_count": pendingCnt})
 }
 
 func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) {
@@ -302,10 +331,21 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	action := "reject_approval"
+	stLabel := "已拒绝"
+	imStatus := "failed"
 	if body.Approved {
 		action = "approve_tool_execution"
+		stLabel = "已批准执行"
+		imStatus = "success"
 	}
 	s.audit(r.Context(), r, action, "approval", id, res)
+	go gov.BroadcastIMNotification(context.Background(), s.store, s.vault, gov.IMOutboundMessage{
+		Title:        fmt.Sprintf("HITL 高危审批%s · %s", stLabel, id),
+		Status:       imStatus,
+		Source:       "approval",
+		MarkdownBody: fmt.Sprintf("**审批结果**：%s\n**审批管理员**：%s（%s）\n**审批单号**：`%s`", stLabel, body.ReviewerID, p.DepartmentName, id),
+		MetaLines:    []string{"CorpDock Web 审批收件箱"},
+	})
 	writeJSON(w, http.StatusOK, res)
 }
 

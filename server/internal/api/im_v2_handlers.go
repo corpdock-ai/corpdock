@@ -453,9 +453,16 @@ func (s *Server) resolveIMCardApproval(ctx context.Context, r *http.Request, pla
 				out = sOut
 			}
 		} else if s.store != nil {
-			_, _ = s.store.Pool.Exec(ctx, `UPDATE approval_requests SET status=$2, reviewer_id=$3, decided_at=NOW() WHERE id=$1`, approvalID, status, reviewer)
+			_, _ = s.store.Pool.Exec(ctx, `UPDATE approval_requests SET status=$2, reviewer_id=$3, resolved_at=NOW() WHERE id=$1`, approvalID, status, reviewer)
 		}
 	}
+	go gov.BroadcastIMNotification(context.Background(), s.store, s.vault, gov.IMOutboundMessage{
+		Title:        fmt.Sprintf("HITL 审批已处理 (%s) · %s", status, approvalID),
+		Status:       map[bool]string{true: "success", false: "failed"}[approved],
+		Source:       "approval",
+		MarkdownBody: msg,
+		MetaLines:    []string{"审批人: " + reviewer, "渠道: " + platDisplayName(plat)},
+	})
 	s.audit(ctx, r, "im_card_approval_"+status, "approval", approvalID, map[string]any{
 		"platform": plat, "approved": approved, "reviewer": reviewer,
 	})

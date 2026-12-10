@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.23] - 2026-12-10
+### Added & Fixed — Real-Time HITL Approval Push to Tri-IM & Admin Approval Inbox Drawer
+- **Tri-IM Real-Time Approval Broadcast (`gov.BroadcastIMNotification`)**: Whenever an employee triggers a high-risk MCP tool gate in `EinoAgentEngine`, CorpDock now asynchronously broadcasts formatted warning cards to all configured Feishu, DingTalk, and WeCom group robots; resolving the approval (from Web or IM callback) broadcasts a resolution card so managers never double-review.
+- **Admin HITL Approvals Inbox Drawer (`ApprovalsInboxDrawer.tsx` + `App.tsx`)**: Added a top-right **高危审批** badge button (for `super_admin` / `dept_admin`) opening a lazy-loaded slide-over inbox with requester name/department, formatted JSON arguments, and 1-click **批准执行 / 拒绝拦截** actions.
+- **SQL & RBAC Bug Fix**: Fixed `im_v2_handlers.go` referencing non-existent `decided_at` column (`→ resolved_at`), enriched `GET /api/v1/approvals` with requester/department joins + `?status=pending` + `pending_count`, and scoped non-admin `member` queries strictly to their own approval requests.
+
 ## [0.1.22] - 2026-12-10
 ### Fixed & Polished — Full-Site Audit Closure (JWT-Safe Downloads, Zero Bright-Green Residue, Section-Scoped Settings Fetch)
 - **100% JWT-Safe Authenticated Downloads**: Converted all 7 remaining raw `<a href="/api/v1/...">` links across `SkillsPage.tsx` (ZIP export, CSV stats, MD scan report), `KBFAQWorkbench.tsx` (FAQ CSV/JSON), and `CommandsMemoryPage.tsx` (memory JSON export) to `downloadWithAuth(...)` so every download sends `Authorization: Bearer` cleanly in strict JWT mode.

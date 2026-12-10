@@ -1313,6 +1313,24 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					VALUES ($1,$2,$3,$4,$5,$6,$7,'pending')
 				`, apprID, req.SessionID, ag.dbID(), req.UserID, bm.Connector.ID, bm.ToolName, argsJSON)
 
+				// Push real-time HITL warning card to all configured Feishu / DingTalk / WeCom group robots
+				go func(aid, uid, cname, tname, targs, sid string) {
+					previewArgs := targs
+					if r := []rune(previewArgs); len(r) > 260 {
+						previewArgs = string(r[:260]) + "..."
+					}
+					gov.BroadcastIMNotification(context.Background(), e.store, e.vault, gov.IMOutboundMessage{
+						Title:  fmt.Sprintf("⚠️ 高危操作待审批 · %s", tname),
+						Status: "warning",
+						Source: "approval",
+						MarkdownBody: fmt.Sprintf(
+							"**申请员工**：`%s`\n**所属连接器**：%s\n**高危工具**：`%s`\n**调用参数**：`%s`\n\n请登录企坞 Web 顶栏「高危审批」或通过回调卡片及时批准/拒绝。",
+							uid, cname, tname, previewArgs,
+						),
+						MetaLines: []string{"审批单: " + aid, "会话: " + sid, "CorpDock HITL"},
+					})
+				}(apprID, req.UserID, bm.Connector.Name, bm.ToolName, argsJSON, req.SessionID)
+
 				spIdx := recorder.BeginSpan("APPROVAL", "hitl.gate:"+bm.ToolName, argsJSON)
 				recorder.EndSpan(spIdx, "ok", "已挂起等待人工审批 ("+apprID+")", "", 0, 0, 0)
 

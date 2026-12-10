@@ -18,6 +18,7 @@ import {
   Plug,
   Search,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   SquarePen,
@@ -50,6 +51,7 @@ import {
 } from './lib/workspacePrefs'
 
 const AgentsWorkbench = lazy(() => import('./components/AgentsWorkbench'))
+const ApprovalsInboxDrawer = lazy(() => import('./components/ApprovalsInboxDrawer'))
 const AssetsPage = lazy(() => import('./components/AssetsPage'))
 const AutomationsPage = lazy(() => import('./components/AutomationsPage'))
 const CommandPaletteModal = lazy(() => import('./components/CommandPaletteModal'))
@@ -124,6 +126,8 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general')
   const [cmdkOpen, setCmdkOpen] = useState(false)
+  const [approvalsOpen, setApprovalsOpen] = useState(false)
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0)
 
   // Shared enterprise state
   const [agents, setAgents] = useState<AgentItem[]>([])
@@ -200,7 +204,7 @@ export default function App() {
           return
         }
       }
-      const [h, ag, mo, sk, co, kb, ch, dp, ss] = await Promise.all([
+      const [h, ag, mo, sk, co, kb, ch, dp, ss, ap] = await Promise.all([
         apiJSON<any>('/api/v1/health'),
         apiJSON<{ items: AgentItem[] }>('/api/v1/agents'),
         apiJSON<{ items: ModelItem[] }>('/api/v1/models'),
@@ -210,6 +214,7 @@ export default function App() {
         apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels'),
         apiJSON<{ items: DepartmentItem[] }>('/api/v1/departments'),
         apiJSON<{ items: SessionItem[] }>('/api/v1/sessions'),
+        apiJSON<{ items: any[]; pending_count?: number }>('/api/v1/approvals?status=pending').catch(() => ({ items: [], pending_count: 0 })),
       ])
       setHealth(h)
       setAgents(ag.items || [])
@@ -220,6 +225,7 @@ export default function App() {
       setChannels(ch.items || [])
       setDepartments(dp.items || [])
       setSessions(ss.items || [])
+      setPendingApprovalsCount(typeof ap.pending_count === 'number' ? ap.pending_count : (ap.items || []).length)
     } catch {
       setHealth({ status: 'offline' })
     }
@@ -648,6 +654,27 @@ export default function App() {
               {health.status === 'ok' ? 'PG17 · RustFS · DocReader · 沙箱在线' : '服务检测中'}
             </button>
 
+            {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
+              <button
+                type="button"
+                onClick={() => setApprovalsOpen(true)}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition ${
+                  pendingApprovalsCount > 0
+                    ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    : 'border-[#EAECEF] bg-white text-[#374151] hover:border-[#047857] hover:text-[#065F46]'
+                }`}
+                title="查看与审批高危工具 HITL 请求"
+              >
+                <ShieldAlert className="h-3.5 w-3.5" />
+                <span>高危审批</span>
+                {pendingApprovalsCount > 0 && (
+                  <span className="rounded-full bg-amber-600 px-1.5 py-0 text-[10px] font-semibold text-white">
+                    {pendingApprovalsCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             <button
               onClick={() => openSettings('general')}
               className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-[11px] font-medium text-[#374151] transition hover:border-[#047857] hover:text-[#065F46]"
@@ -785,6 +812,16 @@ export default function App() {
               setPersonaNonce((n) => n + 1)
               loadGlobal()
             }}
+          />
+        </Suspense>
+      )}
+
+      {approvalsOpen && (
+        <Suspense fallback={null}>
+          <ApprovalsInboxDrawer
+            open={approvalsOpen}
+            onClose={() => setApprovalsOpen(false)}
+            onUpdatedCount={setPendingApprovalsCount}
           />
         </Suspense>
       )}
