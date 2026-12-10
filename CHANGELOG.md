@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.83] - 2026-12-10
+### Quality & Tests — Backend Unit Coverage Sprint #4 (`internal/config` 100%, `internal/core` 100%, Deterministic Driver Registry)
+- **Deterministic & Typed-Nil-Safe Driver Registry (`core/registry.go`, `registry_test.go`)**: Fixed non-deterministic channel ordering in `Registry.Summary()` (`sort.Strings`), guarded `safeName` against typed-nil pointers via reflection, and made `RegisterChannel` nil-receiver/nil-map safe (`internal/core` `0.0% → 100.0%`).
+- **Config, Governance & API Coverage Expansion (`config_test.go`, `gov_coverage_sprint_test.go`, `api_coverage_sprint_test.go`, `gov/billing.go`)**: Added race-clean suites covering `config.Load()` defaults & env overrides (`internal/config` `0.0% → 100.0%`), `BillingEngine` bounds/nil-guards (caught & fixed a real nil-store dereference panic in `BillingEngine.Recharge`), `AutomationScheduler` lifecycle, `BuildSkillZip`/`ParseSkillZip` + scanner round-trip, Tri-IM outbound masking/signing/HTTP mock delivery (`internal/gov` `55.8% → 59.5%`), and `withCORS`/Gateway/Health/Drivers/Masking helpers (`internal/api` `16.7% → 17.0%`).
+
 ## [0.1.82] - 2026-12-10
 ### Security — Deep Chat/Artifact/Agent/Embed/Memory Boundary Hardening (`53`-Check Smoke Suite)
 - **Artifact Download Stored-XSS Neutralization (`router.go`)**: Added `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and `isActiveWebContent` downgrade (`application/octet-stream` + `attachment` even with `?inline=1`) to `GET /api/v1/artifacts/{id}/download`, neutralizing malicious `.svg`/`.html`/`.js` sandbox artifacts.

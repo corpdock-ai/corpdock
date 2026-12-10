@@ -284,6 +284,9 @@ func (b *BillingEngine) Recharge(ctx context.Context, amountCredits float64, act
 	if math.IsNaN(amountCredits) || math.IsInf(amountCredits, 0) || amountCredits <= 0 || amountCredits > 100_000_000 {
 		return 0, errors.New("充值积分必须为有效正数且单次不超过 1 亿积分")
 	}
+	if b == nil || b.store == nil || b.store.Pool == nil {
+		return 0, errors.New("数据库未初始化，无法执行积分充值")
+	}
 	if note == "" {
 		note = fmt.Sprintf("管理员手动充值 %.0f 积分", amountCredits)
 	}
