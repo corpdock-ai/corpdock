@@ -12,11 +12,9 @@ import {
   HardDrive,
   Info,
   KeyRound,
-  Plus,
   Radio,
   RefreshCw,
   Save,
-  Server,
   Settings,
   ShieldCheck,
   Sliders,
@@ -30,7 +28,6 @@ import {
   KBItem,
   ModelItem,
   apiJSON,
-  formatBytes,
 } from '../lib/api'
 import AssetsPage from './AssetsPage'
 import BillingPage from './BillingPage'
@@ -162,25 +159,30 @@ export default function SettingsModal({
   const [toast, setToast] = useState('')
   const [traceAuditTab, setTraceAuditTab] = useState<'traces' | 'audit'>('traces')
 
-  // Pluggable Engine States
+  // Default Built-in Engine States
   const [modulesCfg, setModulesCfg] = useState<Record<string, any>>({})
-  const [ragPlugins, setRagPlugins] = useState<any>({})
-  const [graphPlugins, setGraphPlugins] = useState<any>({})
-  const [wikiPlugins, setWikiPlugins] = useState<any>({})
-  const [storageSummary, setStorageSummary] = useState<any>(null)
+  const [graphPlugins, setGraphPlugins] = useState<any>({
+    default_mode: 'llm',
+    graphrag_auto_fuse: true,
+    max_hops: 2,
+  })
+  const [wikiPlugins, setWikiPlugins] = useState<any>({
+    provider: 'builtin',
+    default_granularity: 'standard',
+    auto_mermaid: true,
+  })
   const [driversInfo, setDriversInfo] = useState<Record<string, any>>({})
 
-  // Inline Add / Expand drawers inside WeKnora-style card views
-  const [addEnginePanel, setAddEnginePanel] = useState<string>('')
-  const [showFullStorage, setShowFullStorage] = useState(false)
-  const [sandboxFilter, setSandboxFilter] = useState<'all' | 'docker' | 'e2b' | 'opensandbox'>('all')
+  // Default Engine Config States
   const [sandboxEnabled, setSandboxEnabled] = useState(true)
+  const [sandboxImage, setSandboxImage] = useState('corpdock/sandbox:latest')
+  const [sandboxCpu, setSandboxCpu] = useState(0.5)
+  const [sandboxMemMB, setSandboxMemMB] = useState(512)
+  const [sandboxIdleMins, setSandboxIdleMins] = useState(15)
   const [showRuntimes, setShowRuntimes] = useState(false)
   const [parserEndpoint, setParserEndpoint] = useState('docreader:50051')
-  const [parserChoice, setParserChoice] = useState('weknora-docreader')
   const [parserInfo, setParserInfo] = useState<any>(null)
   const [testingParser, setTestingParser] = useState(false)
-  const [testMsg, setTestMsg] = useState('')
 
   function notify(msg: string) {
     setToast(msg)
@@ -198,25 +200,36 @@ export default function SettingsModal({
 
   async function loadPluggableStates() {
     try {
-      const [mRes, rRes, gRes, wRes, sRes, dRes, pRes] = await Promise.all([
+      const [mRes, gRes, wRes, dRes, pRes] = await Promise.all([
         apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules').catch(() => ({ modules: {} })),
-        apiJSON<any>('/api/v1/rag/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/graph/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/wiki/plugins').catch(() => ({})),
-        apiJSON<any>('/api/v1/storage/settings').catch(() => null),
         apiJSON<{ drivers: Record<string, any> }>('/api/v1/system/drivers').catch(() => ({ drivers: {} })),
         apiJSON<{ driver?: string; info?: any }>('/api/v1/parser/info').catch(() => ({ info: null })),
       ])
       const mods: Record<string, any> = mRes.modules || {}
       setModulesCfg(mods)
-      const activeParser = mods.doc_parser?.active
-      setParserChoice(activeParser && activeParser !== 'markitdown' ? activeParser : 'weknora-docreader')
       setParserEndpoint(mods.doc_parser?.endpoint || 'docreader:50051')
       setParserInfo(pRes?.info || null)
-      setRagPlugins(rRes || {})
-      setGraphPlugins(gRes || {})
-      setWikiPlugins(wRes || {})
-      setStorageSummary(sRes)
+      if (mods.sandbox_runtime) {
+        if (typeof mods.sandbox_runtime.enabled === 'boolean') setSandboxEnabled(mods.sandbox_runtime.enabled)
+        if (mods.sandbox_runtime.image) setSandboxImage(mods.sandbox_runtime.image)
+        if (typeof mods.sandbox_runtime.cpu_limit === 'number') setSandboxCpu(mods.sandbox_runtime.cpu_limit)
+        if (typeof mods.sandbox_runtime.memory_mb === 'number') setSandboxMemMB(mods.sandbox_runtime.memory_mb)
+        if (typeof mods.sandbox_runtime.idle_minutes === 'number') setSandboxIdleMins(mods.sandbox_runtime.idle_minutes)
+      }
+      setGraphPlugins({
+        default_mode: 'llm',
+        graphrag_auto_fuse: true,
+        max_hops: 2,
+        ...(gRes || {}),
+      })
+      setWikiPlugins({
+        provider: 'builtin',
+        default_granularity: 'standard',
+        auto_mermaid: true,
+        ...(wRes || {}),
+      })
       setDriversInfo(dRes.drivers || {})
     } catch {}
   }
@@ -243,61 +256,71 @@ export default function SettingsModal({
 
   useEffect(() => {
     if (open) {
-      setAddEnginePanel('')
-      setTestMsg('')
       loadPluggableStates()
     }
   }, [open, section])
 
   if (!open) return null
 
-  async function saveDocParser(driver: string, endpoint: string) {
+  async function saveDefaultGraphConfig() {
+    await apiJSON('/api/v1/graph/plugins', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...graphPlugins,
+        default_mode: graphPlugins.default_mode || 'llm',
+        graphrag_auto_fuse: !!graphPlugins.graphrag_auto_fuse,
+        max_hops: Number(graphPlugins.max_hops) || 2,
+      }),
+    })
+    notify('PostgreSQL 17 检索与 2-Hop GraphRAG 默认配置已保存')
+    loadPluggableStates()
+  }
+
+  async function saveDocParser(endpoint: string) {
     const next = {
       ...modulesCfg,
       doc_parser: {
         ...(modulesCfg.doc_parser || {}),
-        active: driver,
-        endpoint,
-        options: ['weknora-docreader', 'mineru', 'docling'],
+        active: 'weknora-docreader',
+        endpoint: endpoint.trim() || 'docreader:50051',
+        options: ['weknora-docreader'],
       },
     }
     await apiJSON('/api/v1/system/modules', { method: 'PUT', body: JSON.stringify(next) })
     setModulesCfg(next)
-    setParserChoice(driver)
-    setAddEnginePanel('')
-    notify(`文档解析引擎已切换为 ${driver}`)
+    notify('WeKnora DocReader 端点配置已保存')
   }
 
-  async function saveVectorOrGraphEngine(kind: 'lightrag' | 'ragflow' | 'rerank') {
-    if (kind === 'lightrag') {
-      await apiJSON('/api/v1/graph/plugins', {
-        method: 'PUT',
-        body: JSON.stringify({ ...graphPlugins, lightrag_enabled: true }),
-      })
-      notify('已启用并保存 HKUDS/LightRAG 外部图谱引擎')
-    } else if (kind === 'ragflow') {
-      await apiJSON('/api/v1/rag/plugins', {
-        method: 'PUT',
-        body: JSON.stringify({ ...ragPlugins, ragflow_enabled: true }),
-      })
-      notify('已启用并保存外部 RAGFlow 检索引擎')
-    } else if (kind === 'rerank') {
-      await apiJSON('/api/v1/rag/plugins', {
-        method: 'PUT',
-        body: JSON.stringify({ ...ragPlugins, rerank_enabled: true }),
-      })
-      notify('已启用并保存外部 Rerank 精排模型')
+  async function saveDefaultSandboxConfig() {
+    const next = {
+      ...modulesCfg,
+      sandbox_runtime: {
+        ...(modulesCfg.sandbox_runtime || {}),
+        active: 'docker',
+        enabled: sandboxEnabled,
+        image: sandboxImage.trim() || 'corpdock/sandbox:latest',
+        cpu_limit: Number(sandboxCpu) || 0.5,
+        memory_mb: Number(sandboxMemMB) || 512,
+        idle_minutes: Number(sandboxIdleMins) || 15,
+        options: ['docker'],
+      },
     }
-    setAddEnginePanel('')
-    loadPluggableStates()
+    await apiJSON('/api/v1/system/modules', { method: 'PUT', body: JSON.stringify(next) })
+    setModulesCfg(next)
+    notify('Docker 断网沙箱默认配置已保存')
   }
 
-  async function saveWikiPlugin(externalEnabled: boolean, baseUrl: string) {
-    const next = { ...wikiPlugins, deepwiki_external_enabled: externalEnabled, deepwiki_base_url: baseUrl }
+  async function saveDefaultWikiConfig() {
+    const next = {
+      ...wikiPlugins,
+      provider: 'builtin',
+      deepwiki_external_enabled: false,
+      default_granularity: wikiPlugins.default_granularity || 'standard',
+      auto_mermaid: wikiPlugins.auto_mermaid !== false,
+    }
     await apiJSON('/api/v1/wiki/plugins', { method: 'PUT', body: JSON.stringify(next) })
     setWikiPlugins(next)
-    setAddEnginePanel('')
-    notify('Wiki 引擎配置已保存')
+    notify('CorpDock 双源 Wiki 默认配置已保存')
   }
 
   return (
@@ -340,7 +363,6 @@ export default function SettingsModal({
                         type="button"
                         onClick={() => {
                           onChangeSection(it.id)
-                          setShowFullStorage(false)
                         }}
                         className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition ${
                           active
@@ -507,237 +529,103 @@ export default function SettingsModal({
               <EnterprisePage section="channels" agents={agents} models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
             )}
 
-            {/* 5A. PLUGGABLE VECTOR / RETRIEVAL & GRAPH ENGINES (WeKnora Card Paradigm!) */}
+            {/* 5A. DEFAULT VECTOR / RETRIEVAL & GRAPH ENGINE (PostgreSQL 17 Built-in) */}
             {section === 'vectorstore' && (
-              <div className="max-w-4xl space-y-5 p-7">
+              <div className="max-w-3xl space-y-5 p-7">
                 <div>
                   <h2 className="text-lg font-semibold text-[#1D2129]">检索、向量与图谱引擎</h2>
                   <p className="mt-1 text-xs text-[#86909C]">
-                    注册和管理用于知识库搜索的向量数据库、2-Hop GraphRAG 图谱引擎及外部精排插件。默认开箱即用 PG17，按需插拔 LightRAG / RAGFlow / Rerank。
+                    默认内置 <strong>PostgreSQL 17</strong>（pgvector 1024d 向量 + pg_trgm 中文分词 + RRF/MMR + 2-Hop SQL 递归图谱），天然实现部门级 SQL 硬隔离与低内存稳定运行。
                   </p>
                 </div>
 
-                <div className="text-xs font-semibold text-[#1D2129]">已配置引擎实例</div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {/* Active Default PG17 Card */}
-                  <div className="flex items-start gap-3 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA]/80 p-4">
+                {/* Active Default PG17 Card */}
+                <div className="flex items-start justify-between gap-3 rounded-xl border border-[#165DFF]/30 bg-[#EDF2FE]/40 p-4">
+                  <div className="flex items-start gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
                       <Database className="h-5 w-5" />
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-[#1D2129]">PostgreSQL 17</span>
                         <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
                           DEFAULT
                         </span>
+                        <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          {health.database === 'ok' ? '已连接' : '检测中'}
+                        </span>
                       </div>
-                      <div className="mt-0.5 text-xs text-[#86909C]">pgvector 1024d + pg_trgm + 2-Hop GraphRAG</div>
+                      <div className="mt-0.5 text-xs text-[#4E5969]">
+                        pgvector 1024d + pg_trgm 中文混合检索 + 15 类 LLM 实体图谱 + 2-Hop GraphRAG
+                      </div>
                     </div>
                   </div>
-
-                  {graphPlugins.lightrag_enabled && (
-                    <div className="flex items-start justify-between gap-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-4">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-[#1D2129]">HKUDS / LightRAG</span>
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                            已启用
-                          </span>
-                        </div>
-                        <div className="mt-0.5 font-mono text-[11px] text-[#4E5969]">{graphPlugins.lightrag_base_url}</div>
-                      </div>
-                      <button
-                        onClick={() => setAddEnginePanel('lightrag')}
-                        className="text-xs text-[#165DFF] hover:underline"
-                      >
-                        配置
-                      </button>
-                    </div>
-                  )}
-
-                  {ragPlugins.ragflow_enabled && (
-                    <div className="flex items-start justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50/40 p-4">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-[#1D2129]">RAGFlow 外部检索</span>
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                            已启用
-                          </span>
-                        </div>
-                        <div className="mt-0.5 font-mono text-[11px] text-[#4E5969]">{ragPlugins.ragflow_base_url}</div>
-                      </div>
-                      <button
-                        onClick={() => setAddEnginePanel('ragflow')}
-                        className="text-xs text-[#165DFF] hover:underline"
-                      >
-                        配置
-                      </button>
-                    </div>
-                  )}
-
-                  {ragPlugins.rerank_enabled && (
-                    <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-[#1D2129]">外部 Rerank 精排</span>
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                            已启用
-                          </span>
-                        </div>
-                        <div className="mt-0.5 font-mono text-[11px] text-[#4E5969]">{ragPlugins.rerank_model}</div>
-                      </div>
-                      <button
-                        onClick={() => setAddEnginePanel('rerank')}
-                        className="text-xs text-[#165DFF] hover:underline"
-                      >
-                        配置
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Dashed "+ Add Engine" Card (WeKnora signature UX) */}
-                  <button
-                    type="button"
-                    onClick={() => setAddEnginePanel(addEnginePanel ? '' : 'picker')}
-                    className="flex min-h-[78px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#D1D5DB] bg-white p-4 text-xs font-medium text-[#4E5969] transition hover:border-[#165DFF] hover:bg-[#EDF2FE]/30 hover:text-[#165DFF]"
-                  >
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-50 text-emerald-600">
-                      <Plus className="h-4 w-4" />
-                    </span>
-                    添加 / 配置外部引擎（LightRAG · RAGFlow · Rerank）
-                  </button>
                 </div>
 
-                {addEnginePanel && (
-                  <div className="space-y-4 rounded-xl border border-[#165DFF]/25 bg-[#F7F8FA] p-4">
-                    <div className="flex flex-wrap gap-2">
-                      {[
-                        { id: 'lightrag', label: 'HKUDS / LightRAG (图谱)' },
-                        { id: 'ragflow', label: 'RAGFlow (企业外接库)' },
-                        { id: 'rerank', label: 'BGE-Reranker (重排 API)' },
-                      ].map((t) => (
-                        <button
-                          key={t.id}
-                          onClick={() => setAddEnginePanel(t.id)}
-                          className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                            addEnginePanel === t.id || (addEnginePanel === 'picker' && t.id === 'lightrag')
-                              ? 'bg-[#165DFF] text-white'
-                              : 'border border-[#E5E7EB] bg-white text-[#4E5969]'
-                          }`}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
+                {/* Default Retrieval & GraphRAG Parameters */}
+                <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-5">
+                  <div className="text-xs font-semibold text-[#1D2129]">默认检索与图谱参数配置</div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">知识图谱默认抽取模式</label>
+                      <select
+                        value={graphPlugins.default_mode || 'llm'}
+                        onChange={(e) => setGraphPlugins({ ...graphPlugins, default_mode: e.target.value })}
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
+                      >
+                        <option value="llm">LLM 15 类企业实体深度抽取（推荐）</option>
+                        <option value="rule">轻量离线规则抽取（零 Token 消耗）</option>
+                      </select>
                     </div>
-
-                    {(addEnginePanel === 'lightrag' || addEnginePanel === 'picker') && (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">LightRAG Server URL</label>
-                          <input
-                            value={graphPlugins.lightrag_base_url || ''}
-                            onChange={(e) => setGraphPlugins({ ...graphPlugins, lightrag_base_url: e.target.value })}
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                            placeholder="http://lightrag:9621"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">API Key（可选）</label>
-                          <input
-                            type="password"
-                            value={graphPlugins.lightrag_api_key || ''}
-                            onChange={(e) => setGraphPlugins({ ...graphPlugins, lightrag_api_key: e.target.value })}
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                          />
-                        </div>
-                        <div className="flex items-center gap-2 sm:col-span-2">
-                          <button
-                            onClick={() => saveVectorOrGraphEngine('lightrag')}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white"
-                          >
-                            <Save className="h-3.5 w-3.5" />
-                            启用并保存 LightRAG
-                          </button>
-                          <span className="font-mono text-[10px] text-[#86909C]">
-                            旁路启动：docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d
-                          </span>
-                        </div>
-                      </div>
-                    )}
-
-                    {addEnginePanel === 'ragflow' && (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">RAGFlow Endpoint</label>
-                          <input
-                            value={ragPlugins.ragflow_base_url || ''}
-                            onChange={(e) => setRagPlugins({ ...ragPlugins, ragflow_base_url: e.target.value })}
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">RAGFlow API Key</label>
-                          <input
-                            type="password"
-                            value={ragPlugins.ragflow_api_key || ''}
-                            onChange={(e) => setRagPlugins({ ...ragPlugins, ragflow_api_key: e.target.value })}
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <button
-                            onClick={() => saveVectorOrGraphEngine('ragflow')}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white"
-                          >
-                            <Save className="h-3.5 w-3.5" />
-                            启用并保存 RAGFlow
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {addEnginePanel === 'rerank' && (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">Rerank API URL</label>
-                          <input
-                            value={ragPlugins.rerank_base_url || ''}
-                            onChange={(e) => setRagPlugins({ ...ragPlugins, rerank_base_url: e.target.value })}
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">Model ID</label>
-                          <input
-                            value={ragPlugins.rerank_model || ''}
-                            onChange={(e) => setRagPlugins({ ...ragPlugins, rerank_model: e.target.value })}
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <button
-                            onClick={() => saveVectorOrGraphEngine('rerank')}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white"
-                          >
-                            <Save className="h-3.5 w-3.5" />
-                            启用并保存 Reranker
-                          </button>
-                        </div>
-                      </div>
-                    )}
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">GraphRAG 多跳推理深度</label>
+                      <select
+                        value={Number(graphPlugins.max_hops) || 2}
+                        onChange={(e) => setGraphPlugins({ ...graphPlugins, max_hops: Number(e.target.value) })}
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
+                      >
+                        <option value={1}>1-Hop（直接关联实体）</option>
+                        <option value={2}>2-Hop（跨实体两跳推理 · 推荐）</option>
+                      </select>
+                    </div>
                   </div>
-                )}
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5">
+                    <div>
+                      <div className="text-xs font-medium text-[#1D2129]">混合检索自动融合 GraphRAG 图谱召回</div>
+                      <div className="mt-0.5 text-[11px] text-[#86909C]">
+                        开启后，知识库混合搜索将自动把 PG17 递归图谱召回结果与向量/关键词 RRF 融合排序
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-[#165DFF]"
+                      checked={!!graphPlugins.graphrag_auto_fuse}
+                      onChange={(e) => setGraphPlugins({ ...graphPlugins, graphrag_auto_fuse: e.target.checked })}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={saveDefaultGraphConfig}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    保存默认配置
+                  </button>
+                </div>
               </div>
             )}
 
-            {/* 5B. PLUGGABLE DOCUMENT PARSER ENGINE (Official Standalone WeKnora DocReader MIT + MinerU + Docling) */}
+            {/* 5B. DEFAULT DOCUMENT PARSER ENGINE (Official Standalone WeKnora DocReader MIT gRPC) */}
             {section === 'parser' && (
-              <div className="max-w-4xl space-y-5 p-7">
+              <div className="max-w-3xl space-y-5 p-7">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-semibold text-[#1D2129]">文档解析引擎</h2>
                     <p className="mt-1 text-xs text-[#86909C]">
-                      全量接入腾讯开源 MIT 协议独立镜像 <strong>WeKnora DocReader (gRPC :50051)</strong>，零 Python 维护负担，支持 PDF / Word / Excel / PPT / XMind / EPUB / 图片 OCR，提取图片自动归档至 RustFS / 云端 OSS。
+                      默认内置腾讯开源 MIT 协议独立镜像 <strong>WeKnora DocReader (gRPC :50051)</strong>，支持 PDF / Word / Excel / PPT / XMind / EPUB / 图片 OCR，抽取图片自动归档至对象存储。
                     </p>
                   </div>
                   <button
@@ -751,28 +639,38 @@ export default function SettingsModal({
                   </button>
                 </div>
 
-                {/* Live WeKnora DocReader gRPC Status Banner */}
+                {/* Active Default WeKnora DocReader Card + Live Status */}
                 <div
-                  className={`rounded-xl border px-4 py-3 text-xs ${
+                  className={`rounded-xl border p-4 text-xs ${
                     parserInfo?.ok
-                      ? 'border-emerald-200 bg-emerald-50/60 text-emerald-900'
-                      : 'border-amber-200 bg-amber-50/70 text-amber-900'
+                      ? 'border-emerald-200 bg-emerald-50/50 text-emerald-950'
+                      : 'border-amber-200 bg-amber-50/60 text-amber-950'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-semibold">
-                      <span
-                        className={`h-2 w-2 rounded-full ${parserInfo?.ok ? 'bg-emerald-500' : 'bg-amber-500'}`}
-                      />
-                      <span>
-                        {parserInfo?.ok
-                          ? `WeKnora DocReader 在线 · ${parserInfo.endpoint}`
-                          : `WeKnora DocReader 暂未连通（${parserInfo?.endpoint || parserEndpoint}）`}
-                      </span>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#165DFF] shadow-2xs">
+                        <FileSearch className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-[#1D2129]">WeKnora DocReader (MIT 独立镜像)</span>
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            DEFAULT
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-medium">
+                            <span className={`h-1.5 w-1.5 rounded-full ${parserInfo?.ok ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                            {parserInfo?.ok ? `WeKnora DocReader 在线 · ${parserInfo.endpoint}` : '未连通'}
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-[#4E5969]">
+                          PDF / Office / XMind / EPUB / 图片 OCR · gRPC 流式传输 · 内嵌图片直存 RustFS
+                        </div>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2 font-mono text-[11px]">
                       {parserInfo?.version && (
-                        <span className="rounded bg-white/80 px-2 py-0.5 text-[#1D2129]">{parserInfo.version}</span>
+                        <span className="rounded bg-white px-2 py-0.5 text-[#1D2129]">{parserInfo.version}</span>
                       )}
                       {typeof parserInfo?.latency_ms === 'number' && (
                         <span className="text-[#4E5969]">{parserInfo.latency_ms} ms</span>
@@ -780,7 +678,7 @@ export default function SettingsModal({
                     </div>
                   </div>
                   {parserInfo?.ok && Array.isArray(parserInfo.engines) && parserInfo.engines.length > 0 ? (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    <div className="mt-3 flex flex-wrap gap-1.5">
                       {parserInfo.engines.map((eng: any) => (
                         <span
                           key={eng.name}
@@ -803,100 +701,37 @@ export default function SettingsModal({
                     </div>
                   ) : (
                     parserInfo?.error && (
-                      <div className="mt-1 font-mono text-[11px] text-amber-800">{parserInfo.error}</div>
+                      <div className="mt-2 font-mono text-[11px] text-amber-800">{parserInfo.error}</div>
                     )
                   )}
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {[
-                    {
-                      id: 'weknora-docreader',
-                      name: 'WeKnora DocReader (MIT 官方镜像)',
-                      sub: '内置默认 · PDF/Office/XMind/OCR · gRPC :50051 · 图片直存 RustFS',
-                      endpointHint: 'docreader:50051',
-                    },
-                    {
-                      id: 'mineru',
-                      name: 'MinerU (外接 GPU 版面恢复)',
-                      sub: '超复杂双栏学术论文与公式扫描件外接 HTTP 端点',
-                      endpointHint: 'http://mineru:8000',
-                    },
-                    {
-                      id: 'docling',
-                      name: 'Docling (IBM 外接解析)',
-                      sub: '可选外接 IBM Docling 企业表格结构提取服务',
-                      endpointHint: 'http://docling:5001',
-                    },
-                  ].map((p) => {
-                    const isActive = parserChoice === p.id
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          setParserChoice(p.id)
-                          setParserEndpoint(p.endpointHint)
-                          setAddEnginePanel(p.id)
-                        }}
-                        className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
-                          isActive
-                            ? 'border-[#165DFF] bg-[#EDF2FE]/50'
-                            : 'border-[#E5E7EB] bg-white hover:border-[#165DFF]/40 hover:bg-[#FAFAFA]'
-                        }`}
-                      >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#EDF2FE] text-[#165DFF]">
-                          <FileSearch className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-semibold text-[#1D2129]">{p.name}</span>
-                            {isActive && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                                DEFAULT
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-1 text-[11px] text-[#86909C]">{p.sub}</div>
-                        </div>
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">已选解析引擎</label>
-                      <input
-                        value={parserChoice}
-                        readOnly
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">服务端点地址（gRPC 或 HTTP）</label>
-                      <input
-                        value={parserEndpoint}
-                        onChange={(e) => setParserEndpoint(e.target.value)}
-                        placeholder="docreader:50051 或 http://mineru:8000"
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                      />
-                    </div>
+                {/* Default DocReader Endpoint Config */}
+                <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-5">
+                  <div className="text-xs font-semibold text-[#1D2129]">默认 gRPC 服务配置</div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">gRPC 服务端点地址</label>
+                    <input
+                      value={parserEndpoint}
+                      onChange={(e) => setParserEndpoint(e.target.value)}
+                      placeholder="docreader:50051"
+                      className="h-8 w-full max-w-md rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
+                    />
                   </div>
                   <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-3 py-2 text-[11px] text-blue-900">
-                    上游镜像一键升级（无需改一行代码，自动紧跟腾讯 WeKnora DocReader 新格式与 OCR 优化）：
+                    上游镜像一键升级（无需改代码，自动跟进最新格式与 OCR 优化）：
                     <code className="ml-1 rounded bg-white px-1.5 py-0.5 font-mono text-[10px]">
                       docker compose pull docreader && docker compose up -d docreader
                     </code>
                   </div>
                   <div className="flex items-center gap-2.5">
                     <button
-                      onClick={() => saveDocParser(parserChoice, parserEndpoint)}
+                      type="button"
+                      onClick={() => saveDocParser(parserEndpoint)}
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
                     >
                       <Save className="h-3.5 w-3.5" />
-                      设为默认解析引擎
+                      保存默认配置
                     </button>
                     <button
                       type="button"
@@ -911,83 +746,17 @@ export default function SettingsModal({
               </div>
             )}
 
-            {/* 5C. PLUGGABLE OBJECT STORAGE ENGINE (WeKnora Card Summary -> Expand Full RustFS/S3/OSS Manager) */}
-            {section === 'storage' && (
-              <div>
-                {!showFullStorage ? (
-                  <div className="max-w-4xl space-y-5 p-7">
-                    <div>
-                      <h2 className="text-lg font-semibold text-[#1D2129]">存储引擎</h2>
-                      <p className="mt-1 text-xs text-[#86909C]">
-                        管理知识库原文件、沙箱交付产物、技能 ZIP 与私有代码仓包使用的对象存储实例；支持一键热切换并无痛迁移至阿里云 OSS / 腾讯云 COS / AWS S3。
-                      </p>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowFullStorage(true)}
-                        className="flex items-start justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4 text-left transition hover:border-[#165DFF]"
-                      >
-                        <div className="flex items-start gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
-                            <Server className="h-5 w-5" />
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-[#1D2129]">
-                                {storageSummary?.settings?.provider === 'rustfs'
-                                  ? 'RustFS (内置本地 S3)'
-                                  : storageSummary?.settings?.provider || 'RustFS'}
-                              </span>
-                              <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                                默认
-                              </span>
-                            </div>
-                            <div className="mt-0.5 text-xs text-[#86909C]">
-                              {storageSummary?.active_driver || 'rustfs (rustfs:9000/corpdock)'} ·{' '}
-                              {storageSummary?.stats?.total_objects ?? 0} 个对象（
-                              {formatBytes(storageSummary?.stats?.total_bytes ?? 0)}）
-                            </div>
-                          </div>
-                        </div>
-                      </button>
+            {/* 5C. DEFAULT OBJECT STORAGE ENGINE (Direct RustFS / S3 Configuration & Browser) */}
+            {section === 'storage' && <StorageCenterPage />}
 
-                      <button
-                        type="button"
-                        onClick={() => setShowFullStorage(true)}
-                        className="flex min-h-[82px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#D1D5DB] bg-white p-4 text-xs font-medium text-[#4E5969] transition hover:border-[#165DFF] hover:bg-[#EDF2FE]/30 hover:text-[#165DFF]"
-                      >
-                        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-50 text-emerald-600">
-                          <Plus className="h-4 w-4" />
-                        </span>
-                        添加云存储实例 / 一键迁云 / 浏览对象桶
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="flex items-center justify-between border-b border-[#F2F3F5] px-6 py-2.5 text-xs">
-                      <button
-                        onClick={() => setShowFullStorage(false)}
-                        className="font-medium text-[#165DFF] hover:underline"
-                      >
-                        ← 返回存储引擎卡片总览
-                      </button>
-                    </div>
-                    <StorageCenterPage />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* 5D. PLUGGABLE SANDBOX CONFIG (Exact WeKnora Sandbox Layout!) */}
+            {/* 5D. DEFAULT SANDBOX CONFIG (Docker + Offline Semble Built-in) */}
             {section === 'sandbox' && (
-              <div className="max-w-4xl space-y-5 p-7">
+              <div className="max-w-3xl space-y-5 p-7">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-semibold text-[#1D2129]">沙箱配置</h2>
                     <p className="mt-1 text-xs text-[#86909C]">
-                      配置智能体运行代码脚本与 Semble 离线语义代码检索的隔离环境（大脑在外、沙盒在内、密钥零入箱）。
+                      默认内置断网 <strong>Docker 沙箱 + 离线 Semble</strong> 代码语义检索（大脑在外、沙盒在内、密钥零入箱）。
                     </p>
                   </div>
                   <button
@@ -995,7 +764,7 @@ export default function SettingsModal({
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#165DFF] hover:text-[#165DFF]"
                   >
                     <Box className="h-3.5 w-3.5" />
-                    {showRuntimes ? '返回沙箱卡片' : '查看实时活跃容器'}
+                    {showRuntimes ? '返回默认配置' : '查看实时活跃容器'}
                   </button>
                 </div>
 
@@ -1003,145 +772,162 @@ export default function SettingsModal({
                   <AssetsPage section="runtimes" agents={agents} onReloadGlobal={onReloadGlobal} />
                 ) : (
                   <>
-                    <div className="flex items-center justify-between rounded-xl border border-[#E5E7EB] px-4 py-3.5">
-                      <div>
-                        <div className="text-xs font-semibold text-[#1D2129]">允许在隔离沙箱中执行技能与分析脚本</div>
-                        <div className="mt-0.5 text-[11px] text-[#86909C]">
-                          开启后智能体可在断网 Docker 沙箱运行 Python/Excel 报表脚本及离线 MinishLab Semble 代码搜索
+                    <div className="flex items-start gap-3 rounded-xl border border-[#165DFF]/30 bg-[#EDF2FE]/40 p-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
+                        <Box className="h-5 w-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-[#1D2129]">Docker 断网沙箱 + 离线 Semble</span>
+                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            DEFAULT
+                          </span>
+                        </div>
+                        <div className="mt-1 text-xs text-[#4E5969]">
+                          隔离策略：--network=none · 预装 Python 3.12 + pandas / openpyxl / python-docx / Semble 离线模型
                         </div>
                       </div>
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 accent-[#165DFF]"
-                        checked={sandboxEnabled}
-                        onChange={(e) => {
-                          setSandboxEnabled(e.target.checked)
-                          notify(e.target.checked ? '已开启沙箱执行能力' : '已暂停沙箱脚本执行')
-                        }}
-                      />
                     </div>
 
-                    <div className="flex items-center gap-4 border-b border-[#F2F3F5] pb-2 text-xs">
-                      {[
-                        { id: 'all', label: '全部', cnt: 1 },
-                        { id: 'docker', label: 'Docker + Semble', cnt: 1 },
-                        { id: 'e2b', label: 'E2B', cnt: 0 },
-                        { id: 'opensandbox', label: 'OpenSandbox', cnt: 0 },
-                      ].map((f) => (
-                        <button
-                          key={f.id}
-                          onClick={() => setSandboxFilter(f.id as any)}
-                          className={`inline-flex items-center gap-1.5 border-b-2 pb-1.5 font-medium transition ${
-                            sandboxFilter === f.id
-                              ? 'border-[#165DFF] text-[#165DFF]'
-                              : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
-                          }`}
-                        >
-                          {f.label}
-                          <span className="rounded-full bg-[#F2F3F5] px-1.5 py-0 text-[10px]">{f.cnt}</span>
-                        </button>
-                      ))}
-                    </div>
+                    <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-5">
+                      <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5">
+                        <div>
+                          <div className="text-xs font-semibold text-[#1D2129]">允许在隔离沙箱中执行技能与分析脚本</div>
+                          <div className="mt-0.5 text-[11px] text-[#86909C]">
+                            开启后智能体可在断网容器内运行 Python/Excel 报表脚本及离线 Semble 代码检索
+                          </div>
+                        </div>
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 accent-[#165DFF]"
+                          checked={sandboxEnabled}
+                          onChange={(e) => setSandboxEnabled(e.target.checked)}
+                        />
+                      </label>
 
-                    {(sandboxFilter === 'all' || sandboxFilter === 'docker') ? (
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <div className="rounded-xl border border-[#E5E7EB] bg-[#F7F8FA]/80 p-4">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-semibold text-[#1D2129]">Docker 断网沙箱 + 离线 Semble</span>
-                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                              默认
-                            </span>
-                          </div>
-                          <div className="mt-1.5 space-y-1 font-mono text-[11px] text-[#4E5969]">
-                            <div>镜像：corpdock/sandbox:latest</div>
-                            <div>隔离：--network=none · 闲置 15 分钟自动回收</div>
-                            <div>内置：Python 3.12 + pandas/openpyxl + Semble v0.9</div>
-                          </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认沙箱镜像</label>
+                          <input
+                            value={sandboxImage}
+                            onChange={(e) => setSandboxImage(e.target.value)}
+                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
+                          />
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setSandboxFilter('e2b')}
-                          className="flex min-h-[108px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#D1D5DB] bg-white p-4 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
-                        >
-                          <Plus className="h-4 w-4 text-emerald-600" />
-                          接入远程云沙箱（E2B / OpenSandbox）
-                        </button>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">闲置自动回收（分钟）</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={sandboxIdleMins}
+                            onChange={(e) => setSandboxIdleMins(Number(e.target.value) || 15)}
+                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">单容器 CPU 上限（核）</label>
+                          <input
+                            type="number"
+                            step="0.5"
+                            min={0.5}
+                            value={sandboxCpu}
+                            onChange={(e) => setSandboxCpu(Number(e.target.value) || 0.5)}
+                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">单容器内存上限（MB）</label>
+                          <input
+                            type="number"
+                            step={128}
+                            min={256}
+                            value={sandboxMemMB}
+                            onChange={(e) => setSandboxMemMB(Number(e.target.value) || 512)}
+                            className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
+                          />
+                        </div>
                       </div>
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-[#E5E7EB] py-12 text-center text-xs text-[#86909C]">
-                        暂未配置 {sandboxFilter.toUpperCase()} 远程沙箱实例；当前默认使用本机 Docker + Semble 离线断网沙箱（零云端费用）。
-                      </div>
-                    )}
+
+                      <button
+                        type="button"
+                        onClick={saveDefaultSandboxConfig}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        保存默认配置
+                      </button>
+                    </div>
                   </>
                 )}
               </div>
             )}
 
-            {/* 5E. PLUGGABLE WIKI ENGINE */}
+            {/* 5E. DEFAULT WIKI ENGINE (CorpDock Built-in Dual-Source Living Wiki) */}
             {section === 'wiki_engine' && (
-              <div className="max-w-4xl space-y-5 p-7">
+              <div className="max-w-3xl space-y-5 p-7">
                 <div>
                   <h2 className="text-lg font-semibold text-[#1D2129]">Living Wiki 与代码 DeepWiki 引擎</h2>
                   <p className="mt-1 text-xs text-[#86909C]">
-                    管理企业知识库活文档与私有代码仓 DeepWiki 合成引擎，支持外接独立部署的 DeepWiki-Open 服务。
+                    默认内置 <strong>CorpDock 双源 Wiki 引擎</strong>，统一支撑企业知识库活文档与私有代码仓离线 Semble DeepWiki 合成。
                   </p>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="flex items-start gap-3 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA]/80 p-4">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
-                      <Sparkles className="h-5 w-5" />
+
+                <div className="flex items-start gap-3 rounded-xl border border-[#165DFF]/30 bg-[#EDF2FE]/40 p-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF2FE] text-[#165DFF]">
+                    <Sparkles className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-semibold text-[#1D2129]">CorpDock 双源 Wiki 引擎</span>
+                      <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        DEFAULT
+                      </span>
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-[#1D2129]">CorpDock 双源 Wiki 引擎</span>
-                        <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                          默认
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-xs text-[#86909C]">
-                        WeKnora 活文档规范 + 离线 Semble 代码分析 + Mermaid 自动绘图 + Lint 诊断
-                      </div>
+                    <div className="mt-0.5 text-xs text-[#4E5969]">
+                      知识库 Living Wiki + 私有代码仓离线 Semble DeepWiki + Mermaid 架构绘图 + [[双向链接]] + Lint 健康诊断
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setAddEnginePanel(addEnginePanel === 'deepwiki' ? '' : 'deepwiki')}
-                    className="flex min-h-[82px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[#D1D5DB] bg-white p-4 text-xs font-medium text-[#4E5969] hover:border-[#165DFF] hover:text-[#165DFF]"
-                  >
-                    <Plus className="h-4 w-4 text-emerald-600" />
-                    {wikiPlugins.deepwiki_external_enabled ? '管理已接入 DeepWiki-Open' : '接入外部 DeepWiki-Open 服务'}
-                  </button>
                 </div>
 
-                {addEnginePanel === 'deepwiki' && (
-                  <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-4">
-                    <label className="inline-flex items-center gap-2 text-xs font-medium text-[#1D2129]">
-                      <input
-                        type="checkbox"
-                        checked={!!wikiPlugins.deepwiki_external_enabled}
-                        onChange={(e) =>
-                          setWikiPlugins({ ...wikiPlugins, deepwiki_external_enabled: e.target.checked })
-                        }
-                      />
-                      启用外部 DeepWiki-Open / OpenDeepWiki 服务
-                    </label>
-                    <input
-                      value={wikiPlugins.deepwiki_base_url || ''}
-                      onChange={(e) => setWikiPlugins({ ...wikiPlugins, deepwiki_base_url: e.target.value })}
-                      placeholder="http://127.0.0.1:8001"
-                      className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                    />
-                    <button
-                      onClick={() =>
-                        saveWikiPlugin(!!wikiPlugins.deepwiki_external_enabled, wikiPlugins.deepwiki_base_url || '')
-                      }
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white"
+                <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-5">
+                  <div className="text-xs font-semibold text-[#1D2129]">默认 Wiki 合成参数</div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认文档生成粒度</label>
+                    <select
+                      value={wikiPlugins.default_granularity || 'standard'}
+                      onChange={(e) => setWikiPlugins({ ...wikiPlugins, default_granularity: e.target.value })}
+                      className="h-8 w-full max-w-xs rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
                     >
-                      <Save className="h-3.5 w-3.5" />
-                      保存 Wiki 引擎配置
-                    </button>
+                      <option value="concise">精简概览（concise · 省 Token 快速总览）</option>
+                      <option value="standard">标准详略（standard · 推荐）</option>
+                      <option value="comprehensive">深度全面（comprehensive · 细粒度模块拆解）</option>
+                    </select>
                   </div>
-                )}
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5">
+                    <div>
+                      <div className="text-xs font-medium text-[#1D2129]">自动生成 Mermaid 架构图与流程图</div>
+                      <div className="mt-0.5 text-[11px] text-[#86909C]">
+                        开启后合成知识库活文档与代码 DeepWiki 时自动插入可交互渲染的 Mermaid 图表
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-[#165DFF]"
+                      checked={wikiPlugins.auto_mermaid !== false}
+                      onChange={(e) => setWikiPlugins({ ...wikiPlugins, auto_mermaid: e.target.checked })}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={saveDefaultWikiConfig}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#165DFF] px-3.5 text-xs font-medium text-white hover:bg-[#0E42D2]"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    保存默认配置
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1193,7 +979,6 @@ export default function SettingsModal({
                     ))}
                   </div>
                 </div>
-                {testMsg && <div className="text-xs text-[#4E5969]">{testMsg}</div>}
               </div>
             )}
           </div>
