@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.70] - 2026-12-10
+### Security & Hardened — Tri-IM Mandatory Webhook Signature Enforcement, Card Approval RBAC & Cross-Platform Leak Closure
+- **Mandatory Webhook Signature Verification (`im_v2_handlers.go`, `im_security_test.go`)**: Closed a signature-omission bypass across Feishu, DingTalk, and WeCom webhooks (`POST /webhook` and WeCom `GET /webhook?echostr=...`) — whenever an encrypted channel secret is configured, omitting signature headers now fails closed with `401 Unauthorized` (preserving Feishu's stateless `url_verification` challenge).
+- **IM Interactive Card Approval RBAC & Anti-Spoofing (`im_v2_handlers.go`, `rbac_guard.go`)**: Enforced bound/active `dept_admin`/`super_admin` verification before processing HITL card approvals over IM webhooks (blocking unbound guests, offboarded staff, and non-admin self-approvals with `403` + audit `im_card_approval_denied`), bound `POST /card-callback` reviewer strictly to the authenticated JWT principal, and locked `GET /api/v1/channels/bridge-status` to `dept_admin`/`super_admin` to prevent colleague external-ID scraping.
+- **Cross-Channel Async Reply Isolation & Bounded Queues (`gov/im_outbound.go`, `im_v2_handlers.go`, `drivers/im_manager.go`)**: Added `DeliverIMNotificationToPlatform` so `?async=1` replies deliver strictly to the originating IM platform instead of broadcasting across all platforms, bounded async worker concurrency to 16 in-flight runs (`429` backpressure), and enforced a hard `4096`-entry cap on the IM event deduplication cache. Expanded `make smoke` to 42 live assertions.
+
 ## [0.1.69] - 2026-12-10
 ### Polished — Complete 17-Tab Settings Modal A11y Zero-Issue Sweep & Deep-Emerald Harmony
 - **Zero-Issue Settings & Modals Accessibility (`EnterprisePage.tsx`, `TracesPage.tsx`, `StorageCenterPage.tsx`, `WebSearchSettingsPanel.tsx`, `SecurityCenterPage.tsx`, `PolicyManagerPanel.tsx`, `ModelsPage.tsx`, `CommandsMemoryPage.tsx`, `AssetsPage.tsx`, `BillingPage.tsx`, `SettingsModal.tsx`)**: Added semantic `id`/`name`/`htmlFor`/`aria-label` across 100% of Settings tabs, filter bars, and nested creation/editing modals, eliminated unlabeled icon-only delete/close buttons, and replaced non-control `<label>` wrappers with semantic `<div>` labels.

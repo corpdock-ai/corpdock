@@ -389,3 +389,43 @@ func BroadcastIMNotification(ctx context.Context, store *db.Store, vault *crypto
 	wg.Wait()
 	return results
 }
+
+// DeliverIMNotificationToPlatform sends an outbound card strictly to the single specified IM platform
+// (e.g. async replies for Feishu only go to Feishu, never leaking across DingTalk/WeCom groups).
+func DeliverIMNotificationToPlatform(ctx context.Context, store *db.Store, vault *crypto.Vault, platform string, msg IMOutboundMessage) *IMOutboundResult {
+	if store == nil || store.Pool == nil {
+		return nil
+	}
+	plat := strings.ToLower(strings.TrimSpace(platform))
+	if plat == "" {
+		return nil
+	}
+	qCtx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	var encURL, encSign string
+	err := store.Pool.QueryRow(qCtx, `
+		SELECT COALESCE(outbound_webhook_enc,''), COALESCE(outbound_sign_enc,'')
+		FROM channel_configs
+		WHERE platform=$1 AND COALESCE(outbound_webhook_enc,'') <> ''
+	`, plat).Scan(&encURL, &encSign)
+	if err != nil || strings.TrimSpace(encURL) == "" {
+		return nil
+	}
+	decURL := strings.TrimSpace(encURL)
+	decSign := strings.TrimSpace(encSign)
+	if vault != nil {
+		if d, err := vault.Decrypt(encURL); err == nil {
+			decURL = strings.TrimSpace(d)
+		}
+		if encSign != "" {
+			if d, err := vault.Decrypt(encSign); err == nil {
+				decSign = strings.TrimSpace(d)
+			}
+		}
+	}
+	if decURL == "" {
+		return nil
+	}
+	res := DeliverIMWebhook(qCtx, plat, decURL, decSign, msg, false)
+	return &res
+}

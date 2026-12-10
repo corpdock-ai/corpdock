@@ -277,18 +277,101 @@ func (s *Server) handleChannelBridgeStatus(w http.ResponseWriter, r *http.Reques
 	})
 }
 
+func isValidIMPlatform(plat string) bool {
+	switch strings.ToLower(strings.TrimSpace(plat)) {
+	case "feishu", "dingtalk", "wecom":
+		return true
+	default:
+		return false
+	}
+}
+
+// canApproveIMCardUser enforces that only active, bound dept_admin or super_admin users
+// may approve/reject high-risk HITL cards via IM webhooks.
+func canApproveIMCardUser(ru resolvedIMUser) (bool, string) {
+	if !ru.Found {
+		return false, "未绑定企业账号，禁止通过 IM 卡片执行高危工具审批"
+	}
+	if ru.Status == "disabled" {
+		return false, "该员工已离职停权，IM 审批权限已同步吊销"
+	}
+	if ru.Role != "super_admin" && ru.Role != "dept_admin" {
+		return false, "仅部门主管或企业超级管理员可通过 IM 卡片批准/拒绝高危操作"
+	}
+	return true, ""
+}
+
+// verifyIMWebhookSignature enforces mandatory cryptographic signature + ±5m replay verification
+// whenever a channel secret is configured (blocking header-omission bypasses).
+// Only Feishu's stateless url_verification challenge ping is exempted from requiring a signature header.
+func verifyIMWebhookSignature(plat, secret string, r *http.Request, raw []byte) (bool, string) {
+	secret = strings.TrimSpace(secret)
+	if secret == "" {
+		return true, ""
+	}
+	switch plat {
+	case "feishu":
+		sig := strings.TrimSpace(r.Header.Get("X-Lark-Signature"))
+		if sig == "" {
+			var probe struct {
+				Type      string `json:"type"`
+				Challenge string `json:"challenge"`
+			}
+			if json.Unmarshal(raw, &probe) == nil && probe.Type == "url_verification" && probe.Challenge != "" {
+				return true, ""
+			}
+			return false, "missing X-Lark-Signature header"
+		}
+		ts := r.Header.Get("X-Lark-Request-Timestamp")
+		if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
+			!drivers.VerifyFeishuSignature(ts, r.Header.Get("X-Lark-Request-Nonce"), secret, raw, sig) {
+			return false, "invalid or expired feishu signature"
+		}
+		return true, ""
+	case "dingtalk":
+		sig := strings.TrimSpace(r.Header.Get("sign"))
+		if sig == "" {
+			return false, "missing dingtalk sign header"
+		}
+		ts := r.Header.Get("timestamp")
+		if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
+			!drivers.VerifyDingTalkSignature(ts, secret, sig) {
+			return false, "invalid or expired dingtalk signature"
+		}
+		return true, ""
+	case "wecom":
+		sig := strings.TrimSpace(r.URL.Query().Get("msg_signature"))
+		if sig == "" {
+			return false, "missing wecom msg_signature query parameter"
+		}
+		ts := r.URL.Query().Get("timestamp")
+		if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
+			!drivers.VerifyWeComSignature(secret, ts, r.URL.Query().Get("nonce"), "", sig) {
+			return false, "invalid or expired wecom signature"
+		}
+		return true, ""
+	default:
+		return false, "unsupported platform"
+	}
+}
+
 func (s *Server) handleChannelWebhookGet(w http.ResponseWriter, r *http.Request) {
-	plat := strings.ToLower(r.PathValue("platform"))
-	// WeCom URL verification echostr (verifies msg_signature when token & signature are both supplied)
+	plat := strings.ToLower(strings.TrimSpace(r.PathValue("platform")))
+	if !isValidIMPlatform(plat) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "platform must be feishu, dingtalk, or wecom"})
+		return
+	}
+	// WeCom URL verification echostr (mandatory msg_signature check whenever channel secret is configured)
 	if echostr := r.URL.Query().Get("echostr"); echostr != "" {
-		if sig := r.URL.Query().Get("msg_signature"); sig != "" && s.store != nil && s.vault != nil {
+		if s.store != nil && s.vault != nil {
 			var encSecret string
 			_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encSecret)
-			if secret, _ := s.vault.Decrypt(encSecret); secret != "" {
-				if !drivers.VerifyWeComSignature(secret, r.URL.Query().Get("timestamp"), r.URL.Query().Get("nonce"), echostr, sig) {
+			if secret, _ := s.vault.Decrypt(encSecret); strings.TrimSpace(secret) != "" {
+				sig := strings.TrimSpace(r.URL.Query().Get("msg_signature"))
+				if sig == "" || !drivers.VerifyWeComSignature(strings.TrimSpace(secret), r.URL.Query().Get("timestamp"), r.URL.Query().Get("nonce"), echostr, sig) {
 					s.imManager.RecordSignatureRejected(plat)
 					s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"stage": "url_verify"})
-					writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid wecom echostr signature"})
+					writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or missing wecom echostr signature"})
 					return
 				}
 			}
@@ -306,52 +389,27 @@ func (s *Server) handleChannelWebhookGet(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request) {
-	plat := strings.ToLower(r.PathValue("platform"))
+	plat := strings.ToLower(strings.TrimSpace(r.PathValue("platform")))
+	if !isValidIMPlatform(plat) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "platform must be feishu, dingtalk, or wecom"})
+		return
+	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
 	if err != nil || len(raw) == 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "empty payload"})
 		return
 	}
 
-	// Cryptographic signature & replay-window verification when channel secret and platform signature header are provided
+	// Mandatory cryptographic signature & replay-window verification whenever channel secret is configured
 	if s.store != nil && s.vault != nil {
 		var encSecret string
 		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encSecret)
-		if secret, _ := s.vault.Decrypt(encSecret); secret != "" {
-			switch plat {
-			case "feishu":
-				if sig := r.Header.Get("X-Lark-Signature"); sig != "" {
-					ts := r.Header.Get("X-Lark-Request-Timestamp")
-					if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
-						!drivers.VerifyFeishuSignature(ts, r.Header.Get("X-Lark-Request-Nonce"), secret, raw, sig) {
-						s.imManager.RecordSignatureRejected(plat)
-						s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"timestamp": ts})
-						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired feishu signature"})
-						return
-					}
-				}
-			case "dingtalk":
-				if sig := r.Header.Get("sign"); sig != "" {
-					ts := r.Header.Get("timestamp")
-					if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
-						!drivers.VerifyDingTalkSignature(ts, secret, sig) {
-						s.imManager.RecordSignatureRejected(plat)
-						s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"timestamp": ts})
-						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired dingtalk signature"})
-						return
-					}
-				}
-			case "wecom":
-				if sig := r.URL.Query().Get("msg_signature"); sig != "" {
-					ts := r.URL.Query().Get("timestamp")
-					if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
-						!drivers.VerifyWeComSignature(secret, ts, r.URL.Query().Get("nonce"), "", sig) {
-						s.imManager.RecordSignatureRejected(plat)
-						s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"timestamp": ts})
-						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired wecom signature"})
-						return
-					}
-				}
+		if secret, _ := s.vault.Decrypt(encSecret); strings.TrimSpace(secret) != "" {
+			if ok, reason := verifyIMWebhookSignature(plat, secret, r, raw); !ok {
+				s.imManager.RecordSignatureRejected(plat)
+				s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"reason": reason})
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": reason})
+				return
 			}
 		}
 	}
@@ -376,11 +434,21 @@ func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if msg.IsCardAction && msg.ApprovalID != "" {
-		reviewer := msg.ExternalUserID
-		if ru := s.resolveIMUserBinding(r.Context(), plat, msg.ExternalUserID); ru.Found {
-			reviewer = ru.DisplayName
+		ru := s.resolveIMUserBinding(r.Context(), plat, msg.ExternalUserID)
+		if allowed, denyMsg := canApproveIMCardUser(ru); !allowed {
+			s.imManager.RecordInbound(plat, true)
+			s.audit(r.Context(), r, "im_card_approval_denied", "approval", msg.ApprovalID, map[string]any{
+				"platform": plat, "external_user_id": msg.ExternalUserID, "user_id": ru.UserID, "role": ru.Role, "status": ru.Status, "reason": denyMsg,
+			})
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"ok":                  false,
+				"blocked":             true,
+				"error":               denyMsg,
+				"native_card_payload": drivers.BuildPlatformReplyCard(plat, "审批权限不足 · 已拦截", denyMsg, nil, nil, firstNonEmptyLocal(ru.DepartmentName, "未授权")),
+			})
+			return
 		}
-		res := s.resolveIMCardApproval(r.Context(), r, plat, msg.ApprovalID, msg.Approved, reviewer)
+		res := s.resolveIMCardApproval(r.Context(), r, plat, msg.ApprovalID, msg.Approved, ru.DisplayName)
 		writeJSON(w, http.StatusOK, res)
 		return
 	}
@@ -390,21 +458,35 @@ func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request
 	}
 
 	// Production fast-ack mode (?async=1): ack within <10ms to avoid Feishu/DingTalk 3s webhook timeouts,
-	// run Agent asynchronously, and push the result to the platform's configured outbound webhook if present.
+	// enforce bounded concurrency (max 16 in-flight), and deliver reply ONLY back to the originating platform.
 	if r.URL.Query().Get("async") == "1" {
+		if s.imAsyncSem != nil {
+			select {
+			case s.imAsyncSem <- struct{}{}:
+			default:
+				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "IM async worker pool saturated, please retry shortly"})
+				return
+			}
+		}
 		go func(m *drivers.IMIncomingMessage) {
+			if s.imAsyncSem != nil {
+				defer func() { <-s.imAsyncSem }()
+			}
 			bgCtx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 			defer cancel()
 			res := s.executeIMBridgeMessage(bgCtx, nil, plat, m.ExternalUserID, m.ChatID, m.Text, true)
 			reply, _ := res["reply_text"].(string)
 			if strings.TrimSpace(reply) != "" {
-				gov.BroadcastIMNotification(bgCtx, s.store, s.vault, gov.IMOutboundMessage{
+				out := gov.DeliverIMNotificationToPlatform(bgCtx, s.store, s.vault, plat, gov.IMOutboundMessage{
 					Title:        fmt.Sprintf("CorpDock · %s 异步回复", platDisplayName(plat)),
 					Status:       "success",
 					Source:       "im_async_reply",
 					MarkdownBody: reply,
 					MetaLines:    []string{"渠道: " + platDisplayName(plat), "消息 ID: " + m.MessageID},
 				})
+				if out != nil {
+					s.imManager.RecordOutbound(plat, out.OK)
+				}
 			}
 		}(msg)
 		writeJSON(w, http.StatusOK, map[string]any{
@@ -499,11 +581,19 @@ func (s *Server) handleChannelSimulate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleChannelCardCallback(w http.ResponseWriter, r *http.Request) {
-	plat := strings.ToLower(r.PathValue("platform"))
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可执行 IM 审批卡片回调"})
+		return
+	}
+	plat := strings.ToLower(strings.TrimSpace(r.PathValue("platform")))
+	if !isValidIMPlatform(plat) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "platform must be feishu, dingtalk, or wecom"})
+		return
+	}
 	var body struct {
 		ApprovalID string `json:"approval_id"`
 		Approved   bool   `json:"approved"`
-		Reviewer   string `json:"reviewer"`
 	}
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -516,8 +606,8 @@ func (s *Server) handleChannelCardCallback(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "approval_id is required"})
 		return
 	}
-	p := PrincipalFromContext(r.Context())
-	reviewer := firstNonEmptyLocal(body.Reviewer, p.DisplayName)
+	// Always bind reviewer identity strictly to authenticated JWT principal (prevent spoofing)
+	reviewer := firstNonEmptyLocal(p.DisplayName, p.UserID)
 	res := s.resolveIMCardApproval(r.Context(), r, plat, body.ApprovalID, body.Approved, reviewer)
 	writeJSON(w, http.StatusOK, res)
 }

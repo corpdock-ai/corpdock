@@ -76,8 +76,13 @@ func NewIMManager() *IMManager {
 	}
 }
 
+const (
+	maxIMDedupEntries  = 4096
+	maxIMSessionEpochs = 4096
+)
+
 // CheckAndMarkEvent deduplicates retried IM webhook deliveries (e.g. Feishu 3s timeout retries)
-// using a bounded in-memory TTL cache keyed by platform + message/event ID.
+// using a strictly bounded in-memory TTL cache keyed by platform + message/event ID.
 func (m *IMManager) CheckAndMarkEvent(platform, eventID string) bool {
 	if m == nil {
 		return false
@@ -108,8 +113,39 @@ func (m *IMManager) CheckAndMarkEvent(platform, eventID string) bool {
 			}
 		}
 	}
+	// Hard cap against unique-ID flood attacks within the TTL window
+	if len(m.dedupCache) >= maxIMDedupEntries {
+		// Evict earliest-expiring entries down to 75% capacity
+		target := maxIMDedupEntries * 3 / 4
+		for len(m.dedupCache) >= target {
+			var oldestKey string
+			var oldestExp time.Time
+			first := true
+			for k, exp := range m.dedupCache {
+				if first || exp.Before(oldestExp) {
+					oldestKey = k
+					oldestExp = exp
+					first = false
+				}
+			}
+			if oldestKey == "" {
+				break
+			}
+			delete(m.dedupCache, oldestKey)
+		}
+	}
 	m.dedupCache[key] = now.Add(ttl)
 	return false
+}
+
+// DedupCacheSize returns the current number of cached event keys (primarily for tests & telemetry).
+func (m *IMManager) DedupCacheSize() int {
+	if m == nil {
+		return 0
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.dedupCache)
 }
 
 // RecordSignatureRejected increments the per-platform invalid signature / replay counter.
@@ -149,6 +185,17 @@ func (m *IMManager) RotateChatSession(platform, chatID, userID string) string {
 	baseKey := plat + "|" + strings.TrimSpace(chatID) + "|" + strings.TrimSpace(userID)
 	if m != nil {
 		m.mu.Lock()
+		if len(m.sessionEpochs) >= maxIMSessionEpochs {
+			// Prevent unbounded growth on synthetic chat IDs
+			if _, exists := m.sessionEpochs[baseKey]; !exists {
+				for k := range m.sessionEpochs {
+					delete(m.sessionEpochs, k)
+					if len(m.sessionEpochs) < maxIMSessionEpochs*3/4 {
+						break
+					}
+				}
+			}
+		}
 		m.sessionEpochs[baseKey]++
 		m.mu.Unlock()
 	}

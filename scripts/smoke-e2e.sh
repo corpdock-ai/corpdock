@@ -123,6 +123,9 @@ rbac_cases = [
     ("member blocked on GET /api/v1/connectors/stats -> 403", "GET", "/api/v1/connectors/stats", t_fin, None, 403),
     ("member blocked on GET /api/v1/runtimes -> 403", "GET", "/api/v1/runtimes", t_fin, None, 403),
     ("member blocked on GET /api/v1/evals/suites -> 403", "GET", "/api/v1/evals/suites", t_fin, None, 403),
+    ("member blocked on GET /api/v1/channels/bridge-status -> 403", "GET", "/api/v1/channels/bridge-status", t_fin, None, 403),
+    ("member blocked on POST /api/v1/channels/feishu/card-callback -> 403", "POST", "/api/v1/channels/feishu/card-callback", t_fin, {"approval_id": "appr-smoke", "approved": True}, 403),
+    ("unbound IM webhook card approval blocked -> 403", "POST", "/api/v1/channels/feishu/webhook", None, {"open_id": "guest_evil_999", "action": {"value": {"approval_id": "appr-smoke", "approved": True}}}, 403),
     ("admin self-disable lockout guard -> 400", "PATCH", "/api/v1/users/user-admin", t_admin, {"status": "disabled"}, 400),
     ("admin allowed on GET /api/v1/storage/objects -> 200", "GET", "/api/v1/storage/objects", t_admin, None, 200),
 ]
