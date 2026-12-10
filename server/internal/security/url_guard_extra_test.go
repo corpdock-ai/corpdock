@@ -51,6 +51,9 @@ func TestValidateServiceEndpointURL_MetadataAndLAN(t *testing.T) {
 		"file:///etc/passwd",
 		"gopher://127.0.0.1:6379/",
 		"http:///no-host",
+		"http://corpdock-rustfs:9000",
+		"http://corpdock-postgres:5432",
+		"http://corpdock-server:8080",
 	}
 	for _, u := range blocked {
 		if err := ValidateServiceEndpointURL(u); err == nil {

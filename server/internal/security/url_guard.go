@@ -117,6 +117,12 @@ func ValidateServiceEndpointURL(rawURL string) error {
 		host == "169.254.169.254" || host == "100.100.100.200" {
 		return fmt.Errorf("SSRF 防护拦截：禁止访问云厂商元数据服务 %q", host)
 	}
+	if host == "postgres" || host == "corpdock-postgres" ||
+		host == "rustfs" || host == "corpdock-rustfs" ||
+		host == "docreader" || host == "corpdock-docreader" ||
+		host == "corpdock-server" || host == "corpdock-web" {
+		return fmt.Errorf("SSRF 防护拦截：禁止外部连接器或插件探针访问平台内部基础设施容器 %q", host)
+	}
 	if ip := net.ParseIP(host); ip != nil {
 		if v4 := ip.To4(); v4 != nil {
 			ip = v4

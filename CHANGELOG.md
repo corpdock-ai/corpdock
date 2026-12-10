@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.50] - 2026-12-10
+### Added & Security Fix — One-Command Live E2E Smoke Suite (`make smoke`) & Internal Container SSRF Guard
+- **One-Command Live E2E & Security Smoke Harness (`scripts/smoke-e2e.sh` + `make smoke`)**: Added a 27-point zero-residue automated live stack verifier covering health/PG17/HNSW/RustFS, Nginx frontend, 3-role JWT auth, Prometheus `/metrics`, RBAC policy firewall, cross-department KB/Graph/FAQ/Wiki IDOR guards, SSRF guards, Feishu webhook challenge handshake, and OpenAI Gateway `cd_sk_...` create/verify/revoke/delete lifecycle. Wired `bash -n scripts/smoke-e2e.sh` into GitHub Actions CI.
+- **Security Fix (`ValidateServiceEndpointURL`)**: Blocked internal platform infrastructure containers (`postgres`, `corpdock-postgres`, `rustfs`, `corpdock-rustfs`, `docreader`, `corpdock-docreader`, `corpdock-server`, `corpdock-web`) from being targeted by MCP Connector probes or admin plugin URLs while preserving legitimate enterprise LAN ERP, Ollama, and self-hosted SearXNG endpoints.
+
 ## [0.1.49] - 2026-12-10
 ### Security Hardening — Full Backend IDOR & RBAC Audit (Storage, Graph, Wiki, FAQ, Traces)
 - **Strict Object Storage Download Prefix Guard & Bucket Listing Lockdown**: Removed blanket public auth exemption on `/api/v1/storage/download`; unauthenticated inline access now permits ONLY sanitized `kb-images/` and `chat-images/` prefixes with `?inline=1` (rejecting `..`/`\` traversal). All private keys (`artifacts/`, `wiki/code-repos/`, `wiki/exports/`, `kb-docs/`, `uploads/`) and `GET /api/v1/storage/objects` now strictly enforce `super_admin` authentication (`auth_rbac.go`, `rbac_guard.go`, `storage_v11_handlers.go`). Upgraded `StorageCenterPage.tsx` object downloads to JWT-authenticated `downloadWithAuth`.

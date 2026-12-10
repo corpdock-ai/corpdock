@@ -1,4 +1,4 @@
-.PHONY: up down restart rebuild ps logs test build-web backup doctor
+.PHONY: up down restart rebuild ps logs test build-web backup doctor smoke
 
 up:
 	docker compose up -d
@@ -32,3 +32,6 @@ doctor:
 	@curl -sf http://localhost:8080/api/v1/health | python3 -m json.tool
 	@echo "=== CorpDock Diagnostics ==="
 	@curl -sf -H "X-CorpDock-User-ID: user-admin" http://localhost:8080/api/v1/system/diagnostics | python3 -m json.tool
+
+smoke:
+	bash scripts/smoke-e2e.sh

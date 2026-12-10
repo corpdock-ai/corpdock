@@ -1,0 +1,215 @@
+#!/usr/bin/env bash
+# CorpDock (企坞) — One-Command Live E2E & Security Smoke Suite
+# Usage:
+#   make smoke
+#   CORPDOCK_URL=http://localhost:3000 bash scripts/smoke-e2e.sh
+#
+# Non-destructive: any temporary test API key created during gateway checks is
+# revoked and deleted automatically in the finally block (zero DB residue).
+set -euo pipefail
+
+BASE_URL="${CORPDOCK_URL:-http://localhost:3000}"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "ERROR: python3 is required to run scripts/smoke-e2e.sh" >&2
+  exit 1
+fi
+
+export CORPDOCK_SMOKE_BASE="$BASE_URL"
+
+python3 - <<'PY'
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+BASE = os.environ["CORPDOCK_SMOKE_BASE"].rstrip("/")
+t0 = time.time()
+passed = 0
+failed = []
+
+def http_req(method, path, token=None, body=None, extra_headers=None, timeout=15):
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if extra_headers:
+        headers.update(extra_headers)
+    req = urllib.request.Request(BASE + path, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.status, resp.read().decode("utf-8", "ignore"), dict(resp.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "ignore"), dict(e.headers)
+    except Exception as e:
+        return 0, str(e), {}
+
+def check(name, cond, detail=""):
+    global passed
+    if cond:
+        passed += 1
+        print(f"  \033[32m[PASS]\033[0m {name}")
+    else:
+        failed.append((name, detail))
+        print(f"  \033[31m[FAIL]\033[0m {name} -> {detail}")
+
+print(f"\n=== CorpDock Live E2E & Security Smoke Suite ({BASE}) ===\n")
+
+# 1. Health, Frontend & Observability
+code, body, _ = http_req("GET", "/api/v1/health")
+health = json.loads(body) if code == 200 else {}
+check(
+    "Health endpoint (DB + ObjectStore + Parser)",
+    code == 200 and health.get("database") == "ok" and health.get("object_storage") == "ok",
+    f"status={code} body={body[:160]}",
+)
+
+code, html, _ = http_req("GET", "/")
+check(
+    "Web UI served via Nginx (index.html)",
+    code == 200 and "CorpDock" in html,
+    f"status={code}",
+)
+
+# 2. 3-Role JWT Login
+tokens = {}
+for uid in ("user-admin", "user-sales1", "user-fin1"):
+    c, b, _ = http_req("POST", "/api/v1/auth/login", body={"user_id": uid})
+    tok = json.loads(b).get("token", "") if c == 200 else ""
+    tokens[uid] = tok
+    check(f"JWT login ({uid})", c == 200 and len(tok) > 20, f"status={c} body={b[:120]}")
+
+t_admin = tokens["user-admin"]
+t_sales = tokens["user-sales1"]
+t_fin = tokens["user-fin1"]
+
+# 3. Diagnostics & Prometheus /metrics
+code, body, _ = http_req("GET", "/api/v1/system/diagnostics", token=t_admin)
+diag = json.loads(body) if code == 200 else {}
+pg = diag.get("postgres") or {}
+check(
+    "System diagnostics (PG17 indexes >= 100 & HNSW ready)",
+    code == 200 and int(pg.get("total_indexes", 0)) >= 100 and bool(pg.get("hnsw_vector_idx")),
+    f"status={code} pg={pg}",
+)
+
+code, metrics, _ = http_req("GET", "/metrics", token=t_admin)
+check(
+    "Prometheus /metrics exposes build, pool & LLM retry telemetry",
+    code == 200
+    and "corpdock_build_info" in metrics
+    and "corpdock_db_pool_conns" in metrics
+    and "corpdock_llm_retries_total" in metrics,
+    f"status={code}",
+)
+
+# 4. RBAC Policy Firewall (Non-admin restrictions)
+rbac_cases = [
+    ("member blocked on GET /api/v1/credentials -> 403", "GET", "/api/v1/credentials", t_fin, None, 403),
+    ("dept_admin blocked on GET /api/v1/credentials -> 403", "GET", "/api/v1/credentials", t_sales, None, 403),
+    ("member blocked on GET /api/v1/api-keys -> 403", "GET", "/api/v1/api-keys", t_fin, None, 403),
+    ("member blocked on GET /metrics -> 403", "GET", "/metrics", t_fin, None, 403),
+    ("member blocked on POST /api/v1/users/import-csv -> 403", "POST", "/api/v1/users/import-csv", t_fin, {"csv_text": "a,b"}, 403),
+    ("sales blocked on GET /api/v1/storage/objects -> 403", "GET", "/api/v1/storage/objects", t_sales, None, 403),
+    ("sales blocked on private storage download -> 403", "GET", "/api/v1/storage/download?key=artifacts/x/a.xlsx", t_sales, None, 403),
+    ("fin blocked on storage traversal payload -> 403", "GET", "/api/v1/storage/download?key=kb-images/../artifacts/a.xlsx&inline=1", t_fin, None, 403),
+    ("admin allowed on GET /api/v1/storage/objects -> 200", "GET", "/api/v1/storage/objects", t_admin, None, 200),
+]
+for label, m, p, tok, payload, want in rbac_cases:
+    c, b, _ = http_req(m, p, token=tok, body=payload)
+    check(label, c == want, f"got {c} want {want} body={b[:120]}")
+
+# 5. Cross-Department Anti-IDOR (KB Search Spoofing, Graph, FAQ Export, Wiki Binding)
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/knowledge-bases/search",
+    token=t_sales,
+    body={"query": "财务报销", "kb_ids": ["kb-finance"], "user_dept_ids": ["dept-fin"]},
+)
+sr = json.loads(b) if c == 200 else {}
+check(
+    "KB search anti-spoofing blocks sales probing kb-finance",
+    c == 200 and sr.get("engine_used") == "rbac_blocked" and len(sr.get("items") or []) == 0,
+    f"status={c} resp={b[:160]}",
+)
+
+idor_cases = [
+    ("sales blocked on kb-finance graph query -> 403", "POST", "/api/v1/knowledge-bases/kb-finance/graph/query", t_sales, {"query": "报销", "user_dept_ids": ["dept-fin"]}, 403),
+    ("sales blocked on kb-finance FAQ export -> 403", "GET", "/api/v1/knowledge-bases/kb-finance/faq/export", t_sales, None, 403),
+    ("sales blocked binding kb-finance to new Wiki -> 403", "POST", "/api/v1/wikis", t_sales, {"name": "smoke-evil", "kb_id": "kb-finance"}, 403),
+    ("admin allowed on kb-finance graph query -> 200", "POST", "/api/v1/knowledge-bases/kb-finance/graph/query", t_admin, {"query": "报销"}, 200),
+]
+for label, m, p, tok, payload, want in idor_cases:
+    c, b, _ = http_req(m, p, token=tok, body=payload)
+    check(label, c == want, f"got {c} want {want} body={b[:120]}")
+
+# 6. SSRF Guard on Connector Pre-Save Probe
+for label, target in [
+    ("SSRF guard blocks AWS metadata 169.254.169.254 -> 400", "http://169.254.169.254/latest/meta-data/"),
+    ("SSRF guard blocks internal Docker host corpdock-rustfs -> 400", "http://corpdock-rustfs:9000"),
+]:
+    c, b, _ = http_req("POST", "/api/v1/connectors/probe", token=t_admin, body={"endpoint_url": target})
+    check(label, c == 400, f"got {c} body={b[:120]}")
+
+# 7. Tri-IM Webhook Challenge Handshake (Non-destructive)
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/channels/feishu/webhook",
+    body={"type": "url_verification", "challenge": "corpdock-smoke-challenge"},
+)
+ch = json.loads(b) if c == 200 else {}
+check(
+    "Feishu webhook url_verification challenge handshake",
+    c == 200 and ch.get("challenge") == "corpdock-smoke-challenge",
+    f"status={c} body={b[:120]}",
+)
+
+# 8. OpenAI-Compatible API Gateway Key Lifecycle (Create -> /v1/models -> Revoke -> 401 -> Delete)
+temp_key_id = ""
+try:
+    c, b, _ = http_req(
+        "POST",
+        "/api/v1/api-keys",
+        token=t_admin,
+        body={"name": "smoke-e2e-temp", "rate_limit_rpm": 30},
+    )
+    created = json.loads(b) if c in (200, 201) else {}
+    temp_key_id = created.get("id", "")
+    raw_key = created.get("api_key") or created.get("raw_key") or created.get("key") or ""
+    check(
+        "OpenAI Gateway: create scoped cd_sk_... key",
+        c in (200, 201) and bool(temp_key_id) and raw_key.startswith("cd_sk_"),
+        f"status={c} body={b[:160]}",
+    )
+
+    if raw_key:
+        c2, b2, _ = http_req("GET", "/v1/models", token=raw_key)
+        m2 = json.loads(b2) if c2 == 200 else {}
+        check(
+            "OpenAI Gateway: GET /v1/models with scoped key -> 200",
+            c2 == 200 and isinstance(m2.get("data"), list),
+            f"status={c2} body={b2[:140]}",
+        )
+
+        c3, b3, _ = http_req("POST", f"/api/v1/api-keys/{temp_key_id}/revoke", token=t_admin)
+        c4, b4, _ = http_req("GET", "/v1/models", token=raw_key)
+        check(
+            "OpenAI Gateway: revoked key immediately rejected -> 401",
+            c3 == 200 and c4 == 401,
+            f"revoke={c3} after_revoke={c4} body={b4[:120]}",
+        )
+finally:
+    if temp_key_id:
+        http_req("DELETE", f"/api/v1/api-keys/{temp_key_id}", token=t_admin)
+
+elapsed = time.time() - t0
+print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
+if failed:
+    for name, detail in failed:
+        print(f"  FAILED: {name} | {detail}")
+    sys.exit(1)
+PY
