@@ -1097,18 +1097,20 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			})
 		}
 
-		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream() with overflow auto-compaction & 1-shot transient retry!
-		streamReader, err := chatModel.Stream(cbCtx, messages)
+		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream() with overflow auto-compaction & context-aware exponential backoff retry!
+		streamReader, err := RetryWithBackoff(cbCtx, 3, 800*time.Millisecond, func(_ int) (*schema.StreamReader[*schema.Message], error) {
+			return chatModel.Stream(cbCtx, messages)
+		}, func(attempt int, delay time.Duration, rErr error) {
+			emit(core.EventThinking, fmt.Sprintf("上游模型短暂拥塞（%s），%dms 后自动第 %d/3 次退避重试...", truncateRuneStr(rErr.Error(), 90), delay.Milliseconds(), attempt), map[string]any{"llm_retry": attempt})
+		})
 		if err != nil && ctx.Err() == nil && IsContextOverflowError(err) {
 			if emergency, cStats := CompactInLoopMessages(messages, compactTriggerTokens/2); cStats.Applied {
 				messages = emergency
 				emit(core.EventThinking, fmt.Sprintf("检测到模型上下文窗口溢出，已自动紧急压缩（%d → %d tokens）并重试本轮推理", cStats.TokensBefore, cStats.TokensAfter), map[string]any{"compaction_overflow": true})
-				streamReader, err = chatModel.Stream(cbCtx, messages)
+				streamReader, err = RetryWithBackoff(cbCtx, 2, 800*time.Millisecond, func(_ int) (*schema.StreamReader[*schema.Message], error) {
+					return chatModel.Stream(cbCtx, messages)
+				}, nil)
 			}
-		}
-		if err != nil && ctx.Err() == nil {
-			time.Sleep(1500 * time.Millisecond)
-			streamReader, err = chatModel.Stream(cbCtx, messages)
 		}
 		if err != nil {
 			if ctx.Err() != nil {
@@ -1468,7 +1470,9 @@ func (e *EinoAgentEngine) synthesizeFinalAnswer(
 	synthMsgs = append(synthMsgs, messages...)
 	synthMsgs = append(synthMsgs, schema.UserMessage("<runtime_event>"+notice+"</runtime_event>"))
 
-	sr, err := toolFreeModel.Stream(ctx, synthMsgs)
+	sr, err := RetryWithBackoff(ctx, 2, 800*time.Millisecond, func(_ int) (*schema.StreamReader[*schema.Message], error) {
+		return toolFreeModel.Stream(ctx, synthMsgs)
+	}, nil)
 	if err != nil {
 		return ""
 	}

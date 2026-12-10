@@ -1,18 +1,136 @@
 package drivers
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 const DefaultToolOutputMaxRunes = 16000
+
+// Lock-free telemetry counters for upstream LLM transient retry visibility (/metrics).
+var (
+	llmRetriesTotal        atomic.Int64
+	llmRetrySucceededTotal atomic.Int64
+	llmRetryExhaustedTotal atomic.Int64
+)
+
+// LLMRetryStats holds cumulative upstream LLM retry metrics for Prometheus / diagnostics.
+type LLMRetryStats struct {
+	RetriesTotal   int64 `json:"retries_total"`
+	SucceededTotal int64 `json:"succeeded_total"`
+	ExhaustedTotal int64 `json:"exhausted_total"`
+}
+
+// SnapshotLLMRetryStats returns a point-in-time snapshot of LLM retry counters.
+func SnapshotLLMRetryStats() LLMRetryStats {
+	return LLMRetryStats{
+		RetriesTotal:   llmRetriesTotal.Load(),
+		SucceededTotal: llmRetrySucceededTotal.Load(),
+		ExhaustedTotal: llmRetryExhaustedTotal.Load(),
+	}
+}
+
+// IsRetryableLLMError distinguishes transient upstream network/rate-limit/5xx blips
+// from permanent client/auth/model errors (400/401/403/404) that must fail fast.
+func IsRetryableLLMError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	// Permanent client/config errors MUST NOT be retried
+	for _, perm := range []string{
+		"status code: 400", "status 400", "http 400", "bad request",
+		"status code: 401", "status 401", "http 401", "unauthorized", "invalid_api_key", "incorrect api key",
+		"status code: 403", "status 403", "http 403", "forbidden",
+		"status code: 404", "status 404", "http 404", "model_not_found", "does not exist",
+		"insufficient_quota", "content_filter", "context_length_exceeded", "maximum context length",
+	} {
+		if strings.Contains(msg, perm) {
+			return false
+		}
+	}
+	// Transient upstream / network errors eligible for bounded exponential backoff
+	for _, trans := range []string{
+		"429", "rate limit", "rate_limit", "too many requests",
+		"status code: 500", "status 500", "http 500", "internal server error",
+		"status code: 502", "status 502", "http 502", "bad gateway",
+		"status code: 503", "status 503", "http 503", "service unavailable", "overloaded",
+		"status code: 504", "status 504", "http 504", "gateway timeout",
+		"connection reset", "broken pipe", "unexpected eof", "eof",
+		"tls handshake timeout", "i/o timeout", "temporary failure", "server closed idle connection",
+	} {
+		if strings.Contains(msg, trans) {
+			return true
+		}
+	}
+	return false
+}
+
+// RetryWithBackoff executes fn up to (1 + maxRetries) times when IsRetryableLLMError(err) holds,
+// respecting ctx cancellation immediately during exponential backoff waits.
+func RetryWithBackoff[T any](
+	ctx context.Context,
+	maxRetries int,
+	baseDelay time.Duration,
+	fn func(attempt int) (T, error),
+	onRetry func(attempt int, delay time.Duration, err error),
+) (T, error) {
+	if maxRetries < 0 {
+		maxRetries = 0
+	}
+	if baseDelay <= 0 {
+		baseDelay = 500 * time.Millisecond
+	}
+	var zero T
+	var lastErr error
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		if attempt > 0 {
+			delay := baseDelay << (attempt - 1)
+			if delay > 6*time.Second {
+				delay = 6 * time.Second
+			}
+			llmRetriesTotal.Add(1)
+			if onRetry != nil {
+				onRetry(attempt, delay, lastErr)
+			}
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return zero, ctx.Err()
+			case <-timer.C:
+			}
+		}
+		res, err := fn(attempt)
+		if err == nil {
+			if attempt > 0 {
+				llmRetrySucceededTotal.Add(1)
+			}
+			return res, nil
+		}
+		lastErr = err
+		if !IsRetryableLLMError(err) || attempt == maxRetries {
+			if attempt > 0 && IsRetryableLLMError(err) {
+				llmRetryExhaustedTotal.Add(1)
+			}
+			return zero, err
+		}
+	}
+	return zero, lastErr
+}
 
 // NewStreamingHTTPClient returns an HTTP client tuned for long-running LLM SSE streams:
 // Timeout is intentionally 0 so active token streams are never aborted at an arbitrary wall-clock cutoff

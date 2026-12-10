@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 )
 
 // httpMetricsCollector tracks lock-free HTTP request counters & latency for Prometheus scraping.
@@ -99,7 +101,7 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 
 	b.WriteString("# HELP corpdock_build_info Static build metadata for CorpDock server.\n")
 	b.WriteString("# TYPE corpdock_build_info gauge\n")
-	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.44", runtime.Version())
+	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.45", runtime.Version())
 
 	b.WriteString("# HELP corpdock_uptime_seconds Server uptime in seconds.\n")
 	b.WriteString("# TYPE corpdock_uptime_seconds gauge\n")
@@ -149,6 +151,14 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 	b.WriteString("# HELP corpdock_active_agent_runs Currently streaming background Agent executions.\n")
 	b.WriteString("# TYPE corpdock_active_agent_runs gauge\n")
 	fmt.Fprintf(&b, "corpdock_active_agent_runs %d\n", activeRuns)
+
+	// Upstream LLM retry resilience counters
+	retryStats := drivers.SnapshotLLMRetryStats()
+	b.WriteString("# HELP corpdock_llm_retries_total Upstream LLM transient backoff retry counters.\n")
+	b.WriteString("# TYPE corpdock_llm_retries_total counter\n")
+	fmt.Fprintf(&b, "corpdock_llm_retries_total{outcome=\"attempted\"} %d\n", retryStats.RetriesTotal)
+	fmt.Fprintf(&b, "corpdock_llm_retries_total{outcome=\"succeeded\"} %d\n", retryStats.SucceededTotal)
+	fmt.Fprintf(&b, "corpdock_llm_retries_total{outcome=\"exhausted\"} %d\n", retryStats.ExhaustedTotal)
 
 	// Tri-IM runtime counters
 	if s.imManager != nil {

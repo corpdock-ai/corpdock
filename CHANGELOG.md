@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.45] - 2026-12-10
+### Added & Hardened — Context-Aware LLM Exponential Backoff Retry & Prometheus Retry Telemetry
+- **Transient LLM Retry Engine (`server/internal/drivers/agent_resilience.go`, `agent_resilience_retry_test.go`)**: Implemented `IsRetryableLLMError` (retries `429/500/502/503/504/EOF/connection reset`, fails fast with 0 retries on permanent `400/401/403/404/invalid_api_key/insufficient_quota`) and generic `RetryWithBackoff[T]` with context-cancelable exponential backoff (`800ms → 1.6s → 3.2s`, max `6s`).
+- **Eino ReAct Loop & Final Synthesis Resilience (`server/internal/drivers/eino_agent.go`)**: Replaced raw `time.Sleep(1500ms)` with `RetryWithBackoff` across both main streaming inference and final synthesis turns, emitting visible `thinking` backoff notices during retries.
+- **Prometheus Telemetry (`server/internal/api/metrics_handlers.go`)**: Exported lock-free `corpdock_llm_retries_total{outcome="attempted|succeeded|exhausted"}` counters on `/metrics`.
+
 ## [0.1.44] - 2026-12-10
 ### Added — Read-Only SQL Explorer Workbench, Live Schema Tree & Excel-Safe CSV Export
 - **Backend Read-Only SQL Endpoints (`server/internal/api/datasource_handlers.go`, `router.go`, `datasource_query_test.go`)**: Added `GET /api/v1/datasources/{id}/schema` (authorized table/column discovery inside `BEGIN TRANSACTION READ ONLY`) and `POST /api/v1/datasources/{id}/query` (`dept_admin`+, enforcing single-statement read-only validation, table whitelist, row cap, timeout, kernel `READ ONLY` tx, and full audit logging).

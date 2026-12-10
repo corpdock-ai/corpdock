@@ -1,0 +1,105 @@
+package drivers
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+)
+
+func TestIsRetryableLLMError(t *testing.T) {
+	retryable := []error{
+		errors.New("HTTP 429 Too Many Requests"),
+		errors.New("rate_limit_exceeded: please slow down"),
+		errors.New("status code: 502 Bad Gateway"),
+		errors.New("status code: 503 Service Unavailable"),
+		errors.New("status code: 504 Gateway Timeout"),
+		errors.New("read tcp: connection reset by peer"),
+		errors.New("unexpected EOF"),
+		errors.New("net/http: TLS handshake timeout"),
+	}
+	for _, err := range retryable {
+		if !IsRetryableLLMError(err) {
+			t.Errorf("expected retryable=true for %q", err)
+		}
+	}
+
+	nonRetryable := []error{
+		nil,
+		context.Canceled,
+		context.DeadlineExceeded,
+		errors.New("status code: 400 Bad Request"),
+		errors.New("status code: 401 Unauthorized: invalid_api_key"),
+		errors.New("status code: 403 Forbidden"),
+		errors.New("status code: 404 model_not_found"),
+		errors.New("insufficient_quota: please top up"),
+		errors.New("maximum context length exceeded"),
+	}
+	for _, err := range nonRetryable {
+		if IsRetryableLLMError(err) {
+			t.Errorf("expected retryable=false for %v", err)
+		}
+	}
+}
+
+func TestRetryWithBackoff_TransientSuccessPermanentFailFastAndCancel(t *testing.T) {
+	before := SnapshotLLMRetryStats()
+
+	// 1. Fails twice with 503, succeeds on attempt 2
+	attempts := 0
+	retriesNotified := 0
+	val, err := RetryWithBackoff(context.Background(), 3, 5*time.Millisecond, func(attempt int) (string, error) {
+		attempts++
+		if attempt < 2 {
+			return "", errors.New("status code: 503 Service Unavailable")
+		}
+		return "ok-stream", nil
+	}, func(attempt int, delay time.Duration, rErr error) {
+		retriesNotified++
+	})
+	if err != nil || val != "ok-stream" || attempts != 3 || retriesNotified != 2 {
+		t.Fatalf("unexpected transient recovery: val=%q err=%v attempts=%d notified=%d", val, err, attempts, retriesNotified)
+	}
+
+	// 2. Permanent 401 fails immediately without retrying
+	permAttempts := 0
+	_, err = RetryWithBackoff(context.Background(), 3, 5*time.Millisecond, func(_ int) (string, error) {
+		permAttempts++
+		return "", errors.New("status code: 401 invalid_api_key")
+	}, nil)
+	if err == nil || permAttempts != 1 {
+		t.Fatalf("expected permanent 401 fail-fast (1 attempt), got attempts=%d err=%v", permAttempts, err)
+	}
+
+	// 3. Exhausts retries on persistent 429
+	exhAttempts := 0
+	_, err = RetryWithBackoff(context.Background(), 2, 5*time.Millisecond, func(_ int) (string, error) {
+		exhAttempts++
+		return "", errors.New("HTTP 429 rate limit")
+	}, nil)
+	if err == nil || exhAttempts != 3 {
+		t.Fatalf("expected 3 attempts on exhausted 429, got %d err=%v", exhAttempts, err)
+	}
+
+	// 4. Context cancellation aborts backoff immediately
+	ctx, cancel := context.WithCancel(context.Background())
+	start := time.Now()
+	_, err = RetryWithBackoff(ctx, 3, 2*time.Second, func(attempt int) (string, error) {
+		if attempt == 0 {
+			go func() {
+				time.Sleep(15 * time.Millisecond)
+				cancel()
+			}()
+			return "", errors.New("502 Bad Gateway")
+		}
+		return "should-not-run", nil
+	}, nil)
+	if !errors.Is(err, context.Canceled) || time.Since(start) > 500*time.Millisecond {
+		t.Fatalf("expected fast ctx cancel during backoff, got err=%v elapsed=%v", err, time.Since(start))
+	}
+
+	after := SnapshotLLMRetryStats()
+	if after.RetriesTotal < before.RetriesTotal+4 || after.SucceededTotal < before.SucceededTotal+1 || after.ExhaustedTotal < before.ExhaustedTotal+1 {
+		t.Fatalf("telemetry counters did not increment as expected: before=%+v after=%+v", before, after)
+	}
+}
