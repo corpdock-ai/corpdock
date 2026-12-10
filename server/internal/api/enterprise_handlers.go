@@ -683,6 +683,12 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
+	if !body.ClearOutboundWebhook && strings.TrimSpace(body.OutboundWebhookURL) != "" {
+		if err := security.ValidateServiceEndpointURL(body.OutboundWebhookURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "IM 主动推送 Webhook 地址不安全：" + err.Error()})
+			return
+		}
+	}
 	if body.VersionPolicy == "" {
 		body.VersionPolicy = "follow_latest"
 	}

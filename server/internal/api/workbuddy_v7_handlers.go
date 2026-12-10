@@ -872,7 +872,34 @@ func allowEmbedRate(key string, limitPerMin int) bool {
 	return true
 }
 
+func maskEmbedToken(tok string) string {
+	t := strings.TrimSpace(tok)
+	if len(t) <= 10 {
+		return "********"
+	}
+	return t[:6] + "****" + t[len(t)-4:]
+}
+
+func isOriginAllowed(origin string, allowed []string) bool {
+	if len(allowed) == 0 {
+		return true
+	}
+	normOrigin := strings.TrimRight(strings.ToLower(strings.TrimSpace(origin)), "/")
+	for _, a := range allowed {
+		entry := strings.TrimRight(strings.ToLower(strings.TrimSpace(a)), "/")
+		if entry == "*" || entry == "" {
+			return true
+		}
+		if normOrigin != "" && entry == normOrigin {
+			return true
+		}
+	}
+	// If no Origin header (e.g. direct server-to-server or same-origin curl), allow only when wildcard is present.
+	return false
+}
+
 func (s *Server) handleListEmbedChannels(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT e.id, e.name, COALESCE(e.agent_id,''), COALESCE(a.name,''), e.publish_token,
 		       e.allowed_origins, e.primary_color, e.page_title, e.welcome_message,
@@ -894,8 +921,12 @@ func (s *Server) handleListEmbedChannels(w http.ResponseWriter, r *http.Request)
 		var enabled bool
 		var ts time.Time
 		if rows.Scan(&id, &name, &aid, &aname, &tok, &origins, &color, &title, &welcome, &pos, &rlm, &enabled, &tsess, &tmsg, &ts) == nil {
+			displayTok := tok
+			if !p.IsDeptOrSuperAdmin() {
+				displayTok = maskEmbedToken(tok)
+			}
 			items = append(items, map[string]any{
-				"id": id, "name": name, "agent_id": aid, "agent_name": aname, "publish_token": tok,
+				"id": id, "name": name, "agent_id": aid, "agent_name": aname, "publish_token": displayTok,
 				"allowed_origins": origins, "primary_color": color, "page_title": title,
 				"welcome_message": welcome, "widget_position": pos, "rate_limit_per_min": rlm,
 				"enabled": enabled, "total_sessions": tsess, "total_messages": tmsg, "updated_at": ts,
@@ -920,14 +951,11 @@ func (s *Server) handleCreateEmbedChannel(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
 		return
 	}
-	if body.AgentID == "" {
-		body.AgentID = "agent-hr-policy"
-	}
 	if len(body.AllowedOrigins) == 0 {
 		body.AllowedOrigins = []string{"*"}
 	}
-	if body.PrimaryColor == "" {
-		body.PrimaryColor = "#165DFF"
+	if strings.TrimSpace(body.PrimaryColor) == "" {
+		body.PrimaryColor = "#047857"
 	}
 	if body.PageTitle == "" {
 		body.PageTitle = body.Name
@@ -944,11 +972,15 @@ func (s *Server) handleCreateEmbedChannel(w http.ResponseWriter, r *http.Request
 	origJSON, _ := json.Marshal(body.AllowedOrigins)
 	id := "emb-" + uuid.NewString()[:8]
 	tok := "em_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	var agentPtr any
+	if strings.TrimSpace(body.AgentID) != "" {
+		agentPtr = strings.TrimSpace(body.AgentID)
+	}
 
 	_, err := s.store.Pool.Exec(r.Context(), `
 		INSERT INTO embed_channels (id, name, agent_id, publish_token, allowed_origins, primary_color, page_title, welcome_message, widget_position, rate_limit_per_min, enabled)
 		VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,TRUE)
-	`, id, body.Name, body.AgentID, tok, string(origJSON), body.PrimaryColor, body.PageTitle, body.WelcomeMessage, body.WidgetPosition, body.RateLimitPerMin)
+	`, id, body.Name, agentPtr, tok, string(origJSON), body.PrimaryColor, body.PageTitle, body.WelcomeMessage, body.WidgetPosition, body.RateLimitPerMin)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -1037,13 +1069,20 @@ func (s *Server) handleEmbedPublicConfig(w http.ResponseWriter, r *http.Request)
 func (s *Server) handleEmbedPublicChat(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var agentID, publishTok string
+	var originsRaw json.RawMessage
 	var enabled bool
 	var rateLimit int
 	if err := s.store.Pool.QueryRow(r.Context(), `
-		SELECT COALESCE(agent_id,'agent-hr-policy'), publish_token, enabled, rate_limit_per_min
+		SELECT COALESCE(agent_id,''), publish_token, COALESCE(allowed_origins,'["*"]'::jsonb), enabled, rate_limit_per_min
 		FROM embed_channels WHERE id=$1
-	`, id).Scan(&agentID, &publishTok, &enabled, &rateLimit); err != nil || !enabled {
+	`, id).Scan(&agentID, &publishTok, &originsRaw, &enabled, &rateLimit); err != nil || !enabled {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "嵌入渠道无效或已禁用"})
+		return
+	}
+	var allowedOrigins []string
+	_ = json.Unmarshal(originsRaw, &allowedOrigins)
+	if !isOriginAllowed(r.Header.Get("Origin"), allowedOrigins) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前页面来源域名不在嵌入渠道白名单内"})
 		return
 	}
 	authHdr := strings.TrimSpace(r.Header.Get("Authorization"))

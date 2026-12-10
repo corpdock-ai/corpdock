@@ -1264,10 +1264,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5"
               />
               <select
-                value={embAgentId || agents[0]?.id || ''}
+                value={embAgentId}
                 onChange={(e) => setEmbAgentId(e.target.value)}
                 className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2"
               >
+                <option value="">通用全能企业助手（默认）</option>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -1306,20 +1307,24 @@ export default function EnterprisePage({ section, agents, models, departments, o
               <button
                 onClick={async () => {
                   if (!embName.trim()) return
-                  await apiJSON('/api/v1/embed-channels', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                      name: embName.trim(),
-                      agent_id: embAgentId || agents[0]?.id || '',
-                      primary_color: embColor,
-                      page_title: embTitle.trim() || embName.trim(),
-                      welcome_message: embWelcome.trim(),
-                      rate_limit_per_min: embRate,
-                    }),
-                  })
-                  setEmbName('')
-                  notify('网页嵌入渠道已创建并生成 em_ 凭证')
-                  loadEnterpriseData()
+                  try {
+                    await apiJSON('/api/v1/embed-channels', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        name: embName.trim(),
+                        agent_id: embAgentId || '',
+                        primary_color: embColor,
+                        page_title: embTitle.trim() || embName.trim(),
+                        welcome_message: embWelcome.trim(),
+                        rate_limit_per_min: embRate,
+                      }),
+                    })
+                    setEmbName('')
+                    notify('网页嵌入渠道已创建并生成 em_ 凭证')
+                    loadEnterpriseData()
+                  } catch (e: any) {
+                    notify('创建嵌入渠道失败：' + (e?.message || '未知错误'))
+                  }
                 }}
                 className="inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-[#047857] px-3 font-medium text-white hover:bg-[#065F46]"
               >
@@ -1350,7 +1355,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </span>
                     </div>
                     <div className="text-[11px] text-[#4E5969]">
-                      锁定智能体：<span className="font-medium text-[#1D2129]">{ec.agent_name || ec.agent_id}</span> · 凭证：
+                      锁定智能体：<span className="font-medium text-[#1D2129]">{ec.agent_name || ec.agent_id || '通用全能企业助手'}</span> · 凭证：
                       <code className="ml-1 rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[10px] text-emerald-700">
                         {ec.publish_token}
                       </code>

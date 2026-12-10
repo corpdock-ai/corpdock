@@ -12,6 +12,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -641,6 +642,12 @@ func (s *Server) handleChannelSendTest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if webhookURL != "" {
+		if err := security.ValidateServiceEndpointURL(webhookURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "IM 主动推送 Webhook 地址不安全：" + err.Error()})
+			return
+		}
+	}
 	title := strings.TrimSpace(body.Title)
 	if title == "" {
 		title = fmt.Sprintf("CorpDock 企坞 · %s 主动推送连通验证", platDisplayName(plat))
@@ -655,7 +662,7 @@ func (s *Server) handleChannelSendTest(w http.ResponseWriter, r *http.Request) {
 		MarkdownBody: msgBody,
 		Status:       "success",
 		Source:       "test",
-		MetaLines:    []string{"CorpDock Enterprise v0.1.18", "SSRF + HMAC-SHA256 防护已启用"},
+		MetaLines:    []string{"CorpDock Enterprise 三端融合", "SSRF + HMAC-SHA256 防护已启用"},
 	}, false)
 	s.imManager.RecordOutbound(plat, res.OK)
 	s.audit(r.Context(), r, "test_im_outbound", "channel", plat, map[string]any{

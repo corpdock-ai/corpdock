@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.56] - 2026-12-10
+### Fixed & Hardened — Embed Channel Nullable Agent FK Fix, Origin Whitelist Enforcement, Token Masking & Tri-IM Outbound SSRF Guard
+- **Fixed Embed Channel FK 500 & Default Palette (`workbuddy_v7_handlers.go`, `EnterprisePage.tsx`)**: Replaced hardcoded nonexistent `"agent-hr-policy"` default with nullable `agent_id` (routing cleanly to CorpDock's General Agent when 0 custom agents exist), added「通用全能企业助手（默认）」dropdown option, and unified default widget `primary_color` from legacy `#165DFF` to `#047857`.
+- **Enforced `allowed_origins` & Token Masking (`workbuddy_v7_handlers.go`, `embed_origin_test.go`)**: Activated real `Origin` header whitelist enforcement on `POST /api/v1/embed/{id}/chat` and masked `em_` publish tokens on `GET /api/v1/embed-channels` for non-admin callers.
+- **Tri-IM Outbound Webhook SSRF Guard (`enterprise_handlers.go`, `im_v2_handlers.go`)**: Enforced `security.ValidateServiceEndpointURL` on `outbound_webhook_url` across `PUT /api/v1/channels/{platform}` and `POST /api/v1/channels/{platform}/send-test`.
+
 ## [0.1.55] - 2026-12-10
 ### Fixed & Hardened — Automations Cron/Webhook SSRF Validation, Secret Masking, Webhook Test Fix & HITL Notes
 - **Fixed Automations Webhook Test Contract (`workbuddy_v7_handlers.go`)**: `POST /api/v1/automations/{id}/webhook-test` now loads saved `webhook_targets` from DB when invoked with an empty body (fixing the 400 error on the UI「测 Webhook」button) and returns both `results` and `details`, while enforcing `security.ValidateServiceEndpointURL` against cloud metadata & internal containers.
