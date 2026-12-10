@@ -255,7 +255,65 @@ func (s *Server) handleBillingSettings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"status": "updated"})
 }
 
-// ==================== 2. REAL MCP CONNECTOR SYNC & TEST ====================
+// ==================== 2. REAL MCP CONNECTOR SYNC, PROBE & TEST ====================
+
+func (s *Server) handleProbeConnector(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		EndpointURL  string `json:"endpoint_url"`
+		CredentialID string `json:"credential_id"`
+		TimeoutSec   int    `json:"timeout_sec"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.EndpointURL) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "endpoint_url is required"})
+		return
+	}
+	endpoint := strings.TrimSpace(body.EndpointURL)
+	if err := security.ValidateServiceEndpointURL(endpoint); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	token := ""
+	if strings.TrimSpace(body.CredentialID) != "" && s.store != nil && s.vault != nil {
+		var encCred string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(encrypted_payload,'') FROM credentials WHERE id=$1`, strings.TrimSpace(body.CredentialID)).Scan(&encCred); err == nil && encCred != "" {
+			token, _ = s.vault.Decrypt(encCred)
+		}
+	}
+	timeout := 8 * time.Second
+	if body.TimeoutSec >= 2 && body.TimeoutSec <= 25 {
+		timeout = time.Duration(body.TimeoutSec) * time.Second
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
+
+	start := time.Now()
+	client := drivers.NewMCPClient(endpoint, token)
+	client.HTTP.Timeout = timeout
+	serverInfo, initErr := client.Initialize(ctx)
+	tools, err := client.ListTools(ctx)
+	latencyMs := time.Since(start).Milliseconds()
+	if err != nil {
+		errMsg := err.Error()
+		if initErr != nil {
+			errMsg = initErr.Error()
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":         false,
+			"error":      errMsg,
+			"latency_ms": latencyMs,
+			"tools":      []any{},
+			"count":      0,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"server":     serverInfo,
+		"tools":      tools,
+		"count":      len(tools),
+		"latency_ms": latencyMs,
+	})
+}
 
 func (s *Server) handleSyncConnector(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -269,28 +327,34 @@ func (s *Server) handleSyncConnector(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
 		return
 	}
+	if err := security.ValidateServiceEndpointURL(endpoint); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	token := ""
 	if encCred != "" {
 		token, _ = s.vault.Decrypt(encCred)
 	}
+	start := time.Now()
 	client := drivers.NewMCPClient(endpoint, token)
 	serverInfo, initErr := client.Initialize(r.Context())
 	tools, err := client.ListTools(r.Context())
+	latencyMs := time.Since(start).Milliseconds()
 	if err != nil {
 		errMsg := err.Error()
 		if initErr != nil {
 			errMsg = initErr.Error()
 		}
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE connectors SET last_status='offline', last_error=$2, last_synced_at=NOW() WHERE id=$1`, id, errMsg)
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": errMsg, "tools": []any{}})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": errMsg, "tools": []any{}, "latency_ms": latencyMs})
 		return
 	}
 	toolsJSON, _ := json.Marshal(tools)
 	_, _ = s.store.Pool.Exec(r.Context(), `
 		UPDATE connectors SET discovered_tools=$2::jsonb, last_status='online', last_error='', last_synced_at=NOW() WHERE id=$1
 	`, id, string(toolsJSON))
-	s.audit(r.Context(), r, "sync_mcp_connector", "connector", id, map[string]any{"server": serverInfo, "tools_count": len(tools)})
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "server": serverInfo, "tools": tools, "count": len(tools)})
+	s.audit(r.Context(), r, "sync_mcp_connector", "connector", id, map[string]any{"server": serverInfo, "tools_count": len(tools), "latency_ms": latencyMs})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "server": serverInfo, "tools": tools, "count": len(tools), "latency_ms": latencyMs})
 }
 
 func (s *Server) handleCallConnectorTool(w http.ResponseWriter, r *http.Request) {
@@ -309,6 +373,10 @@ func (s *Server) handleCallConnectorTool(w http.ResponseWriter, r *http.Request)
 		FROM connectors c LEFT JOIN credentials cr ON cr.id = c.credential_id WHERE c.id=$1
 	`, id).Scan(&endpoint, &encCred); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
+		return
+	}
+	if err := security.ValidateServiceEndpointURL(endpoint); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	token := ""

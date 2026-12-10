@@ -12,7 +12,9 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
+  Wifi,
   X,
 } from 'lucide-react'
 import {
@@ -25,6 +27,7 @@ import {
   YAxis,
 } from 'recharts'
 import { ConnectorItem, CredentialItem, DepartmentItem, UserItem, apiJSON } from '../lib/api'
+import { CONNECTOR_TEMPLATES, ConnectorTemplate } from '../lib/connectorTemplates'
 import PolicyManagerPanel from './PolicyManagerPanel'
 
 interface Props {
@@ -66,6 +69,15 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
   const [keyword, setKeyword] = useState('')
   const [toast, setToast] = useState('')
   const [syncingId, setSyncingId] = useState('')
+  const [probing, setProbing] = useState(false)
+  const [probeResult, setProbeResult] = useState<{
+    ok: boolean
+    server?: string
+    count?: number
+    latency_ms?: number
+    error?: string
+    tools?: Array<{ name: string; description?: string }>
+  } | null>(null)
 
   // 3-step creation/edit wizard
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -141,7 +153,61 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
     setFApprovalTools('')
     setFAllowedDepts(['dept-root'])
     setFEnabled(true)
+    setProbeResult(null)
     setWizardOpen(true)
+  }
+
+  function openWizardFromTemplate(tpl: ConnectorTemplate) {
+    setEditingId('')
+    setWizardStep(2)
+    setFName(tpl.name)
+    setFSlug(tpl.slug)
+    setFSource('hub')
+    setFDesc(tpl.description)
+    setFHomepage(tpl.homepage_url)
+    setFTransport(tpl.transport)
+    setFEndpoint(tpl.endpoint_url)
+    setFAuthType(tpl.auth_type)
+    setFCredId('')
+    setFTimeout(30)
+    setFAllowlist(tpl.tool_allowlist.join(', '))
+    setFApprovalTools(tpl.require_approval_tools.join(', '))
+    setFAllowedDepts(['dept-root'])
+    setFEnabled(true)
+    setProbeResult(null)
+    setWizardOpen(true)
+    notify(`已载入「${tpl.name}」预设，请确认内网端点并点击探测连通`)
+  }
+
+  async function probeEndpoint() {
+    if (!fEndpoint.trim()) {
+      notify('请先填写 MCP 服务端点 URL')
+      return
+    }
+    setProbing(true)
+    setProbeResult(null)
+    try {
+      const res = await apiJSON<{
+        ok: boolean
+        server?: string
+        count?: number
+        latency_ms?: number
+        error?: string
+        tools?: Array<{ name: string; description?: string }>
+      }>('/api/v1/connectors/probe', {
+        method: 'POST',
+        body: JSON.stringify({
+          endpoint_url: fEndpoint.trim(),
+          credential_id: fCredId,
+          timeout_sec: Math.min(20, Math.max(3, fTimeout || 8)),
+        }),
+      })
+      setProbeResult(res)
+    } catch (e: any) {
+      setProbeResult({ ok: false, error: e?.message || '探测请求失败' })
+    } finally {
+      setProbing(false)
+    }
   }
 
   function openEditWizard(c: ConnectorItem) {
@@ -161,6 +227,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
     setFApprovalTools((c.require_approval_tools || []).join(', '))
     setFAllowedDepts(c.allowed_dept_ids?.length ? c.allowed_dept_ids : ['dept-root'])
     setFEnabled(c.enabled)
+    setProbeResult(null)
     setWizardOpen(true)
   }
 
@@ -228,12 +295,18 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
   async function syncConnector(c: ConnectorItem) {
     setSyncingId(c.id)
     try {
-      const res = await apiJSON<{ ok: boolean; count?: number; server?: string; error?: string }>(
+      const res = await apiJSON<{ ok: boolean; count?: number; server?: string; latency_ms?: number; error?: string }>(
         `/api/v1/connectors/${c.id}/sync`,
         { method: 'POST' },
       )
-      notify(res.ok ? `已同步 ${res.server || c.name}：发现 ${res.count ?? 0} 个实时 MCP 工具` : `同步失败：${res.error}`)
+      notify(
+        res.ok
+          ? `已同步 ${res.server || c.name}：发现 ${res.count ?? 0} 个实时 MCP 工具（${res.latency_ms ?? 0}ms）`
+          : `同步失败：${res.error}`,
+      )
       loadAll()
+    } catch (e: any) {
+      notify(`同步请求被拒绝：${e?.message || '请检查端点合规性'}`)
     } finally {
       setSyncingId('')
     }
@@ -377,15 +450,24 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                           className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                             statusOnline
                               ? 'bg-emerald-50 text-emerald-700'
-                              : c.last_status === 'error'
+                              : c.last_status === 'offline' || c.last_status === 'error'
                                 ? 'bg-rose-50 text-rose-700'
                                 : 'bg-slate-100 text-slate-600'
                           }`}
                         >
-                          {statusOnline ? '在线已同步' : c.last_status === 'error' ? '同步异常' : '待同步'}
+                          {statusOnline
+                            ? '在线已同步'
+                            : c.last_status === 'offline' || c.last_status === 'error'
+                              ? '离线异常'
+                              : '待同步'}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-[#4E5969]">{c.description || '企业级 MCP 外部业务连接器'}</p>
+                      {(c.last_status === 'offline' || c.last_status === 'error') && c.last_error && (
+                        <div className="mt-1.5 rounded-md border border-rose-200 bg-rose-50/70 px-2.5 py-1 font-mono text-[10px] text-rose-700 line-clamp-2">
+                          最近异常：{c.last_error}
+                        </div>
+                      )}
                     </div>
                     <button
                       onClick={() => toggleEnabled(c)}
@@ -501,8 +583,54 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
             )
           })}
           {filtered.length === 0 && (
-            <div className="col-span-2 rounded-xl border border-dashed border-[#E5E7EB] bg-white py-12 text-center text-xs text-[#86909C]">
-              暂无符合条件的 MCP 连接器，点击右上角「三步向导新建连接器」接入企业系统。
+            <div className="col-span-2 rounded-2xl border border-dashed border-[#A7D7C0] bg-[#F2FAF6]/50 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#065F46]">
+                    <Sparkles className="h-4 w-4 text-[#047857]" />
+                    中小企业高频 MCP 连接器模板库（一键载入含高危审批护栏）
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#4E5969]">
+                    点选下方模板自动填充白名单与高危写操作审批清单，只需替换内网端点并绑定加密凭据即可上线。
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openCreateWizard}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#047857] bg-white px-3 py-1.5 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  空白自定义创建
+                </button>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {CONNECTOR_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => openWizardFromTemplate(tpl)}
+                    className="group flex flex-col justify-between rounded-xl border border-[#E5E7EB] bg-white p-4 text-left transition hover:border-[#047857] hover:shadow-xs"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#1D2129] group-hover:text-[#065F46]">
+                          {tpl.name}
+                        </span>
+                        <span className="rounded-full bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
+                          {tpl.badge}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[#4E5969]">
+                        {tpl.description}
+                      </p>
+                    </div>
+                    <div className="mt-3 flex items-center justify-between border-t border-[#F2F3F5] pt-2 text-[10px] text-[#86909C]">
+                      <span>{tpl.tool_allowlist.length} 个推荐工具</span>
+                      <span className="text-amber-700">{tpl.require_approval_tools.length} 项高危审批</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -660,6 +788,26 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
             <div className="space-y-4 p-6 text-xs">
               {wizardStep === 1 && (
                 <>
+                  {!editingId && (
+                    <div className="rounded-xl border border-[#D4E9DF] bg-[#F2FAF6]/65 p-3">
+                      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#065F46]">
+                        <Sparkles className="h-3.5 w-3.5 text-[#047857]" />
+                        从企业精选模板快速预填（可选）
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {CONNECTOR_TEMPLATES.map((tpl) => (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => openWizardFromTemplate(tpl)}
+                            className="rounded-lg border border-[#A7D7C0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                          >
+                            {tpl.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                       <label className="mb-1 block font-medium text-[#4E5969]">连接器名称 *</label>
@@ -781,14 +929,63 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                       />
                     </div>
                   </div>
-                  <div className="rounded-lg border border-[#EDF2FE] bg-[#F2FAF6] p-3 text-[11px] text-[#1D2129]">
-                    <div className="font-semibold text-[#065F46]">企业网关代理路由预览</div>
+                  <div className="rounded-lg border border-[#D4E9DF] bg-[#F2FAF6] p-3 text-[11px] text-[#1D2129]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-semibold text-[#065F46]">企业网关代理路由预览</div>
+                      <button
+                        type="button"
+                        disabled={probing || !fEndpoint.trim()}
+                        onClick={probeEndpoint}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#047857] bg-white px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50"
+                      >
+                        <Wifi className={`h-3 w-3 ${probing ? 'animate-pulse' : ''}`} />
+                        {probing ? '正在探测 MCP 握手...' : '探测端点连通'}
+                      </button>
+                    </div>
                     <div className="mt-1 font-mono text-[#4E5969]">
                       POST /gateway/mcp/{slugPreview} → {fEndpoint || 'https://...'}
                     </div>
                     <div className="mt-0.5 text-[#86909C]">
-                      沙箱容器与员工终端永不接触真实 Token，所有 MCP 流量经企坞控制面验权、记录耗时并注入凭据。
+                      沙箱容器与员工终端永不接触真实 Token，所有 MCP 流量经企坞控制面验权、记录耗时并注入凭据（已启用 SSRF 安全护栏）。
                     </div>
+                    {probeResult && (
+                      <div
+                        className={`mt-2.5 rounded-lg border p-2.5 text-[11px] ${
+                          probeResult.ok
+                            ? 'border-emerald-200 bg-white text-emerald-800'
+                            : 'border-rose-200 bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {probeResult.ok ? (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between font-semibold">
+                              <span>
+                                握手成功 · {probeResult.server || 'MCP Server'}（发现 {probeResult.count ?? 0} 个工具）
+                              </span>
+                              <span className="font-mono text-[10px] text-[#065F46]">
+                                {probeResult.latency_ms ?? 0} ms
+                              </span>
+                            </div>
+                            {probeResult.tools && probeResult.tools.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {probeResult.tools.slice(0, 8).map((t) => (
+                                  <span
+                                    key={t.name}
+                                    className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px]"
+                                  >
+                                    {t.name}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="font-mono">
+                            探测未通过（{probeResult.latency_ms ?? 0}ms）：{probeResult.error}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </>
               )}

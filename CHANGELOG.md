@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.39] - 2026-12-10
+### Added & Hardened — Enterprise MCP Connector Presets, Live Pre-Save Endpoint Health Probe & SSRF Enforcement
+- **Pre-Save MCP Probe Endpoint & SSRF Guard (`server/internal/api/v3_handlers.go`, `router.go`, `connector_probe_test.go`)**: Added `POST /api/v1/connectors/probe` (`dept_admin`+, SSRF-validated via `security.ValidateServiceEndpointURL`, Vault credential injection, bounded timeout) returning live MCP server metadata, discovered tools, and `latency_ms`; hardened `handleSyncConnector` & `handleCallConnectorTool` with runtime SSRF re-validation and latency telemetry.
+- **Curated SMB MCP Connector Templates (`web/src/lib/connectorTemplates.ts` + `ConnectorsPage.tsx`)**: Added 5 one-click Chinese SMB presets (飞书开放平台、钉钉宜搭/审批流、企业 ERP/CRM 网关、GitHub/GitLab 研发协作、内部工单/Jira) with pre-filled read allowlists and HITL write approval guardrails; integrated live **探测端点连通** probe inside Step 2 of the 3-step creation wizard; fixed `offline` status badge and surfaced inline `last_error` diagnostics.
+
 ## [0.1.38] - 2026-12-10
 ### Added & Hardened — Native Excel Multi-Sheet Preview, Authenticated Image Thumbnails, Artifact IDOR Fix & RustFS GC
 - **Zero-Dependency Native `.xlsx` Table Preview (`server/internal/api/xlsx_preview.go` + `xlsx_preview_test.go`)**: Added pure-Go stdlib `archive/zip` + `encoding/xml` Excel workbook parser (`GET /api/v1/artifacts/{id}/preview` returns `language: "xlsx_table"` with bounded multi-sheet `sheets[]` rows, sharedStrings, and inlineStr).
