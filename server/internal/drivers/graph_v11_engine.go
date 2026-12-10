@@ -16,6 +16,7 @@ import (
 
 	"github.com/cloudwego/eino-ext/components/model/openai"
 	"github.com/cloudwego/eino/schema"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -523,7 +524,36 @@ func deduplicateGraph(ents []KGEntityV11, rels []KGRelationV11) ([]KGEntityV11, 
 	entByKey := make(map[string]KGEntityV11)
 	aliasToCanon := make(map[string]string)
 
-	for _, e := range ents {
+	// Deterministic Pass 1: register canonical alias mappings before merging so Go map iteration order
+	// never leaves duplicate alias/canonical nodes unmerged.
+	ordered := append([]KGEntityV11(nil), ents...)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		if len(ordered[i].Aliases) != len(ordered[j].Aliases) {
+			return len(ordered[i].Aliases) > len(ordered[j].Aliases)
+		}
+		return strings.ToLower(strings.TrimSpace(ordered[i].Name)) < strings.ToLower(strings.TrimSpace(ordered[j].Name))
+	})
+	for _, e := range ordered {
+		name := strings.TrimSpace(e.Name)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(name)
+		if canon, ok := aliasToCanon[key]; ok {
+			key = canon
+		}
+		for _, al := range e.Aliases {
+			alKey := strings.ToLower(strings.TrimSpace(al))
+			if alKey != "" && alKey != key {
+				if _, exists := aliasToCanon[alKey]; !exists {
+					aliasToCanon[alKey] = key
+				}
+			}
+		}
+	}
+
+	// Pass 2: merge all entities (and aliases) into their canonical key
+	for _, e := range ordered {
 		name := strings.TrimSpace(e.Name)
 		if name == "" {
 			continue
@@ -537,6 +567,9 @@ func deduplicateGraph(ents []KGEntityV11, rels []KGRelationV11) ([]KGEntityV11, 
 				cur.Description = e.Description
 			}
 			cur.Aliases = mergeUniqueStrings(cur.Aliases, e.Aliases)
+			if !strings.EqualFold(name, cur.Name) {
+				cur.Aliases = mergeUniqueStrings(cur.Aliases, []string{name})
+			}
 			cur.SourceChunkIDs = mergeUniqueStrings(cur.SourceChunkIDs, e.SourceChunkIDs)
 			cur.Weight += 0.5
 			entByKey[key] = cur
@@ -547,12 +580,6 @@ func deduplicateGraph(ents []KGEntityV11, rels []KGRelationV11) ([]KGEntityV11, 
 				e.Weight = 1.0
 			}
 			entByKey[key] = e
-			for _, al := range e.Aliases {
-				alKey := strings.ToLower(strings.TrimSpace(al))
-				if alKey != "" && alKey != key {
-					aliasToCanon[alKey] = key
-				}
-			}
 		}
 	}
 
@@ -728,7 +755,11 @@ func (p *PGKnowledgeEngine) QueryGraph2Hop(ctx context.Context, query string, us
 		return res, nil
 	}
 
-	// Step 1: Discover matching seed entities within department-authorized KBs
+	// Step 1: Discover matching seed entities within department-authorized KBs (using LIKE-escaped sub-terms)
+	escapedTerms := make([]string, len(terms))
+	for i, t := range terms {
+		escapedTerms[i] = escapeLikePattern(t)
+	}
 	seedSQL := `
 		SELECT e.id, e.kb_id, COALESCE(e.doc_id,''), e.name, e.entity_type, e.description,
 		       COALESCE(e.aliases,'{}'), COALESCE(e.weight,1.0), COALESCE(e.source_chunk_ids,'{}'), COALESCE(e.extraction_mode,'rule')
@@ -736,13 +767,13 @@ func (p *PGKnowledgeEngine) QueryGraph2Hop(ctx context.Context, query string, us
 		JOIN knowledge_bases kb ON kb.id = e.kb_id
 		WHERE kb.allowed_dept_ids && $1::text[]
 		  AND (
-		    $2 ILIKE '%' || e.name || '%'
-		    OR EXISTS (SELECT 1 FROM unnest($3::text[]) t WHERE e.name ILIKE '%' || t || '%' OR e.description ILIKE '%' || t || '%')
-		    OR EXISTS (SELECT 1 FROM unnest(COALESCE(e.aliases,'{}')) al WHERE $2 ILIKE '%' || al || '%')
+		    strpos(lower($2), lower(e.name)) > 0
+		    OR EXISTS (SELECT 1 FROM unnest($3::text[]) t WHERE e.name ILIKE '%' || t || '%' ESCAPE '\' OR e.description ILIKE '%' || t || '%' ESCAPE '\')
+		    OR EXISTS (SELECT 1 FROM unnest(COALESCE(e.aliases,'{}')) al WHERE al <> '' AND strpos(lower($2), lower(al)) > 0)
 		    OR COALESCE(word_similarity($2, e.name), 0) > 0.25
 		  )
 	`
-	args := []any{userDeptIDs, query, terms}
+	args := []any{userDeptIDs, query, escapedTerms}
 	if len(kbIDs) > 0 {
 		args = append(args, kbIDs)
 		seedSQL += fmt.Sprintf(` AND e.kb_id = ANY($%d::text[])`, len(args))
@@ -842,7 +873,7 @@ func (p *PGKnowledgeEngine) QueryGraph2Hop(ctx context.Context, query string, us
 		rows.Close()
 	}
 
-	// Step 3: Fetch reached entity node metadata
+	// Step 3: Fetch reached entity node metadata (strictly preserving kbFilter scope)
 	lowerReached := make([]string, 0, len(reachedNames))
 	for k := range reachedNames {
 		lowerReached = append(lowerReached, k)
@@ -853,9 +884,11 @@ func (p *PGKnowledgeEngine) QueryGraph2Hop(ctx context.Context, query string, us
 			       COALESCE(e.aliases,'{}'), COALESCE(e.weight,1.0), COALESCE(e.source_chunk_ids,'{}'), COALESCE(e.extraction_mode,'rule')
 			FROM kb_entities e
 			JOIN knowledge_bases kb ON kb.id = e.kb_id
-			WHERE kb.allowed_dept_ids && $1::text[] AND lower(e.name) = ANY($2::text[])
+			WHERE kb.allowed_dept_ids && $1::text[]
+			  AND lower(e.name) = ANY($2::text[])
+			  AND ($3::text[] = '{}'::text[] OR e.kb_id = ANY($3::text[]))
 			LIMIT 24
-		`, userDeptIDs, lowerReached); err == nil {
+		`, userDeptIDs, lowerReached, kbFilter); err == nil {
 			for rows.Next() {
 				var e KGEntityV11
 				if rows.Scan(&e.ID, &e.KBID, &e.DocID, &e.Name, &e.EntityType, &e.Description, &e.Aliases, &e.Weight, &e.SourceChunkIDs, &e.ExtractionMode) == nil {
@@ -866,7 +899,7 @@ func (p *PGKnowledgeEngine) QueryGraph2Hop(ctx context.Context, query string, us
 		}
 	}
 
-	// Step 4: Retrieve linked source chunks for verifiable GraphRAG citations
+	// Step 4: Retrieve linked source chunks for verifiable GraphRAG citations (strictly preserving kbFilter scope)
 	linkedChunkIDs = mergeUniqueStrings(nil, linkedChunkIDs)
 	if len(linkedChunkIDs) > 0 {
 		if rows, err := p.store.Pool.Query(ctx, `
@@ -874,9 +907,12 @@ func (p *PGKnowledgeEngine) QueryGraph2Hop(ctx context.Context, query string, us
 			FROM kb_chunks c
 			JOIN kb_documents d ON d.id = c.doc_id
 			JOIN knowledge_bases kb ON kb.id = c.kb_id
-			WHERE c.enabled = TRUE AND c.id = ANY($1::text[]) AND kb.allowed_dept_ids && $2::text[]
+			WHERE c.enabled = TRUE
+			  AND c.id = ANY($1::text[])
+			  AND kb.allowed_dept_ids && $2::text[]
+			  AND ($3::text[] = '{}'::text[] OR c.kb_id = ANY($3::text[]))
 			LIMIT 8
-		`, linkedChunkIDs, userDeptIDs); err == nil {
+		`, linkedChunkIDs, userDeptIDs, kbFilter); err == nil {
 			for rows.Next() {
 				var h RankedHit
 				if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType) == nil {
@@ -937,6 +973,9 @@ func NewLightRAGClient(baseURL, apiKey string) *LightRAGClient {
 func (c *LightRAGClient) doJSON(ctx context.Context, method, path string, payload any) ([]byte, int, error) {
 	if c.BaseURL == "" {
 		return nil, 0, fmt.Errorf("LightRAG base_url is empty")
+	}
+	if err := security.ValidateServiceEndpointURL(c.BaseURL); err != nil {
+		return nil, 0, fmt.Errorf("LightRAG endpoint blocked by SSRF policy: %w", err)
 	}
 	var body io.Reader
 	if payload != nil {

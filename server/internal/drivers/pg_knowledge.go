@@ -14,6 +14,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -628,24 +629,25 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		}
 	}
 
-	// Leg 2: PostgreSQL 17 pg_trgm Chinese word_similarity + tsvector + ILIKE + Keyword fallback
+	// Leg 2: PostgreSQL 17 pg_trgm Chinese word_similarity + tsvector + escaped ILIKE + Keyword fallback
 	if req.RetrievalMode == "hybrid" || req.RetrievalMode == "keyword" {
+		escapedQ := escapeLikePattern(q)
 		sqlK := `
 			SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
 			       COALESCE(d.doc_type,'document'),
 			       LEAST(1.0,
 			         COALESCE(word_similarity($1, c.content), 0) * 0.75
-			         + (CASE WHEN c.content ILIKE '%' || $1 || '%' THEN 0.55 ELSE 0.0 END)
+			         + (CASE WHEN $1 <> '' AND c.content ILIKE '%' || $2 || '%' ESCAPE '\' THEN 0.55 ELSE 0.0 END)
 			         + COALESCE(ts_rank(c.tsv, plainto_tsquery('simple', $1)), 0) * 0.35
 			       ) AS kscore
 			FROM kb_chunks c
 			JOIN kb_documents d ON d.id = c.doc_id
 			JOIN knowledge_bases kb ON kb.id = c.kb_id
 			WHERE c.enabled = TRUE
-			  AND kb.allowed_dept_ids && $2::text[]
-			  AND ($1 = '' OR c.content ILIKE '%' || $1 || '%' OR word_similarity($1, c.content) > 0.12 OR c.tsv @@ plainto_tsquery('simple', $1))
+			  AND kb.allowed_dept_ids && $3::text[]
+			  AND ($1 = '' OR c.content ILIKE '%' || $2 || '%' ESCAPE '\' OR word_similarity($1, c.content) > 0.12 OR c.tsv @@ plainto_tsquery('simple', $1))
 		`
-		args := []any{q, req.UserDeptIDs}
+		args := []any{q, escapedQ, req.UserDeptIDs}
 		if len(req.KBIDs) > 0 {
 			args = append(args, req.KBIDs)
 			sqlK += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
@@ -673,15 +675,16 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		// Secondary keyword split fallback when query is a long natural-language Chinese sentence
 		if len(kwHits) == 0 && len([]rune(q)) >= 2 {
 			for _, kw := range extractKeywords(q) {
+				kwEsc := escapeLikePattern(kw)
 				kwSQL := `
 					SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
 					       COALESCE(d.doc_type,'document'), 0.68::float8 AS kscore
 					FROM kb_chunks c
 					JOIN kb_documents d ON d.id = c.doc_id
 					JOIN knowledge_bases kb ON kb.id = c.kb_id
-					WHERE c.enabled = TRUE AND kb.allowed_dept_ids && $2::text[] AND c.content ILIKE '%' || $1 || '%'
+					WHERE c.enabled = TRUE AND kb.allowed_dept_ids && $2::text[] AND c.content ILIKE '%' || $1 || '%' ESCAPE '\'
 				`
-				kwArgs := []any{kw, req.UserDeptIDs}
+				kwArgs := []any{kwEsc, req.UserDeptIDs}
 				if len(req.KBIDs) > 0 {
 					kwArgs = append(kwArgs, req.KBIDs)
 					kwSQL += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(kwArgs))
@@ -893,6 +896,9 @@ func (e *OpenAICompatEmbedding) Embed(ctx context.Context, texts []string) ([][]
 	if e.APIKey == "" || e.BaseURL == "" {
 		return nil, fmt.Errorf("embedding api key not configured; falling back to pg_trgm full-text index")
 	}
+	if err := security.ValidateServiceEndpointURL(e.BaseURL); err != nil {
+		return nil, fmt.Errorf("embedding endpoint blocked by SSRF policy: %w", err)
+	}
 	modelName := e.Model
 	if modelName == "" {
 		modelName = "text-embedding-3-small"
@@ -967,12 +973,23 @@ func chunkMarkdown(md string, maxRunes int) []string {
 	return chunks
 }
 
+// escapeLikePattern escapes SQL LIKE/ILIKE metacharacters (\, %, _) so queries like "100%" or "user_id" match literally.
+func escapeLikePattern(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
+}
+
 func formatVector(v []float32) string {
 	var b strings.Builder
 	b.WriteByte('[')
 	for i, f := range v {
 		if i > 0 {
 			b.WriteByte(',')
+		}
+		if math.IsNaN(float64(f)) || math.IsInf(float64(f), 0) {
+			f = 0
 		}
 		fmt.Fprintf(&b, "%g", f)
 	}

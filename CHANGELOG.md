@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.71] - 2026-12-10
+### Hardened & Tested — RAG Hybrid SQL Wildcard Escaping, GraphRAG KB-Scope Isolation, RRF/Reranker Clamping & Drivers Coverage Sprint
+- **SQL `ILIKE` Wildcard Escaping & Vector NaN Guard (`pg_knowledge.go`, `graph_v11_engine.go`)**: Escaped `\`, `%`, and `_` via `escapeLikePattern` + `ESCAPE '\'` across keyword/hybrid search and GraphRAG entity seed discovery (preventing `"%"` or `"100%"` queries from matching every chunk with a bogus exact-match boost), and sanitized non-finite (`NaN`/`±Inf`) embedding floats inside `formatVector`.
+- **GraphRAG Multi-Hop KB-Scope Enforcement & Deterministic Alias Dedup (`graph_v11_engine.go`)**: Added explicit `kbFilter` (`kb_id = ANY($3)`) enforcement to Step 3 (reached entity metadata) and Step 4 (linked source chunks) inside `QueryGraph2Hop`, and refactored `deduplicateGraph` into a 2-pass deterministic alias merger fixing order-dependent duplicate entity nodes.
+- **RRF Deduplication, Score Clamping & Runtime SSRF Defense (`rag_reranker.go`, `pg_knowledge.go`, `graph_v11_engine.go`)**: Fixed duplicate `ChunkID` rank overwrite inside `FuseRRF`, clamped raw & external reranker logit scores to `[0, 1]`, and added runtime `ValidateServiceEndpointURL` guards to `ExternalReranker`, `OpenAICompatEmbedding`, and `LightRAGClient`. Added comprehensive race-clean `rag_graph_deep_test.go`.
+
 ## [0.1.70] - 2026-12-10
 ### Security & Hardened — Tri-IM Mandatory Webhook Signature Enforcement, Card Approval RBAC & Cross-Platform Leak Closure
 - **Mandatory Webhook Signature Verification (`im_v2_handlers.go`, `im_security_test.go`)**: Closed a signature-omission bypass across Feishu, DingTalk, and WeCom webhooks (`POST /webhook` and WeCom `GET /webhook?echostr=...`) — whenever an encrypted channel secret is configured, omitting signature headers now fails closed with `401 Unauthorized` (preserving Feishu's stateless `url_verification` challenge).

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 )
 
 // RankedHit carries full retrieval & reranking score diagnostics (WeKnora-grade transparency).
@@ -50,20 +52,46 @@ func FuseRRF(vecHits, kwHits []RankedHit, vecWeight, kwWeight, faqBoost float64)
 	}
 
 	merged := make(map[string]*RankedHit)
-	for rank, h := range vecHits {
+	seenVec := make(map[string]bool, len(vecHits))
+	vecRank := 0
+	for _, h := range vecHits {
+		vScore := sanitizeUnitScore(h.VectorScore)
+		if seenVec[h.ChunkID] {
+			if ex := merged[h.ChunkID]; ex != nil && vScore > ex.VectorScore {
+				ex.VectorScore = vScore
+			}
+			continue
+		}
+		seenVec[h.ChunkID] = true
+		vecRank++
 		cp := h
-		cp.RRFScore += vecWeight / (rrfK + float64(rank+1))
+		cp.VectorScore = vScore
+		cp.KeywordScore = sanitizeUnitScore(h.KeywordScore)
+		cp.RRFScore += vecWeight / (rrfK + float64(vecRank))
 		cp.MatchType = "vector"
 		merged[h.ChunkID] = &cp
 	}
-	for rank, h := range kwHits {
+	seenKW := make(map[string]bool, len(kwHits))
+	kwRank := 0
+	for _, h := range kwHits {
+		kScore := sanitizeUnitScore(h.KeywordScore)
+		if seenKW[h.ChunkID] {
+			if ex := merged[h.ChunkID]; ex != nil && kScore > ex.KeywordScore {
+				ex.KeywordScore = kScore
+			}
+			continue
+		}
+		seenKW[h.ChunkID] = true
+		kwRank++
 		if ex, ok := merged[h.ChunkID]; ok {
-			ex.KeywordScore = math.Max(ex.KeywordScore, h.KeywordScore)
-			ex.RRFScore += kwWeight / (rrfK + float64(rank+1))
+			ex.KeywordScore = math.Max(ex.KeywordScore, kScore)
+			ex.RRFScore += kwWeight / (rrfK + float64(kwRank))
 			ex.MatchType = "hybrid"
 		} else {
 			cp := h
-			cp.RRFScore += kwWeight / (rrfK + float64(rank+1))
+			cp.VectorScore = sanitizeUnitScore(h.VectorScore)
+			cp.KeywordScore = kScore
+			cp.RRFScore += kwWeight / (rrfK + float64(kwRank))
 			cp.MatchType = "keyword"
 			merged[h.ChunkID] = &cp
 		}
@@ -193,6 +221,9 @@ func (r *ExternalReranker) Rerank(ctx context.Context, query string, candidates 
 	if r == nil || strings.TrimSpace(r.BaseURL) == "" || strings.TrimSpace(r.APIKey) == "" || len(candidates) == 0 {
 		return candidates, fmt.Errorf("reranker not configured")
 	}
+	if err := security.ValidateServiceEndpointURL(r.BaseURL); err != nil {
+		return candidates, fmt.Errorf("reranker endpoint blocked by SSRF policy: %w", err)
+	}
 	if topN <= 0 || topN > len(candidates) {
 		topN = len(candidates)
 	}
@@ -255,8 +286,9 @@ func (r *ExternalReranker) Rerank(ctx context.Context, query string, candidates 
 			continue
 		}
 		h := candidates[item.Index]
-		h.RerankScore = round4(item.RelevanceScore)
-		h.Score = round4(0.75*item.RelevanceScore + 0.25*h.Score)
+		relScore := sanitizeUnitScore(item.RelevanceScore)
+		h.RerankScore = round4(relScore)
+		h.Score = round4(0.75*relScore + 0.25*sanitizeUnitScore(h.Score))
 		h.MatchType = "reranked"
 		out = append(out, h)
 	}
@@ -319,6 +351,19 @@ func jaccardSim(a, b map[string]struct{}) float64 {
 	return float64(inter) / float64(union)
 }
 
+func sanitizeUnitScore(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
 func round4(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
+	}
 	return math.Round(v*10000) / 10000
 }
