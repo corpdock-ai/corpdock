@@ -269,6 +269,10 @@ func (s *Server) handleDownloadStorageObject(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "key query parameter is required"})
 		return
 	}
+	if strings.Contains(key, "..") || strings.Contains(key, "\\") || strings.ContainsAny(key, "\r\n\x00") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "非法对象路径"})
+		return
+	}
 	rc, meta, err := ds.Get(r.Context(), key)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "object not found: " + err.Error()})

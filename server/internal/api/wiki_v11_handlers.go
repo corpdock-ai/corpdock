@@ -85,7 +85,13 @@ func (s *Server) handleCreateWikiSpace(w http.ResponseWriter, r *http.Request) {
 	}
 	var kbPtr any = nil
 	if strings.TrimSpace(body.KBID) != "" {
-		kbPtr = strings.TrimSpace(body.KBID)
+		trimmedKB := strings.TrimSpace(body.KBID)
+		if !s.canAccessKB(r.Context(), trimmedKB) {
+			s.audit(r.Context(), r, "rbac_denied", "knowledge_base", trimmedKB, map[string]any{"action": "bind_wiki_space_kb"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权绑定该受限知识库创建 Wiki 空间"})
+			return
+		}
+		kbPtr = trimmedKB
 	}
 	if body.SourceType == "code" && strings.TrimSpace(body.CodeRepoName) == "" {
 		body.CodeRepoName = body.Name
@@ -122,6 +128,10 @@ func (s *Server) handleDeleteWikiSpace(w http.ResponseWriter, r *http.Request) {
 // handleUploadWikiCodeZip uploads a private codebase .zip into ObjectStore (RustFS/S3) for Private DeepWiki generation.
 func (s *Server) handleUploadWikiCodeZip(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该 Wiki 空间上传代码包"})
+		return
+	}
 	if err := r.ParseMultipartForm(64 << 20); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请使用 multipart/form-data 上传代码仓 .zip 包"})
 		return
@@ -177,6 +187,10 @@ func (s *Server) handleUploadWikiCodeZip(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleGenerateWiki(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权触发该 Wiki 空间生成"})
+		return
+	}
 	var body struct {
 		Force       bool   `json:"force"`
 		Granularity string `json:"granularity"`
@@ -400,6 +414,11 @@ func (s *Server) handleSyncWikiToKB(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(body.KBID) == "" {
 		body.KBID = "kb-company"
+	}
+	if !s.canAccessKB(r.Context(), body.KBID) {
+		s.audit(r.Context(), r, "rbac_denied", "knowledge_base", body.KBID, map[string]any{"action": "sync_wiki_to_kb", "space_id": spaceID})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权同步写入目标知识库"})
+		return
 	}
 	cnt, err := s.wikiEngine().SyncWikiToKB(r.Context(), spaceID, body.KBID)
 	if err != nil {

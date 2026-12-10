@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -177,9 +178,6 @@ func isPublicAuthExemptPath(path string) bool {
 	if strings.HasPrefix(path, "/api/v1/embed/") || strings.HasPrefix(path, "/api/v1/public/shares/") {
 		return true
 	}
-	if strings.HasPrefix(path, "/api/v1/storage/download") {
-		return true
-	}
 	if strings.HasPrefix(path, "/api/v1/channels/") && strings.HasSuffix(path, "/webhook") {
 		return true
 	}
@@ -188,6 +186,25 @@ func isPublicAuthExemptPath(path string) bool {
 		return true
 	}
 	return false
+}
+
+// isPublicInlineStorageKey restricts unauthenticated /api/v1/storage/download strictly to
+// inline image prefixes (kb-images/ and chat-images/) so private artifacts, code repos, and
+// raw KB documents can never be fetched without super_admin authentication.
+func isPublicInlineStorageKey(rawKey string) bool {
+	k := strings.TrimSpace(rawKey)
+	if k == "" || strings.Contains(k, "..") || strings.Contains(k, "\\") || strings.ContainsAny(k, "\r\n\x00") {
+		return false
+	}
+	cleaned := strings.TrimPrefix(path.Clean("/"+k), "/")
+	return strings.HasPrefix(cleaned, "kb-images/") || strings.HasPrefix(cleaned, "chat-images/")
+}
+
+func isPublicStorageDownloadRequest(r *http.Request) bool {
+	if r == nil || r.Method != http.MethodGet || r.URL.Path != "/api/v1/storage/download" {
+		return false
+	}
+	return r.URL.Query().Get("inline") == "1" && isPublicInlineStorageKey(r.URL.Query().Get("key"))
 }
 
 func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource string) (RequestPrincipal, bool) {
@@ -247,7 +264,7 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 
 func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodOptions || isPublicAuthExemptPath(r.URL.Path) {
+		if r.Method == http.MethodOptions || isPublicAuthExemptPath(r.URL.Path) || isPublicStorageDownloadRequest(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -124,6 +124,10 @@ func (s *Server) handleListFAQEntries(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateFAQEntry(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该知识库新增 FAQ"})
+		return
+	}
 	var body struct {
 		StandardQuestion  string   `json:"standard_question"`
 		SimilarQuestions  []string `json:"similar_questions"`
@@ -196,6 +200,10 @@ func (s *Server) handleCreateFAQEntry(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateFAQEntry(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该知识库 FAQ"})
+		return
+	}
 	entryID := r.PathValue("entryId")
 	var body struct {
 		StandardQuestion  string   `json:"standard_question"`
@@ -255,6 +263,10 @@ func (s *Server) handleUpdateFAQEntry(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteFAQEntry(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权删除该知识库 FAQ"})
+		return
+	}
 	entryID := r.PathValue("entryId")
 	var docID string
 	_ = s.store.Pool.QueryRow(r.Context(), `DELETE FROM kb_chunks WHERE id=$1 AND kb_id=$2 RETURNING doc_id`, entryID, kbID).Scan(&docID)
@@ -266,6 +278,10 @@ func (s *Server) handleDeleteFAQEntry(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleBatchImportFAQ(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权批量导入该知识库 FAQ"})
+		return
+	}
 	var body struct {
 		Mode    string `json:"mode"` // append | replace
 		DryRun  bool   `json:"dry_run"`
@@ -374,6 +390,11 @@ func (s *Server) handleBatchImportFAQ(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleExportFAQ(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		s.audit(r.Context(), r, "rbac_denied", "knowledge_base", kbID, map[string]any{"action": "export_faq"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权导出该知识库 FAQ"})
+		return
+	}
 	format := r.URL.Query().Get("format")
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT COALESCE(c.tag_name,'未分类'), COALESCE(c.metadata,'{}'::jsonb), COALESCE(c.is_recommended,TRUE), c.enabled
@@ -454,6 +475,10 @@ func (s *Server) handleExportFAQ(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleImportKBURL(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该知识库导入网页"})
+		return
+	}
 	var body struct {
 		URL  string   `json:"url"`
 		Tags []string `json:"tags"`
@@ -795,6 +820,10 @@ func (s *Server) handleBatchTagKBDocs(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleExtractKBGraph(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权对该知识库抽取图谱"})
+		return
+	}
 	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	if !ok {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "pgvector engine required"})
@@ -811,6 +840,10 @@ func (s *Server) handleExtractKBGraph(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetKBGraph(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库图谱"})
+		return
+	}
 	entities := make([]drivers.KGEntity, 0)
 	if rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, kb_id, doc_id, name, entity_type, description

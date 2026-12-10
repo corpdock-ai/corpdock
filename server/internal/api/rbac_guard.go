@@ -49,8 +49,10 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if strings.HasPrefix(path, "/api/v1/credentials") ||
 			strings.HasPrefix(path, "/api/v1/api-keys") ||
 			path == "/api/v1/storage/settings" ||
+			path == "/api/v1/storage/objects" ||
+			path == "/api/v1/storage/download" ||
 			path == "/api/v1/observability/settings" {
-			return false, "super_admin", "凭据保险库、API 密钥与底层连接配置仅限企业超级管理员查看"
+			return false, "super_admin", "凭据保险库、API 密钥、私有对象存储与底层连接配置仅限企业超级管理员查看"
 		}
 	}
 
@@ -98,6 +100,10 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 
 func (s *Server) withRBACPolicyGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isPublicStorageDownloadRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		p := PrincipalFromContext(r.Context())
 		if allowed, reqRole, reason := EvaluateRouteRBAC(r.Method, r.URL.Path, p); !allowed {
 			s.audit(r.Context(), r, "rbac_denied", "endpoint", r.Method+" "+r.URL.Path, map[string]any{

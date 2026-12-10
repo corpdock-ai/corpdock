@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.49] - 2026-12-10
+### Security Hardening — Full Backend IDOR & RBAC Audit (Storage, Graph, Wiki, FAQ, Traces)
+- **Strict Object Storage Download Prefix Guard & Bucket Listing Lockdown**: Removed blanket public auth exemption on `/api/v1/storage/download`; unauthenticated inline access now permits ONLY sanitized `kb-images/` and `chat-images/` prefixes with `?inline=1` (rejecting `..`/`\` traversal). All private keys (`artifacts/`, `wiki/code-repos/`, `wiki/exports/`, `kb-docs/`, `uploads/`) and `GET /api/v1/storage/objects` now strictly enforce `super_admin` authentication (`auth_rbac.go`, `rbac_guard.go`, `storage_v11_handlers.go`). Upgraded `StorageCenterPage.tsx` object downloads to JWT-authenticated `downloadWithAuth`.
+- **Knowledge Graph & 2-Hop Query Anti-Spoofing**: Enforced `canAccessKB` across all 7 Graph read/write/extract endpoints (`graph_v11_handlers.go` & `rag_v8_handlers.go`) and clamped `user_dept_ids` inside `POST /api/v1/knowledge-bases/{id}/graph/query` via `enforceSearchRBAC` with `rbac_denied` audit logging.
+- **Living Wiki & Cross-Department KB Binding Guard**: Enforced `canAccessWikiSpace` on code ZIP uploads and Wiki generation (`wiki_v11_handlers.go`), and enforced `canAccessKB` on `handleCreateWikiSpace` (preventing binding a restricted KB to an unauthorized Wiki space) and `handleSyncWikiToKB`.
+- **FAQ, Document Upload & Trace Feedback Ownership**: Enforced `canAccessKB` across FAQ CRUD/batch/export/URL-import and `handleUploadKBDoc` (`rag_v8_handlers.go`, `rag_v4_handlers.go`, `wma_handlers.go`), and enforced trace ownership on `POST /api/v1/traces/{id}/feedback` (`chat_v9_handlers.go`). Added race-clean unit tests in `idor_security_test.go`.
+
 ## [0.1.48] - 2026-12-10
 ### Security Fix & Polished — KB Search Server-Side RBAC Anti-Spoofing & Retrieval Playground Visual Breakdown
 - **P1 Security Fix: KB Search Department Spoofing Protection (`wma_handlers.go`, `kb_search_rbac_test.go`)**: Hardened `POST /api/v1/knowledge-bases/search` with `enforceSearchRBAC` + `canAccessKB` filtering so non-`super_admin` callers can NEVER spoof arbitrary `user_dept_ids` or query unauthorized `kb_ids` (spoofing attempts are clamped to `p.DeptChain` and audited as `rbac_denied`), while `super_admin` retains multi-department RBAC simulation.

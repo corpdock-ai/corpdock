@@ -20,6 +20,7 @@ import {
   StorageProviderPresetItem,
   apiHeaders,
   apiJSON,
+  downloadWithAuth,
   formatBytes,
 } from '../lib/api'
 
@@ -597,13 +598,19 @@ export default function StorageCenterPage() {
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
-                    <a
-                      href={`/api/v1/storage/download?key=${encodeURIComponent(o.key)}`}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const fname = o.key.split('/').pop() || 'object.bin'
+                        downloadWithAuth(`/api/v1/storage/download?key=${encodeURIComponent(o.key)}`, fname).catch((err: any) =>
+                          setToast('下载失败：' + (err?.message || '未知错误'))
+                        )
+                      }}
                       className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
-                      title="下载原文件"
+                      title="鉴权下载原文件"
                     >
                       <Download className="h-3.5 w-3.5" />
-                    </a>
+                    </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteObject(o.key)}

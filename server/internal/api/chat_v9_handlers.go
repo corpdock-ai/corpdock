@@ -213,6 +213,25 @@ func (s *Server) handleRewindSession(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleTraceFeedback(w http.ResponseWriter, r *http.Request) {
 	tid := r.PathValue("id")
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() && s.store != nil {
+		var ownerID string
+		err := s.store.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(NULLIF(t.user_id,''), s.user_id, '')
+			FROM traces t
+			LEFT JOIN sessions s ON s.id = t.session_id
+			WHERE t.id=$1
+		`, tid).Scan(&ownerID)
+		if err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "trace not found"})
+			return
+		}
+		if ownerID != "" && ownerID != p.UserID {
+			s.audit(r.Context(), r, "rbac_denied", "trace", tid, map[string]any{"action": "trace_feedback"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权评价其他员工的对话 Trace"})
+			return
+		}
+	}
 	var body struct {
 		Rating string `json:"rating"` // up | down | ""
 		Note   string `json:"note"`

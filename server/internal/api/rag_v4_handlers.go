@@ -346,6 +346,10 @@ func (s *Server) handleDeleteChunk(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleImportFAQ(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该知识库导入 FAQ"})
+		return
+	}
 	var body struct {
 		Filename string            `json:"filename"`
 		RawText  string            `json:"raw_text"`

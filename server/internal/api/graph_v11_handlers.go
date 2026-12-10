@@ -14,6 +14,11 @@ import (
 
 func (s *Server) handleExtractKBGraphV11(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		s.audit(r.Context(), r, "rbac_denied", "knowledge_base", kbID, map[string]any{"action": "extract_kb_graph_v11"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权对该知识库执行图谱抽取"})
+		return
+	}
 	var body struct {
 		Mode               string `json:"mode"` // llm | rule | lightrag
 		CustomInstructions string `json:"custom_instructions"`
@@ -90,6 +95,10 @@ func (s *Server) handleGetKBGraphV11(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateKBEntity(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该知识库图谱实体"})
+		return
+	}
 	var body struct {
 		Name        string   `json:"name"`
 		EntityType  string   `json:"entity_type"`
@@ -121,6 +130,10 @@ func (s *Server) handleCreateKBEntity(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateKBEntity(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该知识库图谱实体"})
+		return
+	}
 	entID := r.PathValue("entId")
 	var body struct {
 		Name        string   `json:"name"`
@@ -149,6 +162,10 @@ func (s *Server) handleUpdateKBEntity(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteKBEntity(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权删除该知识库图谱实体"})
+		return
+	}
 	entID := r.PathValue("entId")
 	var name string
 	_ = s.store.Pool.QueryRow(r.Context(), `DELETE FROM kb_entities WHERE id=$1 AND kb_id=$2 RETURNING name`, entID, kbID).Scan(&name)
@@ -160,6 +177,10 @@ func (s *Server) handleDeleteKBEntity(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateKBRelation(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该知识库图谱关系"})
+		return
+	}
 	var body struct {
 		SourceEntity string  `json:"source_entity"`
 		Relation     string  `json:"relation"`
@@ -188,6 +209,10 @@ func (s *Server) handleCreateKBRelation(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleDeleteKBRelation(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权删除该知识库图谱关系"})
+		return
+	}
 	relID := r.PathValue("relId")
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM kb_relations WHERE id=$1 AND kb_id=$2`, relID, kbID)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": relID})
@@ -211,9 +236,23 @@ func (s *Server) handleQueryKBGraph(w http.ResponseWriter, r *http.Request) {
 	}
 	kbIDs := []string{}
 	if kbID != "" && kbID != "all" {
+		if !s.canAccessKB(r.Context(), kbID) {
+			s.audit(r.Context(), r, "rbac_denied", "knowledge_base", kbID, map[string]any{"action": "query_kb_graph"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权检索该知识库图谱"})
+			return
+		}
 		kbIDs = []string{kbID}
 	}
-	res, err := pgk.QueryGraph2Hop(r.Context(), body.Query, body.DeptIDs, kbIDs, body.MaxHops)
+	p := PrincipalFromContext(r.Context())
+	enforcedReq, spoofed := enforceSearchRBAC(p, drivers.AdvancedSearchRequest{UserDeptIDs: body.DeptIDs})
+	if spoofed {
+		s.audit(r.Context(), r, "rbac_denied", "knowledge_graph", kbID, map[string]any{
+			"reason":             "spoofed_user_dept_ids",
+			"requested_dept_ids": body.DeptIDs,
+			"enforced_dept_ids":  enforcedReq.UserDeptIDs,
+		})
+	}
+	res, err := pgk.QueryGraph2Hop(r.Context(), body.Query, enforcedReq.UserDeptIDs, kbIDs, body.MaxHops)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
