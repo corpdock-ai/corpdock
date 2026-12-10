@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cloudwego/eino-ext/components/model/openai"
@@ -1225,6 +1226,77 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				lastSubstantialDraft = strings.TrimSpace(resp.Content)
 			}
 			emit(core.EventThinking, resp.Content, map[string]any{"step": step})
+		}
+
+		tcNames := make([]string, 0, len(resp.ToolCalls))
+		for _, tc := range resp.ToolCalls {
+			tcNames = append(tcNames, tc.Function.Name)
+		}
+		if CanExecuteTurnInParallel(tcNames) {
+			type parOut struct {
+				resStr  string
+				resMeta map[string]any
+				spanIdx int
+			}
+			outs := make([]parOut, len(resp.ToolCalls))
+			for i, tc := range resp.ToolCalls {
+				emit(core.EventToolCall, tc.Function.Name, map[string]any{
+					"call_id":  tc.ID,
+					"tool":     tc.Function.Name,
+					"args":     tc.Function.Arguments,
+					"step":     step,
+					"parallel": true,
+				})
+				outs[i].spanIdx = recorder.BeginSpan("TOOL", tc.Function.Name, tc.Function.Arguments)
+			}
+			sem := make(chan struct{}, 4)
+			var wg sync.WaitGroup
+			for i, tc := range resp.ToolCalls {
+				wg.Add(1)
+				go func(idx int, call schema.ToolCall) {
+					defer wg.Done()
+					sem <- struct{}{}
+					defer func() { <-sem }()
+					rStr, rMeta := e.executeTool(ctx, req, ag, lm, priorHistory, userDepts, call.Function.Name, call.Function.Arguments, mcpTools)
+					outs[idx].resStr = rStr
+					outs[idx].resMeta = rMeta
+				}(i, tc)
+			}
+			wg.Wait()
+			for i, tc := range resp.ToolCalls {
+				toolName := tc.Function.Name
+				argsJSON := tc.Function.Arguments
+				callID := tc.ID
+				resultStr := outs[i].resStr
+				resultMeta := outs[i].resMeta
+				if cits, ok := resultMeta["citations"].([]map[string]any); ok && len(cits) > 0 {
+					turnCitations = cits
+				}
+				tStatus := "ok"
+				toolOK := true
+				if okVal, exists := resultMeta["ok"].(bool); exists && !okVal {
+					tStatus = "error"
+					toolOK = false
+				}
+				if budgeted, wasTrunc := TruncateToolOutput(resultStr, DefaultToolOutputMaxRunes); wasTrunc {
+					resultStr = budgeted
+					if resultMeta != nil {
+						resultMeta["output_truncated"] = true
+					}
+				}
+				recorder.EndSpan(outs[i].spanIdx, tStatus, resultStr, "", 0, 0, 0)
+				emit(core.EventToolResult, resultStr, map[string]any{
+					"call_id":  callID,
+					"tool":     toolName,
+					"meta":     resultMeta,
+					"parallel": true,
+				})
+				if hint, shouldBreak := failureTracker.Record(toolName, argsJSON, toolOK); shouldBreak {
+					resultStr = resultStr + "\n\n" + hint
+				}
+				messages = append(messages, schema.ToolMessage(resultStr, callID, schema.WithToolName(toolName)))
+			}
+			continue
 		}
 
 		for _, tc := range resp.ToolCalls {

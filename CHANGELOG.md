@@ -9,7 +9,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Full README / ARCHITECTURE / PLUGINS documentation refresh & comprehensive security/reliability/UX audit marathon rounds
+- Full documentation refresh (`README.md`, `ARCHITECTURE.md`, `docs/PLUGINS.md`) & ongoing security/stability/UX marathon rounds
+
+## [0.1.16] - 2026-12-10
+
+### Performance & Quality
+- **Parallel Read-Only Tool Execution in CloudWeGo Eino ReAct Loop (`agent_resilience.go`, `eino_agent.go`)**:
+  - Added `IsParallelSafeTool` and `CanExecuteTurnInParallel` allowing pure read-only multi-tool turns (`kb_search`, `kb_grep_chunks`, `kb_read_doc`, `wiki_search`, `database_query`, `web_search`, etc.) to execute concurrently (bounded semaphore = 4) while preserving deterministic `call_id` ordering, thread-safe `RunRecorder` spans, and strictly sequential execution for mutating/sandbox/HITL tools
+- **Evidence-Sufficiency Early-Stop Grounding Discipline (`agent_grounding_compaction.go`)**:
+  - Refined `FormatGroundingGuidance` so once `kb_search`/`kb_read_doc` retrieves the authoritative policy document (even when a sub-detail is unspecified), the Agent immediately stops chaining 4–6 redundant lookups and answers with `[1][2]` citations
+- **Historical Eval Run Comparison & Speedup Delta (`EvalWorkbench.tsx`)**:
+  - Added clickable historical benchmark comparison strip displaying per-run pass rate, average latency, and automatic speedup delta vs the previous run
+
+### Verified (`v0.1.16`)
+- Go `-race` tests (6/6 packages, incl. `TestParallelSafeToolClassification`), Vite build (0 errors), live Docker deploy
+- Live Before-vs-After Eval Suite (`evals-778d106c`, 3/3 = 100% pass): Case 1 dropped **41.8s (6 tools) → 21.7s (3 tools)** (**-48%**), Case 3 dropped **27.3s → 12.0s** (**-56%** via parallel `kb_list_docs` + `wiki_list_spaces`), suite average **28.0s → 21.2s** (**-6.9s / -24.5%**)
 
 ## [0.1.15] - 2026-12-10
 

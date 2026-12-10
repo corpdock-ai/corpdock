@@ -325,3 +325,32 @@ func (t *ToolFailureTracker) Record(toolName, argsJSON string, ok bool) (hint st
 	}
 	return "", false
 }
+
+// IsParallelSafeTool returns true strictly for pure read-only, stateless tools that can run
+// concurrently when a model emits multiple tool calls in a single ReAct turn.
+// Mutating, sandbox-stateful, HITL approval, or interactive tools always stay strictly sequential.
+func IsParallelSafeTool(name string) bool {
+	switch strings.TrimSpace(name) {
+	case "kb_search", "kb_grep_chunks", "kb_list_docs", "kb_read_doc", "kb_chunk_snippet", "kb_graph_query",
+		"wiki_list_spaces", "wiki_search", "wiki_read_page",
+		"memory_search", "search_conversations",
+		"web_search", "web_fetch", "browser_browse",
+		"read_artifact", "skill_read_file", "database_query":
+		return true
+	default:
+		return false
+	}
+}
+
+// CanExecuteTurnInParallel returns true when a turn has 2+ tool calls and EVERY call is pure read-only.
+func CanExecuteTurnInParallel(toolCalls []string) bool {
+	if len(toolCalls) < 2 {
+		return false
+	}
+	for _, n := range toolCalls {
+		if !IsParallelSafeTool(n) {
+			return false
+		}
+	}
+	return true
+}

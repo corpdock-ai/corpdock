@@ -100,6 +100,7 @@ export default function EvalWorkbench() {
   const [suites, setSuites] = useState<EvalSuite[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [runs, setRuns] = useState<EvalRun[]>([])
+  const [selectedRunId, setSelectedRunId] = useState('')
   const [runningId, setRunningId] = useState('')
   const [toast, setToast] = useState('')
 
@@ -136,7 +137,9 @@ export default function EvalWorkbench() {
     }
     try {
       const res = await apiJSON<{ items: EvalRun[] }>(`/api/v1/evals/suites/${suiteId}/runs`)
-      setRuns(res.items || [])
+      const list = res.items || []
+      setRuns(list)
+      setSelectedRunId(list[0]?.id || '')
     } catch {}
   }
 
@@ -244,7 +247,9 @@ export default function EvalWorkbench() {
   }
 
   const activeSuite = suites.find((s) => s.id === selectedId) || null
-  const latestRun = runs[0] || null
+  const activeRunIdx = Math.max(0, runs.findIndex((r) => r.id === selectedRunId))
+  const latestRun = runs[activeRunIdx] || runs[0] || null
+  const prevRun = runs[activeRunIdx + 1] || null
 
   return (
     <div className="mx-auto max-w-[1320px] space-y-5 p-6 text-xs">
@@ -448,6 +453,40 @@ export default function EvalWorkbench() {
                   </button>
                 </div>
               </div>
+
+              {/* Historical Run Comparison Strip */}
+              {runs.length > 1 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#EAECEF] bg-white px-4 py-2.5">
+                  <span className="text-[11px] font-medium text-[#4E5969]">历史跑分对比：</span>
+                  {runs.slice(0, 6).map((rn, idx) => {
+                    const active = rn.id === latestRun?.id
+                    return (
+                      <button
+                        key={rn.id}
+                        type="button"
+                        onClick={() => setSelectedRunId(rn.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
+                          active
+                            ? 'border-[#047857] bg-[#E6F4EE] font-semibold text-[#065F46]'
+                            : 'border-[#EAECEF] bg-[#FAFAFA] text-[#4E5969] hover:border-[#047857]/40'
+                        }`}
+                      >
+                        <span>#{runs.length - idx}</span>
+                        <span>{rn.pass_rate.toFixed(0)}%</span>
+                        <span className="text-[#86909C]">{(rn.avg_latency_ms / 1000).toFixed(1)}s</span>
+                      </button>
+                    )
+                  })}
+                  {latestRun && prevRun && (
+                    <span className="ml-auto rounded-full bg-[#E6F4EE] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">
+                      较上次耗时：
+                      {latestRun.avg_latency_ms <= prevRun.avg_latency_ms
+                        ? `提速 ${((prevRun.avg_latency_ms - latestRun.avg_latency_ms) / 1000).toFixed(1)}s`
+                        : `+${((latestRun.avg_latency_ms - prevRun.avg_latency_ms) / 1000).toFixed(1)}s`}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Latest Run Results */}
               {latestRun && (

@@ -75,3 +75,23 @@ func TestToolFailureTrackerLoopBreaker(t *testing.T) {
 		t.Fatal("success should not trip breaker")
 	}
 }
+
+func TestParallelSafeToolClassification(t *testing.T) {
+	if !CanExecuteTurnInParallel([]string{"kb_search", "wiki_search", "kb_grep_chunks"}) {
+		t.Fatalf("expected pure read-only batch to be parallel-safe")
+	}
+	if CanExecuteTurnInParallel([]string{"kb_search"}) {
+		t.Fatalf("single tool should not take parallel batch path")
+	}
+	for _, unsafeBatch := range [][]string{
+		{"kb_search", "wiki_write_page"},
+		{"kb_search", "sandbox_bash"},
+		{"kb_search", "ask_user"},
+		{"kb_search", "mcp__erp__update_price"},
+		{"memory_search", "memory_save"},
+	} {
+		if CanExecuteTurnInParallel(unsafeBatch) {
+			t.Fatalf("expected batch %v to stay strictly sequential", unsafeBatch)
+		}
+	}
+}
