@@ -388,24 +388,31 @@ func TruncateToolOutput(s string, maxRunes int) (string, bool) {
 
 var orphanThinkBlockRe = regexp.MustCompile(`(?is)<think>(.*?)</think>`)
 
-// StripOrphanThinkTags removes leaked <think>...</think> reasoning tags from assistant answers
-// and returns the extracted reasoning separately for the Thinking accordion.
+// StripOrphanThinkTags removes leaked <think>...</think> reasoning tags (and dangling unclosed
+// trailing <think> blocks caused by max_tokens truncation) from assistant answers and returns
+// the extracted reasoning separately for the Thinking accordion.
 func StripOrphanThinkTags(text string) (clean string, think string) {
-	if !strings.Contains(strings.ToLower(text), "<think>") {
-		return text, ""
-	}
-	matches := orphanThinkBlockRe.FindAllStringSubmatch(text, -1)
-	if len(matches) == 0 {
+	lower := strings.ToLower(text)
+	if !strings.Contains(lower, "<think>") {
 		return text, ""
 	}
 	var thinks []string
+	matches := orphanThinkBlockRe.FindAllStringSubmatch(text, -1)
 	for _, m := range matches {
 		if len(m) > 1 && strings.TrimSpace(m[1]) != "" {
 			thinks = append(thinks, strings.TrimSpace(m[1]))
 		}
 	}
-	cleaned := strings.TrimSpace(orphanThinkBlockRe.ReplaceAllString(text, ""))
-	return cleaned, strings.Join(thinks, "\n\n")
+	cleaned := orphanThinkBlockRe.ReplaceAllString(text, "")
+	// Handle dangling unclosed <think>... block (e.g. reasoning model hit max_tokens before </think>)
+	if idx := strings.Index(strings.ToLower(cleaned), "<think>"); idx >= 0 {
+		dangling := strings.TrimSpace(cleaned[idx+len("<think>"):])
+		if dangling != "" {
+			thinks = append(thinks, dangling)
+		}
+		cleaned = cleaned[:idx]
+	}
+	return strings.TrimSpace(cleaned), strings.Join(thinks, "\n\n")
 }
 
 // ToolFailureTracker prevents infinite failing tool retry loops by spotting repeated

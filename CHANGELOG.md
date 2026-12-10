@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.72] - 2026-12-10
+### Security & Resilience — OpenAI Gateway Session Anti-IDOR, Spec-Compliant SSE Usage, Bounded Limiters & Truncated `<think>` Guard
+- **OpenAI Gateway Session Anti-IDOR (`openai_gateway_handlers.go`)**: Enforced `canAccessSession` whenever clients supply `X-CorpDock-Session-ID` on `POST /v1/chat/completions`, blocking cross-user session hijacking with `403 session_access_denied` + `rbac_denied` audit logs, and validated `user_id`/`agent_id` existence on `POST /api/v1/api-keys` (`400` instead of raw FK `500`).
+- **OpenAI SSE `include_usage` Spec Alignment (`openai_gateway_handlers.go`)**: Emitted the dedicated final usage SSE chunk (`choices: []`, `usage: {...}`) right after `finish_reason: "stop"` when `stream_options.include_usage` is true, matching official OpenAI Python/Node/LangChain/Cursor SDK expectations.
+- **Bounded Rate-Limiter Eviction & Truncated Reasoning Guard (`openai_gateway_handlers.go`, `auth_rbac.go`, `agent_resilience.go`)**: Added automatic stale-bucket pruning with a `4096` hard cap to both `apiKeyRateLimiter` and `loginRateLimiter`, and hardened `StripOrphanThinkTags` to cleanly strip dangling unclosed `<think>` blocks caused by `max_tokens` truncation.
+
 ## [0.1.71] - 2026-12-10
 ### Hardened & Tested — RAG Hybrid SQL Wildcard Escaping, GraphRAG KB-Scope Isolation, RRF/Reranker Clamping & Drivers Coverage Sprint
 - **SQL `ILIKE` Wildcard Escaping & Vector NaN Guard (`pg_knowledge.go`, `graph_v11_engine.go`)**: Escaped `\`, `%`, and `_` via `escapeLikePattern` + `ESCAPE '\'` across keyword/hybrid search and GraphRAG entity seed discovery (preventing `"%"` or `"100%"` queries from matching every chunk with a bogus exact-match boost), and sanitized non-finite (`NaN`/`±Inf`) embedding floats inside `formatVector`.

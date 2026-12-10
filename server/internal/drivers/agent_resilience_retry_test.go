@@ -103,3 +103,25 @@ func TestRetryWithBackoff_TransientSuccessPermanentFailFastAndCancel(t *testing.
 		t.Fatalf("telemetry counters did not increment as expected: before=%+v after=%+v", before, after)
 	}
 }
+
+func TestStripOrphanThinkTagsIncludingUnclosedTruncation(t *testing.T) {
+	// Closed <think> block
+	clean, think := StripOrphanThinkTags("<think>先查知识库</think>一线城市住宿上限 550 元。")
+	if clean != "一线城市住宿上限 550 元。" || think != "先查知识库" {
+		t.Fatalf("closed think mismatch: clean=%q think=%q", clean, think)
+	}
+
+	// Dangling unclosed <think> block caused by max_tokens truncation
+	clean2, think2 := StripOrphanThinkTags("这是前半段结论。<think>内部未闭合推理草稿...")
+	if clean2 != "这是前半段结论。" || think2 != "内部未闭合推理草稿..." {
+		t.Fatalf("unclosed think leaked raw tag: clean=%q think=%q", clean2, think2)
+	}
+
+	// Parallel tool classifier
+	if !CanExecuteTurnInParallel([]string{"kb_search", "wiki_search"}) {
+		t.Fatalf("read-only tools should be parallel-safe")
+	}
+	if CanExecuteTurnInParallel([]string{"kb_search", "sandbox_bash"}) {
+		t.Fatalf("sandbox_bash must force sequential execution")
+	}
+}

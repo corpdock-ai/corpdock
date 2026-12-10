@@ -31,6 +31,34 @@ func (l *apiKeyRateLimiter) Allow(keyID string, rpm int) bool {
 	return ok
 }
 
+const maxRateLimitBuckets = 4096
+
+func (l *apiKeyRateLimiter) pruneLocked(cutoff time.Time) {
+	if len(l.buckets) < 256 {
+		return
+	}
+	for k, list := range l.buckets {
+		active := false
+		for _, ts := range list {
+			if ts.After(cutoff) {
+				active = true
+				break
+			}
+		}
+		if !active {
+			delete(l.buckets, k)
+		}
+	}
+	for len(l.buckets) >= maxRateLimitBuckets {
+		for k := range l.buckets {
+			delete(l.buckets, k)
+			if len(l.buckets) < maxRateLimitBuckets*3/4 {
+				break
+			}
+		}
+	}
+}
+
 func (l *apiKeyRateLimiter) AllowWithInfo(keyID string, rpm int) (allowed bool, remaining int, resetSec int) {
 	if l == nil || rpm <= 0 {
 		return true, 0, 0
@@ -39,6 +67,7 @@ func (l *apiKeyRateLimiter) AllowWithInfo(keyID string, rpm int) (allowed bool, 
 	cutoff := now.Add(-time.Minute)
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.pruneLocked(cutoff)
 	prev := l.buckets[keyID]
 	kept := prev[:0]
 	for _, ts := range prev {
@@ -307,6 +336,19 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	if body.RateLimitRPM <= 0 || body.RateLimitRPM > 600 {
 		body.RateLimitRPM = 60
 	}
+	var userExists bool
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1)`, uid).Scan(&userExists); err != nil || !userExists {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "绑定的企业员工不存在: " + uid})
+		return
+	}
+	targetAgentID := strings.TrimSpace(body.AgentID)
+	if targetAgentID != "" {
+		var agentExists bool
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM agents WHERE id=$1)`, targetAgentID).Scan(&agentExists); err != nil || !agentExists {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "绑定的目标智能体不存在: " + targetAgentID})
+			return
+		}
+	}
 	rawKey, prefix, keyHash, err := GenerateEnterpriseAPIKey()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "generate key failed: " + err.Error()})
@@ -491,7 +533,16 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 		}
 	}
 	sessionID := strings.TrimSpace(r.Header.Get("X-CorpDock-Session-ID"))
-	if sessionID == "" {
+	if sessionID != "" {
+		authCtx := context.WithValue(r.Context(), principalCtxKey{}, authKey.Principal)
+		if !s.canAccessSession(authCtx, sessionID) {
+			s.audit(authCtx, r, "rbac_denied", "session", sessionID, map[string]any{
+				"via": "openai_gateway", "api_key_id": authKey.ID, "user_id": authKey.UserID,
+			})
+			writeOpenAIError(w, http.StatusForbidden, "Bound enterprise user does not own target session "+sessionID, "permission_error", "session_access_denied")
+			return
+		}
+	} else {
 		sessionID = "sess-api-" + uuid.NewString()[:8]
 	}
 	completionID := "chatcmpl-" + strings.ReplaceAll(uuid.NewString(), "-", "")[:24]
@@ -587,12 +638,17 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 			"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
 			"choices": []map[string]any{{"index": 0, "delta": map[string]any{}, "finish_reason": "stop"}},
 		}
-		if body.StreamOptions != nil && body.StreamOptions.IncludeUsage {
-			stopChunk["usage"] = map[string]any{
-				"prompt_tokens": promptToks, "completion_tokens": compToks, "total_tokens": promptToks + compToks,
-			}
-		}
 		sendChunk(stopChunk)
+		// Per OpenAI SSE spec, emit a dedicated final usage chunk with empty choices[] when include_usage=true
+		if body.StreamOptions != nil && body.StreamOptions.IncludeUsage {
+			sendChunk(map[string]any{
+				"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+				"choices": []map[string]any{},
+				"usage": map[string]any{
+					"prompt_tokens": promptToks, "completion_tokens": compToks, "total_tokens": promptToks + compToks,
+				},
+			})
+		}
 		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 		if flusher != nil {
 			flusher.Flush()

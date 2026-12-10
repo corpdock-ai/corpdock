@@ -35,6 +35,28 @@ func (l *loginRateLimiter) Allow(clientIP string, maxAttempts int, window time.D
 	cutoff := now.Add(-window)
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if len(l.buckets) >= 256 {
+		for ip, list := range l.buckets {
+			active := false
+			for _, ts := range list {
+				if ts.After(cutoff) {
+					active = true
+					break
+				}
+			}
+			if !active {
+				delete(l.buckets, ip)
+			}
+		}
+		for len(l.buckets) >= 4096 {
+			for ip := range l.buckets {
+				delete(l.buckets, ip)
+				if len(l.buckets) < 3072 {
+					break
+				}
+			}
+		}
+	}
 	prev := l.buckets[clientIP]
 	kept := prev[:0]
 	for _, ts := range prev {

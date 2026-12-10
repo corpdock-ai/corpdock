@@ -1,10 +1,12 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGenerateEnterpriseAPIKeyAndHash(t *testing.T) {
@@ -91,5 +93,29 @@ func TestOpenAIGatewayRejectsMissingOrInvalidKey(t *testing.T) {
 	s.handleOpenAIChatCompletions(rec2, req2)
 	if rec2.Code != http.StatusUnauthorized || !strings.Contains(rec2.Body.String(), "invalid_api_key") {
 		t.Fatalf("expected 401 for non-corpdock prefix, got %d %s", rec2.Code, rec2.Body.String())
+	}
+}
+
+func TestRateLimitersBoundedEviction(t *testing.T) {
+	lim := newAPIKeyRateLimiter()
+	for i := 0; i < 4500; i++ {
+		lim.AllowWithInfo(fmt.Sprintf("key-%d", i), 10)
+	}
+	lim.mu.Lock()
+	nKeys := len(lim.buckets)
+	lim.mu.Unlock()
+	if nKeys > maxRateLimitBuckets {
+		t.Fatalf("apiKeyRateLimiter exceeded bounded bucket cap: %d > %d", nKeys, maxRateLimitBuckets)
+	}
+
+	loginLim := newLoginRateLimiter()
+	for i := 0; i < 4500; i++ {
+		loginLim.Allow(fmt.Sprintf("10.0.%d.%d", i/256, i%256), 15, time.Minute)
+	}
+	loginLim.mu.Lock()
+	nIPs := len(loginLim.buckets)
+	loginLim.mu.Unlock()
+	if nIPs > 4096 {
+		t.Fatalf("loginRateLimiter exceeded bounded bucket cap: %d > 4096", nIPs)
 	}
 }
