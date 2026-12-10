@@ -837,6 +837,7 @@ export default function App() {
               models={models}
               kbs={kbs}
               skills={skills}
+              currentUserRole={currentUser?.role}
               hideSidebar
               newSessionNonce={newChatNonce}
               initialSessionId={jumpChatCtx?.sessionId}

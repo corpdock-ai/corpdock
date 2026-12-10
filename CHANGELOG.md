@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.84] - 2026-12-10
+### UI, UX & Release Alignment — 3-Role Full-Viewport Verification, Member `full_access` UI Guard & Monorepo Version Sync
+- **Chat Permission Mode RBAC UI Parity (`App.tsx`, `ChatWorkbench.tsx`, `AgentChatPanel.tsx`)**: Passed `currentUserRole` into `AgentChatPanel` so regular `member` accounts see a clear read-only `默认安全权限` safety indicator (matching backend `v0.1.82` RBAC enforcement) instead of a clickable `full_access` toggle that returns `403`.
+- **Global Scrollbar Overflow Guard & Version Sync (`index.css`, `web/package.json`, `web/package-lock.json`, `SettingsModal.tsx`, Go server)**: Added `html, body { overflow-x: clip; }` eliminating transient 6px horizontal scroll shifts on Wiki view transitions, and synchronized frontend package metadata, fallback badge, `/api/v1/health`, and Prometheus `corpdock_build_info` to **`v0.1.84`**.
+- **Full 3-Role × 3-Viewport Chrome DevTools Sweep**: Verified `super_admin` (30 views), `dept_admin` (21 views), `member` (11 views), Mobile (`375×812`), and Tablet (`768×1024`) with **0 console errors, 0 warnings, 0 issues, 0 missing form attributes, and 0 horizontal overflows**.
+
 ## [0.1.83] - 2026-12-10
 ### Quality & Tests — Backend Unit Coverage Sprint #4 (`internal/config` 100%, `internal/core` 100%, Deterministic Driver Registry)
 - **Deterministic & Typed-Nil-Safe Driver Registry (`core/registry.go`, `registry_test.go`)**: Fixed non-deterministic channel ordering in `Registry.Summary()` (`sort.Strings`), guarded `safeName` against typed-nil pointers via reflection, and made `RegisterChannel` nil-receiver/nil-map safe (`internal/core` `0.0% → 100.0%`).

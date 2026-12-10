@@ -47,6 +47,7 @@ interface Props {
   onSessionsChanged?: () => void
   hideSidebar?: boolean
   newSessionNonce?: number
+  currentUserRole?: string
 }
 
 export default function ChatWorkbench({
@@ -64,6 +65,7 @@ export default function ChatWorkbench({
   onSessionsChanged,
   hideSidebar = false,
   newSessionNonce = 0,
+  currentUserRole,
 }: Props) {
   const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId || agents[0]?.id || '')
   const [selectedModelId, setSelectedModelId] = useState<string>('')
@@ -539,6 +541,7 @@ export default function ChatWorkbench({
               onEventsChange={setEvents}
               kbs={kbs}
               skills={skills}
+              currentUserRole={currentUserRole}
               prefillPrompt={prefill.prompt}
               prefillSkillSlug={prefill.skillSlug}
               prefillKbIds={prefill.kbIds}

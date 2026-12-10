@@ -77,6 +77,7 @@ interface Props {
   prefillSkillSlug?: string
   prefillKbIds?: string[]
   onConsumedPrefill?: () => void
+  currentUserRole?: string
 }
 
 type ToolBlock = {
@@ -602,6 +603,7 @@ export default function AgentChatPanel({
   prefillSkillSlug,
   prefillKbIds,
   onConsumedPrefill,
+  currentUserRole,
 }: Props) {
   const [prompt, setPrompt] = useState('')
   const [running, setRunning] = useState(false)
@@ -636,6 +638,7 @@ export default function AgentChatPanel({
   const [pickerFilter, setPickerFilter] = useState('')
 
   // v0.9 Permission Mode & Thinking Effort
+  const canEnableFullAccess = currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [permMode, setPermMode] = useState<'default_safe' | 'full_access'>('default_safe')
   const [confirmFullModal, setConfirmFullModal] = useState(false)
   const [deepThinking, setDeepThinking] = useState(false)
@@ -1794,29 +1797,39 @@ export default function AgentChatPanel({
                   </button>
                 </div>
 
-                <button
-                  onClick={() => {
-                    if (permMode === 'default_safe') setConfirmFullModal(true)
-                    else setPermMode('default_safe')
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium ${
-                    permMode === 'full_access'
-                      ? 'border-amber-300 bg-amber-50 text-amber-800'
-                      : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  }`}
-                >
-                  {permMode === 'full_access' ? (
-                    <>
-                      <ShieldAlert className="h-3 w-3" />
-                      允许完全访问 (点击切回默认)
-                    </>
-                  ) : (
-                    <>
-                      <ShieldCheck className="h-3 w-3" />
-                      默认安全权限
-                    </>
-                  )}
-                </button>
+                {canEnableFullAccess ? (
+                  <button
+                    onClick={() => {
+                      if (permMode === 'default_safe') setConfirmFullModal(true)
+                      else setPermMode('default_safe')
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-medium ${
+                      permMode === 'full_access'
+                        ? 'border-amber-300 bg-amber-50 text-amber-800'
+                        : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                    }`}
+                  >
+                    {permMode === 'full_access' ? (
+                      <>
+                        <ShieldAlert className="h-3 w-3" />
+                        允许完全访问 (点击切回默认)
+                      </>
+                    ) : (
+                      <>
+                        <ShieldCheck className="h-3 w-3" />
+                        默认安全权限
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <span
+                    title="默认安全权限（开启完全访问免审批模式仅限部门主管或企业超级管理员）"
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700"
+                  >
+                    <ShieldCheck className="h-3 w-3" />
+                    默认安全权限
+                  </span>
+                )}
               </div>
             )}
 
