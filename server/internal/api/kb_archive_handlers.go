@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -244,6 +245,8 @@ func (s *Server) handleImportKBZip(w http.ResponseWriter, r *http.Request) {
 	importedDocs := 0
 	totalChunks := 0
 	skipped := 0
+	var totalDecompressed int64
+	const maxKBZipTotalBytes = 32 << 20 // 32 MiB cumulative decompression cap against ZIP bombs
 	errs := make([]string, 0)
 
 	for _, f := range zr.File {
@@ -254,23 +257,36 @@ func (s *Server) handleImportKBZip(w http.ResponseWriter, r *http.Request) {
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		cleanPath := filepath.Clean(f.Name)
-		if strings.HasPrefix(cleanPath, "..") || strings.Contains(cleanPath, "__MACOSX") || strings.HasPrefix(filepath.Base(cleanPath), ".") {
+		normName := strings.ReplaceAll(strings.TrimSpace(f.Name), "\\", "/")
+		cleanPath := path.Clean(normName)
+		if strings.HasPrefix(normName, "/") || strings.HasPrefix(cleanPath, "/") ||
+			cleanPath == "." || cleanPath == ".." || strings.HasPrefix(cleanPath, "../") || strings.Contains(cleanPath, "/../") ||
+			strings.Contains(cleanPath, "__MACOSX") || strings.HasPrefix(path.Base(cleanPath), ".") {
 			skipped++
 			continue
 		}
-		ext := strings.ToLower(filepath.Ext(cleanPath))
+		ext := strings.ToLower(path.Ext(cleanPath))
 		if ext != ".md" && ext != ".markdown" && ext != ".txt" {
 			skipped++
 			continue
+		}
+		if totalDecompressed >= maxKBZipTotalBytes {
+			errs = append(errs, "ZIP 解压总字节数达到 32 MiB 安全上限，已中止后续条目")
+			break
 		}
 		rc, oErr := f.Open()
 		if oErr != nil {
 			errs = append(errs, f.Name+": "+oErr.Error())
 			continue
 		}
-		data, rErr := io.ReadAll(io.LimitReader(rc, 2<<20))
+		remaining := maxKBZipTotalBytes - totalDecompressed
+		perFileCap := int64(2 << 20)
+		if remaining < perFileCap {
+			perFileCap = remaining
+		}
+		data, rErr := io.ReadAll(io.LimitReader(rc, perFileCap))
 		_ = rc.Close()
+		totalDecompressed += int64(len(data))
 		if rErr != nil || !utf8.Valid(data) || strings.TrimSpace(string(data)) == "" {
 			skipped++
 			continue

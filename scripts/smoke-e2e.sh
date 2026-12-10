@@ -170,6 +170,24 @@ for label, target in [
     c, b, _ = http_req("POST", "/api/v1/connectors/probe", token=t_admin, body={"endpoint_url": target})
     check(label, c == 400, f"got {c} body={b[:120]}")
 
+# 6b. Object Storage Center SSRF, LocalRoot Boundary & Traversal Hardening
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/storage/test",
+    token=t_admin,
+    body={"provider": "s3", "endpoint": "169.254.169.254", "bucket": "test"},
+)
+check("Storage test blocks AWS metadata SSRF -> 400", c == 400, f"got {c} body={b[:120]}")
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/storage/test",
+    token=t_admin,
+    body={"provider": "local", "local_root": "/etc"},
+)
+check("Storage test blocks out-of-bounds LocalRoot /etc -> 400", c == 400, f"got {c} body={b[:120]}")
+c, b, _ = http_req("DELETE", "/api/v1/storage/objects?key=../../etc/passwd", token=t_admin)
+check("Storage delete blocks traversal key -> 400", c == 400, f"got {c} body={b[:120]}")
+
 # 7. Tri-IM Webhook Challenge Handshake (Non-destructive)
 c, b, _ = http_req(
     "POST",

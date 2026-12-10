@@ -20,6 +20,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
 )
@@ -649,6 +650,85 @@ func (d *DynamicObjectStore) ResolveSecretKey(cfg ObjectStorageConfig) string {
 	return ""
 }
 
+// maxObjectPutBytes caps single-object buffered writes in DynamicObjectStore.Put to protect server RAM.
+const maxObjectPutBytes = 128 << 20
+
+// ValidateObjectStorageConfig enforces SSRF, path-boundary, and URL-scheme checks on object storage settings
+// before persisting, probing, or migrating objects.
+func ValidateObjectStorageConfig(cfg ObjectStorageConfig, builtInS3Endpoint, defaultLocalRoot string) error {
+	if pp := strings.TrimSpace(cfg.PathPrefix); pp != "" {
+		if strings.HasPrefix(pp, "/") || strings.Contains(pp, "..") || strings.Contains(pp, "\\") {
+			return fmt.Errorf("path_prefix 必须是相对路径且不能包含 .. 或反斜杠")
+		}
+	}
+	if cu := strings.TrimSpace(cfg.ConsoleURL); cu != "" {
+		low := strings.ToLower(cu)
+		if !strings.HasPrefix(low, "http://") && !strings.HasPrefix(low, "https://") {
+			return fmt.Errorf("console_url 仅支持 http:// 或 https:// 协议")
+		}
+	}
+	prov := strings.ToLower(strings.TrimSpace(cfg.Provider))
+	if prov == "" || prov == "local" {
+		root := strings.TrimSpace(cfg.LocalRoot)
+		if root == "" {
+			return nil
+		}
+		clean := filepath.Clean(root)
+		if !filepath.IsAbs(clean) || strings.Contains(root, "..") {
+			return fmt.Errorf("local_root 必须是绝对路径且不能包含 ..")
+		}
+		allowedBases := []string{"/tmp/corpdock", "/data/corpdock", "/var/lib/corpdock"}
+		if defClean := filepath.Clean(strings.TrimSpace(defaultLocalRoot)); defClean != "" && defClean != "." && filepath.IsAbs(defClean) {
+			allowedBases = append(allowedBases, defClean)
+		}
+		allowed := false
+		for _, base := range allowedBases {
+			if clean == base || strings.HasPrefix(clean, base+string(filepath.Separator)) {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return fmt.Errorf("安全边界拦截：local_root %q 必须位于允许的 CorpDock 数据目录内（如 /tmp/corpdock-objects 或 /data/corpdock）", clean)
+		}
+		return nil
+	}
+
+	ep, ssl := NormalizeS3Endpoint(cfg.Endpoint, cfg.UseSSL)
+	if ep == "" {
+		return fmt.Errorf("对象存储 endpoint 不能为空")
+	}
+	if strings.ContainsAny(ep, " \t\r\n@") {
+		return fmt.Errorf("非法对象存储 endpoint 格式")
+	}
+	// Built-in local S3 containers (rustfs / minio) are permitted for their configured compose endpoint,
+	// while still rejecting cloud metadata and unrelated internal services.
+	builtInNorm, _ := NormalizeS3Endpoint(builtInS3Endpoint, false)
+	if (prov == "rustfs" || prov == "minio") &&
+		(strings.EqualFold(ep, builtInNorm) || strings.EqualFold(ep, "rustfs:9000") || strings.EqualFold(ep, "minio:9000")) {
+		return nil
+	}
+	scheme := "http://"
+	if ssl {
+		scheme = "https://"
+	}
+	if err := security.ValidateServiceEndpointURL(scheme + ep); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ValidateConfig validates an ObjectStorageConfig against this DynamicObjectStore's configured defaults.
+func (d *DynamicObjectStore) ValidateConfig(cfg ObjectStorageConfig) error {
+	builtInEP := ""
+	defLocal := ""
+	if d != nil {
+		builtInEP = d.cfg.S3Endpoint
+		defLocal = d.cfg.LocalObjectRoot
+	}
+	return ValidateObjectStorageConfig(cfg, builtInEP, defLocal)
+}
+
 func (d *DynamicObjectStore) BuildStore(cfg ObjectStorageConfig) (core.ObjectStore, error) {
 	if cfg.Provider == "" || cfg.Provider == "local" {
 		root := cfg.LocalRoot
@@ -695,9 +775,12 @@ func (d *DynamicObjectStore) Name() string     { return d.current().Name() }
 func (d *DynamicObjectStore) Provider() string { return d.current().Provider() }
 
 func (d *DynamicObjectStore) Put(ctx context.Context, key string, r io.Reader, size int64, contentType string) (core.ObjectMeta, error) {
-	data, err := io.ReadAll(r)
+	data, err := io.ReadAll(io.LimitReader(r, maxObjectPutBytes+1))
 	if err != nil {
 		return core.ObjectMeta{}, err
+	}
+	if int64(len(data)) > maxObjectPutBytes {
+		return core.ObjectMeta{}, fmt.Errorf("object size exceeds %d MiB safety limit", maxObjectPutBytes>>20)
 	}
 	meta, err := d.current().Put(ctx, key, bytes.NewReader(data), int64(len(data)), contentType)
 	if err != nil && d.current().Provider() != "local" {

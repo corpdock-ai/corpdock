@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.75] - 2026-12-10
+### Security — Object Storage Stored-XSS Neutralization, Cloud Endpoint SSRF & LocalRoot Guard, 128 MiB Put Cap & KB ZIP Bomb Hardening
+- **Inline Object Download Stored-XSS Neutralization (`storage_v11_handlers.go`)**: Added `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox` on `GET /api/v1/storage/download`, and downgraded active web content types/extensions (`.svg`, `.html`, `.htm`, `.xhtml`, `.js`, `.xml`) to `application/octet-stream` + `Content-Disposition: attachment` even when `inline=1` is requested.
+- **Object Storage SSRF, LocalRoot Boundary & Key Traversal Hardening (`drivers/object_store.go`, `storage_v11_handlers.go`)**: Added `ValidateObjectStorageConfig` across settings save, probe (`/api/v1/storage/test`), and one-click migration (`/api/v1/storage/migrate`) to block cloud metadata SSRF (`169.254.169.254`, `100.100.100.200`, `metadata.google.internal`), cross-container probes (`postgres`, `rustfs` from cloud presets), out-of-bounds `local_root` paths (e.g., `/etc`, `/`), and `javascript:` `console_url` injection; enforced `SanitizeObjectKey` on object uploads & deletes, 64 MiB HTTP upload limit, and 128 MiB `DynamicObjectStore.Put` OOM cap.
+- **Cross-Platform KB ZIP Anti-Zip-Slip & 32 MiB Decompression Cap (`kb_archive_handlers.go`)**: Normalized Windows backslashes before `path.Clean`, blocked absolute-path archive entries, and enforced a 32 MiB cumulative decompression cap against ZIP bombs. Added race-clean `storage_archive_security_test.go` and expanded `make smoke` to **45 live assertions**.
+
 ## [0.1.74] - 2026-12-10
 ### UI, A11y & UX — Knowledge Base 10-Tab Wizard Zero-Issue A11y & `dept_admin` 403 Fix, Interactive Preview TOC & Mermaid Cleanup
 - **Eliminated `dept_admin` 403 Console Error in KB Wizard (`App.tsx`, `KnowledgePage.tsx`, `KnowledgeBaseWizardModal.tsx`)**: Passed `currentUserRole` into `KnowledgePage` and `KnowledgeBaseWizardModal` so non-`super_admin` roles (`dept_admin`) no longer issue an unauthorized `GET /api/v1/storage/settings` request when opening the 10-tab Create/Edit Knowledge Base wizard.

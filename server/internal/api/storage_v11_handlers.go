@@ -12,6 +12,28 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 )
 
+// isActiveWebContent returns true for MIME types or file extensions capable of executing active scripts
+// if rendered inline on the CorpDock origin (preventing Stored XSS via inline=1 downloads).
+func isActiveWebContent(contentType, key string) bool {
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
+	switch {
+	case ct == "text/html",
+		ct == "application/xhtml+xml",
+		ct == "image/svg+xml",
+		strings.Contains(ct, "svg"),
+		strings.Contains(ct, "javascript"),
+		strings.Contains(ct, "ecmascript"),
+		ct == "text/xml",
+		ct == "application/xml":
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(key)) {
+	case ".html", ".htm", ".xhtml", ".svg", ".svgz", ".js", ".mjs", ".cjs", ".xml", ".swf":
+		return true
+	}
+	return false
+}
+
 // ==================== OBJECT STORAGE CENTER APIs (RUSTFS / S3 / OSS / COS / R2 / LOCAL) ====================
 
 func (s *Server) dynamicObjectStore() *drivers.DynamicObjectStore {
@@ -118,6 +140,10 @@ func (s *Server) handleUpdateStorageSettings(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
+	if err := ds.ValidateConfig(body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 
 	// Preserve existing encrypted secret if caller did not enter a new one
 	if strings.TrimSpace(body.SecretKeyPlain) != "" {
@@ -174,6 +200,12 @@ func (s *Server) handleTestStorage(w http.ResponseWriter, r *http.Request) {
 		if body.LocalRoot == "" {
 			body.LocalRoot = saved.LocalRoot
 		}
+	}
+	if err := ds.ValidateConfig(body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"ok": false, "provider": body.Provider, "error": err.Error(),
+		})
+		return
 	}
 	cand, err := ds.BuildStore(body)
 	if err != nil {
@@ -248,8 +280,22 @@ func (s *Server) handleUploadStorageObject(w http.ResponseWriter, r *http.Reques
 	if prefix == "" {
 		prefix = "uploads"
 	}
-	key := prefix + "/" + filepath.Base(header.Filename)
-	meta, err := ds.Put(r.Context(), key, file, header.Size, header.Header.Get("Content-Type"))
+	baseName := filepath.Base(strings.ReplaceAll(strings.TrimSpace(header.Filename), "\\", "/"))
+	if baseName == "" || baseName == "." || baseName == ".." {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "非法文件名"})
+		return
+	}
+	key, keyErr := drivers.SanitizeObjectKey(prefix + "/" + baseName)
+	if keyErr != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "非法对象存储路径: " + keyErr.Error()})
+		return
+	}
+	const maxUploadBytes = 64 << 20
+	if header.Size > maxUploadBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "单次上传文件不得超过 64 MiB"})
+		return
+	}
+	meta, err := ds.Put(r.Context(), key, io.LimitReader(file, maxUploadBytes+1), header.Size, header.Header.Get("Content-Type"))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -285,10 +331,15 @@ func (s *Server) handleDownloadStorageObject(w http.ResponseWriter, r *http.Requ
 			ct = guessed
 		}
 	}
-	if ct != "" {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	active := isActiveWebContent(ct, meta.Key)
+	if active {
+		w.Header().Set("Content-Type", "application/octet-stream")
+	} else if ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
-	if r.URL.Query().Get("inline") != "1" {
+	if r.URL.Query().Get("inline") != "1" || active {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(meta.Key)))
 	} else {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
@@ -307,12 +358,17 @@ func (s *Server) handleDeleteStorageObject(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "key is required"})
 		return
 	}
-	if err := ds.Delete(r.Context(), key); err != nil {
+	cleanKey, keyErr := drivers.SanitizeObjectKey(key)
+	if keyErr != nil || strings.ContainsAny(key, "\r\n\x00") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "非法对象路径"})
+		return
+	}
+	if err := ds.Delete(r.Context(), cleanKey); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "delete_storage_object", "object_storage", key, nil)
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": key})
+	s.audit(r.Context(), r, "delete_storage_object", "object_storage", cleanKey, nil)
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": cleanKey})
 }
 
 // handleMigrateStorage copies all objects from the current store to a target S3/OSS/COS/RustFS/Local backend
@@ -338,6 +394,10 @@ func (s *Server) handleMigrateStorage(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Target.LocalRoot == "" {
 		body.Target.LocalRoot = saved.LocalRoot
+	}
+	if err := ds.ValidateConfig(body.Target); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "目标存储配置校验未通过: " + err.Error()})
+		return
 	}
 	dst, err := ds.BuildStore(body.Target)
 	if err != nil {
