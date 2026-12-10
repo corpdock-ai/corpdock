@@ -121,6 +121,7 @@ rbac_cases = [
     ("member blocked on GET /api/v1/skills/stats -> 403", "GET", "/api/v1/skills/stats", t_fin, None, 403),
     ("member blocked on POST /api/v1/commands -> 403", "POST", "/api/v1/commands", t_fin, {"name": "evil", "prompt_template": "x"}, 403),
     ("member blocked on GET /api/v1/connectors/stats -> 403", "GET", "/api/v1/connectors/stats", t_fin, None, 403),
+    ("member blocked on GET /api/v1/runtimes -> 403", "GET", "/api/v1/runtimes", t_fin, None, 403),
     ("admin allowed on GET /api/v1/storage/objects -> 200", "GET", "/api/v1/storage/objects", t_admin, None, 200),
 ]
 for label, m, p, tok, payload, want in rbac_cases:

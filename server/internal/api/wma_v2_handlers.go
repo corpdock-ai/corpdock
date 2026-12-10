@@ -11,8 +11,34 @@ import (
 	"github.com/google/uuid"
 )
 
+func validateTrafficWeights(weights map[string]int) error {
+	if len(weights) == 0 {
+		return fmt.Errorf("流量权重配置不能为空")
+	}
+	total := 0
+	for vid, wv := range weights {
+		if wv < 0 || wv > 100 {
+			return fmt.Errorf("版本 %s 的流量权重 %d 必须在 0~100 之间", vid, wv)
+		}
+		total += wv
+	}
+	if total != 100 {
+		return fmt.Errorf("所有版本流量比例之和必须等于 100%%（当前为 %d%%）", total)
+	}
+	return nil
+}
+
 func (s *Server) handleCloneAgent(w http.ResponseWriter, r *http.Request) {
 	srcID := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), srcID)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权克隆其他部门专属智能体"})
+		return
+	}
 	newID := "agent-" + uuid.NewString()[:8]
 	newSlug := newID
 	_, err := s.store.Pool.Exec(r.Context(), `
@@ -34,6 +60,15 @@ func (s *Server) handleCloneAgent(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateAgentAccess(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门专属智能体接入配置"})
+		return
+	}
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -51,6 +86,15 @@ func (s *Server) handleUpdateAgentAccess(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleUpdateAgentPublishScope(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门专属智能体发布范围"})
+		return
+	}
 	var body struct {
 		PublishScope   string   `json:"publish_scope"` // none | all | specific_depts
 		AllowedDeptIDs []string `json:"allowed_dept_ids"`
@@ -75,6 +119,15 @@ func (s *Server) handleUpdateAgentPublishScope(w http.ResponseWriter, r *http.Re
 
 func (s *Server) handleAgentCard(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权发现其他部门专属智能体 A2A 卡片"})
+		return
+	}
 	var name, desc, ver string
 	var accessRaw json.RawMessage
 	if err := s.store.Pool.QueryRow(r.Context(),
@@ -106,6 +159,15 @@ func (s *Server) handleAgentCard(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListAgentVersions(w http.ResponseWriter, r *http.Request) {
 	aid := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), aid)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他部门专属智能体版本记录"})
+		return
+	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT v.id, v.version_tag, v.traffic_weight, v.description, COALESCE(v.model_provider_id,''),
 		       COALESCE(m.name, m.model_id, '默认模型'), v.system_prompt, v.welcome_message, v.starter_prompts,
@@ -143,6 +205,15 @@ func (s *Server) handleListAgentVersions(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleCreateAgentVersion(w http.ResponseWriter, r *http.Request) {
 	aid := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), aid)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权为其他部门专属智能体发布版本"})
+		return
+	}
 	var body struct {
 		VersionTag    string `json:"version_tag"`
 		Description   string `json:"description"`
@@ -196,10 +267,15 @@ func (s *Server) handleCreateAgentVersion(w http.ResponseWriter, r *http.Request
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE agents SET version=$2, updated_at=NOW() WHERE id=$1`, aid, body.VersionTag)
 	}
 
+	p := PrincipalFromContext(r.Context())
+	pubBy := p.DisplayName
+	if pubBy == "" {
+		pubBy = p.UserID
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO agent_versions (id, agent_id, version_tag, traffic_weight, description, model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids, manifest)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13::jsonb)
-	`, vid, aid, body.VersionTag, weight, body.Description, mid, sys, wel, string(starters), skills, conns, kbs, string(manifestJSON))
+		INSERT INTO agent_versions (id, agent_id, version_tag, traffic_weight, description, model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids, manifest, published_by)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11,$12,$13::jsonb,$14)
+	`, vid, aid, body.VersionTag, weight, body.Description, mid, sys, wel, string(starters), skills, conns, kbs, string(manifestJSON), pubBy)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -210,6 +286,15 @@ func (s *Server) handleCreateAgentVersion(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleUpdateAgentTraffic(w http.ResponseWriter, r *http.Request) {
 	aid := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), aid)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权调整其他部门专属智能体灰度流量"})
+		return
+	}
 	var body struct {
 		Weights map[string]int `json:"weights"` // version_id -> percentage (0..100)
 	}
@@ -217,12 +302,8 @@ func (s *Server) handleUpdateAgentTraffic(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	total := 0
-	for _, wv := range body.Weights {
-		total += wv
-	}
-	if total != 100 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "所有版本流量比例之和必须等于 100%"})
+	if err := validateTrafficWeights(body.Weights); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	for vid, wv := range body.Weights {
@@ -233,8 +314,27 @@ func (s *Server) handleUpdateAgentTraffic(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleDeleteAgentVersion(w http.ResponseWriter, r *http.Request) {
+	aid := r.PathValue("id")
 	vid := r.PathValue("vid")
-	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM agent_versions WHERE id=$1`, vid)
+	exists, allowed := s.canAccessAgent(r.Context(), aid)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门专属智能体版本"})
+		return
+	}
+	tag, err := s.store.Pool.Exec(r.Context(), `DELETE FROM agent_versions WHERE id=$1 AND agent_id=$2`, vid, aid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "目标版本不属于该智能体或不存在"})
+		return
+	}
+	s.audit(r.Context(), r, "delete_agent_version", "agent_version", vid, map[string]any{"agent_id": aid})
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": vid})
 }
 
@@ -243,6 +343,15 @@ func (s *Server) handleDeleteAgentVersion(w http.ResponseWriter, r *http.Request
 func (s *Server) handleRollbackAgentVersion(w http.ResponseWriter, r *http.Request) {
 	aid := r.PathValue("id")
 	vid := r.PathValue("vid")
+	exists, allowed := s.canAccessAgent(r.Context(), aid)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权回滚其他部门专属智能体版本"})
+		return
+	}
 	var vTag, sys, wel string
 	var mid *string
 	var starters json.RawMessage
@@ -280,6 +389,15 @@ func (s *Server) handleRollbackAgentVersion(w http.ResponseWriter, r *http.Reque
 // handleAgentMetrics aggregates live KPI metrics, trend charts, and Top-10 Tool usage distribution for an Agent.
 func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 	aid := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), aid)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他部门专属智能体统计指标"})
+		return
+	}
 
 	var sessionCount, traceCount, errorCount, totalTokens, dau int
 	var totalCredits float64

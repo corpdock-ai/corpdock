@@ -453,12 +453,18 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                       </button>
                     )}
                     <button
+                      type="button"
+                      aria-label="编辑记忆条目"
+                      title="编辑记忆条目"
                       onClick={() => openEditMem(m)}
                       className="rounded-lg border border-[#E5E7EB] p-1.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
+                      type="button"
+                      aria-label="删除记忆条目"
+                      title="删除记忆条目"
                       onClick={() => deleteMem(m)}
                       className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
                     >

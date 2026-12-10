@@ -475,6 +475,8 @@ export default function SettingsModal({
                           <div className="mt-0.5 text-[11px] text-[#86909C]">{m.desc}</div>
                         </div>
                         <input
+                          id={`settings-mod-${m.key}`}
+                          name={`settings_mod_${m.key}`}
                           type="checkbox"
                           className="h-4 w-4 accent-[#047857]"
                           checked={checked}
@@ -614,8 +616,10 @@ export default function SettingsModal({
                   <div className="text-xs font-semibold text-[#1D2129]">默认检索与图谱参数配置</div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">知识图谱默认抽取模式</label>
+                      <label htmlFor="settings-graph-mode" className="mb-1 block text-[11px] font-medium text-[#4E5969]">知识图谱默认抽取模式</label>
                       <select
+                        id="settings-graph-mode"
+                        name="settings_graph_mode"
                         value={graphPlugins.default_mode || 'llm'}
                         onChange={(e) => setGraphPlugins({ ...graphPlugins, default_mode: e.target.value })}
                         className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
@@ -625,8 +629,10 @@ export default function SettingsModal({
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">GraphRAG 多跳推理深度</label>
+                      <label htmlFor="settings-graph-hops" className="mb-1 block text-[11px] font-medium text-[#4E5969]">GraphRAG 多跳推理深度</label>
                       <select
+                        id="settings-graph-hops"
+                        name="settings_graph_hops"
                         value={Number(graphPlugins.max_hops) || 2}
                         onChange={(e) => setGraphPlugins({ ...graphPlugins, max_hops: Number(e.target.value) })}
                         className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
@@ -722,6 +728,8 @@ export default function SettingsModal({
                           </div>
                         </div>
                         <input
+                          id="settings-sandbox-enabled"
+                          name="settings_sandbox_enabled"
                           type="checkbox"
                           className="h-4 w-4 accent-[#047857]"
                           checked={sandboxEnabled}
@@ -731,16 +739,20 @@ export default function SettingsModal({
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认沙箱镜像</label>
+                          <label htmlFor="settings-sandbox-image" className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认沙箱镜像</label>
                           <input
+                            id="settings-sandbox-image"
+                            name="settings_sandbox_image"
                             value={sandboxImage}
                             onChange={(e) => setSandboxImage(e.target.value)}
                             className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">闲置自动回收（分钟）</label>
+                          <label htmlFor="settings-sandbox-idle" className="mb-1 block text-[11px] font-medium text-[#4E5969]">闲置自动回收（分钟）</label>
                           <input
+                            id="settings-sandbox-idle"
+                            name="settings_sandbox_idle"
                             type="number"
                             min={1}
                             value={sandboxIdleMins}
@@ -749,8 +761,10 @@ export default function SettingsModal({
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">单容器 CPU 上限（核）</label>
+                          <label htmlFor="settings-sandbox-cpu" className="mb-1 block text-[11px] font-medium text-[#4E5969]">单容器 CPU 上限（核）</label>
                           <input
+                            id="settings-sandbox-cpu"
+                            name="settings_sandbox_cpu"
                             type="number"
                             step="0.5"
                             min={0.5}
@@ -760,8 +774,10 @@ export default function SettingsModal({
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">单容器内存上限（MB）</label>
+                          <label htmlFor="settings-sandbox-mem" className="mb-1 block text-[11px] font-medium text-[#4E5969]">单容器内存上限（MB）</label>
                           <input
+                            id="settings-sandbox-mem"
+                            name="settings_sandbox_mem"
                             type="number"
                             step={128}
                             min={256}
@@ -816,8 +832,10 @@ export default function SettingsModal({
                 <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-5">
                   <div className="text-xs font-semibold text-[#1D2129]">默认 Wiki 合成参数</div>
                   <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认文档生成粒度</label>
+                    <label htmlFor="settings-wiki-granularity" className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认文档生成粒度</label>
                     <select
+                      id="settings-wiki-granularity"
+                      name="settings_wiki_granularity"
                       value={wikiPlugins.default_granularity || 'standard'}
                       onChange={(e) => setWikiPlugins({ ...wikiPlugins, default_granularity: e.target.value })}
                       className="h-8 w-full max-w-xs rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
@@ -836,6 +854,8 @@ export default function SettingsModal({
                       </div>
                     </div>
                     <input
+                      id="settings-wiki-mermaid"
+                      name="settings_wiki_mermaid"
                       type="checkbox"
                       className="h-4 w-4 accent-[#047857]"
                       checked={wikiPlugins.auto_mermaid !== false}
@@ -867,7 +887,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.64'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.65'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
                     </div>

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.65] - 2026-12-10
+### Hardened & Polished — Agent Versioning/Traffic Anti-IDOR, Runtime Listing RBAC & Settings Modal A11y Polish
+- **Agent Versioning & Publishing Full Anti-IDOR (`wma_v2_handlers.go`, `agent_versions_security_test.go`)**: Enforced `canAccessAgent` (`404`/`403`) across all 10 agent lifecycle handlers (clone, access config, publish scope, A2A card, list/create/delete/rollback versions, traffic weights, metrics); added `validateTrafficWeights` rejecting negative or out-of-range (`0..100`) weights, scoped version deletion strictly to `WHERE id=$1 AND agent_id=$2`, and recorded authenticated JWT `published_by`.
+- **Docker Runtimes RBAC (`rbac_guard.go`, `scripts/smoke-e2e.sh`)**: Locked `GET /api/v1/runtimes` to `dept_admin`/`super_admin` (preventing container ID/workspace enumeration by regular members) and expanded `make smoke` to 37 live checks.
+- **Settings Center Accessibility (`SettingsModal.tsx`, `ModelsPage.tsx`, `CommandsMemoryPage.tsx`)**: Added semantic `id`/`name`/`htmlFor`/`aria-label` across Settings module toggles, GraphRAG/Sandbox/Wiki panels, Model search input (clearing Chrome DevTools `[issue]` warning), and Memory row icon buttons.
+
 ## [0.1.64] - 2026-12-10
 ### Hardened — SQL DataSource Anti-IDOR & DSN Guard, Agent Binding Isolation, Connector Secret Masking & Approval Anti-Spoofing
 - **SQL DataSource Cross-Dept Anti-IDOR & Internal DB Guard (`datasource_handlers.go`, `enterprise_rbac_deep_test.go`)**: Enforced `canAccessDataSource` across update, delete, connectivity test, schema inspect, and SQL query endpoints (`403` cross-dept) and added `validateDataSourceDSN` blocking cloud metadata IPs and restricting internal `postgres`/`corpdock-postgres` DSNs to `super_admin` only.

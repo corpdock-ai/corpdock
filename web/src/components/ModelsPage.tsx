@@ -447,6 +447,9 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
             <div className="relative mb-2 w-56">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
               <input
+                id="models-search-input"
+                name="models_search"
+                aria-label="搜索已配置模型"
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
                 placeholder="搜索"
