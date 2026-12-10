@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import RichMarkdown from './RichMarkdown'
+import DocumentPreviewDrawer from './DocumentPreviewDrawer'
 import {
   AlertCircle,
   AtSign,
@@ -641,6 +642,7 @@ export default function AgentChatPanel({
 
   // v0.9 Citation Drawer, Feedback, Save-to-KB modal
   const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
+  const [citationDocReader, setCitationDocReader] = useState<{ kbId: string; docId: string } | null>(null)
   const [feedbackMap, setFeedbackMap] = useState<Record<string, 'up' | 'down'>>({})
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [saveKbContent, setSaveKbContent] = useState<string | null>(null)
@@ -778,6 +780,22 @@ export default function AgentChatPanel({
     setActionToast(msg)
     setTimeout(() => setActionToast(''), 3000)
   }
+
+  useEffect(() => {
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (citationDocReader) {
+        setCitationDocReader(null)
+      } else if (previewUrl) {
+        if (previewUrl.revokeOnClose && previewUrl.url) URL.revokeObjectURL(previewUrl.url)
+        setPreviewUrl(null)
+      } else if (activeCitations) {
+        setActiveCitations(null)
+      }
+    }
+    window.addEventListener('keydown', onEsc)
+    return () => window.removeEventListener('keydown', onEsc)
+  }, [citationDocReader, previewUrl, activeCitations])
 
   useEffect(() => {
     if (propKBs) setAllKBs(propKBs)
@@ -1937,7 +1955,22 @@ export default function AgentChatPanel({
                       {c.neighbor}
                     </div>
                   )}
-                  <div className="text-[10px] text-[#86909C]">知识库：{c.kb_name} · doc_id: {c.document_id}</div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5 text-[10px] text-[#86909C]">
+                    <span className="truncate">知识库：{c.kb_name} · doc_id: {c.document_id}</span>
+                    {c.kb_id && c.document_id && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setCitationDocReader({ kbId: c.kb_id, docId: c.document_id })
+                        }}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#A7D7C0] bg-white px-2 py-0.5 text-[10px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                      >
+                        <Eye className="h-2.5 w-2.5" />
+                        阅读原文
+                      </button>
+                    )}
+                  </div>
                 </div>
               )
             })}
@@ -2147,6 +2180,11 @@ export default function AgentChatPanel({
           </div>
         </div>
       )}
+      <DocumentPreviewDrawer
+        kbId={citationDocReader?.kbId || ''}
+        docId={citationDocReader?.docId || null}
+        onClose={() => setCitationDocReader(null)}
+      />
     </div>
   )
 }

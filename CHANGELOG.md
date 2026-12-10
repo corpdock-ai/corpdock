@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.40] - 2026-12-10
+### Added & Polished — Inline Session Rename, Citation Full-Doc Reader & Keyboard Shortcuts Popover
+- **Inline Session Rename (`web/src/App.tsx`, `ChatWorkbench.tsx`)**: Added click-pencil and double-click inline title editing on recent conversations in both the main sidebar and workbench sidebar, persisting directly via `PATCH /api/v1/sessions/{id}` on `Enter` / blur with `Esc` cancel.
+- **Citation Drawer → Full-Text Document Reader (`web/src/components/AgentChatPanel.tsx`)**: Wired `DocumentPreviewDrawer` directly into the right-side RAG citation drawer with a **阅读原文** button on each cited chunk, plus global `Esc` dismissal for drawers and artifact previews.
+- **Keyboard Shortcuts & Commands Cheat-Sheet (`web/src/components/ChatWorkbench.tsx`)**: Added a quick-reference popover in the chat header summarizing `⌘K`, `⌘,`, `@`, `/`, `⌘V`, `Enter/Shift+Enter`, double-click rename, and `Esc`.
+
 ## [0.1.39] - 2026-12-10
 ### Added & Hardened — Enterprise MCP Connector Presets, Live Pre-Save Endpoint Health Probe & SSRF Enforcement
 - **Pre-Save MCP Probe Endpoint & SSRF Guard (`server/internal/api/v3_handlers.go`, `router.go`, `connector_probe_test.go`)**: Added `POST /api/v1/connectors/probe` (`dept_admin`+, SSRF-validated via `security.ValidateServiceEndpointURL`, Vault credential injection, bounded timeout) returning live MCP server metadata, discovered tools, and `latency_ms`; hardened `handleSyncConnector` & `handleCallConnectorTool` with runtime SSRF re-validation and latency telemetry.

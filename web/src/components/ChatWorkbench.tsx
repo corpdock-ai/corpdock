@@ -5,7 +5,9 @@ import {
   Database,
   Download,
   GitFork,
+  Keyboard,
   MessageSquare,
+  Pencil,
   Pin,
   Plus,
   RefreshCw,
@@ -72,6 +74,9 @@ export default function ChatWorkbench({
   const [prefill, setPrefill] = useState<{ prompt?: string; skillSlug?: string; kbIds?: string[] }>({})
   const [showCapDrawer, setShowCapDrawer] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
+  const [showShortcuts, setShowShortcuts] = useState(false)
+  const [renamingSid, setRenamingSid] = useState('')
+  const [renameDraft, setRenameDraft] = useState('')
   const [toolCatalog, setToolCatalog] = useState<RightPathToolSpec[]>([])
 
   const currentAgent = selectedAgentId ? agents.find((a) => a.id === selectedAgentId) : agents[0]
@@ -171,6 +176,18 @@ export default function ChatWorkbench({
       body: JSON.stringify({ pinned: !s.pinned }),
     })
     loadSessions()
+  }
+
+  async function saveSessionRename(sid: string) {
+    const next = renameDraft.trim()
+    setRenamingSid('')
+    if (!next) return
+    await apiJSON(`/api/v1/sessions/${sid}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title: next }),
+    }).catch(() => {})
+    loadSessions()
+    onSessionsChanged?.()
   }
 
   async function deleteSession(e: React.MouseEvent, s: SessionItem) {
@@ -296,24 +313,66 @@ export default function ChatWorkbench({
                       ) : (
                         <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
                       )}
-                      <span className="truncate text-xs font-medium">{s.title || '未命名任务'}</span>
+                      {renamingSid === s.id ? (
+                        <input
+                          autoFocus
+                          value={renameDraft}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onBlur={() => saveSessionRename(s.id)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault()
+                              saveSessionRename(s.id)
+                            } else if (e.key === 'Escape') {
+                              setRenamingSid('')
+                            }
+                          }}
+                          aria-label="编辑会话名称"
+                          className="h-6 min-w-0 flex-1 rounded border border-[#047857] bg-white px-1.5 text-xs text-[#1D2129] focus:outline-none"
+                        />
+                      ) : (
+                        <span
+                          className="truncate text-xs font-medium"
+                          onDoubleClick={(e) => {
+                            e.stopPropagation()
+                            setRenamingSid(s.id)
+                            setRenameDraft(s.title || '')
+                          }}
+                        >
+                          {s.title || '未命名任务'}
+                        </span>
+                      )}
                     </div>
-                    <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                      <button
-                        onClick={(e) => togglePin(e, s)}
-                        title={s.pinned ? '取消置顶' : '置顶会话'}
-                        className="rounded p-1 hover:bg-white/80"
-                      >
-                        <Pin className={`h-3 w-3 ${s.pinned ? 'text-amber-500' : 'text-[#86909C]'}`} />
-                      </button>
-                      <button
-                        onClick={(e) => deleteSession(e, s)}
-                        title="删除会话"
-                        className="rounded p-1 text-rose-500 hover:bg-white/80"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
+                    {renamingSid !== s.id && (
+                      <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setRenamingSid(s.id)
+                            setRenameDraft(s.title || '')
+                          }}
+                          title="重命名会话"
+                          className="rounded p-1 text-[#86909C] hover:bg-white/80 hover:text-[#065F46]"
+                        >
+                          <Pencil className="h-3 w-3" />
+                        </button>
+                        <button
+                          onClick={(e) => togglePin(e, s)}
+                          title={s.pinned ? '取消置顶' : '置顶会话'}
+                          className="rounded p-1 hover:bg-white/80"
+                        >
+                          <Pin className={`h-3 w-3 ${s.pinned ? 'text-amber-500' : 'text-[#86909C]'}`} />
+                        </button>
+                        <button
+                          onClick={(e) => deleteSession(e, s)}
+                          title="删除会话"
+                          className="rounded p-1 text-rose-500 hover:bg-white/80"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="mt-1 flex items-center justify-between text-[10px] opacity-75">
                     <span className="truncate">{s.agent_name || s.agent_id}</span>
@@ -443,6 +502,15 @@ export default function ChatWorkbench({
               {!currentAgent || currentAgent.sandbox_enabled ? '自主 Agent · 沙箱就绪' : '自主 Agent · 知识检索'} · {activeAgentTools.length || 33} 工具
               <Wrench className="h-3 w-3" />
             </button>
+            <button
+              type="button"
+              onClick={() => setShowShortcuts(true)}
+              aria-label="查看快捷键与对话指令"
+              title="快捷键与指令速查"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-[#EAECEF] bg-white text-[#4E5969] transition hover:border-[#047857] hover:text-[#065F46]"
+            >
+              <Keyboard className="h-3.5 w-3.5" />
+            </button>
             {activeSessionId && (
               <span
                 className="max-w-[140px] truncate rounded bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]"
@@ -563,6 +631,51 @@ export default function ChatWorkbench({
         defaultTitle={sessions.find((s) => s.id === activeSessionId)?.title || `${currentAgent?.name || 'CorpDock'} 分析报告`}
         onClose={() => setShareOpen(false)}
       />
+
+      {showShortcuts && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
+          onClick={() => setShowShortcuts(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-3.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                <Keyboard className="h-4 w-4 text-[#047857]" />
+                快捷键与效率指令速查
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowShortcuts(false)}
+                className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="divide-y divide-[#F2F3F5] px-5 py-2 text-xs">
+              {[
+                { key: '⌘ K / Ctrl K', desc: '全局快捷跳转（对话 / 知识库 / Wiki / 产物 / 治理）' },
+                { key: '⌘ , / Ctrl ,', desc: '打开企业系统设置中心' },
+                { key: '@ 符号', desc: '在输入框中精准挂载知识库、单篇文档或企业技能' },
+                { key: '/ 符号', desc: '呼出团队斜杠快捷指令（/weekly /contract /kpi）' },
+                { key: '⌘ V / Ctrl V', desc: '直接粘贴剪贴板截图，触发多模态视觉分析' },
+                { key: 'Enter / Shift+Enter', desc: '发送指令 / 换行；运行中发送自动排队纠偏插话' },
+                { key: '双击会话标题', desc: '在侧边栏就地重命名历史会话，Enter 自动保存' },
+                { key: 'Esc', desc: '关闭引用溯源抽屉、文档原文或产物预览窗' },
+              ].map((row) => (
+                <div key={row.key} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-[#4E5969]">{row.desc}</span>
+                  <kbd className="shrink-0 rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#1D2129]">
+                    {row.key}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

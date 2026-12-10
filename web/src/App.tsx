@@ -15,6 +15,7 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
   Pin,
   Plug,
   Search,
@@ -155,6 +156,8 @@ export default function App() {
   const [activeSidebarSessionId, setActiveSidebarSessionId] = useState('')
   const [newChatNonce, setNewChatNonce] = useState(0)
   const [personaNonce, setPersonaNonce] = useState(0)
+  const [renamingSid, setRenamingSid] = useState('')
+  const [renameDraft, setRenameDraft] = useState('')
   const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
   const [switchableUsers, setSwitchableUsers] = useState<AuthPrincipal[]>([])
   const [personaOpen, setPersonaOpen] = useState(false)
@@ -308,6 +311,17 @@ export default function App() {
       method: 'PATCH',
       body: JSON.stringify({ pinned: !s.pinned }),
     })
+    loadSessions()
+  }
+
+  async function saveSidebarRename(sid: string) {
+    const next = renameDraft.trim()
+    setRenamingSid('')
+    if (!next) return
+    await apiJSON(`/api/v1/sessions/${sid}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title: next }),
+    }).catch(() => {})
     loadSessions()
   }
 
@@ -471,17 +485,18 @@ export default function App() {
               ) : (
                 sessions.slice(0, 20).map((s) => {
                   const isAct = nav === 'chat' && activeSidebarSessionId === s.id
+                  const isRenaming = renamingSid === s.id
                   return (
                     <div
                       key={s.id}
-                      onClick={() => openRecentSession(s)}
+                      onClick={() => !isRenaming && openRecentSession(s)}
                       className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-xs transition ${
                         isAct
                           ? 'bg-[#E6F4EE] font-medium text-[#065F46]'
                           : 'text-[#4E5969] hover:bg-[#EFEFEF]/80 hover:text-[#1D2129]'
                       }`}
                     >
-                      <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
                         {s.pinned ? (
                           <Pin className="h-3 w-3 shrink-0 text-amber-500" />
                         ) : s.parent_session_id ? (
@@ -489,24 +504,70 @@ export default function App() {
                         ) : (
                           <MessageSquare className="h-3 w-3 shrink-0 opacity-60" />
                         )}
-                        <span className="truncate">{s.title || '未命名对话'}</span>
+                        {isRenaming ? (
+                          <input
+                            autoFocus
+                            value={renameDraft}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onBlur={() => saveSidebarRename(s.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault()
+                                saveSidebarRename(s.id)
+                              } else if (e.key === 'Escape') {
+                                setRenamingSid('')
+                              }
+                            }}
+                            aria-label="重命名会话标题"
+                            className="h-6 min-w-0 flex-1 rounded border border-[#047857] bg-white px-1.5 text-xs text-[#1D2129] focus:outline-none"
+                          />
+                        ) : (
+                          <span
+                            className="truncate"
+                            onDoubleClick={(e) => {
+                              e.stopPropagation()
+                              setRenamingSid(s.id)
+                              setRenameDraft(s.title || '')
+                            }}
+                            title={`${s.title || '未命名对话'}（双击可重命名）`}
+                          >
+                            {s.title || '未命名对话'}
+                          </span>
+                        )}
                       </span>
-                      <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                        <button
-                          onClick={(e) => togglePinSession(e, s)}
-                          className="rounded p-0.5 hover:bg-white"
-                          title={s.pinned ? '取消置顶' : '置顶'}
-                        >
-                          <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#86909C]'}`} />
-                        </button>
-                        <button
-                          onClick={(e) => deleteSidebarSession(e, s)}
-                          className="rounded p-0.5 text-rose-500 hover:bg-white"
-                          title="删除"
-                        >
-                          <Trash2 className="h-2.5 w-2.5" />
-                        </button>
-                      </span>
+                      {!isRenaming && (
+                        <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setRenamingSid(s.id)
+                              setRenameDraft(s.title || '')
+                            }}
+                            className="rounded p-0.5 text-[#86909C] hover:bg-white hover:text-[#065F46]"
+                            title="重命名"
+                          >
+                            <Pencil className="h-2.5 w-2.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => togglePinSession(e, s)}
+                            className="rounded p-0.5 hover:bg-white"
+                            title={s.pinned ? '取消置顶' : '置顶'}
+                          >
+                            <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#86909C]'}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => deleteSidebarSession(e, s)}
+                            className="rounded p-0.5 text-rose-500 hover:bg-white"
+                            title="删除"
+                          >
+                            <Trash2 className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      )}
                     </div>
                   )
                 })
