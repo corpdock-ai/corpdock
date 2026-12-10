@@ -867,7 +867,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.63'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.64'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
                     </div>

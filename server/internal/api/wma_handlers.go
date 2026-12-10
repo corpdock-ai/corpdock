@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -146,6 +147,41 @@ func (s *Server) handleListToolsCatalog(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "count": len(items)})
 }
 
+func (s *Server) canAccessAgent(ctx context.Context, agentID string) (exists bool, allowed bool) {
+	p := PrincipalFromContext(ctx)
+	var depts []string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(allowed_dept_ids,'{}') FROM agents WHERE id=$1`, agentID).Scan(&depts); err != nil {
+		return false, false
+	}
+	if p.IsSuperAdmin() {
+		return true, true
+	}
+	return true, canAccessSkillPrincipal(p, depts, nil)
+}
+
+func (s *Server) validateAgentBindings(ctx context.Context, kbIDs, skillIDs []string) error {
+	p := PrincipalFromContext(ctx)
+	if p.IsSuperAdmin() {
+		return nil
+	}
+	for _, kbID := range kbIDs {
+		kbID = strings.TrimSpace(kbID)
+		if kbID != "" && !s.canAccessKB(ctx, kbID) {
+			return fmt.Errorf("无权将其他部门专属知识库绑定到智能体: %s", kbID)
+		}
+	}
+	for _, sid := range skillIDs {
+		sid = strings.TrimSpace(sid)
+		if sid == "" {
+			continue
+		}
+		if exists, ok := s.canAccessSkill(ctx, p, sid); exists && !ok {
+			return fmt.Errorf("无权将其他部门专属技能绑定到智能体: %s", sid)
+		}
+	}
+	return nil
+}
+
 func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Name            string   `json:"name"`
@@ -165,6 +201,10 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
+		return
+	}
+	if err := s.validateAgentBindings(r.Context(), body.KBIDs, body.SkillIDs); err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
 	}
 	id := "agent-" + uuid.NewString()[:8]
@@ -201,6 +241,15 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门专属智能体"})
+		return
+	}
 	var body struct {
 		Name            string   `json:"name"`
 		Description     string   `json:"description"`
@@ -223,6 +272,10 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if err := s.validateAgentBindings(r.Context(), body.KBIDs, body.SkillIDs); err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
 	}
 	var mid *string
@@ -271,6 +324,15 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteAgent(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessAgent(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门专属智能体"})
+		return
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `DELETE FROM agents WHERE id=$1`, id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

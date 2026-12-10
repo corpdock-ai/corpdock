@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -50,6 +51,41 @@ func buildGatewayPreview(slug, endpointURL, authType string) map[string]any {
 	}
 }
 
+func (s *Server) canAccessConnector(ctx context.Context, connID string) (exists bool, allowed bool) {
+	p := PrincipalFromContext(ctx)
+	var depts, users []string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(allowed_dept_ids,'{}'), COALESCE(allowed_user_ids,'{}') FROM connectors WHERE id=$1`, connID).Scan(&depts, &users); err != nil {
+		return false, false
+	}
+	if p.IsSuperAdmin() {
+		return true, true
+	}
+	return true, canAccessSkillPrincipal(p, depts, users)
+}
+
+func maskJSONObjectValues(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return json.RawMessage(`{}`)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil || len(m) == 0 {
+		return raw
+	}
+	masked := make(map[string]any, len(m))
+	for k, v := range m {
+		if sv, ok := v.(string); ok && strings.TrimSpace(sv) != "" {
+			masked[k] = "********"
+		} else {
+			masked[k] = v
+		}
+	}
+	b, err := json.Marshal(masked)
+	if err != nil {
+		return json.RawMessage(`{}`)
+	}
+	return json.RawMessage(b)
+}
+
 func (s *Server) handleListConnectorsV7(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT c.id, c.slug, c.name, c.description, c.transport, c.endpoint_url, COALESCE(c.credential_id,''),
@@ -66,6 +102,7 @@ func (s *Server) handleListConnectorsV7(w http.ResponseWriter, r *http.Request) 
 	}
 	defer rows.Close()
 
+	p := PrincipalFromContext(r.Context())
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, slug, name, desc, tr, ep, cid, lstat, lerr, src, authType, homepage string
@@ -76,13 +113,22 @@ func (s *Server) handleListConnectorsV7(w http.ResponseWriter, r *http.Request) 
 		var enabled bool
 		if rows.Scan(&id, &slug, &name, &desc, &tr, &ep, &cid, &allow, &hitl, &disc, &lstat, &lerr, &lsync,
 			&src, &authType, &authCfg, &homepage, &customH, &timeoutSec, &depts, &users, &enabled, &callCnt) == nil {
+			if !canAccessSkillPrincipal(p, depts, users) {
+				continue
+			}
+			safeAuthCfg := authCfg
+			safeCustomH := customH
+			if !p.IsSuperAdmin() {
+				safeAuthCfg = maskJSONObjectValues(authCfg)
+				safeCustomH = maskJSONObjectValues(customH)
+			}
 			items = append(items, map[string]any{
 				"id": id, "slug": slug, "name": name, "description": desc, "transport": tr,
 				"endpoint_url": ep, "credential_id": cid, "tool_allowlist": allow,
 				"require_approval_tools": hitl, "discovered_tools": disc,
 				"last_status": lstat, "last_error": lerr, "last_synced_at": lsync,
-				"source": src, "auth_type": authType, "auth_config": authCfg,
-				"homepage_url": homepage, "custom_headers": customH, "timeout_sec": timeoutSec,
+				"source": src, "auth_type": authType, "auth_config": safeAuthCfg,
+				"homepage_url": homepage, "custom_headers": safeCustomH, "timeout_sec": timeoutSec,
 				"allowed_dept_ids": depts, "allowed_user_ids": users, "enabled": enabled,
 				"call_count": callCnt, "invoke_count": callCnt,
 				"gateway_route": "/gateway/mcp/" + slug, "gateway": buildGatewayPreview(slug, ep, authType),
@@ -161,6 +207,15 @@ func (s *Server) handleCreateConnectorV7(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleUpdateConnectorV7(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessConnector(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门专属 MCP 连接器"})
+		return
+	}
 	var body struct {
 		Name                 string          `json:"name"`
 		Description          *string         `json:"description"`
@@ -243,6 +298,15 @@ func (s *Server) handleUpdateConnectorV7(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleDeleteConnectorV7(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessConnector(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门专属 MCP 连接器"})
+		return
+	}
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM connectors WHERE id=$1`, id)
 	s.audit(r.Context(), r, "delete_connector", "connector", id, nil)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})

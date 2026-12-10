@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.64] - 2026-12-10
+### Hardened — SQL DataSource Anti-IDOR & DSN Guard, Agent Binding Isolation, Connector Secret Masking & Approval Anti-Spoofing
+- **SQL DataSource Cross-Dept Anti-IDOR & Internal DB Guard (`datasource_handlers.go`, `enterprise_rbac_deep_test.go`)**: Enforced `canAccessDataSource` across update, delete, connectivity test, schema inspect, and SQL query endpoints (`403` cross-dept) and added `validateDataSourceDSN` blocking cloud metadata IPs and restricting internal `postgres`/`corpdock-postgres` DSNs to `super_admin` only.
+- **Agent Binding & Cross-Dept Anti-IDOR (`wma_handlers.go`)**: Validated `canAccessKB` on `kb_ids` and `canAccessSkill` on `skill_ids` during Agent create/update and enforced `canAccessAgent` on Agent update/delete (`403`).
+- **MCP Connector Secret Masking, Anti-IDOR & Approval Anti-Spoofing (`workbuddy_v7_handlers.go`, `v3_handlers.go`, `rbac_guard.go`, `scripts/smoke-e2e.sh`)**: Filtered connector listings by department/user visibility, masked `auth_config` and `custom_headers` for non-super-admins, enforced `canAccessConnector` on update/delete/sync/call, locked `GET /api/v1/connectors/stats` to `dept_admin`/`super_admin`, bound HITL approval reviewer identity strictly to the authenticated JWT principal, and expanded `make smoke` to 36 live assertions.
+
 ## [0.1.63] - 2026-12-10
 ### Hardened — Public Share Snapshot DLP Redaction, Slash Command RBAC & Session Chat-Image GC
 - **Public Share Snapshot Automatic DLP Redaction (`share_handlers.go`, `share_commands_security_test.go`)**: Integrated `gov.RedactSensitiveText` inside `SanitizeShareSnapshot` so public `/share/{token}` read-only links automatically redact OpenAI/CorpDock/GitHub/AWS/Alibaba/Tencent API keys, PEM blocks, Chinese ID numbers, and mobile phone numbers before snapshot persistence.

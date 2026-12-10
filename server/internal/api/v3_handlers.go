@@ -317,6 +317,15 @@ func (s *Server) handleProbeConnector(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSyncConnector(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessConnector(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权同步其他部门专属 MCP 连接器"})
+		return
+	}
 	var endpoint, encCred string
 	if err := s.store.Pool.QueryRow(r.Context(), `
 		SELECT c.endpoint_url, COALESCE(cr.encrypted_payload,'')
@@ -359,6 +368,15 @@ func (s *Server) handleSyncConnector(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCallConnectorTool(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessConnector(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权调用其他部门专属 MCP 连接器工具"})
+		return
+	}
 	var body struct {
 		ToolName  string         `json:"tool_name"`
 		Arguments map[string]any `json:"arguments"`
@@ -461,9 +479,12 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	p := PrincipalFromContext(r.Context())
-	if body.ReviewerID == "" || body.ReviewerID == "当前审批人" {
-		body.ReviewerID = p.DisplayName
+	// Always bind reviewer identity to the authenticated JWT principal (prevent client spoofing)
+	reviewer := strings.TrimSpace(p.DisplayName)
+	if reviewer == "" {
+		reviewer = p.UserID
 	}
+	body.ReviewerID = reviewer
 	eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine)
 	if !ok {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "agent engine does not support approvals"})

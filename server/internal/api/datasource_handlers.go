@@ -1,15 +1,55 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/google/uuid"
 )
+
+func validateDataSourceDSN(rawDSN string, isSuperAdmin bool) error {
+	trimmed := strings.TrimSpace(rawDSN)
+	if trimmed == "" {
+		return fmt.Errorf("DSN 不能为空")
+	}
+	host := ""
+	if u, err := url.Parse(trimmed); err == nil && u.Hostname() != "" {
+		host = strings.TrimRight(strings.ToLower(strings.TrimSpace(u.Hostname())), ".")
+	} else {
+		// Keyword/value Postgres DSN (e.g. "host=postgres port=5432 ...")
+		for _, tok := range strings.Fields(trimmed) {
+			if strings.HasPrefix(strings.ToLower(tok), "host=") {
+				host = strings.TrimRight(strings.ToLower(strings.Trim(tok[5:], "'\"")), ".")
+				break
+			}
+		}
+	}
+	if host == "169.254.169.254" || host == "100.100.100.200" || host == "metadata.google.internal" || host == "metadata.azure.internal" {
+		return fmt.Errorf("安全拦截：数据源 DSN 禁止指向云厂商元数据地址 %q", host)
+	}
+	if !isSuperAdmin && (host == "postgres" || host == "corpdock-postgres" || host == "rustfs" || host == "corpdock-rustfs") {
+		return fmt.Errorf("安全拦截：仅企业超级管理员可连接平台内部数据库主机 %q，部门主管请连接外部业务数据库", host)
+	}
+	return nil
+}
+
+func (s *Server) canAccessDataSource(ctx context.Context, dsID string) (exists bool, allowed bool) {
+	p := PrincipalFromContext(ctx)
+	var depts []string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(allowed_dept_ids,'{}') FROM sql_datasources WHERE id=$1`, dsID).Scan(&depts); err != nil {
+		return false, false
+	}
+	if p.IsSuperAdmin() {
+		return true, true
+	}
+	return true, canAccessSkillPrincipal(p, depts, nil)
+}
 
 func (s *Server) handleListDataSources(w http.ResponseWriter, r *http.Request) {
 	p := PrincipalFromContext(r.Context())
@@ -96,6 +136,10 @@ func (s *Server) handleCreateDataSource(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "当前仅支持 postgres 只读数据源（MySQL 驱动规划中）"})
 		return
 	}
+	if err := validateDataSourceDSN(body.DSN, p.IsSuperAdmin()); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	encDSN, err := s.vault.Encrypt(body.DSN)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "加密 DSN 失败: " + err.Error()})
@@ -142,6 +186,15 @@ func (s *Server) handleUpdateDataSource(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessDataSource(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门专属数据源"})
+		return
+	}
 	var body struct {
 		Name           string   `json:"name"`
 		DSN            string   `json:"dsn"`
@@ -158,6 +211,10 @@ func (s *Server) handleUpdateDataSource(w http.ResponseWriter, r *http.Request) 
 	}
 	var encDSN, masked string
 	if strings.TrimSpace(body.DSN) != "" {
+		if err := validateDataSourceDSN(body.DSN, p.IsSuperAdmin()); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 		enc, err := s.vault.Encrypt(strings.TrimSpace(body.DSN))
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -202,6 +259,15 @@ func (s *Server) handleDeleteDataSource(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessDataSource(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门专属数据源"})
+		return
+	}
 	if _, err := s.store.Pool.Exec(r.Context(), `DELETE FROM sql_datasources WHERE id=$1`, id); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -217,6 +283,15 @@ func (s *Server) handleTestDataSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessDataSource(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权测试其他部门专属数据源"})
+		return
+	}
 	var name, drv, encDSN string
 	var allowedTables []string
 	err := s.store.Pool.QueryRow(r.Context(), `
@@ -255,6 +330,15 @@ func (s *Server) handleInspectDataSourceSchema(w http.ResponseWriter, r *http.Re
 		return
 	}
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessDataSource(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他部门专属数据源表结构"})
+		return
+	}
 	var name, encDSN string
 	var allowedTables []string
 	var timeoutSec int
@@ -300,6 +384,15 @@ func (s *Server) handleQueryDataSource(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.store == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		return
+	}
+	exists, allowed := s.canAccessDataSource(r.Context(), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查询其他部门专属数据源"})
 		return
 	}
 	var name, encDSN string
