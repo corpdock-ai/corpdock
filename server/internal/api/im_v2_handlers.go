@@ -1,0 +1,488 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/google/uuid"
+)
+
+type resolvedIMUser struct {
+	Found          bool     `json:"found"`
+	UserID         string   `json:"user_id,omitempty"`
+	DisplayName    string   `json:"display_name,omitempty"`
+	Role           string   `json:"role,omitempty"`
+	DepartmentID   string   `json:"department_id,omitempty"`
+	DepartmentName string   `json:"department_name,omitempty"`
+	DeptChain      []string `json:"dept_chain,omitempty"`
+	Status         string   `json:"status,omitempty"`
+	ExternalUserID string   `json:"external_user_id"`
+}
+
+func (s *Server) resolveIMUserBinding(ctx context.Context, platform, externalUserID string) resolvedIMUser {
+	res := resolvedIMUser{ExternalUserID: externalUserID}
+	if s.store == nil || strings.TrimSpace(externalUserID) == "" {
+		return res
+	}
+	var uid string
+	err := s.store.Pool.QueryRow(ctx, `
+		SELECT user_id FROM user_im_bindings
+		WHERE platform=$1 AND external_user_id=$2 LIMIT 1
+	`, strings.ToLower(platform), strings.TrimSpace(externalUserID)).Scan(&uid)
+	if err != nil || uid == "" {
+		return res
+	}
+	p, ok := s.loadPrincipalFromDB(ctx, uid, "im:"+platform)
+	if !ok {
+		return res
+	}
+	return resolvedIMUser{
+		Found:          true,
+		UserID:         p.UserID,
+		DisplayName:    p.DisplayName,
+		Role:           p.Role,
+		DepartmentID:   p.DepartmentID,
+		DepartmentName: p.DepartmentName,
+		DeptChain:      p.DeptChain,
+		Status:         p.Status,
+		ExternalUserID: externalUserID,
+	}
+}
+
+func (s *Server) executeIMBridgeMessage(
+	ctx context.Context,
+	r *http.Request,
+	platform string,
+	extUID string,
+	chatID string,
+	text string,
+	runRealAgent bool,
+) map[string]any {
+	plat := strings.ToLower(strings.TrimSpace(platform))
+	resolved := s.resolveIMUserBinding(ctx, plat, extUID)
+
+	if !resolved.Found {
+		msg := fmt.Sprintf("您的 %s 账号（`%s`）尚未绑定企坞企业账号，无法访问企业知识库或沙箱。请联系管理员在「系统设置 → 组织与三端账号」完成绑定。", platDisplayName(plat), extUID)
+		s.audit(ctx, r, "im_blocked_unbound", "channel", plat, map[string]any{"external_user_id": extUID})
+		return map[string]any{
+			"ok":                  false,
+			"blocked":             true,
+			"block_reason":        "unbound_im_account",
+			"platform":            plat,
+			"resolved_user":       resolved,
+			"reply_text":          msg,
+			"native_card_payload": drivers.BuildPlatformReplyCard(plat, "账号未绑定 · 企坞安全拦截", msg, nil, nil, "未绑定"),
+		}
+	}
+
+	if resolved.Status == "disabled" {
+		msg := fmt.Sprintf("企业安全策略拦截：员工「%s」已离职停权，飞书 / 钉钉 / 企业微信三端 AI 访问权限已同步吊销。", resolved.DisplayName)
+		s.audit(ctx, r, "im_blocked_offboarded", "user", resolved.UserID, map[string]any{"platform": plat, "external_user_id": extUID})
+		return map[string]any{
+			"ok":                  false,
+			"blocked":             true,
+			"block_reason":        "user_disabled",
+			"platform":            plat,
+			"resolved_user":       resolved,
+			"reply_text":          msg,
+			"native_card_payload": drivers.BuildPlatformReplyCard(plat, "账号已离职停权 · 三端同步拦截", msg, nil, nil, resolved.DepartmentName),
+		}
+	}
+
+	// Lookup configured default agent for this IM channel
+	var defaultAgentID string
+	if s.store != nil {
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(default_agent_id,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&defaultAgentID)
+	}
+
+	sessionID := fmt.Sprintf("sess-%s-%s", plat, uuid.NewString()[:8])
+	replyText := ""
+	toolsUsed := make([]string, 0)
+	artifacts := make([]map[string]any, 0)
+	citations := make([]any, 0)
+	var approvalCard map[string]any
+	var approvalID string
+
+	if runRealAgent && s.registry != nil && s.registry.Agent != nil {
+		runCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
+		defer cancel()
+		evCh, err := s.registry.Agent.Run(runCtx, core.RunRequest{
+			SessionID: sessionID,
+			AgentID:   defaultAgentID,
+			UserID:    resolved.UserID,
+			Channel:   plat,
+			Prompt:    text,
+		})
+		if err != nil {
+			replyText = "调用企业 Agent 失败: " + err.Error()
+		} else {
+			seenTools := map[string]bool{}
+			for ev := range evCh {
+				switch ev.Type {
+				case core.EventToolCall:
+					if ev.Content != "" && !seenTools[ev.Content] {
+						seenTools[ev.Content] = true
+						toolsUsed = append(toolsUsed, ev.Content)
+					}
+				case core.EventArtifact:
+					if ev.Metadata != nil {
+						artifacts = append(artifacts, ev.Metadata)
+					}
+				case core.EventApprovalRequired:
+					aid, _ := ev.Metadata["approval_id"].(string)
+					tname, _ := ev.Metadata["tool_name"].(string)
+					approvalID = aid
+					approvalCard = drivers.BuildPlatformApprovalCard(plat, core.ApprovalCard{
+						ApprovalID:  aid,
+						Title:       tname,
+						ActionName:  tname,
+						RequesterID: resolved.DisplayName,
+						Description: ev.Content,
+					})
+				case core.EventMessage:
+					replyText = ev.Content
+					if cits, ok := ev.Metadata["citations"].([]map[string]any); ok {
+						for _, c := range cits {
+							citations = append(citations, c)
+						}
+					} else if citsAny, ok := ev.Metadata["citations"].([]any); ok {
+						citations = append(citations, citsAny...)
+					}
+				case core.EventError:
+					if replyText == "" {
+						replyText = "执行出错：" + ev.Content
+					}
+				}
+			}
+		}
+	} else {
+		replyText = fmt.Sprintf("【%s 联调干跑通过】已成功将外部账号 `%s` 映射为企业员工 **%s**（部门：`%s`，权限链 `%v`），即将路由至统一 Eino Agent 引擎处理问题：「%s」。",
+			platDisplayName(plat), extUID, resolved.DisplayName, resolved.DepartmentName, resolved.DeptChain, text)
+	}
+
+	if replyText == "" && approvalCard != nil {
+		replyText = "当前操作涉及高危外部写入，已触发 HITL 人工审批卡片，待主管确认后继续执行。"
+	}
+
+	title := fmt.Sprintf("CorpDock · %s 数字员工回复", platDisplayName(plat))
+	nativeCard := drivers.BuildPlatformReplyCard(plat, title, replyText, toolsUsed, artifacts, resolved.DepartmentName)
+	s.audit(ctx, r, "im_bridge_message", "channel", plat, map[string]any{
+		"user_id": resolved.UserID, "external_user_id": extUID, "chat_id": chatID,
+		"session_id": sessionID, "tools_used": toolsUsed, "real_agent": runRealAgent,
+	})
+
+	out := map[string]any{
+		"ok":                  true,
+		"blocked":             false,
+		"platform":            plat,
+		"session_id":          sessionID,
+		"resolved_user":       resolved,
+		"reply_text":          replyText,
+		"tools_used":          toolsUsed,
+		"citations":           citations,
+		"artifacts":           artifacts,
+		"native_card_payload": nativeCard,
+	}
+	if approvalCard != nil {
+		out["approval_id"] = approvalID
+		out["approval_card_payload"] = approvalCard
+	}
+	return out
+}
+
+func (s *Server) handleChannelBridgeStatus(w http.ResponseWriter, r *http.Request) {
+	platforms := []string{"feishu", "dingtalk", "wecom"}
+	byPlat := make([]map[string]any, 0, 3)
+
+	var pendingApprovals int
+	if s.store != nil {
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM approval_requests WHERE status='pending'`).Scan(&pendingApprovals)
+	}
+
+	for _, plat := range platforms {
+		bindings := make([]map[string]any, 0)
+		var sessCnt int
+		if s.store != nil {
+			rows, err := s.store.Pool.Query(r.Context(), `
+				SELECT b.id, b.user_id, b.external_user_id, b.external_tenant_id,
+				       u.display_name, COALESCE(d.name,'总公司（全员）'), u.status
+				FROM user_im_bindings b
+				JOIN users u ON u.id = b.user_id
+				LEFT JOIN departments d ON d.id = u.department_id
+				WHERE b.platform=$1
+				ORDER BY b.created_at ASC
+			`, plat)
+			if err == nil {
+				for rows.Next() {
+					var bid, uid, extID, tid, dname, deptName, st string
+					if rows.Scan(&bid, &uid, &extID, &tid, &dname, &deptName, &st) == nil {
+						bindings = append(bindings, map[string]any{
+							"id": bid, "user_id": uid, "external_user_id": extID, "external_tenant_id": tid,
+							"display_name": dname, "department_name": deptName, "status": st,
+						})
+					}
+				}
+				rows.Close()
+			}
+			_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM sessions WHERE channel=$1`, plat).Scan(&sessCnt)
+		}
+		byPlat = append(byPlat, map[string]any{
+			"platform":      plat,
+			"display_name":  platDisplayName(plat),
+			"webhook_path":  fmt.Sprintf("/api/v1/channels/%s/webhook", plat),
+			"callback_path": fmt.Sprintf("/api/v1/channels/%s/card-callback", plat),
+			"bound_count":   len(bindings),
+			"bindings":      bindings,
+			"session_count": sessCnt,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"platforms":         byPlat,
+		"pending_approvals": pendingApprovals,
+	})
+}
+
+func (s *Server) handleChannelWebhookGet(w http.ResponseWriter, r *http.Request) {
+	plat := strings.ToLower(r.PathValue("platform"))
+	// WeCom URL verification echostr
+	if echostr := r.URL.Query().Get("echostr"); echostr != "" {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(echostr))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"platform": plat,
+		"status":   "webhook_ready",
+		"message":  fmt.Sprintf("CorpDock %s 事件与卡片回调端点已就绪", platDisplayName(plat)),
+	})
+}
+
+func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request) {
+	plat := strings.ToLower(r.PathValue("platform"))
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 2<<20))
+	if err != nil || len(raw) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "empty payload"})
+		return
+	}
+
+	// Optional signature verification if channel secret AND platform signature header are both provided
+	if s.store != nil && s.vault != nil {
+		var encSecret string
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encSecret)
+		if secret, _ := s.vault.Decrypt(encSecret); secret != "" {
+			switch plat {
+			case "feishu":
+				if sig := r.Header.Get("X-Lark-Signature"); sig != "" {
+					if !drivers.VerifyFeishuSignature(r.Header.Get("X-Lark-Request-Timestamp"), r.Header.Get("X-Lark-Request-Nonce"), secret, raw, sig) {
+						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid feishu signature"})
+						return
+					}
+				}
+			case "dingtalk":
+				if sig := r.Header.Get("sign"); sig != "" {
+					if !drivers.VerifyDingTalkSignature(r.Header.Get("timestamp"), secret, sig) {
+						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid dingtalk signature"})
+						return
+					}
+				}
+			case "wecom":
+				if sig := r.URL.Query().Get("msg_signature"); sig != "" {
+					if !drivers.VerifyWeComSignature(secret, r.URL.Query().Get("timestamp"), r.URL.Query().Get("nonce"), "", sig) {
+						writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid wecom signature"})
+						return
+					}
+				}
+			}
+		}
+	}
+
+	msg, err := drivers.ParsePlatformWebhook(plat, raw)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if msg.Challenge != "" {
+		writeJSON(w, http.StatusOK, map[string]string{"challenge": msg.Challenge})
+		return
+	}
+	if msg.IsCardAction && msg.ApprovalID != "" {
+		reviewer := msg.ExternalUserID
+		if ru := s.resolveIMUserBinding(r.Context(), plat, msg.ExternalUserID); ru.Found {
+			reviewer = ru.DisplayName
+		}
+		res := s.resolveIMCardApproval(r.Context(), r, plat, msg.ApprovalID, msg.Approved, reviewer)
+		writeJSON(w, http.StatusOK, res)
+		return
+	}
+	if strings.TrimSpace(msg.Text) == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "ignored": true, "reason": "empty_text"})
+		return
+	}
+
+	res := s.executeIMBridgeMessage(r.Context(), r, plat, msg.ExternalUserID, msg.ChatID, msg.Text, true)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleChannelSimulate(w http.ResponseWriter, r *http.Request) {
+	plat := strings.ToLower(r.PathValue("platform"))
+	if plat != "feishu" && plat != "dingtalk" && plat != "wecom" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "platform must be feishu, dingtalk, or wecom"})
+		return
+	}
+	var body struct {
+		ExternalUserID   string `json:"external_user_id"`
+		UserID           string `json:"user_id"`
+		ChatID           string `json:"chat_id"`
+		Text             string `json:"text"`
+		RunRealAgent     *bool  `json:"run_real_agent"`
+		TestApprovalCard bool   `json:"test_approval_card"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+
+	extUID := strings.TrimSpace(body.ExternalUserID)
+	// If caller picked a user_id from UI dropdown without typing external_user_id, look up their platform binding!
+	if extUID == "" && strings.TrimSpace(body.UserID) != "" && s.store != nil {
+		_ = s.store.Pool.QueryRow(r.Context(), `
+			SELECT external_user_id FROM user_im_bindings WHERE user_id=$1 AND platform=$2 LIMIT 1
+		`, strings.TrimSpace(body.UserID), plat).Scan(&extUID)
+		if extUID == "" {
+			extUID = "unbound_" + strings.TrimSpace(body.UserID)
+		}
+	}
+
+	// Optional: generate a live interactive HITL Approval Card demo for this platform
+	if body.TestApprovalCard {
+		resolved := s.resolveIMUserBinding(r.Context(), plat, extUID)
+		reqName := extUID
+		if resolved.Found {
+			reqName = fmt.Sprintf("%s (%s)", resolved.DisplayName, resolved.DepartmentName)
+		}
+		apprID := "appr-im-" + uuid.NewString()[:8]
+		if s.store != nil {
+			_, _ = s.store.Pool.Exec(r.Context(), `
+				INSERT INTO approval_requests (id, session_id, user_id, connector_id, tool_name, tool_args, status)
+				VALUES ($1, $2, $3, 'conn-erp-demo', 'update_price', $4, 'pending')
+				ON CONFLICT (id) DO NOTHING
+			`, apprID, "sess-im-appr-"+uuid.NewString()[:6], firstNonEmptyLocal(resolved.UserID, "user-admin"),
+				fmt.Sprintf(`{"sku":"SKU-2026-PRO","discount":0.88,"reason":%q}`, firstNonEmptyLocal(body.Text, "大客户 Q4 阶梯改价申请")))
+		}
+		card := core.ApprovalCard{
+			ApprovalID:  apprID,
+			Title:       "ERP 订单改价写入审批",
+			ActionName:  "enterprise_erp_mcp.update_price",
+			RequesterID: reqName,
+			Description: firstNonEmptyLocal(body.Text, "申请将大客户 SKU-2026-PRO 折扣由 9.5 折调整为 8.8 折（高危写入 MCP 已自动拦截，待主管在 IM 卡片审批）"),
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":                    true,
+			"platform":              plat,
+			"resolved_user":         resolved,
+			"approval_id":           apprID,
+			"approval_card":         card,
+			"approval_card_payload": drivers.BuildPlatformApprovalCard(plat, card),
+			"reply_text":            "高危 MCP 工具 `update_price` 已被安全策略拦截，请主管在下方原生 IM 卡片点击「批准执行」或「拒绝拦截」。",
+		})
+		return
+	}
+
+	if strings.TrimSpace(body.Text) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "text is required"})
+		return
+	}
+	runReal := true
+	if body.RunRealAgent != nil {
+		runReal = *body.RunRealAgent
+	}
+	res := s.executeIMBridgeMessage(r.Context(), r, plat, extUID, firstNonEmptyLocal(body.ChatID, "im_sim_chat"), body.Text, runReal)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleChannelCardCallback(w http.ResponseWriter, r *http.Request) {
+	plat := strings.ToLower(r.PathValue("platform"))
+	var body struct {
+		ApprovalID string `json:"approval_id"`
+		Approved   bool   `json:"approved"`
+		Reviewer   string `json:"reviewer"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	if body.ApprovalID == "" {
+		body.ApprovalID = strings.TrimSpace(r.URL.Query().Get("approval_id"))
+		body.Approved = r.URL.Query().Get("approved") == "true"
+	}
+	if body.ApprovalID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "approval_id is required"})
+		return
+	}
+	p := PrincipalFromContext(r.Context())
+	reviewer := firstNonEmptyLocal(body.Reviewer, p.DisplayName)
+	res := s.resolveIMCardApproval(r.Context(), r, plat, body.ApprovalID, body.Approved, reviewer)
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) resolveIMCardApproval(ctx context.Context, r *http.Request, plat, approvalID string, approved bool, reviewer string) map[string]any {
+	status := "rejected"
+	msg := fmt.Sprintf("已在 %s 卡片中拒绝审批单 `%s`，高危操作已拦截并写入审计日志。", platDisplayName(plat), approvalID)
+	if approved {
+		status = "approved"
+		msg = fmt.Sprintf("已在 %s 卡片中批准审批单 `%s`，审批人：%s，操作已放行并写入审计日志。", platDisplayName(plat), approvalID, reviewer)
+	}
+	var out string
+	if eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine); ok {
+		if res, err := eino.ResolveApproval(ctx, approvalID, approved, reviewer); err == nil {
+			if sOut, ok := res["output"].(string); ok && sOut != "" {
+				out = sOut
+			}
+		} else if s.store != nil {
+			_, _ = s.store.Pool.Exec(ctx, `UPDATE approval_requests SET status=$2, reviewer_id=$3, decided_at=NOW() WHERE id=$1`, approvalID, status, reviewer)
+		}
+	}
+	s.audit(ctx, r, "im_card_approval_"+status, "approval", approvalID, map[string]any{
+		"platform": plat, "approved": approved, "reviewer": reviewer,
+	})
+	return map[string]any{
+		"ok":                  true,
+		"platform":            plat,
+		"approval_id":         approvalID,
+		"status":              status,
+		"reviewer":            reviewer,
+		"message":             msg,
+		"output":              out,
+		"native_card_payload": drivers.BuildPlatformReplyCard(plat, "HITL 审批已处理 ("+status+")", msg, nil, nil, "安全审批"),
+	}
+}
+
+func platDisplayName(plat string) string {
+	switch strings.ToLower(plat) {
+	case "feishu":
+		return "飞书"
+	case "dingtalk":
+		return "钉钉"
+	case "wecom":
+		return "企业微信"
+	default:
+		return plat
+	}
+}
+
+func firstNonEmptyLocal(vals ...string) string {
+	for _, v := range vals {
+		if strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}

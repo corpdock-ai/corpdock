@@ -8,9 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Planned (M2 · `v0.2.0`)
-- Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
-- Interactive IM HITL approval cards
+### Planned
+- Long-connection Feishu `larkws` / DingTalk `Stream` / WeCom `AIBot WS` background worker auto-start daemon
+- WeKnora-grade grounding self-check, token-aware long-session compaction, and PG17 query index tuning
+
+## [0.1.6] - 2026-12-10
+
+### Added & Changed
+- **Unified Tri-IM Fusion Bridge Engine — Feishu + DingTalk + WeCom (`im_bridge.go`, `im_bridge_test.go`, `im_v2_handlers.go`, `router.go`)**:
+  - Implemented unified `ParsePlatformWebhook` supporting **Feishu** (`url_verification`, `im.message.receive_v1` with `@_user_N` mention stripping, `card.action.trigger`), **DingTalk** (`Stream`/Outgoing Robot JSON + ActionCard callbacks), and **WeCom** (JSON AIBot + classic XML + `template_card_event`)
+  - Implemented cryptographic platform signature verifiers for all 3 IM ecosystems (`VerifyFeishuSignature` SHA-256, `VerifyDingTalkSignature` HMAC-SHA256 Base64, `VerifyWeComSignature` SHA-1)
+  - Implemented native platform card builders (`Feishu Card Schema 2.0`, `DingTalk ActionCard`, `WeCom TemplateCard text_notice / button_interaction`) and `TriIMAdapter` (`core.ChannelAdapter`) for live outbound delivery
+  - Added 5 production & simulation endpoints: `GET /api/v1/channels/bridge-status`, `GET/POST /api/v1/channels/{platform}/webhook`, `POST /api/v1/channels/{platform}/simulate`, and `POST /api/v1/channels/{platform}/card-callback` — enforcing `user_im_bindings` lookup, instant offboarding `disabled` blocking, department SQL RBAC, and HITL approval callbacks with full audit logging
+- **Interactive Tri-IM Fusion Simulator & Channel Cards (`EnterprisePage.tsx`)**:
+  - Upgraded Feishu / DingTalk / WeCom cards with AES-256-GCM App Secret input, default general-agent fallback, bound user & IM session counters, and one-click copyable Webhook URLs
+  - Added the interactive **"三端 IM 融合实时联调台"** with 3-platform switching, one-click RAG / HITL Approval Card / unbound-guest security scenarios, live visual native card previews with clickable Approve/Reject callback buttons, and expandable raw platform JSON payloads
+
+### Verified (`v0.1.6`)
+- Go `-race` tests (6/6 packages, including `im_bridge_test.go` covering all 3 webhook parsers, signature verifiers, and card builders)
+- Live Tri-IM E2E: verified Feishu `url_verification`, WeCom `echostr`, DingTalk unbound-account `actionCard` security block, real Feishu `im.message.receive_v1` -> Eino Agent + `kb_search` (`550 元/晚`, `100 元/天`) -> Feishu Card Schema 2.0 output, and WeCom `button_interaction` HITL approval callback
+- Chrome DevTools visual audit on `设置 → IM 与网页嵌入`: 0 console errors
 
 ## [0.1.5] - 2026-12-10
 

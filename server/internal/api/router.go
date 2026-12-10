@@ -236,7 +236,12 @@ func NewServer(
 	mux.HandleFunc("DELETE /api/v1/users/{id}/im-bindings/{bindId}", s.handleDeleteIMBinding)
 
 	mux.HandleFunc("GET /api/v1/channels", s.handleListChannels)
+	mux.HandleFunc("GET /api/v1/channels/bridge-status", s.handleChannelBridgeStatus)
 	mux.HandleFunc("PUT /api/v1/channels/{platform}", s.handleUpdateChannel)
+	mux.HandleFunc("GET /api/v1/channels/{platform}/webhook", s.handleChannelWebhookGet)
+	mux.HandleFunc("POST /api/v1/channels/{platform}/webhook", s.handleChannelWebhookPost)
+	mux.HandleFunc("POST /api/v1/channels/{platform}/simulate", s.handleChannelSimulate)
+	mux.HandleFunc("POST /api/v1/channels/{platform}/card-callback", s.handleChannelCardCallback)
 
 	// Automations 2.0 (Visual Schedule + Run Logs + Signed Webhooks)
 	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomationsV7)
@@ -346,7 +351,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.5",
+		"version":        "0.1.6",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

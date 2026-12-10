@@ -813,9 +813,9 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.5'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.6'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
-                      纯右路 Agentic RAG · 29 工具箱 · 多角色部门 RBAC + 对话贴图 VLM + DuckDB + 断线续传 + 自部署 SearXNG
+                      纯右路 Agentic RAG · 29 工具箱 · 飞书/钉钉/企微三端融合桥接 + 多角色 RBAC + 对话贴图 VLM + DuckDB
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">

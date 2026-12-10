@@ -71,24 +71,37 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [bindPlat, setBindPlat] = useState<'feishu' | 'dingtalk' | 'wecom'>('feishu')
   const [bindExtId, setBindExtId] = useState('')
 
+  // Tri-IM Bridge status & Live Interactive Simulator (v0.1.6)
+  const [channelSecrets, setChannelSecrets] = useState<Record<string, string>>({})
+  const [bridgePlatforms, setBridgePlatforms] = useState<any[]>([])
+  const [simPlat, setSimPlat] = useState<'feishu' | 'dingtalk' | 'wecom'>('feishu')
+  const [simExtId, setSimExtId] = useState('ou_demo_leo_feishu')
+  const [simText, setSimText] = useState('查询公司 2026 年北京出差住宿上限和餐补标准')
+  const [simRealAgent, setSimRealAgent] = useState(true)
+  const [simBusy, setSimBusy] = useState(false)
+  const [simResult, setSimResult] = useState<any>(null)
+  const [cardDecisionMsg, setCardDecisionMsg] = useState('')
+
   function notify(msg: string) {
     setToast(msg)
     setTimeout(() => setToast(''), 3000)
   }
 
   async function loadEnterpriseData() {
-    const [u, ch, au, mod, emb] = await Promise.all([
+    const [u, ch, au, mod, emb, br] = await Promise.all([
       apiJSON<{ items: UserItem[] }>('/api/v1/users'),
       apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels'),
       apiJSON<{ items: AuditLogItem[] }>('/api/v1/audit/logs'),
       apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules'),
       apiJSON<{ items: EmbedChannelItem[] }>('/api/v1/embed-channels').catch(() => ({ items: [] })),
+      apiJSON<{ platforms: any[] }>('/api/v1/channels/bridge-status').catch(() => ({ platforms: [] })),
     ])
     setUsers(u.items || [])
     setChannels(ch.items || [])
     setAudits(au.items || [])
     setModules(mod.modules || {})
     setEmbedChannels(emb.items || [])
+    setBridgePlatforms(br.platforms || [])
   }
 
   useEffect(() => {
@@ -162,19 +175,68 @@ export default function EnterprisePage({ section, agents, models, departments, o
   }
 
   async function saveChannel(ch: ChannelConfigItem) {
+    const secretVal = (channelSecrets[ch.platform] || '').trim()
     await apiJSON(`/api/v1/channels/${ch.platform}`, {
       method: 'PUT',
       body: JSON.stringify({
         app_id: ch.app_id,
-        default_agent_id: ch.default_agent_id || agents[0]?.id,
+        app_secret: secretVal,
+        default_agent_id: ch.default_agent_id || '',
         version_policy: ch.version_policy || 'follow_latest',
         pinned_version: ch.pinned_version || '',
         enabled: ch.enabled,
       }),
     })
-    notify(`${ch.name} 通道配置已保存`)
+    if (secretVal) {
+      setChannelSecrets((p) => ({ ...p, [ch.platform]: '' }))
+    }
+    notify(`${ch.name} 通道配置已加密保存`)
     onReloadGlobal()
     loadEnterpriseData()
+  }
+
+  async function runIMSimulation(opts?: {
+    platform?: 'feishu' | 'dingtalk' | 'wecom'
+    extId?: string
+    text?: string
+    testApproval?: boolean
+    realAgent?: boolean
+  }) {
+    const plat = opts?.platform || simPlat
+    const ext = opts?.extId !== undefined ? opts.extId : simExtId
+    const txt = opts?.text !== undefined ? opts.text : simText
+    setSimBusy(true)
+    setCardDecisionMsg('')
+    try {
+      const res = await apiJSON<any>(`/api/v1/channels/${plat}/simulate`, {
+        method: 'POST',
+        body: JSON.stringify({
+          external_user_id: ext.trim(),
+          text: txt.trim(),
+          run_real_agent: opts?.realAgent !== undefined ? opts.realAgent : simRealAgent,
+          test_approval_card: !!opts?.testApproval,
+        }),
+      })
+      setSimResult(res)
+      loadEnterpriseData().catch(() => {})
+    } catch (e: any) {
+      notify('联调失败：' + (e?.message || e))
+    } finally {
+      setSimBusy(false)
+    }
+  }
+
+  async function decideSimulatedIMCard(plat: string, approvalId: string, approved: boolean) {
+    try {
+      const res = await apiJSON<any>(`/api/v1/channels/${plat}/card-callback`, {
+        method: 'POST',
+        body: JSON.stringify({ approval_id: approvalId, approved }),
+      })
+      setCardDecisionMsg(res.message || (approved ? '已批准执行' : '已拒绝拦截'))
+      loadEnterpriseData().catch(() => {})
+    } catch (e: any) {
+      setCardDecisionMsg('回调处理失败：' + (e?.message || e))
+    }
   }
 
   const headerMap: Record<EnterpriseSection, { title: string; subtitle: string }> = {
@@ -450,6 +512,16 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       />
                     </div>
                     <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">App Secret / 验签密钥（AES-256-GCM 托管）</label>
+                      <input
+                        type="password"
+                        value={channelSecrets[ch.platform] || ''}
+                        onChange={(e) => setChannelSecrets((p) => ({ ...p, [ch.platform]: e.target.value }))}
+                        placeholder={ch.has_secret ? `已加密托管 (${ch.masked_secret || '••••'})，留空不修改` : '填入平台 App Secret 或签名密钥'}
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+                      />
+                    </div>
+                    <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认响应智能体</label>
                       <select
                         value={ch.default_agent_id || ''}
@@ -460,12 +532,36 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         }}
                         className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
                       >
+                        <option value="">通用企业智能体 (默认全工具)</option>
                         {agents.map((a) => (
                           <option key={a.id} value={a.id}>
                             {a.name}
                           </option>
                         ))}
                       </select>
+                    </div>
+                    <div className="rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] px-2.5 py-1.5">
+                      <div className="flex items-center justify-between text-[10px] text-[#86909C]">
+                        <span>
+                          已绑定 {bridgePlatforms.find((b) => b.platform === ch.platform)?.bound_count ?? 0} 人 ·
+                          会话 {bridgePlatforms.find((b) => b.platform === ch.platform)?.session_count ?? 0} 次
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const u = `${window.location.origin}/api/v1/channels/${ch.platform}/webhook`
+                            navigator.clipboard?.writeText(u)
+                            notify(`已复制 ${ch.name} Webhook 回调地址`)
+                          }}
+                          className="inline-flex items-center gap-0.5 font-medium text-[#065F46] hover:underline"
+                        >
+                          <Copy className="h-2.5 w-2.5" />
+                          复制 Webhook
+                        </button>
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[10px] text-[#4E5969]">
+                        /api/v1/channels/{ch.platform}/webhook
+                      </div>
                     </div>
                     <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">版本路由策略</label>
@@ -506,6 +602,268 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 </button>
               </div>
             ))}
+          </div>
+
+          {/* Tri-IM Live Fusion Simulator & Interactive Approval Card Debugger (v0.1.6) */}
+          <div className="space-y-4 rounded-xl border border-[#A7D7C0] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+                  <Zap className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-[#1D2129]">
+                    三端 IM 融合实时联调台（飞书 · 钉钉 · 企业微信）
+                  </h2>
+                  <p className="text-[11px] text-[#86909C]">
+                    无需先配外网域名，直接实测三端账号映射、离职秒停拦截、部门 SQL 知识库隔离、原生卡片渲染与高危 MCP 审批回调。
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#F7F8FA] p-0.5 text-xs">
+                {(
+                  [
+                    { id: 'feishu', label: '飞书 Feishu', defId: 'ou_demo_leo_feishu' },
+                    { id: 'dingtalk', label: '钉钉 DingTalk', defId: 'staff_demo_leo_dt' },
+                    { id: 'wecom', label: '企业微信 WeCom', defId: 'wo_demo_leo_wecom' },
+                  ] as const
+                ).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setSimPlat(p.id)
+                      const firstBind = bridgePlatforms.find((b) => b.platform === p.id)?.bindings?.[0]?.external_user_id
+                      setSimExtId(firstBind || p.defId)
+                      setSimResult(null)
+                      setCardDecisionMsg('')
+                    }}
+                    className={`rounded-md px-3 py-1 font-medium transition ${
+                      simPlat === p.id ? 'bg-[#047857] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-12">
+              <div className="md:col-span-4">
+                <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                  发送人外部账号 ID（可从已绑定列表选或手输测拦截）
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    value={simExtId}
+                    onChange={(e) => setSimExtId(e.target.value)}
+                    placeholder="ou_demo_leo_feishu"
+                    className="h-8 flex-1 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+                  />
+                  <select
+                    value=""
+                    onChange={(e) => e.target.value && setSimExtId(e.target.value)}
+                    className="h-8 w-24 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-1.5 text-[11px] text-[#4E5969]"
+                  >
+                    <option value="">快捷选人</option>
+                    {(bridgePlatforms.find((b) => b.platform === simPlat)?.bindings || []).map((b: any) => (
+                      <option key={b.id} value={b.external_user_id}>
+                        {b.display_name} ({b.status === 'disabled' ? '已停权' : b.department_name})
+                      </option>
+                    ))}
+                    <option value="ext_unknown_guest_999">未绑定外部访客</option>
+                  </select>
+                </div>
+              </div>
+              <div className="md:col-span-5">
+                <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">模拟在 IM 群/私聊 @企坞 发送的消息</label>
+                <input
+                  value={simText}
+                  onChange={(e) => setSimText(e.target.value)}
+                  placeholder="输入员工在飞书/钉钉/企微里问的问题..."
+                  className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 text-xs text-[#1D2129]"
+                />
+              </div>
+              <div className="flex items-end gap-2 md:col-span-3">
+                <button
+                  type="button"
+                  disabled={simBusy}
+                  onClick={() => runIMSimulation()}
+                  className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  {simBusy ? '实弹执行中...' : '发送 IM 消息'}
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[#86909C]">一键场景：</span>
+                <button
+                  type="button"
+                  disabled={simBusy}
+                  onClick={() => {
+                    setSimText('查询公司 2026 年北京出差住宿上限和餐补标准')
+                    runIMSimulation({ text: '查询公司 2026 年北京出差住宿上限和餐补标准', realAgent: true })
+                  }}
+                  className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                >
+                  实弹查差旅制度 (Eino+RAG)
+                </button>
+                <button
+                  type="button"
+                  disabled={simBusy}
+                  onClick={() =>
+                    runIMSimulation({
+                      text: '申请将大客户 SKU-2026-PRO 折扣由 9.5 折调整为 8.8 折',
+                      testApproval: true,
+                    })
+                  }
+                  className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-800 hover:bg-amber-100"
+                >
+                  模拟高危 MCP 审批卡片 (HITL)
+                </button>
+                <button
+                  type="button"
+                  disabled={simBusy}
+                  onClick={() => {
+                    setSimExtId('ext_unknown_guest_999')
+                    runIMSimulation({ extId: 'ext_unknown_guest_999', text: '查询公司财务机密', realAgent: false })
+                  }}
+                  className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-rose-700 hover:bg-rose-100"
+                >
+                  测未绑定账号拦截
+                </button>
+              </div>
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[#4E5969]">
+                <input
+                  type="checkbox"
+                  checked={simRealAgent}
+                  onChange={(e) => setSimRealAgent(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#047857]"
+                />
+                真实调用 Eino 大模型与知识库（关闭则极速干跑）
+              </label>
+            </div>
+
+            {simResult && (
+              <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        simResult.blocked
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-[#E6F4EE] text-[#065F46]'
+                      }`}
+                    >
+                      {simResult.blocked ? `安全拦截 (${simResult.block_reason})` : '身份校验与桥接通过'}
+                    </span>
+                    {simResult.resolved_user?.found && (
+                      <span className="text-[#4E5969]">
+                        <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px]">
+                          {simResult.resolved_user.external_user_id}
+                        </code>{' '}
+                        → <strong>{simResult.resolved_user.display_name}</strong>（{simResult.resolved_user.department_name}）
+                      </span>
+                    )}
+                    {simResult.session_id && (
+                      <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#86909C]">
+                        {simResult.session_id}
+                      </span>
+                    )}
+                  </div>
+                  {Array.isArray(simResult.tools_used) && simResult.tools_used.length > 0 && (
+                    <span className="text-[11px] text-[#065F46]">
+                      调用工具：{simResult.tools_used.join(' · ')}
+                    </span>
+                  )}
+                </div>
+
+                {/* Native Card Visual Preview */}
+                <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xs">
+                  <div
+                    className={`flex items-center justify-between px-4 py-2 text-xs font-semibold text-white ${
+                      simResult.blocked
+                        ? 'bg-rose-600'
+                        : simResult.approval_card
+                          ? 'bg-amber-600'
+                          : 'bg-[#047857]'
+                    }`}
+                  >
+                    <span>
+                      {simResult.approval_card
+                        ? `🛡️ ${simResult.platform.toUpperCase()} 交互式审批卡片 · ${simResult.approval_card.Title}`
+                        : `CorpDock · ${simResult.platform.toUpperCase()} 原生卡片预览`}
+                    </span>
+                    <span className="font-mono text-[10px] opacity-85">
+                      {simResult.platform === 'feishu'
+                        ? 'Card Schema 2.0'
+                        : simResult.platform === 'dingtalk'
+                          ? 'ActionCard'
+                          : 'TemplateCard'}
+                    </span>
+                  </div>
+                  <div className="space-y-2.5 p-4 text-xs leading-relaxed text-[#1D2129] whitespace-pre-wrap">
+                    {simResult.approval_card ? (
+                      <>
+                        <div className="space-y-1 text-[#4E5969]">
+                          <div>
+                            <strong className="text-[#1D2129]">审批单号：</strong>
+                            <code className="font-mono">{simResult.approval_id}</code>
+                          </div>
+                          <div>
+                            <strong className="text-[#1D2129]">触发高危工具：</strong>
+                            <code className="font-mono text-amber-700">{simResult.approval_card.ActionName}</code>
+                          </div>
+                          <div>
+                            <strong className="text-[#1D2129]">申请人：</strong>
+                            {simResult.approval_card.RequesterID}
+                          </div>
+                          <div>
+                            <strong className="text-[#1D2129]">操作详情：</strong>
+                            {simResult.approval_card.Description}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => decideSimulatedIMCard(simResult.platform, simResult.approval_id, true)}
+                            className="rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
+                          >
+                            批准执行（模拟 IM 卡片点击）
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => decideSimulatedIMCard(simResult.platform, simResult.approval_id, false)}
+                            className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                          >
+                            拒绝拦截
+                          </button>
+                        </div>
+                        {cardDecisionMsg && (
+                          <div className="rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3 py-2 text-[11px] font-medium text-[#065F46]">
+                            {cardDecisionMsg}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <div>{simResult.reply_text}</div>
+                    )}
+                  </div>
+                </div>
+
+                <details className="rounded-lg border border-[#EAECEF] bg-white px-3 py-2">
+                  <summary className="cursor-pointer text-[11px] font-medium text-[#4E5969]">
+                    查看平台原生下发卡片 JSON Payload（可直接对接飞书 / 钉钉 / 企微开放平台）
+                  </summary>
+                  <pre className="mt-2 max-h-56 overflow-auto rounded-lg bg-[#1D2129] p-3 font-mono text-[11px] text-emerald-200">
+                    {JSON.stringify(simResult.approval_card_payload || simResult.native_card_payload, null, 2)}
+                  </pre>
+                </details>
+              </div>
+            )}
           </div>
 
           {/* WeKnora-Style Web Embed Channels */}

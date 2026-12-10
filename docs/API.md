@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.5）
+# CorpDock REST & SSE API 参考（v0.1.6）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -65,7 +65,11 @@
 - `GET / POST /api/v1/departments`：部门树管理
 - `GET / POST /api/v1/users`、`PATCH /api/v1/users/{id}`：员工、角色、月度预算上限及**离职一键停权**
 - `POST / DELETE /api/v1/users/{id}/im-bindings`：**飞书 / 钉钉 / 企业微信三端外部账号统一绑定**
-- `GET /api/v1/channels`、`PUT /api/v1/channels/{platform}`：三端 IM 长连接凭证配置（加密存库）
+- `GET /api/v1/channels`、`PUT /api/v1/channels/{platform}`：三端 IM 凭证配置（App Secret AES-256-GCM 加密存库）与默认智能体路由
+- `GET /api/v1/channels/bridge-status`：查询飞书/钉钉/企业微信三端桥接就绪度、Webhook 地址、已绑定员工清单与待审批队列数
+- `GET / POST /api/v1/channels/{platform}/webhook`：生产级三端统一事件与卡片回调接收器（支持飞书 `url_verification`、企微 `echostr`、三端签名验签、账号映射、离职秒停拦截与 Eino Agent 原生卡片回复）
+- `POST /api/v1/channels/{platform}/simulate`：三端 IM 融合实弹联调接口（支持真实调用 Eino + RAG、模拟高危 HITL 审批卡片与未绑定/离职拦截验证）
+- `POST /api/v1/channels/{platform}/card-callback`：飞书 / 钉钉 / 企业微信交互式审批卡片回调处理与审计落盘
 - `GET /api/v1/audit/logs`：企业操作审计追踪（精确到秒）
 
 

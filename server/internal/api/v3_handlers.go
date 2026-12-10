@@ -287,8 +287,9 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	if body.ReviewerID == "" {
-		body.ReviewerID = "Leo (企业超管)"
+	p := PrincipalFromContext(r.Context())
+	if body.ReviewerID == "" || body.ReviewerID == "当前审批人" {
+		body.ReviewerID = p.DisplayName
 	}
 	eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine)
 	if !ok {
