@@ -788,7 +788,7 @@ export default function TracesPage({
                         <div className="inline-flex items-center gap-2">
                           <span
                             className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-semibold text-white"
-                            style={{ backgroundColor: tr.agent_color || '#165DFF' }}
+                            style={{ backgroundColor: tr.agent_color || '#047857' }}
                           >
                             {(tr.agent_name || 'A').slice(0, 1)}
                           </span>

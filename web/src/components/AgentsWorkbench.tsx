@@ -1611,7 +1611,7 @@ export default function AgentsWorkbench({
               ) : (
                 <div className="space-y-3">
                   {(metrics?.top_tools || []).map((t, i) => {
-                    const colors = ['#059669', '#165DFF', '#06B6D4', '#7C3AED', '#F59E0B']
+                    const colors = ['#047857', '#0D9488', '#0284C7', '#7C3AED', '#D97706']
                     const pct = Math.round((t.count / maxToolCount) * 100)
                     return (
                       <div key={t.name} className="flex items-center gap-3 text-xs">

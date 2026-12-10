@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.43] - 2026-12-10
+### Fixed & Polished — Zero-403 3-Role RBAC Sweep, Full Forest-Emerald Palette Unification & Main Canvas Overflow Guard
+- **Zero-403 Role-Aware Connectors Fetch (`App.tsx`, `ToolboxPage.tsx`, `ConnectorsPage.tsx`)**: Passed `currentUserRole` into `ToolboxPage` → `ConnectorsPage` so `dept_admin` and `member` users skip `super_admin`-only `/api/v1/credentials` calls completely (eliminating red `403` browser console errors).
+- **100% Deep Forest-Emerald Design System (`EnterprisePage.tsx`, `TracesPage.tsx`, `AgentsWorkbench.tsx`, `SkillsPage.tsx`, `EmbedWidgetView.tsx`, `CommandsMemoryPage.tsx`)**: Eliminated the final 6 legacy `#165DFF` / `#EDF2FE` fallback accents across Embed widgets, Traces, Agents, Skills charts, and Commands cards; added `overflow-x-hidden` on the main workspace canvas.
+- **Automated 3-Role Verification**: Swept `super_admin`, `dept_admin`, and `member` across all 8 workspace views and 5 Toolbox subtabs in Chrome DevTools isolated context — **0 failed requests (`>= 400`)**, **0 console errors**, **0 console warnings**.
+
 ## [0.1.42] - 2026-12-10
 ### Hardened & Tested — Backend Coverage Sprint, SSRF Internal-Host Blocklist, MCP Session Handshake & SKILL.md Frontmatter
 - **Security & Boundary Hardening (`url_guard.go`, `mcp_client.go`, `chunker_v2.go`, `policy_engine.go`, `skill_scanner.go`)**:

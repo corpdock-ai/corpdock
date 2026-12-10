@@ -82,7 +82,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
     }
   }
 
-  const brand = cfg?.primary_color || '#165DFF'
+  const brand = cfg?.primary_color || '#047857'
 
   return (
     <div className="flex h-screen w-screen flex-col bg-[#F5F7FA] text-[#1D2129]">

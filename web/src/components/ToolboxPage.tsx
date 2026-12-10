@@ -11,6 +11,7 @@ interface Props {
   departments: DepartmentItem[]
   kbs: KBItem[]
   initialTab?: 'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'
+  currentUserRole?: string
   onReloadGlobal: () => void
 }
 
@@ -18,6 +19,7 @@ export default function ToolboxPage({
   departments,
   kbs,
   initialTab = 'skills',
+  currentUserRole,
   onReloadGlobal,
 }: Props) {
   const [tab, setTab] = useState<'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'>(initialTab)
@@ -62,7 +64,13 @@ export default function ToolboxPage({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'skills' && <SkillsPage departments={departments} onReloadGlobal={onReloadGlobal} />}
-        {tab === 'connectors' && <ConnectorsPage departments={departments} onReloadGlobal={onReloadGlobal} />}
+        {tab === 'connectors' && (
+          <ConnectorsPage
+            departments={departments}
+            currentUserRole={currentUserRole}
+            onReloadGlobal={onReloadGlobal}
+          />
+        )}
         {tab === 'datasources' && <DataSourcesPanel departments={departments} />}
         {tab === 'evals' && <EvalWorkbench />}
         {tab === 'commands' && <CommandsMemoryPage kbs={kbs} initialTab="commands" hideTabs />}

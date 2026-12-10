@@ -827,7 +827,7 @@ export default function App() {
         )}
 
         {/* Main Workspace Canvas */}
-        <main key={personaNonce} className="min-h-0 flex-1 overflow-y-auto">
+        <main key={personaNonce} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <Suspense fallback={<PageLoader />}>
           {nav === 'chat' && (
             <ChatWorkbench
@@ -902,7 +902,12 @@ export default function App() {
           )}
 
           {nav === 'toolbox' && (
-            <ToolboxPage departments={departments} kbs={kbs} onReloadGlobal={loadGlobal} />
+            <ToolboxPage
+              departments={departments}
+              kbs={kbs}
+              currentUserRole={currentUser?.role}
+              onReloadGlobal={loadGlobal}
+            />
           )}
           </Suspense>
         </main>

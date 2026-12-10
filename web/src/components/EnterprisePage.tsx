@@ -1175,7 +1175,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       <div className="flex items-center gap-2">
                         <span
                           className="h-3 w-3 rounded-full"
-                          style={{ backgroundColor: ec.primary_color || '#165DFF' }}
+                          style={{ backgroundColor: ec.primary_color || '#047857' }}
                         />
                         <span className="font-semibold text-[#1D2129]">{ec.name}</span>
                         <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">

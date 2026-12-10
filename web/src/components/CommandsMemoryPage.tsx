@@ -654,7 +654,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
               </button>
             </div>
             <div className="space-y-4 p-6 text-xs">
-              <div className="rounded-xl border border-[#EDF2FE] bg-[#F2FAF6] p-3.5">
+              <div className="rounded-xl border border-[#D4E9DF] bg-[#F2FAF6] p-3.5">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-[#065F46]">第 1 步：复制下方提示词发给你原来的 AI</span>
                   <button

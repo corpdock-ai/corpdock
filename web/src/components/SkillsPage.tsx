@@ -1039,7 +1039,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     <XAxis dataKey="day" tick={{ fontSize: 11 }} />
                     <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                     <Tooltip />
-                    <Area type="monotone" dataKey="invokes" stroke="#047857" fill="#EDF2FE" strokeWidth={2} />
+                    <Area type="monotone" dataKey="invokes" stroke="#047857" fill="#E6F4EE" strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>

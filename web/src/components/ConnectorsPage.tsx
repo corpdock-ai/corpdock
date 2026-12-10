@@ -32,6 +32,7 @@ import PolicyManagerPanel from './PolicyManagerPanel'
 
 interface Props {
   departments: DepartmentItem[]
+  currentUserRole?: string
   onReloadGlobal: () => void
 }
 
@@ -59,7 +60,7 @@ const AUTH_LABELS: Record<string, string> = {
   custom_header: '自定义 Header',
 }
 
-export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
+export default function ConnectorsPage({ departments, currentUserRole, onReloadGlobal }: Props) {
   const [tab, setTab] = useState<ConnTab>('list')
   const [connectors, setConnectors] = useState<ConnectorItem[]>([])
   const [credentials, setCredentials] = useState<CredentialItem[]>([])
@@ -111,9 +112,12 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
   }
 
   async function loadAll() {
+    const isSuperAdmin = !currentUserRole || currentUserRole === 'super_admin'
     const [c, cr, ap, us] = await Promise.all([
       apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
-      apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials').catch(() => ({ items: [] })),
+      isSuperAdmin
+        ? apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials').catch(() => ({ items: [] }))
+        : Promise.resolve({ items: [] as CredentialItem[] }),
       apiJSON<{ items: ApprovalItem[] }>('/api/v1/approvals').catch(() => ({ items: [] })),
       apiJSON<{ items: UserItem[] }>('/api/v1/users').catch(() => ({ items: [] })),
     ])
