@@ -39,6 +39,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
   const [loading, setLoading] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [filter, setFilter] = useState<'all' | 'pending'>('pending')
+  const [notesById, setNotesById] = useState<Record<string, string>>({})
   const [toast, setToast] = useState('')
 
   function notify(msg: string) {
@@ -70,14 +71,20 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
   async function decide(ap: ApprovalRecord, approved: boolean) {
     setBusyId(ap.id)
     try {
+      const reviewNote = (notesById[ap.id] || '').trim()
       await apiJSON(`/api/v1/approvals/${ap.id}/decision`, {
         method: 'POST',
-        body: JSON.stringify({ approved }),
+        body: JSON.stringify({ approved, review_note: reviewNote }),
       })
       notify(approved ? `已批准执行「${ap.tool_name}」，结果已同步通知三端群机器人` : `已拒绝「${ap.tool_name}」，操作已拦截并写入审计日志`)
+      setNotesById((prev) => {
+        const next = { ...prev }
+        delete next[ap.id]
+        return next
+      })
       await loadApprovals()
     } catch (e: any) {
-      notify(e?.message || '审批提交失败')
+      notify(e?.message || '审批提交失败（仅部门主管或企业超管可拍板）')
     } finally {
       setBusyId('')
     }
@@ -223,7 +230,14 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                   </pre>
 
                   {isPending ? (
-                    <div className="flex items-center gap-2 pt-0.5">
+                    <div className="space-y-2 pt-0.5">
+                      <input
+                        value={notesById[ap.id] || ''}
+                        onChange={(e) => setNotesById((prev) => ({ ...prev, [ap.id]: e.target.value }))}
+                        placeholder="可选：填写审批备注（同步记入企业审计日志与三端群通知）"
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] text-[#1D2129] focus:border-[#047857] focus:outline-none"
+                      />
+                      <div className="flex items-center gap-2">
                       <button
                         type="button"
                         disabled={busyId === ap.id}
@@ -242,6 +256,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                         <XCircle className="h-3.5 w-3.5" />
                         拒绝拦截
                       </button>
+                      </div>
                     </div>
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#86909C]">

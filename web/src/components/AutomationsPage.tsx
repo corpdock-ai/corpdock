@@ -114,21 +114,25 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
       webhook_targets: fWebhooks.filter((w) => w.url.trim() !== ''),
       enabled: fEnabled,
     }
-    if (editingId) {
-      await apiJSON(`/api/v1/automations/${editingId}`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      })
-      notify('自动化定时任务已更新并重新注册调度器')
-    } else {
-      await apiJSON('/api/v1/automations', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      })
-      notify('自动化定时任务已创建')
+    try {
+      if (editingId) {
+        await apiJSON(`/api/v1/automations/${editingId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        })
+        notify('自动化定时任务已更新并重新注册调度器')
+      } else {
+        await apiJSON('/api/v1/automations', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+        notify('自动化定时任务已创建')
+      }
+      setModalOpen(false)
+      loadAll()
+    } catch (e: any) {
+      notify(`保存失败：${e?.message || '请检查 Cron 表达式与 Webhook 地址'}`)
     }
-    setModalOpen(false)
-    loadAll()
   }
 
   async function toggleEnable(a: AutomationItem) {
@@ -198,7 +202,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
     ])
   }
 
-  const agentName = (id: string) => agents.find((a) => a.id === id)?.name || id
+  const agentName = (id: string) => (!id ? '通用全能企业助手' : agents.find((a) => a.id === id)?.name || id)
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
@@ -372,6 +376,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                     onChange={(e) => setFAgentId(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
                   >
+                    <option value="">通用全能企业助手（默认）</option>
                     {agents.map((ag) => (
                       <option key={ag.id} value={ag.id}>
                         {ag.name}

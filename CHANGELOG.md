@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.55] - 2026-12-10
+### Fixed & Hardened — Automations Cron/Webhook SSRF Validation, Secret Masking, Webhook Test Fix & HITL Notes
+- **Fixed Automations Webhook Test Contract (`workbuddy_v7_handlers.go`)**: `POST /api/v1/automations/{id}/webhook-test` now loads saved `webhook_targets` from DB when invoked with an empty body (fixing the 400 error on the UI「测 Webhook」button) and returns both `results` and `details`, while enforcing `security.ValidateServiceEndpointURL` against cloud metadata & internal containers.
+- **Server-Side Cron & Webhook Validation + Secret Masking (`workbuddy_v7_handlers.go`, `automation_validation_test.go`)**: Enforced standard 5-field Cron validation (`robfig/cron/v3`) and Webhook target SSRF checks on create/update, masked `webhook_targets[*].secret` for non-admin callers on list, and wrapped `AutomationsPage.tsx` save errors in user-visible toasts.
+- **HITL Approval Notes & Memory Export IDOR Fix (`v3_handlers.go`, `workbuddy_v7_handlers.go`, `ApprovalsInboxDrawer.tsx`)**: Added optional `review_note` input on pending high-risk tool approvals (recorded in audit logs and Tri-IM broadcast cards) and locked `GET /api/v1/memories/export` to `p.UserID` for non-super-admins (preventing cross-user memory export).
+
 ## [0.1.54] - 2026-12-10
 ### Added & Hardened — Trace-to-Eval Regression Flywheel, Trace CSV Export & OTLP/Langfuse SSRF Guard
 - **Trace → Eval Regression Flywheel (`TracesPage.tsx`)**: Added 1-click「沉淀为评测用例」button and modal inside Trace Waterfall Detail view, enabling admins to promote real production traces (including `👎` feedback traces) directly into any persistent Eval Suite with customizable `must_contain` / `must_not_contain` assertions.

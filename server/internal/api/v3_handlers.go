@@ -454,6 +454,7 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 	var body struct {
 		Approved   bool   `json:"approved"`
 		ReviewerID string `json:"reviewer_id"`
+		ReviewNote string `json:"review_note"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -481,12 +482,20 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 		stLabel = "已批准执行"
 		imStatus = "success"
 	}
+	note := strings.TrimSpace(body.ReviewNote)
+	if note != "" {
+		res["review_note"] = note
+	}
 	s.audit(r.Context(), r, action, "approval", id, res)
+	mdBody := fmt.Sprintf("**审批结果**：%s\n**审批管理员**：%s（%s）\n**审批单号**：`%s`", stLabel, body.ReviewerID, p.DepartmentName, id)
+	if note != "" {
+		mdBody += "\n**审批备注**：" + note
+	}
 	go gov.BroadcastIMNotification(context.Background(), s.store, s.vault, gov.IMOutboundMessage{
 		Title:        fmt.Sprintf("HITL 高危审批%s · %s", stLabel, id),
 		Status:       imStatus,
 		Source:       "approval",
-		MarkdownBody: fmt.Sprintf("**审批结果**：%s\n**审批管理员**：%s（%s）\n**审批单号**：`%s`", stLabel, body.ReviewerID, p.DepartmentName, id),
+		MarkdownBody: mdBody,
 		MetaLines:    []string{"CorpDock Web 审批收件箱"},
 	})
 	writeJSON(w, http.StatusOK, res)

@@ -13,6 +13,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
+	"github.com/robfig/cron/v3"
 )
 
 // ==================== 1. CONNECTORS 2.0 (WorkBuddy 3-Step Wizard + Gateway Preview + Stats) ====================
@@ -290,7 +291,52 @@ func (s *Server) handleDeleteCredential(w http.ResponseWriter, r *http.Request) 
 
 // ==================== 3. AUTOMATIONS 2.0 (Update / Delete / Run Logs / Signed Webhook Test) ====================
 
+func validateCronExpr(expr string) error {
+	e := strings.TrimSpace(expr)
+	if e == "" {
+		return fmt.Errorf("Cron 表达式不能为空")
+	}
+	if _, err := cron.ParseStandard(e); err != nil {
+		return fmt.Errorf("Cron 表达式格式非法（需 5 位标准格式如 '0 9 * * 1-5'）：%w", err)
+	}
+	return nil
+}
+
+func validateWebhookTargets(targets []gov.WebhookTarget) error {
+	for _, t := range targets {
+		u := strings.TrimSpace(t.URL)
+		if u == "" {
+			continue
+		}
+		if err := security.ValidateServiceEndpointURL(u); err != nil {
+			return fmt.Errorf("Webhook 地址不安全 (%s)：%w", u, err)
+		}
+	}
+	return nil
+}
+
+func maskWebhookTargetsJSON(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return raw
+	}
+	var targets []gov.WebhookTarget
+	if err := json.Unmarshal(raw, &targets); err != nil {
+		return raw
+	}
+	for i := range targets {
+		if strings.TrimSpace(targets[i].Secret) != "" {
+			targets[i].Secret = "********"
+		}
+	}
+	b, err := json.Marshal(targets)
+	if err != nil {
+		return raw
+	}
+	return json.RawMessage(b)
+}
+
 func (s *Server) handleListAutomationsV7(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT t.id, t.name, COALESCE(t.agent_id,''), COALESCE(a.name,''), t.cron_expr, COALESCE(t.schedule_preset,'custom'),
 		       t.prompt, COALESCE(t.push_channels,'["web"]'::jsonb), COALESCE(t.webhook_targets,'[]'::jsonb), t.enabled,
@@ -314,6 +360,9 @@ func (s *Server) handleListAutomationsV7(w http.ResponseWriter, r *http.Request)
 		var lrun, nrun *time.Time
 		var runCnt int
 		if rows.Scan(&id, &name, &aid, &aname, &expr, &preset, &prompt, &pushChRaw, &whRaw, &enabled, &lrun, &lstat, &nrun, &runCnt) == nil {
+			if !p.IsDeptOrSuperAdmin() {
+				whRaw = maskWebhookTargetsJSON(whRaw)
+			}
 			items = append(items, map[string]any{
 				"id": id, "name": name, "agent_id": aid, "agent_name": aname,
 				"cron_expr": expr, "schedule_preset": preset, "prompt": prompt,
@@ -340,8 +389,16 @@ func (s *Server) handleCreateAutomationV7(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name and prompt are required"})
 		return
 	}
-	if body.CronExpr == "" {
+	if strings.TrimSpace(body.CronExpr) == "" {
 		body.CronExpr = "0 9 * * 1-5"
+	}
+	if err := validateCronExpr(body.CronExpr); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := validateWebhookTargets(body.WebhookTargets); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
 	}
 	if body.SchedulePreset == "" {
 		body.SchedulePreset = "custom"
@@ -359,10 +416,14 @@ func (s *Server) handleCreateAutomationV7(w http.ResponseWriter, r *http.Request
 		en = *body.Enabled
 	}
 	id := "auto-" + uuid.NewString()[:8]
+	var agentPtr any
+	if strings.TrimSpace(body.AgentID) != "" {
+		agentPtr = strings.TrimSpace(body.AgentID)
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `
 		INSERT INTO automation_tasks (id, name, agent_id, cron_expr, schedule_preset, prompt, push_channels, webhook_targets, enabled)
 		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9)
-	`, id, body.Name, body.AgentID, body.CronExpr, body.SchedulePreset, body.Prompt, string(pcJSON), string(whJSON), en)
+	`, id, body.Name, agentPtr, body.CronExpr, body.SchedulePreset, body.Prompt, string(pcJSON), string(whJSON), en)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -389,6 +450,18 @@ func (s *Server) handleUpdateAutomationV7(w http.ResponseWriter, r *http.Request
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
+	}
+	if strings.TrimSpace(body.CronExpr) != "" {
+		if err := validateCronExpr(body.CronExpr); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	if body.WebhookTargets != nil {
+		if err := validateWebhookTargets(body.WebhookTargets); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	var pcPtr, whPtr *string
 	if body.PushChannels != nil {
@@ -465,22 +538,52 @@ func (s *Server) handleListAutomationRuns(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleTestAutomationWebhook(w http.ResponseWriter, r *http.Request) {
+	autoID := r.PathValue("id")
 	var body struct {
-		URL    string            `json:"url"`
-		Secret string            `json:"secret"`
+		URL     string            `json:"url"`
+		Secret  string            `json:"secret"`
 		Headers map[string]string `json:"headers"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.URL == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "url is required"})
+	_ = json.NewDecoder(r.Body).Decode(&body)
+
+	var targets []gov.WebhookTarget
+	taskName := "CorpDock Webhook 连通测试"
+	if strings.TrimSpace(body.URL) != "" {
+		targets = []gov.WebhookTarget{
+			{Type: "webhook", URL: strings.TrimSpace(body.URL), Secret: body.Secret, Events: []string{"task.completed", "success"}, Headers: body.Headers},
+		}
+	} else if autoID != "" && s.store != nil {
+		var whRaw json.RawMessage
+		var dbName string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT name, COALESCE(webhook_targets,'[]'::jsonb) FROM automation_tasks WHERE id=$1`, autoID).Scan(&dbName, &whRaw); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "automation task not found"})
+			return
+		}
+		if strings.TrimSpace(dbName) != "" {
+			taskName = dbName
+		}
+		_ = json.Unmarshal(whRaw, &targets)
+		for i := range targets {
+			if len(targets[i].Events) == 0 {
+				targets[i].Events = []string{"success"}
+			} else {
+				targets[i].Events = append(targets[i].Events, "success")
+			}
+		}
+	}
+	if len(targets) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "该定时任务尚未配置 Webhook 推送目标，或请求未传入 url"})
 		return
 	}
-	st, det := gov.DeliverAutomationWebhooks(r.Context(), []gov.WebhookTarget{
-		{Type: "webhook", URL: body.URL, Secret: body.Secret, Events: []string{"success"}, Headers: body.Headers},
-	}, gov.WebhookPayload{
-		Event: "task_success", TaskID: "test-ping", TaskName: "CorpDock Webhook 连通测试", RunID: "run-ping",
+	if err := validateWebhookTargets(targets); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	st, det := gov.DeliverAutomationWebhooks(r.Context(), targets, gov.WebhookPayload{
+		Event: "task_success", TaskID: firstNonEmptyLocal(autoID, "test-ping"), TaskName: taskName, RunID: "run-ping",
 		Status: "success", Result: "CorpDock HMAC-SHA256 签名投递测试成功", DurationMs: 42, Timestamp: time.Now().UnixMilli(),
 	}, false)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": st == "success", "status": st, "details": det})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": st == "success", "status": st, "details": det, "results": det})
 }
 
 // ==================== 4. CUSTOM SLASH COMMANDS (/指令) ====================
@@ -718,9 +821,10 @@ func (s *Server) handleImportMemories(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleExportMemories(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	uid := strings.TrimSpace(r.URL.Query().Get("user_id"))
-	if uid == "" {
-		uid = "user-admin"
+	if !p.IsSuperAdmin() || uid == "" {
+		uid = p.UserID
 	}
 	rows, _ := s.store.Pool.Query(r.Context(), `SELECT id, category, content, status, source, updated_at FROM user_memories WHERE user_id=$1 ORDER BY updated_at DESC`, uid)
 	items := make([]map[string]any, 0)
