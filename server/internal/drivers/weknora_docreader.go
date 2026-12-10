@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -452,6 +453,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			}
 			capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, images[i].MimeType, images[i].Data, opts.VLMPipeline, opts.VLMPrompt)
 			if vErr != nil {
+				log.Printf("[docreader] VLM describe image %s failed (pipeline=%s): %v", images[i].Filename, opts.VLMPipeline, vErr)
 				continue
 			}
 			images[i].Caption = capText

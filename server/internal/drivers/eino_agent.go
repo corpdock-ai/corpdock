@@ -1337,7 +1337,11 @@ func (e *EinoAgentEngine) executeTool(
 		if !ok {
 			return "当前知识库引擎不支持目录浏览。", map[string]any{"ok": false}
 		}
-		docs, err := pgk.ListDocumentsScoped(ctx, userDepts, ag.KBIDs)
+		effectiveKBs := ag.KBIDs
+		if len(req.ScopedKBIDs) > 0 {
+			effectiveKBs = req.ScopedKBIDs
+		}
+		docs, err := pgk.ListDocumentsScoped(ctx, userDepts, effectiveKBs)
 		if err != nil {
 			return "列出文档目录失败: " + err.Error(), map[string]any{"ok": false}
 		}
@@ -1368,7 +1372,11 @@ func (e *EinoAgentEngine) executeTool(
 		if v, ok := args["max_chunks"].(float64); ok && int(v) > 0 {
 			maxChunks = int(v)
 		}
-		fname, total, text, err := pgk.ReadDocumentScoped(ctx, docID, userDepts, ag.KBIDs, startChunk, maxChunks)
+		effectiveKBs := ag.KBIDs
+		if len(req.ScopedKBIDs) > 0 {
+			effectiveKBs = req.ScopedKBIDs
+		}
+		fname, total, text, err := pgk.ReadDocumentScoped(ctx, docID, userDepts, effectiveKBs, startChunk, maxChunks)
 		if err != nil {
 			return err.Error(), map[string]any{"ok": false}
 		}

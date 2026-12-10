@@ -1,5 +1,5 @@
-# CorpDock (企坞) v1.3.0 — 4C 16G Enterprise Single-Host 5-Container Stack
-# Stack: PostgreSQL 17 (pgvector + pg_trgm) + RustFS (Apache-2.0 S3) + WeKnora DocReader (MIT gRPC Parser) + Go Eino Server + React Web Console
+# CorpDock (企坞) v2.1.0 — 4C 16G Enterprise Single-Host 6-Container Stack
+# Stack: PostgreSQL 17 (pgvector + pg_trgm) + RustFS (Apache-2.0 S3) + WeKnora DocReader (MIT gRPC Parser) + SearXNG (Intranet Meta-Search) + Go Eino Server + React Web Console
 # Optional external LightRAG GraphRAG sidecar: docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d
 services:
   postgres:
@@ -72,6 +72,31 @@ services:
       retries: 6
       start_period: 25s
 
+  # Self-hosted open-source intranet meta-search engine (AGPL-3.0 upstream sidecar, JSON API enabled)
+  searxng:
+    image: searxng/searxng:latest
+    container_name: corpdock-searxng
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      TZ: "Asia/Shanghai"
+      SEARXNG_BASE_URL: "http://127.0.0.1:8888/"
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
   server:
     build:
       context: ./server
@@ -98,6 +123,7 @@ services:
       S3_USE_SSL: ${S3_USE_SSL:-false}
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
       S3_CONSOLE_URL: ${S3_CONSOLE_URL:-http://127.0.0.1:9001}
+      SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp/corpdock-workspaces:/tmp/corpdock-workspaces
@@ -110,6 +136,8 @@ services:
       rustfs:
         condition: service_healthy
       docreader:
+        condition: service_started
+      searxng:
         condition: service_started
 
   web:

@@ -523,6 +523,18 @@ export default function AgentChatPanel({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const streamingSessionRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (abortRef.current && streamingSessionRef.current && sessionId !== streamingSessionRef.current) {
+      abortRef.current.abort()
+      abortRef.current = null
+      streamingSessionRef.current = null
+      setRunning(false)
+      setStreamingText('')
+      setStreamingThinking('')
+    }
+  }, [sessionId])
 
   function stopStreaming() {
     if (abortRef.current) {
@@ -593,6 +605,7 @@ export default function AgentChatPanel({
 
   async function handleFileUpload(file: File) {
     const sid = sessionId || `sess-${Date.now().toString(36)}`
+    streamingSessionRef.current = sid
     if (!sessionId) onSessionChange(sid)
     setUploading(true)
     try {
@@ -616,6 +629,7 @@ export default function AgentChatPanel({
     if (!overridePrompt) setPrompt('')
 
     const sid = sessionId || `sess-${Date.now().toString(36)}`
+    streamingSessionRef.current = sid
     if (!sessionId) onSessionChange(sid)
 
     const enrichedPrompt =
@@ -695,6 +709,7 @@ export default function AgentChatPanel({
       }
     } finally {
       abortRef.current = null
+      streamingSessionRef.current = null
       setRunning(false)
     }
   }
@@ -1424,15 +1439,15 @@ export default function AgentChatPanel({
                     selected ? 'border-[#07C160] bg-[#E8F8EE]/35' : 'border-[#EAECEF] bg-white hover:border-[#07C160]/40'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-bold text-[#059669]">[{c.index}] {c.title}</span>
-                    <div className="flex items-center gap-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="min-w-0 break-all font-mono font-bold text-[#059669]">[{c.index}] {c.title}</span>
+                    <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
                       {c.parent_resolved && (
-                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                        <span className="shrink-0 whitespace-nowrap rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
                           父块
                         </span>
                       )}
-                      <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] text-[#059669]">
+                      <span className="shrink-0 whitespace-nowrap rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] text-[#059669]">
                         {c.score.toFixed(2)} · {c.match_type}
                       </span>
                     </div>

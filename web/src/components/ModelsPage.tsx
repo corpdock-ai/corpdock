@@ -48,11 +48,11 @@ const ICON_STYLE: Record<string, { bg: string; fg: string; icon: any; label: str
 }
 
 const PROVIDER_PRESETS = [
-  { label: 'DeepSeek / ePhone 中转', base_url: 'https://api.ephone.ai/v1', model_id: 'deepseek-v4-flash-0731', type: 'chat' as const },
+  { label: 'DeepSeek V4.1 Flash (ePhone 多模态对话)', base_url: 'https://api.ephone.ai/v1', model_id: 'deepseek-v4.1-flash', type: 'chat' as const },
+  { label: 'DeepSeek V4.1 Flash (ePhone 视觉识图)', base_url: 'https://api.ephone.ai/v1', model_id: 'deepseek-v4.1-flash', type: 'vlm' as const },
+  { label: 'Text-Embedding-3-Small (1024d · ePhone)', base_url: 'https://api.ephone.ai/v1', model_id: 'text-embedding-3-small', type: 'embedding' as const },
+  { label: 'Whisper-1 (ePhone 语音转写)', base_url: 'https://api.ephone.ai/v1', model_id: 'whisper-1', type: 'audio' as const },
   { label: '硅基流动 BGE-Reranker', base_url: 'https://api.siliconflow.cn/v1/rerank', model_id: 'BAAI/bge-reranker-v2-m3', type: 'rerank' as const },
-  { label: 'OpenAI Embedding 1024d', base_url: 'https://api.openai.com/v1', model_id: 'text-embedding-3-small', type: 'embedding' as const },
-  { label: '通义千问 Qwen-VL 视觉', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model_id: 'qwen-vl-max-latest', type: 'vlm' as const },
-  { label: 'Whisper / SenseVoice 语音', base_url: 'https://api.siliconflow.cn/v1', model_id: 'FunAudioLLM/SenseVoiceSmall', type: 'audio' as const },
   { label: '本地 Ollama', base_url: 'http://host.docker.internal:11434/v1', model_id: 'qwen2.5:14b', type: 'chat' as const },
 ]
 

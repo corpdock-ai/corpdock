@@ -32,16 +32,16 @@
 
 - **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、多轮指代改写、跨会话长期记忆（`memory_save`）、断点持久化与人工审批中断（HITL）。
 - **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行、**离线 Semble 语义代码检索（`sandbox_code_search` / `sandbox_find_related`）**与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸、10 规则静态恶意技能拦截与 SSRF/DLP 脱敏防线）中完成，密钥零入箱。
-- **全面对标 WorkBuddy 企业版 + WeKnora 纯右路 Agentic RAG（v2.0.0 · 4C16G 主流企业版）**：
+- **全面对标 WorkBuddy 企业版 + WeKnora 纯右路 Agentic RAG（v2.1.0 · 4C16G 主流企业版）**：
   - **纯右路自主 Agentic RAG + 23 个内置企业工具箱**：坚持大模型 ReAct 自主规划主干，把 RAG 检索、图谱、Wiki、记忆、联网、沙箱 SQL 与 Semble 代码检索全部拆为细粒度工具（`kb_search` / `kb_graph_query` / `kb_list_docs` / `kb_read_doc` / `kb_grep_chunks` / `kb_chunk_snippet` / `memory_search` / `memory_save` / `search_conversations` / `wiki_search` / `wiki_read_page` / `wiki_write_page` / `web_search` / `web_fetch` / `data_analysis` / `sandbox_*` / `todo_write` / `skill_read_file`），并支持**按智能体粒度配置 23 工具白名单、最大自主步数与专属 RAG 参数**（详解见 [docs/TOOLS.md](./docs/TOOLS.md)）。
   - **10 大全链路可插拔 Go 接口**：在原有 7 大接口之上新增 `ChunkingStrategy`、`Reranker`、`MultimodalProcessor`，任何一环（解析、分块、识图/ASR、向量检索、精排、联网搜索、沙箱、对象存储）均可按企业规模热切换。
   - **多模态 RAG v2（VLM 识图 + 音频 ASR + 父子分块 + 3 模复合精排 + HyDE）**：
     - **8 引擎文档解析矩阵**：内置官方 MIT 独立镜像 `WeKnora DocReader`（`内置 / Simple / MarkItDown / OpenDataLoader` 开箱即用）+ 一键配置 `MinerU / MinerU Cloud / PaddleOCR-VL / PaddleOCR-VL Cloud`；支持单次批量多文件上传，抽取的图片自动归档至 RustFS/S3 并由 VLM 生成语义描述，音频经 Whisper/SenseVoice 转写入库。
     - **SOTA 自适应与父子分层分块（Small-to-Big）**：支持 `auto / heading / heuristic / fixed`、Markdown 表格/代码块原子防断、Contextual Retrieval 上下文面包屑前缀、小块精准召回→自动还原完整大父块，并提供实时试切调试器与文档在线阅读抽屉（含目录 TOC + 归档图集 + Mermaid）。
     - **3 模复合 Reranker + HyDE**：支持 `remote`（BGE/Jina/百炼 Cross-Encoder）→ `llm`（零边车大模型 Listwise 精排）→ `local`（零延迟中文双字复合精排）自动择优降级，叠加 HyDE 假设答案增强、MMR 去重、FAQ 1.25x 与 Living Wiki 1.3x 加权。
-  - **5 引擎可插拔企业联网搜索**：支持 `DuckDuckGo`（免 Key 开箱用）/ `博查中文搜索 (Bocha)` / `Tavily` / `Brave` / `SearXNG`（内网自部署），配合强制 SSRF 拦截的 `web_fetch` HTML→Markdown 抓取代理。
+  - **5 引擎可插拔企业联网搜索（默认内置自部署 SearXNG）**：`docker-compose.yml` 开箱即带 **`corpdock-searxng`**（`searxng/settings.yml` 已开启 JSON API + 中英文元搜索，免 API Key、零数据出境），同时支持一键切换 `DuckDuckGo` / `博查中文搜索 (Bocha)` / `Tavily` / `Brave`，配合强制 SSRF 拦截的 `web_fetch` HTML→Markdown 抓取代理。
   - **WeKnora 级清爽纯白 UI 与 10 标签知识库向导**：全站统一纯白卡片 + `#EAECEF` 柔边 + `#07C160` 翠绿交互体系，提供「6 标签模型配置中心（对话 / Embedding / ReRank / 视觉 / 语音）」「8 卡解析引擎面板」「10 标签新建/编辑知识库向导」「对话实时停止/重新生成与 23 工具能力抽屉」。
-  - **5 容器轻量企业底座**：单机 `corpdock-postgres` (PG17+pgvector) + **`corpdock-rustfs` (Apache-2.0 本地 S3)** + **`corpdock-docreader` (腾讯开源 WeKnora DocReader MIT 独立 gRPC 镜像)** + `corpdock-server` + `corpdock-web`，3 分钟 `docker compose up -d` 跑通（Nginx 内置 Docker 动态 DNS 解析，热更新后端零 502）。
+  - **6 容器轻量企业底座**：单机 `corpdock-postgres` (PG17+pgvector) + **`corpdock-rustfs` (Apache-2.0 本地 S3)** + **`corpdock-docreader` (腾讯开源 WeKnora DocReader MIT 独立 gRPC 镜像)** + **`corpdock-searxng` (内网自部署元搜索引擎)** + `corpdock-server` + `corpdock-web`，3 分钟 `docker compose up -d` 跑通（Nginx 内置 Docker 动态 DNS 解析，热更新后端零 502）。
   - **真·逐字流式 SSE 对话 + 零缓冲代理**：基于 CloudWeGo Eino `chatModel.Stream()` 实时推送 `thinking_delta` / `message_delta` 逐字打字机输出，配合流式回调无竞态 Token/积分精确核算与 Nginx `proxy_buffering off; gzip off`。
   - **企业对象存储中心（RustFS 本地 S3 + 一键无痛切云）**：默认内置 2026 主流开源 Rust 对象存储 **RustFS**（Apache-2.0，S3 API `:9000` + Web 控制台 `:9001`），支持 **一键热切换与跨云全量数据迁移** 至 **阿里云 OSS / 腾讯云 COS / 火山 TOS / 华为 OBS / AWS S3 / Cloudflare R2 / MinIO / 本地盘**。
   - **可定制 LLM 知识图谱 v2 + 2-Hop GraphRAG + 可插拔 HKUDS/LightRAG**：支持按知识库自定义实体/关系标签 + AI 一键推荐领域标签、PG17 `WITH RECURSIVE` 2-Hop 多跳推理（自动融合 RRF + `kb_graph_query`）、力导向 SVG 画布与 `HKUDS/LightRAG` 适配器。

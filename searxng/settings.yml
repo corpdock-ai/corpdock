@@ -1,0 +1,47 @@
+# CorpDock (企坞) Self-Hosted Intranet SearXNG Configuration
+# Enables JSON API for CorpDock Agent `web_search` tool with zero third-party API key.
+use_default_settings: true
+
+general:
+  instance_name: "CorpDock Intranet Search"
+  enable_metrics: false
+
+server:
+  bind_address: "0.0.0.0"
+  port: 8080
+  secret_key: "corpdock-intranet-searxng-secret-2026-change-in-prod"
+  limiter: false
+  public_instance: false
+  image_proxy: false
+
+search:
+  safe_search: 0
+  autocomplete: ""
+  default_lang: "zh-CN"
+  formats:
+    - html
+    - json
+
+outgoing:
+  request_timeout: 8.0
+  max_request_timeout: 15.0
+  pool_connections: 64
+  pool_maxsize: 20
+
+engines:
+  - name: bing
+    disabled: false
+  - name: duckduckgo
+    disabled: false
+  - name: wikipedia
+    disabled: false
+  - name: github
+    disabled: false
+  - name: baidu
+    disabled: false
+  - name: sogou
+    disabled: false
+  - name: qwant
+    disabled: false
+  - name: brave
+    disabled: false

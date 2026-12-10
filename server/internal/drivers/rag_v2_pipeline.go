@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -637,6 +638,8 @@ func (p *PGKnowledgeEngine) GenerateHyDEPassage(ctx context.Context, query strin
 	return "", false
 }
 
+var inlineArchivedImageURLRe = regexp.MustCompile(`/api/v1/storage/download\?key=[^)\s"]+&inline=1`)
+
 // ResolveParentAndEnrichHits upgrades child/question/image hits to rich Parent Chunks (Small-to-Big)
 // and applies WeKnora's 1.3x Wiki Boost + image metadata propagation.
 func (p *PGKnowledgeEngine) ResolveParentAndEnrichHits(ctx context.Context, hits []RankedHit, wikiBoost float64) []RankedHit {
@@ -711,6 +714,10 @@ func (p *PGKnowledgeEngine) ResolveParentAndEnrichHits(ctx context.Context, hits
 		}
 		if ex.imageURL != "" {
 			h.ImageURL = ex.imageURL
+		} else if h.ImageURL == "" {
+			if m := inlineArchivedImageURLRe.FindString(h.Content); m != "" {
+				h.ImageURL = m
+			}
 		}
 		h.ChunkType = firstNonEmpty(ex.chunkType, "text")
 
@@ -728,6 +735,11 @@ func (p *PGKnowledgeEngine) ResolveParentAndEnrichHits(ctx context.Context, hits
 				}
 				h.Content = pContent
 				h.ParentResolved = true
+				if h.ImageURL == "" {
+					if m := inlineArchivedImageURLRe.FindString(h.Content); m != "" {
+						h.ImageURL = m
+					}
+				}
 				if !strings.Contains(h.MatchType, "parent") {
 					h.MatchType += "+parent"
 				}
@@ -847,9 +859,9 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 		inserted++
 	}
 
-	// Store dedicated Multimodal Image Chunks when images have VLM captions / OCR or public URLs
+	// Store dedicated Multimodal Image Chunks when images have VLM captions / OCR or archived RustFS URLs
 	for imgIdx, img := range images {
-		if img.Caption == "" && img.OCRText == "" {
+		if img.Caption == "" && img.OCRText == "" && img.PublicURL == "" {
 			continue
 		}
 		var body []string
@@ -859,6 +871,9 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 		}
 		if img.OCRText != "" {
 			body = append(body, "图内文字："+img.OCRText)
+		}
+		if img.Caption == "" && img.OCRText == "" {
+			body = append(body, fmt.Sprintf("已从文档《%s》自动抽取并归档至对象存储（开启视觉 VLM 模型后可自动解析图表语义与文字）。", filename))
 		}
 		imgContent := strings.Join(body, "\n")
 		imgChunkID := "chk-img-" + uuid.NewString()[:6]

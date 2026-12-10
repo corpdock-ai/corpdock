@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -274,11 +275,19 @@ func (s *Server) handleDownloadStorageObject(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	defer rc.Close()
-	if meta.ContentType != "" {
-		w.Header().Set("Content-Type", meta.ContentType)
+	ct := strings.TrimSpace(meta.ContentType)
+	if ct == "" || ct == "application/octet-stream" {
+		if guessed := mime.TypeByExtension(filepath.Ext(meta.Key)); guessed != "" {
+			ct = guessed
+		}
+	}
+	if ct != "" {
+		w.Header().Set("Content-Type", ct)
 	}
 	if r.URL.Query().Get("inline") != "1" {
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(meta.Key)))
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
 	}
 	_, _ = io.Copy(w, rc)
 }

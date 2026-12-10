@@ -10,6 +10,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [2.1.0] - 2026-12-10
+
+### Added & Changed
+- **Self-Hosted Intranet SearXNG Meta-Search (`docker-compose.yml`, `searxng/settings.yml`, `web_search_v2.go`, `WebSearchSettingsPanel.tsx`)**:
+  - Upgraded the default single-host Docker Compose stack from 5 to **6 containers** by adding `corpdock-searxng` (`searxng/searxng:latest`, `:8888->8080`, `healthcheck` on `/healthz`, `limiter: false`, `formats: [html, json]`, Chinese+English engines pre-enabled with zero API keys required)
+  - Auto-defaults `web_search` provider to `searxng` when `SEARXNG_URL` is configured in `docker-compose.yml`, adds `X-Forwarded-For` / `User-Agent` headers, and falls back gracefully without `&language=zh-CN` when a technical query returns 0 localized hits
+- **Native Multimodal Model (`deepseek-v4.1-flash`) & End-to-End Real Chart PDF/DOCX VLM Pipeline (`rag_v2_pipeline.go`, `weknora_docreader.go`, `storage_v11_handlers.go`, `enterprise_handlers.go`, `ModelsPage.tsx`)**:
+  - Updated frontend model quick presets to `deepseek-v4.1-flash` (native multimodal Chat + Vision), `text-embedding-3-small` (1024d Embedding), and `whisper-1` (Audio ASR), and bumped VLM/Chat test probe `max_tokens` to 32 for reasoning-enabled multimodal models
+  - Hardened inline archived image serving (`?inline=1`) with MIME extension fallback (`image/png`, `image/jpeg`) and `Cache-Control: public, max-age=86400`
+  - Enhanced `ResolveParentAndEnrichHits()` to propagate `image_url` across direct `image` chunks, text chunks containing archived RustFS links, AND parent-resolved (Small-to-Big) chunks so chat citations consistently render inline chart thumbnails
+  - Ensured extracted document images are always indexed for the Document Online Reader's 「多模态归档图集」, and logged explicit warnings if VLM captioning encounters upstream errors
+- **Real-World Bug Fixes Caught in Live E2E & Visual Audits (`eino_agent.go`, `AgentChatPanel.tsx`)**:
+  - Fixed `kb_list_docs` and `kb_read_doc` to respect per-turn `req.ScopedKBIDs` (`@知识库` scope selection), aligning all 5 KB tools (`kb_search`, `kb_list_docs`, `kb_read_doc`, `kb_graph_query`, `kb_chunk_snippet`)
+  - Fixed session-switch SSE stream isolation in `AgentChatPanel.tsx` so switching to another conversation in the sidebar cleanly aborts and clears any previous in-flight streaming thinking/text state
+  - Added `shrink-0 whitespace-nowrap` on Citation Drawer `父块` / score badges to eliminate vertical text wrapping
+
+### Verified (v2.1.0 Live 6-Container E2E + 5 Chrome DevTools Screenshots)
+- **Go `go vet ./... && go test -race -count=1 ./...`**: 6/6 packages PASS with 0 data races; Frontend `tsc -b && vite build`: 0 errors
+- **Live 4-Model Connectivity & 1024d Vectorization**: `deepseek-v4.1-flash` (Chat `1536ms` & Vision VLM `2089ms`), `text-embedding-3-small` (1024d `492ms`), `whisper-1` (`269ms`) all `ok: true`; 100% KB chunks embedded in real `pgvector(1024)`
+- **Real Chart-Embedded Word (`.docx`) & PDF (`.pdf`) Multimodal Verification**: WeKnora DocReader extracted embedded charts from BOTH `.docx` and `.pdf` → archived to RustFS (`HTTP 200`, `image/png` & `image/jpeg`) → `deepseek-v4.1-flash` VLM accurately extracted chart-only financial figures (`4,820k`, `3,190k`, `12,230k`, `128.6%`) → live Agent SSE chat cross-verified numbers with 6 citations (4 carrying inline chart `image_url`) + live `web_search` via self-hosted `corpdock-searxng`
+- **5 Chrome DevTools Visual Audits (0 console errors)**: verified Chat Citation Drawer inline chart thumbnails, Document Reader 「多模态归档图集」, Chunk Inspector `多模态图片 Image` + `1024d 向量 ✓`, 6-tab Model Hub, and live SearXNG test hits
+
 ## [2.0.0] - 2026-12-10
 
 ### Added & Changed

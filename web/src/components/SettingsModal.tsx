@@ -785,7 +785,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v2.0.0</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v2.1.0</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 22 工具箱 · 多模态 VLM/ASR + 父子分块 + 3 模复合 Rerank
                     </div>

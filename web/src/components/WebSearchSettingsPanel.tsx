@@ -3,11 +3,11 @@ import { CheckCircle2, Globe, PlayCircle, Save } from 'lucide-react'
 import { apiJSON } from '../lib/api'
 
 const PROVIDERS = [
-  { id: 'duckduckgo', badge: 'D', name: 'DuckDuckGo（内置免 Key）', desc: '开箱即用，无需申请 API Key，适合轻量公开检索' },
+  { id: 'searxng', badge: 'S', name: 'SearXNG（内网自部署 · 推荐）', desc: 'docker-compose 已内置 corpdock-searxng，免 API Key，零第三方数据出境' },
+  { id: 'duckduckgo', badge: 'D', name: 'DuckDuckGo（免 Key 备选）', desc: '无需本地容器与 API Key，适合极简轻量公开检索' },
   { id: 'bocha', badge: '博', name: '博查中文搜索 (Bocha)', desc: '国内低延迟中文 AI 搜索，带正文摘要与发布日期' },
   { id: 'tavily', badge: 'T', name: 'Tavily AI Search', desc: '专为 Agent RAG 优化的全球技术与资讯搜索引擎' },
   { id: 'brave', badge: 'B', name: 'Brave Search API', desc: '独立索引、隐私友好的高精度英文与技术搜索' },
-  { id: 'searxng', badge: 'S', name: 'SearXNG（开源自部署）', desc: '企业内网自建开源元搜索引擎，零第三方数据出境' },
 ]
 
 export default function WebSearchSettingsPanel() {

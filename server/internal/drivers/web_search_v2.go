@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -50,11 +51,16 @@ func NewWebSearchEngine(store *db.Store, vault *crypto.Vault) *WebSearchEngine {
 }
 
 func (w *WebSearchEngine) LoadSettings(ctx context.Context) WebSearchSettings {
+	envSearXNG := strings.TrimSpace(os.Getenv("SEARXNG_URL"))
 	def := WebSearchSettings{
 		Enabled:    true,
 		Provider:   "duckduckgo",
 		MaxResults: 5,
 		SearXNGURL: "http://searxng:8080",
+	}
+	if envSearXNG != "" {
+		def.SearXNGURL = envSearXNG
+		def.Provider = "searxng"
 	}
 	if w == nil || w.Store == nil {
 		return def
@@ -64,7 +70,14 @@ func (w *WebSearchEngine) LoadSettings(ctx context.Context) WebSearchSettings {
 		_ = json.Unmarshal(raw, &def)
 	}
 	if def.Provider == "" {
-		def.Provider = "duckduckgo"
+		if envSearXNG != "" {
+			def.Provider = "searxng"
+		} else {
+			def.Provider = "duckduckgo"
+		}
+	}
+	if strings.TrimSpace(def.SearXNGURL) == "" && envSearXNG != "" {
+		def.SearXNGURL = envSearXNG
 	}
 	if def.MaxResults <= 0 || def.MaxResults > 15 {
 		def.MaxResults = 5
@@ -291,45 +304,59 @@ func searchSearXNG(ctx context.Context, baseURL, query string, maxResults int) (
 	if err := security.ValidateServiceEndpointURL(baseURL); err != nil {
 		return nil, err
 	}
-	u := fmt.Sprintf("%s/search?q=%s&format=json&language=zh-CN", strings.TrimRight(baseURL, "/"), url.QueryEscape(query))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	resp, err := (&http.Client{Timeout: 18 * time.Second}).Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("SearXNG HTTP %d", resp.StatusCode)
-	}
-	var parsed struct {
-		Results []struct {
-			Title         string `json:"title"`
-			URL           string `json:"url"`
-			Content       string `json:"content"`
-			PublishedDate string `json:"publishedDate"`
-		} `json:"results"`
-	}
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, err
-	}
-	out := make([]WebSearchResultItem, 0, min(maxResults, len(parsed.Results)))
-	for i, r := range parsed.Results {
-		if i >= maxResults {
-			break
+	doReq := func(lang string) ([]WebSearchResultItem, error) {
+		u := fmt.Sprintf("%s/search?q=%s&format=json", strings.TrimRight(baseURL, "/"), url.QueryEscape(query))
+		if lang != "" {
+			u += "&language=" + url.QueryEscape(lang)
 		}
-		out = append(out, WebSearchResultItem{
-			Title:       r.Title,
-			URL:         r.URL,
-			Snippet:     truncateRuneStr(r.Content, 320),
-			PublishedAt: r.PublishedDate,
-		})
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; CorpDock-Agent/2.1)")
+		req.Header.Set("X-Forwarded-For", "127.0.0.1")
+		req.Header.Set("X-Real-IP", "127.0.0.1")
+		resp, err := (&http.Client{Timeout: 18 * time.Second}).Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		if resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("SearXNG HTTP %d: %s", resp.StatusCode, truncateRuneStr(strings.TrimSpace(string(raw)), 180))
+		}
+		var parsed struct {
+			Results []struct {
+				Title         string `json:"title"`
+				URL           string `json:"url"`
+				Content       string `json:"content"`
+				PublishedDate string `json:"publishedDate"`
+			} `json:"results"`
+		}
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			return nil, err
+		}
+		out := make([]WebSearchResultItem, 0, min(maxResults, len(parsed.Results)))
+		for i, r := range parsed.Results {
+			if i >= maxResults {
+				break
+			}
+			out = append(out, WebSearchResultItem{
+				Title:       r.Title,
+				URL:         r.URL,
+				Snippet:     truncateRuneStr(r.Content, 320),
+				PublishedAt: r.PublishedDate,
+			})
+		}
+		return out, nil
 	}
-	return out, nil
+	items, err := doReq("zh-CN")
+	if err == nil && len(items) == 0 {
+		// Retry without language restriction for English/technical queries
+		items, err = doReq("")
+	}
+	return items, err
 }
 
 var (

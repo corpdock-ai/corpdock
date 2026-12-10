@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -294,7 +295,7 @@ func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
 		tinyPNG := "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
 		payload, _ = json.Marshal(map[string]any{
 			"model":      modelID,
-			"max_tokens": 16,
+			"max_tokens": 32,
 			"messages": []map[string]any{{
 				"role": "user",
 				"content": []map[string]any{
@@ -305,7 +306,7 @@ func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
 		})
 		endpoint = strings.TrimRight(baseURL, "/") + "/chat/completions"
 	default:
-		payload, _ = json.Marshal(map[string]any{"model": modelID, "max_tokens": 16, "messages": []map[string]string{{"role": "user", "content": "ping"}}})
+		payload, _ = json.Marshal(map[string]any{"model": modelID, "max_tokens": 32, "messages": []map[string]string{{"role": "user", "content": "ping"}}})
 		endpoint = strings.TrimRight(baseURL, "/") + "/chat/completions"
 	}
 
@@ -314,7 +315,7 @@ func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
 	start := time.Now()
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 		return
@@ -322,7 +323,8 @@ func (s *Server) handleTestModel(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 	latency := time.Since(start).Milliseconds()
 	if resp.StatusCode >= 300 {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "status_code": resp.StatusCode, "latency_ms": latency, "error": fmt.Sprintf("HTTP %d", resp.StatusCode)})
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "status_code": resp.StatusCode, "latency_ms": latency, "error": fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(errBody)))})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "latency_ms": latency, "model": modelID, "model_type": modelType})

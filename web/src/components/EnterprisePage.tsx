@@ -60,7 +60,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
   // Model form
   const [mName, setMName] = useState('')
   const [mBase, setMBase] = useState('https://api.ephone.ai/v1')
-  const [mModelId, setMModelId] = useState('deepseek-v4-flash-0731')
+  const [mModelId, setMModelId] = useState('deepseek-v4.1-flash')
   const [mKey, setMKey] = useState('')
   const [mInPrice, setMInPrice] = useState('0.14')
   const [mOutPrice, setMOutPrice] = useState('0.28')
