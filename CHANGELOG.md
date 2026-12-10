@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.32] - 2026-12-10
+### Added & Optimized — Zero-Dependency Prometheus `/metrics`, Auto-Embedded Migrations, PG17 Hot Indexes & 50-Concurrency Tuning
+- **Prometheus / OpenMetrics Exposition (`GET /metrics` & `GET /api/v1/system/metrics`)**: Added lock-free `sync/atomic` HTTP request telemetry middleware (`http.Flusher`-safe for SSE) and Prometheus 0.0.4 metrics exporting Go runtime (`goroutines`, `mem_alloc`, `gc`), PG17 `pgxpool` states, HTTP latency/status counters, active Agent runs, Tri-IM dedup/signature counters, entity totals, and master wallet balance; RBAC-protected to `dept_admin`/`super_admin` and proxied cleanly via Nginx (`web/nginx.conf`), with 1-click Prometheus YAML copy in `SettingsModal.tsx`.
+- **Automatic `embed.FS` Migration Discovery & 6 New PG17 Indexes (`db.go` + `014_hot_query_indexes.sql`)**: Replaced manual per-file `//go:embed` list with sorted `migrations/*.sql` auto-discovery (impossible to forget registering future migrations), raised `pgxpool` `MaxConns` `15 → 25`, and added 6 verified hot indexes (`idx_traces_created`, `idx_traces_status_created`, `idx_runtimes_status_active`, `idx_runtimes_session`, `idx_users_dept_status`, `idx_kb_documents_tags_gin`, bringing total PG17 public indexes to **118**).
+- **Bugfix (`router.go`)**: Guarded `s.audit(...)` against `nil` `*http.Request` for background async webhook goroutines.
+- **Verified Load & Soak Benchmark**: 50 concurrent workers × 600 mixed requests achieved **2,631.1 req/s**, **0 errors**, **p50 14.4ms / p95 33.3ms / p99 46.5ms**, and **0 goroutine delta (12 → 12)**.
+
 ## [0.1.31] - 2026-12-10
 ### Added & Hardened — Tri-IM Webhook Idempotency Dedup, Replay Protection, Multi-Turn Sessions & Async Fast-Ack
 - **5-Minute TTL Webhook Event Deduplication (`im_manager.go` + `im_v2_handlers.go`)**: Deduplicates retried Feishu / DingTalk / WeCom webhook events by `(platform, message_id/event_id)` in O(1), preventing duplicate Agent executions and double token billing (`dedup_dropped` exposed in live bridge telemetry).

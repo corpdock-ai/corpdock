@@ -37,6 +37,7 @@ type Server struct {
 	imManager     *drivers.IMManager
 	apiKeyLimiter *apiKeyRateLimiter
 	loginLimiter  *loginRateLimiter
+	httpMetrics   *httpMetricsCollector
 }
 
 func NewServer(
@@ -60,6 +61,7 @@ func NewServer(
 		imManager:     drivers.NewIMManager(),
 		apiKeyLimiter: newAPIKeyRateLimiter(),
 		loginLimiter:  newLoginRateLimiter(),
+		httpMetrics:   newHTTPMetricsCollector(),
 	}
 	if reg != nil {
 		if eino, ok := reg.Agent.(*drivers.EinoAgentEngine); ok {
@@ -68,8 +70,10 @@ func NewServer(
 	}
 	mux := http.NewServeMux()
 
-	// Health, Auth/Identity & Pluggable Module Space
+	// Health, Metrics, Auth/Identity & Pluggable Module Space
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
+	mux.HandleFunc("GET /metrics", s.handlePrometheusMetrics)
+	mux.HandleFunc("GET /api/v1/system/metrics", s.handlePrometheusMetrics)
 	mux.HandleFunc("GET /api/v1/auth/me", s.handleAuthMe)
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
@@ -357,7 +361,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/wiki/plugins", s.handleGetWikiPlugins)
 	mux.HandleFunc("PUT /api/v1/wiki/plugins", s.handleUpdateWikiPlugins)
 
-	return withCORS(s.withAuthPrincipal(s.withRBACPolicyGuard(mux)))
+	return s.withRequestMetrics(withCORS(s.withAuthPrincipal(s.withRBACPolicyGuard(mux))))
 }
 
 func (s *Server) audit(ctx context.Context, r *http.Request, action, resType, resID string, detail map[string]any) {
@@ -368,9 +372,12 @@ func (s *Server) audit(ctx context.Context, r *http.Request, action, resType, re
 	if len(b) == 0 || string(b) == "null" {
 		b = []byte("{}")
 	}
-	ip := r.RemoteAddr
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		ip = xff
+	ip := "async"
+	if r != nil {
+		ip = r.RemoteAddr
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			ip = xff
+		}
 	}
 	p := PrincipalFromContext(ctx)
 	_, _ = s.store.Pool.Exec(ctx, `
@@ -403,7 +410,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.31",
+		"version":        "0.1.32",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

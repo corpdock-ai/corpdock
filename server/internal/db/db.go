@@ -2,51 +2,17 @@ package db
 
 import (
 	"context"
-	_ "embed"
+	"embed"
 	"fmt"
+	"io/fs"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed migrations/001_init.sql
-var initSQL string
-
-//go:embed migrations/002_wma_parity.sql
-var paritySQL string
-
-//go:embed migrations/003_real_runtime_billing_mcp.sql
-var v3SQL string
-
-//go:embed migrations/004_enterprise_rag_v4.sql
-var v4SQL string
-
-//go:embed migrations/005_enterprise_parity_v5.sql
-var v5SQL string
-
-//go:embed migrations/006_graph_wiki_storage_v11.sql
-var v6SQL string
-
-//go:embed migrations/007_rag_v2_multimodal_pluggable.sql
-var v7SQL string
-
-//go:embed migrations/008_agent_tools_v2.sql
-var v8SQL string
-
-//go:embed migrations/009_perf_indexes.sql
-var v9SQL string
-
-//go:embed migrations/010_datasources_evals.sql
-var v10SQL string
-
-//go:embed migrations/011_im_outbound_apikeys.sql
-var v11SQL string
-
-//go:embed migrations/012_session_shares.sql
-var v12SQL string
-
-//go:embed migrations/013_user_passwords.sql
-var v13SQL string
+//go:embed migrations/*.sql
+var migrationsFS embed.FS
 
 type Store struct {
 	Pool *pgxpool.Pool
@@ -57,7 +23,7 @@ func Connect(ctx context.Context, dsn string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
-	cfg.MaxConns = 15
+	cfg.MaxConns = 25
 	cfg.MinConns = 2
 	cfg.MaxConnLifetime = 30 * time.Minute
 
@@ -88,44 +54,19 @@ func (s *Store) Close() {
 }
 
 func (s *Store) Migrate(ctx context.Context) error {
-	if _, err := s.Pool.Exec(ctx, initSQL); err != nil {
-		return fmt.Errorf("run 001_init.sql migration: %w", err)
+	entries, err := fs.Glob(migrationsFS, "migrations/*.sql")
+	if err != nil {
+		return fmt.Errorf("glob embedded migrations: %w", err)
 	}
-	if _, err := s.Pool.Exec(ctx, paritySQL); err != nil {
-		return fmt.Errorf("run 002_wma_parity.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v3SQL); err != nil {
-		return fmt.Errorf("run 003_real_runtime_billing_mcp.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v4SQL); err != nil {
-		return fmt.Errorf("run 004_enterprise_rag_v4.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v5SQL); err != nil {
-		return fmt.Errorf("run 005_enterprise_parity_v5.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v6SQL); err != nil {
-		return fmt.Errorf("run 006_graph_wiki_storage_v11.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v7SQL); err != nil {
-		return fmt.Errorf("run 007_rag_v2_multimodal_pluggable.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v8SQL); err != nil {
-		return fmt.Errorf("run 008_agent_tools_v2.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v9SQL); err != nil {
-		return fmt.Errorf("run 009_perf_indexes.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v10SQL); err != nil {
-		return fmt.Errorf("run 010_datasources_evals.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v11SQL); err != nil {
-		return fmt.Errorf("run 011_im_outbound_apikeys.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v12SQL); err != nil {
-		return fmt.Errorf("run 012_session_shares.sql migration: %w", err)
-	}
-	if _, err := s.Pool.Exec(ctx, v13SQL); err != nil {
-		return fmt.Errorf("run 013_user_passwords.sql migration: %w", err)
+	sort.Strings(entries)
+	for _, path := range entries {
+		raw, rErr := migrationsFS.ReadFile(path)
+		if rErr != nil {
+			return fmt.Errorf("read migration %s: %w", path, rErr)
+		}
+		if _, eErr := s.Pool.Exec(ctx, string(raw)); eErr != nil {
+			return fmt.Errorf("run %s migration: %w", path, eErr)
+		}
 	}
 	return nil
 }

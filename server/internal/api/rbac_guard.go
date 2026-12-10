@@ -85,8 +85,10 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if method == http.MethodGet {
 			if strings.HasPrefix(path, "/api/v1/audit/") ||
 				strings.HasPrefix(path, "/api/v1/billing/") ||
-				path == "/api/v1/system/diagnostics" {
-				return false, "dept_admin", "企业审计、计费明细与系统诊断仅限部门主管或企业超级管理员查看"
+				path == "/api/v1/system/diagnostics" ||
+				path == "/api/v1/system/metrics" ||
+				path == "/metrics" {
+				return false, "dept_admin", "企业审计、计费明细、监控指标与系统诊断仅限部门主管或企业超级管理员查看"
 			}
 		}
 	}

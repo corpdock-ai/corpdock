@@ -1,0 +1,212 @@
+package api
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+	"net/http"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+// httpMetricsCollector tracks lock-free HTTP request counters & latency for Prometheus scraping.
+type httpMetricsCollector struct {
+	startedAt           time.Time
+	inFlight            atomic.Int64
+	requests2xx         atomic.Uint64
+	requests4xx         atomic.Uint64
+	requests5xx         atomic.Uint64
+	requestsOther       atomic.Uint64
+	durationMicrosTotal atomic.Uint64
+	durationCount       atomic.Uint64
+}
+
+func newHTTPMetricsCollector() *httpMetricsCollector {
+	return &httpMetricsCollector{startedAt: time.Now()}
+}
+
+type statusCapturingWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusCapturingWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *statusCapturingWriter) Flush() {
+	if fl, ok := w.ResponseWriter.(http.Flusher); ok {
+		fl.Flush()
+	}
+}
+
+func (w *statusCapturingWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	if hj, ok := w.ResponseWriter.(http.Hijacker); ok {
+		return hj.Hijack()
+	}
+	return nil, nil, fmt.Errorf("hijack not supported")
+}
+
+func (w *statusCapturingWriter) Unwrap() http.ResponseWriter {
+	return w.ResponseWriter
+}
+
+func (s *Server) withRequestMetrics(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.httpMetrics == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		s.httpMetrics.inFlight.Add(1)
+		sw := &statusCapturingWriter{ResponseWriter: w, status: http.StatusOK}
+		defer func() {
+			s.httpMetrics.inFlight.Add(-1)
+			elapsedUs := uint64(time.Since(start).Microseconds())
+			s.httpMetrics.durationMicrosTotal.Add(elapsedUs)
+			s.httpMetrics.durationCount.Add(1)
+			switch {
+			case sw.status >= 200 && sw.status < 300:
+				s.httpMetrics.requests2xx.Add(1)
+			case sw.status >= 400 && sw.status < 500:
+				s.httpMetrics.requests4xx.Add(1)
+			case sw.status >= 500:
+				s.httpMetrics.requests5xx.Add(1)
+			default:
+				s.httpMetrics.requestsOther.Add(1)
+			}
+		}()
+		next.ServeHTTP(sw, r)
+	})
+}
+
+// handlePrometheusMetrics emits zero-dependency Prometheus 0.0.4 text exposition metrics
+// covering Go runtime, PG17 pgxpool, HTTP traffic, active Agent runs, Tri-IM bridges, and enterprise entities.
+func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request) {
+	var b strings.Builder
+	b.Grow(4096)
+
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+
+	uptimeSec := 0.0
+	if s.httpMetrics != nil {
+		uptimeSec = time.Since(s.httpMetrics.startedAt).Seconds()
+	}
+
+	b.WriteString("# HELP corpdock_build_info Static build metadata for CorpDock server.\n")
+	b.WriteString("# TYPE corpdock_build_info gauge\n")
+	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.32", runtime.Version())
+
+	b.WriteString("# HELP corpdock_uptime_seconds Server uptime in seconds.\n")
+	b.WriteString("# TYPE corpdock_uptime_seconds gauge\n")
+	fmt.Fprintf(&b, "corpdock_uptime_seconds %.3f\n", uptimeSec)
+
+	// Go runtime telemetry
+	b.WriteString("# HELP corpdock_go_goroutines Current number of active goroutines.\n")
+	b.WriteString("# TYPE corpdock_go_goroutines gauge\n")
+	fmt.Fprintf(&b, "corpdock_go_goroutines %d\n", runtime.NumGoroutine())
+
+	b.WriteString("# HELP corpdock_go_mem_alloc_bytes Bytes of allocated heap objects.\n")
+	b.WriteString("# TYPE corpdock_go_mem_alloc_bytes gauge\n")
+	fmt.Fprintf(&b, "corpdock_go_mem_alloc_bytes %d\n", ms.Alloc)
+
+	b.WriteString("# HELP corpdock_go_mem_sys_bytes Total bytes of memory obtained from the OS.\n")
+	b.WriteString("# TYPE corpdock_go_mem_sys_bytes gauge\n")
+	fmt.Fprintf(&b, "corpdock_go_mem_sys_bytes %d\n", ms.Sys)
+
+	b.WriteString("# HELP corpdock_go_gc_cycles_total Total completed GC cycles.\n")
+	b.WriteString("# TYPE corpdock_go_gc_cycles_total counter\n")
+	fmt.Fprintf(&b, "corpdock_go_gc_cycles_total %d\n", ms.NumGC)
+
+	// HTTP traffic counters
+	if s.httpMetrics != nil {
+		b.WriteString("# HELP corpdock_http_in_flight_requests Currently active HTTP requests.\n")
+		b.WriteString("# TYPE corpdock_http_in_flight_requests gauge\n")
+		fmt.Fprintf(&b, "corpdock_http_in_flight_requests %d\n", s.httpMetrics.inFlight.Load())
+
+		b.WriteString("# HELP corpdock_http_requests_total Total HTTP requests grouped by status class.\n")
+		b.WriteString("# TYPE corpdock_http_requests_total counter\n")
+		fmt.Fprintf(&b, "corpdock_http_requests_total{status_class=\"2xx\"} %d\n", s.httpMetrics.requests2xx.Load())
+		fmt.Fprintf(&b, "corpdock_http_requests_total{status_class=\"4xx\"} %d\n", s.httpMetrics.requests4xx.Load())
+		fmt.Fprintf(&b, "corpdock_http_requests_total{status_class=\"5xx\"} %d\n", s.httpMetrics.requests5xx.Load())
+		fmt.Fprintf(&b, "corpdock_http_requests_total{status_class=\"other\"} %d\n", s.httpMetrics.requestsOther.Load())
+
+		b.WriteString("# HELP corpdock_http_request_duration_seconds Total HTTP request latency summary.\n")
+		b.WriteString("# TYPE corpdock_http_request_duration_seconds summary\n")
+		fmt.Fprintf(&b, "corpdock_http_request_duration_seconds_sum %.6f\n", float64(s.httpMetrics.durationMicrosTotal.Load())/1e6)
+		fmt.Fprintf(&b, "corpdock_http_request_duration_seconds_count %d\n", s.httpMetrics.durationCount.Load())
+	}
+
+	// Active Agent runs
+	activeRuns := 0
+	if s.runHub != nil {
+		activeRuns = s.runHub.ActiveCount()
+	}
+	b.WriteString("# HELP corpdock_active_agent_runs Currently streaming background Agent executions.\n")
+	b.WriteString("# TYPE corpdock_active_agent_runs gauge\n")
+	fmt.Fprintf(&b, "corpdock_active_agent_runs %d\n", activeRuns)
+
+	// Tri-IM runtime counters
+	if s.imManager != nil {
+		b.WriteString("# HELP corpdock_im_events_total Tri-IM bridge runtime event counters by platform and kind.\n")
+		b.WriteString("# TYPE corpdock_im_events_total counter\n")
+		for _, plat := range []string{"feishu", "dingtalk", "wecom"} {
+			snap := s.imManager.Snapshot(plat)
+			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"inbound\"} %d\n", plat, snap.InboundMessages)
+			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"outbound\"} %d\n", plat, snap.OutboundMessages)
+			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"outbound_failed\"} %d\n", plat, snap.OutboundFailed)
+			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"blocked\"} %d\n", plat, snap.BlockedMessages)
+			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"dedup_dropped\"} %d\n", plat, snap.DedupDropped)
+			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"signature_rejected\"} %d\n", plat, snap.SignatureRejected)
+			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"card_callbacks\"} %d\n", plat, snap.CardCallbacks)
+		}
+	}
+
+	// PG17 connection pool & business entity gauges
+	if s.store != nil && s.store.Pool != nil {
+		st := s.store.Pool.Stat()
+		b.WriteString("# HELP corpdock_db_pool_conns PostgreSQL 17 pgxpool connection counts by state.\n")
+		b.WriteString("# TYPE corpdock_db_pool_conns gauge\n")
+		fmt.Fprintf(&b, "corpdock_db_pool_conns{state=\"acquired\"} %d\n", st.AcquiredConns())
+		fmt.Fprintf(&b, "corpdock_db_pool_conns{state=\"idle\"} %d\n", st.IdleConns())
+		fmt.Fprintf(&b, "corpdock_db_pool_conns{state=\"total\"} %d\n", st.TotalConns())
+		fmt.Fprintf(&b, "corpdock_db_pool_conns{state=\"max\"} %d\n", st.MaxConns())
+
+		var sessCnt, docCnt, chunkCnt, wikiCnt, apiKeyCnt, pendingAppr, evalCnt int64
+		var walletBal float64
+		_ = s.store.Pool.QueryRow(r.Context(), `
+			SELECT
+				(SELECT COUNT(*) FROM sessions),
+				(SELECT COUNT(*) FROM kb_documents),
+				(SELECT COUNT(*) FROM kb_chunks),
+				(SELECT COUNT(*) FROM wiki_pages),
+				(SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL),
+				(SELECT COUNT(*) FROM approval_requests WHERE status='pending'),
+				(SELECT COUNT(*) FROM eval_suites),
+				COALESCE((SELECT balance_credits FROM enterprise_wallets LIMIT 1), 0)
+		`).Scan(&sessCnt, &docCnt, &chunkCnt, &wikiCnt, &apiKeyCnt, &pendingAppr, &evalCnt, &walletBal)
+
+		b.WriteString("# HELP corpdock_entities_total Live enterprise entity counts stored in PostgreSQL 17.\n")
+		b.WriteString("# TYPE corpdock_entities_total gauge\n")
+		fmt.Fprintf(&b, "corpdock_entities_total{type=\"sessions\"} %d\n", sessCnt)
+		fmt.Fprintf(&b, "corpdock_entities_total{type=\"kb_documents\"} %d\n", docCnt)
+		fmt.Fprintf(&b, "corpdock_entities_total{type=\"kb_chunks\"} %d\n", chunkCnt)
+		fmt.Fprintf(&b, "corpdock_entities_total{type=\"wiki_pages\"} %d\n", wikiCnt)
+		fmt.Fprintf(&b, "corpdock_entities_total{type=\"api_keys_active\"} %d\n", apiKeyCnt)
+		fmt.Fprintf(&b, "corpdock_entities_total{type=\"approvals_pending\"} %d\n", pendingAppr)
+		fmt.Fprintf(&b, "corpdock_entities_total{type=\"eval_suites\"} %d\n", evalCnt)
+
+		b.WriteString("# HELP corpdock_wallet_balance_credits Current enterprise master wallet credit balance.\n")
+		b.WriteString("# TYPE corpdock_wallet_balance_credits gauge\n")
+		fmt.Fprintf(&b, "corpdock_wallet_balance_credits %.4f\n", walletBal)
+	}
+
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(b.String()))
+}

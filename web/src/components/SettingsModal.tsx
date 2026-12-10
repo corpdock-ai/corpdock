@@ -794,7 +794,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.31'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.32'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
                     </div>
@@ -908,6 +908,26 @@ export default function SettingsModal({
                         </div>
                       </div>
                     )}
+                    {/* Prometheus / OpenMetrics Endpoint Strip (v0.1.32) */}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAECEF] bg-white px-3.5 py-2.5 text-[11px]">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#1D2129]">Prometheus / Grafana 运维指标端点</div>
+                        <div className="mt-0.5 font-mono text-[10px] text-[#4E5969]">
+                          GET {window.location.origin}/metrics · Go 协程/堆内存 · PG17 连接池 · HTTP 延迟 · 三端 IM 防重与积分池余额
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const yml = `scrape_configs:\n  - job_name: 'corpdock'\n    metrics_path: '/metrics'\n    static_configs:\n      - targets: ['${window.location.host}']`
+                          navigator.clipboard?.writeText(yml)
+                          notify('已复制 Prometheus scrape_configs 配置片段')
+                        }}
+                        className="shrink-0 rounded-lg border border-[#047857]/40 bg-[#E6F4EE] px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#D1FAE5]"
+                      >
+                        复制 Prometheus YAML
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
