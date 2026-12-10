@@ -1,10 +1,11 @@
 {
   "name": "corpdock-web",
   "private": true,
-  "version": "0.1.84",
+  "version": "0.1.87",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "test": "node --test tests/*.test.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.87] - 2026-12-10
+### Quality, CI & Live Regression — Zero-Dep Node 22 Frontend Unit Test Suite, `cronPreview` Range Guard & 2,042 req/s Soak Verification
+- **Zero-Dependency Frontend TypeScript Unit Tests (`web/tests/lib.test.ts`, `web/package.json`, `.github/workflows/ci.yml`)**: Added native Node 22 `node --test` unit test coverage for `cronPreview.ts`, `textDiff.ts` (LCS + >250k fallback), `skillTemplates.ts`, `connectorTemplates.ts`, `workspacePrefs.ts`, and `api.ts` formatters with zero added npm dependencies, and wired `npm test` into GitHub Actions CI.
+- **Cron Parser Edge-Case Fix (`web/src/lib/cronPreview.ts`)**: Tightened range parsing in `parseField` to strictly reject malformed multi-hyphen ranges (e.g., `1-2-3`) instead of silently dropping trailing segments.
+- **Live Full-Stack Regression & Sustained Soak**: Re-verified both persistent Eval Suites (`evals-778d106c` & `evals-0f1e3a28`) against live `deepseek-v4.1-flash` → **`6/6 (100% PASS)`**; 80-concurrency 2,400-request mixed soak (incl. 300 real PG17 hybrid RAG queries) reached **`2,042.5 req/s`, `0/2,400` errors, `p50=16.5ms`, `p95=81.6ms`**. Synchronized full monorepo version to **`v0.1.87`**.
+
 ## [0.1.86] - 2026-12-10
 ### Quality & Security — `browser_browse` Link Scheme Hardening & `internal/drivers` Coverage Sprint #5
 - **Browser Extracted Link Scheme Guard (`drivers/browser_tool.go`)**: Extended `BrowseWebPage` link sanitizer to reject `data:`, `vbscript:`, and `file:` URIs (in addition to `javascript:` and `mailto:`) before returning extracted links to LLM context.

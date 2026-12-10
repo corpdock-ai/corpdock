@@ -24,7 +24,9 @@ function parseField(raw: string, min: number, max: number): Set<number> | null {
     let hi = max
     if (rangeStr !== '*') {
       if (rangeStr.includes('-')) {
-        const [a, b] = rangeStr.split('-').map(Number)
+        const bounds = rangeStr.split('-')
+        if (bounds.length !== 2 || !bounds[0] || !bounds[1]) return null
+        const [a, b] = bounds.map(Number)
         if (!Number.isInteger(a) || !Number.isInteger(b) || a < min || b > max || a > b) return null
         lo = a
         hi = b

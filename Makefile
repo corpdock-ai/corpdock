@@ -20,6 +20,7 @@ logs:
 
 test:
 	cd server && go vet ./... && go test -race -count=1 ./...
+	cd web && npm test
 
 build-web:
 	cd web && npm run build && rm -f tsconfig.tsbuildinfo
