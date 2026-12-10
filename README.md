@@ -25,29 +25,29 @@
 3. **重型平台运维门槛高**：开源企业控制台动辄依赖 Kubernetes + 独立向量库 + 图数据库，10～100 人小公司根本玩不转。
 4. **只会“聊”不会“干活”**：传统问答机器人只会泛泛而谈，无法在隔离环境里读 Excel/PDF、查企业数据库、跑脚本画中文图表并直接交付可下载产物。
 
-**CorpDock（企坞）** 专为 10～100 人团队打造：单机 6 容器 `docker compose up -d` 3 分钟跑起（常驻总内存 ~460 MB，60 并发 1,800 请求混合压测实测 **2,027 req/s · 0 错误 · 12 协程零泄漏**），员工在飞书/钉钉/企微或手机/PC Web 工作台里开箱即用，老板在一站式后台牢牢管住**部门硬隔离、月度预算熔断、高危 HITL 审批、回归质量评测与全链路审计**。
+**CorpDock（企坞）** 专为 10～100 人团队打造：单机 6 容器 `docker compose up -d` 3 分钟跑起（全部 6 容器自带原生 `(healthy)` 健康探针，常驻总内存 ~620 MB；80 并发 2,400 混合请求含 300 次真实 PG17 混合 RAG 检索压测实测 **1,728 req/s · p95=79ms · 0 错误 · 12→13 协程零泄漏**，冷启动首屏 `LCP = 224ms` / `CLS = 0.00`），员工在飞书/钉钉/企微或手机/PC Web 工作台里开箱即用，老板在一站式后台牢牢管住**部门硬隔离、月度预算熔断、高危 HITL 审批、回归质量评测与全链路审计**。
 
 ---
 
-## 核心能力全景（`v0.1.57`）
+## 核心能力全景（`v0.1.81`）
 
 - **纯右路自主 Agent + 33 个内置企业工具（拒绝繁琐拖拉拽工作流）**：
   - 基于 **CloudWeGo Eino** 的 ReAct 自主规划循环，支持**同轮只读多工具真并发执行（`⚡ 并发 ×N`）**、流式逐字打字机 SSE、运行中实时纠偏（Mid-run Steering）、**上游 LLM 瞬时故障指数退避自动重试**（附 Prometheus `corpdock_llm_retries_total` 遥测）、两阶段长对话上下文压缩与快捷键速查。
   - 将 RAG、2-Hop 知识图谱、Living Wiki、长期记忆、联网搜索、**只读企业 SQL 数据库（`database_query` + 在线 Schema 树/SQL 试查/CSV 导出）**、离线 Semble 代码语义检索与 Docker 数据分析沙箱（支持**纯 Go 原生 `.xlsx` 多 Sheet 在线表格预览** + RustFS 级联回收）拆解为 **33 个细粒度工具**（详见 [docs/TOOLS.md](./docs/TOOLS.md)），支持按智能体精细配置工具白名单与版本回滚（含 LCS 行级 Prompt/Manifest Diff）。
 - **「大脑在外，沙盒在内」零信任安全架构**：
-  - API Key、MCP 凭据（AES-256-GCM）、PBKDF2-HMAC-SHA256 用户密码、部门树 RBAC 防火墙与审批状态留在受信任 Go 控制面；代码执行与图表/Excel 交付运行在断网隔离 Docker 沙箱（DuckDB + pandas + 文泉驿中文字体 + 离线 Semble，15 分钟空闲自动回收），**容器内零密钥**。
-  - 内置声明式路由级 RBAC 防火墙 + 全链路对象级 IDOR 防护（会话、产物、对象存储前缀白名单、知识库检索防伪造 `user_dept_ids`、知识图谱、Living Wiki、FAQ 导出与个人记忆隔离）、登录防暴力破解限流（`429`）、双层 SSRF 防护（云元数据 + 平台内部容器阻断）、**安全中心 DLP/SSRF 实弹演练台**（含阿里云 `LTAI` / 腾讯云 `AKID` / 企坞 `cd_sk_` 脱敏）与脱敏只读分享页（`/share/{token}`）。
+  - API Key、MCP 凭据（AES-256-GCM）、PBKDF2-HMAC-SHA256 用户密码、部门树 RBAC 防火墙与审批状态留在受信任 Go 控制面；代码执行与图表/Excel 交付运行在断网隔离 Docker 沙箱（DuckDB + pandas + 文泉驿中文字体 + 离线 Semble，15 分钟空闲自动回收 + 2 MiB 防 OOM 输出截断 + 50 MiB 上传限流 + 软链接逃逸拦截），**容器内零密钥**。
+  - 内置声明式路由级 RBAC 防火墙 + 全链路对象级 IDOR 防护（会话、产物、对象存储前缀白名单、知识库检索防伪造 `user_dept_ids`、2-Hop 图谱跨库隔离、Living Wiki、FAQ 导出、OpenAI 网关会话鉴权、`dept_admin` 审计/计费本部门隔离与超管防自锁保护）、登录防暴力破解限流（`429` + 有界内存驱逐）、双层 SSRF 防护（云元数据 + 平台内部容器 + 存储端点/LocalRoot 边界）、**全站 CSV 公式注入防护（OWASP Excel DDE）**、**内联下载 SVG/HTML Stored-XSS 自动降级附件**、**安全中心 DLP/SSRF 实弹演练台**与脱敏只读分享页（`/share/{token}`）。
 - **多模态企业知识库 + 2-Hop GraphRAG + 双源 Living Wiki**：
   - **8 引擎文档解析矩阵**：官方 MIT 独立镜像 **WeKnora DocReader**（`内置 / Simple / MarkItDown / OpenDataLoader` 开箱即用）+ 一键配置 `MinerU / PaddleOCR-VL`；支持全区域拖拽批量上传、**从 RustFS 原件一键重解析（`/reparse`）**、批量打标/删除（自动回收对象存储）、VLM 视觉识图与 Whisper 音频转写。
-  - **SOTA 检索引擎**：父子分层分块（Small-to-Big）、PG17 `pgvector` HNSW + `pg_trgm` 混合检索 + RRF/MMR + 3 模复合精排（Remote Cross-Encoder → LLM Listwise → Local）+ HyDE + 结构化 FAQ 反例问隔离 + 2-Hop 知识图谱 + 部门 SQL 硬隔离 + **召回演练场三路分数可视化与跨库阅读原文**。
+  - **SOTA 检索引擎**：父子分层分块（Small-to-Big）、PG17 `pgvector` HNSW + `pg_trgm` 混合检索（`ILIKE` 通配符严格转义 + 热点查询向量 **TTL 缓存与 Singleflight 并发合并**）+ RRF/MMR + 3 模复合精排（Remote Cross-Encoder → LLM Listwise → Local）+ HyDE + 结构化 FAQ 反例问隔离 + 2-Hop 知识图谱（确定性别名去重 + 部门 SQL 硬隔离）+ **召回演练场三路分数可视化与文档预览目录锚点跳转**。
   - **双源 Living Wiki**：知识库活文档与私有代码仓离线 Semble DeepWiki，内置交互式 **SVG 双链图谱（支持 Mermaid/JSON 导出）**、**分屏 Markdown 编辑器 + `[[插入双链]]` 速选器**、**LCS 版本行级 Diff 与一键回滚**、Wiki Lint 健康诊断与 ZIP 备份迁移。
 - **三端 IM 融合 + 企业 OpenAI 兼容 API 网关 + 组织批量入职**：
-  - **飞书 / 钉钉 / 企业微信三端融合**：支持 5 分钟 TTL 幂等防重（杜绝飞书 3 秒超时重试重复扣费）、`±5 min` 防重放验签、按群/人保持多轮上下文（支持 `/new` / `新对话` 重置）、`?async=1` 2ms 生产极速应答、高危 HITL 审批卡片（支持审批备注）实时双向推送、**HR 花名册中英文 CSV 一键批量导入与三端账号绑定**及离职秒停。
-  - **OpenAI 兼容 API 网关（`/v1/models`、`/v1/chat/completions` SSE）**：签发 `cd_sk_...` 作用域密钥（SHA-256 存库 + 标准 `X-RateLimit-*` / `Retry-After` 限流头 + 继承员工部门隔离与计费），内置 cURL / SSE / Python / Node.js(TS) / Cursor·Dify·LangChain 5 端代码模板与在线实弹测试。
-  - **手机与平板响应式工作台**：深邃森林绿（`#047857` / `#065F46`）纯白企业视觉，`< 768px` 自动切换滑出抽屉与横向设置条，完美适配企微/飞书手机端与内网网页挂件（支持 `allowed_origins` 域名白名单）。
+  - **飞书 / 钉钉 / 企业微信三端融合**：支持 5 分钟 TTL 有界幂等防重（杜绝飞书 3 秒超时重试重复扣费）、**强制 Webhook 验签（配密即 fail-closed 拦截漏签与 `±5 min` 重放）**、按群/人保持多轮上下文（支持 `/new` / `新对话` 重置）、`?async=1` 2ms 原平台隔离异步应答、高危 HITL 审批卡片（校验已绑定管理员 RBAC + 防伪造审批人 + 审批备注）实时双向推送、**HR 花名册中英文 CSV 一键批量导入与三端账号绑定**及离职秒停。
+  - **OpenAI 兼容 API 网关（`/v1/models`、`/v1/chat/completions` SSE）**：签发 `cd_sk_...` 作用域密钥（SHA-256 存库 + 标准 `X-RateLimit-*` / `Retry-After` 限流头 + `stream_options.include_usage` 标准尾包 + 跨用户会话防劫持 + 继承员工部门隔离与计费），内置 cURL / SSE / Python / Node.js(TS) / Cursor·Dify·LangChain 5 端代码模板与在线实弹测试。
+  - **手机与平板响应式工作台**：深邃森林绿（`#047857` / `#065F46`）纯白企业视觉，路由/弹窗级代码分割（`LCP = 224ms` / `CLS = 0.00`）、**全站 40 组件 / 427 个表单控件 100% 语义无障碍**，`< 768px` 自动切换滑出抽屉与横向设置条，完美适配企微/飞书手机端与内网网页挂件（支持 `allowed_origins` 域名白名单）。
 - **生产可观测、Trace→Eval 回归闭环与一键灾备**：
-  - **Trace → Eval 质量闭环**：对话追踪（Traces）支持全文检索、👍/👎 反馈筛选、CSV 导出与**一键将生产 Trace 沉淀为回归评测用例**；企业回归评测台（Eval Workbench）支持在线增删用例、JSON 导入导出、多模型 A/B 对比与 UTF-8 CSV 导出。
-  - **零依赖 Prometheus `/metrics` + 一键自检与灾备**：内置 `/metrics` 导出 Go 协程/堆内存、PG17 连接池、HTTP 延迟、上游 LLM 重试、IM 指标与积分余额；配套 **`make smoke`（27 项零残留全栈与安全冒烟，0.1s 完成）**、`make backup`（SHA-256 校验 + 14 天保留）与 `scripts/restore.sh --dry-run` 灾备预检。
+  - **Trace → Eval 质量闭环**：对话追踪（Traces）支持全文检索、👍/👎 反馈筛选、CSV 导出与**一键将生产 Trace 沉淀为回归评测用例**；企业回归评测台（Eval Workbench）支持在线增删用例、JSON 导入导出、多模型 A/B 对比与 UTF-8 CSV 导出（实测 2 套核心评测集 6/6 全满分通过）。
+  - **零依赖 Prometheus `/metrics` + 一键自检与灾备**：内置 `/metrics` 导出 Go 协程/堆内存、PG17 连接池、HTTP 延迟、上游 LLM 重试、IM 指标与积分余额；配套 **`make smoke`（48 项零残留全栈与安全冒烟，0.16s 完成）**、`make backup`（支持自定义目录/保留天数 + SHA-256 校验）与 `scripts/restore.sh --dry-run` 灾备预检（247 库对象校验）。
 
 ---
 
@@ -119,7 +119,7 @@ docker build -t corpdock/sandbox:latest ./sandbox
 make up
 # 或：docker compose up -d --build
 
-# 4. 一键健康体检、27 项全栈安全冒烟与日常灾备
+# 4. 一键健康体检、48 项全栈安全冒烟与日常灾备
 make doctor
 make smoke
 make backup

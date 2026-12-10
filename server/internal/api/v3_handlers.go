@@ -23,6 +23,12 @@ import (
 // ==================== 1. ENTERPRISE BILLING & CREDITS ====================
 
 func (s *Server) handleBillingSummary(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	deptScope := ""
+	if !p.IsSuperAdmin() && p.DepartmentID != "" {
+		deptScope = p.DepartmentID
+	}
+
 	wallet := map[string]any{
 		"id":                      "wallet-default",
 		"name":                    "企业主积分池",
@@ -47,141 +53,186 @@ func (s *Server) handleBillingSummary(w http.ResponseWriter, r *http.Request) {
 
 	var totPrompt, totComp, totTok int
 	var totUSD, totCred float64
-	_ = s.store.Pool.QueryRow(r.Context(), `
-		SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(completion_tokens),0), COALESCE(SUM(total_tokens),0),
-		       COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
-		FROM billing_ledger WHERE tx_type='consumption'
-	`).Scan(&totPrompt, &totComp, &totTok, &totUSD, &totCred)
+	if deptScope == "" {
+		_ = s.store.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(completion_tokens),0), COALESCE(SUM(total_tokens),0),
+			       COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
+			FROM billing_ledger WHERE tx_type='consumption'
+		`).Scan(&totPrompt, &totComp, &totTok, &totUSD, &totCred)
+	} else {
+		_ = s.store.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(completion_tokens),0), COALESCE(SUM(total_tokens),0),
+			       COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
+			FROM billing_ledger WHERE tx_type='consumption' AND department_id=$1
+		`, deptScope).Scan(&totPrompt, &totComp, &totTok, &totUSD, &totCred)
+	}
 
 	// Breakdown by User
 	byUser := make([]map[string]any, 0)
-	if rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT u.id, u.display_name, COALESCE(d.name,'总公司'), u.monthly_budget_usd, u.used_budget_usd,
-		       COALESCE(SUM(l.total_tokens),0), COALESCE(SUM(-l.credits_delta),0)
-		FROM users u
-		LEFT JOIN departments d ON d.id = u.department_id
-		LEFT JOIN billing_ledger l ON l.user_id = u.id AND l.tx_type='consumption'
-		GROUP BY u.id, u.display_name, d.name, u.monthly_budget_usd, u.used_budget_usd
-		ORDER BY u.used_budget_usd DESC
-	`); err == nil {
-		for rows.Next() {
-			var uid, uname, dname string
-			var budget, used, cred float64
-			var toks int
-			if rows.Scan(&uid, &uname, &dname, &budget, &used, &toks, &cred) == nil {
-				byUser = append(byUser, map[string]any{
-					"user_id": uid, "display_name": uname, "department_name": dname,
-					"monthly_budget_usd": budget, "used_budget_usd": used,
-					"total_tokens": toks, "credits_used": cred,
-				})
-			}
+	{
+		userSQL := `
+			SELECT u.id, u.display_name, COALESCE(d.name,'总公司'), u.monthly_budget_usd, u.used_budget_usd,
+			       COALESCE(SUM(l.total_tokens),0), COALESCE(SUM(-l.credits_delta),0)
+			FROM users u
+			LEFT JOIN departments d ON d.id = u.department_id
+			LEFT JOIN billing_ledger l ON l.user_id = u.id AND l.tx_type='consumption'
+		`
+		var userArgs []any
+		if deptScope != "" {
+			userSQL += ` WHERE u.department_id = $1`
+			userArgs = append(userArgs, deptScope)
 		}
-		rows.Close()
+		userSQL += ` GROUP BY u.id, u.display_name, d.name, u.monthly_budget_usd, u.used_budget_usd ORDER BY u.used_budget_usd DESC`
+		if rows, err := s.store.Pool.Query(r.Context(), userSQL, userArgs...); err == nil {
+			for rows.Next() {
+				var uid, uname, dname string
+				var budget, used, cred float64
+				var toks int
+				if rows.Scan(&uid, &uname, &dname, &budget, &used, &toks, &cred) == nil {
+					byUser = append(byUser, map[string]any{
+						"user_id": uid, "display_name": uname, "department_name": dname,
+						"monthly_budget_usd": budget, "used_budget_usd": used,
+						"total_tokens": toks, "credits_used": cred,
+					})
+				}
+			}
+			rows.Close()
+		}
 	}
 
 	// Breakdown by Model
 	byModel := make([]map[string]any, 0)
-	if rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT COALESCE(NULLIF(model_id,''), 'unknown'), COUNT(*), COALESCE(SUM(prompt_tokens),0),
-		       COALESCE(SUM(completion_tokens),0), COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
-		FROM billing_ledger WHERE tx_type='consumption'
-		GROUP BY 1 ORDER BY 5 DESC
-	`); err == nil {
-		for rows.Next() {
-			var mid string
-			var cnt, pt, ct int
-			var usd, cred float64
-			if rows.Scan(&mid, &cnt, &pt, &ct, &usd, &cred) == nil {
-				byModel = append(byModel, map[string]any{
-					"model_id": mid, "calls": cnt, "prompt_tokens": pt,
-					"completion_tokens": ct, "cost_usd": usd, "credits_used": cred,
-				})
-			}
+	{
+		modelSQL := `
+			SELECT COALESCE(NULLIF(model_id,''), 'unknown'), COUNT(*), COALESCE(SUM(prompt_tokens),0),
+			       COALESCE(SUM(completion_tokens),0), COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
+			FROM billing_ledger WHERE tx_type='consumption'
+		`
+		var modelArgs []any
+		if deptScope != "" {
+			modelSQL += ` AND department_id = $1`
+			modelArgs = append(modelArgs, deptScope)
 		}
-		rows.Close()
+		modelSQL += ` GROUP BY 1 ORDER BY 5 DESC`
+		if rows, err := s.store.Pool.Query(r.Context(), modelSQL, modelArgs...); err == nil {
+			for rows.Next() {
+				var mid string
+				var cnt, pt, ct int
+				var usd, cred float64
+				if rows.Scan(&mid, &cnt, &pt, &ct, &usd, &cred) == nil {
+					byModel = append(byModel, map[string]any{
+						"model_id": mid, "calls": cnt, "prompt_tokens": pt,
+						"completion_tokens": ct, "cost_usd": usd, "credits_used": cred,
+					})
+				}
+			}
+			rows.Close()
+		}
 	}
 
 	// Recent immutable ledger
 	ledger := make([]map[string]any, 0)
-	if rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT l.id, l.tx_type, l.trace_id, l.session_id, l.user_id, COALESCE(u.display_name, l.user_id),
-		       l.agent_id, l.model_id, l.prompt_tokens, l.completion_tokens, l.total_tokens,
-		       l.cost_usd, l.credits_delta, l.balance_after, l.note, l.created_at
-		FROM billing_ledger l
-		LEFT JOIN users u ON u.id = l.user_id
-		ORDER BY l.created_at DESC LIMIT 80
-	`); err == nil {
-		for rows.Next() {
-			var id, txType, tid, sid, uid, uname, aid, mid, note string
-			var pt, ct, tt int
-			var usd, delta, balAfter float64
-			var ts time.Time
-			if rows.Scan(&id, &txType, &tid, &sid, &uid, &uname, &aid, &mid, &pt, &ct, &tt, &usd, &delta, &balAfter, &note, &ts) == nil {
-				ledger = append(ledger, map[string]any{
-					"id": id, "tx_type": txType, "trace_id": tid, "session_id": sid,
-					"user_id": uid, "user_name": uname, "agent_id": aid, "model_id": mid,
-					"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt,
-					"cost_usd": usd, "credits_delta": delta, "balance_after": balAfter,
-					"note": note, "created_at": ts,
-				})
-			}
+	{
+		ledSQL := `
+			SELECT l.id, l.tx_type, l.trace_id, l.session_id, l.user_id, COALESCE(u.display_name, l.user_id),
+			       l.agent_id, l.model_id, l.prompt_tokens, l.completion_tokens, l.total_tokens,
+			       l.cost_usd, l.credits_delta, l.balance_after, l.note, l.created_at
+			FROM billing_ledger l
+			LEFT JOIN users u ON u.id = l.user_id
+		`
+		var ledArgs []any
+		if deptScope != "" {
+			ledSQL += ` WHERE l.department_id = $1`
+			ledArgs = append(ledArgs, deptScope)
 		}
-		rows.Close()
+		ledSQL += ` ORDER BY l.created_at DESC LIMIT 80`
+		if rows, err := s.store.Pool.Query(r.Context(), ledSQL, ledArgs...); err == nil {
+			for rows.Next() {
+				var id, txType, tid, sid, uid, uname, aid, mid, note string
+				var pt, ct, tt int
+				var usd, delta, balAfter float64
+				var ts time.Time
+				if rows.Scan(&id, &txType, &tid, &sid, &uid, &uname, &aid, &mid, &pt, &ct, &tt, &usd, &delta, &balAfter, &note, &ts) == nil {
+					ledger = append(ledger, map[string]any{
+						"id": id, "tx_type": txType, "trace_id": tid, "session_id": sid,
+						"user_id": uid, "user_name": uname, "agent_id": aid, "model_id": mid,
+						"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": tt,
+						"cost_usd": usd, "credits_delta": delta, "balance_after": balAfter,
+						"note": note, "created_at": ts,
+					})
+				}
+			}
+			rows.Close()
+		}
 	}
 
-	// Breakdown by Department (v0.1.24 Cost Governance)
+	// Breakdown by Department (v0.1.24 Cost Governance, scoped for dept_admin)
 	byDept := make([]map[string]any, 0)
-	if rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT d.id, d.name,
-		       COUNT(DISTINCT u.id) AS member_count,
-		       COALESCE(SUM(u.monthly_budget_usd), 0) AS dept_budget_usd,
-		       COALESCE(SUM(u.used_budget_usd), 0) AS dept_used_usd,
-		       COALESCE((SELECT SUM(l.total_tokens) FROM billing_ledger l WHERE l.tx_type='consumption' AND l.department_id=d.id), 0) AS total_tokens,
-		       COALESCE((SELECT SUM(-l.credits_delta) FROM billing_ledger l WHERE l.tx_type='consumption' AND l.department_id=d.id), 0) AS credits_used
-		FROM departments d
-		LEFT JOIN users u ON u.department_id = d.id
-		GROUP BY d.id, d.name
-		ORDER BY dept_used_usd DESC, d.name ASC
-	`); err == nil {
-		for rows.Next() {
-			var did, dname string
-			var members, toks int
-			var bUSD, uUSD, cred float64
-			if rows.Scan(&did, &dname, &members, &bUSD, &uUSD, &toks, &cred) == nil {
-				byDept = append(byDept, map[string]any{
-					"department_id": did, "department_name": dname,
-					"member_count": members, "monthly_budget_usd": bUSD,
-					"used_budget_usd": uUSD, "total_tokens": toks, "credits_used": cred,
-				})
-			}
+	{
+		deptSQL := `
+			SELECT d.id, d.name,
+			       COUNT(DISTINCT u.id) AS member_count,
+			       COALESCE(SUM(u.monthly_budget_usd), 0) AS dept_budget_usd,
+			       COALESCE(SUM(u.used_budget_usd), 0) AS dept_used_usd,
+			       COALESCE((SELECT SUM(l.total_tokens) FROM billing_ledger l WHERE l.tx_type='consumption' AND l.department_id=d.id), 0) AS total_tokens,
+			       COALESCE((SELECT SUM(-l.credits_delta) FROM billing_ledger l WHERE l.tx_type='consumption' AND l.department_id=d.id), 0) AS credits_used
+			FROM departments d
+			LEFT JOIN users u ON u.department_id = d.id
+		`
+		var deptArgs []any
+		if deptScope != "" {
+			deptSQL += ` WHERE d.id = $1`
+			deptArgs = append(deptArgs, deptScope)
 		}
-		rows.Close()
+		deptSQL += ` GROUP BY d.id, d.name ORDER BY dept_used_usd DESC, d.name ASC`
+		if rows, err := s.store.Pool.Query(r.Context(), deptSQL, deptArgs...); err == nil {
+			for rows.Next() {
+				var did, dname string
+				var members, toks int
+				var bUSD, uUSD, cred float64
+				if rows.Scan(&did, &dname, &members, &bUSD, &uUSD, &toks, &cred) == nil {
+					byDept = append(byDept, map[string]any{
+						"department_id": did, "department_name": dname,
+						"member_count": members, "monthly_budget_usd": bUSD,
+						"used_budget_usd": uUSD, "total_tokens": toks, "credits_used": cred,
+					})
+				}
+			}
+			rows.Close()
+		}
 	}
 
 	// Daily consumption trend (last 14 days)
 	dailyTrend := make([]map[string]any, 0)
-	if rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT TO_CHAR(DATE_TRUNC('day', created_at), 'YYYY-MM-DD') AS day,
-		       COUNT(*) AS calls,
-		       COALESCE(SUM(total_tokens), 0) AS total_tokens,
-		       COALESCE(SUM(cost_usd), 0) AS cost_usd,
-		       COALESCE(SUM(-credits_delta), 0) AS credits_used
-		FROM billing_ledger
-		WHERE tx_type='consumption' AND created_at >= NOW() - INTERVAL '14 days'
-		GROUP BY 1
-		ORDER BY 1 ASC
-	`); err == nil {
-		for rows.Next() {
-			var day string
-			var calls, toks int
-			var usd, cred float64
-			if rows.Scan(&day, &calls, &toks, &usd, &cred) == nil {
-				dailyTrend = append(dailyTrend, map[string]any{
-					"day": day, "calls": calls, "total_tokens": toks, "cost_usd": usd, "credits_used": cred,
-				})
-			}
+	{
+		trendSQL := `
+			SELECT TO_CHAR(DATE_TRUNC('day', created_at), 'YYYY-MM-DD') AS day,
+			       COUNT(*) AS calls,
+			       COALESCE(SUM(total_tokens), 0) AS total_tokens,
+			       COALESCE(SUM(cost_usd), 0) AS cost_usd,
+			       COALESCE(SUM(-credits_delta), 0) AS credits_used
+			FROM billing_ledger
+			WHERE tx_type='consumption' AND created_at >= NOW() - INTERVAL '14 days'
+		`
+		var trendArgs []any
+		if deptScope != "" {
+			trendSQL += ` AND department_id = $1`
+			trendArgs = append(trendArgs, deptScope)
 		}
-		rows.Close()
+		trendSQL += ` GROUP BY 1 ORDER BY 1 ASC`
+		if rows, err := s.store.Pool.Query(r.Context(), trendSQL, trendArgs...); err == nil {
+			for rows.Next() {
+				var day string
+				var calls, toks int
+				var usd, cred float64
+				if rows.Scan(&day, &calls, &toks, &usd, &cred) == nil {
+					dailyTrend = append(dailyTrend, map[string]any{
+						"day": day, "calls": calls, "total_tokens": toks, "cost_usd": usd, "credits_used": cred,
+					})
+				}
+			}
+			rows.Close()
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{

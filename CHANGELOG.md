@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.81] - 2026-12-10
+### Security, Ops & Docs — Billing Summary Dept Isolation, Backup Script CLI Args & Full Open-Source Docs Sync
+- **Dept-Admin Billing Summary Isolation (`v3_handlers.go`, `scripts/smoke-e2e.sh`)**: Scoped `GET /api/v1/billing/summary` (`totals`, `by_user`, `by_model`, `by_department`, `daily_trend`, `ledger`) strictly to `p.DepartmentID` for `dept_admin` principals (matching `GET /api/v1/billing/export`), and expanded `make smoke` to **48 live assertions**.
+- **Backup Script CLI Argument Parity & DR Verification (`scripts/backup.sh`)**: Updated `backup.sh` to accept optional positional arguments (`./scripts/backup.sh <backup_root> <keep_days>`) matching `docs/DEPLOYMENT.md`; live-verified full `backup.sh` + `restore.sh --dry-run` (`SHA-256 OK`, `247` PG17 objects).
+- **Open-Source Documentation Sync (`README.md`, `ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/WMA_PARITY.md`)**: Updated all architectural specs, security defenses, 6-container `(healthy)` healthchecks, 80-concurrency `1,728 req/s` RAG soak benchmarks, `427/427` app-wide form a11y milestone, and `48`-check smoke instructions to `v0.1.81`.
+
 ## [0.1.80] - 2026-12-10
 ### Security — OWASP CSV Formula Injection Neutralization & Dept-Admin Audit/Billing Export Isolation
 - **Cross-Department Audit & Billing Isolation for `dept_admin` (`enterprise_handlers.go`, `export_diag_handlers.go`)**: Enforced department SQL scoping inside `buildAuditQueryFilters` (`GET /api/v1/audit/logs`, `GET /api/v1/audit/export`, and 7-day security alert counter) and `handleExportBillingLedger` (`GET /api/v1/billing/export`) so `dept_admin` roles can only inspect or export records from their own department (never super-admin or sibling departments), and escaped `ILIKE` wildcards in audit keyword search.

@@ -207,6 +207,15 @@ check(
     c == 200 and len(leaked_led) == 0,
     f"status={c} total={len(led_items)} leaked={len(leaked_led)}",
 )
+c, b, _ = http_req("GET", "/api/v1/billing/summary", token=t_sales)
+bsum = json.loads(b) if c == 200 else {}
+sum_depts = [d.get("department_id") for d in (bsum.get("by_department") or [])]
+sum_users = [u.get("user_id") for u in (bsum.get("by_user") or [])]
+check(
+    "dept_admin billing summary isolates out cross-dept users & departments",
+    c == 200 and all(d == "dept-sales" for d in sum_depts) and "user-fin1" not in sum_users and "user-admin" not in sum_users,
+    f"status={c} depts={sum_depts} users={sum_users}",
+)
 
 # 7. Tri-IM Webhook Challenge Handshake (Non-destructive)
 c, b, _ = http_req(

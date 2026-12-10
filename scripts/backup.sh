@@ -5,8 +5,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BACKUP_ROOT="${BACKUP_ROOT:-${ROOT_DIR}/backups}"
-KEEP_DAYS="${KEEP_DAYS:-14}"
+BACKUP_ROOT="${1:-${BACKUP_ROOT:-${ROOT_DIR}/backups}}"
+KEEP_DAYS="${2:-${KEEP_DAYS:-14}}"
 PG_CONTAINER="${PG_CONTAINER:-corpdock-postgres}"
 PG_USER="${PG_USER:-corpdock}"
 PG_DB="${PG_DB:-corpdock}"
