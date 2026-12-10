@@ -12,6 +12,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.1.2] - 2026-12-10
+
+### Added & Fixed
+- **Streaming Timeout Root-Cause Fix & Resilient LLM Guardrails (`agent_resilience.go`, `eino_agent.go`)**:
+  - Replaced total-duration `Timeout: 90s` on `openai.NewChatModel` with `NewStreamingHTTPClient()` (`Timeout: 0`, `ResponseHeaderTimeout: 90s`, `DialContext: 15s`) + 1-shot transient stream-start auto-retry so long reasoning & multi-step sandbox turns never abort mid-stream
+  - Added WeKnora-inspired `RepairToolJSONDetail` & `ParseToolArgsResilient` (auto-fixes invalid regex backslashes, trailing commas, and concatenated objects while refusing truncated payloads), `TruncateToolOutput` (60% head / 40% tail smart budgeter at 16,000 runes), `StripOrphanThinkTags`, string-to-int `intFromAny` coercion, and `ToolFailureTracker` infinite-loop breaker
+- **Detached Background `RunHub` & Seamless SSE Disconnect-Resume (`run_hub.go`, `router.go`, `AgentChatPanel.tsx`)**:
+  - Detached Agent runs onto background contexts coordinated by `RunHub` with strictly monotonic SSE `id:` sequencing, bounded replay buffers, and 3 new lifecycle APIs: `GET /api/v1/sessions/{id}/status`, `GET /api/v1/sessions/{id}/stream?after_seq=N`, and `POST /api/v1/sessions/{id}/cancel`
+  - Frontend automatically detects and re-attaches to running background sessions on open/refresh, and Stop genuinely cancels the backend Go Agent run
+- **Interactive `ask_user` Clarification Tool (`agent_tools_v2.go`, `AgentChatPanel.tsx`)**:
+  - Expanded built-in catalog to **24 tools** with `ask_user`, rendering clickable quick-reply option chips inside assistant bubbles when user requirements are ambiguous
+
+### Verified (`v0.1.2`)
+- Go `-race` tests (including `agent_resilience_test.go` and `run_hub_test.go`): 6/6 packages PASS
+- Live E2E against `deepseek-v4.1-flash`: verified mid-stream TCP disconnect + `after_seq=2` seamless 206-frame resume, real background `cancel`, and structured `ask_user` clickable clarification options
+
 ## [0.1.1] - 2026-12-10
 
 ### Added & Changed

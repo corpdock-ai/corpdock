@@ -302,9 +302,15 @@ const TOOL_BADGE_MAP: Record<string, { label: string; icon: any; tone: string }>
   wiki_write_page: { label: 'Wiki 活文档写入', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   data_analysis: { label: '沙箱 SQL 数据分析', icon: Table2, tone: 'bg-amber-50 text-amber-700' },
   todo_write: { label: '任务清单规划', icon: ListTodo, tone: 'bg-indigo-50 text-indigo-700' },
+  ask_user: { label: '结构化澄清追问', icon: Sparkles, tone: 'bg-[#E6F4EE] text-[#065F46]' },
+  sandbox_bash: { label: '隔离沙箱命令', icon: Terminal, tone: 'bg-zinc-100 text-zinc-700' },
+  sandbox_write_file: { label: '沙箱文件写入', icon: FileText, tone: 'bg-zinc-100 text-zinc-700' },
+  sandbox_read_file: { label: '沙箱文件读取', icon: FileText, tone: 'bg-zinc-100 text-zinc-700' },
+  sandbox_list_outputs: { label: '沙箱产物清单', icon: FileText, tone: 'bg-zinc-100 text-zinc-700' },
   sandbox_exec: { label: '隔离沙箱执行', icon: Terminal, tone: 'bg-zinc-100 text-zinc-700' },
   sandbox_code_search: { label: 'Semble 代码搜索', icon: Code2, tone: 'bg-indigo-50 text-indigo-700' },
   sandbox_find_related: { label: 'Semble 关联文件', icon: Search, tone: 'bg-indigo-50 text-indigo-700' },
+  skill_read_file: { label: '企业技能包读取', icon: Sparkles, tone: 'bg-purple-50 text-purple-700' },
   skill_read: { label: '企业技能加载', icon: Sparkles, tone: 'bg-purple-50 text-purple-700' },
   skill_run_script: { label: '技能脚本运行', icon: Sparkles, tone: 'bg-purple-50 text-purple-700' },
 }
@@ -527,6 +533,7 @@ export default function AgentChatPanel({
 
   useEffect(() => {
     if (abortRef.current && streamingSessionRef.current && sessionId !== streamingSessionRef.current) {
+      // Switching to another session detaches local reader while letting previous backend task finish cleanly
       abortRef.current.abort()
       abortRef.current = null
       streamingSessionRef.current = null
@@ -534,19 +541,84 @@ export default function AgentChatPanel({
       setStreamingText('')
       setStreamingThinking('')
     }
+    if (!sessionId || streamingSessionRef.current === sessionId) return
+    let cancelled = false
+    apiJSON<{ running?: boolean; seq?: number }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/status`)
+      .then(async (st) => {
+        if (cancelled || !st?.running) return
+        const ctrl = new AbortController()
+        abortRef.current = ctrl
+        streamingSessionRef.current = sessionId
+        setRunning(true)
+        showToast('已自动接管后台运行中的任务流')
+        try {
+          const res = await fetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?after_seq=0`, {
+            signal: ctrl.signal,
+          })
+          const reader = res.body?.getReader()
+          if (!reader) return
+          const decoder = new TextDecoder()
+          let buffer = ''
+          while (true) {
+            const { value, done } = await reader.read()
+            if (done) break
+            buffer += decoder.decode(value, { stream: true })
+            const frames = buffer.split('\n\n')
+            buffer = frames.pop() ?? ''
+            for (const frame of frames) {
+              const dataLine = frame.split('\n').find((l) => l.startsWith('data: '))
+              if (!dataLine) continue
+              const parsed = JSON.parse(dataLine.slice(6)) as AgentEvent
+              if ((parsed.type as string) === 'message_delta' && parsed.content) {
+                setStreamingText((prev) => prev + parsed.content)
+              } else if ((parsed.type as string) === 'thinking_delta' && parsed.content) {
+                setStreamingThinking((prev) => prev + parsed.content)
+              } else if (parsed.type !== 'session' && parsed.type !== 'user') {
+                if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
+                  setStreamingText('')
+                }
+                if (parsed.type === 'thinking' || parsed.type === 'message' || parsed.type === 'done' || parsed.type === 'error') {
+                  setStreamingThinking('')
+                }
+                onEventsChange((prev) => [...prev, parsed])
+              }
+            }
+          }
+          onCompleted?.()
+        } catch {
+          // ignore abort on unmount/switch
+        } finally {
+          if (abortRef.current === ctrl) {
+            abortRef.current = null
+            streamingSessionRef.current = null
+            setRunning(false)
+            setStreamingText('')
+            setStreamingThinking('')
+          }
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
   }, [sessionId])
 
   function stopStreaming() {
+    const activeSid = streamingSessionRef.current || sessionId
+    if (activeSid) {
+      fetch(`/api/v1/sessions/${encodeURIComponent(activeSid)}/cancel`, { method: 'POST' }).catch(() => {})
+    }
     if (abortRef.current) {
       abortRef.current.abort()
       abortRef.current = null
+      streamingSessionRef.current = null
       setRunning(false)
       if (streamingText) {
         onEventsChange((prev) => [...prev, { type: 'message', content: streamingText + '\n\n*(已手动停止生成)*' }])
       }
       setStreamingText('')
       setStreamingThinking('')
-      showToast('已中断当前生成')
+      showToast('已向后台发送停止指令并中断生成')
     }
   }
 
@@ -953,6 +1025,29 @@ export default function AgentChatPanel({
                     </div>
                     <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
                       <RichMarkdown content={b.content} />
+
+                      {/* Interactive ask_user Clarification Quick-Reply Chips */}
+                      {b.meta?.ask_user && Array.isArray(b.meta.ask_user.options) && b.meta.ask_user.options.length > 0 && (
+                        <div className="mt-3 rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-3">
+                          <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-[#065F46]">
+                            <Sparkles className="h-3.5 w-3.5 text-[#047857]" />
+                            请点击一项快速确认（或在下方直接回复补充说明）
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {(b.meta.ask_user.options as string[]).map((opt, oi) => (
+                              <button
+                                key={oi}
+                                type="button"
+                                disabled={running}
+                                onClick={() => handleSend(`我选择：${opt}`)}
+                                className="rounded-lg border border-[#A7D7C0] bg-white px-3 py-1.5 text-xs font-medium text-[#065F46] transition hover:border-[#047857] hover:bg-[#047857] hover:text-white disabled:opacity-50"
+                              >
+                                {opt}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Clickable [1][2] Citation Badges */}
                       {b.citations && b.citations.length > 0 && (

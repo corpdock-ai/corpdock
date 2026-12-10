@@ -7,12 +7,14 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/config"
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/observability"
 	"github.com/google/uuid"
@@ -26,6 +28,7 @@ type Server struct {
 	billing   *gov.BillingEngine
 	exporter  *observability.Exporter
 	scheduler *gov.AutomationScheduler
+	runHub    *drivers.RunHub
 }
 
 func NewServer(
@@ -45,6 +48,7 @@ func NewServer(
 		billing:   billing,
 		exporter:  exporter,
 		scheduler: scheduler,
+		runHub:    drivers.NewRunHub(),
 	}
 	mux := http.NewServeMux()
 
@@ -54,8 +58,11 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/system/modules", s.handleGetModules)
 	mux.HandleFunc("PUT /api/v1/system/modules", s.handleUpdateModules)
 
-	// Workspace Chat SSE, File Upload, Session Fork/Rewind/Search, Trace Feedback, Artifacts & Employee Portal
+	// Workspace Chat SSE (with Background RunHub + Disconnect Resume + Cancel), File Upload, Session Fork/Rewind/Search, Artifacts & Portal
 	mux.HandleFunc("POST /api/v1/chat/stream", s.handleChatStream)
+	mux.HandleFunc("GET /api/v1/sessions/{id}/status", s.handleSessionRunStatus)
+	mux.HandleFunc("GET /api/v1/sessions/{id}/stream", s.handleSessionResumeStream)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/cancel", s.handleSessionCancel)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/upload", s.handleSessionUpload)
 	mux.HandleFunc("GET /api/v1/sessions", s.handleListSessions)
 	mux.HandleFunc("GET /api/v1/sessions/search", s.handleSearchSessions)
@@ -330,7 +337,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.1",
+		"version":        "0.1.2",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
@@ -418,7 +425,10 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.Header().Set("X-CorpDock-Session-ID", req.SessionID)
 
-	events, err := s.registry.Agent.Run(r.Context(), core.RunRequest{
+	// Run detached from the HTTP request context so browser refresh/tab switches never kill active Agent tasks.
+	// Explicit cancellation goes through POST /api/v1/sessions/{id}/cancel.
+	runCtx, runCancel := context.WithTimeout(context.Background(), 15*time.Minute)
+	events, err := s.registry.Agent.Run(runCtx, core.RunRequest{
 		SessionID:           req.SessionID,
 		AgentID:             req.AgentID,
 		ModelProviderID:     req.ModelProviderID,
@@ -433,10 +443,12 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		EnableWebSearch:     req.EnableWebSearch,
 	})
 	if err != nil {
+		runCancel()
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 
+	s.runHub.Start(req.SessionID, runCancel, events)
 	s.audit(r.Context(), r, "agent_run", "session", req.SessionID, map[string]any{"agent_id": req.AgentID, "channel": req.Channel})
 
 	// Emit session handshake first so frontend binds session_id cleanly
@@ -444,10 +456,89 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "event: session\ndata: %s\n\n", metaEv)
 	flusher.Flush()
 
-	for ev := range events {
-		payload, _ := json.Marshal(ev)
-		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, payload)
-		flusher.Flush()
+	subCh, _, ok, unsub := s.runHub.Subscribe(req.SessionID, 0)
+	if !ok {
+		return
+	}
+	defer unsub()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case se, open := <-subCh:
+			if !open {
+				return
+			}
+			payload, _ := json.Marshal(se.Event)
+			fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", se.Seq, se.Event.Type, payload)
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *Server) handleSessionRunStatus(w http.ResponseWriter, r *http.Request) {
+	sid := r.PathValue("id")
+	st := s.runHub.Status(sid)
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (s *Server) handleSessionCancel(w http.ResponseWriter, r *http.Request) {
+	sid := r.PathValue("id")
+	canceled := s.runHub.Cancel(sid)
+	if canceled {
+		s.audit(r.Context(), r, "cancel_agent_run", "session", sid, nil)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"session_id": sid, "canceled": canceled})
+}
+
+func (s *Server) handleSessionResumeStream(w http.ResponseWriter, r *http.Request) {
+	sid := r.PathValue("id")
+	afterSeq := 0
+	if raw := r.URL.Query().Get("after_seq"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+			afterSeq = n
+		}
+	}
+	if rawLast := r.Header.Get("Last-Event-ID"); afterSeq == 0 && rawLast != "" {
+		if n, err := strconv.Atoi(rawLast); err == nil && n >= 0 {
+			afterSeq = n
+		}
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "streaming unsupported"})
+		return
+	}
+	subCh, st, exists, unsub := s.runHub.Subscribe(sid, afterSeq)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]any{"running": false, "error": "no active or recent run for session"})
+		return
+	}
+	defer unsub()
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Set("X-CorpDock-Session-ID", sid)
+
+	handshake, _ := json.Marshal(map[string]any{"type": "session", "content": sid, "resumed": true, "running": st.Running})
+	fmt.Fprintf(w, "event: session\ndata: %s\n\n", handshake)
+	flusher.Flush()
+
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case se, open := <-subCh:
+			if !open {
+				return
+			}
+			payload, _ := json.Marshal(se.Event)
+			fmt.Fprintf(w, "id: %d\nevent: %s\ndata: %s\n\n", se.Seq, se.Event.Type, payload)
+			flusher.Flush()
+		}
 	}
 }
 

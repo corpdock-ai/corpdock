@@ -822,10 +822,10 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	})
 
 	chatModel, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{
-		BaseURL: lm.BaseURL,
-		APIKey:  lm.APIKey,
-		Model:   lm.ModelID,
-		Timeout: 90 * time.Second,
+		BaseURL:    lm.BaseURL,
+		APIKey:     lm.APIKey,
+		Model:      lm.ModelID,
+		HTTPClient: NewStreamingHTTPClient(),
 	})
 	if err != nil {
 		emit(core.EventError, "初始化 Eino ChatModel 失败: "+err.Error(), nil)
@@ -883,15 +883,29 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}, cbHandler)
 
 	var turnCitations []map[string]any
+	failureTracker := NewToolFailureTracker()
 	maxSteps := ag.MaxIterations
 	if maxSteps < 2 || maxSteps > 20 {
 		maxSteps = 10
 	}
 	for step := 1; step <= maxSteps; step++ {
-		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream()!
+		if ctx.Err() != nil {
+			emit(core.EventMessage, "当前任务已中止。", map[string]any{"canceled": true, "steps": step - 1})
+			emit(core.EventDone, "", nil)
+			return
+		}
+		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream() with 1-shot transient start retry!
 		streamReader, err := chatModel.Stream(cbCtx, messages)
+		if err != nil && ctx.Err() == nil {
+			time.Sleep(1500 * time.Millisecond)
+			streamReader, err = chatModel.Stream(cbCtx, messages)
+		}
 		if err != nil {
-			emit(core.EventError, fmt.Sprintf("第 %d 轮流式调用大模型失败: %v", step, err), nil)
+			if ctx.Err() != nil {
+				emit(core.EventMessage, "当前任务已手动停止。", map[string]any{"canceled": true, "steps": step - 1})
+			} else {
+				emit(core.EventError, fmt.Sprintf("第 %d 轮流式调用大模型失败: %v", step, err), nil)
+			}
 			emit(core.EventDone, "", nil)
 			return
 		}
@@ -905,7 +919,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			}
 			if rErr != nil {
 				streamReader.Close()
-				emit(core.EventError, fmt.Sprintf("第 %d 轮读取模型流中断: %v", step, rErr), nil)
+				if ctx.Err() != nil {
+					emit(core.EventMessage, "当前任务已手动停止。", map[string]any{"canceled": true, "steps": step - 1})
+				} else {
+					emit(core.EventError, fmt.Sprintf("第 %d 轮读取模型流中断: %v", step, rErr), nil)
+				}
 				emit(core.EventDone, "", nil)
 				return
 			}
@@ -932,6 +950,17 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			return
 		}
 		recorder.MarkFirstToken()
+
+		// Strip any leaked <think>...</think> tags from model content cleanly into Thinking accordion
+		cleanContent, inlineThink := StripOrphanThinkTags(resp.Content)
+		if inlineThink != "" {
+			resp.Content = cleanContent
+			if strings.TrimSpace(resp.ReasoningContent) == "" {
+				resp.ReasoningContent = inlineThink
+			} else {
+				resp.ReasoningContent = resp.ReasoningContent + "\n\n" + inlineThink
+			}
+		}
 
 		// Persist genuine reasoning content from DeepSeek-V4 / R1 models in Thinking accordion!
 		if strings.TrimSpace(resp.ReasoningContent) != "" {
@@ -1013,8 +1042,17 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				turnCitations = cits
 			}
 			tStatus := "ok"
+			toolOK := true
 			if okVal, exists := resultMeta["ok"].(bool); exists && !okVal {
 				tStatus = "error"
+				toolOK = false
+			}
+			// Smart Head+Tail Output Budgeter (protects context window from huge outputs)
+			if budgeted, wasTrunc := TruncateToolOutput(resultStr, DefaultToolOutputMaxRunes); wasTrunc {
+				resultStr = budgeted
+				if resultMeta != nil {
+					resultMeta["output_truncated"] = true
+				}
 			}
 			recorder.EndSpan(tSpanIdx, tStatus, resultStr, "", 0, 0, 0)
 
@@ -1024,12 +1062,35 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				"meta":    resultMeta,
 			})
 
+			// Interactive ask_user clarification gate: pause cleanly and surface clickable card in UI
+			if toolName == "ask_user" && toolOK {
+				if askData, hasAsk := resultMeta["ask_user"].(map[string]any); hasAsk {
+					msgMeta := map[string]any{
+						"steps":    step,
+						"model":    lm.ModelID,
+						"version":  ag.VersionTag,
+						"ask_user": askData,
+					}
+					if len(turnCitations) > 0 {
+						msgMeta["citations"] = turnCitations
+					}
+					emit(core.EventMessage, resultStr, msgMeta)
+					emit(core.EventDone, "", nil)
+					return
+				}
+			}
+
+			// Loop-breaker on repeated identical failing tool invocations
+			if hint, shouldBreak := failureTracker.Record(toolName, argsJSON, toolOK); shouldBreak {
+				resultStr = resultStr + "\n\n" + hint
+			}
+
 			messages = append(messages, schema.ToolMessage(resultStr, callID, schema.WithToolName(toolName)))
 		}
 	}
 
 	e.syncArtifacts(ctx, req.SessionID, ag.ID, emit)
-	emit(core.EventMessage, "已达到单次任务最大自主步数上限（8 步），以上为已完成阶段的执行结果与产物。", nil)
+	emit(core.EventMessage, fmt.Sprintf("已达到单次任务最大自主步数上限（%d 步），以上为已完成阶段的执行结果与产物。", maxSteps), nil)
 	emit(core.EventDone, "", nil)
 }
 
@@ -1298,8 +1359,10 @@ func (e *EinoAgentEngine) executeTool(
 	argsJSON string,
 	mcpTools map[string]boundMCPTool,
 ) (string, map[string]any) {
-	var args map[string]any
-	_ = json.Unmarshal([]byte(argsJSON), &args)
+	args, wasTrunc, parseErr := ParseToolArgsResilient(argsJSON)
+	if parseErr != nil {
+		return parseErr.Error(), map[string]any{"ok": false, "json_truncated": wasTrunc}
+	}
 
 	// Defense-in-depth: block built-in tools disabled in this Agent's enabled_tools whitelist
 	if _, isMCP := mcpTools[toolName]; !isMCP && !IsToolAllowed(ag, toolName) {

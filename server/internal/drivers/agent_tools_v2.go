@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/cloudwego/eino/schema"
@@ -68,6 +69,15 @@ func appendRightPathToolsV2(tools []*schema.ToolInfo, ag loadedAgent) []*schema.
 			Desc: "为 3 步以上的复杂检索、多文档核对或数据分析任务记录结构化执行清单，向用户清晰展示当前进展。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 				"todos": {Type: schema.String, Desc: "JSON 数组字符串，例如 [{\"title\":\"检索差旅制度\",\"status\":\"done\"},{\"title\":\"核对审批链\",\"status\":\"in_progress\"}]", Required: true},
+			}),
+		},
+		&schema.ToolInfo{
+			Name: "ask_user",
+			Desc: "当用户需求存在关键歧义（如未指明报表口径、目标区域、输出格式或时间范围）时，向用户展示一张结构化追问与快速选项卡片，待用户点选后再继续执行。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"question": {Type: schema.String, Desc: "需要用户确认的清晰问题（一句话）", Required: true},
+				"options":  {Type: schema.String, Desc: "可选：JSON 数组或逗号分隔的 2~4 个快捷选项（如 [\"Excel 明细表\",\"HTML 可视化看板\",\"PDF 汇总简报\"]）", Required: false},
+				"context":  {Type: schema.String, Desc: "可选：简短说明为什么需要确认该项", Required: false},
 			}),
 		},
 	)
@@ -492,6 +502,51 @@ else:
 			fmt.Fprintf(&sb, "%d. %s %s\n", i+1, mark, it.Title)
 		}
 		return sb.String(), map[string]any{"ok": true, "todos": list}, true
+
+	case "ask_user":
+		q, _ := args["question"].(string)
+		q = strings.TrimSpace(q)
+		if q == "" {
+			return "ask_user 需要提供清晰的 question 问题。", map[string]any{"ok": false}, true
+		}
+		ctxNote, _ := args["context"].(string)
+		var opts []string
+		switch rawOpts := args["options"].(type) {
+		case []any:
+			for _, it := range rawOpts {
+				if s := strings.TrimSpace(fmt.Sprint(it)); s != "" {
+					opts = append(opts, s)
+				}
+			}
+		case string:
+			raw := strings.TrimSpace(rawOpts)
+			if strings.HasPrefix(raw, "[") {
+				var parsed []string
+				if json.Unmarshal([]byte(raw), &parsed) == nil {
+					opts = parsed
+				}
+			}
+			if len(opts) == 0 && raw != "" {
+				for _, part := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '，' || r == '|' || r == '\n' }) {
+					if s := strings.TrimSpace(part); s != "" {
+						opts = append(opts, s)
+					}
+				}
+			}
+		}
+		var sb strings.Builder
+		sb.WriteString(q)
+		if strings.TrimSpace(ctxNote) != "" {
+			sb.WriteString("\n\n> " + strings.TrimSpace(ctxNote))
+		}
+		return sb.String(), map[string]any{
+			"ok": true,
+			"ask_user": map[string]any{
+				"question": q,
+				"options":  opts,
+				"context":  strings.TrimSpace(ctxNote),
+			},
+		}, true
 	}
 
 	return "", nil, false
@@ -505,6 +560,11 @@ func intFromAny(v any, fallback int) int {
 		return x
 	case int64:
 		return int(x)
+	case string:
+		if n, err := strconv.Atoi(strings.TrimSpace(x)); err == nil {
+			return n
+		}
+		return fallback
 	default:
 		return fallback
 	}
@@ -565,8 +625,9 @@ func RightPathToolsCatalog() []RightPathToolSpec {
 		{ID: "sandbox_list_outputs", Label: "沙箱产物清单", Category: "沙箱与代码分析", Risk: "read", Description: "列出 /workspace/outputs/ 中待交付给员工的产物文件", RequiresSandbox: true},
 		{ID: "sandbox_code_search", Label: "Semble 语义代码搜索", Category: "沙箱与代码分析", Risk: "read", Description: "离线 Model2Vec + BM25 + Tree-Sitter 精准搜代码，省 90% Token", RequiresSandbox: true},
 		{ID: "sandbox_find_related", Label: "Semble 关联代码查找", Category: "沙箱与代码分析", Risk: "read", Description: "按文件路径与行号查找上下游调用方与同模式实现", RequiresSandbox: true},
-		// 6. Planning & Enterprise Skills (2)
+		// 6. Planning, Clarification & Enterprise Skills (3)
 		{ID: "todo_write", Label: "结构化任务规划", Category: "规划与技能", Risk: "write", Description: "为复杂多步任务拆解进度清单并在对话流内实时渲染状态卡片"},
+		{ID: "ask_user", Label: "结构化澄清追问", Category: "规划与技能", Risk: "read", Description: "遇到需求歧义时向用户弹出带快捷选项的确认卡片，避免盲猜返工"},
 		{ID: "skill_read_file", Label: "企业技能包读取", Category: "规划与技能", Risk: "read", Description: "按需读取已授权 SKILL.md 技能包内的规范手册与脚本"},
 	}
 }
