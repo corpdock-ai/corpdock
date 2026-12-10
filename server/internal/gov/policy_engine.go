@@ -207,19 +207,33 @@ func EvaluateResourceAccess(u UserPrincipal, resources []ResourceDescriptor, pol
 var (
 	reCNPhone     = regexp.MustCompile(`(?m)(^|[^0-9])(1[3-9]\d)(\d{4})(\d{4})([^0-9]|$)`)
 	reCNIDCard    = regexp.MustCompile(`(?m)(^|[^0-9])([1-9]\d{5})(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(\d{3}[\dXx])([^0-9]|$)`)
-	reSecretToken = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{16,}|cd_sk_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b`)
+	reSecretToken = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{16,}|cd_sk_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|LTAI[A-Za-z0-9]{16,}|AKID[A-Za-z0-9]{20,})\b`)
 	rePrivKey     = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]+PRIVATE KEY-----.*?-----END [A-Z ]+PRIVATE KEY-----`)
 )
 
 // RedactSensitiveText masks PII (Chinese phone/ID card) and leaked secrets/private keys.
 func RedactSensitiveText(s string) (string, int) {
+	out, count, _ := RedactSensitiveTextDetailed(s)
+	return out, count
+}
+
+// RedactSensitiveTextDetailed returns masked text, total match count, and per-category breakdown.
+func RedactSensitiveTextDetailed(s string) (string, int, map[string]int) {
+	breakdown := map[string]int{
+		"private_keys":  0,
+		"secret_tokens": 0,
+		"id_cards":      0,
+		"phones":        0,
+	}
 	count := 0
 	out := rePrivKey.ReplaceAllStringFunc(s, func(string) string {
 		count++
+		breakdown["private_keys"]++
 		return "[REDACTED_PRIVATE_KEY]"
 	})
 	out = reSecretToken.ReplaceAllStringFunc(out, func(m string) string {
 		count++
+		breakdown["secret_tokens"]++
 		if len(m) > 8 {
 			return m[:4] + "****" + m[len(m)-4:]
 		}
@@ -227,6 +241,7 @@ func RedactSensitiveText(s string) (string, int) {
 	})
 	out = reCNIDCard.ReplaceAllStringFunc(out, func(m string) string {
 		count++
+		breakdown["id_cards"]++
 		sub := reCNIDCard.FindStringSubmatch(m)
 		if len(sub) >= 8 {
 			return sub[1] + sub[2] + "********" + sub[6] + sub[7]
@@ -235,11 +250,12 @@ func RedactSensitiveText(s string) (string, int) {
 	})
 	out = reCNPhone.ReplaceAllStringFunc(out, func(m string) string {
 		count++
+		breakdown["phones"]++
 		sub := reCNPhone.FindStringSubmatch(m)
 		if len(sub) >= 6 {
 			return sub[1] + sub[2] + "****" + sub[4] + sub[5]
 		}
 		return "[REDACTED_PHONE]"
 	})
-	return out, count
+	return out, count, breakdown
 }

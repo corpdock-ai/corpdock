@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -319,4 +320,46 @@ func (s *Server) handleUpdateSecuritySettings(w http.ResponseWriter, r *http.Req
 	}
 	s.audit(r.Context(), r, "update_security_center", "system_settings", "security_center", body)
 	writeJSON(w, http.StatusOK, merged)
+}
+
+// handleSecuritySelfTest lets super_admins dry-run DLP PII/secret redaction and dual-layer SSRF URL guards live.
+func (s *Server) handleSecuritySelfTest(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Text string `json:"text"`
+		URL  string `json:"url"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	resp := map[string]any{}
+	if strings.TrimSpace(body.Text) != "" {
+		redacted, hits, breakdown := gov.RedactSensitiveTextDetailed(body.Text)
+		resp["dlp"] = map[string]any{
+			"redacted":  redacted,
+			"hits":      hits,
+			"breakdown": breakdown,
+		}
+	}
+	if u := strings.TrimSpace(body.URL); u != "" {
+		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		defer cancel()
+		extErr := security.ValidateExternalURL(ctx, u, false)
+		svcErr := security.ValidateServiceEndpointURL(u)
+		extMsg, svcMsg := "允许放行（合法公网地址）", "允许放行（合法服务/内网插件端点）"
+		if extErr != nil {
+			extMsg = extErr.Error()
+		}
+		if svcErr != nil {
+			svcMsg = svcErr.Error()
+		}
+		resp["ssrf"] = map[string]any{
+			"url":                      u,
+			"external_crawl_allowed":   extErr == nil,
+			"external_crawl_message":   extMsg,
+			"service_endpoint_allowed": svcErr == nil,
+			"service_endpoint_message": svcMsg,
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }

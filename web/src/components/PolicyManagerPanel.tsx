@@ -197,7 +197,7 @@ export default function PolicyManagerPanel({
   return (
     <div className="space-y-4">
       {/* WorkBuddy Rule Banner */}
-      <div className="rounded-xl border border-[#A7D7C0] bg-[#F5F9FF] p-4 text-xs text-[#4E5969]">
+      <div className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-4 text-xs text-[#4E5969]">
         <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2129]">
           <ShieldCheck className="h-4 w-4 text-[#065F46]" />
           {resourceLabel}下发策略优先级规则（严格对齐 WorkBuddy 企业版）

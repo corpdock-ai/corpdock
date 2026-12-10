@@ -276,6 +276,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/policies/evaluate", s.handleEvaluatePolicies)
 	mux.HandleFunc("GET /api/v1/security/settings", s.handleGetSecuritySettings)
 	mux.HandleFunc("PUT /api/v1/security/settings", s.handleUpdateSecuritySettings)
+	mux.HandleFunc("POST /api/v1/security/self-test", s.handleSecuritySelfTest)
 
 	mux.HandleFunc("GET /api/v1/departments", s.handleListDepartments)
 	mux.HandleFunc("POST /api/v1/departments", s.handleCreateDepartment)
@@ -415,7 +416,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.51",
+		"version":        "0.1.52",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

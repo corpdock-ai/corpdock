@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, EyeOff, Lock, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, EyeOff, FlaskConical, Globe, Lock, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { apiJSON } from '../lib/api'
 
 export default function SecurityCenterPage() {
@@ -15,6 +15,38 @@ export default function SecurityCenterPage() {
   })
   const [toast, setToast] = useState('')
   const [confirmCloseHighRisk, setConfirmCloseHighRisk] = useState(false)
+
+  // Live DLP & SSRF Self-Test Workbench
+  const [dlpInput, setDlpInput] = useState(
+    '联系人张经理 13812345678，身份证 110101199001011234，企业网关密钥 cd_sk_1234567890abcdef123456，阿里云 LTAI5tDemoKey1234567890',
+  )
+  const [dlpResult, setDlpResult] = useState<{ redacted: string; hits: number; breakdown: Record<string, number> } | null>(null)
+  const [ssrfUrl, setSsrfUrl] = useState('http://169.254.169.254/latest/meta-data/')
+  const [ssrfResult, setSsrfResult] = useState<{
+    url: string
+    external_crawl_allowed: boolean
+    external_crawl_message: string
+    service_endpoint_allowed: boolean
+    service_endpoint_message: string
+  } | null>(null)
+  const [testingSec, setTestingSec] = useState(false)
+
+  async function runSecurityTest(kind: 'dlp' | 'ssrf', overrideUrl?: string) {
+    setTestingSec(true)
+    try {
+      const payload = kind === 'dlp' ? { text: dlpInput } : { url: overrideUrl ?? ssrfUrl }
+      const res = await apiJSON<any>('/api/v1/security/self-test', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      })
+      if (res.dlp) setDlpResult(res.dlp)
+      if (res.ssrf) setSsrfResult(res.ssrf)
+    } catch (e: any) {
+      notify('演练测试失败：' + (e?.message || '未知错误'))
+    } finally {
+      setTestingSec(false)
+    }
+  }
 
   function notify(msg: string) {
     setToast(msg)
@@ -191,7 +223,127 @@ export default function SecurityCenterPage() {
         </div>
       </div>
 
-      {/* Section 3: Built-in SSRF & Network Guard Info */}
+      {/* Section 3: Live DLP & SSRF Defense Self-Test Workbench */}
+      <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+            <FlaskConical className="h-4 w-4 text-[#047857]" />
+            安全防线实弹演练台（DLP 脱敏 + 双层 SSRF 预检）
+          </div>
+          <span className="rounded-full bg-[#E6F4EE] px-2.5 py-0.5 text-[10px] font-medium text-[#065F46]">
+            实时调用 Go 策略引擎 · 仅限超管
+          </span>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {/* DLP Tester */}
+          <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#1D2129]">1. DLP 敏感信息脱敏实测</span>
+              <button
+                type="button"
+                disabled={testingSec || !dlpInput.trim()}
+                onClick={() => runSecurityTest('dlp')}
+                className="rounded-lg bg-[#047857] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+              >
+                实弹脱敏
+              </button>
+            </div>
+            <textarea
+              id="security-dlp-input"
+              rows={3}
+              value={dlpInput}
+              onChange={(e) => setDlpInput(e.target.value)}
+              placeholder="粘贴包含手机号、身份证号、OpenAI/企坞/阿里云/腾讯云密钥或 PEM 私钥的文本..."
+              className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2.5 font-mono text-[11px] text-[#1D2129] focus:border-[#047857] focus:outline-none"
+            />
+            {dlpResult && (
+              <div className="space-y-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] p-3">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#065F46]">
+                  <span>命中 {dlpResult.hits} 处敏感信息</span>
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                    手机 {dlpResult.breakdown?.phones || 0}
+                  </span>
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                    身份证 {dlpResult.breakdown?.id_cards || 0}
+                  </span>
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                    密钥 {dlpResult.breakdown?.secret_tokens || 0}
+                  </span>
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                    私钥 {dlpResult.breakdown?.private_keys || 0}
+                  </span>
+                </div>
+                <div className="break-all rounded bg-white p-2 font-mono text-[11px] text-[#1D2129]">
+                  {dlpResult.redacted}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* SSRF Tester */}
+          <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                <Globe className="h-3.5 w-3.5 text-[#047857]" />
+                2. 双层 SSRF URL 拦截预检
+              </span>
+              <button
+                type="button"
+                disabled={testingSec || !ssrfUrl.trim()}
+                onClick={() => runSecurityTest('ssrf')}
+                className="rounded-lg bg-[#047857] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+              >
+                检测 URL
+              </button>
+            </div>
+            <input
+              id="security-ssrf-url"
+              value={ssrfUrl}
+              onChange={(e) => setSsrfUrl(e.target.value)}
+              placeholder="输入任意 URL 测试外网抓取与内网插件两套 SSRF 防线..."
+              className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-[11px] text-[#1D2129] focus:border-[#047857] focus:outline-none"
+            />
+            <div className="flex flex-wrap gap-1.5 text-[10px]">
+              {[
+                { label: 'AWS 元数据', url: 'http://169.254.169.254/latest/meta-data/' },
+                { label: '内部容器 RustFS', url: 'http://corpdock-rustfs:9000' },
+                { label: '企业局域网 ERP', url: 'http://192.168.1.50:8080/mcp' },
+              ].map((s) => (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={() => {
+                    setSsrfUrl(s.url)
+                    runSecurityTest('ssrf', s.url)
+                  }}
+                  className="rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                >
+                  试测：{s.label}
+                </button>
+              ))}
+            </div>
+            {ssrfResult && (
+              <div className="space-y-1.5 rounded-lg border border-[#EAECEF] bg-white p-3 text-[11px]">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="shrink-0 font-medium text-[#4E5969]">外网抓取/网页导入防线：</span>
+                  <span className={ssrfResult.external_crawl_allowed ? 'text-emerald-700' : 'text-rose-600'}>
+                    {ssrfResult.external_crawl_allowed ? '✓ 放行' : '⛔ 已拦截'} · {ssrfResult.external_crawl_message}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-2 border-t border-[#F2F3F5] pt-1.5">
+                  <span className="shrink-0 font-medium text-[#4E5969]">MCP / 插件端点防线：</span>
+                  <span className={ssrfResult.service_endpoint_allowed ? 'text-emerald-700' : 'text-rose-600'}>
+                    {ssrfResult.service_endpoint_allowed ? '✓ 放行' : '⛔ 已拦截'} · {ssrfResult.service_endpoint_message}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Section 4: Built-in SSRF & Network Guard Info */}
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-xs text-emerald-900">
         <div className="flex items-center gap-2 font-semibold">
           <ShieldCheck className="h-4 w-4 text-emerald-600" />

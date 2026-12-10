@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.52] - 2026-12-10
+### Added — Security Center Live DLP & Dual-Layer SSRF Self-Test Workbench + Cloud Key Patterns
+- **Expanded Enterprise DLP Engine (`policy_engine.go`)**: Added Alibaba Cloud AccessKey (`LTAI...`) and Tencent Cloud SecretId (`AKID...`) redaction patterns alongside OpenAI/CorpDock/GitHub/AWS keys, PEM private keys, Chinese ID cards, and mobile numbers, plus `RedactSensitiveTextDetailed` returning per-category match breakdown.
+- **Security Self-Test API (`POST /api/v1/security/self-test`)**: Added `super_admin`-only live dry-run endpoint verifying DLP redaction output and dual-layer SSRF checks (external web-crawl guard vs internal MCP/plugin service endpoint guard), covered by race-clean `security_selftest_test.go`.
+- **Interactive Security Center Workbench (`SecurityCenterPage.tsx` & `PolicyManagerPanel.tsx`)**: Added live DLP redaction tester and SSRF URL tester with 1-click preset probes (AWS metadata, internal `corpdock-rustfs`, enterprise LAN ERP); harmonized `PolicyManagerPanel.tsx` alert tint to `#F2FAF6`.
+
 ## [0.1.51] - 2026-12-10
 ### Fixed & Improved — OpenAI Gateway Standard Rate-Limit Headers, Agent RBAC, Metrics SQL Fix & SDK DX
 - **Standard Rate-Limit Headers & OpenAI Error Types (`openai_gateway_handlers.go`)**: Added `AllowWithInfo` returning exact remaining quota & window reset seconds, emitting `X-RateLimit-Limit-Requests`, `X-RateLimit-Remaining-Requests`, `X-RateLimit-Reset-Requests`, and `Retry-After` (on `429 rate_limit_error`) across `/v1/models` and `/v1/chat/completions`.
