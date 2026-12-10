@@ -23,17 +23,10 @@ func (s *Server) handleExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 	if format == "" {
 		format = "csv"
 	}
-	kw := strings.TrimSpace(r.URL.Query().Get("q"))
+	whereSQL, args := buildAuditQueryFilters(r)
 	q := `
 		SELECT id, actor_user_id, actor_name, channel, action, resource_type, resource_id, detail::text, ip_addr, created_at
-		FROM audit_logs
-	`
-	var args []any
-	if kw != "" {
-		q += ` WHERE actor_name ILIKE '%' || $1 || '%' OR action ILIKE '%' || $1 || '%' OR resource_id ILIKE '%' || $1 || '%' OR detail::text ILIKE '%' || $1 || '%'`
-		args = append(args, kw)
-	}
-	q += ` ORDER BY created_at DESC LIMIT 2000`
+		FROM audit_logs` + whereSQL + ` ORDER BY created_at DESC LIMIT 2000`
 
 	rows, err := s.store.Pool.Query(r.Context(), q, args...)
 	if err != nil {

@@ -888,6 +888,7 @@ export default function App() {
             kbs={kbs}
             departments={departments}
             health={health}
+            currentUserRole={currentUser?.role}
             onReloadGlobal={loadGlobal}
             onOpenSessionInChat={(sessionId, agentId) => {
               setActiveSidebarSessionId(sessionId)

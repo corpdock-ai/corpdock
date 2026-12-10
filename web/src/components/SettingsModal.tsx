@@ -70,56 +70,65 @@ interface Props {
     parser_driver?: string
     database?: string
   }
+  currentUserRole?: string
   onReloadGlobal: () => void
   onOpenSessionInChat: (sessionId: string, agentId?: string) => void
 }
 
+type MinRole = 'member' | 'dept_admin' | 'super_admin'
+
+function roleLevel(role?: string): number {
+  if (!role || role === 'super_admin') return 3
+  if (role === 'dept_admin') return 2
+  return 1
+}
+
 const SETTINGS_GROUPS: Array<{
   title: string
-  items: Array<{ id: SettingsSectionId; label: string; icon: any }>
+  items: Array<{ id: SettingsSectionId; label: string; icon: any; minRole?: MinRole }>
 }> = [
   {
     title: '工作台与个人',
     items: [
-      { id: 'general', label: '常规与模块显示', icon: Sliders },
-      { id: 'memory', label: '我的长期记忆', icon: Brain },
-      { id: 'credentials', label: '凭据保险库', icon: KeyRound },
+      { id: 'general', label: '常规与模块显示', icon: Sliders, minRole: 'member' },
+      { id: 'memory', label: '我的长期记忆', icon: Brain, minRole: 'member' },
+      { id: 'credentials', label: '凭据保险库', icon: KeyRound, minRole: 'super_admin' },
     ],
   },
   {
     title: '企业治理',
     items: [
-      { id: 'org', label: '组织与三端账号', icon: Users },
-      { id: 'billing', label: '计费与企业积分', icon: Coins },
-      { id: 'security', label: '安全与权限策略', icon: ShieldCheck },
-      { id: 'traces_audit', label: '对话追踪与审计', icon: Activity },
+      { id: 'org', label: '组织与三端账号', icon: Users, minRole: 'dept_admin' },
+      { id: 'billing', label: '计费与企业积分', icon: Coins, minRole: 'dept_admin' },
+      { id: 'security', label: '安全与权限策略', icon: ShieldCheck, minRole: 'dept_admin' },
+      { id: 'traces_audit', label: '对话追踪与审计', icon: Activity, minRole: 'dept_admin' },
     ],
   },
   {
     title: '模型',
-    items: [{ id: 'models', label: '模型管理', icon: Cpu }],
+    items: [{ id: 'models', label: '模型管理', icon: Cpu, minRole: 'super_admin' }],
   },
   {
     title: '发布与集成',
     items: [
-      { id: 'channels', label: 'IM 与网页嵌入', icon: Radio },
-      { id: 'api_gateway', label: 'API 集成 (OpenAI)', icon: Code2 },
+      { id: 'channels', label: 'IM 与网页嵌入', icon: Radio, minRole: 'dept_admin' },
+      { id: 'api_gateway', label: 'API 集成 (OpenAI)', icon: Code2, minRole: 'super_admin' },
     ],
   },
   {
     title: '数据与扩展',
     items: [
-      { id: 'vectorstore', label: '检索与图谱引擎', icon: Database },
-      { id: 'parser', label: '解析引擎', icon: FileSearch },
-      { id: 'storage', label: '存储引擎', icon: HardDrive },
-      { id: 'sandbox', label: '沙箱配置', icon: Box },
-      { id: 'web_search', label: '网络搜索', icon: Globe },
-      { id: 'wiki_engine', label: 'Wiki 引擎', icon: BookOpen },
+      { id: 'vectorstore', label: '检索与图谱引擎', icon: Database, minRole: 'super_admin' },
+      { id: 'parser', label: '解析引擎', icon: FileSearch, minRole: 'super_admin' },
+      { id: 'storage', label: '存储引擎', icon: HardDrive, minRole: 'super_admin' },
+      { id: 'sandbox', label: '沙箱配置', icon: Box, minRole: 'super_admin' },
+      { id: 'web_search', label: '网络搜索', icon: Globe, minRole: 'super_admin' },
+      { id: 'wiki_engine', label: 'Wiki 引擎', icon: BookOpen, minRole: 'super_admin' },
     ],
   },
   {
     title: '平台',
-    items: [{ id: 'about', label: '版本与系统状态', icon: Info }],
+    items: [{ id: 'about', label: '版本与系统状态', icon: Info, minRole: 'member' }],
   },
 ]
 
@@ -135,9 +144,16 @@ export default function SettingsModal({
   kbs,
   departments,
   health,
+  currentUserRole,
   onReloadGlobal,
   onOpenSessionInChat,
 }: Props) {
+  const userLvl = roleLevel(currentUserRole)
+  const visibleGroups = SETTINGS_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((it) => userLvl >= roleLevel(it.minRole || 'member')),
+  })).filter((g) => g.items.length > 0)
+  const allowedSectionIds = new Set(visibleGroups.flatMap((g) => g.items.map((it) => it.id)))
   const [toast, setToast] = useState('')
   const [traceAuditTab, setTraceAuditTab] = useState<'traces' | 'audit'>('traces')
 
@@ -185,7 +201,9 @@ export default function SettingsModal({
         apiJSON<any>('/api/v1/graph/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/wiki/plugins').catch(() => ({})),
         apiJSON<{ drivers: Record<string, any> }>('/api/v1/system/drivers').catch(() => ({ drivers: {} })),
-        apiJSON<any>('/api/v1/system/diagnostics').catch(() => null),
+        userLvl >= 2
+          ? apiJSON<any>('/api/v1/system/diagnostics').catch(() => null)
+          : Promise.resolve(null),
       ])
       const mods: Record<string, any> = mRes.modules || {}
       setModulesCfg(mods)
@@ -215,9 +233,12 @@ export default function SettingsModal({
 
   useEffect(() => {
     if (open) {
+      if (!allowedSectionIds.has(section)) {
+        onChangeSection('general')
+      }
       loadPluggableStates()
     }
-  }, [open])
+  }, [open, currentUserRole])
 
   if (!open) return null
 
@@ -300,7 +321,7 @@ export default function SettingsModal({
             </button>
           </div>
           <div className="flex gap-1.5 overflow-x-auto px-3 pb-2.5">
-            {SETTINGS_GROUPS.flatMap((g) => g.items).map((it) => {
+            {visibleGroups.flatMap((g) => g.items).map((it) => {
               const Icon = it.icon
               const active = section === it.id
               return (
@@ -333,7 +354,7 @@ export default function SettingsModal({
           </div>
 
           <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3.5">
-            {SETTINGS_GROUPS.map((grp) => (
+            {visibleGroups.map((grp) => (
               <div key={grp.title}>
                 <div className="mb-1 px-2.5 text-[11px] font-medium text-[#86909C]">{grp.title}</div>
                 <div className="space-y-0.5">
@@ -834,7 +855,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.36'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.37'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
                     </div>

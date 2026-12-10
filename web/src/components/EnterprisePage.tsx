@@ -14,6 +14,7 @@ import {
   RotateCw,
   Save,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   UserX,
@@ -51,6 +52,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [modules, setModules] = useState<Record<string, any>>({})
   const [toast, setToast] = useState('')
   const [auditKeyword, setAuditKeyword] = useState('')
+  const [auditDays, setAuditDays] = useState<0 | 1 | 7 | 30>(0)
+  const [auditSecurityOnly, setAuditSecurityOnly] = useState(false)
+  const [auditSecurityCount, setAuditSecurityCount] = useState(0)
 
   // New Embed channel form
   const [embName, setEmbName] = useState('')
@@ -120,9 +124,16 @@ export default function EnterprisePage({ section, agents, models, departments, o
       )
     }
     if (section === 'audit') {
+      const qs = new URLSearchParams()
+      if (auditDays > 0) qs.set('days', String(auditDays))
+      if (auditSecurityOnly) qs.set('security_only', '1')
+      const suffix = qs.toString() ? `?${qs.toString()}` : ''
       tasks.push(
-        apiJSON<{ items: AuditLogItem[] }>('/api/v1/audit/logs')
-          .then((au) => setAudits(au.items || []))
+        apiJSON<{ items: AuditLogItem[]; security_alert_count?: number }>(`/api/v1/audit/logs${suffix}`)
+          .then((au) => {
+            setAudits(au.items || [])
+            setAuditSecurityCount(au.security_alert_count ?? 0)
+          })
           .catch(() => {}),
       )
     }
@@ -138,7 +149,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
   useEffect(() => {
     loadEnterpriseData().catch(() => {})
-  }, [section])
+  }, [section, auditDays, auditSecurityOnly])
 
   async function addModel() {
     if (!mName.trim() || !mBase.trim() || !mModelId.trim()) return
@@ -1441,23 +1452,74 @@ export default function EnterprisePage({ section, agents, models, departments, o
       )}
 
       {/* ==================== AUDIT LOGS ==================== */}
-      {section === 'audit' && (
+      {section === 'audit' && (() => {
+        const SEC_SET = new Set([
+          'rbac_denied',
+          'login_failed',
+          'login_rate_limited',
+          'upload_blocked_executable',
+          'kb_upload_blocked',
+          'im_webhook_invalid_signature',
+          'im_blocked_unbound',
+          'im_blocked_offboarded',
+          'api_key_created',
+          'api_key_revoked',
+          'rollback_agent_version',
+          'override_skill_risk',
+          'set_user_password',
+          'reset_monthly_budgets',
+        ])
+        const buildExportQS = (fmt: 'csv' | 'json') => {
+          const qs = new URLSearchParams({ format: fmt })
+          if (auditKeyword.trim()) qs.set('q', auditKeyword.trim())
+          if (auditDays > 0) qs.set('days', String(auditDays))
+          if (auditSecurityOnly) qs.set('security_only', '1')
+          return qs.toString()
+        }
+        return (
         <div className="space-y-4">
-          <div className="flex items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
-            <Search className="h-3.5 w-3.5 text-[#86909C]" />
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
+            <Search className="h-3.5 w-3.5 shrink-0 text-[#86909C]" />
             <input
               value={auditKeyword}
               onChange={(e) => setAuditKeyword(e.target.value)}
-              placeholder="按操作人、动作类型（如 rotate_credential / publish_version）或资源 ID 筛选..."
-              className="flex-1 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:outline-none"
+              placeholder="按操作人、动作类型（如 rbac_denied / api_key_created / rollback）或资源 ID 筛选..."
+              className="min-w-[200px] flex-1 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:outline-none"
             />
-            <span className="text-[11px] text-[#86909C]">共 {filteredAudits.length} 条记录</span>
+            <button
+              type="button"
+              onClick={() => setAuditSecurityOnly((v) => !v)}
+              className={`inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition ${
+                auditSecurityOnly
+                  ? 'border-rose-300 bg-rose-50 text-rose-700'
+                  : 'border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969] hover:border-rose-300 hover:text-rose-700'
+              }`}
+            >
+              <ShieldAlert className="h-3 w-3" />
+              仅看安全告警
+              {auditSecurityCount > 0 && (
+                <span className="rounded-full bg-rose-600 px-1.5 py-0 font-mono text-[10px] text-white">
+                  {auditSecurityCount}
+                </span>
+              )}
+            </button>
+            <select
+              aria-label="按时间窗口筛选审计日志"
+              value={auditDays}
+              onChange={(e) => setAuditDays(Number(e.target.value) as 0 | 1 | 7 | 30)}
+              className="h-7 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2 text-[11px] text-[#1D2129]"
+            >
+              <option value={0}>全部时间</option>
+              <option value={1}>近 24 小时</option>
+              <option value={7}>近 7 天</option>
+              <option value={30}>近 30 天</option>
+            </select>
+            <span className="text-[11px] text-[#86909C]">共 {filteredAudits.length} 条</span>
             <button
               type="button"
               onClick={() => {
-                const qParam = auditKeyword.trim() ? `&q=${encodeURIComponent(auditKeyword.trim())}` : ''
                 downloadWithAuth(
-                  `/api/v1/audit/export?format=csv${qParam}`,
+                  `/api/v1/audit/export?${buildExportQS('csv')}`,
                   `corpdock-audit-${new Date().toISOString().slice(0, 10)}.csv`,
                 )
                   .then(() => notify('企业审计日志 CSV 已导出（UTF-8 BOM）'))
@@ -1466,17 +1528,37 @@ export default function EnterprisePage({ section, agents, models, departments, o
               className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
             >
               <Download className="h-3 w-3" />
-              导出 CSV
+              CSV
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                downloadWithAuth(
+                  `/api/v1/audit/export?${buildExportQS('json')}`,
+                  `corpdock-audit-${new Date().toISOString().slice(0, 10)}.json`,
+                )
+                  .then(() => notify('企业审计日志 JSON 已导出'))
+                  .catch((e) => notify('导出失败：' + e.message))
+              }}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+            >
+              <Download className="h-3 w-3" />
+              JSON
             </button>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-            <div className="flex items-center gap-2 border-b border-[#F2F3F5] px-5 py-3 text-xs font-semibold text-[#1D2129]">
-              <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              企业操作审计追踪（精确到秒）
+            <div className="flex items-center justify-between gap-2 border-b border-[#F2F3F5] px-5 py-3 text-xs font-semibold text-[#1D2129]">
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                企业操作审计追踪（精确到秒）
+              </span>
+              <span className="text-[11px] font-normal text-[#86909C]">
+                近 7 天高危安全与权限变更事件：{auditSecurityCount} 条
+              </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[760px] text-left text-xs">
                 <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                   <tr>
                     <th className="px-4 py-3 font-medium">时间</th>
@@ -1484,32 +1566,51 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     <th className="px-4 py-3 font-medium">来源端</th>
                     <th className="px-4 py-3 font-medium">审计动作</th>
                     <th className="px-4 py-3 font-medium">目标资源</th>
+                    <th className="px-4 py-3 font-medium">上下文摘要</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2F3F5]">
-                  {filteredAudits.map((a) => (
-                    <tr key={a.id} className="hover:bg-[#F7F8FA]/80">
-                      <td className="px-4 py-2.5 font-mono text-[11px] text-[#86909C]">
+                  {filteredAudits.map((a) => {
+                    const isSec = SEC_SET.has(a.action)
+                    const detailStr =
+                      a.detail && typeof a.detail === 'object' ? JSON.stringify(a.detail) : String(a.detail || '')
+                    return (
+                    <tr key={a.id} className={`hover:bg-[#F7F8FA]/80 ${isSec ? 'bg-rose-50/35' : ''}`}>
+                      <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-[#86909C]">
                         {new Date(a.created_at).toLocaleString()}
                       </td>
-                      <td className="px-4 py-2.5 font-medium text-[#1D2129]">{a.actor_name}</td>
-                      <td className="px-4 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5 font-medium text-[#1D2129]">{a.actor_name}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5">
                         <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] uppercase text-[#4E5969]">
                           {a.channel}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 font-mono font-medium text-[#065F46]">{a.action}</td>
-                      <td className="px-4 py-2.5 font-mono text-[#4E5969]">
+                      <td className="whitespace-nowrap px-4 py-2.5 font-mono font-medium">
+                        <span
+                          className={
+                            isSec
+                              ? 'rounded bg-rose-100 px-1.5 py-0.5 text-[11px] text-rose-800'
+                              : 'text-[#065F46]'
+                          }
+                        >
+                          {a.action}
+                        </span>
+                      </td>
+                      <td className="max-w-[220px] truncate px-4 py-2.5 font-mono text-[#4E5969]" title={`${a.resource_type}/${a.resource_id}`}>
                         {a.resource_type}/{a.resource_id}
                       </td>
+                      <td className="max-w-[260px] truncate px-4 py-2.5 font-mono text-[10px] text-[#86909C]" title={detailStr}>
+                        {detailStr && detailStr !== '{}' ? detailStr : '—'}
+                      </td>
                     </tr>
-                  ))}
+                  )})}
                 </tbody>
               </table>
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -671,11 +672,67 @@ func (s *Server) handleCreateAutomation(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name})
 }
 
+var securityAuditActions = []string{
+	"rbac_denied",
+	"login_failed",
+	"login_rate_limited",
+	"upload_blocked_executable",
+	"kb_upload_blocked",
+	"im_webhook_invalid_signature",
+	"im_blocked_unbound",
+	"im_blocked_offboarded",
+	"api_key_created",
+	"api_key_revoked",
+	"rollback_agent_version",
+	"override_skill_risk",
+	"set_user_password",
+	"reset_monthly_budgets",
+}
+
+func buildAuditQueryFilters(r *http.Request) (string, []any) {
+	var conds []string
+	var args []any
+	q := r.URL.Query()
+	if kw := strings.TrimSpace(q.Get("q")); kw != "" {
+		args = append(args, kw)
+		idx := len(args)
+		conds = append(conds, fmt.Sprintf("(actor_name ILIKE '%%' || $%d || '%%' OR action ILIKE '%%' || $%d || '%%' OR resource_type ILIKE '%%' || $%d || '%%' OR resource_id ILIKE '%%' || $%d || '%%' OR detail::text ILIKE '%%' || $%d || '%%')", idx, idx, idx, idx, idx))
+	}
+	if act := strings.TrimSpace(q.Get("action")); act != "" {
+		args = append(args, act)
+		conds = append(conds, fmt.Sprintf("action = $%d", len(args)))
+	}
+	if sec := strings.TrimSpace(q.Get("security_only")); sec == "1" || strings.EqualFold(sec, "true") {
+		args = append(args, securityAuditActions)
+		conds = append(conds, fmt.Sprintf("action = ANY($%d::text[])", len(args)))
+	}
+	if daysRaw := strings.TrimSpace(q.Get("days")); daysRaw != "" {
+		if d, err := strconv.Atoi(daysRaw); err == nil && d > 0 && d <= 365 {
+			args = append(args, d)
+			conds = append(conds, fmt.Sprintf("created_at >= NOW() - ($%d::int * INTERVAL '1 day')", len(args)))
+		}
+	}
+	if len(conds) == 0 {
+		return "", args
+	}
+	return " WHERE " + strings.Join(conds, " AND "), args
+}
+
 func (s *Server) handleListAuditLogs(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.store.Pool.Query(r.Context(), `
+	whereSQL, args := buildAuditQueryFilters(r)
+	limit := 150
+	if lRaw := strings.TrimSpace(r.URL.Query().Get("limit")); lRaw != "" {
+		if n, err := strconv.Atoi(lRaw); err == nil && n > 0 && n <= 500 {
+			limit = n
+		}
+	}
+	args = append(args, limit)
+	query := fmt.Sprintf(`
 		SELECT id, actor_user_id, actor_name, channel, action, resource_type, resource_id, detail, ip_addr, created_at
-		FROM audit_logs ORDER BY created_at DESC LIMIT 100
-	`)
+		FROM audit_logs%s ORDER BY created_at DESC LIMIT $%d
+	`, whereSQL, len(args))
+
+	rows, err := s.store.Pool.Query(r.Context(), query, args...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -694,5 +751,15 @@ func (s *Server) handleListAuditLogs(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	var secAlertCnt int
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT COUNT(*) FROM audit_logs
+		WHERE action = ANY($1::text[]) AND created_at >= NOW() - INTERVAL '7 days'
+	`, securityAuditActions).Scan(&secAlertCnt)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items":                items,
+		"count":                len(items),
+		"security_alert_count": secAlertCnt,
+	})
 }

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.37] - 2026-12-10
+### Added & Hardened — Server-Side Audit Log Explorer, Security Alerts Filter & Role-Gated Settings Navigation
+- **Unified Parameterized Audit Filtering & Security Alerts (`enterprise_handlers.go` + `export_diag_handlers.go` + `audit_filter_test.go`)**: Added shared `buildAuditQueryFilters` supporting `?q=`, `?action=`, `?days=1|7|30`, and `?security_only=1` (14 security/governance critical actions) across both `GET /api/v1/audit/logs` (with live 7-day `security_alert_count`) and `GET /api/v1/audit/export` (`csv` & `json`).
+- **Audit Logs UI Explorer (`EnterprisePage.tsx`)**: Added **仅看安全告警 (N)** rose toggle chip, time-window selector (`全部 / 24h / 7d / 30d`), dual **CSV + JSON** authenticated exports, rose highlighting on security alerts, and a **上下文摘要** JSON detail column.
+- **Role-Aware Settings Menu (`SettingsModal.tsx` + `App.tsx`)**: Filtered all 17 Settings sections by `minRole` (`member` sees 3 personal/status items with zero `403` diagnostics calls; `dept_admin` adds governance & IM; `super_admin` sees full platform infrastructure).
+
 ## [0.1.36] - 2026-12-10
 ### Fixed & Polished — Non-Admin RBAC 403 Fix in Assets/Connectors, Employee Portal Quick-Launch & Parity Matrix Sync
 - **P1 RBAC Fix (`AssetsPage.tsx` & `ConnectorsPage.tsx`)**: Replaced unconditional 6-API `Promise.all` (which fetched `super_admin`-only `/api/v1/credentials` and failed with `403` for `member`/`dept_admin` users opening Artifacts or Connectors!) with section-scoped loading (-83% redundant network requests) and graceful `.catch(...)` guards; upgraded Artifact downloads to JWT-safe `downloadWithAuth` and added `overflow-x-auto` table wrappers.
