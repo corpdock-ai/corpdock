@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
   AlertTriangle,
+  Bold,
   BookOpen,
   CheckCircle2,
   Code2,
+  Columns2,
   Database,
   Download,
   Edit3,
@@ -13,6 +15,7 @@ import {
   FileText,
   GitBranch,
   GitCompare,
+  Heading2,
   History,
   Link2,
   Lock,
@@ -23,6 +26,7 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  Table2,
   Trash2,
   Upload,
 } from 'lucide-react'
@@ -81,6 +85,27 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
   const [editTitle, setEditTitle] = useState('')
   const [editMD, setEditMD] = useState('')
   const [savingPage, setSavingPage] = useState(false)
+  const [splitPreview, setSplitPreview] = useState(true)
+  const [showLinkPicker, setShowLinkPicker] = useState(false)
+  const editorRef = useRef<HTMLTextAreaElement>(null)
+
+  function insertMarkdown(before: string, after = '', placeholder = '') {
+    const el = editorRef.current
+    if (!el) {
+      setEditMD((prev) => `${prev}${before}${placeholder}${after}`)
+      return
+    }
+    const start = el.selectionStart ?? editMD.length
+    const end = el.selectionEnd ?? editMD.length
+    const selected = editMD.slice(start, end) || placeholder
+    const next = editMD.slice(0, start) + before + selected + after + editMD.slice(end)
+    setEditMD(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      const cursor = start + before.length + selected.length + after.length
+      el.setSelectionRange(cursor, cursor)
+    })
+  }
 
   // Generation & Creation modals
   const [generating, setGenerating] = useState(false)
@@ -749,17 +774,183 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                   <input
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-sm font-semibold"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-sm font-semibold focus:border-[#047857] focus:outline-none"
                     placeholder="页面标题"
                   />
-                  <textarea
-                    value={editMD}
-                    onChange={(e) => setEditMD(e.target.value)}
-                    rows={22}
-                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-3 font-mono text-xs leading-relaxed text-[#1D2129]"
-                  />
+                  {/* Markdown Quick-Formatting Toolbar + [[Bi-directional Link]] Picker + Split Preview Toggle */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#F7F8FA] px-2.5 py-1.5">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => insertMarkdown('\n## ', '\n', '二级章节标题')}
+                        title="插入二级标题"
+                        className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[#4E5969] hover:bg-white hover:text-[#065F46]"
+                      >
+                        <Heading2 className="h-3.5 w-3.5" />
+                        标题
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => insertMarkdown('**', '**', '重点内容')}
+                        title="加粗文本"
+                        className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[#4E5969] hover:bg-white hover:text-[#065F46]"
+                      >
+                        <Bold className="h-3.5 w-3.5" />
+                        粗体
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => insertMarkdown('\n```bash\n', '\n```\n', '# 示例命令')}
+                        title="插入代码块"
+                        className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[#4E5969] hover:bg-white hover:text-[#065F46]"
+                      >
+                        <Code2 className="h-3.5 w-3.5" />
+                        代码块
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          insertMarkdown(
+                            '\n| 项目 | 责任人 | 说明 |\n| --- | --- | --- |\n| ',
+                            ' | 负责人 | 补充说明 |\n',
+                            '示例条目',
+                          )
+                        }
+                        title="插入标准 3 列表格"
+                        className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[#4E5969] hover:bg-white hover:text-[#065F46]"
+                      >
+                        <Table2 className="h-3.5 w-3.5" />
+                        表格
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          insertMarkdown(
+                            '\n```mermaid\nflowchart LR\n  A["发起申请"] --> B["部门审核"] --> C["归档执行"]\n```\n',
+                          )
+                        }
+                        title="插入 Mermaid 流程图模板"
+                        className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium text-[#4E5969] hover:bg-white hover:text-[#065F46]"
+                      >
+                        <GitBranch className="h-3.5 w-3.5" />
+                        Mermaid
+                      </button>
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setShowLinkPicker((v) => !v)}
+                          title="插入指向其他 Wiki 页面的 [[双链]]"
+                          className={`inline-flex h-7 items-center gap-1 rounded-md px-2 text-[11px] font-medium ${
+                            showLinkPicker
+                              ? 'bg-[#E6F4EE] text-[#065F46]'
+                              : 'text-[#4E5969] hover:bg-white hover:text-[#065F46]'
+                          }`}
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          插入双链
+                        </button>
+                        {showLinkPicker && (
+                          <div className="absolute left-0 top-8 z-30 max-h-56 w-56 overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-1.5 shadow-lg">
+                            <div className="px-2 py-1 text-[10px] font-semibold text-[#86909C]">
+                              选择目标 Wiki 页面
+                            </div>
+                            {pages
+                              .filter((p) => p.id !== activePage.id)
+                              .map((p) => (
+                                <button
+                                  key={p.id}
+                                  type="button"
+                                  onClick={() => {
+                                    insertMarkdown(`[[${p.title}]]`)
+                                    setShowLinkPicker(false)
+                                  }}
+                                  className="block w-full truncate rounded-lg px-2 py-1.5 text-left text-xs text-[#1D2129] hover:bg-[#E6F4EE] hover:text-[#065F46]"
+                                >
+                                  [[{p.title}]]
+                                </button>
+                              ))}
+                            {pages.filter((p) => p.id !== activePage.id).length === 0 && (
+                              <div className="px-2 py-2 text-[11px] text-[#86909C]">暂无其他页面</div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSplitPreview((v) => !v)}
+                      className={`inline-flex h-7 items-center gap-1 rounded-md border px-2.5 text-[11px] font-medium transition ${
+                        splitPreview
+                          ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                          : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#047857]'
+                      }`}
+                    >
+                      <Columns2 className="h-3.5 w-3.5" />
+                      {splitPreview ? '分屏预览中' : '开启分屏预览'}
+                    </button>
+                  </div>
+
+                  <div className={splitPreview ? 'grid gap-3 xl:grid-cols-2' : ''}>
+                    <textarea
+                      ref={editorRef}
+                      value={editMD}
+                      onChange={(e) => setEditMD(e.target.value)}
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                          e.preventDefault()
+                          handleSavePage()
+                        }
+                      }}
+                      rows={22}
+                      className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-3 font-mono text-xs leading-relaxed text-[#1D2129] focus:border-[#047857] focus:bg-white focus:outline-none"
+                    />
+                    {splitPreview && (
+                      <div className="max-h-[468px] overflow-y-auto rounded-xl border border-[#E5E7EB] bg-white p-4">
+                        <div className="mb-2 border-b border-[#F2F3F5] pb-1 text-[10px] font-semibold uppercase tracking-wide text-[#86909C]">
+                          实时渲染预览
+                        </div>
+                        <article className="max-w-none text-xs text-[#1D2129] [&_blockquote]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-[#047857] [&_blockquote]:bg-[#E6F4EE]/45 [&_blockquote]:px-3 [&_blockquote]:py-1.5 [&_code]:rounded [&_code]:bg-[#F2F3F5] [&_code]:px-1 [&_code]:font-mono [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h2]:text-sm [&_h2]:font-semibold [&_h3]:mt-3 [&_h3]:font-semibold [&_p]:my-1.5 [&_p]:leading-6 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[#1D2129] [&_pre]:p-3 [&_pre]:text-[11px] [&_pre]:text-slate-100 [&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#E5E7EB] [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-[#E5E7EB] [&_th]:bg-[#F7F8FA] [&_th]:px-2 [&_th]:py-1 [&_ul]:list-disc [&_ul]:pl-4">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            urlTransform={(url) => {
+                              const trimmed = (url || '').trim()
+                              if (/^(wiki:\/\/|https?:\/\/|mailto:|\/|#)/i.test(trimmed)) return trimmed
+                              return ''
+                            }}
+                            components={{
+                              code({ className, children, ...props }) {
+                                const match = /language-(\w+)/.exec(className || '')
+                                const codeStr = String(children).replace(/\n$/, '')
+                                if (match && match[1].toLowerCase() === 'mermaid') {
+                                  return <MermaidDiagram chart={codeStr} />
+                                }
+                                return (
+                                  <code className={className} {...props}>
+                                    {children}
+                                  </code>
+                                )
+                              },
+                              a({ href, children }) {
+                                if (href && href.startsWith('wiki://')) {
+                                  return (
+                                    <span className="mx-0.5 inline-flex items-center gap-0.5 rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[11px] font-medium text-[#065F46]">
+                                      <Link2 className="h-2.5 w-2.5" />
+                                      {children}
+                                    </span>
+                                  )
+                                }
+                                return <span className="text-[#065F46] underline">{children}</span>
+                              },
+                            }}
+                          >
+                            {preprocessWikiLinks(editMD || '*空白文档*')}
+                          </ReactMarkdown>
+                        </article>
+                      </div>
+                    )}
+                  </div>
                   <div className="text-[11px] text-[#86909C]">
-                    提示：支持标准 Markdown、<code>[[页面标题]]</code> 双向链接与 <code>```mermaid</code> 架构图代码块；保存会自动快照历史版本供随时回滚。
+                    提示：按 <kbd className="rounded border border-[#E5E7EB] bg-[#F7F8FA] px-1 font-mono text-[10px]">⌘S</kbd> 快速保存修订；支持标准 Markdown、<code>[[页面标题]]</code> 双向链接与 <code>```mermaid</code> 架构图代码块。
                   </div>
                 </div>
               ) : (

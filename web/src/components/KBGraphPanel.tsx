@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
+  Copy,
+  Download,
   GitBranch,
   Layers,
   Network,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Settings2,
   Sparkles,
@@ -279,6 +282,49 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       body: JSON.stringify({ base_url: lrCfg.lightrag_base_url, api_key: lrCfg.lightrag_api_key }),
     })
     setLrTestMsg(res.ok ? `连接成功 (${res.latency_ms}ms)` : `连接失败：${res.error}`)
+  }
+
+  function exportGraphMermaid() {
+    const idMap = new Map<string, string>()
+    const safeLabel = (s: string) => s.replace(/"/g, "'").replace(/\n/g, ' ')
+    const lines = ['flowchart LR']
+    const visibleNames = new Set(filteredEntities.map((e) => e.name.toLowerCase()))
+    filteredEntities.slice(0, 60).forEach((e, idx) => {
+      const nid = `N${idx + 1}`
+      idMap.set(e.name.toLowerCase(), nid)
+      lines.push(`  ${nid}["${safeLabel(e.name)}"]`)
+    })
+    for (const r of relations) {
+      if (!visibleNames.has(r.source_entity.toLowerCase()) || !visibleNames.has(r.target_entity.toLowerCase())) {
+        continue
+      }
+      const s = idMap.get(r.source_entity.toLowerCase())
+      const t = idMap.get(r.target_entity.toLowerCase())
+      if (s && t) {
+        lines.push(`  ${s} -->|"${safeLabel(r.relation)}"| ${t}`)
+      }
+    }
+    navigator.clipboard?.writeText(lines.join('\n'))
+    onNotify(`已复制 Mermaid 图谱代码（${idMap.size} 个实体）`)
+  }
+
+  function exportGraphJSON() {
+    const payload = {
+      kb_id: kbId,
+      exported_at: new Date().toISOString(),
+      filter_type: filterType || 'all',
+      keyword: keyword.trim(),
+      entities: filteredEntities,
+      relations: filteredRelations,
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-kg-${kbId}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    onNotify(`已导出图谱 JSON（${filteredEntities.length} 实体 · ${filteredRelations.length} 关系）`)
   }
 
   const filteredEntities = useMemo(
@@ -560,14 +606,70 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   )
                 })}
               </div>
-              <div className="flex items-center gap-1 text-[11px] text-[#4E5969]">
-                <button onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))} className="rounded p-1 hover:bg-white">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#4E5969]">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2 top-1.5 h-3 w-3 text-[#86909C]" />
+                  <input
+                    value={keyword}
+                    onChange={(e) => setKeyword(e.target.value)}
+                    placeholder="检索节点..."
+                    aria-label="检索知识图谱节点"
+                    className="h-6 w-28 rounded-md border border-[#E5E7EB] bg-white pl-6 pr-2 text-[11px] text-[#1D2129] focus:w-36 focus:border-[#047857] focus:outline-none transition-all"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
+                  title="缩小画布"
+                  className="rounded p-1 hover:bg-white"
+                >
                   <ZoomOut className="h-3.5 w-3.5" />
                 </button>
                 <span className="w-9 text-center font-mono text-[10px]">{Math.round(zoom * 100)}%</span>
-                <button onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))} className="rounded p-1 hover:bg-white">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}
+                  title="放大画布"
+                  className="rounded p-1 hover:bg-white"
+                >
                   <ZoomIn className="h-3.5 w-3.5" />
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1)
+                    setDragPositions({})
+                    setSelectedEntity('')
+                    setKeyword('')
+                    setFilterType('')
+                  }}
+                  title="重置缩放、筛选与节点位置"
+                  className="rounded p-1 hover:bg-white hover:text-[#065F46]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+                {entities.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={exportGraphMermaid}
+                      title="复制当前子图为 Mermaid flowchart 代码"
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 text-[10px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                    >
+                      <Copy className="h-2.5 w-2.5" />
+                      Mermaid
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exportGraphJSON}
+                      title="导出当前图谱实体与关系 JSON"
+                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 text-[10px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                    >
+                      <Download className="h-2.5 w-2.5" />
+                      JSON
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -610,7 +712,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                           y1={s.y}
                           x2={t.x}
                           y2={t.y}
-                          stroke={highlighted ? '#165DFF' : '#CBD5E1'}
+                          stroke={highlighted ? '#047857' : '#CBD5E1'}
                           strokeWidth={highlighted ? 2.2 : 1.3}
                           markerEnd="url(#cd-arrow)"
                         />
@@ -620,8 +722,8 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                           width={Math.min(88, r.relation.length * 11 + 16)}
                           height={16}
                           rx={8}
-                          fill={highlighted ? '#EDF2FE' : '#FFFFFF'}
-                          stroke={highlighted ? '#165DFF' : '#E5E7EB'}
+                          fill={highlighted ? '#E6F4EE' : '#FFFFFF'}
+                          stroke={highlighted ? '#047857' : '#E5E7EB'}
                           strokeWidth={0.8}
                         />
                         <text
@@ -629,7 +731,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                           y={my + 2.5}
                           textAnchor="middle"
                           fontSize="9"
-                          fill={highlighted ? '#165DFF' : '#64748B'}
+                          fill={highlighted ? '#065F46' : '#64748B'}
                         >
                           {r.relation.length > 7 ? r.relation.slice(0, 7) + '…' : r.relation}
                         </text>

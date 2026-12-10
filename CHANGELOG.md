@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.41] - 2026-12-10
+### Added & Polished — Knowledge Graph Explorer Export & Living Wiki Markdown Toolbar + Split Preview
+- **Knowledge Graph Explorer (`web/src/components/KBGraphPanel.tsx`)**: Added inline canvas node search input, 1-click view/filter/position reset, 1-click **Mermaid** (`flowchart LR`) clipboard export, and **JSON** subgraph export; harmonized edge highlight colors from legacy blue (`#165DFF`) to deep forest-emerald (`#047857`).
+- **Living Wiki Editor Upgrade (`web/src/components/WikiPage.tsx`)**: Added cursor-aware Markdown quick-formatting toolbar (`H2`, bold, code block, 3-column table, Mermaid flowchart), interactive **`[[插入双链]]`** page picker dropdown, live **分屏实时预览** split-pane toggle (with live Mermaid & wiki-link rendering), and `⌘S / Ctrl+S` save shortcut.
+
 ## [0.1.40] - 2026-12-10
 ### Added & Polished — Inline Session Rename, Citation Full-Doc Reader & Keyboard Shortcuts Popover
 - **Inline Session Rename (`web/src/App.tsx`, `ChatWorkbench.tsx`)**: Added click-pencil and double-click inline title editing on recent conversations in both the main sidebar and workbench sidebar, persisting directly via `PATCH /api/v1/sessions/{id}` on `Enter` / blur with `Esc` cancel.
