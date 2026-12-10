@@ -101,7 +101,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
   async function loadAll() {
     const [c, cr, ap, us] = await Promise.all([
       apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
-      apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials'),
+      apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials').catch(() => ({ items: [] })),
       apiJSON<{ items: ApprovalItem[] }>('/api/v1/approvals').catch(() => ({ items: [] })),
       apiJSON<{ items: UserItem[] }>('/api/v1/users').catch(() => ({ items: [] })),
     ])

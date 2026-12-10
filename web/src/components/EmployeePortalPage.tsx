@@ -79,7 +79,7 @@ export default function EmployeePortalPage({
   return (
     <div className="mx-auto max-w-[1400px] space-y-6 p-6">
       {/* Hero Banner */}
-      <div className="rounded-2xl border border-[#A7D7C0] bg-gradient-to-r from-[#EDF2FE] via-white to-[#F0F7FF] p-6">
+      <div className="rounded-2xl border border-[#A7D7C0] bg-gradient-to-r from-[#E6F4EE]/75 via-white to-[#F2FAF6] p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#065F46] shadow-2xs">
@@ -126,6 +126,49 @@ export default function EmployeePortalPage({
           <span className="text-[11px] text-[#86909C]">支持点击示例问题一键直达对话</span>
         </div>
 
+        {visibleAgents.length === 0 ? (
+          <div className="rounded-2xl border border-[#A7D7C0]/80 bg-white p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="max-w-2xl space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F4EE] px-2.5 py-0.5 text-[11px] font-medium text-[#065F46]">
+                  <Sparkles className="h-3 w-3" />
+                  开箱即用 · 内置 33 工具通用企业助手
+                </div>
+                <h3 className="text-base font-semibold text-[#1D2129]">
+                  当前尚未发布专属智能体，可直接开启全能力通用对话
+                </h3>
+                <p className="text-xs leading-relaxed text-[#4E5969]">
+                  已自动挂载当前部门可见的 {kbs.length} 个企业知识库、Living Wiki、联网搜索与断网数据分析沙箱；也可前往「智能体」页为各部门定制专属提示词与工具白名单。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onLaunchChat({})}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#047857] px-4 py-2.5 text-xs font-medium text-white shadow-xs hover:bg-[#065F46]"
+              >
+                立即开启通用对话
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+              {[
+                '查询公司最新差旅住宿上限、餐补及审批流要求（附原文出处）',
+                '检索企业 Living Wiki 中的核心制度并整理一页速查清单',
+                '帮我写一段 Python 脚本分析即将上传的销售明细并输出中文柱状图',
+              ].map((sp) => (
+                <button
+                  key={sp}
+                  type="button"
+                  onClick={() => onLaunchChat({ prompt: sp })}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] px-3 py-2.5 text-left text-xs text-[#4E5969] transition hover:border-[#047857]/50 hover:bg-[#E6F4EE]/50 hover:text-[#065F46]"
+                >
+                  <span className="line-clamp-2">{sp}</span>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {visibleAgents.map((a) => (
             <div
@@ -205,6 +248,7 @@ export default function EmployeePortalPage({
             </div>
           ))}
         </div>
+        )}
       </section>
 
       {/* Featured Skills & Slash Commands 2-Column Strip */}

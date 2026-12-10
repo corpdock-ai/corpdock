@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.36] - 2026-12-10
+### Fixed & Polished — Non-Admin RBAC 403 Fix in Assets/Connectors, Employee Portal Quick-Launch & Parity Matrix Sync
+- **P1 RBAC Fix (`AssetsPage.tsx` & `ConnectorsPage.tsx`)**: Replaced unconditional 6-API `Promise.all` (which fetched `super_admin`-only `/api/v1/credentials` and failed with `403` for `member`/`dept_admin` users opening Artifacts or Connectors!) with section-scoped loading (-83% redundant network requests) and graceful `.catch(...)` guards; upgraded Artifact downloads to JWT-safe `downloadWithAuth` and added `overflow-x-auto` table wrappers.
+- **Employee Portal Empty-State & Palette (`EmployeePortalPage.tsx`)**: Harmonized Hero banner from legacy blue gradient to deep forest-emerald (`#E6F4EE` → `#F2FAF6`) and added an actionable 0-custom-agent 33-tool universal quick-launch card with 3 clickable enterprise starter prompts.
+- **Documentation (`docs/WMA_PARITY.md`)**: Synced the complete WorkBuddy Enterprise + WeKnora parity matrix to `v0.1.36`.
+
 ## [0.1.35] - 2026-12-10
 ### Added & Updated — GitHub Actions CI Pipeline & Full Open-Source Documentation Overhaul
 - **GitHub Actions CI (`.github/workflows/ci.yml`)**: Automated CI on push & PR running Go 1.26 (`go vet`, `go test -race -count=1`, static binary build), Node 22 React/TS production build (`tsc -b && vite build`), zero-secret scanning, upstream MIT attribution verification, and `bash -n` syntax validation on backup/restore scripts.

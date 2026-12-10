@@ -29,6 +29,7 @@ import {
   RuntimeItem,
   SkillItem,
   apiJSON,
+  downloadWithAuth,
   formatBytes,
 } from '../lib/api'
 
@@ -105,20 +106,27 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
   async function refreshAll() {
     setLoading(true)
     try {
-      const [sk, co, cr, ar, au, rt] = await Promise.all([
-        apiJSON<{ items: SkillItem[] }>('/api/v1/skills'),
-        apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
-        apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials'),
-        apiJSON<{ items: ArtifactItem[] }>('/api/v1/artifacts'),
-        apiJSON<{ items: AutomationItem[] }>('/api/v1/automations'),
-        apiJSON<{ items: RuntimeItem[] }>('/api/v1/runtimes'),
-      ])
-      setSkills(sk.items || [])
-      setConnectors(co.items || [])
-      setCredentials(cr.items || [])
-      setArtifacts(ar.items || [])
-      setAutomations(au.items || [])
-      setRuntimes(rt.items || [])
+      // Section-scoped fetch avoids 83% redundant requests and prevents non-super_admin
+      // users from hitting 403 on /api/v1/credentials when viewing their own artifacts!
+      if (section === 'skills') {
+        const sk = await apiJSON<{ items: SkillItem[] }>('/api/v1/skills')
+        setSkills(sk.items || [])
+      } else if (section === 'connectors') {
+        const co = await apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors')
+        setConnectors(co.items || [])
+      } else if (section === 'credentials') {
+        const cr = await apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials')
+        setCredentials(cr.items || [])
+      } else if (section === 'artifacts') {
+        const ar = await apiJSON<{ items: ArtifactItem[] }>('/api/v1/artifacts')
+        setArtifacts(ar.items || [])
+      } else if (section === 'automations') {
+        const au = await apiJSON<{ items: AutomationItem[] }>('/api/v1/automations')
+        setAutomations(au.items || [])
+      } else if (section === 'runtimes') {
+        const rt = await apiJSON<{ items: RuntimeItem[] }>('/api/v1/runtimes')
+        setRuntimes(rt.items || [])
+      }
     } finally {
       setLoading(false)
     }
@@ -685,8 +693,8 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
             ))}
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-            <table className="w-full text-left text-xs">
+          <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white">
+            <table className="w-full min-w-[720px] text-left text-xs">
               <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                 <tr>
                   <th className="px-4 py-3 font-medium">产物文件名</th>
@@ -779,14 +787,18 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                                 溯源
                               </button>
                             )}
-                            <a
-                              href={a.download_url}
-                              download={a.filename}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadWithAuth(a.download_url, a.filename).catch((e) =>
+                                  notify('下载失败：' + (e?.message || '未知错误')),
+                                )
+                              }
                               className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#065F46]"
                             >
                               <Download className="h-3 w-3" />
                               下载
-                            </a>
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -861,8 +873,8 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
 
       {/* ==================== RUNTIMES ==================== */}
       {section === 'runtimes' && (
-        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-          <table className="w-full text-left text-xs">
+        <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white">
+          <table className="w-full min-w-[720px] text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
               <tr>
                 <th className="px-4 py-3 font-medium">沙箱容器 / 驱动</th>
