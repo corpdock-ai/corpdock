@@ -11,6 +11,8 @@ import {
   Edit3,
   FileCode2,
   FileText,
+  GitBranch,
+  GitCompare,
   History,
   Link2,
   Lock,
@@ -18,6 +20,7 @@ import {
   RefreshCw,
   RotateCcw,
   Save,
+  Search,
   ShieldAlert,
   Sparkles,
   Trash2,
@@ -31,8 +34,11 @@ import {
   WikiSpaceItem,
   apiHeaders,
   apiJSON,
+  downloadWithAuth,
 } from '../lib/api'
 import MermaidDiagram from './MermaidDiagram'
+import WikiBacklinkGraph from './WikiBacklinkGraph'
+import WikiRevisionDiffModal from './WikiRevisionDiffModal'
 
 interface Props {
   kbs: KBItem[]
@@ -66,6 +72,9 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
   const [revisions, setRevisions] = useState<WikiRevisionItem[]>([])
   const [lintReport, setLintReport] = useState<WikiLintReportItem | null>(null)
   const [rightTab, setRightTab] = useState<'links' | 'revisions' | 'lint'>('links')
+  const [centerMode, setCenterMode] = useState<'reader' | 'graph'>('reader')
+  const [pageSearch, setPageSearch] = useState('')
+  const [diffRevision, setDiffRevision] = useState<WikiRevisionItem | null>(null)
 
   // Editor state
   const [editing, setEditing] = useState(false)
@@ -97,6 +106,16 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
 
   const activeSpace = useMemo(() => spaces.find((s) => s.id === activeSpaceId) || null, [spaces, activeSpaceId])
   const activePage = useMemo(() => pages.find((p) => p.id === activePageId) || null, [pages, activePageId])
+  const filteredPages = useMemo(() => {
+    const kw = pageSearch.trim().toLowerCase()
+    if (!kw) return pages
+    return pages.filter(
+      (p) =>
+        p.title.toLowerCase().includes(kw) ||
+        p.slug.toLowerCase().includes(kw) ||
+        p.page_type.toLowerCase().includes(kw),
+    )
+  }, [pages, pageSearch])
 
   async function loadSpaces(preferId?: string) {
     const res = await apiJSON<{ items: WikiSpaceItem[] }>('/api/v1/wikis')
@@ -414,14 +433,35 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
               <Database className="h-3.5 w-3.5" />
               同步回知识库
             </button>
-            <a
-              href={`/api/v1/wikis/${activeSpace.id}/export`}
+            <button
+              type="button"
+              onClick={() => setCenterMode((m) => (m === 'graph' ? 'reader' : 'graph'))}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+                centerMode === 'graph'
+                  ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                  : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]'
+              }`}
+              title="可视化查看当前空间的全部双链关系、枢纽页、孤立页与待补齐断链"
+            >
+              <GitBranch className="h-3.5 w-3.5" />
+              {centerMode === 'graph' ? '返回正文阅读' : '双链图谱'}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await downloadWithAuth(`/api/v1/wikis/${activeSpace.id}/export`, `corpdock-wiki-${activeSpace.id}.zip`)
+                  notify('已开始下载 Wiki Markdown 归档 ZIP')
+                } catch (e: any) {
+                  notify('导出失败：' + (e?.message || e))
+                }
+              }}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
               title="导出全部 Markdown ZIP 并自动归档到对象存储"
             >
               <Download className="h-3.5 w-3.5" />
               导出 ZIP
-            </a>
+            </button>
           </div>
         )}
       </div>
@@ -554,15 +594,29 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             </div>
           )}
 
-          <div className="max-h-[600px] space-y-1 overflow-y-auto pr-1">
-            {pages.length === 0 ? (
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
+            <input
+              id="wiki-page-search"
+              name="wiki_page_search"
+              value={pageSearch}
+              onChange={(e) => setPageSearch(e.target.value)}
+              placeholder="筛选目录页..."
+              className="h-7 w-full rounded-lg border border-[#EAECEF] bg-[#F7F8FA] pl-7 pr-2 text-xs text-[#1D2129] focus:border-[#047857] focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          <div className="max-h-[560px] space-y-1 overflow-y-auto pr-1">
+            {filteredPages.length === 0 ? (
               <div className="py-10 text-center text-xs text-[#86909C]">
-                {activeSpace?.source_type === 'code'
-                  ? '请先上传代码仓 .zip 并点击「一键生成 Wiki」'
-                  : '点击右上角「一键生成 Wiki」自动合成活文档'}
+                {pages.length === 0
+                  ? activeSpace?.source_type === 'code'
+                    ? '请先上传代码仓 .zip 并点击「一键生成 Wiki」'
+                    : '点击右上角「一键生成 Wiki」自动合成活文档'
+                  : '未找到匹配的 Wiki 页面'}
               </div>
             ) : (
-              pages.map((p) => {
+              filteredPages.map((p) => {
                 const active = p.id === activePageId
                 const badge = PAGE_TYPE_BADGE[p.page_type] || PAGE_TYPE_BADGE.concept
                 const isChild = p.parent_slug !== '' && p.slug !== 'overview'
@@ -605,9 +659,39 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
           </div>
         </div>
 
-        {/* CENTER PANE: Rich Markdown + Mermaid.js Viewer / Inline Editor */}
+        {/* CENTER PANE: Rich Markdown + Mermaid.js Viewer / Inline Editor / Visual Backlink Graph */}
         <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 lg:col-span-6">
-          {!activePage ? (
+          {centerMode === 'graph' ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between border-b border-[#F2F3F5] pb-2.5">
+                <div>
+                  <h2 className="text-sm font-bold text-[#1D2129]">双链知识图谱 · {activeSpace?.name}</h2>
+                  <p className="text-[11px] text-[#86909C]">实时映射本空间全部 `[[双向链接]]`、枢纽页、孤立节点与断裂引用</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCenterMode('reader')}
+                  className="rounded-lg border border-[#EAECEF] px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                >
+                  切回正文
+                </button>
+              </div>
+              <WikiBacklinkGraph
+                pages={pages}
+                activePageId={activePageId}
+                onSelectPage={(pid) => {
+                  setActivePageId(pid)
+                  setEditing(false)
+                  setCenterMode('reader')
+                }}
+                onCreateMissingTarget={(title) => {
+                  setNewPageTitle(title)
+                  setShowCreatePage(true)
+                  notify(`已为断裂双链「${title}」预填新建页标题，点击左侧「添加」即可补齐`)
+                }}
+              />
+            </div>
+          ) : !activePage ? (
             <div className="py-24 text-center text-xs text-[#86909C]">请在左侧选择一个 Wiki 页面阅读或编辑</div>
           ) : (
             <div className="space-y-4">
@@ -849,13 +933,24 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                     <div className="mt-1 text-[10px] text-[#86909C]">
                       {rv.editor} · {new Date(rv.created_at).toLocaleString()}
                     </div>
-                    <button
-                      onClick={() => handleRestoreRevision(rv.revision)}
-                      className="mt-2 inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-medium text-[#065F46] hover:border-[#047857]"
-                    >
-                      <RotateCcw className="h-2.5 w-2.5" />
-                      回滚到此版本
-                    </button>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDiffRevision(rv)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#A7D7C0] bg-[#F2FAF6] px-2 py-0.5 text-[10px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                      >
+                        <GitCompare className="h-2.5 w-2.5" />
+                        对比差异
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRestoreRevision(rv.revision)}
+                        className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                      >
+                        <RotateCcw className="h-2.5 w-2.5" />
+                        回滚到此版本
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -922,6 +1017,15 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
           )}
         </div>
       </div>
+      <WikiRevisionDiffModal
+        open={Boolean(diffRevision)}
+        revision={diffRevision}
+        currentTitle={activePage?.title || ''}
+        currentRevision={activePage?.revision || 1}
+        currentMD={activePage?.content_md || ''}
+        onClose={() => setDiffRevision(null)}
+        onRestore={(rev) => handleRestoreRevision(rev)}
+      />
     </div>
   )
 }

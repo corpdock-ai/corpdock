@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.21] - 2026-12-10
+### Added — Living Wiki Visual Backlink Graph & Revision Line-Diff Viewer
+- **Interactive Wiki Backlink Graph (`web/src/components/WikiBacklinkGraph.tsx`)**: Zero-dependency SVG radial knowledge network visualizing all `[[outbound_links]]` across a Wiki space, distinguishing hub pages, connected nodes, orphan pages (amber), and broken links (dashed rose — clickable for 1-click page creation), with live hover telemetry and 1-click page navigation.
+- **Revision Line-Diff Modal (`web/src/components/WikiRevisionDiffModal.tsx`)**: Pure LCS line-level diff viewer (`+N / -M` stats, highlighted additions/deletions) comparing any historical `wiki_revisions` snapshot against the current page before confirming rollback.
+- **Wiki Workbench Enhancements (`WikiPage.tsx`)**: Added instant directory tree filter search (`筛选目录页...`) and switched **导出 ZIP** to authenticated `downloadWithAuth` so exports work reliably in strict JWT mode.
+
 ## [0.1.20] - 2026-12-10
 ### Fixed & Improved — Chat Workbench Pro UX Polish & Parallel Tool Card Mapping
 - **Parallel Tool Result Ordering Fix (`AgentChatPanel.tsx`)**: Fixed `buildDisplayBlocks` to match `tool_result` events by exact tool name in FIFO order (instead of reverse-walking unresolved blocks), preventing swapped outputs during parallel read-only multi-tool turns, and surfaced a live **`⚡ 并发 ×N`** pill on `ToolInspectorCard`.
