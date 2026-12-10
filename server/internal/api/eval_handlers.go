@@ -112,6 +112,57 @@ func (s *Server) handleCreateEvalSuite(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": body.Name, "case_count": len(body.Cases)})
 }
 
+func (s *Server) handleUpdateEvalSuite(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可编辑评测集"})
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		Name        string     `json:"name"`
+		Description string     `json:"description"`
+		Cases       []drivers.EvalCase `json:"cases"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if len(body.Cases) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "评测集至少保留 1 条用例"})
+		return
+	}
+	if len(body.Cases) > 20 {
+		body.Cases = body.Cases[:20]
+	}
+	for i := range body.Cases {
+		if strings.TrimSpace(body.Cases[i].ID) == "" {
+			body.Cases[i].ID = fmt.Sprintf("case-%d", i+1)
+		}
+		if strings.TrimSpace(body.Cases[i].Name) == "" {
+			body.Cases[i].Name = fmt.Sprintf("用例 #%d", i+1)
+		}
+	}
+	casesB, _ := json.Marshal(body.Cases)
+	tag, err := s.store.Pool.Exec(r.Context(), `
+		UPDATE eval_suites
+		SET name=COALESCE(NULLIF($2,''), name),
+		    description=COALESCE(NULLIF($3,''), description),
+		    cases=$4::jsonb
+		WHERE id=$1
+	`, id, strings.TrimSpace(body.Name), strings.TrimSpace(body.Description), string(casesB))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "eval suite not found"})
+		return
+	}
+	s.audit(r.Context(), r, "update_eval_suite", "eval_suite", id, map[string]any{"cases": len(body.Cases)})
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "case_count": len(body.Cases), "status": "updated"})
+}
+
 func (s *Server) handleDeleteEvalSuite(w http.ResponseWriter, r *http.Request) {
 	p := PrincipalFromContext(r.Context())
 	if !p.IsDeptOrSuperAdmin() {

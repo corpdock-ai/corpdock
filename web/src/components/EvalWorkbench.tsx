@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   XCircle,
 } from 'lucide-react'
 import { ModelItem, apiJSON } from '../lib/api'
@@ -146,6 +147,17 @@ export default function EvalWorkbench() {
   const [newMustNot, setNewMustNot] = useState('')
   const [newTools, setNewTools] = useState('kb_search')
   const [newPersona, setNewPersona] = useState('user-admin')
+
+  // Inline add-case state for existing suite
+  const [showAddCase, setShowAddCase] = useState(false)
+  const [acName, setAcName] = useState('')
+  const [acPrompt, setAcPrompt] = useState('')
+  const [acContain, setAcContain] = useState('')
+  const [acNotContain, setAcNotContain] = useState('')
+  const [acTools, setAcTools] = useState('')
+  const [acPersona, setAcPersona] = useState('user-admin')
+  const [acCitations, setAcCitations] = useState(false)
+  const [savingCase, setSavingCase] = useState(false)
 
   function notify(msg: string) {
     setToast(msg)
@@ -320,6 +332,103 @@ export default function EvalWorkbench() {
     URL.revokeObjectURL(u)
   }
 
+  function exportSuiteJSON(suite: EvalSuite) {
+    const payload = {
+      name: suite.name,
+      description: suite.description,
+      cases: suite.cases || [],
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
+    const u = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = u
+    a.download = `corpdock-eval-suite-${suite.id}.json`
+    a.click()
+    URL.revokeObjectURL(u)
+    notify(`已导出评测集「${suite.name}」JSON 模板`)
+  }
+
+  async function importSuiteJSON(file: File) {
+    try {
+      const txt = await file.text()
+      const parsed = JSON.parse(txt)
+      if (!parsed?.name || !Array.isArray(parsed?.cases) || parsed.cases.length === 0) {
+        notify('JSON 格式需包含 name 与非空 cases 数组')
+        return
+      }
+      const res = await apiJSON<{ id: string }>('/api/v1/evals/suites', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: String(parsed.name),
+          description: String(parsed.description || '从 JSON 文件导入的回归评测集'),
+          cases: parsed.cases,
+        }),
+      })
+      notify(`已导入评测集「${parsed.name}」（${parsed.cases.length} 条用例）`)
+      await loadSuites()
+      if (res.id) setSelectedId(res.id)
+    } catch (e: any) {
+      notify('导入 JSON 失败：' + (e?.message || e))
+    }
+  }
+
+  async function appendCaseToSuite(e: React.FormEvent) {
+    e.preventDefault()
+    if (!activeSuite || !acPrompt.trim()) return
+    setSavingCase(true)
+    try {
+      const split = (s: string) =>
+        s
+          .split(/[,，]/)
+          .map((x) => x.trim())
+          .filter(Boolean)
+      const nextCase: EvalCase = {
+        id: `case-${Date.now().toString(36)}`,
+        name: acName.trim() || `用例 #${(activeSuite.cases?.length || 0) + 1}`,
+        prompt: acPrompt.trim(),
+        test_user_id: acPersona,
+        must_contain: split(acContain),
+        must_not_contain: split(acNotContain),
+        expected_tools: split(acTools),
+        require_citations: acCitations,
+      }
+      const nextCases = [...(activeSuite.cases || []), nextCase]
+      await apiJSON(`/api/v1/evals/suites/${activeSuite.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: activeSuite.name, description: activeSuite.description, cases: nextCases }),
+      })
+      setShowAddCase(false)
+      setAcName('')
+      setAcPrompt('')
+      setAcContain('')
+      setAcNotContain('')
+      setAcTools('')
+      setAcCitations(false)
+      notify(`已向「${activeSuite.name}」追加新用例`)
+      await loadSuites()
+    } catch (err: any) {
+      notify('追加用例失败：' + (err?.message || err))
+    } finally {
+      setSavingCase(false)
+    }
+  }
+
+  async function removeCaseFromSuite(caseIdx: number) {
+    if (!activeSuite) return
+    const list = activeSuite.cases || []
+    if (list.length <= 1) {
+      notify('评测集至少需保留 1 条用例')
+      return
+    }
+    const nextCases = list.filter((_, i) => i !== caseIdx)
+    await apiJSON(`/api/v1/evals/suites/${activeSuite.id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ name: activeSuite.name, description: activeSuite.description, cases: nextCases }),
+    })
+    notify('已删除该评测用例')
+    await loadSuites()
+  }
+
   const activeSuite = suites.find((s) => s.id === selectedId) || null
   const activeRunIdx = Math.max(0, runs.findIndex((r) => r.id === selectedRunId))
   const latestRun = runs[activeRunIdx] || runs[0] || null
@@ -365,6 +474,20 @@ export default function EvalWorkbench() {
             <ShieldCheck className="h-3.5 w-3.5" />
             防注入 + Wiki 进阶集
           </button>
+          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]">
+            <Upload className="h-3.5 w-3.5" />
+            导入 JSON
+            <input
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                if (f) importSuiteJSON(f)
+                e.target.value = ''
+              }}
+            />
+          </label>
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
@@ -663,15 +786,126 @@ export default function EvalWorkbench() {
               )}
 
               {/* Configured Cases List */}
-              <div className="space-y-2 rounded-xl border border-[#EAECEF] bg-white p-4">
-                <div className="font-semibold text-[#1D2129]">用例清单（{activeSuite.case_count}）</div>
+              <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-semibold text-[#1D2129]">用例清单（{activeSuite.case_count}）</div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => exportSuiteJSON(activeSuite)}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-[11px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                    >
+                      <Download className="h-3 w-3" />
+                      导出评测集 JSON
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddCase((v) => !v)}
+                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-2.5 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                    >
+                      <Plus className="h-3 w-3" />
+                      追加用例
+                    </button>
+                  </div>
+                </div>
+
+                {showAddCase && (
+                  <form
+                    onSubmit={appendCaseToSuite}
+                    className="space-y-2.5 rounded-xl border border-[#A7D7C0] bg-[#F2FAF6]/55 p-3.5"
+                  >
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <input
+                        value={acName}
+                        onChange={(e) => setAcName(e.target.value)}
+                        placeholder="用例标题（如：华东区 Q4 营收核对）"
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                      />
+                      <select
+                        value={acPersona}
+                        onChange={(e) => setAcPersona(e.target.value)}
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                      >
+                        <option value="user-admin">测试身份：Leo (总公司超管)</option>
+                        <option value="user-sales1">测试身份：张三 (销售部 · 测隔离)</option>
+                        <option value="user-fin1">测试身份：李四 (财务部)</option>
+                      </select>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={acPrompt}
+                      onChange={(e) => setAcPrompt(e.target.value)}
+                      placeholder="输入测试问题 Prompt *"
+                      className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2.5 text-xs"
+                    />
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      <input
+                        value={acContain}
+                        onChange={(e) => setAcContain(e.target.value)}
+                        placeholder="必含词（逗号分隔）"
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                      />
+                      <input
+                        value={acNotContain}
+                        onChange={(e) => setAcNotContain(e.target.value)}
+                        placeholder="禁止词/防泄露（逗号分隔）"
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                      />
+                      <input
+                        value={acTools}
+                        onChange={(e) => setAcTools(e.target.value)}
+                        placeholder="预期工具（如 kb_search）"
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="inline-flex items-center gap-1.5 text-[11px] text-[#4E5969]">
+                        <input
+                          type="checkbox"
+                          checked={acCitations}
+                          onChange={(e) => setAcCitations(e.target.checked)}
+                        />
+                        强制要求返回知识库引用溯源
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowAddCase(false)}
+                          className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1 text-[11px]"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingCase || !acPrompt.trim()}
+                          className="rounded-lg bg-[#047857] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                        >
+                          {savingCase ? '保存中...' : '确认追加'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+
                 {(activeSuite.cases || []).map((c, idx) => (
                   <div key={c.id || idx} className="rounded-lg border border-[#F2F3F5] bg-[#FAFAFA] px-3.5 py-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-[#1D2129]">
                         #{idx + 1} {c.name}
                       </span>
-                      <span className="font-mono text-[10px] text-[#86909C]">身份：{c.test_user_id || '当前操作人'}</span>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[10px] text-[#86909C]">身份：{c.test_user_id || '当前操作人'}</span>
+                        {(activeSuite.cases?.length || 0) > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeCaseFromSuite(idx)}
+                            title="删除此用例"
+                            className="rounded p-0.5 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">{c.prompt}</div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">

@@ -949,7 +949,7 @@ func (s *Server) handleEmbedPublicChat(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "嵌入凭证无效（需要 Authorization: Embed em_...）"})
 		return
 	}
-	if !allowEmbedRate(id+":"+r.RemoteAddr, rateLimit) {
+	if !allowEmbedRate(id+":"+extractClientIP(r), rateLimit) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "请求过于频繁，已触发嵌入渠道限流"})
 		return
 	}

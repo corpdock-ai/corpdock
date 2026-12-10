@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.47] - 2026-12-10
+### Fixed & Added — Embed Rate-Limit Port-Bypass Fix & Eval Workbench Case Editor + JSON Import/Export
+- **Security Fix: Public Embed Rate Limiter & Audit Client IP (`workbuddy_v7_handlers.go`, `router.go`, `embed_rate_test.go`)**: Replaced raw `r.RemoteAddr` (which included ephemeral TCP ports and allowed bypassing per-minute limits on new connections!) with `extractClientIP(r)` (honoring `X-Forwarded-For` / `X-Real-IP` and stripping port) in both `handleEmbedPublicChat` and `s.audit(...)`.
+- **Eval Suite Update API & Workbench 2.0 (`eval_handlers.go`, `router.go`, `EvalWorkbench.tsx`)**: Added `PUT /api/v1/evals/suites/{id}` (`dept_admin`+); added inline **追加用例** form, per-case delete, **导出评测集 JSON**, and **导入 JSON** benchmark file loader in `EvalWorkbench.tsx`.
+
 ## [0.1.46] - 2026-12-10
 ### Added — Enterprise Organization & Employee Onboarding 2.0 + Bilingual CSV HR Roster Batch Import
 - **HR Roster Batch Import & Org Lifecycle APIs (`server/internal/api/org_roster.go`, `org_roster_test.go`, `enterprise_handlers.go`, `router.go`)**:

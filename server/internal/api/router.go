@@ -157,6 +157,7 @@ func NewServer(
 	// Enterprise Agent Regression Eval Suites (v0.1.15)
 	mux.HandleFunc("GET /api/v1/evals/suites", s.handleListEvalSuites)
 	mux.HandleFunc("POST /api/v1/evals/suites", s.handleCreateEvalSuite)
+	mux.HandleFunc("PUT /api/v1/evals/suites/{id}", s.handleUpdateEvalSuite)
 	mux.HandleFunc("DELETE /api/v1/evals/suites/{id}", s.handleDeleteEvalSuite)
 	mux.HandleFunc("POST /api/v1/evals/suites/{id}/run", s.handleRunEvalSuite)
 	mux.HandleFunc("GET /api/v1/evals/suites/{id}/runs", s.handleListEvalRuns)
@@ -381,10 +382,7 @@ func (s *Server) audit(ctx context.Context, r *http.Request, action, resType, re
 	}
 	ip := "async"
 	if r != nil {
-		ip = r.RemoteAddr
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			ip = xff
-		}
+		ip = extractClientIP(r)
 	}
 	p := PrincipalFromContext(ctx)
 	_, _ = s.store.Pool.Exec(ctx, `
@@ -417,7 +415,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.46",
+		"version":        "0.1.47",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
