@@ -269,6 +269,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/channels/{platform}/simulate", s.handleChannelSimulate)
 	mux.HandleFunc("POST /api/v1/channels/{platform}/card-callback", s.handleChannelCardCallback)
 	mux.HandleFunc("POST /api/v1/channels/{platform}/test-connection", s.handleChannelTestConnection)
+	mux.HandleFunc("POST /api/v1/channels/{platform}/send-test", s.handleChannelSendTest)
 
 	// Automations 2.0 (Visual Schedule + Run Logs + Signed Webhooks)
 	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomationsV7)
@@ -379,7 +380,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.17",
+		"version":        "0.1.18",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

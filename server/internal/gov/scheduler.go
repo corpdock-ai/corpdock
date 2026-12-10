@@ -3,12 +3,14 @@ package gov
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/google/uuid"
 	"github.com/robfig/cron/v3"
@@ -20,6 +22,7 @@ type AutomationScheduler struct {
 	mu    sync.Mutex
 	store *db.Store
 	agent core.AgentEngine
+	vault *crypto.Vault
 	c     *cron.Cron
 }
 
@@ -29,6 +32,12 @@ func NewAutomationScheduler(store *db.Store, agent core.AgentEngine) *Automation
 		agent: agent,
 		c:     cron.New(),
 	}
+}
+
+// WithVault enables decrypting channel_configs outbound IM webhooks when pushing automation results.
+func (s *AutomationScheduler) WithVault(v *crypto.Vault) *AutomationScheduler {
+	s.vault = v
+	return s
 }
 
 func (s *AutomationScheduler) Start(ctx context.Context) {
@@ -102,9 +111,9 @@ func (s *AutomationScheduler) RunTaskBackgroundWithTrigger(taskID, agentID, prom
 		started := time.Now()
 
 		var taskName string
-		var targetsRaw json.RawMessage
-		_ = s.store.Pool.QueryRow(bgCtx, `SELECT name, COALESCE(webhook_targets,'[]'::jsonb) FROM automation_tasks WHERE id=$1`, taskID).
-			Scan(&taskName, &targetsRaw)
+		var targetsRaw, pushChRaw json.RawMessage
+		_ = s.store.Pool.QueryRow(bgCtx, `SELECT name, COALESCE(webhook_targets,'[]'::jsonb), COALESCE(push_channels,'["web"]'::jsonb) FROM automation_tasks WHERE id=$1`, taskID).
+			Scan(&taskName, &targetsRaw, &pushChRaw)
 
 		_, _ = s.store.Pool.Exec(bgCtx, `
 			INSERT INTO automation_runs (id, automation_id, agent_id, session_id, trigger_type, status)
@@ -151,7 +160,7 @@ func (s *AutomationScheduler) RunTaskBackgroundWithTrigger(taskID, agentID, prom
 			summary = string(r[:600]) + "..."
 		}
 
-		// Deliver signed Webhooks per WorkBuddy spec
+		// Deliver signed Webhooks per WorkBuddy spec + Tri-IM Outbound Bot cards (v0.1.18)
 		var targets []WebhookTarget
 		_ = json.Unmarshal(targetsRaw, &targets)
 		whStatus := "skipped"
@@ -169,6 +178,73 @@ func (s *AutomationScheduler) RunTaskBackgroundWithTrigger(taskID, agentID, prom
 				DurationMs: durMs,
 				Timestamp:  time.Now().UnixMilli(),
 			}, false)
+		}
+
+		// Deliver to selected Tri-IM push_channels (feishu / dingtalk / wecom) when outbound bot webhook is configured
+		var pushChs []string
+		_ = json.Unmarshal(pushChRaw, &pushChs)
+		imOK, imFail := 0, 0
+		for _, ch := range pushChs {
+			plat := strings.ToLower(strings.TrimSpace(ch))
+			if plat != "feishu" && plat != "dingtalk" && plat != "wecom" {
+				continue
+			}
+			var encURL, encSign string
+			if s.store.Pool.QueryRow(context.Background(), `
+				SELECT COALESCE(outbound_webhook_enc,''), COALESCE(outbound_sign_enc,'')
+				FROM channel_configs WHERE platform=$1
+			`, plat).Scan(&encURL, &encSign) != nil || strings.TrimSpace(encURL) == "" {
+				continue
+			}
+			decURL := encURL
+			decSign := encSign
+			if s.vault != nil {
+				if d, err := s.vault.Decrypt(encURL); err == nil {
+					decURL = d
+				}
+				if encSign != "" {
+					if d, err := s.vault.Decrypt(encSign); err == nil {
+						decSign = d
+					}
+				}
+			}
+			bodyMd := summary
+			if bodyMd == "" && errMsg != "" {
+				bodyMd = "执行异常：" + errMsg
+			}
+			if bodyMd == "" {
+				bodyMd = "任务已完成，无正文输出。"
+			}
+			imRes := DeliverIMWebhook(context.Background(), plat, decURL, decSign, IMOutboundMessage{
+				Title:        fmt.Sprintf("企坞定时任务 · %s (%s)", taskName, status),
+				MarkdownBody: bodyMd,
+				Status:       status,
+				Source:       "automation",
+				MetaLines:    []string{fmt.Sprintf("触发方式: %s", triggerType), fmt.Sprintf("耗时: %.1fs", float64(durMs)/1000.0), fmt.Sprintf("Run: %s", runID)},
+			}, false)
+			whDetail = append(whDetail, WebhookDeliveryResult{
+				URL:        fmt.Sprintf("im://%s (%s)", plat, MaskWebhookURL(decURL)),
+				Status:     imRes.Status,
+				HTTPStatus: imRes.HTTPStatus,
+				Error:      imRes.Message,
+			})
+			if imRes.OK {
+				imOK++
+			} else if imRes.Status == "failed" {
+				imFail++
+			}
+		}
+		if imOK > 0 || imFail > 0 {
+			switch {
+			case whStatus == "skipped" && imFail == 0:
+				whStatus = "success"
+			case whStatus == "skipped" && imOK == 0:
+				whStatus = "failed"
+			case imFail > 0 && (whStatus == "success" || imOK > 0):
+				whStatus = "partial"
+			case imOK > 0 && whStatus == "failed":
+				whStatus = "partial"
+			}
 		}
 		whDetailJSON, _ := json.Marshal(whDetail)
 		if len(whDetailJSON) == 0 || string(whDetailJSON) == "null" {

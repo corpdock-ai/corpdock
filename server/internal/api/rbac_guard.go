@@ -76,8 +76,8 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				return false, "dept_admin", "知识库删除与全库向量重索引仅限部门主管或企业超级管理员执行"
 			}
 			if strings.HasPrefix(path, "/api/v1/channels/") &&
-				(strings.HasSuffix(path, "/simulate") || strings.HasSuffix(path, "/card-callback") || strings.HasSuffix(path, "/test-connection")) {
-				return false, "dept_admin", "三端 IM 联调与连通测试仅限部门主管或企业超级管理员执行"
+				(strings.HasSuffix(path, "/simulate") || strings.HasSuffix(path, "/card-callback") || strings.HasSuffix(path, "/test-connection") || strings.HasSuffix(path, "/send-test")) {
+				return false, "dept_admin", "三端 IM 联调、连通测试与主动推送仅限部门主管或企业超级管理员执行"
 			}
 		}
 		if method == http.MethodGet {

@@ -606,6 +606,9 @@ export interface ChannelConfigItem {
   app_id: string
   has_secret: boolean
   masked_secret: string
+  has_outbound_webhook?: boolean
+  masked_outbound_webhook?: string
+  has_outbound_sign?: boolean
   default_agent_id: string
   version_policy: string
   pinned_version: string

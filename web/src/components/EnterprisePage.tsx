@@ -73,10 +73,13 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [bindPlat, setBindPlat] = useState<'feishu' | 'dingtalk' | 'wecom'>('feishu')
   const [bindExtId, setBindExtId] = useState('')
 
-  // Tri-IM Bridge status & Live Interactive Simulator (v0.1.6)
+  // Tri-IM Bridge status & Live Interactive Simulator (v0.1.6 / v0.1.18 Outbound Push)
   const [channelSecrets, setChannelSecrets] = useState<Record<string, string>>({})
-  const [channelTestRes, setChannelTestRes] = useState<Record<string, { ok: boolean; configured: boolean; latency_ms?: number; message: string }>>({})
+  const [channelOutboundURLs, setChannelOutboundURLs] = useState<Record<string, string>>({})
+  const [channelOutboundSigns, setChannelOutboundSigns] = useState<Record<string, string>>({})
+  const [channelTestRes, setChannelTestRes] = useState<Record<string, { ok: boolean; configured?: boolean; latency_ms?: number; message: string }>>({})
   const [channelTesting, setChannelTesting] = useState<string>('')
+  const [channelSending, setChannelSending] = useState<string>('')
   const [bridgePlatforms, setBridgePlatforms] = useState<any[]>([])
   const [simPlat, setSimPlat] = useState<'feishu' | 'dingtalk' | 'wecom'>('feishu')
   const [simExtId, setSimExtId] = useState('ou_demo_leo_feishu')
@@ -180,11 +183,15 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
   async function saveChannel(ch: ChannelConfigItem) {
     const secretVal = (channelSecrets[ch.platform] || '').trim()
+    const outURLVal = (channelOutboundURLs[ch.platform] || '').trim()
+    const outSignVal = (channelOutboundSigns[ch.platform] || '').trim()
     await apiJSON(`/api/v1/channels/${ch.platform}`, {
       method: 'PUT',
       body: JSON.stringify({
         app_id: ch.app_id,
         app_secret: secretVal,
+        outbound_webhook_url: outURLVal,
+        outbound_sign_secret: outSignVal,
         default_agent_id: ch.default_agent_id || '',
         version_policy: ch.version_policy || 'follow_latest',
         pinned_version: ch.pinned_version || '',
@@ -194,9 +201,38 @@ export default function EnterprisePage({ section, agents, models, departments, o
     if (secretVal) {
       setChannelSecrets((p) => ({ ...p, [ch.platform]: '' }))
     }
-    notify(`${ch.name} 通道配置已加密保存`)
+    if (outURLVal) {
+      setChannelOutboundURLs((p) => ({ ...p, [ch.platform]: '' }))
+    }
+    if (outSignVal) {
+      setChannelOutboundSigns((p) => ({ ...p, [ch.platform]: '' }))
+    }
+    notify(`${ch.name} 通道与群推送配置已加密保存`)
     onReloadGlobal()
     loadEnterpriseData()
+  }
+
+  async function sendChannelTestCard(ch: ChannelConfigItem) {
+    setChannelSending(ch.platform)
+    try {
+      const res = await apiJSON<{ ok: boolean; latency_ms: number; message: string }>(
+        `/api/v1/channels/${ch.platform}/send-test`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            outbound_webhook_url: (channelOutboundURLs[ch.platform] || '').trim(),
+            outbound_sign_secret: (channelOutboundSigns[ch.platform] || '').trim(),
+          }),
+        },
+      )
+      setChannelTestRes((p) => ({ ...p, [ch.platform]: res }))
+      notify(res.message)
+      loadEnterpriseData().catch(() => {})
+    } catch (e: any) {
+      setChannelTestRes((p) => ({ ...p, [ch.platform]: { ok: false, message: e?.message || '群卡片推送失败' } }))
+    } finally {
+      setChannelSending('')
+    }
   }
 
   async function testChannelConnection(ch: ChannelConfigItem) {
@@ -551,6 +587,42 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       />
                     </div>
                     <div>
+                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                        群机器人主动推送 Webhook（自动化日报 / 告警卡片）
+                      </label>
+                      <input
+                        type="text"
+                        autoComplete="off"
+                        value={channelOutboundURLs[ch.platform] || ''}
+                        onChange={(e) => setChannelOutboundURLs((p) => ({ ...p, [ch.platform]: e.target.value }))}
+                        placeholder={
+                          ch.has_outbound_webhook
+                            ? `已加密托管 (${ch.masked_outbound_webhook || 'https://...'})，留空不修改`
+                            : ch.platform === 'feishu'
+                              ? 'https://open.feishu.cn/open-apis/bot/v2/hook/...'
+                              : ch.platform === 'dingtalk'
+                                ? 'https://oapi.dingtalk.com/robot/send?access_token=...'
+                                : 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...'
+                        }
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+                      />
+                    </div>
+                    {ch.platform !== 'wecom' && (
+                      <div>
+                        <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                          群机器人加签密钥 Sign Secret（可选 · HMAC-SHA256）
+                        </label>
+                        <input
+                          type="password"
+                          autoComplete="new-password"
+                          value={channelOutboundSigns[ch.platform] || ''}
+                          onChange={(e) => setChannelOutboundSigns((p) => ({ ...p, [ch.platform]: e.target.value }))}
+                          placeholder={ch.has_outbound_sign ? '已加密托管签名密钥，留空不修改' : '若群机器人开启加签安全设置，填入密钥'}
+                          className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+                        />
+                      </div>
+                    )}
+                    <div>
                       <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认响应智能体</label>
                       <select
                         value={ch.default_agent_id || ''}
@@ -593,12 +665,14 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </div>
                       {(() => {
                         const rt = bridgePlatforms.find((b) => b.platform === ch.platform)?.runtime
-                        if (!rt || (!rt.inbound_messages && !rt.card_callbacks)) return null
+                        if (!rt || (!rt.inbound_messages && !rt.card_callbacks && !rt.outbound_messages)) return null
                         return (
-                          <div className="mt-1 flex items-center gap-2 text-[10px] text-[#065F46]">
-                            <span>实时入站 {rt.inbound_messages || 0}</span>
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-[#065F46]">
+                            <span>入站 {rt.inbound_messages || 0}</span>
                             <span>·</span>
-                            <span>审批回调 {rt.card_callbacks || 0}</span>
+                            <span>推送 {rt.outbound_messages || 0}</span>
+                            <span>·</span>
+                            <span>回调 {rt.card_callbacks || 0}</span>
                             {rt.blocked_messages > 0 && <span className="text-amber-700">· 拦截 {rt.blocked_messages}</span>}
                           </div>
                         )
@@ -646,19 +720,27 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </div>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex gap-1.5">
                   <button
                     type="button"
                     disabled={channelTesting === ch.platform}
                     onClick={() => testChannelConnection(ch)}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] py-2 text-xs font-medium text-[#065F46] transition hover:bg-[#E6F4EE] disabled:opacity-50"
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] py-2 text-[11px] font-medium text-[#065F46] transition hover:bg-[#E6F4EE] disabled:opacity-50"
                   >
-                    <Zap className="h-3.5 w-3.5" />
+                    <Zap className="h-3 w-3" />
                     {channelTesting === ch.platform ? '检测中...' : '连通真测'}
                   </button>
                   <button
+                    type="button"
+                    disabled={channelSending === ch.platform}
+                    onClick={() => sendChannelTestCard(ch)}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#D1D5DB] bg-white py-2 text-[11px] font-medium text-[#1D2129] transition hover:border-[#047857] hover:text-[#065F46] disabled:opacity-50"
+                  >
+                    {channelSending === ch.platform ? '推送中...' : '推送测试'}
+                  </button>
+                  <button
                     onClick={() => saveChannel(ch)}
-                    className="flex-1 rounded-lg bg-[#047857] py-2 text-xs font-medium text-white hover:bg-[#065F46]"
+                    className="flex-1 rounded-lg bg-[#047857] py-2 text-[11px] font-medium text-white hover:bg-[#065F46]"
                   >
                     保存配置
                   </button>

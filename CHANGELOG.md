@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.18] - 2026-12-10
+### Added — Tri-IM Outbound Group Robot Push Engine & Automation Delivery Closure
+- **Real-Time Tri-IM Outbound Delivery (`server/internal/gov/im_outbound.go`)**: Native card & markdown push engine for Feishu Interactive Cards (HMAC-SHA256 `timestamp+sign`), DingTalk Group Robots (`timestamp+sign` query signing), and WeCom Group Robots, enforcing SSRF validation (`security.ValidateExternalURL`) and strict platform business `errcode`/`StatusCode` verification.
+- **Automation Scheduler Push Closure (`server/internal/gov/scheduler.go`)**: Scheduled & manual automation runs now automatically dispatch formatted summary cards to all configured `feishu` / `dingtalk` / `wecom` channels in `push_channels`, recording delivery statuses in `automation_runs.webhook_detail`.
+- **Encrypted Channel Webhook Vault & Live Test Endpoint**: Migration `011_im_outbound_apikeys.sql` adds AES-256-GCM `outbound_webhook_enc`/`outbound_sign_enc` columns (plus `api_keys` table schema), `POST /api/v1/channels/{platform}/send-test` endpoint, outbound telemetry counters in `IMManager`, and inline **群机器人主动推送 Webhook + 推送测试** controls in `EnterprisePage.tsx`.
+
 ## [0.1.17] - 2026-12-10
 
 ### Security & Hardening

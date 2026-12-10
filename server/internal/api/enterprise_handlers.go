@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
@@ -511,7 +512,9 @@ func (s *Server) handleDeleteIMBinding(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListChannels(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, platform, name, mode, app_id, encrypted_secret, COALESCE(default_agent_id,''), version_policy, pinned_version, enabled, status, updated_at
+		SELECT id, platform, name, mode, app_id, encrypted_secret,
+		       COALESCE(outbound_webhook_enc,''), COALESCE(outbound_sign_enc,''),
+		       COALESCE(default_agent_id,''), version_policy, pinned_version, enabled, status, updated_at
 		FROM channel_configs ORDER BY platform ASC
 	`)
 	if err != nil {
@@ -521,15 +524,20 @@ func (s *Server) handleListChannels(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, plat, name, mode, appID, enc, aid, vpol, pver, status string
+		var id, plat, name, mode, appID, enc, encOutURL, encOutSign, aid, vpol, pver, status string
 		var enabled bool
 		var ts time.Time
-		if rows.Scan(&id, &plat, &name, &mode, &appID, &enc, &aid, &vpol, &pver, &enabled, &status, &ts) == nil {
+		if rows.Scan(&id, &plat, &name, &mode, &appID, &enc, &encOutURL, &encOutSign, &aid, &vpol, &pver, &enabled, &status, &ts) == nil {
 			dec, _ := s.vault.Decrypt(enc)
+			decOutURL, _ := s.vault.Decrypt(encOutURL)
+			decOutSign, _ := s.vault.Decrypt(encOutSign)
 			items = append(items, map[string]any{
 				"id": id, "platform": plat, "name": name, "mode": mode,
 				"app_id": appID, "has_secret": dec != "", "masked_secret": crypto.Mask(dec),
-				"default_agent_id": aid, "version_policy": vpol, "pinned_version": pver,
+				"has_outbound_webhook":    decOutURL != "",
+				"masked_outbound_webhook": gov.MaskWebhookURL(decOutURL),
+				"has_outbound_sign":       decOutSign != "",
+				"default_agent_id":        aid, "version_policy": vpol, "pinned_version": pver,
 				"enabled": enabled, "status": status, "updated_at": ts,
 			})
 		}
@@ -540,12 +548,15 @@ func (s *Server) handleListChannels(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 	plat := r.PathValue("platform")
 	var body struct {
-		AppID          string `json:"app_id"`
-		AppSecret      string `json:"app_secret"`
-		DefaultAgentID string `json:"default_agent_id"`
-		VersionPolicy  string `json:"version_policy"`
-		PinnedVersion  string `json:"pinned_version"`
-		Enabled        bool   `json:"enabled"`
+		AppID                string `json:"app_id"`
+		AppSecret            string `json:"app_secret"`
+		OutboundWebhookURL   string `json:"outbound_webhook_url"`
+		OutboundSignSecret   string `json:"outbound_sign_secret"`
+		ClearOutboundWebhook bool   `json:"clear_outbound_webhook"`
+		DefaultAgentID       string `json:"default_agent_id"`
+		VersionPolicy        string `json:"version_policy"`
+		PinnedVersion        string `json:"pinned_version"`
+		Enabled              bool   `json:"enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -555,7 +566,7 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		body.VersionPolicy = "follow_latest"
 	}
 	status := "configured"
-	if body.Enabled && body.AppID != "" {
+	if body.Enabled && (body.AppID != "" || body.OutboundWebhookURL != "") {
 		status = "ready_for_ws"
 	}
 	var aid *string
@@ -574,7 +585,22 @@ func (s *Server) handleUpdateChannel(w http.ResponseWriter, r *http.Request) {
 			WHERE platform=$1
 		`, plat, body.AppID, aid, body.VersionPolicy, body.PinnedVersion, body.Enabled, status)
 	}
-	s.audit(r.Context(), r, "update_channel", "channel", plat, map[string]any{"enabled": body.Enabled, "version_policy": body.VersionPolicy})
+	if body.ClearOutboundWebhook {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE channel_configs SET outbound_webhook_enc='', outbound_sign_enc='', updated_at=NOW() WHERE platform=$1`, plat)
+	} else {
+		if strings.TrimSpace(body.OutboundWebhookURL) != "" {
+			encURL, _ := s.vault.Encrypt(strings.TrimSpace(body.OutboundWebhookURL))
+			_, _ = s.store.Pool.Exec(r.Context(), `UPDATE channel_configs SET outbound_webhook_enc=$2, updated_at=NOW() WHERE platform=$1`, plat, encURL)
+		}
+		if strings.TrimSpace(body.OutboundSignSecret) != "" {
+			encSign, _ := s.vault.Encrypt(strings.TrimSpace(body.OutboundSignSecret))
+			_, _ = s.store.Pool.Exec(r.Context(), `UPDATE channel_configs SET outbound_sign_enc=$2, updated_at=NOW() WHERE platform=$1`, plat, encSign)
+		}
+	}
+	s.audit(r.Context(), r, "update_channel", "channel", plat, map[string]any{
+		"enabled": body.Enabled, "version_policy": body.VersionPolicy,
+		"updated_outbound_webhook": strings.TrimSpace(body.OutboundWebhookURL) != "",
+	})
 	writeJSON(w, http.StatusOK, map[string]any{"platform": plat, "status": status})
 }
 

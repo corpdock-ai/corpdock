@@ -39,6 +39,9 @@ var v9SQL string
 //go:embed migrations/010_datasources_evals.sql
 var v10SQL string
 
+//go:embed migrations/011_im_outbound_apikeys.sql
+var v11SQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -108,6 +111,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if _, err := s.Pool.Exec(ctx, v10SQL); err != nil {
 		return fmt.Errorf("run 010_datasources_evals.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v11SQL); err != nil {
+		return fmt.Errorf("run 011_im_outbound_apikeys.sql migration: %w", err)
 	}
 	return nil
 }

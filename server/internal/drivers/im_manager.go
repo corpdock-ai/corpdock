@@ -19,7 +19,10 @@ type PlatformRuntimeStats struct {
 	InboundMessages    int64      `json:"inbound_messages"`
 	BlockedMessages    int64      `json:"blocked_messages"`
 	CardCallbacks      int64      `json:"card_callbacks"`
+	OutboundMessages   int64      `json:"outbound_messages"`
+	OutboundFailed     int64      `json:"outbound_failed"`
 	LastInboundAt      *time.Time `json:"last_inbound_at,omitempty"`
+	LastOutboundAt     *time.Time `json:"last_outbound_at,omitempty"`
 	LastCheckAt        *time.Time `json:"last_check_at,omitempty"`
 	LastCheckOK        bool       `json:"last_check_ok"`
 	LastCheckLatencyMs int64      `json:"last_check_latency_ms"`
@@ -98,6 +101,21 @@ func (m *IMManager) RecordCardCallback(platform string) {
 	st := m.ensureLocked(platform)
 	st.CardCallbacks++
 	st.LastInboundAt = &now
+}
+
+func (m *IMManager) RecordOutbound(platform string, ok bool) {
+	if m == nil {
+		return
+	}
+	now := time.Now().UTC()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.ensureLocked(platform)
+	st.OutboundMessages++
+	if !ok {
+		st.OutboundFailed++
+	}
+	st.LastOutboundAt = &now
 }
 
 func (m *IMManager) Snapshot(platform string) PlatformRuntimeStats {

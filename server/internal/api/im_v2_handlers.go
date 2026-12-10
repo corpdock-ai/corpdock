@@ -11,6 +11,7 @@ import (
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/google/uuid"
 )
 
@@ -507,6 +508,69 @@ func (s *Server) handleChannelTestConnection(w http.ResponseWriter, r *http.Requ
 	res := s.imManager.TestPlatformCredentials(r.Context(), plat, appID, appSecret)
 	s.audit(r.Context(), r, "test_im_connection", "channel", plat, map[string]any{
 		"configured": res.Configured, "ok": res.OK, "latency_ms": res.LatencyMs, "error_code": res.ErrorCode,
+	})
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleChannelSendTest(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可执行 IM 主动推送测试"})
+		return
+	}
+	plat := strings.ToLower(strings.TrimSpace(r.PathValue("platform")))
+	var body struct {
+		OutboundWebhookURL string `json:"outbound_webhook_url"`
+		OutboundSignSecret string `json:"outbound_sign_secret"`
+		Title              string `json:"title"`
+		Message            string `json:"message"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	webhookURL := strings.TrimSpace(body.OutboundWebhookURL)
+	signSecret := strings.TrimSpace(body.OutboundSignSecret)
+
+	// Fallback to encrypted channel_configs if unsaved fields were left empty
+	if s.store != nil && (webhookURL == "" || signSecret == "") {
+		var encURL, encSign string
+		if s.store.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(outbound_webhook_enc,''), COALESCE(outbound_sign_enc,'')
+			FROM channel_configs WHERE platform=$1
+		`, plat).Scan(&encURL, &encSign) == nil {
+			if webhookURL == "" && encURL != "" && s.vault != nil {
+				if dec, err := s.vault.Decrypt(encURL); err == nil {
+					webhookURL = strings.TrimSpace(dec)
+				}
+			}
+			if signSecret == "" && encSign != "" && s.vault != nil {
+				if dec, err := s.vault.Decrypt(encSign); err == nil {
+					signSecret = strings.TrimSpace(dec)
+				}
+			}
+		}
+	}
+
+	title := strings.TrimSpace(body.Title)
+	if title == "" {
+		title = fmt.Sprintf("CorpDock 企坞 · %s 主动推送连通验证", platDisplayName(plat))
+	}
+	msgBody := strings.TrimSpace(body.Message)
+	if msgBody == "" {
+		msgBody = fmt.Sprintf("**三端融合主动推送已就绪**！\n\n- 触发管理员：%s（%s）\n- 推送平台：%s 自定义群机器人\n- 典型用途：定时自动化日报、高危工具 HITL 审批卡片、部门知识库告警", p.DisplayName, p.DepartmentName, platDisplayName(plat))
+	}
+
+	res := gov.DeliverIMWebhook(r.Context(), plat, webhookURL, signSecret, gov.IMOutboundMessage{
+		Title:        title,
+		MarkdownBody: msgBody,
+		Status:       "success",
+		Source:       "test",
+		MetaLines:    []string{"CorpDock Enterprise v0.1.18", "SSRF + HMAC-SHA256 防护已启用"},
+	}, false)
+	s.imManager.RecordOutbound(plat, res.OK)
+	s.audit(r.Context(), r, "test_im_outbound", "channel", plat, map[string]any{
+		"ok": res.OK, "status": res.Status, "latency_ms": res.LatencyMs, "error_code": res.ErrorCode,
+		"masked_url": gov.MaskWebhookURL(webhookURL),
 	})
 	writeJSON(w, http.StatusOK, res)
 }
