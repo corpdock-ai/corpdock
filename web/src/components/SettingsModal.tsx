@@ -177,6 +177,7 @@ export default function SettingsModal({
     auto_mermaid: true,
   })
   const [driversInfo, setDriversInfo] = useState<Record<string, any>>({})
+  const [diagInfo, setDiagInfo] = useState<any>(null)
 
   // Default Engine Config States
   const [sandboxEnabled, setSandboxEnabled] = useState(true)
@@ -202,11 +203,12 @@ export default function SettingsModal({
 
   async function loadPluggableStates() {
     try {
-      const [mRes, gRes, wRes, dRes] = await Promise.all([
+      const [mRes, gRes, wRes, dRes, diagRes] = await Promise.all([
         apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules').catch(() => ({ modules: {} })),
         apiJSON<any>('/api/v1/graph/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/wiki/plugins').catch(() => ({})),
         apiJSON<{ drivers: Record<string, any> }>('/api/v1/system/drivers').catch(() => ({ drivers: {} })),
+        apiJSON<any>('/api/v1/system/diagnostics').catch(() => null),
       ])
       const mods: Record<string, any> = mRes.modules || {}
       setModulesCfg(mods)
@@ -230,6 +232,7 @@ export default function SettingsModal({
         ...(wRes || {}),
       })
       setDriversInfo(dRes.drivers || {})
+      setDiagInfo(diagRes)
     } catch {}
   }
 
@@ -813,9 +816,9 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.7'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.8'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
-                      纯右路 Agentic RAG · 29 工具箱 · 防幻觉护栏/知识库画像/Token 压缩 + 三端 IM 融合 + 多角色 RBAC + VLM
+                      纯右路 Agentic RAG · 29 工具 · PG17 HNSW/GIN 性能索引 + 防幻觉压缩 + 三端 IM 融合 + 多角色 RBAC
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
@@ -849,6 +852,54 @@ export default function SettingsModal({
                     ))}
                   </div>
                 </div>
+                {diagInfo && (
+                  <div className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6]/65 p-4 text-xs">
+                    <div className="mb-2.5 flex items-center justify-between font-semibold text-[#065F46]">
+                      <span>PostgreSQL 17 性能索引与 Go 控制面实时诊断</span>
+                      <span className="font-mono text-[10px] font-normal text-[#4E5969]">
+                        {diagInfo.go_version} · auth_mode={diagInfo.auth_mode}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      <div className="rounded-lg border border-[#EAECEF] bg-white p-2.5">
+                        <div className="text-[10px] text-[#86909C]">PG17 活跃索引</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#065F46]">
+                          {diagInfo.postgres?.total_indexes ?? '-'} 个
+                        </div>
+                        <div className="text-[10px] text-[#047857]">
+                          {diagInfo.postgres?.hnsw_vector_idx ? 'HNSW 向量索引已就绪' : '待建 HNSW'}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[#EAECEF] bg-white p-2.5">
+                        <div className="text-[10px] text-[#86909C]">数据库磁盘体积</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#1D2129]">
+                          {diagInfo.postgres?.database_size || '-'}
+                        </div>
+                        <div className="text-[10px] text-[#86909C]">
+                          连接池 {diagInfo.postgres?.pool_acquired ?? 0}/{diagInfo.postgres?.pool_total ?? 0}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[#EAECEF] bg-white p-2.5">
+                        <div className="text-[10px] text-[#86909C]">Go Heap 内存</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#1D2129]">
+                          {Number(diagInfo.heap_alloc_mb || 0).toFixed(1)} MB
+                        </div>
+                        <div className="text-[10px] text-[#86909C]">
+                          Goroutines: {diagInfo.goroutines ?? '-'}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-[#EAECEF] bg-white p-2.5">
+                        <div className="text-[10px] text-[#86909C]">RunHub 后台任务</div>
+                        <div className="mt-0.5 font-mono text-sm font-bold text-[#1D2129]">
+                          {diagInfo.active_bg_runs ?? 0} 运行中
+                        </div>
+                        <div className="text-[10px] text-[#86909C]">
+                          切片 {diagInfo.postgres?.table_counts?.kb_chunks ?? 0} · 会话 {diagInfo.postgres?.table_counts?.sessions ?? 0}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

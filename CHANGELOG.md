@@ -9,8 +9,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- PG17 composite & HNSW vector index migration (`009_perf_indexes.sql`) + high-concurrency `-race` stress suite
-- Global `⌘K` live enterprise search (Sessions + KBs + Docs + Wiki + Agents + Skills) & one-click CSV/JSON exports
+- Global `⌘K` live enterprise search (`GET /api/v1/search/global`) across Sessions, Docs, Wiki, Agents, Skills & Artifacts
+- Production SMB Self-Hosting & Operations Handbook (`docs/DEPLOYMENT.md`)
+
+## [0.1.8] - 2026-12-10
+
+### Added & Fixed
+- **PostgreSQL 17 Production Performance Indexes (`009_perf_indexes.sql`, `db.go`)**:
+  - Added 19 idempotent online performance indexes (total 99 active PG17 indexes), including **HNSW vector ANN index** (`kb_chunks.embedding vector_cosine_ops`, `m=16, ef_construction=64`), 4 **GIN array indexes** for department RBAC (`allowed_dept_ids`), 4 **`pg_trgm` GIN full-text indexes** (`session_events.content`, `wiki_pages`, `kb_documents.filename`), and 10 hot composite B-Tree indexes (`sessions`, `artifacts`, `kb_documents`, `traces`, `audit_logs`, `user_im_bindings`)
+- **Enterprise CSV/JSON/Markdown Exports & Live System Diagnostics (`export_diag_handlers.go`, `router.go`, `api.ts`, `BillingPage.tsx`, `EnterprisePage.tsx`, `SettingsModal.tsx`)**:
+  - Added `GET /api/v1/audit/export?format=csv|json` (UTF-8 BOM Excel-safe CSV + RBAC), `GET /api/v1/billing/export?format=csv|json` (admin-only finance ledger export), `GET /api/v1/sessions/{id}/export?format=md|json`, and `GET /api/v1/system/diagnostics` (PG17 index/HNSW/pool telemetry + Go heap/goroutine/RunHub active runs)
+  - Added auth-aware `downloadWithAuth` helper, CSV export buttons in Billing & Audit views, and the live PG17 & Go Runtime Diagnostics card in `设置 → 版本与系统状态`
+- **High-Concurrency `-race` Stress Suite & `RunHub` Cursor Fix (`stress_concurrency_test.go`, `run_hub.go`)**:
+  - Added 24-session × 6-subscriber concurrent `RunHub` stress test + 16-goroutine grounding/compaction/IM stress test
+  - Caught and fixed a subtle `RunHub` boundary bug where a subscriber joining with `afterSeq > currentSeq` could receive earlier frames; added per-subscriber `afterSeq` cursor filtering and `RunHub.ActiveCount()`
+
+### Verified (`v0.1.8`)
+- Go `-race` tests (6/6 packages, including 24×6 `RunHub` & 16-goroutine concurrency stress): 0 data races, 0 deadlocks
+- Live PG17 diagnostics: 99 active indexes, `hnsw_vector_idx=true`, 2.0 MB Go heap, 12 goroutines
+- Live 20-worker mixed multi-tenant HTTP stress benchmark (200 reqs): **1,509.7 QPS**, **0 errors**, **P50 6.3 ms / P95 32.1 ms / P99 53.9 ms**
 
 ## [0.1.7] - 2026-12-10
 

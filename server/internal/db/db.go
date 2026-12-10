@@ -33,6 +33,9 @@ var v7SQL string
 //go:embed migrations/008_agent_tools_v2.sql
 var v8SQL string
 
+//go:embed migrations/009_perf_indexes.sql
+var v9SQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -96,6 +99,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if _, err := s.Pool.Exec(ctx, v8SQL); err != nil {
 		return fmt.Errorf("run 008_agent_tools_v2.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v9SQL); err != nil {
+		return fmt.Errorf("run 009_perf_indexes.sql migration: %w", err)
 	}
 	return nil
 }

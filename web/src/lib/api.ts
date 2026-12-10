@@ -932,6 +932,23 @@ export async function apiJSON<T>(url: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
+export async function downloadWithAuth(url: string, fallbackFilename: string): Promise<void> {
+  const res = await fetch(url, { headers: apiHeaders() })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(text || `HTTP ${res.status}`)
+  }
+  const blob = await res.blob()
+  const objUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objUrl
+  a.download = fallbackFilename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(objUrl)
+}
+
 export function formatBytes(bytes: number): string {
   if (!bytes) return '0 B'
   if (bytes < 1024) return `${bytes} B`

@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.6）
+# CorpDock REST & SSE API 参考（v0.1.8）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -7,6 +7,10 @@
 - `POST /api/v1/auth/login`：签发 HS256 Bearer JWT（7 天有效期；离职 `disabled` 账号直接返回 `403 user_disabled`）
 - `POST /api/v1/auth/logout`：退出登录态
 - `POST /api/v1/system/seed-demo`：超管按需显式恢复示例智能体与自动化模板（绝不在重启时自动复活已删示例）
+- `GET /api/v1/system/diagnostics`：实时输出 PG17 数据库体积、索引总数、HNSW 向量索引状态、连接池水位、Go Heap/Goroutines 与 `RunHub` 活跃任务数
+- `GET /api/v1/audit/export?format=csv|json`：管理员导出企业审计日志（UTF-8 BOM CSV，中文 Excel 直开无乱码）
+- `GET /api/v1/billing/export?format=csv|json`：管理员导出企业财务计费与积分流水（含 Token/USD/积分明细）
+- `GET /api/v1/sessions/{id}/export?format=md|json`：导出单会话完整对话与工具轨迹（遵循员工私密会话隔离）
 - `GET /api/v1/health`：服务与 PostgreSQL / RustFS / DocReader 连通性健康检查
 - `GET /api/v1/system/drivers`：查看当前已挂载的 10 大可插拔核心 Go Driver（Registry）
 - `GET /api/v1/system/modules`：读取数据库中的模块空间热插拔配置

@@ -62,6 +62,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
 	mux.HandleFunc("POST /api/v1/system/seed-demo", s.handleSeedDemoTemplates)
+	mux.HandleFunc("GET /api/v1/system/diagnostics", s.handleSystemDiagnostics)
 	mux.HandleFunc("GET /api/v1/system/drivers", s.handleDrivers)
 	mux.HandleFunc("GET /api/v1/system/modules", s.handleGetModules)
 	mux.HandleFunc("PUT /api/v1/system/modules", s.handleUpdateModules)
@@ -79,6 +80,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/sessions/{id}/fork", s.handleForkSession)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/rewind", s.handleRewindSession)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/events", s.handleSessionEvents)
+	mux.HandleFunc("GET /api/v1/sessions/{id}/export", s.handleExportSession)
 	mux.HandleFunc("GET /api/v1/artifacts", s.handleListArtifacts)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/preview", s.handlePreviewArtifact)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/download", s.handleDownloadArtifact)
@@ -204,6 +206,7 @@ func NewServer(
 
 	// Billing, Credits & Observability
 	mux.HandleFunc("GET /api/v1/billing/summary", s.handleBillingSummary)
+	mux.HandleFunc("GET /api/v1/billing/export", s.handleExportBillingLedger)
 	mux.HandleFunc("POST /api/v1/billing/recharge", s.handleBillingRecharge)
 	mux.HandleFunc("PUT /api/v1/billing/settings", s.handleBillingSettings)
 	mux.HandleFunc("GET /api/v1/observability/settings", s.handleGetObservability)
@@ -275,6 +278,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/embed/{id}/chat", s.handleEmbedPublicChat)
 
 	mux.HandleFunc("GET /api/v1/audit/logs", s.handleListAuditLogs)
+	mux.HandleFunc("GET /api/v1/audit/export", s.handleExportAuditLogs)
 
 	// v1.1.0 Pluggable S3 Object Storage Center (RustFS / MinIO / AWS S3 / Aliyun OSS / Tencent COS / R2 / Local)
 	mux.HandleFunc("GET /api/v1/storage/settings", s.handleGetStorageSettings)
@@ -351,7 +355,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.7",
+		"version":        "0.1.8",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

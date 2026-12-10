@@ -4,6 +4,7 @@ import {
   Coins,
   Cpu,
   DollarSign,
+  Download,
   PlusCircle,
   RefreshCw,
   Settings2,
@@ -11,7 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { BillingSummaryResp, apiJSON } from '../lib/api'
+import { BillingSummaryResp, apiJSON, downloadWithAuth } from '../lib/api'
 
 export default function BillingPage() {
   const [data, setData] = useState<BillingSummaryResp | null>(null)
@@ -91,6 +92,17 @@ export default function BillingPage() {
               {toast}
             </span>
           )}
+          <button
+            onClick={() =>
+              downloadWithAuth('/api/v1/billing/export?format=csv', `corpdock-billing-${new Date().toISOString().slice(0, 10)}.csv`)
+                .then(() => notify('财务对账流水 CSV 已下载（UTF-8 BOM，Excel 直开无乱码）'))
+                .catch((e) => notify('导出失败：' + e.message))
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            导出对账 CSV
+          </button>
           <button
             onClick={() => load()}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"

@@ -4,6 +4,7 @@ import {
   Code2,
   Copy,
   Cpu,
+  Download,
   ExternalLink,
   Globe,
   Layers,
@@ -27,6 +28,7 @@ import {
   ModelItem,
   UserItem,
   apiJSON,
+  downloadWithAuth,
 } from '../lib/api'
 
 export type EnterpriseSection = 'models' | 'modules' | 'channels' | 'org' | 'audit'
@@ -1208,6 +1210,22 @@ export default function EnterprisePage({ section, agents, models, departments, o
               className="flex-1 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:outline-none"
             />
             <span className="text-[11px] text-[#86909C]">共 {filteredAudits.length} 条记录</span>
+            <button
+              type="button"
+              onClick={() => {
+                const qParam = auditKeyword.trim() ? `&q=${encodeURIComponent(auditKeyword.trim())}` : ''
+                downloadWithAuth(
+                  `/api/v1/audit/export?format=csv${qParam}`,
+                  `corpdock-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+                )
+                  .then(() => notify('企业审计日志 CSV 已导出（UTF-8 BOM）'))
+                  .catch((e) => notify('导出失败：' + e.message))
+              }}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+            >
+              <Download className="h-3 w-3" />
+              导出 CSV
+            </button>
           </div>
 
           <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">

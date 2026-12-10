@@ -24,6 +24,11 @@ type RunStatus struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
+type runSubscriber struct {
+	ch       chan SequencedEvent
+	afterSeq int
+}
+
 type activeRun struct {
 	mu          sync.Mutex
 	sessionID   string
@@ -34,7 +39,7 @@ type activeRun struct {
 	canceled    bool
 	seq         int
 	buffer      []SequencedEvent
-	subscribers map[int]chan SequencedEvent
+	subscribers map[int]runSubscriber
 	nextSubID   int
 }
 
@@ -74,7 +79,7 @@ func (h *RunHub) Start(sessionID string, cancel context.CancelFunc, src <-chan c
 		cancel:      cancel,
 		startedAt:   time.Now(),
 		buffer:      make([]SequencedEvent, 0, 128),
-		subscribers: map[int]chan SequencedEvent{},
+		subscribers: map[int]runSubscriber{},
 	}
 	h.runs[sessionID] = r
 	h.mu.Unlock()
@@ -89,9 +94,12 @@ func (h *RunHub) Start(sessionID string, cancel context.CancelFunc, src <-chan c
 				r.buffer = append([]SequencedEvent(nil), r.buffer[maxBufferedEventsPerRun/2:]...)
 			}
 			r.buffer = append(r.buffer, se)
-			for _, subCh := range r.subscribers {
+			for _, sub := range r.subscribers {
+				if se.Seq <= sub.afterSeq {
+					continue
+				}
 				select {
-				case subCh <- se:
+				case sub.ch <- se:
 				default:
 					// Slow subscriber dropped a delta rather than blocking the Agent engine
 				}
@@ -102,8 +110,8 @@ func (h *RunHub) Start(sessionID string, cancel context.CancelFunc, src <-chan c
 		r.mu.Lock()
 		r.done = true
 		r.finishedAt = &now
-		for id, subCh := range r.subscribers {
-			close(subCh)
+		for id, sub := range r.subscribers {
+			close(sub.ch)
 			delete(r.subscribers, id)
 		}
 		r.mu.Unlock()
@@ -150,16 +158,16 @@ func (h *RunHub) Subscribe(sessionID string, afterSeq int) (ch <-chan SequencedE
 	}
 	r.nextSubID++
 	subID := r.nextSubID
-	r.subscribers[subID] = subCh
+	r.subscribers[subID] = runSubscriber{ch: subCh, afterSeq: afterSeq}
 	r.mu.Unlock()
 
 	var once sync.Once
 	unsubscribe := func() {
 		once.Do(func() {
 			r.mu.Lock()
-			if c, present := r.subscribers[subID]; present {
+			if sub, present := r.subscribers[subID]; present {
 				delete(r.subscribers, subID)
-				close(c)
+				close(sub.ch)
 			}
 			r.mu.Unlock()
 		})
@@ -205,6 +213,24 @@ func (h *RunHub) Status(sessionID string) RunStatus {
 		StartedAt:  r.startedAt,
 		FinishedAt: r.finishedAt,
 	}
+}
+
+// ActiveCount returns how many sessions are currently running in the background.
+func (h *RunHub) ActiveCount() int {
+	if h == nil {
+		return 0
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	cnt := 0
+	for _, r := range h.runs {
+		r.mu.Lock()
+		if !r.done {
+			cnt++
+		}
+		r.mu.Unlock()
+	}
+	return cnt
 }
 
 func (h *RunHub) gcLocked() {
