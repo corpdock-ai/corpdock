@@ -105,6 +105,11 @@ func (s *Server) handleCreateWikiSpace(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteWikiSpace(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() || !s.canAccessWikiSpace(r.Context(), id) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除该企业 Wiki 空间"})
+		return
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `DELETE FROM wiki_spaces WHERE id=$1`, id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -190,6 +195,10 @@ func (s *Server) handleGenerateWiki(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListWikiPages(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权访问该 Wiki 空间"})
+		return
+	}
 	pages, err := s.wikiEngine().ListPages(r.Context(), spaceID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -200,6 +209,11 @@ func (s *Server) handleListWikiPages(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateWikiPage(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权在该 Wiki 空间创建页面"})
+		return
+	}
+	p := PrincipalFromContext(r.Context())
 	var body struct {
 		Title      string `json:"title"`
 		Slug       string `json:"slug"`
@@ -227,8 +241,8 @@ func (s *Server) handleCreateWikiPage(w http.ResponseWriter, r *http.Request) {
 	mc := drivers.CountMermaidBlocks(body.ContentMD)
 	_, err := s.store.Pool.Exec(r.Context(), `
 		INSERT INTO wiki_pages (id, space_id, slug, parent_slug, title, page_type, summary, content_md, mermaid_count, outbound_links, is_human_edited, last_edit_source, last_editor, revision, sort_order)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE,'user','Leo (企业超管)',1,100)
-	`, id, spaceID, slug, body.ParentSlug, strings.TrimSpace(body.Title), body.PageType, strings.TrimSpace(body.Summary), body.ContentMD, mc, outbound)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,TRUE,'user',$11,1,100)
+	`, id, spaceID, slug, body.ParentSlug, strings.TrimSpace(body.Title), body.PageType, strings.TrimSpace(body.Summary), body.ContentMD, mc, outbound, p.DisplayName)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -239,6 +253,10 @@ func (s *Server) handleCreateWikiPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetWikiPage(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权阅读该 Wiki 页面"})
+		return
+	}
 	pageID := r.PathValue("pageId")
 	page, err := s.wikiEngine().GetPage(r.Context(), spaceID, pageID)
 	if err != nil {
@@ -250,6 +268,10 @@ func (s *Server) handleGetWikiPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateWikiPage(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权编辑该 Wiki 页面"})
+		return
+	}
 	pageID := r.PathValue("pageId")
 	var body struct {
 		Title     string `json:"title"`
@@ -272,6 +294,10 @@ func (s *Server) handleUpdateWikiPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteWikiPage(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权删除该 Wiki 页面"})
+		return
+	}
 	pageID := r.PathValue("pageId")
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM wiki_pages WHERE id=$1 AND space_id=$2`, pageID, spaceID)
 	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE wiki_spaces SET page_count=(SELECT COUNT(*) FROM wiki_pages WHERE space_id=$1), updated_at=NOW() WHERE id=$1`, spaceID)
@@ -280,6 +306,10 @@ func (s *Server) handleDeleteWikiPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListWikiRevisions(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该 Wiki 历史版本"})
+		return
+	}
 	pageID := r.PathValue("pageId")
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, page_id, space_id, revision, title, summary, content_md, edit_source, editor, created_at
@@ -304,6 +334,10 @@ func (s *Server) handleListWikiRevisions(w http.ResponseWriter, r *http.Request)
 
 func (s *Server) handleRestoreWikiRevision(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权回滚该 Wiki 页面"})
+		return
+	}
 	pageID := r.PathValue("pageId")
 	var body struct {
 		Revision int    `json:"revision"`
@@ -324,6 +358,10 @@ func (s *Server) handleRestoreWikiRevision(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleWikiLint(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权巡检该 Wiki 空间"})
+		return
+	}
 	pages, err := s.wikiEngine().ListPages(r.Context(), spaceID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
@@ -345,6 +383,10 @@ func (s *Server) handleWikiLint(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSyncWikiToKB(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权同步该 Wiki 空间"})
+		return
+	}
 	var body struct {
 		KBID string `json:"kb_id"`
 	}
@@ -370,6 +412,10 @@ func (s *Server) handleSyncWikiToKB(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleExportWikiZip(w http.ResponseWriter, r *http.Request) {
 	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权导出该 Wiki 空间"})
+		return
+	}
 	var sp drivers.WikiSpace
 	if err := s.store.Pool.QueryRow(r.Context(), `SELECT id, name, slug, description FROM wiki_spaces WHERE id=$1`, spaceID).
 		Scan(&sp.ID, &sp.Name, &sp.Slug, &sp.Description); err != nil {

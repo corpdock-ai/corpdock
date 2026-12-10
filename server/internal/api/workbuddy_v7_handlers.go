@@ -644,7 +644,15 @@ func (s *Server) handleCreateMemory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateMemory(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	id := r.PathValue("id")
+	if !p.IsSuperAdmin() {
+		var ownerID string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM user_memories WHERE id=$1`, id).Scan(&ownerID); err == nil && ownerID != "" && ownerID != p.UserID {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他员工的个人记忆"})
+			return
+		}
+	}
 	var body struct {
 		Category string `json:"category"`
 		Content  string `json:"content"`
@@ -666,7 +674,15 @@ func (s *Server) handleUpdateMemory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteMemory(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	id := r.PathValue("id")
+	if !p.IsSuperAdmin() {
+		var ownerID string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM user_memories WHERE id=$1`, id).Scan(&ownerID); err == nil && ownerID != "" && ownerID != p.UserID {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他员工的个人记忆"})
+			return
+		}
+	}
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM user_memories WHERE id=$1`, id)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
 }

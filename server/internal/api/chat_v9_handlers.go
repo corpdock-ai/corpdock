@@ -60,6 +60,10 @@ func (s *Server) handleSearchSessions(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), id) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他员工的私密会话"})
+		return
+	}
 	var body struct {
 		Title          *string `json:"title"`
 		Pinned         *bool   `json:"pinned"`
@@ -87,6 +91,10 @@ func (s *Server) handlePatchSession(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), id) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他员工的私密会话"})
+		return
+	}
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM sessions WHERE id=$1`, id)
 	s.audit(r.Context(), r, "delete_session", "session", id, nil)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
@@ -94,6 +102,10 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
 	srcID := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), srcID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权分叉其他员工的私密会话"})
+		return
+	}
 	var body struct {
 		UpToSeq int    `json:"up_to_seq"`
 		Title   string `json:"title"`
@@ -156,6 +168,10 @@ func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRewindSession(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权回滚其他员工的私密会话"})
+		return
+	}
 	var body struct {
 		UpToSeq int `json:"up_to_seq"`
 	}
@@ -208,6 +224,10 @@ func (s *Server) handlePreviewArtifact(w http.ResponseWriter, r *http.Request) {
 		`SELECT session_id, filename, rel_path, mime_type, size_bytes, COALESCE(object_key,'') FROM artifacts WHERE id=$1`, artID).
 		Scan(&sid, &fn, &rp, &mt, &sz, &objKey); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "artifact not found"})
+		return
+	}
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权预览其他员工的私密沙箱产物"})
 		return
 	}
 	rc, err := s.registry.Sandbox.DownloadFile(r.Context(), sid, rp)

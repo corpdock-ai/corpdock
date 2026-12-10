@@ -9,7 +9,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Full documentation refresh (`README.md`, `ARCHITECTURE.md`, `docs/PLUGINS.md`) & ongoing security/stability/UX marathon rounds
+- Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
+
+## [0.1.17] - 2026-12-10
+
+### Security & Hardening
+- **Declarative Route-Level Enterprise RBAC Firewall (`rbac_guard.go`, `rbac_guard_test.go`, `router.go`)**:
+  - Added `withRBACPolicyGuard` middleware immediately after `withAuthPrincipal`, closing privilege-escalation vectors across all governance/mutation routes:
+    - Strict `super_admin` ONLY: employee/role mutations & offboarding (`/api/v1/users*`), departments, BYOK models, AES Vault credentials (`GET` + mutations), security/policy settings, billing recharge/rates, storage settings/migration, IM channel secret updates, and global RAG/Graph/Wiki/Parser/WebSearch/Observability plugins
+    - `dept_admin` or `super_admin`: Agent/Connector/Skill/Automation/EmbedChannel/DataSource/Eval mutations, HITL approval decisions (stops employees self-approving!), runtime sweeps, KB deletion/reindex, and audit/billing/diagnostics viewing
+    - Emits structured HTTP `403 rbac_forbidden` with `required_role` and persists a security audit event (`rbac_denied`)
+- **Cross-User & Cross-Department Resource IDOR Protection (`chat_v9_handlers.go`, `router.go`, `wma_v2_handlers.go`, `workbuddy_v7_handlers.go`, `wiki_v11_handlers.go`)**:
+  - Enforced `canAccessSession` across session patch, delete, fork, rewind, run status, SSE resume, file upload, and artifact preview; scoped `handleListArtifacts`, `handleListTraces`, and `handleGetTraceDetail` to `user_id = principal.UserID` for non-admins
+  - Enforced `canAccessWikiSpace` across all single-space Living Wiki reads, edits, revisions, restores, lint, sync, export, and deletion (and replaced hardcoded `'Leo (企业超管)'` editor with actual `principal.DisplayName`)
+  - Enforced user ownership on `PUT/DELETE /api/v1/memories/{id}`
+
+### Verified (`v0.1.17`)
+- Go `-race` tests (6/6 packages, including 36-case 3-role RBAC matrix in `rbac_guard_test.go`), live Docker deploy, and live 14-vector penetration check verifying `member` (`user-fin1`) & `dept_admin` (`user-sales1`) privilege escalations & IDOR attempts all return strict HTTP `403` with `rbac_denied` audit logs while legitimate employee workflows stay 100% green
 
 ## [0.1.16] - 2026-12-10
 

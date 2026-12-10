@@ -1,0 +1,142 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+)
+
+// EvaluateRouteRBAC enforces declarative role-based access control across all enterprise governance
+// and mutation routes before any handler executes, eliminating privilege escalation by oversight.
+func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, requiredRole string, reason string) {
+	if method == http.MethodOptions || isPublicAuthExemptPath(path) {
+		return true, "", ""
+	}
+	if p.IsSuperAdmin() {
+		return true, "", ""
+	}
+	isWrite := method == http.MethodPost || method == http.MethodPut || method == http.MethodPatch || method == http.MethodDelete
+
+	// 1. Strict super_admin-only governance & security controls
+	if isWrite {
+		for _, prefix := range []string{
+			"/api/v1/users",
+			"/api/v1/departments",
+			"/api/v1/models",
+			"/api/v1/credentials",
+			"/api/v1/policies",
+			"/api/v1/security/",
+			"/api/v1/billing/",
+			"/api/v1/system/",
+			"/api/v1/storage/",
+			"/api/v1/rag/plugins",
+			"/api/v1/graph/plugins",
+			"/api/v1/wiki/plugins",
+			"/api/v1/parser/engines",
+			"/api/v1/web-search/settings",
+			"/api/v1/observability/",
+		} {
+			if strings.HasPrefix(path, prefix) {
+				return false, "super_admin", "该企业级系统治理操作仅限企业超级管理员执行"
+			}
+		}
+		if strings.HasPrefix(path, "/api/v1/channels/") && method == http.MethodPut {
+			return false, "super_admin", "修改三端 IM 通道密钥与配置仅限企业超级管理员执行"
+		}
+	}
+	if method == http.MethodGet {
+		if strings.HasPrefix(path, "/api/v1/credentials") ||
+			path == "/api/v1/storage/settings" ||
+			path == "/api/v1/observability/settings" {
+			return false, "super_admin", "凭据保险库与底层连接配置仅限企业超级管理员查看"
+		}
+	}
+
+	// 2. Dept-Admin or Super-Admin operational controls
+	if !p.IsDeptOrSuperAdmin() {
+		if isWrite {
+			for _, prefix := range []string{
+				"/api/v1/agents",
+				"/api/v1/connectors",
+				"/api/v1/skills",
+				"/api/v1/skill-categories",
+				"/api/v1/automations",
+				"/api/v1/embed-channels",
+				"/api/v1/approvals/",
+				"/api/v1/runtimes",
+				"/api/v1/datasources",
+				"/api/v1/evals/",
+			} {
+				if strings.HasPrefix(path, prefix) {
+					return false, "dept_admin", "该运维/审批管理操作仅限部门主管或企业超级管理员执行"
+				}
+			}
+			if path == "/api/v1/knowledge-bases/reindex" ||
+				(strings.HasPrefix(path, "/api/v1/knowledge-bases/") && method == http.MethodDelete) {
+				return false, "dept_admin", "知识库删除与全库向量重索引仅限部门主管或企业超级管理员执行"
+			}
+			if strings.HasPrefix(path, "/api/v1/channels/") &&
+				(strings.HasSuffix(path, "/simulate") || strings.HasSuffix(path, "/card-callback") || strings.HasSuffix(path, "/test-connection")) {
+				return false, "dept_admin", "三端 IM 联调与连通测试仅限部门主管或企业超级管理员执行"
+			}
+		}
+		if method == http.MethodGet {
+			if strings.HasPrefix(path, "/api/v1/audit/") ||
+				strings.HasPrefix(path, "/api/v1/billing/") ||
+				path == "/api/v1/system/diagnostics" {
+				return false, "dept_admin", "企业审计、计费明细与系统诊断仅限部门主管或企业超级管理员查看"
+			}
+		}
+	}
+
+	return true, "", ""
+}
+
+func (s *Server) withRBACPolicyGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := PrincipalFromContext(r.Context())
+		if allowed, reqRole, reason := EvaluateRouteRBAC(r.Method, r.URL.Path, p); !allowed {
+			s.audit(r.Context(), r, "rbac_denied", "endpoint", r.Method+" "+r.URL.Path, map[string]any{
+				"actor_role": p.Role, "required_role": reqRole,
+			})
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"error":         reason,
+				"code":          "rbac_forbidden",
+				"required_role": reqRole,
+			})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// canAccessSession verifies that a non-admin employee owns the session (or the session does not yet exist).
+func (s *Server) canAccessSession(ctx context.Context, sessionID string) bool {
+	p := PrincipalFromContext(ctx)
+	if p.IsSuperAdmin() || s.store == nil || strings.TrimSpace(sessionID) == "" {
+		return true
+	}
+	var ownerID string
+	err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(user_id,'') FROM sessions WHERE id=$1`, sessionID).Scan(&ownerID)
+	if err != nil {
+		// Non-existent session (e.g. brand-new upload before first chat turn) is permitted
+		return true
+	}
+	return ownerID == "" || ownerID == p.UserID
+}
+
+// canAccessWikiSpace verifies department-scoped RBAC before any single-space Wiki read/edit/export.
+func (s *Server) canAccessWikiSpace(ctx context.Context, spaceID string) bool {
+	p := PrincipalFromContext(ctx)
+	if p.IsSuperAdmin() || s.store == nil {
+		return true
+	}
+	var allowed bool
+	err := s.store.Pool.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM wiki_spaces
+			WHERE id=$1 AND allowed_dept_ids && $2::text[]
+		)
+	`, spaceID, p.DeptChain).Scan(&allowed)
+	return err == nil && allowed
+}

@@ -340,10 +340,14 @@ func percentile(nums []int, p int) int {
 }
 
 func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	aid := r.URL.Query().Get("agent_id")
 	sid := r.URL.Query().Get("session_id")
 	tid := r.URL.Query().Get("trace_id")
 	uid := r.URL.Query().Get("user_id")
+	if !p.IsSuperAdmin() {
+		uid = p.UserID
+	}
 
 	q := `
 		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''), COALESCE(a.avatar_color,'#2563EB'),
@@ -443,6 +447,11 @@ func (s *Server) handleGetTraceDetail(w http.ResponseWriter, r *http.Request) {
 	`, tid).Scan(&id, &sID, &aID, &aName, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &spans, &ts)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "trace not found"})
+		return
+	}
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() && uID != "" && uID != p.UserID {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他员工的对话追踪详情"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{

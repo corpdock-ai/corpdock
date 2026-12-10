@@ -333,7 +333,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/wiki/plugins", s.handleGetWikiPlugins)
 	mux.HandleFunc("PUT /api/v1/wiki/plugins", s.handleUpdateWikiPlugins)
 
-	return withCORS(s.withAuthPrincipal(mux))
+	return withCORS(s.withAuthPrincipal(s.withRBACPolicyGuard(mux)))
 }
 
 func (s *Server) audit(ctx context.Context, r *http.Request, action, resType, resID string, detail map[string]any) {
@@ -379,7 +379,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.16",
+		"version":        "0.1.17",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
@@ -529,6 +529,10 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSessionRunStatus(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查询其他员工的会话运行状态"})
+		return
+	}
 	st := s.runHub.Status(sid)
 	writeJSON(w, http.StatusOK, st)
 }
@@ -599,6 +603,10 @@ func (s *Server) handleSessionSteer(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSessionResumeStream(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权订阅其他员工的会话流"})
+		return
+	}
 	afterSeq := 0
 	if raw := r.URL.Query().Get("after_seq"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
@@ -649,6 +657,10 @@ func (s *Server) handleSessionResumeStream(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 	sessionID := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), sessionID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权向其他员工的会话上传文件"})
+		return
+	}
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid multipart form"})
 		return
@@ -705,14 +717,25 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	sessionFilter := r.URL.Query().Get("session_id")
-	q := `SELECT id, session_id, COALESCE(agent_id,''), filename, rel_path, mime_type, size_bytes, COALESCE(object_key,''), COALESCE(storage_provider,''), created_at FROM artifacts`
+	q := `
+		SELECT a.id, a.session_id, COALESCE(a.agent_id,''), a.filename, a.rel_path, a.mime_type, a.size_bytes,
+		       COALESCE(a.object_key,''), COALESCE(a.storage_provider,''), a.created_at
+		FROM artifacts a
+		LEFT JOIN sessions s ON s.id = a.session_id
+		WHERE 1=1
+	`
 	var args []any
-	if sessionFilter != "" {
-		q += ` WHERE session_id=$1`
-		args = append(args, sessionFilter)
+	if !p.IsSuperAdmin() {
+		args = append(args, p.UserID)
+		q += fmt.Sprintf(` AND COALESCE(s.user_id,'') = $%d`, len(args))
 	}
-	q += ` ORDER BY created_at DESC LIMIT 100`
+	if sessionFilter != "" {
+		args = append(args, sessionFilter)
+		q += fmt.Sprintf(` AND a.session_id = $%d`, len(args))
+	}
+	q += ` ORDER BY a.created_at DESC LIMIT 100`
 
 	rows, err := s.store.Pool.Query(r.Context(), q, args...)
 	if err != nil {
