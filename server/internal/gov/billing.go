@@ -5,7 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
+	"sync"
+	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/google/uuid"
 )
@@ -17,11 +21,40 @@ var (
 )
 
 type BillingEngine struct {
-	store *db.Store
+	store     *db.Store
+	vault     *crypto.Vault
+	alertMu   sync.Mutex
+	alertSent map[string]time.Time
 }
 
 func NewBillingEngine(store *db.Store) *BillingEngine {
-	return &BillingEngine{store: store}
+	return &BillingEngine{
+		store:     store,
+		alertSent: make(map[string]time.Time),
+	}
+}
+
+// WithVault enables low-balance and 80%/100% employee budget alerts over Tri-IM group robots.
+func (b *BillingEngine) WithVault(v *crypto.Vault) *BillingEngine {
+	b.vault = v
+	return b
+}
+
+// shouldFireAlert enforces a deduplication cooldown (default 6h) so repeated requests don't spam IM groups.
+func (b *BillingEngine) shouldFireAlert(key string, now time.Time, cooldown time.Duration) bool {
+	if b == nil {
+		return false
+	}
+	b.alertMu.Lock()
+	defer b.alertMu.Unlock()
+	if b.alertSent == nil {
+		b.alertSent = make(map[string]time.Time)
+	}
+	if prev, ok := b.alertSent[key]; ok && now.Sub(prev) < cooldown {
+		return false
+	}
+	b.alertSent[key] = now
+	return true
 }
 
 type QuotaCheckResult struct {
@@ -129,20 +162,24 @@ func (b *BillingEngine) SettleUsage(ctx context.Context, u UsageSettlement) (Set
 	}
 	defer tx.Rollback(ctx)
 
-	var balanceAfter float64
+	var balanceAfter, lowAlert float64
 	_ = tx.QueryRow(ctx, `
 		UPDATE enterprise_wallets
 		SET balance_credits = GREATEST(0, balance_credits - $1),
 		    total_consumed_credits = total_consumed_credits + $1,
 		    updated_at = NOW()
 		WHERE id = 'wallet-default'
-		RETURNING balance_credits
-	`, credits).Scan(&balanceAfter)
+		RETURNING balance_credits, low_balance_alert
+	`, credits).Scan(&balanceAfter, &lowAlert)
 
+	var userName string
+	var userMonthly, userNewUsed float64
 	if u.UserID != "" {
-		_, _ = tx.Exec(ctx, `
-			UPDATE users SET used_budget_usd = used_budget_usd + $2 WHERE id=$1
-		`, u.UserID, costUSD)
+		_ = tx.QueryRow(ctx, `
+			UPDATE users SET used_budget_usd = used_budget_usd + $2
+			WHERE id=$1
+			RETURNING display_name, monthly_budget_usd, used_budget_usd
+		`, u.UserID, costUSD).Scan(&userName, &userMonthly, &userNewUsed)
 	}
 
 	note := fmt.Sprintf("模型 %s 消耗 (%d in / %d out tokens)", u.ModelID, u.PromptTokens, u.CompletionTokens)
@@ -161,7 +198,65 @@ func (b *BillingEngine) SettleUsage(ctx context.Context, u UsageSettlement) (Set
 	if err := tx.Commit(ctx); err != nil {
 		return SettledCost{CostUSD: costUSD, CostCredits: credits}, err
 	}
+
+	// Non-blocking budget & low-balance soft/hard alerts to configured Tri-IM group robots (6h cooldown)
+	now := time.Now()
+	if lowAlert > 0 && balanceAfter <= lowAlert && b.shouldFireAlert("wallet_low", now, 6*time.Hour) {
+		go BroadcastIMNotification(context.Background(), b.store, b.vault, IMOutboundMessage{
+			Title:  "⚠️ 企业主积分池余额预警",
+			Status: "warning",
+			Source: "billing",
+			MarkdownBody: fmt.Sprintf(
+				"当前企业主积分池余额已降至 **%.2f 积分**（低于预警线 %.0f 积分）。\n\n余额归零后员工对话将自动触发防刷爆熔断，请管理员及时在「系统设置 → 计费与企业积分」充值。",
+				balanceAfter, lowAlert,
+			),
+			MetaLines: []string{"CorpDock 成本风控引擎"},
+		})
+	}
+	if u.UserID != "" && userMonthly > 0 && userNewUsed >= userMonthly*0.8 {
+		level := "80%"
+		title := fmt.Sprintf("⚠️ 员工月度预算达 80%% 预警 · %s", userName)
+		alertKey := "user_80:" + u.UserID
+		if userNewUsed >= userMonthly {
+			level = "100%（已触发熔断）"
+			title = fmt.Sprintf("🛑 员工月度预算已触顶熔断 · %s", userName)
+			alertKey = "user_100:" + u.UserID
+		}
+		if b.shouldFireAlert(alertKey, now, 6*time.Hour) {
+			go BroadcastIMNotification(context.Background(), b.store, b.vault, IMOutboundMessage{
+				Title:  title,
+				Status: "warning",
+				Source: "billing",
+				MarkdownBody: fmt.Sprintf(
+					"**员工**：%s (`%s`)\n**本月消耗**：`$%.4f / $%.2f`（阈值：%s）\n\n如需调整个人月度预算上限，可在「系统设置 → 计费与企业积分」一键调额。",
+					userName, u.UserID, userNewUsed, userMonthly, level,
+				),
+				MetaLines: []string{"CorpDock 防刷爆省钱大盘"},
+			})
+		}
+	}
+
 	return SettledCost{CostUSD: costUSD, CostCredits: credits, BalanceAfter: balanceAfter}, nil
+}
+
+// ResetMonthlyBudgets resets used_budget_usd to 0 for a single user (when userID != "") or all users (billing cycle rollover).
+func (b *BillingEngine) ResetMonthlyBudgets(ctx context.Context, userID string) (int64, error) {
+	if b == nil || b.store == nil {
+		return 0, nil
+	}
+	uid := strings.TrimSpace(userID)
+	if uid != "" {
+		tag, err := b.store.Pool.Exec(ctx, `UPDATE users SET used_budget_usd = 0, updated_at = NOW() WHERE id=$1`, uid)
+		if err != nil {
+			return 0, err
+		}
+		return tag.RowsAffected(), nil
+	}
+	tag, err := b.store.Pool.Exec(ctx, `UPDATE users SET used_budget_usd = 0, updated_at = NOW()`)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 // Recharge adds credits to the enterprise wallet and logs an immutable ledger entry.

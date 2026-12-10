@@ -127,6 +127,61 @@ func (s *Server) handleBillingSummary(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 
+	// Breakdown by Department (v0.1.24 Cost Governance)
+	byDept := make([]map[string]any, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT d.id, d.name,
+		       COUNT(DISTINCT u.id) AS member_count,
+		       COALESCE(SUM(u.monthly_budget_usd), 0) AS dept_budget_usd,
+		       COALESCE(SUM(u.used_budget_usd), 0) AS dept_used_usd,
+		       COALESCE((SELECT SUM(l.total_tokens) FROM billing_ledger l WHERE l.tx_type='consumption' AND l.department_id=d.id), 0) AS total_tokens,
+		       COALESCE((SELECT SUM(-l.credits_delta) FROM billing_ledger l WHERE l.tx_type='consumption' AND l.department_id=d.id), 0) AS credits_used
+		FROM departments d
+		LEFT JOIN users u ON u.department_id = d.id
+		GROUP BY d.id, d.name
+		ORDER BY dept_used_usd DESC, d.name ASC
+	`); err == nil {
+		for rows.Next() {
+			var did, dname string
+			var members, toks int
+			var bUSD, uUSD, cred float64
+			if rows.Scan(&did, &dname, &members, &bUSD, &uUSD, &toks, &cred) == nil {
+				byDept = append(byDept, map[string]any{
+					"department_id": did, "department_name": dname,
+					"member_count": members, "monthly_budget_usd": bUSD,
+					"used_budget_usd": uUSD, "total_tokens": toks, "credits_used": cred,
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	// Daily consumption trend (last 14 days)
+	dailyTrend := make([]map[string]any, 0)
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT TO_CHAR(DATE_TRUNC('day', created_at), 'YYYY-MM-DD') AS day,
+		       COUNT(*) AS calls,
+		       COALESCE(SUM(total_tokens), 0) AS total_tokens,
+		       COALESCE(SUM(cost_usd), 0) AS cost_usd,
+		       COALESCE(SUM(-credits_delta), 0) AS credits_used
+		FROM billing_ledger
+		WHERE tx_type='consumption' AND created_at >= NOW() - INTERVAL '14 days'
+		GROUP BY 1
+		ORDER BY 1 ASC
+	`); err == nil {
+		for rows.Next() {
+			var day string
+			var calls, toks int
+			var usd, cred float64
+			if rows.Scan(&day, &calls, &toks, &usd, &cred) == nil {
+				dailyTrend = append(dailyTrend, map[string]any{
+					"day": day, "calls": calls, "total_tokens": toks, "cost_usd": usd, "credits_used": cred,
+				})
+			}
+		}
+		rows.Close()
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"wallet": wallet,
 		"totals": map[string]any{
@@ -136,9 +191,11 @@ func (s *Server) handleBillingSummary(w http.ResponseWriter, r *http.Request) {
 			"cost_usd":          totUSD,
 			"credits_consumed":  totCred,
 		},
-		"by_user":  byUser,
-		"by_model": byModel,
-		"ledger":   ledger,
+		"by_user":       byUser,
+		"by_department": byDept,
+		"by_model":      byModel,
+		"daily_trend":   dailyTrend,
+		"ledger":        ledger,
 	})
 }
 
@@ -151,13 +208,30 @@ func (s *Server) handleBillingRecharge(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "amount_credits must be > 0"})
 		return
 	}
-	bal, err := s.billing.Recharge(r.Context(), body.AmountCredits, "user-admin", body.Note)
+	p := PrincipalFromContext(r.Context())
+	bal, err := s.billing.Recharge(r.Context(), body.AmountCredits, p.UserID, body.Note)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	s.audit(r.Context(), r, "billing_recharge", "wallet", "wallet-default", map[string]any{"amount_credits": body.AmountCredits, "balance_after": bal})
 	writeJSON(w, http.StatusOK, map[string]any{"balance_credits": bal, "status": "recharged"})
+}
+
+func (s *Server) handleBillingResetMonthlyBudgets(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		UserID string `json:"user_id"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	affected, err := s.billing.ResetMonthlyBudgets(r.Context(), body.UserID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "reset_monthly_budgets", "billing", firstNonEmptyLocal(body.UserID, "all_users"), map[string]any{"affected_users": affected})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "affected_users": affected})
 }
 
 func (s *Server) handleBillingSettings(w http.ResponseWriter, r *http.Request) {

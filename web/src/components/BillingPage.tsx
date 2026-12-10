@@ -26,6 +26,8 @@ export default function BillingPage() {
   const [showSettings, setShowSettings] = useState(false)
   const [rateInput, setRateInput] = useState('1000')
   const [alertInput, setAlertInput] = useState('500')
+  const [editingBudgetUid, setEditingBudgetUid] = useState<string>('')
+  const [editingBudgetVal, setEditingBudgetVal] = useState<string>('')
 
   function notify(msg: string) {
     setToast(msg)
@@ -70,6 +72,29 @@ export default function BillingPage() {
     })
     setShowSettings(false)
     notify('积分兑换汇率与预警阈值已更新')
+    load()
+  }
+
+  async function handleSaveUserBudget(uid: string) {
+    const val = parseFloat(editingBudgetVal)
+    if (isNaN(val) || val < 0) return
+    await apiJSON(`/api/v1/users/${uid}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ monthly_budget_usd: val }),
+    })
+    setEditingBudgetUid('')
+    notify(`员工月度预算上限已调整为 $${val.toFixed(2)} USD`)
+    load()
+  }
+
+  async function handleResetMonthlyBudgets(uid?: string) {
+    const label = uid ? '重置该员工本月已用额度为 $0' : '重置全员本月已用额度为 $0（新账期结算）'
+    if (!confirm(`确认${label}？历史消费流水将完整保留。`)) return
+    await apiJSON('/api/v1/billing/reset-monthly-budgets', {
+      method: 'POST',
+      body: JSON.stringify(uid ? { user_id: uid } : {}),
+    })
+    notify(uid ? '该员工月度已用额度已清零' : '全员新账期月度已用额度已清零')
     load()
   }
 
@@ -182,13 +207,93 @@ export default function BillingPage() {
         </div>
       </div>
 
+      {/* Department Cost Distribution & 14-Day Spend Trend (v0.1.24) */}
+      {((data?.by_department && data.by_department.length > 0) || (data?.daily_trend && data.daily_trend.length > 0)) && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="mb-3 flex items-center justify-between text-xs font-semibold text-[#1D2129]">
+              <span>按部门预算与积分消耗分布</span>
+              <span className="text-[11px] font-normal text-[#86909C]">80% 自动推三端群告警</span>
+            </div>
+            <div className="space-y-2.5">
+              {(data?.by_department || []).map((d) => {
+                const pct = Math.min(100, (d.used_budget_usd / Math.max(d.monthly_budget_usd, 0.01)) * 100)
+                return (
+                  <div key={d.department_id} className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-[#1D2129]">
+                        {d.department_name}{' '}
+                        <span className="text-[11px] font-normal text-[#86909C]">({d.member_count} 人)</span>
+                      </span>
+                      <span className="font-mono text-[11px] text-[#4E5969]">
+                        {d.credits_used.toFixed(2)} 积分 · ${d.used_budget_usd.toFixed(4)} / ${d.monthly_budget_usd.toFixed(0)}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-[#F2F3F5]">
+                      <div
+                        className={`h-full rounded-full transition-all ${pct >= 80 ? 'bg-amber-500' : 'bg-[#047857]'}`}
+                        style={{ width: `${Math.max(d.credits_used > 0 ? 3 : 0, pct)}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="mb-3 flex items-center justify-between text-xs font-semibold text-[#1D2129]">
+              <span>近 14 天真实 Token 消耗趋势</span>
+              <span className="font-mono text-[11px] font-normal text-[#86909C]">
+                {(data?.daily_trend || []).length} 个活跃日
+              </span>
+            </div>
+            {(data?.daily_trend || []).length === 0 ? (
+              <div className="py-8 text-center text-xs text-[#86909C]">近 14 天暂无消费记录</div>
+            ) : (
+              (() => {
+                const trend = data?.daily_trend || []
+                const maxTok = Math.max(1, ...trend.map((x) => x.total_tokens))
+                return (
+                  <div className="flex h-32 items-end gap-1.5 pt-2">
+                    {trend.map((t) => {
+                      const hPct = Math.max(8, Math.round((t.total_tokens / maxTok) * 100))
+                      return (
+                        <div key={t.day} className="group flex flex-1 flex-col items-center gap-1">
+                          <div
+                            className="w-full max-w-[36px] rounded-t-md bg-[#047857]/85 transition hover:bg-[#065F46]"
+                            style={{ height: `${hPct}%` }}
+                            title={`${t.day}: ${t.calls} 次调用 · ${t.total_tokens.toLocaleString()} Tokens · $${t.cost_usd.toFixed(5)}`}
+                          />
+                          <span className="font-mono text-[9px] text-[#86909C]">{t.day.slice(5)}</span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              })()
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Breakdown Grid */}
       <div className="grid gap-4 lg:grid-cols-2">
         {/* By User */}
         <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-          <div className="flex items-center gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
-            <Users className="h-4 w-4 text-[#065F46]" />
-            按员工 / 部门预算使用明细（超额自动熔断）
+          <div className="flex items-center justify-between gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-[#065F46]" />
+              按员工 / 部门预算使用明细（超额自动熔断）
+            </div>
+            <button
+              type="button"
+              onClick={() => handleResetMonthlyBudgets()}
+              className="rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-[10px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+              title="新月度账期一键将全员已用额度清零"
+            >
+              月初重置已用
+            </button>
           </div>
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
@@ -211,15 +316,56 @@ export default function BillingPage() {
                     <td className="px-4 py-3 font-mono text-[#4E5969]">{u.total_tokens.toLocaleString()}</td>
                     <td className="px-4 py-3 font-mono font-medium text-[#065F46]">{u.credits_used.toFixed(3)}</td>
                     <td className="px-4 py-3 text-right">
-                      <div className="font-mono text-[11px] text-[#1D2129]">
-                        ${u.used_budget_usd.toFixed(4)} / ${u.monthly_budget_usd.toFixed(0)}
-                      </div>
-                      <div className="ml-auto mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-[#F2F3F5]">
-                        <div
-                          className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : 'bg-[#047857]'}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                      {editingBudgetUid === u.user_id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={0}
+                            step={5}
+                            value={editingBudgetVal}
+                            onChange={(e) => setEditingBudgetVal(e.target.value)}
+                            className="h-6 w-16 rounded border border-[#047857] px-1.5 text-right font-mono text-[11px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveUserBudget(u.user_id)}
+                            className="rounded bg-[#047857] px-1.5 py-0.5 text-[10px] font-medium text-white"
+                          >
+                            存
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingBudgetUid('')}
+                            className="rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[10px] text-[#4E5969]"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#1D2129]">
+                            <span>
+                              ${u.used_budget_usd.toFixed(4)} / ${u.monthly_budget_usd.toFixed(0)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingBudgetUid(u.user_id)
+                                setEditingBudgetVal(String(u.monthly_budget_usd))
+                              }}
+                              className="rounded border border-[#E5E7EB] px-1.5 py-0 text-[10px] font-sans text-[#065F46] hover:border-[#047857] hover:bg-[#F2FAF6]"
+                            >
+                              调额
+                            </button>
+                          </div>
+                          <div className="ml-auto mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-[#F2F3F5]">
+                            <div
+                              className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : pct >= 80 ? 'bg-amber-500' : 'bg-[#047857]'}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </>
+                      )}
                     </td>
                   </tr>
                 )

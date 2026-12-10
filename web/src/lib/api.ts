@@ -340,11 +340,27 @@ export interface BillingSummaryResp {
     total_tokens: number
     credits_used: number
   }>
+  by_department?: Array<{
+    department_id: string
+    department_name: string
+    member_count: number
+    monthly_budget_usd: number
+    used_budget_usd: number
+    total_tokens: number
+    credits_used: number
+  }>
   by_model: Array<{
     model_id: string
     calls: number
     prompt_tokens: number
     completion_tokens: number
+    cost_usd: number
+    credits_used: number
+  }>
+  daily_trend?: Array<{
+    day: string
+    calls: number
+    total_tokens: number
     cost_usd: number
     credits_used: number
   }>

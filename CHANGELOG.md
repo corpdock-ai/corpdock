@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.24] - 2026-12-10
+### Added — Enterprise Cost & Budget Governance Dashboard (Department Spend, 14-Day Trend, Inline Quota Edit & Tri-IM Budget Alerts)
+- **Automated Tri-IM Budget & Low-Balance Alerts (`server/internal/gov/billing.go`)**: Wired `BillingEngine.WithVault(vault)` with 6-hour deduplication cooldown (`billing_test.go`) to push real-time Feishu / DingTalk / WeCom warning cards when the enterprise wallet drops below `low_balance_alert` or when an employee reaches 80% / 100% of their monthly API quota.
+- **Department Spend Analytics & Monthly Reset (`v3_handlers.go` + `router.go`)**: Enriched `GET /api/v1/billing/summary` with `by_department` and 14-day `daily_trend`, fixed recharge actor attribution to `p.UserID`, and added `POST /api/v1/billing/reset-monthly-budgets` (`super_admin`).
+- **Billing Dashboard Controls (`BillingPage.tsx`)**: Added department cost bars, 14-day daily token bar chart, inline per-employee **调额** budget editing, and 1-click **月初重置已用** cycle rollover.
+
 ## [0.1.23] - 2026-12-10
 ### Added & Fixed — Real-Time HITL Approval Push to Tri-IM & Admin Approval Inbox Drawer
 - **Tri-IM Real-Time Approval Broadcast (`gov.BroadcastIMNotification`)**: Whenever an employee triggers a high-risk MCP tool gate in `EinoAgentEngine`, CorpDock now asynchronously broadcasts formatted warning cards to all configured Feishu, DingTalk, and WeCom group robots; resolving the approval (from Web or IM callback) broadcasts a resolution card so managers never double-review.
