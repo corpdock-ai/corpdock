@@ -414,8 +414,12 @@ func (e *Exporter) TestConnection(ctx context.Context, cfg Settings) map[string]
 }
 
 func (e *Exporter) exportOTLP(ctx context.Context, cfg Settings, p TracePayload) error {
-	endpoint := strings.TrimSpace(cfg.OTLPEndpoint)
-	opts := []otlptracehttp.Option{otlptracehttp.WithEndpointURL(strings.TrimRight(endpoint, "/") + "/v1/traces")}
+	endpoint := strings.TrimRight(strings.TrimSpace(cfg.OTLPEndpoint), "/")
+	targetURL := endpoint
+	if !strings.HasSuffix(strings.ToLower(targetURL), "/v1/traces") {
+		targetURL += "/v1/traces"
+	}
+	opts := []otlptracehttp.Option{otlptracehttp.WithEndpointURL(targetURL)}
 	if strings.HasPrefix(endpoint, "http://") {
 		opts = append(opts, otlptracehttp.WithInsecure())
 	}
@@ -539,7 +543,11 @@ func (e *Exporter) exportLangfuse(ctx context.Context, cfg Settings, p TracePayl
 		})
 	}
 	payload, _ := json.Marshal(map[string]any{"batch": batch})
-	url := strings.TrimRight(cfg.LangfuseHost, "/") + "/api/public/ingestion"
+	lfHost := strings.TrimRight(strings.TrimSpace(cfg.LangfuseHost), "/")
+	url := lfHost
+	if !strings.HasSuffix(strings.ToLower(url), "/api/public/ingestion") {
+		url += "/api/public/ingestion"
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
 	if err != nil {
 		return err

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.62] - 2026-12-10
+### Hardened & Tested — SSRF FQDN/IPv6 Bypass Closure, Upload Magic-Byte Hardening, OTLP/Langfuse Path Fix & Coverage Sprint #2
+- **SSRF Trailing-Dot FQDN & IPv4-Mapped IPv6 Closure (`url_guard.go`, `url_guard_deep_test.go`)**: Stripped trailing DNS dots (`.`) in `ValidateExternalURL` and `ValidateServiceEndpointURL` (blocking `corpdock-rustfs.` and `metadata.google.internal.` FQDN bypasses) and explicitly blocked IPv4-mapped IPv6 cloud metadata addresses (`[::ffff:169.254.169.254]`, `[::ffff:100.100.100.200]`).
+- **Upload Magic-Byte Hardening (`upload_guard.go`)**: Added detection for truncated Windows DOS/PE headers (`MZ\x90\x00`) and enforced `%PDF-` signature validation on `.pdf` uploads while preserving plain-text files containing `"MZ"`.
+- **OTLP & Langfuse Endpoint Path Normalization (`tracer.go`, `exporter_test.go`, `webhook_policy_deep_test.go`)**: Prevented double `/v1/traces/v1/traces` and `/api/public/ingestion` suffix duplication when admins paste full collector URLs; boosted `internal/observability` test coverage from `41.4%` → `76.0%` and `internal/security` from `69.8%` → `78%+` under `go test -race`.
+
 ## [0.1.61] - 2026-12-10
 ### Performance & Polish — On-Demand Code Splitting (`SettingsModal` & `KnowledgePage`), Nginx Security Headers & Emerald Favicon
 - **Deep Code Splitting (`SettingsModal.tsx`, `KnowledgePage.tsx`)**: Converted all 11 Settings sub-panels and 4 heavy Knowledge Base modules (`KBGraphPanel`/Cytoscape, `KBFAQWorkbench`, `DocumentPreviewDrawer`, `KnowledgeBaseWizardModal`) to `React.lazy` on-demand chunks with conditional mounting, drastically shrinking `SettingsModal` and `KnowledgePage` shells and deferring `vendor-charts` (`514 kB`) and `cytoscape` (`452 kB`) until explicitly opened.

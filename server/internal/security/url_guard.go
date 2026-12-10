@@ -55,7 +55,7 @@ func ValidateExternalURL(ctx context.Context, rawURL string, allowPrivate bool) 
 	if scheme != "http" && scheme != "https" {
 		return fmt.Errorf("SSRF 防护拦截：仅允许 http/https 协议，拒绝 %q", u.Scheme)
 	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	host := strings.TrimRight(strings.ToLower(strings.TrimSpace(u.Hostname())), ".")
 	if host == "" {
 		return fmt.Errorf("SSRF 防护拦截：缺少目标主机名")
 	}
@@ -109,7 +109,7 @@ func ValidateServiceEndpointURL(rawURL string) error {
 	if scheme != "http" && scheme != "https" {
 		return fmt.Errorf("SSRF 防护拦截：仅允许 http/https 协议，拒绝 %q", u.Scheme)
 	}
-	host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+	host := strings.TrimRight(strings.ToLower(strings.TrimSpace(u.Hostname())), ".")
 	if host == "" {
 		return fmt.Errorf("SSRF 防护拦截：缺少目标主机名")
 	}
@@ -126,6 +126,9 @@ func ValidateServiceEndpointURL(rawURL string) error {
 	if ip := net.ParseIP(host); ip != nil {
 		if v4 := ip.To4(); v4 != nil {
 			ip = v4
+		}
+		if ip.String() == "169.254.169.254" || ip.String() == "100.100.100.200" {
+			return fmt.Errorf("SSRF 防护拦截：禁止访问云厂商元数据 IP %s", ip.String())
 		}
 		if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
 			return fmt.Errorf("SSRF 防护拦截：禁止访问链路本地/保留地址 %s", ip.String())
