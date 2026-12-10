@@ -11,6 +11,57 @@ import (
 	"time"
 )
 
+// sanitizeCSVCell neutralizes OWASP CSV/Excel Formula Injection (DDE/macro triggers starting with
+// =, +, -, @, tab, or carriage return) while preserving pure negative decimal numbers (e.g. -0.1560)
+// so financial ledgers remain cleanly numeric in spreadsheets.
+func sanitizeCSVCell(s string) string {
+	if s == "" {
+		return s
+	}
+	trimmed := strings.TrimLeft(s, " ")
+	if trimmed == "" {
+		return s
+	}
+	first := trimmed[0]
+	switch first {
+	case '=', '+', '@', '\t', '\r':
+		return "'" + s
+	case '-':
+		if isPureSignedDecimal(trimmed) {
+			return s
+		}
+		return "'" + s
+	}
+	return s
+}
+
+func isPureSignedDecimal(s string) bool {
+	if len(s) < 2 || s[0] != '-' {
+		return false
+	}
+	dotSeen := false
+	digits := 0
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if c >= '0' && c <= '9' {
+			digits++
+		} else if c == '.' && !dotSeen {
+			dotSeen = true
+		} else {
+			return false
+		}
+	}
+	return digits > 0
+}
+
+func sanitizeCSVRow(cols []string) []string {
+	out := make([]string, len(cols))
+	for i, c := range cols {
+		out[i] = sanitizeCSVCell(c)
+	}
+	return out
+}
+
 // ==================== ENTERPRISE EXPORTS (AUDIT CSV/JSON, BILLING CSV/JSON, SESSION MD/JSON) ====================
 
 func (s *Server) handleExportAuditLogs(w http.ResponseWriter, r *http.Request) {
@@ -23,7 +74,7 @@ func (s *Server) handleExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 	if format == "" {
 		format = "csv"
 	}
-	whereSQL, args := buildAuditQueryFilters(r)
+	whereSQL, args := buildAuditQueryFilters(r, p)
 	q := `
 		SELECT id, actor_user_id, actor_name, channel, action, resource_type, resource_id, detail::text, ip_addr, created_at
 		FROM audit_logs` + whereSQL + ` ORDER BY created_at DESC LIMIT 2000`
@@ -57,6 +108,7 @@ func (s *Server) handleExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 	s.audit(r.Context(), r, "export_audit_logs", "audit", format, map[string]any{"rows": len(list)})
 
 	if format == "json" {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"corpdock-audit-%s.json\"", time.Now().Format("20060102")))
 		writeJSON(w, http.StatusOK, map[string]any{"exported_at": time.Now().UTC(), "count": len(list), "items": list})
 		return
@@ -67,13 +119,14 @@ func (s *Server) handleExportAuditLogs(w http.ResponseWriter, r *http.Request) {
 	cw := csv.NewWriter(&buf)
 	_ = cw.Write([]string{"审计ID", "时间", "操作人ID", "操作人", "渠道", "动作", "资源类型", "资源ID", "客户端IP", "详情JSON"})
 	for _, it := range list {
-		_ = cw.Write([]string{
+		_ = cw.Write(sanitizeCSVRow([]string{
 			it.ID, it.CreatedAt.Format("2006-01-02 15:04:05"),
 			it.ActorUserID, it.ActorName, it.Channel, it.Action,
 			it.ResourceType, it.ResourceID, it.IPAddr, it.Detail,
-		})
+		}))
 	}
 	cw.Flush()
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"corpdock-audit-%s.csv\"", time.Now().Format("20060102")))
 	w.WriteHeader(http.StatusOK)
@@ -90,13 +143,28 @@ func (s *Server) handleExportBillingLedger(w http.ResponseWriter, r *http.Reques
 	if format == "" {
 		format = "csv"
 	}
-	rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, tx_type, trace_id, session_id, user_id, department_id, agent_id, model_id,
-		       prompt_tokens, completion_tokens, cached_tokens, total_tokens,
-		       cost_usd, credits_delta, balance_after, note, created_at
-		FROM billing_ledger
-		ORDER BY created_at DESC LIMIT 5000
-	`)
+	var ledgerQuery string
+	var ledgerArgs []any
+	if p.IsSuperAdmin() {
+		ledgerQuery = `
+			SELECT id, tx_type, trace_id, session_id, user_id, department_id, agent_id, model_id,
+			       prompt_tokens, completion_tokens, cached_tokens, total_tokens,
+			       cost_usd, credits_delta, balance_after, note, created_at
+			FROM billing_ledger
+			ORDER BY created_at DESC LIMIT 5000
+		`
+	} else {
+		ledgerQuery = `
+			SELECT id, tx_type, trace_id, session_id, user_id, department_id, agent_id, model_id,
+			       prompt_tokens, completion_tokens, cached_tokens, total_tokens,
+			       cost_usd, credits_delta, balance_after, note, created_at
+			FROM billing_ledger
+			WHERE department_id = $1
+			ORDER BY created_at DESC LIMIT 5000
+		`
+		ledgerArgs = []any{p.DepartmentID}
+	}
+	rows, err := s.store.Pool.Query(r.Context(), ledgerQuery, ledgerArgs...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -134,6 +202,7 @@ func (s *Server) handleExportBillingLedger(w http.ResponseWriter, r *http.Reques
 	s.audit(r.Context(), r, "export_billing_ledger", "billing", format, map[string]any{"rows": len(list)})
 
 	if format == "json" {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"corpdock-billing-%s.json\"", time.Now().Format("20060102")))
 		writeJSON(w, http.StatusOK, map[string]any{"exported_at": time.Now().UTC(), "count": len(list), "items": list})
 		return
@@ -147,16 +216,17 @@ func (s *Server) handleExportBillingLedger(w http.ResponseWriter, r *http.Reques
 		"输入Token", "输出Token", "缓存命中Token", "总Token", "美元成本($)", "积分变动", "变动后余额", "备注",
 	})
 	for _, it := range list {
-		_ = cw.Write([]string{
+		_ = cw.Write(sanitizeCSVRow([]string{
 			it.ID, it.CreatedAt.Format("2006-01-02 15:04:05"), it.TxType,
 			it.UserID, it.DepartmentID, it.ModelID, it.SessionID, it.TraceID,
 			fmt.Sprintf("%d", it.PromptTokens), fmt.Sprintf("%d", it.CompletionTokens),
 			fmt.Sprintf("%d", it.CachedTokens), fmt.Sprintf("%d", it.TotalTokens),
 			fmt.Sprintf("%.6f", it.CostUSD), fmt.Sprintf("%.4f", it.CreditsDelta),
 			fmt.Sprintf("%.4f", it.BalanceAfter), it.Note,
-		})
+		}))
 	}
 	cw.Flush()
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"corpdock-billing-%s.csv\"", time.Now().Format("20060102")))
 	w.WriteHeader(http.StatusOK)

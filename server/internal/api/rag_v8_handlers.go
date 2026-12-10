@@ -441,15 +441,18 @@ func (s *Server) handleExportFAQ(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	safeKBID := sanitizeDownloadFilename(kbID)
 	if format == "json" {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="faq-%s.json"`, kbID))
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="faq-%s.json"`, safeKBID))
 		_ = json.NewEncoder(w).Encode(items)
 		return
 	}
 
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="faq-%s.csv"`, kbID))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="faq-%s.csv"`, safeKBID))
 	_, _ = w.Write([]byte("\xEF\xBB\xBF"))
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"分类标签", "标准问题", "相似问法(竖线分隔)", "反例问题(竖线分隔)", "标准回答", "回答策略", "是否推荐", "状态"})
@@ -457,7 +460,7 @@ func (s *Server) handleExportFAQ(w http.ResponseWriter, r *http.Request) {
 		sim, _ := it["similar_questions"].([]string)
 		neg, _ := it["negative_questions"].([]string)
 		ans, _ := it["answers"].([]string)
-		_ = cw.Write([]string{
+		_ = cw.Write(sanitizeCSVRow([]string{
 			fmt.Sprint(it["tag_name"]),
 			fmt.Sprint(it["standard_question"]),
 			strings.Join(sim, " | "),
@@ -466,7 +469,7 @@ func (s *Server) handleExportFAQ(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprint(it["answer_strategy"]),
 			fmt.Sprint(it["is_recommended"]),
 			fmt.Sprint(it["enabled"]),
-		})
+		}))
 	}
 	cw.Flush()
 }

@@ -838,14 +838,25 @@ var securityAuditActions = []string{
 	"reset_monthly_budgets",
 }
 
-func buildAuditQueryFilters(r *http.Request) (string, []any) {
+func escapeAuditLike(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
+}
+
+func buildAuditQueryFilters(r *http.Request, p RequestPrincipal) (string, []any) {
 	var conds []string
 	var args []any
+	if !p.IsSuperAdmin() && p.DepartmentID != "" {
+		args = append(args, p.DepartmentID, p.UserID)
+		conds = append(conds, fmt.Sprintf("(actor_user_id = $%d OR actor_user_id IN (SELECT id FROM users WHERE department_id = $%d))", len(args), len(args)-1))
+	}
 	q := r.URL.Query()
 	if kw := strings.TrimSpace(q.Get("q")); kw != "" {
-		args = append(args, kw)
+		args = append(args, escapeAuditLike(kw))
 		idx := len(args)
-		conds = append(conds, fmt.Sprintf("(actor_name ILIKE '%%' || $%d || '%%' OR action ILIKE '%%' || $%d || '%%' OR resource_type ILIKE '%%' || $%d || '%%' OR resource_id ILIKE '%%' || $%d || '%%' OR detail::text ILIKE '%%' || $%d || '%%')", idx, idx, idx, idx, idx))
+		conds = append(conds, fmt.Sprintf("(actor_name ILIKE '%%' || $%d || '%%' ESCAPE '\\' OR action ILIKE '%%' || $%d || '%%' ESCAPE '\\' OR resource_type ILIKE '%%' || $%d || '%%' ESCAPE '\\' OR resource_id ILIKE '%%' || $%d || '%%' ESCAPE '\\' OR detail::text ILIKE '%%' || $%d || '%%' ESCAPE '\\')", idx, idx, idx, idx, idx))
 	}
 	if act := strings.TrimSpace(q.Get("action")); act != "" {
 		args = append(args, act)
@@ -868,7 +879,8 @@ func buildAuditQueryFilters(r *http.Request) (string, []any) {
 }
 
 func (s *Server) handleListAuditLogs(w http.ResponseWriter, r *http.Request) {
-	whereSQL, args := buildAuditQueryFilters(r)
+	p := PrincipalFromContext(r.Context())
+	whereSQL, args := buildAuditQueryFilters(r, p)
 	limit := 150
 	if lRaw := strings.TrimSpace(r.URL.Query().Get("limit")); lRaw != "" {
 		if n, err := strconv.Atoi(lRaw); err == nil && n > 0 && n <= 500 {
@@ -901,10 +913,18 @@ func (s *Server) handleListAuditLogs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var secAlertCnt int
-	_ = s.store.Pool.QueryRow(r.Context(), `
-		SELECT COUNT(*) FROM audit_logs
-		WHERE action = ANY($1::text[]) AND created_at >= NOW() - INTERVAL '7 days'
-	`, securityAuditActions).Scan(&secAlertCnt)
+	if p.IsSuperAdmin() {
+		_ = s.store.Pool.QueryRow(r.Context(), `
+			SELECT COUNT(*) FROM audit_logs
+			WHERE action = ANY($1::text[]) AND created_at >= NOW() - INTERVAL '7 days'
+		`, securityAuditActions).Scan(&secAlertCnt)
+	} else {
+		_ = s.store.Pool.QueryRow(r.Context(), `
+			SELECT COUNT(*) FROM audit_logs
+			WHERE action = ANY($1::text[]) AND created_at >= NOW() - INTERVAL '7 days'
+			  AND (actor_user_id = $2 OR actor_user_id IN (SELECT id FROM users WHERE department_id = $3))
+		`, securityAuditActions, p.UserID, p.DepartmentID).Scan(&secAlertCnt)
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items":                items,

@@ -994,16 +994,17 @@ func (s *Server) handleSkillStats(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if r.URL.Query().Get("export") == "csv" {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="corpdock-skill-stats.csv"`)
 		_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF}) // UTF-8 BOM for Excel
 		cw := csv.NewWriter(w)
 		_ = cw.Write([]string{"技能ID", "技能名称", "来源", "分类", "调用次数", "调用人数", "绑定Agent数"})
 		for _, it := range items {
-			_ = cw.Write([]string{
+			_ = cw.Write(sanitizeCSVRow([]string{
 				fmt.Sprint(it["skill_id"]), fmt.Sprint(it["skill_name"]), fmt.Sprint(it["source"]),
 				fmt.Sprint(it["category"]), fmt.Sprint(it["invoke_count"]), fmt.Sprint(it["unique_users"]), fmt.Sprint(it["bound_agents"]),
-			})
+			}))
 		}
 		cw.Flush()
 		return

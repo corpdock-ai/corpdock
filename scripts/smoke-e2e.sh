@@ -188,6 +188,26 @@ check("Storage test blocks out-of-bounds LocalRoot /etc -> 400", c == 400, f"got
 c, b, _ = http_req("DELETE", "/api/v1/storage/objects?key=../../etc/passwd", token=t_admin)
 check("Storage delete blocks traversal key -> 400", c == 400, f"got {c} body={b[:120]}")
 
+# 6c. Dept-Admin Audit & Billing Export Department Isolation
+c, b, _ = http_req("GET", "/api/v1/audit/export?format=json", token=t_sales)
+aud = json.loads(b) if c == 200 else {}
+aud_items = aud.get("items") or []
+leaked_aud = [x for x in aud_items if x.get("actor_user_id") in ("user-admin", "user-fin1")]
+check(
+    "dept_admin audit export isolates out super_admin & finance rows",
+    c == 200 and len(leaked_aud) == 0,
+    f"status={c} total={len(aud_items)} leaked={len(leaked_aud)}",
+)
+c, b, _ = http_req("GET", "/api/v1/billing/export?format=json", token=t_sales)
+led = json.loads(b) if c == 200 else {}
+led_items = led.get("items") or []
+leaked_led = [x for x in led_items if x.get("department_id") not in ("", "dept-sales")]
+check(
+    "dept_admin billing export isolates out cross-dept ledger rows",
+    c == 200 and len(leaked_led) == 0,
+    f"status={c} total={len(led_items)} leaked={len(leaked_led)}",
+)
+
 # 7. Tri-IM Webhook Challenge Handshake (Non-destructive)
 c, b, _ = http_req(
     "POST",

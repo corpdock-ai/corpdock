@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.80] - 2026-12-10
+### Security — OWASP CSV Formula Injection Neutralization & Dept-Admin Audit/Billing Export Isolation
+- **Cross-Department Audit & Billing Isolation for `dept_admin` (`enterprise_handlers.go`, `export_diag_handlers.go`)**: Enforced department SQL scoping inside `buildAuditQueryFilters` (`GET /api/v1/audit/logs`, `GET /api/v1/audit/export`, and 7-day security alert counter) and `handleExportBillingLedger` (`GET /api/v1/billing/export`) so `dept_admin` roles can only inspect or export records from their own department (never super-admin or sibling departments), and escaped `ILIKE` wildcards in audit keyword search.
+- **OWASP CSV/Excel Formula Injection Guard Across All 4 CSV Exporters (`export_diag_handlers.go`, `skills_v6_handlers.go`, `rag_v8_handlers.go`)**: Added `sanitizeCSVCell` / `sanitizeCSVRow` neutralizing cells starting with `=`, `+`, `-`, `@`, `\t`, or `\r` while preserving pure negative decimal numbers (e.g., `-0.1560`) for finance spreadsheets, added `X-Content-Type-Options: nosniff`, and sanitized `kbID` in FAQ export `Content-Disposition` headers. Added race-clean `export_csv_security_test.go` and expanded `make smoke` to **47 live assertions**.
+
 ## [0.1.79] - 2026-12-10
 ### UI & A11y Milestone — 100% App-Wide Form Control Accessibility (`0` Missing `id`/`name` Across All 40+ Components)
 - **Final 81 Knowledge Controls Cleared (`KBFAQWorkbench.tsx`, `KBGraphPanel.tsx`, `KnowledgePage.tsx`)**: Bound every remaining input, select, textarea, radio, checkbox, and modal close/action icon button across FAQ management & dry-run batch import, 2-Hop GraphRAG canvas/list/query/LightRAG settings, KB retrieval playground, chunk/rechunk/tag/URL/paste/FAQ modals, and Rerank/RAGFlow plugin forms with explicit `id`, `name`, `htmlFor`, and `aria-label`.
