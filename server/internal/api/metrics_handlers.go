@@ -101,7 +101,7 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 
 	b.WriteString("# HELP corpdock_build_info Static build metadata for CorpDock server.\n")
 	b.WriteString("# TYPE corpdock_build_info gauge\n")
-	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.68", runtime.Version())
+	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.69", runtime.Version())
 
 	b.WriteString("# HELP corpdock_uptime_seconds Server uptime in seconds.\n")
 	b.WriteString("# TYPE corpdock_uptime_seconds gauge\n")

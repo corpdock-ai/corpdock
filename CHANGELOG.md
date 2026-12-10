@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.69] - 2026-12-10
+### Polished — Complete 17-Tab Settings Modal A11y Zero-Issue Sweep & Deep-Emerald Harmony
+- **Zero-Issue Settings & Modals Accessibility (`EnterprisePage.tsx`, `TracesPage.tsx`, `StorageCenterPage.tsx`, `WebSearchSettingsPanel.tsx`, `SecurityCenterPage.tsx`, `PolicyManagerPanel.tsx`, `ModelsPage.tsx`, `CommandsMemoryPage.tsx`, `AssetsPage.tsx`, `BillingPage.tsx`, `SettingsModal.tsx`)**: Added semantic `id`/`name`/`htmlFor`/`aria-label` across 100% of Settings tabs, filter bars, and nested creation/editing modals, eliminated unlabeled icon-only delete/close buttons, and replaced non-control `<label>` wrappers with semantic `<div>` labels.
+- **Visual Brand Consistency (`StorageCenterPage.tsx`, `EnterprisePage.tsx`)**: Harmonized the one-click cloud migration panel and Web Embed hero icon badge from indigo accents to CorpDock's deep forest-emerald palette (`#047857`/`#065F46`).
+
 ## [0.1.68] - 2026-12-10
 ### Hardened & Tested — Super-Admin Self-Lockout Guard, Billing Finite/Range Bounds & Cost Calculation Unit Tests
 - **Super-Admin Self-Lockout Prevention (`enterprise_handlers.go`, `scripts/smoke-e2e.sh`)**: Blocked disabling (`status: "disabled"`) or demoting the authenticated caller's own account or default `user-admin` inside `PATCH /api/v1/users/{id}` (`400 Bad Request`), preventing accidental admin lockout; expanded `make smoke` to 39 live assertions.

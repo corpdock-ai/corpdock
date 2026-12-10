@@ -365,8 +365,12 @@ export default function StorageCenterPage() {
 
             {form.provider === 'local' ? (
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">本地持久化目录路径</label>
+                <label htmlFor="storage-local-root" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                  本地持久化目录路径
+                </label>
                 <input
+                  id="storage-local-root"
+                  name="local_root"
                   value={form.local_root}
                   onChange={(e) => setForm({ ...form, local_root: e.target.value })}
                   className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
@@ -376,8 +380,12 @@ export default function StorageCenterPage() {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">Endpoint 端点地址</label>
+                  <label htmlFor="storage-endpoint" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                    Endpoint 端点地址
+                  </label>
                   <input
+                    id="storage-endpoint"
+                    name="storage_endpoint"
                     value={form.endpoint}
                     onChange={(e) => setForm({ ...form, endpoint: e.target.value })}
                     className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
@@ -385,8 +393,12 @@ export default function StorageCenterPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">Bucket 存储桶名</label>
+                  <label htmlFor="storage-bucket" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                    Bucket 存储桶名
+                  </label>
                   <input
+                    id="storage-bucket"
+                    name="storage_bucket"
                     value={form.bucket}
                     onChange={(e) => setForm({ ...form, bucket: e.target.value })}
                     className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
@@ -394,8 +406,12 @@ export default function StorageCenterPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">Region 地域</label>
+                  <label htmlFor="storage-region" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                    Region 地域
+                  </label>
                   <input
+                    id="storage-region"
+                    name="storage_region"
                     value={form.region}
                     onChange={(e) => setForm({ ...form, region: e.target.value })}
                     className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
@@ -403,8 +419,12 @@ export default function StorageCenterPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">对象键前缀（可选）</label>
+                  <label htmlFor="storage-path-prefix" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                    对象键前缀（可选）
+                  </label>
                   <input
+                    id="storage-path-prefix"
+                    name="storage_path_prefix"
                     value={form.path_prefix}
                     onChange={(e) => setForm({ ...form, path_prefix: e.target.value })}
                     className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
@@ -412,8 +432,12 @@ export default function StorageCenterPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">Access Key / SecretId</label>
+                  <label htmlFor="storage-access-key" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                    Access Key / SecretId
+                  </label>
                   <input
+                    id="storage-access-key"
+                    name="storage_access_key"
                     value={form.access_key}
                     onChange={(e) => setForm({ ...form, access_key: e.target.value })}
                     className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
@@ -421,10 +445,12 @@ export default function StorageCenterPage() {
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                  <label htmlFor="storage-secret-key" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
                     Secret Key {form.has_secret_key ? '（已加密保存，留空不改）' : ''}
                   </label>
                   <input
+                    id="storage-secret-key"
+                    name="storage_secret_key"
                     type="password"
                     value={form.secret_key}
                     onChange={(e) => setForm({ ...form, secret_key: e.target.value })}
@@ -433,19 +459,28 @@ export default function StorageCenterPage() {
                   />
                 </div>
                 <div className="flex items-center gap-4 pt-1 sm:col-span-2">
-                  <label className="inline-flex items-center gap-1.5 text-xs text-[#4E5969]">
+                  <label htmlFor="storage-use-ssl" className="inline-flex items-center gap-1.5 text-xs text-[#4E5969]">
                     <input
+                      id="storage-use-ssl"
+                      name="use_ssl"
                       type="checkbox"
                       checked={form.use_ssl}
                       onChange={(e) => setForm({ ...form, use_ssl: e.target.checked })}
+                      className="accent-[#047857]"
                     />
                     启用 HTTPS / TLS
                   </label>
-                  <label className="inline-flex items-center gap-1.5 text-xs text-[#4E5969]">
+                  <label
+                    htmlFor="storage-force-path-style"
+                    className="inline-flex items-center gap-1.5 text-xs text-[#4E5969]"
+                  >
                     <input
+                      id="storage-force-path-style"
+                      name="force_path_style"
                       type="checkbox"
                       checked={form.force_path_style}
                       onChange={(e) => setForm({ ...form, force_path_style: e.target.checked })}
+                      className="accent-[#047857]"
                     />
                     Path-Style 寻址（RustFS/MinIO 勾选，阿里云 OSS 取消勾选）
                   </label>
@@ -490,20 +525,23 @@ export default function StorageCenterPage() {
           </div>
 
           {/* One-Click Cloud Migration Panel */}
-          <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+          <div className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-xs font-semibold text-indigo-950">一键无痛迁云（RustFS ⇄ 阿里云 OSS / 腾讯云 COS / AWS S3）</div>
-                <div className="mt-0.5 text-[11px] text-indigo-700">
+                <div className="text-xs font-semibold text-[#065F46]">一键无痛迁云（RustFS ⇄ 阿里云 OSS / 腾讯云 COS / AWS S3）</div>
+                <div className="mt-0.5 text-[11px] text-[#047857]">
                   先在上方填好目标云存储参数，点击右侧按钮将当前存储内所有文件全量复制至目标桶（不删源数据，校验通过后自动切换）。
                 </div>
               </div>
               <div className="flex items-center gap-2.5">
-                <label className="inline-flex items-center gap-1 text-[11px] text-indigo-900">
+                <label htmlFor="storage-switch-on-migrate" className="inline-flex items-center gap-1 text-[11px] text-[#065F46]">
                   <input
+                    id="storage-switch-on-migrate"
+                    name="switch_on_migrate"
                     type="checkbox"
                     checked={switchOnMigrate}
                     onChange={(e) => setSwitchOnMigrate(e.target.checked)}
+                    className="accent-[#047857]"
                   />
                   迁移后自动切换
                 </label>
@@ -511,7 +549,7 @@ export default function StorageCenterPage() {
                   type="button"
                   onClick={handleMigrate}
                   disabled={migrating}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
                 >
                   <ArrowRightLeft className={`h-3.5 w-3.5 ${migrating ? 'animate-spin' : ''}`} />
                   {migrating ? '迁移同步中...' : '一键迁移到上方目标'}
@@ -531,10 +569,15 @@ export default function StorageCenterPage() {
                 {objects.length} 个文件
               </span>
             </div>
-            <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]">
+            <label
+              htmlFor="storage-object-upload"
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+            >
               <Upload className="h-3.5 w-3.5" />
               上传文件到当前前缀
               <input
+                id="storage-object-upload"
+                name="storage_object_upload"
                 type="file"
                 className="hidden"
                 onChange={(e) => {
@@ -608,6 +651,7 @@ export default function StorageCenterPage() {
                       }}
                       className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                       title="鉴权下载原文件"
+                      aria-label={`鉴权下载 ${o.key}`}
                     >
                       <Download className="h-3.5 w-3.5" />
                     </button>
@@ -616,6 +660,7 @@ export default function StorageCenterPage() {
                       onClick={() => handleDeleteObject(o.key)}
                       className="rounded-md border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:border-rose-300 hover:text-rose-600"
                       title="删除对象"
+                      aria-label={`删除对象 ${o.key}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

@@ -1013,7 +1013,9 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
             <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
               <h3 className="text-sm font-semibold text-[#1D2129]">{currentMeta.createLabel}</h3>
               <button
+                type="button"
                 onClick={() => setShowCreateModal(false)}
+                aria-label="关闭新建弹窗"
                 className="rounded-md p-1 text-[#86909C] hover:bg-[#F7F8FA]"
               >
                 <X className="h-4 w-4" />
@@ -1024,8 +1026,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
               {section === 'skills' && (
                 <>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">Skill 名称</label>
+                    <label htmlFor="assets-skill-name" className="mb-1 block font-medium text-[#1D2129]">
+                      Skill 名称
+                    </label>
                     <input
+                      id="assets-skill-name"
+                      name="skill_name"
                       value={skillName}
                       onChange={(e) => setSkillName(e.target.value)}
                       placeholder="例如：合同风控审查 SOP"
@@ -1034,16 +1040,24 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">分类</label>
+                      <label htmlFor="assets-skill-cat" className="mb-1 block font-medium text-[#1D2129]">
+                        分类
+                      </label>
                       <input
+                        id="assets-skill-cat"
+                        name="skill_category"
                         value={skillCat}
                         onChange={(e) => setSkillCat(e.target.value)}
                         className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">简介</label>
+                      <label htmlFor="assets-skill-desc" className="mb-1 block font-medium text-[#1D2129]">
+                        简介
+                      </label>
                       <input
+                        id="assets-skill-desc"
+                        name="skill_description"
                         value={skillDesc}
                         onChange={(e) => setSkillDesc(e.target.value)}
                         placeholder="一句话描述适用场景"
@@ -1052,8 +1066,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                     </div>
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">SKILL.md 指令内容</label>
+                    <label htmlFor="assets-skill-md" className="mb-1 block font-medium text-[#1D2129]">
+                      SKILL.md 指令内容
+                    </label>
                     <textarea
+                      id="assets-skill-md"
+                      name="skill_content_md"
                       rows={5}
                       value={skillMD}
                       onChange={(e) => setSkillMD(e.target.value)}
@@ -1067,8 +1085,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
               {section === 'connectors' && (
                 <>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">连接器名称</label>
+                    <label htmlFor="assets-conn-name" className="mb-1 block font-medium text-[#1D2129]">
+                      连接器名称
+                    </label>
                     <input
+                      id="assets-conn-name"
+                      name="connector_name"
                       value={connName}
                       onChange={(e) => setConnName(e.target.value)}
                       placeholder="例如：金蝶云星空 ERP MCP"
@@ -1076,24 +1098,36 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">MCP Server Endpoint URL</label>
+                    <label htmlFor="assets-conn-url" className="mb-1 block font-medium text-[#1D2129]">
+                      MCP Server Endpoint URL
+                    </label>
                     <input
+                      id="assets-conn-url"
+                      name="connector_endpoint_url"
                       value={connURL}
                       onChange={(e) => setConnURL(e.target.value)}
                       className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">需人工审批的高危工具（逗号分隔）</label>
+                    <label htmlFor="assets-conn-approval" className="mb-1 block font-medium text-[#1D2129]">
+                      需人工审批的高危工具（逗号分隔）
+                    </label>
                     <input
+                      id="assets-conn-approval"
+                      name="connector_approval_tools"
                       value={connApproval}
                       onChange={(e) => setConnApproval(e.target.value)}
                       className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">说明</label>
+                    <label htmlFor="assets-conn-desc" className="mb-1 block font-medium text-[#1D2129]">
+                      说明
+                    </label>
                     <input
+                      id="assets-conn-desc"
+                      name="connector_description"
                       value={connDesc}
                       onChange={(e) => setConnDesc(e.target.value)}
                       placeholder="连接器用途说明"
@@ -1106,8 +1140,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
               {section === 'credentials' && (
                 <>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">凭据名称</label>
+                    <label htmlFor="assets-cred-name" className="mb-1 block font-medium text-[#1D2129]">
+                      凭据名称
+                    </label>
                     <input
+                      id="assets-cred-name"
+                      name="credential_name"
                       value={credName}
                       onChange={(e) => setCredName(e.target.value)}
                       placeholder="例如：ERP 生产环境 Token"
@@ -1115,8 +1153,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">凭据类型</label>
+                    <label htmlFor="assets-cred-type" className="mb-1 block font-medium text-[#1D2129]">
+                      凭据类型
+                    </label>
                     <select
+                      id="assets-cred-type"
+                      name="credential_type"
                       value={credType}
                       onChange={(e) => setCredType(e.target.value)}
                       className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-[#1D2129]"
@@ -1127,9 +1169,14 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">密钥明文（自动 AES-256-GCM 加密）</label>
+                    <label htmlFor="assets-cred-secret" className="mb-1 block font-medium text-[#1D2129]">
+                      密钥明文（自动 AES-256-GCM 加密）
+                    </label>
                     <input
+                      id="assets-cred-secret"
+                      name="credential_secret"
                       type="password"
+                      autoComplete="new-password"
                       value={credSecret}
                       onChange={(e) => setCredSecret(e.target.value)}
                       placeholder="sk-..."
@@ -1137,8 +1184,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">用途备注</label>
+                    <label htmlFor="assets-cred-desc" className="mb-1 block font-medium text-[#1D2129]">
+                      用途备注
+                    </label>
                     <input
+                      id="assets-cred-desc"
+                      name="credential_description"
                       value={credDesc}
                       onChange={(e) => setCredDesc(e.target.value)}
                       className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
@@ -1150,8 +1201,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
               {section === 'automations' && (
                 <>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">任务名称</label>
+                    <label htmlFor="assets-auto-name" className="mb-1 block font-medium text-[#1D2129]">
+                      任务名称
+                    </label>
                     <input
+                      id="assets-auto-name"
+                      name="automation_name"
                       value={autoName}
                       onChange={(e) => setAutoName(e.target.value)}
                       placeholder="例如：每日 9 点经营早报"
@@ -1160,8 +1215,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">执行智能体</label>
+                      <label htmlFor="assets-auto-agent" className="mb-1 block font-medium text-[#1D2129]">
+                        执行智能体
+                      </label>
                       <select
+                        id="assets-auto-agent"
+                        name="automation_agent_id"
                         value={autoAgentId}
                         onChange={(e) => setAutoAgentId(e.target.value)}
                         className="w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-[#1D2129]"
@@ -1174,8 +1233,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block font-medium text-[#1D2129]">Cron 表达式</label>
+                      <label htmlFor="assets-auto-cron" className="mb-1 block font-medium text-[#1D2129]">
+                        Cron 表达式
+                      </label>
                       <input
+                        id="assets-auto-cron"
+                        name="automation_cron"
                         value={autoCron}
                         onChange={(e) => setAutoCron(e.target.value)}
                         className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
@@ -1183,8 +1246,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                     </div>
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#1D2129]">自动执行提示词</label>
+                    <label htmlFor="assets-auto-prompt" className="mb-1 block font-medium text-[#1D2129]">
+                      自动执行提示词
+                    </label>
                     <textarea
+                      id="assets-auto-prompt"
+                      name="automation_prompt"
                       rows={3}
                       value={autoPrompt}
                       onChange={(e) => setAutoPrompt(e.target.value)}
@@ -1225,7 +1292,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
           <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
               <h3 className="text-sm font-semibold text-[#1D2129]">轮换凭据密钥 · {rotateTarget.name}</h3>
-              <button onClick={() => setRotateTarget(null)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button
+                type="button"
+                onClick={() => setRotateTarget(null)}
+                aria-label="关闭凭据轮换弹窗"
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1234,9 +1306,14 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 当前脱敏掩码：<span className="font-mono text-emerald-700">{rotateTarget.masked_secret}</span>
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">输入新密钥明文</label>
+                <label htmlFor="assets-rotate-secret" className="mb-1 block font-medium text-[#1D2129]">
+                  输入新密钥明文
+                </label>
                 <input
+                  id="assets-rotate-secret"
+                  name="rotate_secret"
                   type="password"
+                  autoComplete="new-password"
                   value={rotateSecret}
                   onChange={(e) => setRotateSecret(e.target.value)}
                   placeholder="输入新密钥，提交后即时重加密生效"
@@ -1271,7 +1348,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 <h3 className="text-sm font-semibold text-[#1D2129]">{previewSkill.name}</h3>
                 <p className="text-[11px] text-[#86909C]">SKILL.md 定义全文</p>
               </div>
-              <button onClick={() => setPreviewSkill(null)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button
+                type="button"
+                onClick={() => setPreviewSkill(null)}
+                aria-label="关闭 Skill 预览弹窗"
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1291,14 +1373,23 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 <h3 className="text-sm font-semibold text-[#1D2129]">在线试调 MCP 工具 · {testConn.name}</h3>
                 <div className="font-mono text-[11px] text-[#86909C]">{testConn.endpoint_url}</div>
               </div>
-              <button onClick={() => setTestConn(null)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button
+                type="button"
+                onClick={() => setTestConn(null)}
+                aria-label="关闭 MCP 试调弹窗"
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto p-5 text-xs">
               <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">选择工具</label>
+                <label htmlFor="assets-mcp-tool-name" className="mb-1 block font-medium text-[#1D2129]">
+                  选择工具
+                </label>
                 <input
+                  id="assets-mcp-tool-name"
+                  name="mcp_tool_name"
                   value={testToolName}
                   onChange={(e) => setTestToolName(e.target.value)}
                   placeholder="例如：read_wiki_structure"
@@ -1306,8 +1397,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">JSON 参数 (arguments)</label>
+                <label htmlFor="assets-mcp-tool-args" className="mb-1 block font-medium text-[#1D2129]">
+                  JSON 参数 (arguments)
+                </label>
                 <textarea
+                  id="assets-mcp-tool-args"
+                  name="mcp_tool_args"
                   rows={3}
                   value={testToolArgs}
                   onChange={(e) => setTestToolArgs(e.target.value)}

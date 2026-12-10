@@ -643,7 +643,10 @@ export default function SettingsModal({
                     </div>
                   </div>
 
-                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5">
+                  <label
+                    htmlFor="settings-graphrag-auto-fuse"
+                    className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5"
+                  >
                     <div>
                       <div className="text-xs font-medium text-[#1D2129]">混合检索自动融合 GraphRAG 图谱召回</div>
                       <div className="mt-0.5 text-[11px] text-[#86909C]">
@@ -651,6 +654,8 @@ export default function SettingsModal({
                       </div>
                     </div>
                     <input
+                      id="settings-graphrag-auto-fuse"
+                      name="graphrag_auto_fuse"
                       type="checkbox"
                       className="h-4 w-4 accent-[#047857]"
                       checked={!!graphPlugins.graphrag_auto_fuse}
@@ -887,7 +892,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.68'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.69'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
                     </div>

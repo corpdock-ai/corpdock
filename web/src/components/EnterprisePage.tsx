@@ -568,24 +568,36 @@ export default function EnterprisePage({ section, agents, models, departments, o
         <div className="space-y-4">
           <div className="grid gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-7">
             <input
+              id="ent-model-name"
+              name="model_name"
+              aria-label="模型名称"
               value={mName}
               onChange={(e) => setMName(e.target.value)}
               placeholder="名称（如：DeepSeek V4 Flash）"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
             />
             <input
+              id="ent-model-base-url"
+              name="model_base_url"
+              aria-label="模型 Base URL"
               value={mBase}
               onChange={(e) => setMBase(e.target.value)}
               placeholder="Base URL"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs text-[#1D2129]"
             />
             <input
+              id="ent-model-id"
+              name="model_id"
+              aria-label="Model ID"
               value={mModelId}
               onChange={(e) => setMModelId(e.target.value)}
               placeholder="Model ID"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs text-[#1D2129]"
             />
             <input
+              id="ent-model-api-key"
+              name="model_api_key"
+              aria-label="模型 API Key"
               type="password"
               autoComplete="new-password"
               value={mKey}
@@ -594,6 +606,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
             />
             <input
+              id="ent-model-in-price"
+              name="input_price_per_1m"
+              aria-label="输入单价 ($ / 1M tokens)"
               type="number"
               step="0.01"
               value={mInPrice}
@@ -603,6 +618,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
               className="h-9 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
             />
             <input
+              id="ent-model-out-price"
+              name="output_price_per_1m"
+              aria-label="输出单价 ($ / 1M tokens)"
               type="number"
               step="0.01"
               value={mOutPrice}
@@ -777,8 +795,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
                   <div className="space-y-2.5 text-xs">
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">App ID / Bot ID</label>
+                      <label htmlFor={`ch-${ch.platform}-app-id`} className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                        App ID / Bot ID
+                      </label>
                       <input
+                        id={`ch-${ch.platform}-app-id`}
+                        name={`ch_${ch.platform}_app_id`}
                         value={ch.app_id}
                         onChange={(e) => {
                           const next = [...channels]
@@ -790,8 +812,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">App Secret / 验签密钥（AES-256-GCM 托管）</label>
+                      <label htmlFor={`ch-${ch.platform}-secret`} className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                        App Secret / 验签密钥（AES-256-GCM 托管）
+                      </label>
                       <input
+                        id={`ch-${ch.platform}-secret`}
+                        name={`ch_${ch.platform}_secret`}
                         type="password"
                         autoComplete="new-password"
                         value={channelSecrets[ch.platform] || ''}
@@ -801,10 +827,15 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                      <label
+                        htmlFor={`ch-${ch.platform}-outbound-url`}
+                        className="mb-1 block text-[11px] font-medium text-[#4E5969]"
+                      >
                         群机器人主动推送 Webhook（自动化日报 / 告警卡片）
                       </label>
                       <input
+                        id={`ch-${ch.platform}-outbound-url`}
+                        name={`ch_${ch.platform}_outbound_url`}
                         type="text"
                         autoComplete="off"
                         value={channelOutboundURLs[ch.platform] || ''}
@@ -823,10 +854,15 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     </div>
                     {ch.platform !== 'wecom' && (
                       <div>
-                        <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                        <label
+                          htmlFor={`ch-${ch.platform}-outbound-sign`}
+                          className="mb-1 block text-[11px] font-medium text-[#4E5969]"
+                        >
                           群机器人加签密钥 Sign Secret（可选 · HMAC-SHA256）
                         </label>
                         <input
+                          id={`ch-${ch.platform}-outbound-sign`}
+                          name={`ch_${ch.platform}_outbound_sign`}
                           type="password"
                           autoComplete="new-password"
                           value={channelOutboundSigns[ch.platform] || ''}
@@ -837,8 +873,15 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </div>
                     )}
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">默认响应智能体</label>
+                      <label
+                        htmlFor={`ch-${ch.platform}-default-agent`}
+                        className="mb-1 block text-[11px] font-medium text-[#4E5969]"
+                      >
+                        默认响应智能体
+                      </label>
                       <select
+                        id={`ch-${ch.platform}-default-agent`}
+                        name={`ch_${ch.platform}_default_agent`}
                         value={ch.default_agent_id || ''}
                         onChange={(e) => {
                           const next = [...channels]
@@ -916,8 +959,15 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </div>
                     )}
                     <div>
-                      <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">版本路由策略</label>
+                      <label
+                        htmlFor={`ch-${ch.platform}-version-policy`}
+                        className="mb-1 block text-[11px] font-medium text-[#4E5969]"
+                      >
+                        版本路由策略
+                      </label>
                       <select
+                        id={`ch-${ch.platform}-version-policy`}
+                        name={`ch_${ch.platform}_version_policy`}
                         value={ch.version_policy || 'follow_latest'}
                         onChange={(e) => {
                           const next = [...channels]
@@ -930,8 +980,13 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         <option value="pinned">锁定固定版本 (pinned)</option>
                       </select>
                     </div>
-                    <label className="flex items-center gap-2 pt-1 text-xs font-medium text-[#1D2129]">
+                    <label
+                      htmlFor={`ch-${ch.platform}-enabled`}
+                      className="flex items-center gap-2 pt-1 text-xs font-medium text-[#1D2129]"
+                    >
                       <input
+                        id={`ch-${ch.platform}-enabled`}
+                        name={`ch_${ch.platform}_enabled`}
                         type="checkbox"
                         checked={ch.enabled}
                         onChange={(e) => {
@@ -1021,17 +1076,22 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
             <div className="grid gap-3 md:grid-cols-12">
               <div className="md:col-span-4">
-                <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                <label htmlFor="im-sim-ext-id" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
                   发送人外部账号 ID（可从已绑定列表选或手输测拦截）
                 </label>
                 <div className="flex gap-1.5">
                   <input
+                    id="im-sim-ext-id"
+                    name="sim_ext_id"
                     value={simExtId}
                     onChange={(e) => setSimExtId(e.target.value)}
                     placeholder="ou_demo_leo_feishu"
                     className="h-8 flex-1 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
                   />
                   <select
+                    id="im-sim-quick-pick"
+                    name="sim_quick_pick"
+                    aria-label="快捷选择已绑定外部账号"
                     value=""
                     onChange={(e) => e.target.value && setSimExtId(e.target.value)}
                     className="h-8 w-24 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-1.5 text-[11px] text-[#4E5969]"
@@ -1047,8 +1107,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 </div>
               </div>
               <div className="md:col-span-5">
-                <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">模拟在 IM 群/私聊 @企坞 发送的消息</label>
+                <label htmlFor="im-sim-message" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                  模拟在 IM 群/私聊 @企坞 发送的消息
+                </label>
                 <input
+                  id="im-sim-message"
+                  name="sim_text"
                   value={simText}
                   onChange={(e) => setSimText(e.target.value)}
                   placeholder="输入员工在飞书/钉钉/企微里问的问题..."
@@ -1107,8 +1171,10 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   测未绑定账号拦截
                 </button>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[#4E5969]">
+              <label htmlFor="im-sim-real-agent" className="inline-flex cursor-pointer items-center gap-1.5 text-[#4E5969]">
                 <input
+                  id="im-sim-real-agent"
+                  name="sim_real_agent"
                   type="checkbox"
                   checked={simRealAgent}
                   onChange={(e) => setSimRealAgent(e.target.checked)}
@@ -1241,7 +1307,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
                   <Globe className="h-4 w-4" />
                 </div>
                 <div>
@@ -1258,12 +1324,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
             {/* Quick create embed channel */}
             <div className="grid gap-2.5 rounded-xl border border-[#F2F3F5] bg-[#F7F8FA] p-3.5 text-xs sm:grid-cols-6">
               <input
+                id="embed-channel-name"
+                name="embed_name"
+                aria-label="网页嵌入渠道名称"
                 value={embName}
                 onChange={(e) => setEmbName(e.target.value)}
                 placeholder="渠道名（如：官网售前助手）"
                 className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5"
               />
               <select
+                id="embed-channel-agent"
+                name="embed_agent_id"
+                aria-label="网页嵌入锁定智能体"
                 value={embAgentId}
                 onChange={(e) => setEmbAgentId(e.target.value)}
                 className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2"
@@ -1276,12 +1348,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 ))}
               </select>
               <input
+                id="embed-channel-title"
+                name="embed_title"
+                aria-label="挂件标题"
                 value={embTitle}
                 onChange={(e) => setEmbTitle(e.target.value)}
                 placeholder="挂件标题"
                 className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5"
               />
               <input
+                id="embed-channel-welcome"
+                name="embed_welcome"
+                aria-label="挂件欢迎语"
                 value={embWelcome}
                 onChange={(e) => setEmbWelcome(e.target.value)}
                 placeholder="欢迎语"
@@ -1289,12 +1367,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
               />
               <div className="flex items-center gap-1.5">
                 <input
+                  id="embed-channel-color"
+                  name="embed_color"
+                  aria-label="挂件主题色"
                   type="color"
                   value={embColor}
                   onChange={(e) => setEmbColor(e.target.value)}
                   className="h-8 w-10 cursor-pointer rounded border border-[#E5E7EB] bg-white p-0.5"
                 />
                 <input
+                  id="embed-channel-rate"
+                  name="embed_rate_limit"
+                  aria-label="每分钟限流次数"
                   type="number"
                   min={5}
                   max={300}
@@ -1389,6 +1473,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         轮换 Token
                       </button>
                       <button
+                        type="button"
+                        aria-label={`删除嵌入渠道 ${ec.name}`}
+                        title={`删除嵌入渠道 ${ec.name}`}
                         onClick={async () => {
                           if (!confirm(`确认删除嵌入渠道「${ec.name}」？`)) return
                           await apiJSON(`/api/v1/embed-channels/${ec.id}`, { method: 'DELETE' })
@@ -1450,6 +1537,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
           <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-4">
             <span className="text-xs font-medium text-[#4E5969]">绑定三端 IM 身份：</span>
             <select
+              id="org-bind-user"
+              name="bind_user_id"
+              aria-label="选择要绑定的企业员工"
               value={bindUser}
               onChange={(e) => setBindUser(e.target.value)}
               className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
@@ -1461,6 +1551,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
               ))}
             </select>
             <select
+              id="org-bind-platform"
+              name="bind_platform"
+              aria-label="选择 IM 平台"
               value={bindPlat}
               onChange={(e) => setBindPlat(e.target.value as any)}
               className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
@@ -1470,6 +1563,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
               <option value="wecom">企业微信 (WeCom)</option>
             </select>
             <input
+              id="org-bind-ext-id"
+              name="bind_external_user_id"
+              aria-label="外部 IM 账号 ID"
               value={bindExtId}
               onChange={(e) => setBindExtId(e.target.value)}
               placeholder="外部 open_id / staff_id / userid"
@@ -1499,6 +1595,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         type="button"
                         onClick={() => deleteDepartment(d)}
                         title={`删除部门 ${d.name}`}
+                        aria-label={`删除部门 ${d.name}`}
                         className="rounded-full text-[#9CA3AF] hover:text-rose-600"
                       >
                         <X className="h-3 w-3" />
@@ -1509,6 +1606,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 {showAddDept ? (
                   <div className="inline-flex items-center gap-1">
                     <input
+                      id="org-new-dept-name"
+                      name="new_dept_name"
+                      aria-label="新部门名称"
                       autoFocus
                       value={newDeptName}
                       onChange={(e) => setNewDeptName(e.target.value)}
@@ -1550,6 +1650,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
                   <input
+                    id="org-user-search"
+                    name="org_keyword"
+                    aria-label="搜索员工姓名、邮箱或部门"
                     value={orgKeyword}
                     onChange={(e) => setOrgKeyword(e.target.value)}
                     placeholder="搜索姓名 / 邮箱 / 部门..."
@@ -1616,6 +1719,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                             {isEditingRow ? (
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <select
+                                  id={`org-edit-dept-${u.id}`}
+                                  name="edit_department_id"
+                                  aria-label={`编辑 ${u.display_name} 所属部门`}
                                   value={editDeptId}
                                   onChange={(e) => setEditDeptId(e.target.value)}
                                   className="h-7 rounded border border-[#047857] bg-white px-1.5 text-[11px]"
@@ -1627,6 +1733,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   ))}
                                 </select>
                                 <select
+                                  id={`org-edit-role-${u.id}`}
+                                  name="edit_role"
+                                  aria-label={`编辑 ${u.display_name} 权限角色`}
                                   value={editRole}
                                   onChange={(e) => setEditRole(e.target.value)}
                                   className="h-7 rounded border border-[#047857] bg-white px-1.5 text-[11px]"
@@ -1650,6 +1759,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                               <div className="inline-flex items-center gap-1">
                                 <span className="font-mono text-[11px] text-[#86909C]">$</span>
                                 <input
+                                  id={`org-edit-budget-${u.id}`}
+                                  name="edit_monthly_budget"
+                                  aria-label={`编辑 ${u.display_name} 月度预算`}
                                   type="number"
                                   min={0}
                                   step={5}
@@ -1687,6 +1799,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                       type="button"
                                       onClick={() => removeIMBinding(u.id, b.id)}
                                       title="解除绑定"
+                                      aria-label={`解除 ${u.display_name} 的 ${b.platform} 绑定`}
                                       className="text-emerald-600/70 hover:text-rose-600"
                                     >
                                       <X className="h-2.5 w-2.5" />
@@ -1734,6 +1847,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                               {pwUserId === u.id ? (
                                 <div className="inline-flex items-center gap-1">
                                   <input
+                                    id={`org-pw-input-${u.id}`}
+                                    name="new_password"
+                                    aria-label={`为 ${u.display_name} 设置新密码`}
                                     type="password"
                                     autoComplete="new-password"
                                     value={pwInput}
@@ -1792,6 +1908,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   type="button"
                                   onClick={() => deleteUser(u)}
                                   title="删除员工账号"
+                                  aria-label={`删除员工 ${u.display_name}`}
                                   className="rounded-lg border border-rose-200 p-1 text-rose-500 hover:bg-rose-50"
                                 >
                                   <Trash2 className="h-3 w-3" />
@@ -1816,14 +1933,23 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     <UserPlus className="h-4 w-4 text-[#047857]" />
                     新增企业员工账号
                   </div>
-                  <button type="button" onClick={() => setShowAddUser(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddUser(false)}
+                    aria-label="关闭新增员工弹窗"
+                    className="text-[#86909C] hover:text-[#1D2129]"
+                  >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
                 <div className="grid gap-3 p-5 text-xs sm:grid-cols-2">
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">登录用户名 *</label>
+                    <label htmlFor="org-add-username" className="mb-1 block font-medium text-[#4E5969]">
+                      登录用户名 *
+                    </label>
                     <input
+                      id="org-add-username"
+                      name="new_user_username"
                       value={nuUsername}
                       onChange={(e) => setNuUsername(e.target.value)}
                       placeholder="如：wangwu"
@@ -1831,8 +1957,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">员工姓名 *</label>
+                    <label htmlFor="org-add-display-name" className="mb-1 block font-medium text-[#4E5969]">
+                      员工姓名 *
+                    </label>
                     <input
+                      id="org-add-display-name"
+                      name="new_user_display_name"
                       value={nuDisplay}
                       onChange={(e) => setNuDisplay(e.target.value)}
                       placeholder="如：王五 (研发工程师)"
@@ -1840,8 +1970,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">企业邮箱</label>
+                    <label htmlFor="org-add-email" className="mb-1 block font-medium text-[#4E5969]">
+                      企业邮箱
+                    </label>
                     <input
+                      id="org-add-email"
+                      name="new_user_email"
                       value={nuEmail}
                       onChange={(e) => setNuEmail(e.target.value)}
                       placeholder="wangwu@company.cn"
@@ -1849,8 +1983,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">所属部门</label>
+                    <label htmlFor="org-add-dept" className="mb-1 block font-medium text-[#4E5969]">
+                      所属部门
+                    </label>
                     <select
+                      id="org-add-dept"
+                      name="new_user_department"
                       value={nuDept}
                       onChange={(e) => setNuDept(e.target.value)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -1863,8 +2001,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">权限角色</label>
+                    <label htmlFor="org-add-role" className="mb-1 block font-medium text-[#4E5969]">
+                      权限角色
+                    </label>
                     <select
+                      id="org-add-role"
+                      name="new_user_role"
                       value={nuRole}
                       onChange={(e) => setNuRole(e.target.value as any)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -1875,8 +2017,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">月度消费熔断 (USD)</label>
+                    <label htmlFor="org-add-budget" className="mb-1 block font-medium text-[#4E5969]">
+                      月度消费熔断 (USD)
+                    </label>
                     <input
+                      id="org-add-budget"
+                      name="new_user_budget"
                       type="number"
                       min={0}
                       value={nuBudget}
@@ -1885,8 +2031,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className="mb-1 block font-medium text-[#4E5969]">初始登录密码（可选，填写时至少 8 位）</label>
+                    <label htmlFor="org-add-password" className="mb-1 block font-medium text-[#4E5969]">
+                      初始登录密码（可选，填写时至少 8 位）
+                    </label>
                     <input
+                      id="org-add-password"
+                      name="new_user_password"
                       type="password"
                       autoComplete="new-password"
                       value={nuPassword}
@@ -1925,7 +2075,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     <Upload className="h-4 w-4 text-[#047857]" />
                     企业花名册 CSV 批量导入（自动建部门 + 三端 IM 绑定）
                   </div>
-                  <button type="button" onClick={() => setShowImportCSV(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                  <button
+                    type="button"
+                    onClick={() => setShowImportCSV(false)}
+                    aria-label="关闭花名册 CSV 导入弹窗"
+                    className="text-[#86909C] hover:text-[#1D2129]"
+                  >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
@@ -1943,6 +2098,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </div>
                   <div>
                     <input
+                      id="org-csv-file"
+                      name="roster_csv_file"
+                      aria-label="选择花名册 CSV 文件"
                       type="file"
                       accept=".csv,text/csv"
                       onChange={(e) => {
@@ -1956,6 +2114,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     />
                   </div>
                   <textarea
+                    id="org-csv-textarea"
+                    name="roster_csv_text"
+                    aria-label="花名册 CSV 文本内容"
                     value={csvText}
                     onChange={(e) => setCsvText(e.target.value)}
                     rows={7}
@@ -2030,6 +2191,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
             <Search className="h-3.5 w-3.5 shrink-0 text-[#86909C]" />
             <input
+              id="audit-filter-keyword"
+              name="audit_keyword"
+              aria-label="搜索审计日志操作人、动作或资源 ID"
               value={auditKeyword}
               onChange={(e) => setAuditKeyword(e.target.value)}
               placeholder="按操作人、动作类型（如 rbac_denied / api_key_created / rollback）或资源 ID 筛选..."
@@ -2053,6 +2217,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
               )}
             </button>
             <select
+              id="audit-filter-days"
+              name="audit_days"
               aria-label="按时间窗口筛选审计日志"
               value={auditDays}
               onChange={(e) => setAuditDays(Number(e.target.value) as 0 | 1 | 7 | 30)}

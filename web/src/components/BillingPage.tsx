@@ -319,6 +319,9 @@ export default function BillingPage() {
                       {editingBudgetUid === u.user_id ? (
                         <div className="inline-flex items-center gap-1">
                           <input
+                            id={`billing-edit-budget-${u.user_id}`}
+                            name="user_monthly_budget_usd"
+                            aria-label={`编辑 ${u.display_name} 月度消费额度上限`}
                             type="number"
                             min={0}
                             step={5}

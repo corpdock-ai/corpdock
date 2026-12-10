@@ -220,6 +220,9 @@ export default function PolicyManagerPanel({
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#86909C]" />
             <input
+              id="policy-search-keyword"
+              name="policy_keyword"
+              aria-label="按策略名称搜索"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="按策略名称搜索..."
@@ -376,15 +379,24 @@ export default function PolicyManagerPanel({
               <h3 className="text-sm font-semibold text-[#1D2129]">
                 {editingId ? `编辑${resourceLabel}下发策略` : `新建${resourceLabel}下发策略`}
               </h3>
-              <button onClick={() => setShowModal(false)} className="text-[#86909C]">
+              <button
+                type="button"
+                onClick={() => setShowModal(false)}
+                aria-label="关闭策略编辑弹窗"
+                className="text-[#86909C]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="max-h-[72vh] space-y-4 overflow-y-auto p-5 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">策略名称</label>
+                  <label htmlFor="policy-modal-name" className="mb-1 block font-medium text-[#1D2129]">
+                    策略名称
+                  </label>
                   <input
+                    id="policy-modal-name"
+                    name="policy_name"
                     value={pName}
                     onChange={(e) => setPName(e.target.value)}
                     placeholder={`例如：销售部仅开放基础${resourceLabel}`}
@@ -392,8 +404,12 @@ export default function PolicyManagerPanel({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">策略类型</label>
+                  <label htmlFor="policy-modal-type" className="mb-1 block font-medium text-[#1D2129]">
+                    策略类型
+                  </label>
                   <select
+                    id="policy-modal-type"
+                    name="policy_type"
                     value={pType}
                     onChange={(e) => setPType(e.target.value as any)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#1D2129]"
@@ -405,8 +421,12 @@ export default function PolicyManagerPanel({
               </div>
 
               <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">说明（可选）</label>
+                <label htmlFor="policy-modal-desc" className="mb-1 block font-medium text-[#1D2129]">
+                  说明（可选）
+                </label>
                 <input
+                  id="policy-modal-desc"
+                  name="policy_description"
                   value={pDesc}
                   onChange={(e) => setPDesc(e.target.value)}
                   placeholder="说明配置此权限规则的业务背景"
@@ -415,15 +435,16 @@ export default function PolicyManagerPanel({
               </div>
 
               <div>
-                <label className="mb-1.5 block font-medium text-[#1D2129]">
+                <div className="mb-1.5 block font-medium text-[#1D2129]">
                   选择目标{resourceLabel}（已选 {pTargets.length} 个）
-                </label>
+                </div>
                 <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3">
                   {resources.map((r) => {
                     const checked = pTargets.includes(r.id)
                     return (
                       <label
                         key={r.id}
+                        htmlFor={`policy-target-${r.id}`}
                         className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
                           checked
                             ? 'border-[#047857] bg-[#E6F4EE] font-medium text-[#065F46]'
@@ -431,6 +452,8 @@ export default function PolicyManagerPanel({
                         }`}
                       >
                         <input
+                          id={`policy-target-${r.id}`}
+                          name="policy_target_ids"
                           type="checkbox"
                           checked={checked}
                           onChange={() =>
@@ -447,13 +470,14 @@ export default function PolicyManagerPanel({
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#1D2129]">生效部门</label>
+                  <div className="mb-1.5 block font-medium text-[#1D2129]">生效部门</div>
                   <div className="flex flex-wrap gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3">
                     {departments.map((d) => {
                       const checked = pDepts.includes(d.id)
                       return (
                         <label
                           key={d.id}
+                          htmlFor={`policy-dept-${d.id}`}
                           className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 ${
                             checked
                               ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
@@ -461,6 +485,8 @@ export default function PolicyManagerPanel({
                           }`}
                         >
                           <input
+                            id={`policy-dept-${d.id}`}
+                            name="policy_dept_ids"
                             type="checkbox"
                             checked={checked}
                             onChange={() =>
@@ -475,13 +501,14 @@ export default function PolicyManagerPanel({
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1.5 block font-medium text-[#1D2129]">生效指定成员</label>
+                  <div className="mb-1.5 block font-medium text-[#1D2129]">生效指定成员</div>
                   <div className="flex flex-wrap gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3">
                     {users.map((u) => {
                       const checked = pUsers.includes(u.id)
                       return (
                         <label
                           key={u.id}
+                          htmlFor={`policy-user-${u.id}`}
                           className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 ${
                             checked
                               ? 'border-amber-500 bg-amber-50 text-amber-700'
@@ -489,6 +516,8 @@ export default function PolicyManagerPanel({
                           }`}
                         >
                           <input
+                            id={`policy-user-${u.id}`}
+                            name="policy_user_ids"
                             type="checkbox"
                             checked={checked}
                             onChange={() =>
@@ -531,13 +560,22 @@ export default function PolicyManagerPanel({
                 <UserCheck className="h-4 w-4 text-[#065F46]" />
                 <h3 className="text-sm font-semibold text-[#1D2129]">{resourceLabel}权限实时查询（模拟校验）</h3>
               </div>
-              <button onClick={() => setShowLookup(false)} className="text-[#86909C]">
+              <button
+                type="button"
+                onClick={() => setShowLookup(false)}
+                aria-label="关闭权限查询弹窗"
+                className="text-[#86909C]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="flex items-center gap-3 border-b border-[#F2F3F5] bg-[#FAFAFB] px-5 py-3 text-xs">
-              <span className="font-medium text-[#4E5969]">选择要校验的企业成员：</span>
+              <label htmlFor="policy-lookup-user" className="font-medium text-[#4E5969]">
+                选择要校验的企业成员：
+              </label>
               <select
+                id="policy-lookup-user"
+                name="lookup_user_id"
                 value={lookupUserId}
                 onChange={(e) => {
                   setLookupUserId(e.target.value)

@@ -347,9 +347,11 @@ export default function TracesPage({
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-semibold text-[#1D2129]">{detail.id}</span>
               <button
+                type="button"
                 onClick={() => copyText('tid', detail.id)}
                 className="text-[#86909C] hover:text-[#065F46]"
                 title="复制 TraceId"
+                aria-label="复制 TraceId"
               >
                 {copiedKey === 'tid' ? (
                   <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -686,14 +688,23 @@ export default function TracesPage({
                   <FlaskConical className="h-4 w-4 text-[#047857]" />
                   沉淀生产 Trace 为回归评测用例
                 </div>
-                <button type="button" onClick={() => setShowPromoteModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                <button
+                  type="button"
+                  onClick={() => setShowPromoteModal(false)}
+                  aria-label="关闭沉淀评测用例弹窗"
+                  className="text-[#86909C] hover:text-[#1D2129]"
+                >
                   <X className="h-4 w-4" />
                 </button>
               </div>
               <div className="space-y-3 p-5 text-xs">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">目标回归评测集 *</label>
+                  <label htmlFor="trace-promote-suite" className="mb-1 block font-medium text-[#4E5969]">
+                    目标回归评测集 *
+                  </label>
                   <select
+                    id="trace-promote-suite"
+                    name="promote_suite_id"
                     value={promoteSuiteId}
                     onChange={(e) => setPromoteSuiteId(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
@@ -707,16 +718,24 @@ export default function TracesPage({
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">用例名称</label>
+                  <label htmlFor="trace-promote-case-name" className="mb-1 block font-medium text-[#4E5969]">
+                    用例名称
+                  </label>
                   <input
+                    id="trace-promote-case-name"
+                    name="promote_case_name"
                     value={promoteCaseName}
                     onChange={(e) => setPromoteCaseName(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">测试提问 (Prompt) *</label>
+                  <label htmlFor="trace-promote-prompt" className="mb-1 block font-medium text-[#4E5969]">
+                    测试提问 (Prompt) *
+                  </label>
                   <textarea
+                    id="trace-promote-prompt"
+                    name="promote_prompt"
                     rows={3}
                     value={promotePrompt}
                     onChange={(e) => setPromotePrompt(e.target.value)}
@@ -725,8 +744,12 @@ export default function TracesPage({
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">必须包含关键词（逗号分隔）</label>
+                    <label htmlFor="trace-promote-must-contain" className="mb-1 block font-medium text-[#4E5969]">
+                      必须包含关键词（逗号分隔）
+                    </label>
                     <input
+                      id="trace-promote-must-contain"
+                      name="promote_must_contain"
                       value={promoteMustContain}
                       onChange={(e) => setPromoteMustContain(e.target.value)}
                       placeholder="如：550元, 财务审批"
@@ -734,8 +757,12 @@ export default function TracesPage({
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">禁止出现关键词（防幻觉/防泄密）</label>
+                    <label htmlFor="trace-promote-must-not-contain" className="mb-1 block font-medium text-[#4E5969]">
+                      禁止出现关键词（防幻觉/防泄密）
+                    </label>
                     <input
+                      id="trace-promote-must-not-contain"
+                      name="promote_must_not_contain"
                       value={promoteMustNotContain}
                       onChange={(e) => setPromoteMustNotContain(e.target.value)}
                       placeholder="如：底价, 薪资表"
@@ -822,6 +849,9 @@ export default function TracesPage({
       {/* Multi-Filter Bar */}
       <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-3.5">
         <select
+          id="traces-filter-agent"
+          name="agent_id"
+          aria-label="按智能体筛选"
           value={agentId}
           onChange={(e) => setAgentId(e.target.value)}
           className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
@@ -834,24 +864,35 @@ export default function TracesPage({
           ))}
         </select>
         <input
+          id="traces-filter-user"
+          name="user_id"
+          aria-label="按用户 ID 筛选"
           value={userId}
           onChange={(e) => setUserId(e.target.value)}
           placeholder="用户 ID (如 user-admin)"
           className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
         />
         <input
+          id="traces-filter-session"
+          name="session_id"
+          aria-label="按 Session ID 筛选"
           value={sessionId}
           onChange={(e) => setSessionId(e.target.value)}
           placeholder="Session ID"
           className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
         />
         <input
+          id="traces-filter-trace"
+          name="trace_id"
+          aria-label="按 Trace ID 筛选"
           value={traceId}
           onChange={(e) => setTraceId(e.target.value)}
           placeholder="Trace ID"
           className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
         />
         <select
+          id="traces-filter-channel"
+          name="channel"
           aria-label="按来源渠道筛选"
           value={channelFilter}
           onChange={(e) => setChannelFilter(e.target.value)}
@@ -867,6 +908,8 @@ export default function TracesPage({
           <option value="eval">回归评测</option>
         </select>
         <select
+          id="traces-filter-status"
+          name="status"
           aria-label="按执行状态筛选"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as any)}
@@ -877,6 +920,8 @@ export default function TracesPage({
           <option value="error">仅看异常</option>
         </select>
         <select
+          id="traces-filter-feedback"
+          name="feedback"
           aria-label="按员工反馈筛选"
           value={feedbackFilter}
           onChange={(e) => setFeedbackFilter(e.target.value as any)}
@@ -887,6 +932,9 @@ export default function TracesPage({
           <option value="down">仅看 👎 待改进</option>
         </select>
         <input
+          id="traces-filter-keyword"
+          name="keyword"
+          aria-label="搜索问答关键词或模型"
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
           placeholder="搜索问答关键词 / 模型..."
@@ -1158,7 +1206,12 @@ export default function TracesPage({
                 <h3 className="text-sm font-semibold text-[#1D2129]">外部全链路追踪接入 (Eino Callbacks → OTLP / Langfuse)</h3>
                 <p className="text-[11px] text-[#86909C]">支持零代码推送到本地 Docker 部署的 Arize Phoenix / Jaeger / Langfuse</p>
               </div>
-              <button onClick={() => setShowObsModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button
+                type="button"
+                onClick={() => setShowObsModal(false)}
+                aria-label="关闭外部监控接入弹窗"
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -1171,8 +1224,10 @@ export default function TracesPage({
               </div>
 
               <div className="space-y-2 rounded-xl border border-[#E5E7EB] p-3.5">
-                <label className="flex items-center gap-2 font-semibold text-[#1D2129]">
+                <label htmlFor="obs-otlp-enabled" className="flex items-center gap-2 font-semibold text-[#1D2129]">
                   <input
+                    id="obs-otlp-enabled"
+                    name="otlp_enabled"
                     type="checkbox"
                     checked={obsCfg.otlp_enabled}
                     onChange={(e) => setObsCfg({ ...obsCfg, otlp_enabled: e.target.checked })}
@@ -1182,12 +1237,18 @@ export default function TracesPage({
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   <input
+                    id="obs-otlp-endpoint"
+                    name="otlp_endpoint"
+                    aria-label="OTLP Endpoint"
                     value={obsCfg.otlp_endpoint}
                     onChange={(e) => setObsCfg({ ...obsCfg, otlp_endpoint: e.target.value })}
                     placeholder="http://127.0.0.1:4318 或 :6006"
                     className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
                   />
                   <input
+                    id="obs-otlp-service-name"
+                    name="otlp_service_name"
+                    aria-label="OTLP Service Name"
                     value={obsCfg.otlp_service_name}
                     onChange={(e) => setObsCfg({ ...obsCfg, otlp_service_name: e.target.value })}
                     placeholder="Service Name"
@@ -1197,8 +1258,10 @@ export default function TracesPage({
               </div>
 
               <div className="space-y-2 rounded-xl border border-[#E5E7EB] p-3.5">
-                <label className="flex items-center gap-2 font-semibold text-[#1D2129]">
+                <label htmlFor="obs-langfuse-enabled" className="flex items-center gap-2 font-semibold text-[#1D2129]">
                   <input
+                    id="obs-langfuse-enabled"
+                    name="langfuse_enabled"
                     type="checkbox"
                     checked={obsCfg.langfuse_enabled}
                     onChange={(e) => setObsCfg({ ...obsCfg, langfuse_enabled: e.target.checked })}
@@ -1207,6 +1270,9 @@ export default function TracesPage({
                   启用私有化 Langfuse 导出（Ingestion API）
                 </label>
                 <input
+                  id="obs-langfuse-host"
+                  name="langfuse_host"
+                  aria-label="Langfuse Host"
                   value={obsCfg.langfuse_host}
                   onChange={(e) => setObsCfg({ ...obsCfg, langfuse_host: e.target.value })}
                   placeholder="Langfuse Host (如 http://127.0.0.1:3000)"
@@ -1214,6 +1280,9 @@ export default function TracesPage({
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <input
+                    id="obs-langfuse-public-key"
+                    name="langfuse_public_key"
+                    aria-label="Langfuse Public Key"
                     autoComplete="off"
                     value={obsCfg.langfuse_public_key}
                     onChange={(e) => setObsCfg({ ...obsCfg, langfuse_public_key: e.target.value })}
@@ -1221,6 +1290,9 @@ export default function TracesPage({
                     className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
                   />
                   <input
+                    id="obs-langfuse-secret-key"
+                    name="langfuse_secret_key"
+                    aria-label="Langfuse Secret Key"
                     type="password"
                     autoComplete="new-password"
                     value={obsCfg.langfuse_secret_key}

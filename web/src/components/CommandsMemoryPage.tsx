@@ -489,15 +489,24 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
           <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
               <h2 className="text-sm font-semibold text-[#1D2129]">{editCmdId ? '编辑 / 指令' : '新建 / 自定义指令'}</h2>
-              <button onClick={() => setCmdModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button
+                type="button"
+                onClick={() => setCmdModal(false)}
+                aria-label="关闭自定义指令弹窗"
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3.5 p-6 text-xs">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">命令触发词（不含斜杠）*</label>
+                  <label htmlFor="cmd-modal-name" className="mb-1 block font-medium text-[#4E5969]">
+                    命令触发词（不含斜杠）*
+                  </label>
                   <input
+                    id="cmd-modal-name"
+                    name="cmd_name"
                     value={cName}
                     onChange={(e) => setCName(e.target.value)}
                     placeholder="周报 / 审查合同 / 写邮件"
@@ -505,8 +514,12 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">简短说明</label>
+                  <label htmlFor="cmd-modal-desc" className="mb-1 block font-medium text-[#4E5969]">
+                    简短说明
+                  </label>
                   <input
+                    id="cmd-modal-desc"
+                    name="cmd_description"
                     value={cDesc}
                     onChange={(e) => setCDesc(e.target.value)}
                     placeholder="一键生成标准结构化周报"
@@ -515,8 +528,12 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 </div>
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">指令提示词模板 *</label>
+                <label htmlFor="cmd-modal-template" className="mb-1 block font-medium text-[#4E5969]">
+                  指令提示词模板 *
+                </label>
                 <textarea
+                  id="cmd-modal-template"
+                  name="cmd_template"
                   value={cTemplate}
                   onChange={(e) => setCTemplate(e.target.value)}
                   rows={5}
@@ -525,7 +542,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 />
               </div>
               <div>
-                <label className="mb-1.5 block font-medium text-[#4E5969]">默认关联知识库（触发指令时自动带入）</label>
+                <div className="mb-1.5 block font-medium text-[#4E5969]">默认关联知识库（触发指令时自动带入）</div>
                 <div className="flex flex-wrap gap-1.5">
                   {kbs.map((k) => {
                     const active = cKbIds.includes(k.id)
@@ -549,8 +566,10 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 </div>
               </div>
               <div className="flex items-center gap-6 pt-1">
-                <label className="flex items-center gap-2">
+                <label htmlFor="cmd-modal-include-files" className="flex items-center gap-2">
                   <input
+                    id="cmd-modal-include-files"
+                    name="cmd_include_files"
                     type="checkbox"
                     checked={cIncludeFiles}
                     onChange={(e) => setCIncludeFiles(e.target.checked)}
@@ -558,8 +577,10 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                   />
                   允许携带沙箱文件
                 </label>
-                <label className="flex items-center gap-2">
+                <label htmlFor="cmd-modal-enabled" className="flex items-center gap-2">
                   <input
+                    id="cmd-modal-enabled"
+                    name="cmd_enabled"
                     type="checkbox"
                     checked={cEnabled}
                     onChange={(e) => setCEnabled(e.target.checked)}
@@ -590,15 +611,24 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
           <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
               <h2 className="text-sm font-semibold text-[#1D2129]">{editMemId ? '编辑长期记忆' : '新增员工长期记忆'}</h2>
-              <button onClick={() => setMemModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button
+                type="button"
+                onClick={() => setMemModal(false)}
+                aria-label="关闭长期记忆弹窗"
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3.5 p-6 text-xs">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">记忆维度</label>
+                  <label htmlFor="mem-modal-category" className="mb-1 block font-medium text-[#4E5969]">
+                    记忆维度
+                  </label>
                   <select
+                    id="mem-modal-category"
+                    name="memory_category"
                     value={mCategory}
                     onChange={(e) => setMCategory(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
@@ -611,8 +641,12 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">生效状态</label>
+                  <label htmlFor="mem-modal-status" className="mb-1 block font-medium text-[#4E5969]">
+                    生效状态
+                  </label>
                   <select
+                    id="mem-modal-status"
+                    name="memory_status"
                     value={mStatus}
                     onChange={(e) => setMStatus(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
@@ -624,8 +658,12 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 </div>
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">记忆内容 *</label>
+                <label htmlFor="mem-modal-content" className="mb-1 block font-medium text-[#4E5969]">
+                  记忆内容 *
+                </label>
                 <textarea
+                  id="mem-modal-content"
+                  name="memory_content"
                   value={mContent}
                   onChange={(e) => setMContent(e.target.value)}
                   rows={4}
@@ -655,7 +693,12 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
           <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
               <h2 className="text-sm font-semibold text-[#1D2129]">从 ChatGPT / Claude / DeepSeek 一键迁移记忆</h2>
-              <button onClick={() => setImportModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button
+                type="button"
+                onClick={() => setImportModal(false)}
+                aria-label="关闭迁移记忆弹窗"
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -679,10 +722,12 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 </pre>
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">
+                <label htmlFor="mem-import-raw" className="mb-1 block font-medium text-[#4E5969]">
                   第 2 步：粘贴 AI 返回的 JSON 数组（或逐行纯文本）
                 </label>
                 <textarea
+                  id="mem-import-raw"
+                  name="import_memories_raw"
                   value={importRaw}
                   onChange={(e) => setImportRaw(e.target.value)}
                   rows={6}

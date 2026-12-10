@@ -99,8 +99,13 @@ export default function SecurityCenterPage() {
               开启后，上传或导入技能经静态安全扫描判定为「高风险」时，自动阻断启用且隐藏跳过检测入口，拦截记录自动写入安全审计日志。
             </p>
           </div>
-          <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium">
+          <label
+            htmlFor="security-block-high-risk"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium"
+          >
             <input
+              id="security-block-high-risk"
+              name="block_high_risk_skill_install"
               type="checkbox"
               checked={!!cfg.block_high_risk_skill_install}
               onChange={(e) => {
@@ -153,7 +158,7 @@ export default function SecurityCenterPage() {
           </div>
           <div className="space-y-3 text-xs">
             <div>
-              <label className="mb-1.5 block font-medium text-[#1D2129]">会话默认执行权限档位</label>
+              <div className="mb-1.5 block font-medium text-[#1D2129]">会话默认执行权限档位</div>
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { id: 'default_safe', label: '默认权限（高危动作需确认）' },
@@ -161,6 +166,7 @@ export default function SecurityCenterPage() {
                 ].map((m) => (
                   <button
                     key={m.id}
+                    type="button"
                     onClick={() => save({ default_permission_mode: m.id })}
                     className={`rounded-lg border px-3 py-2 text-left font-medium ${
                       cfg.default_permission_mode === m.id
@@ -173,12 +179,17 @@ export default function SecurityCenterPage() {
                 ))}
               </div>
             </div>
-            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5">
+            <label
+              htmlFor="security-sandbox-backup"
+              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5"
+            >
               <div>
                 <div className="font-medium text-[#1D2129]">修改文件前自动创建备份</div>
                 <div className="text-[11px] text-[#86909C]">防止 Agent 脚本误覆盖工作空间中的已有文件</div>
               </div>
               <input
+                id="security-sandbox-backup"
+                name="sandbox_file_backup"
                 type="checkbox"
                 checked={!!cfg.sandbox_file_backup}
                 onChange={(e) => save({ sandbox_file_backup: e.target.checked })}
@@ -194,12 +205,17 @@ export default function SecurityCenterPage() {
             防泄密脱敏与跨会话长期记忆
           </div>
           <div className="space-y-3 text-xs">
-            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5">
+            <label
+              htmlFor="security-sensitive-redaction"
+              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5"
+            >
               <div>
                 <div className="font-medium text-[#1D2129]">回答输出敏感信息自动脱敏（DLP）</div>
                 <div className="text-[11px] text-[#86909C]">自动掩码中国手机号、身份证号、API Key 与 PEM 私钥</div>
               </div>
               <input
+                id="security-sensitive-redaction"
+                name="sensitive_data_redaction"
                 type="checkbox"
                 checked={!!cfg.sensitive_data_redaction}
                 onChange={(e) => save({ sensitive_data_redaction: e.target.checked })}
@@ -207,12 +223,17 @@ export default function SecurityCenterPage() {
               />
             </label>
 
-            <label className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5">
+            <label
+              htmlFor="security-memory-enabled"
+              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5"
+            >
               <div>
                 <div className="font-medium text-[#1D2129]">允许员工启用跨会话长期记忆</div>
                 <div className="text-[11px] text-[#86909C]">记忆按员工账号严格隔离，支持手动增删、确认待定与一键清空</div>
               </div>
               <input
+                id="security-memory-enabled"
+                name="memory_enabled"
                 type="checkbox"
                 checked={cfg.memory_enabled !== false}
                 onChange={(e) => save({ memory_enabled: e.target.checked })}
@@ -251,6 +272,8 @@ export default function SecurityCenterPage() {
             </div>
             <textarea
               id="security-dlp-input"
+              name="dlp_test_text"
+              aria-label="DLP 敏感信息脱敏测试文本"
               rows={3}
               value={dlpInput}
               onChange={(e) => setDlpInput(e.target.value)}
@@ -299,6 +322,8 @@ export default function SecurityCenterPage() {
             </div>
             <input
               id="security-ssrf-url"
+              name="ssrf_test_url"
+              aria-label="SSRF 预检目标 URL"
               value={ssrfUrl}
               onChange={(e) => setSsrfUrl(e.target.value)}
               placeholder="输入任意 URL 测试外网抓取与内网插件两套 SSRF 防线..."

@@ -699,8 +699,12 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
 
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">模型类型 *</label>
+                  <label htmlFor="model-modal-type" className="mb-1 block font-medium text-[#4E5969]">
+                    模型类型 *
+                  </label>
                   <select
+                    id="model-modal-type"
+                    name="model_type"
                     value={mType}
                     onChange={(e) => {
                       const v = e.target.value as any
@@ -717,8 +721,12 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">显示名称 *</label>
+                  <label htmlFor="model-modal-name" className="mb-1 block font-medium text-[#4E5969]">
+                    显示名称 *
+                  </label>
                   <input
+                    id="model-modal-name"
+                    name="model_display_name"
                     value={mName}
                     onChange={(e) => setMName(e.target.value)}
                     placeholder="如 DeepSeek V4 Flash / Qwen-VL"
@@ -726,8 +734,12 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                   />
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="mb-1 block font-medium text-[#4E5969]">API Base URL *</label>
+                  <label htmlFor="model-modal-base-url" className="mb-1 block font-medium text-[#4E5969]">
+                    API Base URL *
+                  </label>
                   <input
+                    id="model-modal-base-url"
+                    name="model_base_url"
                     value={mBase}
                     onChange={(e) => setMBase(e.target.value)}
                     placeholder="https://api.openai.com/v1 或 http://host.docker.internal:11434/v1"
@@ -735,8 +747,12 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">Model ID *</label>
+                  <label htmlFor="model-modal-id" className="mb-1 block font-medium text-[#4E5969]">
+                    Model ID *
+                  </label>
                   <input
+                    id="model-modal-id"
+                    name="model_id"
                     value={mModelId}
                     onChange={(e) => setMModelId(e.target.value)}
                     placeholder="deepseek-chat / text-embedding-3-small"
@@ -744,11 +760,14 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">
+                  <label htmlFor="model-modal-key" className="mb-1 block font-medium text-[#4E5969]">
                     API Key {editingModel?.has_api_key ? '（留空保持原密钥）' : ''}
                   </label>
                   <input
+                    id="model-modal-key"
+                    name="model_api_key"
                     type="password"
+                    autoComplete="new-password"
                     value={mKey}
                     onChange={(e) => setMKey(e.target.value)}
                     placeholder={editingModel?.masked_api_key || 'sk-... (Ollama 本地可填 ollama)'}
@@ -758,8 +777,12 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
 
                 {mType === 'embedding' ? (
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">向量维度</label>
+                    <label htmlFor="model-modal-dims" className="mb-1 block font-medium text-[#4E5969]">
+                      向量维度
+                    </label>
                     <input
+                      id="model-modal-dims"
+                      name="model_dimensions"
                       type="number"
                       value={mDims}
                       onChange={(e) => setMDims(Number(e.target.value) || 1024)}
@@ -768,8 +791,12 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                   </div>
                 ) : (
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">上下文窗口 (Tokens)</label>
+                    <label htmlFor="model-modal-ctx-len" className="mb-1 block font-medium text-[#4E5969]">
+                      上下文窗口 (Tokens)
+                    </label>
                     <input
+                      id="model-modal-ctx-len"
+                      name="model_context_length"
                       type="number"
                       value={mCtxLen}
                       onChange={(e) => setMCtxLen(Number(e.target.value) || 128000)}
@@ -779,8 +806,10 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                 )}
 
                 <div className="flex items-end gap-4 pb-1">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1D2129]">
+                  <label htmlFor="model-modal-is-default" className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1D2129]">
                     <input
+                      id="model-modal-is-default"
+                      name="model_is_default"
                       type="checkbox"
                       className="accent-[#047857]"
                       checked={mIsDefault}
@@ -789,8 +818,10 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     设为同类默认
                   </label>
                   {(mType === 'chat' || mType === 'vlm') && (
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1D2129]">
+                    <label htmlFor="model-modal-vision" className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1D2129]">
                       <input
+                        id="model-modal-vision"
+                        name="model_supports_vision"
                         type="checkbox"
                         className="accent-[#047857]"
                         checked={mVision || mType === 'vlm'}

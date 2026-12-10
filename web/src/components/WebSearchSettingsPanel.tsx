@@ -107,7 +107,10 @@ export default function WebSearchSettingsPanel() {
         </p>
       </div>
 
-      <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-4 py-3.5">
+      <label
+        htmlFor="web-search-enabled"
+        className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-4 py-3.5"
+      >
         <div>
           <div className="text-xs font-semibold text-[#1D2129]">启用企业联网搜索工具（web_search / web_fetch）</div>
           <div className="mt-0.5 text-[11px] text-[#86909C]">
@@ -115,6 +118,8 @@ export default function WebSearchSettingsPanel() {
           </div>
         </div>
         <input
+          id="web-search-enabled"
+          name="web_search_enabled"
           type="checkbox"
           className="h-4 w-4 accent-[#047857]"
           checked={enabled}
@@ -155,8 +160,12 @@ export default function WebSearchSettingsPanel() {
       <div className="space-y-3.5 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
         {provider === 'searxng' && (
           <div>
-            <label className="mb-1 block font-medium text-[#4E5969]">SearXNG 服务地址</label>
+            <label htmlFor="web-search-searxng-url" className="mb-1 block font-medium text-[#4E5969]">
+              SearXNG 服务地址
+            </label>
             <input
+              id="web-search-searxng-url"
+              name="searxng_url"
               value={searxngUrl}
               onChange={(e) => setSearxngUrl(e.target.value)}
               placeholder="http://searxng:8080"
@@ -166,10 +175,12 @@ export default function WebSearchSettingsPanel() {
         )}
         {provider === 'tavily' && (
           <div>
-            <label className="mb-1 block font-medium text-[#4E5969]">
+            <label htmlFor="web-search-tavily-key" className="mb-1 block font-medium text-[#4E5969]">
               Tavily API Key {masked.has_tavily_api_key ? `（已配置 ${masked.masked_tavily_key}）` : ''}
             </label>
             <input
+              id="web-search-tavily-key"
+              name="tavily_api_key"
               type="password"
               value={tavilyKey}
               onChange={(e) => setTavilyKey(e.target.value)}
@@ -180,10 +191,12 @@ export default function WebSearchSettingsPanel() {
         )}
         {provider === 'bocha' && (
           <div>
-            <label className="mb-1 block font-medium text-[#4E5969]">
+            <label htmlFor="web-search-bocha-key" className="mb-1 block font-medium text-[#4E5969]">
               博查 Bocha API Key {masked.has_bocha_api_key ? `（已配置 ${masked.masked_bocha_key}）` : ''}
             </label>
             <input
+              id="web-search-bocha-key"
+              name="bocha_api_key"
               type="password"
               value={bochaKey}
               onChange={(e) => setBochaKey(e.target.value)}
@@ -194,10 +207,12 @@ export default function WebSearchSettingsPanel() {
         )}
         {provider === 'brave' && (
           <div>
-            <label className="mb-1 block font-medium text-[#4E5969]">
+            <label htmlFor="web-search-brave-key" className="mb-1 block font-medium text-[#4E5969]">
               Brave Search API Key {masked.has_brave_api_key ? `（已配置 ${masked.masked_brave_key}）` : ''}
             </label>
             <input
+              id="web-search-brave-key"
+              name="brave_api_key"
               type="password"
               value={braveKey}
               onChange={(e) => setBraveKey(e.target.value)}
@@ -209,8 +224,12 @@ export default function WebSearchSettingsPanel() {
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block font-medium text-[#4E5969]">单次默认返回条数</label>
+            <label htmlFor="web-search-max-results" className="mb-1 block font-medium text-[#4E5969]">
+              单次默认返回条数
+            </label>
             <input
+              id="web-search-max-results"
+              name="max_results"
               type="number"
               min={1}
               max={10}
@@ -220,8 +239,12 @@ export default function WebSearchSettingsPanel() {
             />
           </div>
           <div>
-            <label className="mb-1 block font-medium text-[#4E5969]">屏蔽域名黑名单（逗号分隔，可选）</label>
+            <label htmlFor="web-search-blocked-domains" className="mb-1 block font-medium text-[#4E5969]">
+              屏蔽域名黑名单（逗号分隔，可选）
+            </label>
             <input
+              id="web-search-blocked-domains"
+              name="blocked_domains"
               value={blockedDomains}
               onChange={(e) => setBlockedDomains(e.target.value)}
               placeholder="example.com, spam.cn"
@@ -249,6 +272,9 @@ export default function WebSearchSettingsPanel() {
         </div>
         <div className="flex gap-2">
           <input
+            id="web-search-test-query"
+            name="test_query"
+            aria-label="实时搜索测试关键词"
             value={testQuery}
             onChange={(e) => setTestQuery(e.target.value)}
             className="h-8 flex-1 rounded-lg border border-[#E5E7EB] px-3 text-xs"
