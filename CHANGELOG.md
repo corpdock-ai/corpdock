@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.44] - 2026-12-10
+### Added — Read-Only SQL Explorer Workbench, Live Schema Tree & Excel-Safe CSV Export
+- **Backend Read-Only SQL Endpoints (`server/internal/api/datasource_handlers.go`, `router.go`, `datasource_query_test.go`)**: Added `GET /api/v1/datasources/{id}/schema` (authorized table/column discovery inside `BEGIN TRANSACTION READ ONLY`) and `POST /api/v1/datasources/{id}/query` (`dept_admin`+, enforcing single-statement read-only validation, table whitelist, row cap, timeout, kernel `READ ONLY` tx, and full audit logging).
+- **Interactive SQL Workbench UI (`web/src/components/DataSourcesPanel.tsx`)**: Added **SQL 试查** modal featuring a searchable live schema tree (click any table to prefill `SELECT *`), sample query chips, `⌘Enter` execution with latency & truncation badges, striped result table, write-SQL security shield alerts, and 1-click UTF-8 BOM **导出 CSV (Excel)**.
+
 ## [0.1.43] - 2026-12-10
 ### Fixed & Polished — Zero-403 3-Role RBAC Sweep, Full Forest-Emerald Palette Unification & Main Canvas Overflow Guard
 - **Zero-403 Role-Aware Connectors Fetch (`App.tsx`, `ToolboxPage.tsx`, `ConnectorsPage.tsx`)**: Passed `currentUserRole` into `ToolboxPage` → `ConnectorsPage` so `dept_admin` and `member` users skip `super_admin`-only `/api/v1/credentials` calls completely (eliminating red `403` browser console errors).

@@ -1,6 +1,35 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Database, Lock, Plus, ShieldCheck, Trash2, Zap } from 'lucide-react'
+import {
+  CheckCircle2,
+  Database,
+  Download,
+  Lock,
+  Play,
+  Plus,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Table2,
+  Terminal,
+  Trash2,
+  X,
+  Zap,
+} from 'lucide-react'
 import { DepartmentItem, apiJSON } from '../lib/api'
+
+interface SQLSchemaTableItem {
+  schema: string
+  table: string
+  columns: string[]
+}
+
+interface SQLQueryResultData {
+  columns: string[]
+  rows: Array<Record<string, any>>
+  row_count: number
+  truncated?: boolean
+  duration_ms: number
+}
 
 interface SQLDataSourceItem {
   id: string
@@ -34,6 +63,16 @@ export default function DataSourcesPanel({ departments }: Props) {
   const [toast, setToast] = useState('')
   const [testMap, setTestMap] = useState<Record<string, { ok: boolean; message: string; tables?: string[] }>>({})
   const [testingId, setTestingId] = useState('')
+
+  // Read-only SQL Workbench Modal
+  const [consoleDS, setConsoleDS] = useState<SQLDataSourceItem | null>(null)
+  const [schemaTables, setSchemaTables] = useState<SQLSchemaTableItem[]>([])
+  const [schemaLoading, setSchemaLoading] = useState(false)
+  const [schemaFilter, setSchemaFilter] = useState('')
+  const [sqlText, setSqlText] = useState('SELECT current_database() AS database_name, version() AS pg_version;')
+  const [queryRunning, setQueryRunning] = useState(false)
+  const [queryResult, setQueryResult] = useState<SQLQueryResultData | null>(null)
+  const [queryError, setQueryError] = useState('')
 
   function notify(msg: string) {
     setToast(msg)
@@ -120,6 +159,73 @@ export default function DataSourcesPanel({ departments }: Props) {
     await apiJSON(`/api/v1/datasources/${item.id}`, { method: 'DELETE' })
     notify('已删除只读数据源')
     load()
+  }
+
+  async function openConsole(ds: SQLDataSourceItem) {
+    setConsoleDS(ds)
+    setSchemaTables([])
+    setSchemaFilter('')
+    setQueryResult(null)
+    setQueryError('')
+    setSqlText('SELECT current_database() AS database_name, current_user AS db_user, NOW() AS server_time;')
+    setSchemaLoading(true)
+    try {
+      const res = await apiJSON<{ ok: boolean; tables?: SQLSchemaTableItem[]; error?: string }>(
+        `/api/v1/datasources/${ds.id}/schema`,
+      )
+      if (res.ok && Array.isArray(res.tables)) {
+        setSchemaTables(res.tables)
+        if (res.tables.length > 0) {
+          const first = res.tables[0]
+          setSqlText(`SELECT * FROM ${first.table} LIMIT 20;`)
+        }
+      } else if (res.error) {
+        setQueryError(res.error)
+      }
+    } catch (e: any) {
+      setQueryError(e?.message || '拉取表结构失败')
+    } finally {
+      setSchemaLoading(false)
+    }
+  }
+
+  async function runReadOnlySQL(overrideSQL?: string) {
+    if (!consoleDS) return
+    const targetSQL = (overrideSQL ?? sqlText).trim()
+    if (!targetSQL) return
+    setQueryRunning(true)
+    setQueryError('')
+    try {
+      const res = await apiJSON<SQLQueryResultData & { ok: boolean; error?: string }>(
+        `/api/v1/datasources/${consoleDS.id}/query`,
+        { method: 'POST', body: JSON.stringify({ sql: targetSQL }) },
+      )
+      setQueryResult(res)
+    } catch (e: any) {
+      setQueryResult(null)
+      setQueryError(e?.message || 'SQL 执行失败')
+    } finally {
+      setQueryRunning(false)
+    }
+  }
+
+  function exportQueryCSV() {
+    if (!queryResult || queryResult.columns.length === 0) return
+    const esc = (v: any) => {
+      const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+    }
+    const header = queryResult.columns.map(esc).join(',')
+    const lines = queryResult.rows.map((row) => queryResult.columns.map((c) => esc(row[c])).join(','))
+    const csv = '\uFEFF' + [header, ...lines].join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-sql-${consoleDS?.id || 'result'}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify(`已导出 ${queryResult.row_count} 行查询结果 CSV`)
   }
 
   return (
@@ -289,6 +395,15 @@ export default function DataSourcesPanel({ departments }: Props) {
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
+                      onClick={() => openConsole(ds)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+                      title="打开只读 SQL 探索工作台与表结构浏览器"
+                    >
+                      <Terminal className="h-3.5 w-3.5 text-[#047857]" />
+                      SQL 试查
+                    </button>
+                    <button
+                      type="button"
                       disabled={testingId === ds.id}
                       onClick={() => handleTest(ds.id)}
                       className="inline-flex items-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-2.5 py-1.5 font-medium text-[#065F46] hover:bg-[#E6F4EE] disabled:opacity-50"
@@ -344,6 +459,241 @@ export default function DataSourcesPanel({ departments }: Props) {
           })
         )}
       </div>
+      {/* Read-Only SQL Explorer & CSV Export Modal */}
+      {consoleDS && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]"
+          onClick={() => setConsoleDS(null)}
+        >
+          <div
+            className="flex h-[84vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+                  <Terminal className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                    只读 SQL 探索工作台 · {consoleDS.name}
+                    <span className="rounded-full bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
+                      READ ONLY · 上限 {consoleDS.max_rows} 行
+                    </span>
+                  </div>
+                  <div className="font-mono text-[10px] text-[#86909C]">{consoleDS.masked_dsn}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConsoleDS(null)}
+                className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F7F8FA] hover:text-[#1D2129]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
+              {/* Left: Live Schema Tree */}
+              <div className="flex min-h-0 flex-col border-b border-[#EAECEF] bg-[#FAFAFB] lg:col-span-3 lg:border-r lg:border-b-0">
+                <div className="border-b border-[#EAECEF] p-3">
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold text-[#1D2129]">
+                    <span>授权表结构 ({schemaTables.length})</span>
+                    <span className="text-[10px] font-normal text-[#86909C]">点击填 SQL</span>
+                  </div>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
+                    <input
+                      value={schemaFilter}
+                      onChange={(e) => setSchemaFilter(e.target.value)}
+                      placeholder="搜索表名或字段..."
+                      className="h-7 w-full rounded-lg border border-[#E5E7EB] bg-white pl-7 pr-2 text-xs focus:border-[#047857] focus:outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5 text-xs">
+                  {schemaLoading ? (
+                    <div className="py-10 text-center text-[11px] text-[#86909C]">正在拉取只读表结构...</div>
+                  ) : (
+                    schemaTables
+                      .filter(
+                        (t) =>
+                          !schemaFilter.trim() ||
+                          t.table.toLowerCase().includes(schemaFilter.toLowerCase()) ||
+                          t.columns.some((c) => c.toLowerCase().includes(schemaFilter.toLowerCase())),
+                      )
+                      .map((t) => (
+                        <button
+                          key={`${t.schema}.${t.table}`}
+                          type="button"
+                          onClick={() => setSqlText(`SELECT * FROM ${t.table} LIMIT 20;`)}
+                          className="block w-full rounded-lg border border-[#EAECEF] bg-white p-2.5 text-left transition hover:border-[#047857]"
+                        >
+                          <div className="flex items-center justify-between gap-1 font-mono text-[11px] font-semibold text-[#065F46]">
+                            <span className="inline-flex items-center gap-1 truncate">
+                              <Table2 className="h-3 w-3 shrink-0" />
+                              {t.table}
+                            </span>
+                            <span className="shrink-0 text-[9px] text-[#86909C]">{t.columns.length} 列</span>
+                          </div>
+                          <div className="mt-1 line-clamp-2 font-mono text-[10px] text-[#86909C]">
+                            {t.columns.slice(0, 5).join(', ')}
+                            {t.columns.length > 5 ? ' …' : ''}
+                          </div>
+                        </button>
+                      ))
+                  )}
+                  {!schemaLoading && schemaTables.length === 0 && (
+                    <div className="py-8 text-center text-[11px] text-[#86909C]">暂无可浏览表结构</div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right: SQL Editor + Result Table */}
+              <div className="flex min-h-0 flex-col lg:col-span-9">
+                <div className="space-y-2.5 border-b border-[#EAECEF] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-medium text-[#86909C]">示例查询：</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSqlText('SELECT current_database() AS db_name, current_user AS role_name, NOW() AS ts;')
+                        }
+                        className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                      >
+                        当前库状态
+                      </button>
+                      {schemaTables[0] && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setSqlText(`SELECT * FROM ${schemaTables[0].table} LIMIT 20;`)}
+                            className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                          >
+                            {schemaTables[0].table} 前 20 行
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSqlText(`SELECT COUNT(*) AS total_rows FROM ${schemaTables[0].table};`)}
+                            className="rounded-md border border-[#E5E7EB] bg-[#F7F8FA] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
+                          >
+                            统计 {schemaTables[0].table} 行数
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={queryRunning || !sqlText.trim()}
+                      onClick={() => runReadOnlySQL()}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      {queryRunning ? '只读执行中...' : '安全只读执行 (⌘↵)'}
+                    </button>
+                  </div>
+                  <textarea
+                    value={sqlText}
+                    onChange={(e) => setSqlText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                        e.preventDefault()
+                        runReadOnlySQL()
+                      }
+                    }}
+                    rows={4}
+                    aria-label="只读 SQL 查询编辑器"
+                    placeholder="仅允许单条 SELECT / WITH / EXPLAIN 查询；任何写入/删除语句将被三重护栏实时拦截..."
+                    className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-3 font-mono text-xs text-[#1D2129] focus:border-[#047857] focus:bg-white focus:outline-none"
+                  />
+                  {queryError && (
+                    <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                      <span className="font-mono break-all">{queryError}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Result Table */}
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                  {queryResult ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#F7F8FA] px-4 py-2 text-[11px] text-[#4E5969]">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-[#065F46]">返回 {queryResult.row_count} 行</span>
+                          <span>·</span>
+                          <span className="font-mono">{queryResult.duration_ms} ms</span>
+                          {queryResult.truncated && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">
+                              已按上限截断
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={exportQueryCSV}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#A7D7C0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                        >
+                          <Download className="h-3 w-3" />
+                          导出 CSV (Excel)
+                        </button>
+                      </div>
+                      <div className="flex-1 overflow-auto p-3">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="bg-[#F2FAF6] text-[#065F46]">
+                              {queryResult.columns.map((col) => (
+                                <th
+                                  key={col}
+                                  className="whitespace-nowrap border border-[#E5E7EB] px-3 py-1.5 font-mono font-semibold"
+                                >
+                                  {col}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {queryResult.rows.map((row, idx) => (
+                              <tr key={idx} className={idx % 2 === 1 ? 'bg-[#F9FAFB]' : 'bg-white'}>
+                                {queryResult.columns.map((col) => {
+                                  const val = row[col]
+                                  const str =
+                                    val === null || val === undefined
+                                      ? 'NULL'
+                                      : typeof val === 'object'
+                                        ? JSON.stringify(val)
+                                        : String(val)
+                                  return (
+                                    <td
+                                      key={col}
+                                      className={`max-w-[280px] truncate whitespace-nowrap border border-[#E5E7EB] px-3 py-1.5 font-mono text-[11px] ${
+                                        val === null || val === undefined ? 'italic text-[#9CA3AF]' : 'text-[#1D2129]'
+                                      }`}
+                                      title={str}
+                                    >
+                                      {str}
+                                    </td>
+                                  )
+                                })}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-1 flex-col items-center justify-center gap-1.5 p-8 text-center text-xs text-[#86909C]">
+                      <ShieldCheck className="h-7 w-7 text-[#047857]/60" />
+                      <div>点击左侧表名或上方示例按钮，即可在内核级只读事务中安全验证业务数据并导出 CSV。</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

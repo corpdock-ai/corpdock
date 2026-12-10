@@ -247,3 +247,95 @@ func (s *Server) handleTestDataSource(w http.ResponseWriter, r *http.Request) {
 		"message": fmt.Sprintf("只读事务连通成功（耗时 %dms，可查询 %d 张授权表）", latencyMs, len(tables)),
 	})
 }
+
+func (s *Server) handleInspectDataSourceSchema(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可浏览数据源表结构"})
+		return
+	}
+	id := r.PathValue("id")
+	var name, encDSN string
+	var allowedTables []string
+	var timeoutSec int
+	err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT name, encrypted_dsn, COALESCE(allowed_tables,'{}'), timeout_sec FROM sql_datasources WHERE id=$1
+	`, id).Scan(&name, &encDSN, &allowedTables, &timeoutSec)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
+		return
+	}
+	dsn, err := s.vault.Decrypt(encDSN)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "解密 DSN 失败: " + err.Error()})
+		return
+	}
+	tables, sErr := drivers.InspectPostgresSchema(r.Context(), dsn, allowedTables, timeoutSec)
+	if sErr != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "id": id, "name": name, "error": sErr.Error(), "tables": []any{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "name": name, "tables": tables, "count": len(tables)})
+}
+
+func (s *Server) handleQueryDataSource(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超管可在控制台试查只读 SQL"})
+		return
+	}
+	id := r.PathValue("id")
+	var body struct {
+		SQL string `json:"sql"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.SQL) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "sql is required"})
+		return
+	}
+	rawSQL := strings.TrimSpace(body.SQL)
+	// Fast-fail read-only validation even before DB lookup so malicious writes are rejected immediately
+	if _, err := drivers.ValidateReadOnlySQL(rawSQL, nil); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if s.store == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		return
+	}
+	var name, encDSN string
+	var allowedTables []string
+	var maxRows, timeoutSec int
+	err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT name, encrypted_dsn, COALESCE(allowed_tables,'{}'), max_rows, timeout_sec FROM sql_datasources WHERE id=$1
+	`, id).Scan(&name, &encDSN, &allowedTables, &maxRows, &timeoutSec)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
+		return
+	}
+	dsn, err := s.vault.Decrypt(encDSN)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "解密 DSN 失败: " + err.Error()})
+		return
+	}
+	res, qErr := drivers.QueryPostgresReadOnly(r.Context(), dsn, rawSQL, allowedTables, maxRows, timeoutSec)
+	sqlPreview := rawSQL
+	if len([]rune(sqlPreview)) > 240 {
+		sqlPreview = string([]rune(sqlPreview)[:240]) + "..."
+	}
+	if qErr != nil {
+		s.audit(r.Context(), r, "sql_datasource_query_rejected", "sql_datasource", id, map[string]any{"sql": sqlPreview, "error": qErr.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": qErr.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "sql_datasource_query", "sql_datasource", id, map[string]any{
+		"name": name, "sql": sqlPreview, "row_count": res.RowCount, "duration_ms": res.DurationMs,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"columns":     res.Columns,
+		"rows":        res.Rows,
+		"row_count":   res.RowCount,
+		"truncated":   res.Truncated,
+		"duration_ms": res.DurationMs,
+	})
+}

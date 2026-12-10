@@ -167,6 +167,8 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/datasources/{id}", s.handleUpdateDataSource)
 	mux.HandleFunc("DELETE /api/v1/datasources/{id}", s.handleDeleteDataSource)
 	mux.HandleFunc("POST /api/v1/datasources/{id}/test", s.handleTestDataSource)
+	mux.HandleFunc("GET /api/v1/datasources/{id}/schema", s.handleInspectDataSourceSchema)
+	mux.HandleFunc("POST /api/v1/datasources/{id}/query", s.handleQueryDataSource)
 	mux.HandleFunc("GET /api/v1/connectors", s.handleListConnectorsV7)
 	mux.HandleFunc("POST /api/v1/connectors", s.handleCreateConnectorV7)
 	mux.HandleFunc("POST /api/v1/connectors/probe", s.handleProbeConnector)
@@ -412,7 +414,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.43",
+		"version":        "0.1.44",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
