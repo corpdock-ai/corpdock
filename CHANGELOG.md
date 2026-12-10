@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.33] - 2026-12-10
+### Added & Polished — Cron Next-5-Runs Previewer, Traces Channel/Status Filters & Command Palette Shortcuts
+- **5-Field Cron Explainer & Next-5-Runs Preview (`web/src/lib/cronPreview.ts` + `AutomationsPage.tsx`)**: Zero-dependency Cron parser rendering plain-Chinese schedule descriptions (`每天 09:00 执行`, `每周一至周五 09:00 执行`, etc.), real-time syntax validation, and exact next 5 local execution timestamps inside the Automation modal and on every task card.
+- **Traces Waterfall & List Upgrades (`TracesPage.tsx`)**: Added instant **Channel** (`web`/`feishu`/`dingtalk`/`wecom`/`openai_api`/`cron`/`eval`) and **Status** (`success`/`error`) filters, 1-click **复制诊断包** full JSON export inside Trace Waterfall Detail, and harmonized `AGENT` span bar color to deep forest emerald `#047857`.
+- **Global `⌘K` Command Palette (`CommandPaletteModal.tsx`)**: Added direct jumps to **API 集成 (OpenAI)**, **对话追踪与审计瀑布流**, **我的长期记忆**, **凭据保险库**, and **版本 / 安全体检 / Prometheus `/metrics`**, plus automatic keyboard `scrollIntoView` tracking.
+
 ## [0.1.32] - 2026-12-10
 ### Added & Optimized — Zero-Dependency Prometheus `/metrics`, Auto-Embedded Migrations, PG17 Hot Indexes & 50-Concurrency Tuning
 - **Prometheus / OpenMetrics Exposition (`GET /metrics` & `GET /api/v1/system/metrics`)**: Added lock-free `sync/atomic` HTTP request telemetry middleware (`http.Flusher`-safe for SSE) and Prometheus 0.0.4 metrics exporting Go runtime (`goroutines`, `mem_alloc`, `gc`), PG17 `pgxpool` states, HTTP latency/status counters, active Agent runs, Tri-IM dedup/signature counters, entity totals, and master wallet balance; RBAC-protected to `dept_admin`/`super_admin` and proxied cleanly via Nginx (`web/nginx.conf`), with 1-click Prometheus YAML copy in `SettingsModal.tsx`.

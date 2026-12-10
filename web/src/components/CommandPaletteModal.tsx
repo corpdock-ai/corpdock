@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   BookOpen,
   Bot,
   Box,
+  Brain,
   Clock,
+  Code2,
   Coins,
   Cpu,
   Database,
   FileText,
   Globe,
   HardDrive,
+  Info,
+  KeyRound,
   LayoutGrid,
   MessageSquare,
   Radio,
@@ -63,6 +68,7 @@ export default function CommandPaletteModal({
   const [liveMs, setLiveMs] = useState<number | null>(null)
   const [searching, setSearching] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const activeItemRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
     if (!open) return
@@ -115,9 +121,14 @@ export default function CommandPaletteModal({
       { id: 'set-web-search', group: '系统设置（⌘,）', label: '网络搜索', hint: 'DuckDuckGo / 博查 / Tavily / Brave / SearXNG', icon: Globe, action: () => onOpenSettings('web_search') },
       { id: 'set-wiki', group: '系统设置（⌘,）', label: 'Wiki 引擎', hint: 'CorpDock 双源 Living Wiki 与 Mermaid', icon: BookOpen, action: () => onOpenSettings('wiki_engine') },
       { id: 'set-channels', group: '系统设置（⌘,）', label: 'IM 接入与网页嵌入', hint: '飞书 / 钉钉 / 企业微信 / Embed', icon: Radio, action: () => onOpenSettings('channels') },
-      { id: 'set-org', group: '系统设置（⌘,）', label: '组织与三端账号', hint: '部门 RBAC 与离职秒停', icon: Users, action: () => onOpenSettings('org') },
-      { id: 'set-billing', group: '系统设置（⌘,）', label: '计费与企业积分', hint: '主积分池与月度额度熔断', icon: Coins, action: () => onOpenSettings('billing') },
+      { id: 'set-api-gw', group: '系统设置（⌘,）', label: 'API 集成（OpenAI 兼容网关）', hint: '签发/吊销 cd_sk_ 密钥对接 Dify / Cursor / n8n', icon: Code2, action: () => onOpenSettings('api_gateway') },
+      { id: 'set-org', group: '系统设置（⌘,）', label: '组织与三端账号', hint: '部门 RBAC、PBKDF2 密码与离职秒停', icon: Users, action: () => onOpenSettings('org') },
+      { id: 'set-billing', group: '系统设置（⌘,）', label: '计费与企业积分', hint: '主积分池、部门核算与月度额度熔断', icon: Coins, action: () => onOpenSettings('billing') },
       { id: 'set-security', group: '系统设置（⌘,）', label: '安全中心与权限策略', hint: 'DLP 脱敏 / 高危拦截 / 权限查询', icon: ShieldCheck, action: () => onOpenSettings('security') },
+      { id: 'set-traces', group: '系统设置（⌘,）', label: '对话追踪与审计瀑布流', hint: '排查工具耗时、渠道调用链与导出诊断包', icon: Activity, action: () => onOpenSettings('traces_audit') },
+      { id: 'set-memory', group: '系统设置（⌘,）', label: '我的长期记忆', hint: '管理个性化记忆导入导出', icon: Brain, action: () => onOpenSettings('memory') },
+      { id: 'set-creds', group: '系统设置（⌘,）', label: '凭据保险库', hint: 'AES-256-GCM 托管第三方密钥与 Token', icon: KeyRound, action: () => onOpenSettings('credentials') },
+      { id: 'set-about', group: '系统设置（⌘,）', label: '版本、安全体检与 Prometheus /metrics', hint: '生产就绪度评分、PG17 索引与一键灾备', icon: Info, action: () => onOpenSettings('about') },
     ]
 
     for (const s of sessions.slice(0, 6)) {
@@ -204,6 +215,12 @@ export default function CommandPaletteModal({
     setActiveIdx(0)
   }, [q])
 
+  useEffect(() => {
+    if (open) {
+      activeItemRef.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [activeIdx, open])
+
   if (!open) return null
 
   function handleKeyDown(e: React.KeyboardEvent) {
@@ -268,6 +285,7 @@ export default function CommandPaletteModal({
                     </div>
                   )}
                   <button
+                    ref={isAct ? activeItemRef : null}
                     type="button"
                     onMouseEnter={() => setActiveIdx(idx)}
                     onClick={() => {

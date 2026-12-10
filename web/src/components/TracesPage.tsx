@@ -48,7 +48,7 @@ interface TraceSummary {
 }
 
 const SPAN_BADGE: Record<string, { label: string; bg: string; text: string; bar: string }> = {
-  AGENT: { label: 'AGENT', bg: 'bg-[#E6F4EE]', text: 'text-[#065F46]', bar: '#165DFF' },
+  AGENT: { label: 'AGENT', bg: 'bg-[#E6F4EE]', text: 'text-[#065F46]', bar: '#047857' },
   USER: { label: 'USER', bg: 'bg-emerald-50', text: 'text-emerald-700', bar: '#059669' },
   SYSTEM: { label: 'SYSTEM', bg: 'bg-slate-100', text: 'text-slate-600', bar: '#64748B' },
   LLM: { label: 'LLM', bg: 'bg-violet-50', text: 'text-violet-700', bar: '#7C3AED' },
@@ -83,6 +83,8 @@ export default function TracesPage({
   const [userId, setUserId] = useState('')
   const [sessionId, setSessionId] = useState(initialSessionId || '')
   const [traceId, setTraceId] = useState('')
+  const [channelFilter, setChannelFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'' | 'success' | 'error'>('')
 
   // Waterfall detail view
   const [detail, setDetail] = useState<TraceItem | null>(null)
@@ -186,6 +188,8 @@ export default function TracesPage({
     setUserId('')
     setSessionId('')
     setTraceId('')
+    setChannelFilter('')
+    setStatusFilter('')
     fetchTraces({ agent_id: '', user_id: '', session_id: '', trace_id: '' })
   }
 
@@ -264,6 +268,14 @@ export default function TracesPage({
             <span>
               首字 TTFT：<strong className="font-mono text-[#1D2129]">{formatMs(detail.first_token_ms)}</strong>
             </span>
+            <button
+              type="button"
+              onClick={() => copyText('diag_json', JSON.stringify(detail, null, 2))}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
+            >
+              {copiedKey === 'diag_json' ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
+              {copiedKey === 'diag_json' ? '已复制 JSON' : '复制诊断包'}
+            </button>
             <span>
               模型/版本：<strong className="font-mono text-[#1D2129]">{detail.model_id || 'default'} ({detail.version_tag || 'V1.0'})</strong>
             </span>
@@ -616,6 +628,31 @@ export default function TracesPage({
           placeholder="Trace ID"
           className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
         />
+        <select
+          aria-label="按来源渠道筛选"
+          value={channelFilter}
+          onChange={(e) => setChannelFilter(e.target.value)}
+          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
+        >
+          <option value="">全部渠道</option>
+          <option value="web">Web 工作台</option>
+          <option value="feishu">飞书</option>
+          <option value="dingtalk">钉钉</option>
+          <option value="wecom">企业微信</option>
+          <option value="openai_api">OpenAI API 网关</option>
+          <option value="cron">定时自动化</option>
+          <option value="eval">回归评测</option>
+        </select>
+        <select
+          aria-label="按执行状态筛选"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as any)}
+          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
+        >
+          <option value="">全部状态</option>
+          <option value="success">仅看成功</option>
+          <option value="error">仅看异常</option>
+        </select>
         <div className="ml-auto flex items-center gap-2">
           <button
             onClick={resetFilters}
@@ -709,7 +746,14 @@ export default function TracesPage({
                     </td>
                   </tr>
                 ) : (
-                  traces.map((tr) => (
+                  traces
+                    .filter((tr) => {
+                      if (channelFilter && (tr.channel || 'web') !== channelFilter) return false
+                      if (statusFilter === 'success' && tr.status !== 'success') return false
+                      if (statusFilter === 'error' && tr.status === 'success') return false
+                      return true
+                    })
+                    .map((tr) => (
                     <tr key={tr.id} className="hover:bg-[#F7F8FA]/80">
                       <td className="max-w-md px-4 py-3">
                         <div className="flex items-start gap-2">

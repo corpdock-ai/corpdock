@@ -21,6 +21,7 @@ import {
   apiJSON,
   formatMs,
 } from '../lib/api'
+import { describeCronCN, parseCronPreview } from '../lib/cronPreview'
 
 interface Props {
   agents: AgentItem[]
@@ -237,7 +238,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-[#1D2129]">{a.name}</h3>
                     <span className="rounded bg-[#E6F4EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">
-                      {a.cron_expr}
+                      {a.cron_expr} · {describeCronCN(a.cron_expr)}
                     </span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
@@ -410,6 +411,28 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                   placeholder="0 9 * * *"
                   className="mt-2 h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
                 />
+                {(() => {
+                  const preview = parseCronPreview(fCron, 5)
+                  return preview.valid ? (
+                    <div className="mt-2 rounded-lg border border-[#A7D7C0]/70 bg-[#F2FAF6] px-3 py-2 text-[11px]">
+                      <div className="font-medium text-[#065F46]">语义解析：{preview.summary}</div>
+                      {preview.nextRuns.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1.5 font-mono text-[10px] text-[#4E5969]">
+                          <span className="text-[#86909C]">未来 5 次：</span>
+                          {preview.nextRuns.map((ts) => (
+                            <span key={ts} className="rounded bg-white px-1.5 py-0.5 border border-[#EAECEF]">
+                              {ts}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] text-rose-700">
+                      Cron 格式错误：{preview.error}
+                    </div>
+                  )
+                })()}
               </div>
 
               <div>
