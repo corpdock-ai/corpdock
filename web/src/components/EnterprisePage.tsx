@@ -51,7 +51,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
   // New Embed channel form
   const [embName, setEmbName] = useState('')
   const [embAgentId, setEmbAgentId] = useState('')
-  const [embColor, setEmbColor] = useState('#07C160')
+  const [embColor, setEmbColor] = useState('#047857')
   const [embTitle, setEmbTitle] = useState('企业 AI 客服助手')
   const [embWelcome, setEmbWelcome] = useState('你好！我是企业智能助手，请问有什么可以帮您？')
   const [embRate, setEmbRate] = useState(30)
@@ -273,7 +273,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
             />
             <button
               onClick={addModel}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#07C160] px-3 text-xs font-medium text-white hover:bg-[#06AD56]"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46]"
             >
               <Plus className="h-3.5 w-3.5" />
               添加模型
@@ -284,18 +284,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
             {models.map((m) => (
               <div
                 key={m.id}
-                className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#07C160]/40"
+                className="space-y-2.5 rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#047857]/40"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E8F8EE] text-[#059669]">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
                       <Cpu className="h-4 w-4" />
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5 text-sm font-semibold text-[#1D2129]">
                         {m.name}
                         {m.is_default && (
-                          <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 text-[10px] font-medium text-[#059669]">
+                          <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]">
                             默认
                           </span>
                         )}
@@ -305,7 +305,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </div>
                   <button
                     onClick={() => testModel(m.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                   >
                     <Zap className="h-3.5 w-3.5 text-amber-500" />
                     连通测试
@@ -313,7 +313,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 </div>
                 <div className="flex items-center justify-between rounded-lg bg-[#F7F8FA] px-3 py-1.5 font-mono text-[11px] text-[#4E5969]">
                   <span className="truncate">{m.base_url}</span>
-                  <span className="ml-2 shrink-0 text-[#059669]">
+                  <span className="ml-2 shrink-0 text-[#065F46]">
                     ${(m.input_price_per_1m ?? 0.28).toFixed(2)} / ${(m.output_price_per_1m ?? 0.42).toFixed(2)} per 1M
                   </span>
                 </div>
@@ -323,7 +323,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       ? `API Key 已加密托管 (${m.masked_api_key})`
                       : '尚未填入 API Key（当前自动走本地沙箱演示模式）'}
                   </span>
-                  {testResult[m.id] && <span className="font-medium text-[#059669]">{testResult[m.id]}</span>}
+                  {testResult[m.id] && <span className="font-medium text-[#065F46]">{testResult[m.id]}</span>}
                 </div>
               </div>
             ))}
@@ -374,7 +374,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
               return (
                 <div key={item.key} className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5">
                   <div className="flex items-center gap-2">
-                    <Layers className="h-4 w-4 text-[#059669]" />
+                    <Layers className="h-4 w-4 text-[#065F46]" />
                     <span className="text-sm font-semibold text-[#1D2129]">{item.title}</span>
                   </div>
                   <p className="text-xs leading-relaxed text-[#4E5969]">{item.desc}</p>
@@ -390,8 +390,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         }
                         className={`rounded-lg px-3 py-1.5 font-mono text-xs font-medium transition ${
                           cfg.active === opt
-                            ? 'bg-[#07C160] text-white shadow-xs'
-                            : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969] hover:border-[#07C160]/50 hover:text-[#1D2129]'
+                            ? 'bg-[#047857] text-white shadow-xs'
+                            : 'border border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969] hover:border-[#047857]/50 hover:text-[#1D2129]'
                         }`}
                       >
                         {opt}
@@ -405,7 +405,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
           <button
             onClick={saveModules}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-5 py-2.5 text-xs font-medium text-white shadow-xs hover:bg-[#06AD56]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-5 py-2.5 text-xs font-medium text-white shadow-xs hover:bg-[#065F46]"
           >
             <Save className="h-4 w-4" />
             保存模块空间热插拔配置
@@ -422,7 +422,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E8F8EE] text-[#059669]">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
                         <MessageSquare className="h-4 w-4" />
                       </div>
                       <span className="text-sm font-semibold text-[#1D2129]">{ch.name}</span>
@@ -491,7 +491,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                           next[idx] = { ...ch, enabled: e.target.checked }
                           setChannels(next)
                         }}
-                        className="h-4 w-4 rounded accent-[#07C160]"
+                        className="h-4 w-4 rounded accent-[#047857]"
                       />
                       启用该 IM 渠道接入
                     </label>
@@ -500,7 +500,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
                 <button
                   onClick={() => saveChannel(ch)}
-                  className="w-full rounded-lg bg-[#07C160] py-2 text-xs font-medium text-white hover:bg-[#06AD56]"
+                  className="w-full rounded-lg bg-[#047857] py-2 text-xs font-medium text-white hover:bg-[#065F46]"
                 >
                   保存通道配置
                 </button>
@@ -592,7 +592,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   notify('网页嵌入渠道已创建并生成 em_ 凭证')
                   loadEnterpriseData()
                 }}
-                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-[#07C160] px-3 font-medium text-white hover:bg-[#06AD56]"
+                className="inline-flex h-8 items-center justify-center gap-1 rounded-lg bg-[#047857] px-3 font-medium text-white hover:bg-[#065F46]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 新建嵌入渠道
@@ -631,14 +631,14 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         href={previewUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#07C160] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#06AD56]"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#065F46]"
                       >
                         <ExternalLink className="h-3 w-3" />
                         打开独立窗口实测
                       </a>
                       <button
                         onClick={() => setCodePreviewChannel(ec)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-[11px] font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
                       >
                         <Code2 className="h-3 w-3" />
                         嵌入代码
@@ -649,7 +649,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                           notify('em_ 嵌入凭证已轮换，旧凭证立即失效')
                           loadEnterpriseData()
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2 py-1 text-[11px] text-[#4E5969] hover:text-[#059669]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2 py-1 text-[11px] text-[#4E5969] hover:text-[#065F46]"
                       >
                         <RotateCw className="h-3 w-3" />
                         轮换 Token
@@ -672,7 +672,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
             </div>
 
             {codePreviewChannel && (
-              <div className="rounded-xl border border-[#07C160]/30 bg-[#111827] p-4 text-xs text-slate-200">
+              <div className="rounded-xl border border-[#047857]/30 bg-[#111827] p-4 text-xs text-slate-200">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="font-semibold text-white">
                     一键复制嵌入代码 · {codePreviewChannel.name}
@@ -684,7 +684,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         navigator.clipboard.writeText(snippet)
                         notify('iframe 嵌入代码已复制')
                       }}
-                      className="inline-flex items-center gap-1 rounded bg-[#07C160] px-2.5 py-1 text-[11px] text-white"
+                      className="inline-flex items-center gap-1 rounded bg-[#047857] px-2.5 py-1 text-[11px] text-white"
                     >
                       <Copy className="h-3 w-3" />
                       复制代码
@@ -743,7 +743,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
             />
             <button
               onClick={addIMBinding}
-              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
             >
               <Link2 className="h-3.5 w-3.5" />
               绑定账号
@@ -784,7 +784,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         </td>
                         <td className="px-4 py-3 text-[#4E5969]">
                           {u.department_name} ·{' '}
-                          <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] text-[#059669]">
+                          <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]">
                             {u.role}
                           </span>
                         </td>
@@ -794,7 +794,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                           </div>
                           <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-[#F2F3F5]">
                             <div
-                              className="h-full rounded-full bg-[#07C160]"
+                              className="h-full rounded-full bg-[#047857]"
                               style={{ width: `${pct}%` }}
                             />
                           </div>
@@ -880,7 +880,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                           {a.channel}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 font-mono font-medium text-[#059669]">{a.action}</td>
+                      <td className="px-4 py-2.5 font-mono font-medium text-[#065F46]">{a.action}</td>
                       <td className="px-4 py-2.5 font-mono text-[#4E5969]">
                         {a.resource_type}/{a.resource_id}
                       </td>

@@ -100,14 +100,14 @@ export default function BillingPage() {
           </button>
           <button
             onClick={() => setShowSettings(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
           >
             <Settings2 className="h-3.5 w-3.5" />
             汇率配置
           </button>
           <button
             onClick={() => setShowRecharge(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#06AD56]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#065F46]"
           >
             <PlusCircle className="h-3.5 w-3.5" />
             充值积分
@@ -120,9 +120,9 @@ export default function BillingPage() {
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex items-center justify-between text-xs text-[#86909C]">
             <span>企业主积分池余额</span>
-            <Coins className="h-4 w-4 text-[#059669]" />
+            <Coins className="h-4 w-4 text-[#065F46]" />
           </div>
-          <div className="mt-2 font-mono text-2xl font-semibold text-[#059669]">
+          <div className="mt-2 font-mono text-2xl font-semibold text-[#065F46]">
             {(wallet?.balance_credits ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
           </div>
           <div className="mt-1 text-[11px] text-[#86909C]">
@@ -175,7 +175,7 @@ export default function BillingPage() {
         {/* By User */}
         <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
           <div className="flex items-center gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
-            <Users className="h-4 w-4 text-[#059669]" />
+            <Users className="h-4 w-4 text-[#065F46]" />
             按员工 / 部门预算使用明细（超额自动熔断）
           </div>
           <table className="w-full text-left text-xs">
@@ -197,14 +197,14 @@ export default function BillingPage() {
                       <div className="text-[11px] text-[#86909C]">{u.department_name}</div>
                     </td>
                     <td className="px-4 py-3 font-mono text-[#4E5969]">{u.total_tokens.toLocaleString()}</td>
-                    <td className="px-4 py-3 font-mono font-medium text-[#059669]">{u.credits_used.toFixed(3)}</td>
+                    <td className="px-4 py-3 font-mono font-medium text-[#065F46]">{u.credits_used.toFixed(3)}</td>
                     <td className="px-4 py-3 text-right">
                       <div className="font-mono text-[11px] text-[#1D2129]">
                         ${u.used_budget_usd.toFixed(4)} / ${u.monthly_budget_usd.toFixed(0)}
                       </div>
                       <div className="ml-auto mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-[#F2F3F5]">
                         <div
-                          className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : 'bg-[#07C160]'}`}
+                          className={`h-full rounded-full ${pct >= 90 ? 'bg-rose-500' : 'bg-[#047857]'}`}
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -248,7 +248,7 @@ export default function BillingPage() {
                     </td>
                     <td className="px-4 py-3 text-right font-mono">
                       <span className="text-[#1D2129]">${m.cost_usd.toFixed(5)}</span>
-                      <span className="ml-1.5 text-[#059669]">({m.credits_used.toFixed(3)})</span>
+                      <span className="ml-1.5 text-[#065F46]">({m.credits_used.toFixed(3)})</span>
                     </td>
                   </tr>
                 ))
@@ -286,7 +286,7 @@ export default function BillingPage() {
                       className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ${
                         l.tx_type === 'recharge'
                           ? 'bg-emerald-50 text-emerald-700'
-                          : 'bg-[#E8F8EE] text-[#059669]'
+                          : 'bg-[#E6F4EE] text-[#065F46]'
                       }`}
                     >
                       {l.tx_type === 'recharge' ? '积分充值' : '调用扣费'}
@@ -356,7 +356,7 @@ export default function BillingPage() {
               </button>
               <button
                 onClick={handleRecharge}
-                className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
               >
                 确认入账
               </button>
@@ -404,7 +404,7 @@ export default function BillingPage() {
               </button>
               <button
                 onClick={handleSaveSettings}
-                className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
               >
                 保存配置
               </button>

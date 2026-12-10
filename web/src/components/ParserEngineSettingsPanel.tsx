@@ -3,7 +3,7 @@ import { CheckCircle2, RefreshCw, Save, X } from 'lucide-react'
 import { ParserCatalogItem, apiJSON } from '../lib/api'
 
 const BADGE_CLASSES: Record<string, string> = {
-  emerald: 'bg-[#E8F8EE] text-[#059669]',
+  emerald: 'bg-[#E6F4EE] text-[#065F46]',
   slate: 'bg-[#F1F3F5] text-[#4E5969]',
   sky: 'bg-[#EBF5FF] text-[#2563EB]',
   indigo: 'bg-[#EEF2FF] text-[#4F46E5]',
@@ -130,7 +130,7 @@ export default function ParserEngineSettingsPanel() {
     <div className="relative p-7">
       {toast && (
         <div className="fixed right-8 bottom-8 z-[70] inline-flex items-center gap-1.5 rounded-xl bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
-          <CheckCircle2 className="h-3.5 w-3.5 text-[#07C160]" />
+          <CheckCircle2 className="h-3.5 w-3.5 text-[#047857]" />
           {toast}
         </div>
       )}
@@ -152,7 +152,7 @@ export default function ParserEngineSettingsPanel() {
           <button
             type="button"
             onClick={loadCatalog}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             刷新状态
@@ -172,8 +172,8 @@ export default function ParserEngineSettingsPanel() {
               onClick={() => openDrawer(eng)}
               className={`flex items-start gap-3.5 rounded-xl border bg-white p-4 text-left transition ${
                 isSelected
-                  ? 'border-[#07C160] ring-2 ring-[#07C160]/15'
-                  : 'border-[#EAECEF] hover:border-[#07C160]/50 hover:shadow-2xs'
+                  ? 'border-[#047857] ring-2 ring-[#047857]/15'
+                  : 'border-[#EAECEF] hover:border-[#047857]/50 hover:shadow-2xs'
               }`}
             >
               <div
@@ -189,12 +189,12 @@ export default function ParserEngineSettingsPanel() {
                     title={!eng.available ? eng.unavailable_reason || '未配置' : '服务就绪'}
                     className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                       eng.available
-                        ? 'bg-[#E8F8EE] text-[#059669]'
+                        ? 'bg-[#E6F4EE] text-[#065F46]'
                         : 'bg-[#FEF2F2] text-[#DC2626]'
                     }`}
                   >
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${eng.available ? 'bg-[#07C160]' : 'bg-[#EF4444]'}`}
+                      className={`h-1.5 w-1.5 rounded-full ${eng.available ? 'bg-[#047857]' : 'bg-[#EF4444]'}`}
                     />
                     {eng.available ? '可用' : '不可用'}
                   </span>
@@ -244,11 +244,11 @@ export default function ParserEngineSettingsPanel() {
                   <span className="font-medium text-[#4E5969]">当前状态</span>
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                      activeEngine.available ? 'bg-[#E8F8EE] text-[#059669]' : 'bg-[#FEF2F2] text-[#DC2626]'
+                      activeEngine.available ? 'bg-[#E6F4EE] text-[#065F46]' : 'bg-[#FEF2F2] text-[#DC2626]'
                     }`}
                   >
                     <span
-                      className={`h-1.5 w-1.5 rounded-full ${activeEngine.available ? 'bg-[#07C160]' : 'bg-[#EF4444]'}`}
+                      className={`h-1.5 w-1.5 rounded-full ${activeEngine.available ? 'bg-[#047857]' : 'bg-[#EF4444]'}`}
                     />
                     {activeEngine.available ? '可用' : '不可用'}
                   </span>
@@ -290,7 +290,7 @@ export default function ParserEngineSettingsPanel() {
                     type="button"
                     disabled={testing}
                     onClick={probeDocReader}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${testing ? 'animate-spin' : ''}`} />
                     测试 gRPC 连通性
@@ -308,7 +308,7 @@ export default function ParserEngineSettingsPanel() {
                   </div>
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-[#07C160]"
+                    className="h-4 w-4 accent-[#047857]"
                     checked={odlEnabled}
                     onChange={(e) => setOdlEnabled(e.target.checked)}
                   />
@@ -414,7 +414,7 @@ export default function ParserEngineSettingsPanel() {
                   type="button"
                   disabled={saving}
                   onClick={saveDrawerConfig}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-4 text-xs font-medium text-white hover:bg-[#06AD56] disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-4 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
                   {saving ? '保存中...' : '保存配置'}

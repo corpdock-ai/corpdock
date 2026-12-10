@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+:root {
+  --brand-primary: #047857;
+  --brand-hover: #065F46;
+  --brand-ink: #065F46;
+  --brand-soft: #E6F4EE;
+  --brand-tint: #F2FAF6;
+  --brand-border: #A7D7C0;
+}
+
 @layer base {
   body {
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif;

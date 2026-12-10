@@ -305,7 +305,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
           )}
           <button
             onClick={openCreateWizard}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white shadow-xs hover:bg-[#06AD56]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white shadow-xs hover:bg-[#065F46]"
           >
             <Plus className="h-4 w-4" />
             三步向导新建连接器
@@ -334,7 +334,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                 onClick={() => setTab(t.id)}
                 className={`inline-flex items-center gap-1.5 border-b-2 px-4 py-2.5 text-xs font-medium transition ${
                   active
-                    ? 'border-[#07C160] text-[#059669]'
+                    ? 'border-[#047857] text-[#065F46]'
                     : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
                 }`}
               >
@@ -363,7 +363,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
             return (
               <div
                 key={c.id}
-                className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#07C160]/40"
+                className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#047857]/40"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
@@ -401,7 +401,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                   <div className="rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] p-2.5 font-mono text-[11px] text-[#4E5969] space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate">端点：{c.endpoint_url}</span>
-                      <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] text-[#059669]">
+                      <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] text-[#065F46]">
                         {c.transport}
                       </span>
                     </div>
@@ -451,7 +451,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                     <button
                       onClick={() => syncConnector(c)}
                       disabled={syncingId === c.id}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669] disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46] disabled:opacity-50"
                     >
                       <RefreshCw className={`h-3 w-3 ${syncingId === c.id ? 'animate-spin' : ''}`} />
                       发现工具
@@ -464,7 +464,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                         setTestToolArgs('{}')
                         setTestToolOut('')
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
                     >
                       <Play className="h-3 w-3" />
                       在线试调
@@ -474,7 +474,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                         href={c.homepage_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2 py-1.5 text-[11px] text-[#4E5969] hover:text-[#059669]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2 py-1.5 text-[11px] text-[#4E5969] hover:text-[#065F46]"
                       >
                         <ExternalLink className="h-3 w-3" />
                         文档
@@ -484,7 +484,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => openEditWizard(c)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                     >
                       <Pencil className="h-3 w-3" />
                       配置
@@ -529,7 +529,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
             </div>
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
               <div className="text-xs text-[#86909C]">近 30 天 MCP 工具总调用</div>
-              <div className="mt-1 text-2xl font-bold text-[#059669]">{stats?.total_calls ?? 0}</div>
+              <div className="mt-1 text-2xl font-bold text-[#065F46]">{stats?.total_calls ?? 0}</div>
             </div>
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
               <div className="text-xs text-[#86909C]">活跃调用成员数</div>
@@ -541,7 +541,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
 
           <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
             <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-              <Activity className="h-4 w-4 text-[#059669]" />
+              <Activity className="h-4 w-4 text-[#065F46]" />
               连接器调用排行与平均延迟
             </div>
             {stats?.items?.length > 0 ? (
@@ -552,8 +552,8 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                     <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                     <YAxis tick={{ fontSize: 11 }} />
                     <Tooltip />
-                    <Bar dataKey="call_count" name="调用次数" fill="#07C160" radius={[6, 6, 0, 0]} />
-                    <Bar dataKey="avg_duration_ms" name="平均耗时(ms)" fill="#10B981" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="call_count" name="调用次数" fill="#047857" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="avg_duration_ms" name="平均耗时(ms)" fill="#059669" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -642,7 +642,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                       <button
                         onClick={() => setWizardStep(s.n)}
                         className={`rounded-full px-2 py-0.5 font-medium ${
-                          wizardStep === s.n ? 'bg-[#E8F8EE] text-[#059669]' : 'text-[#86909C]'
+                          wizardStep === s.n ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#86909C]'
                         }`}
                       >
                         {s.t}
@@ -781,8 +781,8 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                       />
                     </div>
                   </div>
-                  <div className="rounded-lg border border-[#EDF2FE] bg-[#F6FDF9] p-3 text-[11px] text-[#1D2129]">
-                    <div className="font-semibold text-[#059669]">企业网关代理路由预览</div>
+                  <div className="rounded-lg border border-[#EDF2FE] bg-[#F2FAF6] p-3 text-[11px] text-[#1D2129]">
+                    <div className="font-semibold text-[#065F46]">企业网关代理路由预览</div>
                     <div className="mt-1 font-mono text-[#4E5969]">
                       POST /gateway/mcp/{slugPreview} → {fEndpoint || 'https://...'}
                     </div>
@@ -833,7 +833,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                             }
                             className={`rounded-lg border px-2.5 py-1 text-[11px] ${
                               checked
-                                ? 'border-[#07C160] bg-[#E8F8EE] font-medium text-[#059669]'
+                                ? 'border-[#047857] bg-[#E6F4EE] font-medium text-[#065F46]'
                                 : 'border-[#E5E7EB] text-[#4E5969]'
                             }`}
                           >
@@ -848,7 +848,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
                       type="checkbox"
                       checked={fEnabled}
                       onChange={(e) => setFEnabled(e.target.checked)}
-                      className="h-4 w-4 accent-[#07C160]"
+                      className="h-4 w-4 accent-[#047857]"
                     />
                     保存后立即启用连接器
                   </label>
@@ -866,14 +866,14 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
               {wizardStep < 3 ? (
                 <button
                   onClick={() => setWizardStep((wizardStep + 1) as 1 | 2 | 3)}
-                  className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                  className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
                 >
                   下一步
                 </button>
               ) : (
                 <button
                   onClick={saveConnector}
-                  className="rounded-lg bg-[#07C160] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                  className="rounded-lg bg-[#047857] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
                 >
                   {editingId ? '保存修改' : '确认创建连接器'}
                 </button>
@@ -924,7 +924,7 @@ export default function ConnectorsPage({ departments, onReloadGlobal }: Props) {
               <button
                 onClick={callConnectorTool}
                 disabled={callingTool}
-                className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56] disabled:opacity-50"
+                className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
               >
                 {callingTool ? '调用中...' : '发送 MCP JSON-RPC 请求'}
               </button>

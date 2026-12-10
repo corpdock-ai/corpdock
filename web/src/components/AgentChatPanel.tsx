@@ -271,7 +271,7 @@ function ThinkingCard({ content }: { content: string }) {
         className="flex w-full items-center justify-between px-3.5 py-2 text-left text-[#4E5969] hover:text-[#1D2129]"
       >
         <span className="flex items-center gap-2 font-medium">
-          <Cpu className="h-3.5 w-3.5 text-[#059669]" />
+          <Cpu className="h-3.5 w-3.5 text-[#065F46]" />
           自主规划与思考过程
         </span>
         {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
@@ -286,10 +286,10 @@ function ThinkingCard({ content }: { content: string }) {
 }
 
 const TOOL_BADGE_MAP: Record<string, { label: string; icon: any; tone: string }> = {
-  kb_search: { label: '知识库混合检索', icon: Database, tone: 'bg-[#E8F8EE] text-[#059669]' },
+  kb_search: { label: '知识库混合检索', icon: Database, tone: 'bg-[#E6F4EE] text-[#065F46]' },
   kb_graph_query: { label: '2-Hop 图谱推理', icon: Network, tone: 'bg-violet-50 text-violet-700' },
-  kb_list_docs: { label: '知识库文档目录', icon: FileText, tone: 'bg-[#E8F8EE] text-[#059669]' },
-  kb_read_doc: { label: '知识库文档精读', icon: BookOpen, tone: 'bg-[#E8F8EE] text-[#059669]' },
+  kb_list_docs: { label: '知识库文档目录', icon: FileText, tone: 'bg-[#E6F4EE] text-[#065F46]' },
+  kb_read_doc: { label: '知识库文档精读', icon: BookOpen, tone: 'bg-[#E6F4EE] text-[#065F46]' },
   kb_grep_chunks: { label: '原文关键词匹配', icon: FileSearch, tone: 'bg-teal-50 text-teal-700' },
   kb_chunk_snippet: { label: '切片上下文窗口', icon: BookMarked, tone: 'bg-teal-50 text-teal-700' },
   memory_search: { label: '长期记忆召回', icon: Brain, tone: 'bg-pink-50 text-pink-700' },
@@ -331,7 +331,7 @@ function TodoChecklistInline({ args }: { args: string }) {
     <div className="border-t border-[#EAECEF] bg-[#FAFAFA] px-3.5 py-2.5">
       <div className="mb-1.5 flex items-center justify-between text-[11px]">
         <span className="font-medium text-[#1D2129]">任务执行清单</span>
-        <span className="font-mono text-[#059669]">
+        <span className="font-mono text-[#065F46]">
           {doneCount}/{todos.length} 已完成
         </span>
       </div>
@@ -344,7 +344,7 @@ function TodoChecklistInline({ args }: { args: string }) {
           return (
             <div key={i} className="flex items-start gap-2 text-[11px]">
               {isDone ? (
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#07C160]" />
+                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#047857]" />
               ) : isProg ? (
                 <span className="mt-1 h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-amber-500" />
               ) : (
@@ -368,7 +368,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   const toolMeta = TOOL_BADGE_MAP[block.tool] || {
     label: block.tool.startsWith('mcp_') ? '企业 MCP 工具' : '工具调用',
     icon: Terminal,
-    tone: 'bg-[#E8F8EE] text-[#059669]',
+    tone: 'bg-[#E6F4EE] text-[#065F46]',
   }
   const ToolIcon = toolMeta.icon
 
@@ -409,7 +409,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
               !done
                 ? 'bg-amber-50 text-amber-700'
                 : ok
-                  ? 'bg-[#E8F8EE] text-[#059669]'
+                  ? 'bg-[#E6F4EE] text-[#065F46]'
                   : 'bg-[#FFECE8] text-[#F53F3F]'
             }`}
           >
@@ -434,7 +434,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
                 onClick={() => setTab('result')}
                 className={`rounded-t-md px-3 py-1.5 text-[11px] font-medium transition ${
                   tab === 'result'
-                    ? 'border-x border-t border-[#EAECEF] bg-white text-[#059669]'
+                    ? 'border-x border-t border-[#EAECEF] bg-white text-[#065F46]'
                     : 'text-[#4E5969] hover:text-[#1D2129]'
                 }`}
               >
@@ -444,7 +444,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
                 onClick={() => setTab('args')}
                 className={`rounded-t-md px-3 py-1.5 text-[11px] font-medium transition ${
                   tab === 'args'
-                    ? 'border-x border-t border-[#EAECEF] bg-white text-[#059669]'
+                    ? 'border-x border-t border-[#EAECEF] bg-white text-[#065F46]'
                     : 'text-[#4E5969] hover:text-[#1D2129]'
                 }`}
               >
@@ -455,7 +455,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
               onClick={copyActive}
               className="mb-1 inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] text-[#4E5969] hover:bg-[#EAECEF]/60"
             >
-              {copied ? <Check className="h-3 w-3 text-[#07C160]" /> : <Copy className="h-3 w-3" />}
+              {copied ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
               {copied ? '已复制' : '复制'}
             </button>
           </div>
@@ -811,7 +811,7 @@ export default function AgentChatPanel({
                 <div className="flex items-center gap-3">
                   <div
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold text-white"
-                    style={{ backgroundColor: agent?.avatar_color || '#07C160' }}
+                    style={{ backgroundColor: agent?.avatar_color || '#047857' }}
                   >
                     {(agent?.name || 'AI').slice(0, 1)}
                   </div>
@@ -835,9 +835,9 @@ export default function AgentChatPanel({
                     <button
                       key={i}
                       onClick={() => handleSend(sp)}
-                      className="flex items-start gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2.5 text-left text-xs text-[#1D2129] transition hover:border-[#07C160]/50 hover:bg-[#E8F8EE]/50"
+                      className="flex items-start gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] px-3 py-2.5 text-left text-xs text-[#1D2129] transition hover:border-[#047857]/50 hover:bg-[#E6F4EE]/50"
                     >
-                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#059669]" />
+                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#065F46]" />
                       <span>{sp}</span>
                     </button>
                   ))}
@@ -848,7 +848,7 @@ export default function AgentChatPanel({
                 if (b.kind === 'user') {
                   return (
                     <div key={idx} className="flex justify-end">
-                      <div className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[#E8F8EE] px-4 py-2.5 text-sm leading-relaxed text-[#14532D] whitespace-pre-wrap">
+                      <div className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[#E6F4EE] px-4 py-2.5 text-sm leading-relaxed text-[#14532D] whitespace-pre-wrap">
                         {b.content}
                       </div>
                     </div>
@@ -889,7 +889,7 @@ export default function AgentChatPanel({
                             onClick={() =>
                               setPreviewUrl({ title: art.filename, url: `${art.download_url}?inline=1` })
                             }
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#D9D9D9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
                           >
                             <Eye className="h-3.5 w-3.5" />
                             预览
@@ -898,7 +898,7 @@ export default function AgentChatPanel({
                         <a
                           href={art.download_url}
                           download={art.filename}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#07C160] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
                         >
                           <Download className="h-3.5 w-3.5" />
                           下载
@@ -920,7 +920,7 @@ export default function AgentChatPanel({
                         Tokens: {Number(b.meta.total_tokens || 0)} ({Number(b.meta.prompt_tokens || 0)} in /{' '}
                         {Number(b.meta.completion_tokens || 0)} out)
                       </span>
-                      <span className="font-mono text-[#059669]">
+                      <span className="font-mono text-[#065F46]">
                         消耗 {Number(b.meta.cost_credits || 0).toFixed(4)} 积分
                       </span>
                       <span className="font-mono">Trace: {String(b.meta.trace_id)}</span>
@@ -958,14 +958,14 @@ export default function AgentChatPanel({
                       {b.citations && b.citations.length > 0 && (
                         <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F2F3F5] pt-2.5">
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#86909C]">
-                            <BookOpen className="h-3 w-3 text-[#07C160]" />
+                            <BookOpen className="h-3 w-3 text-[#047857]" />
                             引用溯源：
                           </span>
                           {b.citations.map((c, ci) => (
                             <button
                               key={c.chunk_id || ci}
                               onClick={() => setActiveCitations({ list: b.citations!, selectedIdx: ci })}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#C2ECD3] bg-[#E8F8EE] px-2 py-0.5 text-[11px] font-medium text-[#059669] transition hover:bg-[#D8F3E2]"
+                              className="inline-flex items-center gap-1 rounded-md border border-[#A7D7C0] bg-[#E6F4EE] px-2 py-0.5 text-[11px] font-medium text-[#065F46] transition hover:bg-[#D1EAE0]"
                             >
                               <span className="font-mono font-bold">[{c.index}]</span>
                               <span className="max-w-[160px] truncate">{c.title}</span>
@@ -1028,7 +1028,7 @@ export default function AgentChatPanel({
                               }
                             }}
                             disabled={running}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#059669] disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#065F46] disabled:opacity-40"
                             title="用上一条提问重新生成"
                           >
                             <RefreshCw className="h-3 w-3" />
@@ -1041,7 +1041,7 @@ export default function AgentChatPanel({
                               setSaveKbTargetId(allKBs[0]?.id || '')
                               setSaveKbFilename(`知识沉淀-${new Date().toISOString().slice(0, 10)}`)
                             }}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#059669]"
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#065F46]"
                           >
                             <BookMarked className="h-3 w-3" />
                             存入知识库
@@ -1051,7 +1051,7 @@ export default function AgentChatPanel({
                             <>
                               <button
                                 onClick={() => forkAtSeq(b.seq)}
-                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#059669]"
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-[#F2F3F5] hover:text-[#065F46]"
                                 title="从此轮回复分叉出新会话"
                               >
                                 <GitFork className="h-3 w-3" />
@@ -1079,14 +1079,14 @@ export default function AgentChatPanel({
 
             {/* Live Token-by-Token SSE Streaming Thinking & Reply */}
             {streamingThinking && (
-              <div className="rounded-xl border border-[#C2ECD3] bg-[#F8FAFC] p-3 text-xs">
-                <div className="mb-1.5 flex items-center gap-2 font-medium text-[#059669]">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#07C160]" />
+              <div className="rounded-xl border border-[#A7D7C0] bg-[#F8FAFC] p-3 text-xs">
+                <div className="mb-1.5 flex items-center gap-2 font-medium text-[#065F46]">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#047857]" />
                   正在实时深度思考...
                 </div>
                 <div className="max-h-48 overflow-y-auto whitespace-pre-wrap leading-relaxed text-[#4E5969]">
                   {streamingThinking}
-                  <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-[#07C160]/70 align-middle" />
+                  <span className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-[#047857]/70 align-middle" />
                 </div>
               </div>
             )}
@@ -1097,16 +1097,16 @@ export default function AgentChatPanel({
                   <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
                   <span>{agent?.name || 'AI 智能助理'} · 实时流式输出中</span>
                 </div>
-                <div className="rounded-xl border border-[#C2ECD3] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+                <div className="rounded-xl border border-[#A7D7C0] bg-white px-4 py-3 text-sm leading-relaxed text-[#1D2129] shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
                   <RichMarkdown content={streamingText} />
-                  <span className="inline-block h-4 w-1.5 animate-pulse bg-[#07C160] align-middle" />
+                  <span className="inline-block h-4 w-1.5 animate-pulse bg-[#047857] align-middle" />
                 </div>
               </div>
             )}
 
             {running && !streamingText && !streamingThinking && (
               <div className="inline-flex items-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2 text-xs text-[#4E5969]">
-                <span className="h-2 w-2 animate-ping rounded-full bg-[#07C160]" />
+                <span className="h-2 w-2 animate-ping rounded-full bg-[#047857]" />
                 智能体正在规划并请求模型首字响应...
               </div>
             )}
@@ -1120,9 +1120,9 @@ export default function AgentChatPanel({
           <div className={`mx-auto ${compact ? 'max-w-full' : 'max-w-3xl'}`}>
             {/* Floating @Mention or /Command Popover */}
             {pickerMode !== 'none' && (
-              <div className="mb-2 max-h-60 overflow-y-auto rounded-xl border border-[#C2ECD3] bg-white p-2.5 text-xs shadow-lg">
+              <div className="mb-2 max-h-60 overflow-y-auto rounded-xl border border-[#A7D7C0] bg-white p-2.5 text-xs shadow-lg">
                 <div className="mb-2 flex items-center justify-between border-b border-[#F2F3F5] pb-1.5">
-                  <span className="font-semibold text-[#059669]">
+                  <span className="font-semibold text-[#065F46]">
                     {pickerMode === 'command'
                       ? '选择企业 / 快捷指令模板'
                       : '通过 @ 显式限定本轮知识库、具体文档或企业技能'}
@@ -1164,10 +1164,10 @@ export default function AgentChatPanel({
                             }
                             setPickerMode('none')
                           }}
-                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#E8F8EE]"
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left hover:bg-[#E6F4EE]"
                         >
                           <div>
-                            <span className="font-mono font-semibold text-[#059669]">/{c.name}</span>
+                            <span className="font-mono font-semibold text-[#065F46]">/{c.name}</span>
                             <span className="ml-2 text-[#4E5969]">{c.description}</span>
                           </div>
                           <span className="text-[10px] text-[#86909C]">点击填充</span>
@@ -1191,7 +1191,7 @@ export default function AgentChatPanel({
                                 setPrompt((p) => p.replace(/@$/, ''))
                                 setPickerMode('none')
                               }}
-                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-[#E8F8EE] hover:text-[#059669]"
+                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-[#E6F4EE] hover:text-[#065F46]"
                             >
                               <Database className="h-3 w-3 shrink-0" />
                               <span className="truncate">{k.name}</span>
@@ -1215,7 +1215,7 @@ export default function AgentChatPanel({
                                 setPrompt((p) => p.replace(/@$/, ''))
                                 setPickerMode('none')
                               }}
-                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-[#E8F8EE] hover:text-[#059669]"
+                              className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left hover:bg-[#E6F4EE] hover:text-[#065F46]"
                             >
                               <FileText className="h-3 w-3 shrink-0" />
                               <span className="truncate">{d.filename}</span>
@@ -1297,7 +1297,7 @@ export default function AgentChatPanel({
                 {uploadedFiles.map((f, i) => (
                   <span
                     key={i}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#07C160]/30 bg-[#E8F8EE] px-2 py-0.5 text-[11px] text-[#059669]"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#047857]/30 bg-[#E6F4EE] px-2 py-0.5 text-[11px] text-[#065F46]"
                   >
                     <Paperclip className="h-3 w-3" />
                     /workspace/uploads/{f}
@@ -1312,14 +1312,14 @@ export default function AgentChatPanel({
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={() => setPickerMode(pickerMode === 'mention' ? 'none' : 'mention')}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                   >
                     <AtSign className="h-3 w-3" />
                     @知识库 / 技能
                   </button>
                   <button
                     onClick={() => setPickerMode(pickerMode === 'command' ? 'none' : 'command')}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] px-2 py-0.5 text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                   >
                     <Slash className="h-3 w-3" />
                     /快捷指令
@@ -1364,7 +1364,7 @@ export default function AgentChatPanel({
             )}
 
             {/* Main Input Box */}
-            <div className="flex items-center gap-2 rounded-xl border border-[#DCE0E6] bg-white px-2.5 py-1.5 focus-within:border-[#07C160] focus-within:ring-2 focus-within:ring-[#07C160]/15">
+            <div className="flex items-center gap-2 rounded-xl border border-[#DCE0E6] bg-white px-2.5 py-1.5 focus-within:border-[#047857] focus-within:ring-2 focus-within:ring-[#047857]/15">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1379,7 +1379,7 @@ export default function AgentChatPanel({
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploading}
                 title="上传附件到沙箱 /workspace/uploads/"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#059669]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#065F46]"
               >
                 <Paperclip className="h-4 w-4" />
               </button>
@@ -1402,7 +1402,7 @@ export default function AgentChatPanel({
               ) : (
                 <button
                   onClick={() => handleSend()}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white transition hover:bg-[#06AD56]"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white transition hover:bg-[#065F46]"
                 >
                   <Send className="h-3.5 w-3.5" />
                   发送
@@ -1418,7 +1418,7 @@ export default function AgentChatPanel({
         <aside className="flex w-96 shrink-0 flex-col border-l border-[#EAECEF] bg-white shadow-lg">
           <div className="flex items-center justify-between border-b border-[#EAECEF] px-4 py-3">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
-              <BookOpen className="h-4 w-4 text-[#07C160]" />
+              <BookOpen className="h-4 w-4 text-[#047857]" />
               知识库引用溯源 ({activeCitations.list.length} 条)
             </div>
             <button
@@ -1436,18 +1436,18 @@ export default function AgentChatPanel({
                   key={c.chunk_id || i}
                   onClick={() => setActiveCitations({ ...activeCitations, selectedIdx: i })}
                   className={`cursor-pointer space-y-2 rounded-xl border p-3.5 transition ${
-                    selected ? 'border-[#07C160] bg-[#E8F8EE]/35' : 'border-[#EAECEF] bg-white hover:border-[#07C160]/40'
+                    selected ? 'border-[#047857] bg-[#E6F4EE]/35' : 'border-[#EAECEF] bg-white hover:border-[#047857]/40'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 break-all font-mono font-bold text-[#059669]">[{c.index}] {c.title}</span>
+                    <span className="min-w-0 break-all font-mono font-bold text-[#065F46]">[{c.index}] {c.title}</span>
                     <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
                       {c.parent_resolved && (
                         <span className="shrink-0 whitespace-nowrap rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
                           父块
                         </span>
                       )}
-                      <span className="shrink-0 whitespace-nowrap rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] text-[#059669]">
+                      <span className="shrink-0 whitespace-nowrap rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] text-[#065F46]">
                         {c.score.toFixed(2)} · {c.match_type}
                       </span>
                     </div>
@@ -1521,7 +1521,7 @@ export default function AgentChatPanel({
               </button>
               <button
                 onClick={saveAnswerToKB}
-                className="rounded-lg bg-[#07C160] px-4 py-1.5 text-xs font-medium text-white"
+                className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white"
               >
                 立即切片入库
               </button>

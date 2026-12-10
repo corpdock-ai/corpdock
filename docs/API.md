@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v2.0.0）
+# CorpDock REST & SSE API 参考（v0.1.1）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -35,7 +35,7 @@
 - `GET / POST /api/v1/credentials`、`POST /api/v1/credentials/{id}/rotate`：AES-256-GCM 加密凭据保险库与一键密钥轮换（接口永远仅返回脱敏掩码）
 - `GET / POST /api/v1/automations`、`POST /api/v1/automations/{id}/run`：定时自动化任务（`robfig/cron` 后台真调度）与一键「立即试跑」
 
-## 4. 企业部门硬隔离知识库（v0.4 Agentic RAG + 插件扩展）
+## 4. 企业部门硬隔离知识库（Agentic RAG + 插件扩展）
 - `GET / POST /api/v1/knowledge-bases`、`PUT / DELETE /api/v1/knowledge-bases/{id}`：知识库全生命周期管理（含类型 `document/faq`、部门 SQL 硬隔离、切片大小/重叠窗口、混合权重、MMR、Rerank、FAQ 加权与外接 `external_dataset_id`）
 - `GET /api/v1/knowledge-bases/{id}/documents`、`DELETE /api/v1/knowledge-bases/{id}/documents/{docId}`：查询文档列表（含自动目录 TOC、摘要与向量覆盖）或删除文档
 - `POST /api/v1/knowledge-bases/{id}/documents`：写入纯文本/Markdown，按标题层级重叠切块并 1024 维向量化入库
@@ -62,22 +62,22 @@
 - `GET /api/v1/audit/logs`：企业操作审计追踪（精确到秒）
 
 
-## v0.5 → v1.0 新增企业级核心接口
+## 6. 企业治理、技能 2.0、连接器、网页嵌入与员工门户
 
-### 统一资源策略引擎与安全中心（v0.5）
+### 统一资源策略引擎与安全中心
 - `GET/POST/PUT/DELETE /api/v1/policies`：统一管理模型/技能/连接器/智能体的 `restrict`（限定）与 `block`（屏蔽）策略
 - `GET /api/v1/policies/evaluate?resource_type=skill&user_id=...`：实时按 `屏蔽 > 限定交集 > 可见范围` 验算单员工有效权限
 - `PUT /api/v1/models/reorder`：调整模型列表展示与优先排序
 - `GET/PUT /api/v1/security/settings`：安全中心开关（高危技能拦截、默认权限模式、DLP 敏感数据脱敏、长期记忆总开关）
 
-### 企业技能 2.0（v0.6）
+### 企业技能 2.0
 - `GET/POST/PUT/DELETE /api/v1/skills`、`GET /api/v1/skills/{id}`：多文件技能包 CRUD 与详情
 - `PUT/DELETE /api/v1/skills/{id}/files`：技能包内文件（`SKILL.md`/`manifest.yaml`/`scripts/`/`references/`）在线编辑与自动复扫
 - `POST /api/v1/skills/import-zip`、`GET /api/v1/skills/{id}/export-zip`：带 Zip-Slip 防护的 ZIP 技能包导入导出
 - `POST /api/v1/skills/{id}/scan`、`POST /api/v1/skills/{id}/override-risk`、`GET /api/v1/skills/{id}/scan-report`：10 规则静态安全扫描、风险特批审计与 `.md/.json` 报告下载
 - `POST /api/v1/skills/batch`、`GET /api/v1/skills/stats`（支持 `?export=csv`）、`GET/POST/PUT/DELETE /api/v1/skill-categories`
 
-### 连接器 2.0、自动化签名 Webhook、自定义指令、长期记忆与网页嵌入（v0.7）
+### 连接器 2.0、自动化签名 Webhook、自定义指令、长期记忆与网页嵌入
 - `GET/POST/PUT/DELETE /api/v1/connectors`、`GET /api/v1/connectors/stats`、`DELETE /api/v1/credentials/{id}`
 - `GET/POST/PUT/DELETE /api/v1/automations`、`GET /api/v1/automations/{id}/runs`、`POST /api/v1/automations/{id}/webhook-test`
 - `GET/POST/PUT/DELETE /api/v1/commands`：企业 `/` 自定义斜杠指令管理
@@ -85,21 +85,21 @@
 - `GET/POST/PUT/DELETE /api/v1/embed-channels`、`POST /api/v1/embed-channels/{id}/rotate-token`
 - `GET /api/v1/embed/{id}/config`、`POST /api/v1/embed/{id}/chat`（需 `Authorization: Embed em_...`，服务端锁定 Agent 并限流）
 
-### WeKnora 级精装 RAG 与轻量 PG17 知识图谱（v0.8）
+### WeKnora 级精装 RAG 与轻量 PG17 知识图谱
 - `GET/POST/PUT/DELETE /api/v1/knowledge-bases/{id}/faq/entries`：结构化 FAQ（相似问 + 反例问隔离 + SHA-256 去重）
 - `POST /api/v1/knowledge-bases/{id}/faq/batch`（支持 `append|replace` + `dry_run`）、`GET /api/v1/knowledge-bases/{id}/faq/export?format=csv|json`
 - `POST /api/v1/knowledge-bases/{id}/import-url`：SSRF 安全校验网页抓取转 Markdown 入库
 - `PUT /api/v1/knowledge-bases/{id}/documents/{docId}/tags`、`POST /api/v1/knowledge-bases/{id}/documents/{docId}/rechunk`
 - `POST /api/v1/knowledge-bases/{id}/graph/extract`、`GET /api/v1/knowledge-bases/{id}/graph`
 
-### 旗舰对话、引用溯源、分叉回滚、反馈与员工门户（v0.9 → v1.0）
+### 旗舰对话、引用溯源、分叉回滚、反馈与员工门户
 - `GET /api/v1/portal/overview`：员工门户与 `@` 提及自动补全数据源
 - `GET /api/v1/sessions/search?q=...`、`PATCH/DELETE /api/v1/sessions/{id}`、`POST /api/v1/sessions/{id}/fork`、`POST /api/v1/sessions/{id}/rewind`
 - `POST /api/v1/traces/{id}/feedback`（`rating: up|down`）
 - `GET /api/v1/artifacts/{id}/preview`：代码/Markdown/CSV/JSON 语法高亮在线预览
 
 
-## 10. 企业对象存储中心（v1.1.0 · RustFS 本地 S3 与一键切云）
+## 10. 企业对象存储中心（RustFS 本地 S3 与一键切云）
 
 - `GET /api/v1/storage/settings`：读取当前对象存储配置（密钥脱敏）、在线健康状态、分前缀对象统计及 9 大存储提供商一键预设（RustFS / MinIO / 阿里云 OSS / 腾讯云 COS / 火山 TOS / 华为 OBS / AWS S3 / Cloudflare R2 / 本地盘）
 - `PUT /api/v1/storage/settings`：保存配置（Secret Key AES-256-GCM 加密）并零重启热切换 `DynamicObjectStore`
@@ -108,7 +108,7 @@
 - `POST /api/v1/storage/upload` / `GET /api/v1/storage/download?key=...` / `DELETE /api/v1/storage/objects?key=...`：对象上传、下载与删除
 - `POST /api/v1/storage/migrate`：一键跨存储全量数据迁移（`RustFS ⇄ 阿里云 OSS / 腾讯云 COS / AWS S3`），支持校验通过后自动热切换
 
-## 11. 知识图谱 v1.1 & 2-Hop GraphRAG & 可插拔 HKUDS/LightRAG
+## 11. 知识图谱、2-Hop GraphRAG 与可插拔 HKUDS/LightRAG
 
 - `POST /api/v1/knowledge-bases/{id}/graph/extract`：支持 `mode: "llm" | "rule" | "lightrag"` 与 `custom_instructions`，执行 WeKnora 15 类实体/别名消歧抽取或 LightRAG 同步
 - `GET /api/v1/knowledge-bases/{id}/graph`：返回含 `aliases`、`weight`、`degree`、`extraction_mode`、`type_counts` 的完整实体与关系图谱
@@ -128,17 +128,17 @@
 - `GET /api/v1/wikis/{id}/export`：导出完整 Markdown ZIP 并自动归档快照至 RustFS/S3（`wiki/exports/...`）
 - `GET/PUT /api/v1/wiki/plugins`：Wiki 引擎与外部 DeepWiki 插件配置
 
-## 13. 独立官方 WeKnora DocReader 文档解析与 8 引擎矩阵（v1.3 → v2.0）
+## 13. 独立官方 WeKnora DocReader 文档解析与 8 引擎矩阵
 
 - `GET /api/v1/parser/info`：调用 WeKnora DocReader gRPC `GetInfo` + `ListEngines`，返回实时在线状态、版本、延迟及全部可用引擎与支持的文件后缀列表
 - `POST /api/v1/parser/test`：支持传入自定义 `endpoint` 与 `auth_token`，实时探测目标 DocReader gRPC 节点连通性与能力
 - `GET /api/v1/parser/engines`：返回 8 大解析引擎状态矩阵（`内置 / Simple / MarkItDown / OpenDataLoader / MinerU / MinerU Cloud / PaddleOCR-VL / PaddleOCR-VL Cloud`）与当前脱敏覆盖配置
 - `PUT /api/v1/parser/engines`：持久化解析引擎端点与云 API Key（AES-256-GCM 加密 + SSRF 校验），在解析调用时优先透传给 DocReader
 
-## 14. v2.0.0 纯右路 Agent 工具目录、多模态 RAG、文档阅读与企业联网搜索
+## 14. 纯右路 Agent 工具目录、多模态 RAG、文档阅读与企业联网搜索
 
 - `GET /api/v1/tools/catalog`：返回 23 个内置右路 Agent 工具的分组目录、风险级别与能力说明，供智能体配置页「工具白名单」与对话页能力抽屉消费
 - `GET /api/v1/knowledge-bases/{id}/documents/{docId}`：获取单篇文档的完整解析 Markdown、自动摘要、目录 TOC、标签、切片统计与 RustFS 多模态归档图片列表（用于前端「文档在线阅读抽屉」）
 - `POST /api/v1/knowledge-bases/recommend-graph-tags`：基于知识库名称与领域描述，由大模型一键推荐专属知识图谱实体标签与关系类型
-- `POST /api/v1/knowledge-bases/search`（v2.0 增强字段）：新增 `rerank_mode`（`auto | remote | llm | local | off`）与 `use_hyde`（布尔），响应新增 `rerank_driver`、`hyde_used` 与每条命中的 `parent_resolved`、`image_url`、`chunk_type`
-- `GET / PUT /api/v1/web-search/settings`、`POST /api/v1/web-search/test`：配置 5 大可插拔企业联网搜索引擎（`duckduckgo / bocha / tavily / brave / searxng`）、域名黑名单与总开关，并支持在线试搜验证
+- `POST /api/v1/knowledge-bases/search`（多模态增强字段）：新增 `rerank_mode`（`auto | remote | llm | local | off`）与 `use_hyde`（布尔），响应新增 `rerank_driver`、`hyde_used` 与每条命中的 `parent_resolved`、`image_url`、`chunk_type`
+- `GET / PUT /api/v1/web-search/settings`、`POST /api/v1/web-search/test`：配置 5 大可插拔企业联网搜索引擎（`searxng / duckduckgo / bocha / tavily / brave`）、域名黑名单与总开关，并支持在线试搜验证

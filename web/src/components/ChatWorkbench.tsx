@@ -198,7 +198,7 @@ export default function ChatWorkbench({
             </button>
             <button
               onClick={startNewSession}
-              className="inline-flex items-center gap-1 rounded-md bg-[#07C160] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#06AD56]"
+              className="inline-flex items-center gap-1 rounded-md bg-[#047857] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#065F46]"
             >
               <Plus className="h-3 w-3" />
               新任务
@@ -217,7 +217,7 @@ export default function ChatWorkbench({
                 loadSessions(e.target.value)
               }}
               placeholder="跨会话搜索标题或聊天内容..."
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-2.5 text-xs focus:border-[#07C160] focus:bg-white focus:outline-none"
+              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-8 pr-2.5 text-xs focus:border-[#047857] focus:bg-white focus:outline-none"
             />
           </div>
         </div>
@@ -236,7 +236,7 @@ export default function ChatWorkbench({
                   onClick={() => openSession(s.id, s.agent_id)}
                   className={`group cursor-pointer rounded-lg px-3 py-2.5 transition ${
                     active
-                      ? 'bg-[#E8F8EE] text-[#059669]'
+                      ? 'bg-[#E6F4EE] text-[#065F46]'
                       : 'text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]'
                   }`}
                 >
@@ -286,14 +286,14 @@ export default function ChatWorkbench({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAECEF] bg-white px-5 py-2.5">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
-              <Bot className="h-4 w-4 text-[#07C160]" />
+              <Bot className="h-4 w-4 text-[#047857]" />
               <select
                 value={selectedAgentId}
                 onChange={(e) => {
                   setSelectedAgentId(e.target.value)
                   startNewSession()
                 }}
-                className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#1D2129] focus:border-[#07C160] focus:outline-none"
+                className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#1D2129] focus:border-[#047857] focus:outline-none"
               >
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -308,7 +308,7 @@ export default function ChatWorkbench({
               <select
                 value={selectedModelId}
                 onChange={(e) => setSelectedModelId(e.target.value)}
-                className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#4E5969] focus:border-[#07C160] focus:outline-none"
+                className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#4E5969] focus:border-[#047857] focus:outline-none"
               >
                 <option value="">跟随智能体默认模型</option>
                 {chatModels.map((m) => (
@@ -324,7 +324,7 @@ export default function ChatWorkbench({
             {events.length > 0 && (
               <button
                 onClick={exportMarkdown}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
               >
                 <Download className="h-3 w-3" />
                 导出 MD
@@ -333,10 +333,10 @@ export default function ChatWorkbench({
             <button
               type="button"
               onClick={() => setShowCapDrawer((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#C2ECD3] bg-[#E8F8EE] px-2.5 py-0.5 font-medium text-[#059669] transition hover:bg-[#D8F3E2]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#A7D7C0] bg-[#E6F4EE] px-2.5 py-0.5 font-medium text-[#065F46] transition hover:bg-[#D1EAE0]"
               title="查看当前智能体已授权的右路工具箱、知识库与技能"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#07C160]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#047857]" />
               {currentAgent?.sandbox_enabled ? '沙箱' : '纯RAG'} · {activeAgentTools.length || 23} 工具就绪
               <Wrench className="h-3 w-3" />
             </button>
@@ -384,7 +384,7 @@ export default function ChatWorkbench({
             <aside className="flex w-80 shrink-0 flex-col border-l border-[#EAECEF] bg-[#FAFAFA]">
               <div className="flex items-center justify-between border-b border-[#EAECEF] bg-white px-4 py-3">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
-                  <Wrench className="h-3.5 w-3.5 text-[#07C160]" />
+                  <Wrench className="h-3.5 w-3.5 text-[#047857]" />
                   本智能体已授权能力 ({activeAgentTools.length})
                 </div>
                 <button
@@ -405,7 +405,7 @@ export default function ChatWorkbench({
                       return (
                         <span
                           key={kid}
-                          className="inline-flex items-center gap-1 rounded-md bg-[#E8F8EE] px-2 py-0.5 text-[10px] font-medium text-[#059669]"
+                          className="inline-flex items-center gap-1 rounded-md bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]"
                         >
                           <Database className="h-2.5 w-2.5" />
                           {k?.name || kid}

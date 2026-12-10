@@ -32,7 +32,7 @@
 
 - **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、多轮指代改写、跨会话长期记忆（`memory_save`）、断点持久化与人工审批中断（HITL）。
 - **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行、**离线 Semble 语义代码检索（`sandbox_code_search` / `sandbox_find_related`）**与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸、10 规则静态恶意技能拦截与 SSRF/DLP 脱敏防线）中完成，密钥零入箱。
-- **全面对标 WorkBuddy 企业版 + WeKnora 纯右路 Agentic RAG（v2.1.0 · 4C16G 主流企业版）**：
+- **全面对标 WorkBuddy 企业版 + WeKnora 纯右路 Agentic RAG（v0.1.1 · 4C16G 主流企业版）**：
   - **纯右路自主 Agentic RAG + 23 个内置企业工具箱**：坚持大模型 ReAct 自主规划主干，把 RAG 检索、图谱、Wiki、记忆、联网、沙箱 SQL 与 Semble 代码检索全部拆为细粒度工具（`kb_search` / `kb_graph_query` / `kb_list_docs` / `kb_read_doc` / `kb_grep_chunks` / `kb_chunk_snippet` / `memory_search` / `memory_save` / `search_conversations` / `wiki_search` / `wiki_read_page` / `wiki_write_page` / `web_search` / `web_fetch` / `data_analysis` / `sandbox_*` / `todo_write` / `skill_read_file`），并支持**按智能体粒度配置 23 工具白名单、最大自主步数与专属 RAG 参数**（详解见 [docs/TOOLS.md](./docs/TOOLS.md)）。
   - **10 大全链路可插拔 Go 接口**：在原有 7 大接口之上新增 `ChunkingStrategy`、`Reranker`、`MultimodalProcessor`，任何一环（解析、分块、识图/ASR、向量检索、精排、联网搜索、沙箱、对象存储）均可按企业规模热切换。
   - **多模态 RAG v2（VLM 识图 + 音频 ASR + 父子分块 + 3 模复合精排 + HyDE）**：
@@ -159,7 +159,7 @@ make dev-web
 ## 路线图（Roadmap）
 
 - [x] **M0**：确定架构与 6 大可插拔核心接口，落地前后端分离 Monorepo 与 Docker Compose 编排
-- [x] **M1（v0.1.0）**：独立 Web 对话工作台（可点击 Tool 详情 & 产物在线预览）+ CloudWeGo Eino Agent Loop + Docker 持久化沙箱文件交付（Excel/PPT/HTML）+ PG17 部门隔离 RAG + 企业控制台
+- [x] **M1（v0.1.x · 当前 v0.1.1）**：独立 Web 对话工作台（可点击 Tool 详情 & 产物在线预览）+ CloudWeGo Eino 23 工具右路 Agent + Docker 持久化沙箱文件交付 + 多模态 VLM/ASR 知识库与 2-Hop 图谱 + Living Wiki + RustFS 本地 S3 + 自部署 SearXNG + 企业治理控制台
 - [ ] **M2（v0.2.0）**：飞书 / 钉钉 / 企业微信三端长连接无感接入 + 跨 IM 统一账号实时同步与离职秒停
 - [ ] **M3（v0.3）**：企业知识库（PG `pgvector` 部门隔离）+ 私有 `SKILL.md` / Playbook 下发 + MCP 凭据网关 + IM 高危审批卡片
 - [ ] **M4（v0.4）**：定时任务三端推送 + OpenSandbox / E2B / MinerU 可插拔进阶驱动

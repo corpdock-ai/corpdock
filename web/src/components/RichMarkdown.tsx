@@ -19,7 +19,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
           }}
           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-white hover:text-[#1D2129]"
         >
-          {copied ? <Check className="h-3 w-3 text-[#07C160]" /> : <Copy className="h-3 w-3" />}
+          {copied ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
           {copied ? '已复制' : '复制'}
         </button>
       </div>
@@ -71,7 +71,7 @@ export default function RichMarkdown({ content }: { content: string }) {
           },
           blockquote({ children }) {
             return (
-              <blockquote className="my-2.5 rounded-r-xl border-l-3 border-[#07C160] bg-[#F6FDF9] px-3.5 py-2 text-[13px] text-[#14532D]">
+              <blockquote className="my-2.5 rounded-r-xl border-l-3 border-[#047857] bg-[#F2FAF6] px-3.5 py-2 text-[13px] text-[#14532D]">
                 {children}
               </blockquote>
             )
@@ -98,7 +98,7 @@ export default function RichMarkdown({ content }: { content: string }) {
                 href={href}
                 target="_blank"
                 rel="noreferrer"
-                className="font-medium text-[#059669] underline decoration-[#07C160]/40 underline-offset-2 hover:decoration-[#07C160]"
+                className="font-medium text-[#065F46] underline decoration-[#047857]/40 underline-offset-2 hover:decoration-[#047857]"
               >
                 {children}
               </a>
@@ -133,7 +133,7 @@ export default function RichMarkdown({ content }: { content: string }) {
             }
             return (
               <code
-                className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[12px] text-[#059669]"
+                className="rounded bg-[#F3F4F6] px-1.5 py-0.5 font-mono text-[12px] text-[#065F46]"
                 {...props}
               >
                 {children}

@@ -307,10 +307,10 @@ export default function SettingsModal({
         <aside className="flex w-[224px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#FAFAFA]">
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#EFEFEF] px-5">
             <span className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-              <Settings className="h-4 w-4 text-[#07C160]" />
+              <Settings className="h-4 w-4 text-[#047857]" />
               设置
             </span>
-            <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#059669]">⌘,</span>
+            <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">⌘,</span>
           </div>
 
           <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-3.5">
@@ -330,11 +330,11 @@ export default function SettingsModal({
                         }}
                         className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition ${
                           active
-                            ? 'bg-[#E8F8EE] font-semibold text-[#059669]'
+                            ? 'bg-[#E6F4EE] font-semibold text-[#065F46]'
                             : 'text-[#4E5969] hover:bg-[#EFEFEF]/70 hover:text-[#1D2129]'
                         }`}
                       >
-                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#07C160]' : 'text-[#86909C]'}`} />
+                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#047857]' : 'text-[#86909C]'}`} />
                         <span className="truncate">{it.label}</span>
                       </button>
                     )
@@ -390,7 +390,7 @@ export default function SettingsModal({
                           }}
                           className={`rounded-md px-3 py-1 font-medium transition ${
                             workspacePrefs.defaultHome === opt.id
-                              ? 'bg-white text-[#059669] shadow-2xs'
+                              ? 'bg-white text-[#065F46] shadow-2xs'
                               : 'text-[#4E5969]'
                           }`}
                         >
@@ -415,7 +415,7 @@ export default function SettingsModal({
                     return (
                       <label
                         key={m.key}
-                        className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAECEF] px-4 py-3 transition hover:border-[#07C160]/40 hover:bg-[#FAFAFA]"
+                        className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAECEF] px-4 py-3 transition hover:border-[#047857]/40 hover:bg-[#FAFAFA]"
                       >
                         <div>
                           <div className="text-xs font-semibold text-[#1D2129]">{m.label}</div>
@@ -423,7 +423,7 @@ export default function SettingsModal({
                         </div>
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[#07C160]"
+                          className="h-4 w-4 accent-[#047857]"
                           checked={checked}
                           onChange={(e) => {
                             onUpdateWorkspacePrefs({ ...workspacePrefs, [m.key]: e.target.checked })
@@ -455,7 +455,7 @@ export default function SettingsModal({
                   <button
                     onClick={() => setTraceAuditTab('traces')}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      traceAuditTab === 'traces' ? 'bg-[#E8F8EE] text-[#059669]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
+                      traceAuditTab === 'traces' ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     对话记录与 Span 追踪
@@ -463,7 +463,7 @@ export default function SettingsModal({
                   <button
                     onClick={() => setTraceAuditTab('audit')}
                     className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      traceAuditTab === 'audit' ? 'bg-[#E8F8EE] text-[#059669]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
+                      traceAuditTab === 'audit' ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     企业安全审计日志
@@ -504,9 +504,9 @@ export default function SettingsModal({
                 </div>
 
                 {/* Active Default PG17 Card */}
-                <div className="flex items-start justify-between gap-3 rounded-xl border border-[#07C160]/30 bg-[#E8F8EE]/45 p-4">
+                <div className="flex items-start justify-between gap-3 rounded-xl border border-[#047857]/30 bg-[#E6F4EE]/45 p-4">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
                       <Database className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
@@ -564,7 +564,7 @@ export default function SettingsModal({
                     </div>
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-[#07C160]"
+                      className="h-4 w-4 accent-[#047857]"
                       checked={!!graphPlugins.graphrag_auto_fuse}
                       onChange={(e) => setGraphPlugins({ ...graphPlugins, graphrag_auto_fuse: e.target.checked })}
                     />
@@ -573,7 +573,7 @@ export default function SettingsModal({
                   <button
                     type="button"
                     onClick={saveDefaultGraphConfig}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
                   >
                     <Save className="h-3.5 w-3.5" />
                     保存默认配置
@@ -603,7 +603,7 @@ export default function SettingsModal({
                   </div>
                   <button
                     onClick={() => setShowRuntimes((v) => !v)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
                   >
                     <Box className="h-3.5 w-3.5" />
                     {showRuntimes ? '返回默认配置' : '查看实时活跃容器'}
@@ -614,8 +614,8 @@ export default function SettingsModal({
                   <AssetsPage section="runtimes" agents={agents} onReloadGlobal={onReloadGlobal} />
                 ) : (
                   <>
-                    <div className="flex items-start gap-3 rounded-xl border border-[#07C160]/30 bg-[#E8F8EE]/45 p-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
+                    <div className="flex items-start gap-3 rounded-xl border border-[#047857]/30 bg-[#E6F4EE]/45 p-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
                         <Box className="h-5 w-5" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -641,7 +641,7 @@ export default function SettingsModal({
                         </div>
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[#07C160]"
+                          className="h-4 w-4 accent-[#047857]"
                           checked={sandboxEnabled}
                           onChange={(e) => setSandboxEnabled(e.target.checked)}
                         />
@@ -693,7 +693,7 @@ export default function SettingsModal({
                       <button
                         type="button"
                         onClick={saveDefaultSandboxConfig}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
                       >
                         <Save className="h-3.5 w-3.5" />
                         保存默认配置
@@ -714,8 +714,8 @@ export default function SettingsModal({
                   </p>
                 </div>
 
-                <div className="flex items-start gap-3 rounded-xl border border-[#07C160]/30 bg-[#E8F8EE]/45 p-4">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
+                <div className="flex items-start gap-3 rounded-xl border border-[#047857]/30 bg-[#E6F4EE]/45 p-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
                     <Sparkles className="h-5 w-5" />
                   </div>
                   <div>
@@ -755,7 +755,7 @@ export default function SettingsModal({
                     </div>
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-[#07C160]"
+                      className="h-4 w-4 accent-[#047857]"
                       checked={wikiPlugins.auto_mermaid !== false}
                       onChange={(e) => setWikiPlugins({ ...wikiPlugins, auto_mermaid: e.target.checked })}
                     />
@@ -764,7 +764,7 @@ export default function SettingsModal({
                   <button
                     type="button"
                     onClick={saveDefaultWikiConfig}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
                   >
                     <Save className="h-3.5 w-3.5" />
                     保存默认配置
@@ -785,14 +785,14 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v2.1.0</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v0.1.1</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
-                      纯右路 Agentic RAG · 22 工具箱 · 多模态 VLM/ASR + 父子分块 + 3 模复合 Rerank
+                      纯右路 Agentic RAG · 23 工具箱 · 多模态 VLM/ASR + 父子分块 + 自部署 SearXNG
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">后端服务健康状态</div>
-                    <div className="mt-1 flex items-center gap-2 text-base font-bold text-[#059669]">
+                    <div className="mt-1 flex items-center gap-2 text-base font-bold text-[#065F46]">
                       <CheckCircle2 className="h-4 w-4" />
                       {health.status === 'ok' ? '5 容器全栈在线' : '检测中'}
                     </div>
@@ -806,7 +806,7 @@ export default function SettingsModal({
                     <span>当前激活的 10 大可插拔 Go 驱动（Registry）</span>
                     <button
                       onClick={loadPluggableStates}
-                      className="inline-flex items-center gap-1 text-[11px] font-normal text-[#059669] hover:underline"
+                      className="inline-flex items-center gap-1 text-[11px] font-normal text-[#065F46] hover:underline"
                     >
                       <RefreshCw className="h-3 w-3" />
                       刷新

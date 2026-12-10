@@ -1,4 +1,4 @@
-# CorpDock (企坞) v2.1.0 — 4C 16G Enterprise Single-Host 6-Container Stack
+# CorpDock (企坞) v0.1.1 — 4C 16G Enterprise Single-Host 6-Container Stack
 # Stack: PostgreSQL 17 (pgvector + pg_trgm) + RustFS (Apache-2.0 S3) + WeKnora DocReader (MIT gRPC Parser) + SearXNG (Intranet Meta-Search) + Go Eino Server + React Web Console
 # Optional external LightRAG GraphRAG sidecar: docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d
 services:

@@ -217,7 +217,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
           )}
           <button
             onClick={openCreate}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46]"
           >
             <Plus className="h-4 w-4" />
             新建定时任务
@@ -236,7 +236,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-[#1D2129]">{a.name}</h3>
-                    <span className="rounded bg-[#E8F8EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#059669]">
+                    <span className="rounded bg-[#E6F4EE] px-2 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">
                       {a.cron_expr}
                     </span>
                     <span
@@ -294,14 +294,14 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                 <button
                   onClick={() => runNow(a)}
                   disabled={runningId === a.id}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#07C160] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#06AD56] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
                 >
                   <Play className="h-3 w-3" />
                   {runningId === a.id ? '执行中...' : '立即试跑'}
                 </button>
                 <button
                   onClick={() => openRuns(a)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
                 >
                   <History className="h-3 w-3" />
                   运行日志 ({a.run_count ?? 0})
@@ -319,7 +319,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => openEdit(a)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                 >
                   <Pencil className="h-3 w-3" />
                   编辑
@@ -393,7 +393,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                       }}
                       className={`rounded-lg border px-2.5 py-1 text-[11px] ${
                         fPreset === p.id
-                          ? 'border-[#07C160] bg-[#E8F8EE] font-medium text-[#059669]'
+                          ? 'border-[#047857] bg-[#E6F4EE] font-medium text-[#065F46]'
                           : 'border-[#E5E7EB] text-[#4E5969]'
                       }`}
                     >
@@ -439,7 +439,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                         }
                         className={`rounded-lg border px-3 py-1 text-[11px] ${
                           active
-                            ? 'border-[#07C160] bg-[#E8F8EE] font-medium text-[#059669]'
+                            ? 'border-[#047857] bg-[#E6F4EE] font-medium text-[#065F46]'
                             : 'border-[#E5E7EB] text-[#4E5969]'
                         }`}
                       >
@@ -462,7 +462,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                   <button
                     type="button"
                     onClick={addWebhookRow}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#07C160] bg-white px-2.5 py-1 text-[11px] font-medium text-[#059669]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#047857] bg-white px-2.5 py-1 text-[11px] font-medium text-[#065F46]"
                   >
                     <Plus className="h-3 w-3" />
                     添加目标
@@ -518,7 +518,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               </button>
               <button
                 onClick={saveAutomation}
-                className="rounded-lg bg-[#07C160] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+                className="rounded-lg bg-[#047857] px-5 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
               >
                 保存自动化任务
               </button>
@@ -578,7 +578,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                             setRunsTarget(null)
                             onJumpToSessionTrace(r.session_id)
                           }}
-                          className="inline-flex items-center gap-1 font-medium text-[#059669] hover:underline"
+                          className="inline-flex items-center gap-1 font-medium text-[#065F46] hover:underline"
                         >
                           查看 Trace <ExternalLink className="h-3 w-3" />
                         </button>

@@ -73,7 +73,7 @@ export default function MermaidDiagram({ chart }: Props) {
     <div className="my-4 overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xs">
       <div className="flex items-center justify-between border-b border-[#F2F3F5] bg-[#F7F8FA] px-3 py-1.5 text-[11px] text-[#4E5969]">
         <span className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
-          <span className="h-2 w-2 rounded-full bg-[#07C160]" />
+          <span className="h-2 w-2 rounded-full bg-[#047857]" />
           Mermaid 架构与流程图
         </span>
         <div className="flex items-center gap-1">
@@ -82,7 +82,7 @@ export default function MermaidDiagram({ chart }: Props) {
               <button
                 type="button"
                 onClick={() => setScale((s) => Math.max(0.6, +(s - 0.15).toFixed(2)))}
-                className="rounded p-1 hover:bg-white hover:text-[#059669]"
+                className="rounded p-1 hover:bg-white hover:text-[#065F46]"
                 title="缩小"
               >
                 <ZoomOut className="h-3.5 w-3.5" />
@@ -91,7 +91,7 @@ export default function MermaidDiagram({ chart }: Props) {
               <button
                 type="button"
                 onClick={() => setScale((s) => Math.min(1.8, +(s + 0.15).toFixed(2)))}
-                className="rounded p-1 hover:bg-white hover:text-[#059669]"
+                className="rounded p-1 hover:bg-white hover:text-[#065F46]"
                 title="放大"
               >
                 <ZoomIn className="h-3.5 w-3.5" />
@@ -99,7 +99,7 @@ export default function MermaidDiagram({ chart }: Props) {
               <button
                 type="button"
                 onClick={() => setScale(1)}
-                className="rounded p-1 hover:bg-white hover:text-[#059669]"
+                className="rounded p-1 hover:bg-white hover:text-[#065F46]"
                 title="重置缩放"
               >
                 <RotateCcw className="h-3 w-3" />
@@ -109,7 +109,7 @@ export default function MermaidDiagram({ chart }: Props) {
           <button
             type="button"
             onClick={() => setShowSource((v) => !v)}
-            className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-white hover:text-[#059669]"
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-white hover:text-[#065F46]"
           >
             <Code2 className="h-3 w-3" />
             {showSource ? '图表' : '源码'}
@@ -117,7 +117,7 @@ export default function MermaidDiagram({ chart }: Props) {
           <button
             type="button"
             onClick={copyCode}
-            className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-white hover:text-[#059669]"
+            className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-white hover:text-[#065F46]"
           >
             {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
             {copied ? '已复制' : '复制'}

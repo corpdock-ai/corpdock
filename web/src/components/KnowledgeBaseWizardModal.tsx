@@ -532,11 +532,11 @@ export default function KnowledgeBaseWizardModal({
                         onClick={() => setTab(item.id)}
                         className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition ${
                           active
-                            ? 'bg-[#E8F8EE] font-semibold text-[#059669]'
+                            ? 'bg-[#E6F4EE] font-semibold text-[#065F46]'
                             : 'text-[#4E5969] hover:bg-[#EFEFEF]/70 hover:text-[#1D2129]'
                         }`}
                       >
-                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#07C160]' : 'text-[#86909C]'}`} />
+                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#047857]' : 'text-[#86909C]'}`} />
                         <span>{item.label}</span>
                       </button>
                     )
@@ -588,7 +588,7 @@ export default function KnowledgeBaseWizardModal({
                         onClick={() => setKbType(opt.id as any)}
                         className={`px-4 py-1.5 text-xs font-medium transition ${
                           kbType === opt.id
-                            ? 'bg-[#07C160] text-white'
+                            ? 'bg-[#047857] text-white'
                             : 'bg-white text-[#4E5969] hover:bg-[#F7F8FA]'
                         }`}
                       >
@@ -615,13 +615,13 @@ export default function KnowledgeBaseWizardModal({
                       onClick={() => setIndexRAG((v) => !v)}
                       className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition ${
                         indexRAG
-                          ? 'border-[#07C160] bg-[#F2FBF6]'
+                          ? 'border-[#047857] bg-[#F2FBF6]'
                           : 'border-[#EAECEF] bg-white hover:border-[#D1D5DB]'
                       }`}
                     >
                       <span
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                          indexRAG ? 'border-[#07C160] bg-[#07C160] text-white' : 'border-[#D1D5DB] bg-white'
+                          indexRAG ? 'border-[#047857] bg-[#047857] text-white' : 'border-[#D1D5DB] bg-white'
                         }`}
                       >
                         {indexRAG && <Check className="h-3 w-3" />}
@@ -639,13 +639,13 @@ export default function KnowledgeBaseWizardModal({
                       onClick={() => setIndexWiki((v) => !v)}
                       className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition ${
                         indexWiki
-                          ? 'border-[#07C160] bg-[#F2FBF6]'
+                          ? 'border-[#047857] bg-[#F2FBF6]'
                           : 'border-[#EAECEF] bg-white hover:border-[#D1D5DB]'
                       }`}
                     >
                       <span
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                          indexWiki ? 'border-[#07C160] bg-[#07C160] text-white' : 'border-[#D1D5DB] bg-white'
+                          indexWiki ? 'border-[#047857] bg-[#047857] text-white' : 'border-[#D1D5DB] bg-white'
                         }`}
                       >
                         {indexWiki && <Check className="h-3 w-3" />}
@@ -653,7 +653,7 @@ export default function KnowledgeBaseWizardModal({
                       <div>
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
                           <span>Wiki 知识库</span>
-                          <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 text-[9px] font-semibold text-[#059669]">
+                          <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[9px] font-semibold text-[#065F46]">
                             NEW
                           </span>
                         </div>
@@ -674,7 +674,7 @@ export default function KnowledgeBaseWizardModal({
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="请输入知识库名称"
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs focus:border-[#07C160] focus:outline-none"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs focus:border-[#047857] focus:outline-none"
                   />
                 </div>
 
@@ -687,7 +687,7 @@ export default function KnowledgeBaseWizardModal({
                       rows={3}
                       onChange={(e) => setDesc(e.target.value)}
                       placeholder="请输入知识库描述（可选）"
-                      className="w-full rounded-lg border border-[#E5E7EB] p-3 text-xs focus:border-[#07C160] focus:outline-none"
+                      className="w-full rounded-lg border border-[#E5E7EB] p-3 text-xs focus:border-[#047857] focus:outline-none"
                     />
                     <span className="absolute right-2.5 bottom-2 text-[10px] text-[#9CA3AF]">
                       {desc.length}/200
@@ -714,7 +714,7 @@ export default function KnowledgeBaseWizardModal({
                           }
                           className={`rounded-lg border px-2.5 py-1 text-xs transition ${
                             active
-                              ? 'border-[#07C160] bg-[#E8F8EE] font-medium text-[#059669]'
+                              ? 'border-[#047857] bg-[#E6F4EE] font-medium text-[#065F46]'
                               : 'border-[#E5E7EB] bg-white text-[#4E5969]'
                           }`}
                         >
@@ -801,9 +801,9 @@ export default function KnowledgeBaseWizardModal({
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[#07C160]/40 bg-[#F2FBF6] p-4 text-xs">
+                <div className="rounded-xl border border-[#047857]/40 bg-[#F2FBF6] p-4 text-xs">
                   <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
-                    <Database className="h-4 w-4 text-[#07C160]" />
+                    <Database className="h-4 w-4 text-[#047857]" />
                     PostgreSQL 17 · pgvector + pg_trgm
                     <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">DEFAULT</span>
                   </div>
@@ -836,7 +836,7 @@ export default function KnowledgeBaseWizardModal({
                       step={0.01}
                       value={simThreshold}
                       onChange={(e) => setSimThreshold(parseFloat(e.target.value))}
-                      className="w-full accent-[#07C160]"
+                      className="w-full accent-[#047857]"
                     />
                   </div>
                   <div>
@@ -854,7 +854,7 @@ export default function KnowledgeBaseWizardModal({
                         setVectorWeight(v)
                         setKeywordWeight(Number((1 - v).toFixed(2)))
                       }}
-                      className="w-full accent-[#07C160]"
+                      className="w-full accent-[#047857]"
                     />
                   </div>
                   <div>
@@ -864,7 +864,7 @@ export default function KnowledgeBaseWizardModal({
                     <div className="flex items-center gap-3">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[#07C160]"
+                        className="h-4 w-4 accent-[#047857]"
                         checked={mmrEnabled}
                         onChange={(e) => setMmrEnabled(e.target.checked)}
                       />
@@ -876,7 +876,7 @@ export default function KnowledgeBaseWizardModal({
                         disabled={!mmrEnabled}
                         value={mmrLambda}
                         onChange={(e) => setMmrLambda(parseFloat(e.target.value))}
-                        className="flex-1 accent-[#07C160]"
+                        className="flex-1 accent-[#047857]"
                       />
                     </div>
                   </div>
@@ -978,7 +978,7 @@ export default function KnowledgeBaseWizardModal({
                       <label className="inline-flex cursor-pointer items-center gap-1.5">
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[#07C160]"
+                          className="h-4 w-4 accent-[#047857]"
                           checked={preserveTables}
                           onChange={(e) => setPreserveTables(e.target.checked)}
                         />
@@ -987,7 +987,7 @@ export default function KnowledgeBaseWizardModal({
                       <label className="inline-flex cursor-pointer items-center gap-1.5">
                         <input
                           type="checkbox"
-                          className="h-4 w-4 accent-[#07C160]"
+                          className="h-4 w-4 accent-[#047857]"
                           checked={enableContextPrefix}
                           onChange={(e) => setEnableContextPrefix(e.target.checked)}
                         />
@@ -1008,7 +1008,7 @@ export default function KnowledgeBaseWizardModal({
                     </div>
                     <input
                       type="checkbox"
-                      className="h-4 w-4 accent-[#07C160]"
+                      className="h-4 w-4 accent-[#047857]"
                       checked={enableParentChild}
                       onChange={(e) => setEnableParentChild(e.target.checked)}
                     />
@@ -1027,7 +1027,7 @@ export default function KnowledgeBaseWizardModal({
                           step={200}
                           value={parentChunkSize}
                           onChange={(e) => setParentChunkSize(Number(e.target.value))}
-                          className="w-full accent-[#07C160]"
+                          className="w-full accent-[#047857]"
                         />
                       </div>
                       <div>
@@ -1041,7 +1041,7 @@ export default function KnowledgeBaseWizardModal({
                           step={50}
                           value={childChunkSize}
                           onChange={(e) => setChildChunkSize(Number(e.target.value))}
-                          className="w-full accent-[#07C160]"
+                          className="w-full accent-[#047857]"
                         />
                       </div>
                     </div>
@@ -1058,7 +1058,7 @@ export default function KnowledgeBaseWizardModal({
                           step={50}
                           value={chunkSize}
                           onChange={(e) => setChunkSize(Number(e.target.value))}
-                          className="w-full accent-[#07C160]"
+                          className="w-full accent-[#047857]"
                         />
                       </div>
                       <div>
@@ -1072,7 +1072,7 @@ export default function KnowledgeBaseWizardModal({
                           step={20}
                           value={chunkOverlap}
                           onChange={(e) => setChunkOverlap(Number(e.target.value))}
-                          className="w-full accent-[#07C160]"
+                          className="w-full accent-[#047857]"
                         />
                       </div>
                     </div>
@@ -1087,7 +1087,7 @@ export default function KnowledgeBaseWizardModal({
                       type="button"
                       disabled={previewing}
                       onClick={runChunkPreview}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#07C160] px-3 text-[11px] font-medium text-white hover:bg-[#06AD56]"
+                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#047857] px-3 text-[11px] font-medium text-white hover:bg-[#065F46]"
                     >
                       <Play className="h-3 w-3" />
                       {previewing ? '预览中...' : '实时试切'}
@@ -1106,7 +1106,7 @@ export default function KnowledgeBaseWizardModal({
                           key={idx}
                           className={`rounded-lg border p-2.5 text-[11px] ${
                             u.chunk_type === 'parent'
-                              ? 'border-[#07C160]/40 bg-[#F2FBF6]'
+                              ? 'border-[#047857]/40 bg-[#F2FBF6]'
                               : u.chunk_type === 'child'
                                 ? 'ml-4 border-[#EAECEF] bg-[#FAFAFA]'
                                 : 'border-[#EAECEF] bg-[#FAFAFA]'
@@ -1120,7 +1120,7 @@ export default function KnowledgeBaseWizardModal({
                             <span className="ml-auto font-mono">{(u.content || '').length} 字</span>
                           </div>
                           {u.context_header && (
-                            <div className="mb-1 text-[10px] text-[#059669]">{u.context_header}</div>
+                            <div className="mb-1 text-[10px] text-[#065F46]">{u.context_header}</div>
                           )}
                           <div className="line-clamp-3 whitespace-pre-wrap text-[#1D2129]">{u.content}</div>
                         </div>
@@ -1150,7 +1150,7 @@ export default function KnowledgeBaseWizardModal({
                   </div>
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-[#07C160]"
+                    className="h-4 w-4 accent-[#047857]"
                     checked={imgEnabled}
                     onChange={(e) => setImgEnabled(e.target.checked)}
                   />
@@ -1232,7 +1232,7 @@ export default function KnowledgeBaseWizardModal({
                   </div>
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-[#07C160]"
+                    className="h-4 w-4 accent-[#047857]"
                     checked={audioEnabled}
                     onChange={(e) => setAudioEnabled(e.target.checked)}
                   />
@@ -1297,7 +1297,7 @@ export default function KnowledgeBaseWizardModal({
                     type="button"
                     disabled={recommendingTags}
                     onClick={recommendGraphTags}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#07C160]/50 bg-[#F2FBF6] px-3 text-xs font-medium text-[#059669] hover:bg-[#E8F8EE]"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#047857]/50 bg-[#F2FBF6] px-3 text-xs font-medium text-[#065F46] hover:bg-[#E6F4EE]"
                   >
                     <Sparkles className="h-3.5 w-3.5" />
                     {recommendingTags ? 'AI 推荐中...' : 'AI 推荐领域标签'}
@@ -1313,7 +1313,7 @@ export default function KnowledgeBaseWizardModal({
                   </div>
                   <input
                     type="checkbox"
-                    className="h-4 w-4 accent-[#07C160]"
+                    className="h-4 w-4 accent-[#047857]"
                     checked={graphEnabled}
                     onChange={(e) => setGraphEnabled(e.target.checked)}
                   />
@@ -1348,7 +1348,7 @@ export default function KnowledgeBaseWizardModal({
                         <label className="inline-flex cursor-pointer items-center gap-1.5">
                           <input
                             type="checkbox"
-                            className="accent-[#07C160]"
+                            className="accent-[#047857]"
                             checked={graphAutoExtract}
                             onChange={(e) => setGraphAutoExtract(e.target.checked)}
                           />
@@ -1357,7 +1357,7 @@ export default function KnowledgeBaseWizardModal({
                         <label className="inline-flex cursor-pointer items-center gap-1.5">
                           <input
                             type="checkbox"
-                            className="accent-[#07C160]"
+                            className="accent-[#047857]"
                             checked={graphAutoFuse}
                             onChange={(e) => setGraphAutoFuse(e.target.checked)}
                           />
@@ -1373,7 +1373,7 @@ export default function KnowledgeBaseWizardModal({
                         {entityTypes.map((tag) => (
                           <span
                             key={tag}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#07C160]/30 bg-white px-2 py-0.5 text-[11px] text-[#1D2129]"
+                            className="inline-flex items-center gap-1 rounded-md border border-[#047857]/30 bg-white px-2 py-0.5 text-[11px] text-[#1D2129]"
                           >
                             {tag}
                             <button
@@ -1409,7 +1409,7 @@ export default function KnowledgeBaseWizardModal({
                                 setNewEntityTag('')
                               }
                             }}
-                            className="rounded-md bg-white p-1 text-[#07C160] hover:bg-[#E8F8EE]"
+                            className="rounded-md bg-white p-1 text-[#047857] hover:bg-[#E6F4EE]"
                           >
                             <Plus className="h-3 w-3" />
                           </button>
@@ -1507,7 +1507,7 @@ export default function KnowledgeBaseWizardModal({
                         step={0.1}
                         value={wikiBoost}
                         onChange={(e) => setWikiBoost(parseFloat(e.target.value))}
-                        className="mt-2 w-full accent-[#07C160]"
+                        className="mt-2 w-full accent-[#047857]"
                       />
                     </div>
                   </div>
@@ -1549,7 +1549,7 @@ export default function KnowledgeBaseWizardModal({
                       </div>
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[#07C160]"
+                        className="h-4 w-4 accent-[#047857]"
                         checked={sw.checked}
                         onChange={(e) => sw.onChange(e.target.checked)}
                       />
@@ -1567,7 +1567,7 @@ export default function KnowledgeBaseWizardModal({
                       </div>
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[#07C160]"
+                        className="h-4 w-4 accent-[#047857]"
                         checked={enableQuestionGen}
                         onChange={(e) => setEnableQuestionGen(e.target.checked)}
                       />
@@ -1610,9 +1610,9 @@ export default function KnowledgeBaseWizardModal({
                     该知识库上传的原始文档与解析提取的内嵌图片将自动归档至平台激活的 S3 兼容对象存储
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#07C160]/40 bg-[#F2FBF6] p-4 text-xs">
+                <div className="rounded-xl border border-[#047857]/40 bg-[#F2FBF6] p-4 text-xs">
                   <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
-                    <HardDrive className="h-4 w-4 text-[#07C160]" />
+                    <HardDrive className="h-4 w-4 text-[#047857]" />
                     当前激活存储：{storageDriver}
                   </div>
                   <div className="mt-2 space-y-1 font-mono text-[11px] text-[#4E5969]">
@@ -1640,7 +1640,7 @@ export default function KnowledgeBaseWizardModal({
               type="button"
               disabled={saving}
               onClick={handleSubmit}
-              className="h-9 rounded-lg bg-[#07C160] px-5 text-xs font-medium text-white transition hover:bg-[#06AD56] disabled:opacity-50"
+              className="h-9 rounded-lg bg-[#047857] px-5 text-xs font-medium text-white transition hover:bg-[#065F46] disabled:opacity-50"
             >
               {saving ? '保存中...' : mode === 'create' ? '创建知识库' : '保存设置'}
             </button>

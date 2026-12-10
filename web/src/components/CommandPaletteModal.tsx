@@ -177,11 +177,11 @@ export default function CommandPaletteModal({
                       onClose()
                     }}
                     className={`flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left text-xs transition ${
-                      isAct ? 'bg-[#E8F8EE] text-[#059669]' : 'text-[#1D2129] hover:bg-[#F7F8FA]'
+                      isAct ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#1D2129] hover:bg-[#F7F8FA]'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#07C160]' : 'text-[#86909C]'}`} />
+                      <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#047857]' : 'text-[#86909C]'}`} />
                       <span className="truncate font-medium">{item.label}</span>
                     </span>
                     <span className="shrink-0 truncate text-[11px] text-[#86909C]">{item.hint}</span>

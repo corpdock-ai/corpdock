@@ -1,4 +1,4 @@
-# CorpDock v2.0.0 纯右路 Agentic RAG 工具全清单（23 内置工具 + 动态 MCP）
+# CorpDock v0.1.1 纯右路 Agentic RAG 工具全清单（23 内置工具 + 动态 MCP）
 
 CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构：不维护割裂的“静态问答流”，而是把企业知识库、图谱、Living Wiki、长期记忆、联网搜索、断网沙箱 SQL 数据分析、离线 Semble 代码检索与企业 MCP 连接器统一拆分为细粒度工具，由大模型按任务自主规划、多轮组合调用，并受**按智能体粒度的工具白名单**与**部门级 SQL 硬隔离**双重约束。
 

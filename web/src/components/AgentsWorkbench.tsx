@@ -48,7 +48,7 @@ interface Props {
   onReload: () => void
 }
 
-const AVATAR_COLORS = ['#07C160', '#0EA5E9', '#10B981', '#7C3AED', '#F59E0B', '#EC4899']
+const AVATAR_COLORS = ['#047857', '#0EA5E9', '#059669', '#7C3AED', '#F59E0B', '#EC4899']
 
 export default function AgentsWorkbench({
   agents,
@@ -66,7 +66,7 @@ export default function AgentsWorkbench({
 
   // Create Modal state
   const [newName, setNewName] = useState('')
-  const [newColor, setNewColor] = useState('#07C160')
+  const [newColor, setNewColor] = useState('#047857')
   const [newDesc, setNewDesc] = useState('')
   const [bindEnterprise, setBindEnterprise] = useState(true)
 
@@ -332,8 +332,8 @@ export default function AgentsWorkbench({
         </div>
 
         {/* Info Banner */}
-        <div className="flex items-start gap-2.5 rounded-xl border border-[#C2ECD3] bg-[#F6FDF9] px-4 py-3 text-xs leading-relaxed text-[#4E5969]">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#059669]" />
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] px-4 py-3 text-xs leading-relaxed text-[#4E5969]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#065F46]" />
           <div>
             <span className="font-semibold text-[#1D2129]">Agent 托管构建中心：</span>
             Agent 是企业级数字员工的核心对象，由角色设定（System Prompt）、BYOK 模型、能力集（Skills / MCP 连接器 / 部门 RAG）与隔离 Docker 沙箱构成；支持版本快照与灰度流量路由、三端 IM 无感接入及实时观测。
@@ -344,7 +344,7 @@ export default function AgentsWorkbench({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#06AD56]"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#065F46]"
           >
             <Plus className="h-4 w-4" />
             创建 Agent
@@ -356,7 +356,7 @@ export default function AgentsWorkbench({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="搜索 Agent 名称或 ID..."
-                className="w-64 rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-3 text-xs text-[#1D2129] outline-none focus:border-[#07C160]"
+                className="w-64 rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-3 text-xs text-[#1D2129] outline-none focus:border-[#047857]"
               />
             </div>
             <button
@@ -390,7 +390,7 @@ export default function AgentsWorkbench({
                       <div className="flex items-center gap-3">
                         <div
                           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
-                          style={{ backgroundColor: ag.avatar_color || '#07C160' }}
+                          style={{ backgroundColor: ag.avatar_color || '#047857' }}
                         >
                           {ag.name.slice(0, 1)}
                         </div>
@@ -400,7 +400,7 @@ export default function AgentsWorkbench({
                               setSelectedId(ag.id)
                               setDetailTab('config')
                             }}
-                            className="whitespace-nowrap font-semibold text-[#059669] hover:underline"
+                            className="whitespace-nowrap font-semibold text-[#065F46] hover:underline"
                           >
                             {ag.name}
                           </button>
@@ -408,7 +408,7 @@ export default function AgentsWorkbench({
                             <span>{ag.id}</span>
                             <button
                               onClick={() => copyText(ag.id)}
-                              className="hover:text-[#059669]"
+                              className="hover:text-[#065F46]"
                               title="复制 ID"
                             >
                               {copiedId === ag.id ? (
@@ -423,7 +423,7 @@ export default function AgentsWorkbench({
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="text-[#1D2129]">{ag.model_name || '默认 BYOK'}</div>
-                      <span className="mt-0.5 inline-block rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#059669]">
+                      <span className="mt-0.5 inline-block rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">
                         {ag.version}
                       </span>
                     </td>
@@ -457,7 +457,7 @@ export default function AgentsWorkbench({
                             : '指定部门'}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 font-medium text-[#059669]">
+                    <td className="whitespace-nowrap px-4 py-3.5 font-medium text-[#065F46]">
                       {ag.session_count ?? 0} 个
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-[#86909C]">
@@ -470,13 +470,13 @@ export default function AgentsWorkbench({
                             setSelectedId(ag.id)
                             setDetailTab('config')
                           }}
-                          className="whitespace-nowrap font-medium text-[#059669] hover:underline"
+                          className="whitespace-nowrap font-medium text-[#065F46] hover:underline"
                         >
                           配置与监控
                         </button>
                         <button
                           onClick={() => handleClone(ag.id)}
-                          className="whitespace-nowrap text-[#4E5969] hover:text-[#059669]"
+                          className="whitespace-nowrap text-[#4E5969] hover:text-[#065F46]"
                         >
                           复制
                         </button>
@@ -521,7 +521,7 @@ export default function AgentsWorkbench({
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="例如：销售助手 / 财务对账专家"
-                    className="w-full rounded-lg border border-[#D9DEE8] px-3 py-2 text-sm text-[#1D2129] outline-none focus:border-[#07C160]"
+                    className="w-full rounded-lg border border-[#D9DEE8] px-3 py-2 text-sm text-[#1D2129] outline-none focus:border-[#047857]"
                   />
                   <div className="mt-1 text-right text-[11px] text-[#86909C]">
                     {newName.length} / 20
@@ -542,7 +542,7 @@ export default function AgentsWorkbench({
                           key={c}
                           onClick={() => setNewColor(c)}
                           className={`h-6 w-6 rounded-full transition ${
-                            newColor === c ? 'ring-2 ring-offset-2 ring-[#07C160]' : ''
+                            newColor === c ? 'ring-2 ring-offset-2 ring-[#047857]' : ''
                           }`}
                           style={{ backgroundColor: c }}
                         />
@@ -558,7 +558,7 @@ export default function AgentsWorkbench({
                     value={newDesc}
                     onChange={(e) => setNewDesc(e.target.value)}
                     placeholder="请输入 Agent 岗位职责描述"
-                    className="w-full rounded-lg border border-[#D9DEE8] p-3 text-xs text-[#1D2129] outline-none focus:border-[#07C160]"
+                    className="w-full rounded-lg border border-[#D9DEE8] p-3 text-xs text-[#1D2129] outline-none focus:border-[#047857]"
                   />
                   <div className="mt-1 text-right text-[11px] text-[#86909C]">
                     {newDesc.length} / 200
@@ -575,7 +575,7 @@ export default function AgentsWorkbench({
                     type="checkbox"
                     checked={bindEnterprise}
                     onChange={(e) => setBindEnterprise(e.target.checked)}
-                    className="h-4 w-4 accent-[#07C160]"
+                    className="h-4 w-4 accent-[#047857]"
                   />
                 </div>
               </div>
@@ -588,7 +588,7 @@ export default function AgentsWorkbench({
                 </button>
                 <button
                   onClick={handleCreateAgent}
-                  className="rounded-lg bg-[#07C160] px-5 py-2 text-xs font-medium text-white hover:bg-[#06AD56]"
+                  className="rounded-lg bg-[#047857] px-5 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
                 >
                   确定创建
                 </button>
@@ -611,7 +611,7 @@ export default function AgentsWorkbench({
         <div className="mb-3 flex items-center justify-between">
           <button
             onClick={() => setSelectedId(null)}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D2129] hover:text-[#059669]"
+            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D2129] hover:text-[#065F46]"
           >
             <ArrowLeft className="h-4 w-4" />
             {selectedAgent.name}
@@ -633,7 +633,7 @@ export default function AgentsWorkbench({
             </select>
             <button
               onClick={() => setShowNewVerModal(true)}
-              className="rounded-lg bg-[#07C160] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#06AD56]"
+              className="rounded-lg bg-[#047857] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#065F46]"
             >
               发布新版本
             </button>
@@ -645,7 +645,7 @@ export default function AgentsWorkbench({
           <div className="flex items-center gap-3">
             <div
               className="flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold text-white"
-              style={{ backgroundColor: selectedAgent.avatar_color || '#07C160' }}
+              style={{ backgroundColor: selectedAgent.avatar_color || '#047857' }}
             >
               {selectedAgent.name.slice(0, 1)}
             </div>
@@ -655,7 +655,7 @@ export default function AgentsWorkbench({
                 <span className="rounded bg-[#E8FFEA] px-1.5 py-0.5 text-[10px] font-medium text-[#00B42A]">
                   已发布
                 </span>
-                <span className="rounded bg-[#E8F8EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#059669]">
+                <span className="rounded bg-[#E6F4EE] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#065F46]">
                   {selectedAgent.version}
                 </span>
               </div>
@@ -697,7 +697,7 @@ export default function AgentsWorkbench({
               }}
               className={`border-b-2 pb-2.5 transition ${
                 detailTab === t.id
-                  ? 'border-[#07C160] text-[#059669]'
+                  ? 'border-[#047857] text-[#065F46]'
                   : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
               }`}
             >
@@ -731,7 +731,7 @@ export default function AgentsWorkbench({
                     onClick={() => setConfigSubTab(st.id as any)}
                     className={`rounded-md px-3 py-1 font-medium transition ${
                       configSubTab === st.id
-                        ? 'bg-white text-[#059669] shadow-2xs'
+                        ? 'bg-white text-[#065F46] shadow-2xs'
                         : 'text-[#4E5969] hover:text-[#1D2129]'
                     }`}
                   >
@@ -748,7 +748,7 @@ export default function AgentsWorkbench({
                   <select
                     value={editModelId}
                     onChange={(e) => setEditModelId(e.target.value)}
-                    className="w-full rounded-lg border border-[#D9DEE8] bg-white px-3 py-2 text-xs text-[#1D2129] outline-none focus:border-[#07C160]"
+                    className="w-full rounded-lg border border-[#D9DEE8] bg-white px-3 py-2 text-xs text-[#1D2129] outline-none focus:border-[#047857]"
                   >
                     {models.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -765,7 +765,7 @@ export default function AgentsWorkbench({
                     rows={6}
                     value={editPrompt}
                     onChange={(e) => setEditPrompt(e.target.value)}
-                    className="w-full rounded-lg border border-[#D9DEE8] p-3 text-xs leading-relaxed text-[#1D2129] outline-none focus:border-[#07C160]"
+                    className="w-full rounded-lg border border-[#D9DEE8] p-3 text-xs leading-relaxed text-[#1D2129] outline-none focus:border-[#047857]"
                   />
                   <div className="mt-1 text-[11px] text-[#86909C]">
                     定义 Agent 的角色、行为规范、引用约束与产物输出路径（`/workspace/outputs/`）
@@ -777,7 +777,7 @@ export default function AgentsWorkbench({
                     rows={2}
                     value={editWelcome}
                     onChange={(e) => setEditWelcome(e.target.value)}
-                    className="w-full rounded-lg border border-[#D9DEE8] p-2.5 text-xs text-[#1D2129] outline-none focus:border-[#07C160]"
+                    className="w-full rounded-lg border border-[#D9DEE8] p-2.5 text-xs text-[#1D2129] outline-none focus:border-[#047857]"
                   />
                 </div>
                 <div>
@@ -788,7 +788,7 @@ export default function AgentsWorkbench({
                     rows={3}
                     value={editStarters}
                     onChange={(e) => setEditStarters(e.target.value)}
-                    className="w-full rounded-lg border border-[#D9DEE8] p-2.5 text-xs text-[#1D2129] outline-none focus:border-[#07C160]"
+                    className="w-full rounded-lg border border-[#D9DEE8] p-2.5 text-xs text-[#1D2129] outline-none focus:border-[#047857]"
                   />
                 </div>
               </div>
@@ -804,7 +804,7 @@ export default function AgentsWorkbench({
                         key={s.id}
                         className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
                           editSkills.includes(s.id)
-                            ? 'border-[#07C160] bg-[#F6FDF9]'
+                            ? 'border-[#047857] bg-[#F2FAF6]'
                             : 'border-[#E5E7EB] hover:bg-[#F8FAFC]'
                         }`}
                       >
@@ -812,7 +812,7 @@ export default function AgentsWorkbench({
                           type="checkbox"
                           checked={editSkills.includes(s.id)}
                           onChange={() => toggleItem(editSkills, s.id, setEditSkills)}
-                          className="mt-0.5 accent-[#07C160]"
+                          className="mt-0.5 accent-[#047857]"
                         />
                         <div>
                           <div className="font-medium text-[#1D2129]">{s.name}</div>
@@ -831,7 +831,7 @@ export default function AgentsWorkbench({
                         key={c.id}
                         className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
                           editConns.includes(c.id)
-                            ? 'border-[#07C160] bg-[#F6FDF9]'
+                            ? 'border-[#047857] bg-[#F2FAF6]'
                             : 'border-[#E5E7EB] hover:bg-[#F8FAFC]'
                         }`}
                       >
@@ -839,7 +839,7 @@ export default function AgentsWorkbench({
                           type="checkbox"
                           checked={editConns.includes(c.id)}
                           onChange={() => toggleItem(editConns, c.id, setEditConns)}
-                          className="mt-0.5 accent-[#07C160]"
+                          className="mt-0.5 accent-[#047857]"
                         />
                         <div>
                           <div className="font-medium text-[#1D2129]">{c.name}</div>
@@ -860,7 +860,7 @@ export default function AgentsWorkbench({
                         key={kb.id}
                         className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 transition ${
                           editKBs.includes(kb.id)
-                            ? 'border-[#07C160] bg-[#F6FDF9]'
+                            ? 'border-[#047857] bg-[#F2FAF6]'
                             : 'border-[#E5E7EB] hover:bg-[#F8FAFC]'
                         }`}
                       >
@@ -868,7 +868,7 @@ export default function AgentsWorkbench({
                           type="checkbox"
                           checked={editKBs.includes(kb.id)}
                           onChange={() => toggleItem(editKBs, kb.id, setEditKBs)}
-                          className="mt-0.5 accent-[#07C160]"
+                          className="mt-0.5 accent-[#047857]"
                         />
                         <div>
                           <div className="font-medium text-[#1D2129]">{kb.name}</div>
@@ -889,7 +889,7 @@ export default function AgentsWorkbench({
                 <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4">
                   <div className="mb-3 flex items-center justify-between">
                     <span className="font-semibold text-[#1D2129]">右路 ReAct 循环与专属 Agentic RAG 调优</span>
-                    <span className="rounded bg-[#E8F8EE] px-2 py-0.5 text-[10px] font-medium text-[#059669]">
+                    <span className="rounded bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
                       纯右路自主调度
                     </span>
                   </div>
@@ -948,7 +948,7 @@ export default function AgentsWorkbench({
                       type="checkbox"
                       checked={editEnableHyDE}
                       onChange={(e) => setEditEnableHyDE(e.target.checked)}
-                      className="h-4 w-4 accent-[#07C160]"
+                      className="h-4 w-4 accent-[#047857]"
                     />
                   </label>
                 </div>
@@ -969,8 +969,8 @@ export default function AgentsWorkbench({
                       onClick={() => setEditEnabledTools([])}
                       className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
                         editEnabledTools.length === 0
-                          ? 'border-[#07C160] bg-[#E8F8EE] text-[#059669]'
-                          : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#07C160]'
+                          ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                          : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#047857]'
                       }`}
                     >
                       全量放行
@@ -992,7 +992,7 @@ export default function AgentsWorkbench({
                           'todo_write',
                         ])
                       }
-                      className="rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+                      className="rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                     >
                       模板：纯合规只读问答
                     </button>
@@ -1012,7 +1012,7 @@ export default function AgentsWorkbench({
                           'skill_read_file',
                         ])
                       }
-                      className="rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+                      className="rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
                     >
                       模板：沙箱数据分析
                     </button>
@@ -1034,7 +1034,7 @@ export default function AgentsWorkbench({
                               key={t.id}
                               className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition ${
                                 checked
-                                  ? 'border-[#C2ECD3] bg-[#F6FDF9]'
+                                  ? 'border-[#A7D7C0] bg-[#F2FAF6]'
                                   : 'border-[#EAECEF] bg-white opacity-70 hover:opacity-100'
                               }`}
                             >
@@ -1052,7 +1052,7 @@ export default function AgentsWorkbench({
                                     setEditEnabledTools([...editEnabledTools, t.id])
                                   }
                                 }}
-                                className="mt-0.5 accent-[#07C160]"
+                                className="mt-0.5 accent-[#047857]"
                               />
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-1.5">
@@ -1063,7 +1063,7 @@ export default function AgentsWorkbench({
                                         ? 'bg-amber-50 text-amber-700'
                                         : t.risk === 'write'
                                           ? 'bg-indigo-50 text-indigo-700'
-                                          : 'bg-[#E8F8EE] text-[#059669]'
+                                          : 'bg-[#E6F4EE] text-[#065F46]'
                                     }`}
                                   >
                                     {t.risk === 'exec' ? '沙箱执行' : t.risk === 'write' ? '写入' : '只读'}
@@ -1097,7 +1097,7 @@ export default function AgentsWorkbench({
                     type="checkbox"
                     checked={editSandbox}
                     onChange={(e) => setEditSandbox(e.target.checked)}
-                    className="h-4 w-4 accent-[#07C160]"
+                    className="h-4 w-4 accent-[#047857]"
                   />
                 </div>
                 <div>
@@ -1118,13 +1118,13 @@ export default function AgentsWorkbench({
             <div className="mt-auto flex items-center gap-2.5 border-t border-[#F1F5F9] pt-4">
               <button
                 onClick={handleSaveConfig}
-                className="rounded-lg bg-[#07C160] px-5 py-2 text-xs font-medium text-white hover:bg-[#06AD56]"
+                className="rounded-lg bg-[#047857] px-5 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
               >
                 保存配置
               </button>
               <button
                 onClick={() => setShowNewVerModal(true)}
-                className="rounded-lg border border-[#EAECEF] bg-white px-4 py-2 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                className="rounded-lg border border-[#EAECEF] bg-white px-4 py-2 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
               >
                 保存并发布新版本
               </button>
@@ -1155,14 +1155,14 @@ export default function AgentsWorkbench({
             <div className="flex items-center gap-2.5">
               <button
                 onClick={() => setShowNewVerModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white hover:bg-[#06AD56]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 创建版本
               </button>
               <button
                 onClick={() => setShowTrafficModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9DEE8] bg-white px-4 py-2 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9DEE8] bg-white px-4 py-2 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
               >
                 <Sliders className="h-3.5 w-3.5" />
                 配置流量路由
@@ -1186,11 +1186,11 @@ export default function AgentsWorkbench({
                   {versions.map((v) => (
                     <tr key={v.id} className="hover:bg-[#F9FAFB]">
                       <td className="px-4 py-3.5">
-                        <span className="rounded bg-[#E8F8EE] px-2 py-0.5 font-mono font-medium text-[#059669]">
+                        <span className="rounded bg-[#E6F4EE] px-2 py-0.5 font-mono font-medium text-[#065F46]">
                           {v.version_tag}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 font-mono font-semibold text-[#059669]">
+                      <td className="px-4 py-3.5 font-mono font-semibold text-[#065F46]">
                         {v.traffic_weight > 0 ? `${v.traffic_weight}%` : '-'}
                       </td>
                       <td className="px-4 py-3.5 text-[#1D2129]">{v.description}</td>
@@ -1203,7 +1203,7 @@ export default function AgentsWorkbench({
                         <div className="inline-flex gap-3 whitespace-nowrap">
                           <button
                             onClick={() => setDiffVersion(v)}
-                            className="whitespace-nowrap text-[#059669] hover:underline"
+                            className="whitespace-nowrap text-[#065F46] hover:underline"
                           >
                             查看 Manifest / 对比
                           </button>
@@ -1258,7 +1258,7 @@ export default function AgentsWorkbench({
                         type="checkbox"
                         checked={enabled}
                         onChange={() => toggleItem(editChannels, ch.key, setEditChannels)}
-                        className="h-4 w-4 accent-[#07C160]"
+                        className="h-4 w-4 accent-[#047857]"
                       />
                     </div>
                     <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-[11px] text-[#4E5969]">
@@ -1273,7 +1273,7 @@ export default function AgentsWorkbench({
             </div>
             <button
               onClick={handleSaveConfig}
-              className="rounded-lg bg-[#07C160] px-5 py-2 text-xs font-medium text-white hover:bg-[#06AD56]"
+              className="rounded-lg bg-[#047857] px-5 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
             >
               保存渠道绑定
             </button>
@@ -1299,7 +1299,7 @@ export default function AgentsWorkbench({
                   onChange={(e) =>
                     setEditAccess((p) => ({ ...p, public_api_enabled: e.target.checked }))
                   }
-                  className="h-4 w-4 accent-[#07C160]"
+                  className="h-4 w-4 accent-[#047857]"
                 />
               </div>
               <div className="rounded-lg bg-[#F8FAFC] p-3 font-mono text-[11px] text-[#1D2129]">
@@ -1321,7 +1321,7 @@ export default function AgentsWorkbench({
                   onChange={(e) =>
                     setEditAccess((p) => ({ ...p, private_vpc_enabled: e.target.checked }))
                   }
-                  className="h-4 w-4 accent-[#07C160]"
+                  className="h-4 w-4 accent-[#047857]"
                 />
               </div>
               <input
@@ -1337,7 +1337,7 @@ export default function AgentsWorkbench({
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Globe className="h-4 w-4 text-[#059669]" />
+                  <Globe className="h-4 w-4 text-[#065F46]" />
                   <div>
                     <div className="text-sm font-semibold text-[#1D2129]">A2A 协同发现开关 (Agent Card)</div>
                     <div className="mt-0.5 text-[#86909C]">
@@ -1351,7 +1351,7 @@ export default function AgentsWorkbench({
                   onChange={(e) =>
                     setEditAccess((p) => ({ ...p, a2a_enabled: e.target.checked }))
                   }
-                  className="h-4 w-4 accent-[#07C160]"
+                  className="h-4 w-4 accent-[#047857]"
                 />
               </div>
               <pre className="max-h-48 overflow-auto rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3 font-mono text-[11px] text-[#1D2129]">
@@ -1361,7 +1361,7 @@ export default function AgentsWorkbench({
 
             <button
               onClick={handleSaveAccess}
-              className="rounded-lg bg-[#07C160] px-5 py-2 text-xs font-medium text-white hover:bg-[#06AD56]"
+              className="rounded-lg bg-[#047857] px-5 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
             >
               保存接入配置
             </button>
@@ -1378,7 +1378,7 @@ export default function AgentsWorkbench({
               <div className="flex flex-wrap gap-2">
                 {[
                   { id: 'traffic', label: '用户流量', dot: 'bg-[#00B42A]' },
-                  { id: 'cost', label: '成本消耗', dot: 'bg-[#07C160]' },
+                  { id: 'cost', label: '成本消耗', dot: 'bg-[#047857]' },
                   { id: 'latency', label: '性能耗时', dot: 'bg-[#7C3AED]' },
                   { id: 'quality', label: '质量状态', dot: 'bg-[#F59E0B]' },
                 ].map((p) => (
@@ -1402,7 +1402,7 @@ export default function AgentsWorkbench({
               </div>
               <button
                 onClick={() => loadDetailData(selectedAgent.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#4E5969] hover:text-[#059669]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#4E5969] hover:text-[#065F46]"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 最近 24 小时 · 刷新数据
@@ -1453,8 +1453,8 @@ export default function AgentsWorkbench({
                     <AreaChart data={metrics?.trend || []}>
                       <defs>
                         <linearGradient id="sessGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10B981" stopOpacity={0.28} />
-                          <stop offset="95%" stopColor="#10B981" stopOpacity={0.02} />
+                          <stop offset="5%" stopColor="#059669" stopOpacity={0.28} />
+                          <stop offset="95%" stopColor="#059669" stopOpacity={0.02} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
@@ -1465,7 +1465,7 @@ export default function AgentsWorkbench({
                         type="monotone"
                         dataKey="sessions"
                         name="活跃 Session"
-                        stroke="#10B981"
+                        stroke="#059669"
                         strokeWidth={2}
                         fill="url(#sessGrad)"
                       />
@@ -1524,7 +1524,7 @@ export default function AgentsWorkbench({
               ) : (
                 <div className="space-y-3">
                   {(metrics?.top_tools || []).map((t, i) => {
-                    const colors = ['#10B981', '#165DFF', '#06B6D4', '#7C3AED', '#F59E0B']
+                    const colors = ['#059669', '#165DFF', '#06B6D4', '#7C3AED', '#F59E0B']
                     const pct = Math.round((t.count / maxToolCount) * 100)
                     return (
                       <div key={t.name} className="flex items-center gap-3 text-xs">
@@ -1566,7 +1566,7 @@ export default function AgentsWorkbench({
               value={newVerDesc}
               onChange={(e) => setNewVerDesc(e.target.value)}
               placeholder="输入本次版本变更说明，例如：优化销售报表提示词并新增财务合规 Skill"
-              className="mt-4 w-full rounded-lg border border-[#D9DEE8] p-3 text-xs text-[#1D2129] outline-none focus:border-[#07C160]"
+              className="mt-4 w-full rounded-lg border border-[#D9DEE8] p-3 text-xs text-[#1D2129] outline-none focus:border-[#047857]"
             />
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -1577,7 +1577,7 @@ export default function AgentsWorkbench({
               </button>
               <button
                 onClick={handlePublishVersion}
-                className="rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white"
+                className="rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white"
               >
                 确认发布
               </button>
@@ -1595,7 +1595,7 @@ export default function AgentsWorkbench({
             <div className="mt-4 space-y-3">
               {versions.map((v) => (
                 <div key={v.id} className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-semibold text-[#059669]">{v.version_tag}</span>
+                  <span className="font-mono font-semibold text-[#065F46]">{v.version_tag}</span>
                   <div className="flex items-center gap-1.5">
                     <input
                       type="number"
@@ -1621,7 +1621,7 @@ export default function AgentsWorkbench({
               </button>
               <button
                 onClick={handleSaveTraffic}
-                className="rounded-lg bg-[#07C160] px-4 py-2 text-xs font-medium text-white"
+                className="rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white"
               >
                 保存路由
               </button>
@@ -1636,7 +1636,7 @@ export default function AgentsWorkbench({
           <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl">
             <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <GitBranch className="h-4 w-4 text-[#059669]" />
+                <GitBranch className="h-4 w-4 text-[#065F46]" />
                 <span className="text-sm font-semibold text-[#1D2129]">
                   版本 {diffVersion.version_tag} · Manifest v2.0 与 Prompt 详情
                 </span>

@@ -303,7 +303,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
   return (
     <div className="mx-auto max-w-[1480px] space-y-4 p-6">
       {toast && (
-        <div className="fixed right-6 bottom-6 z-50 rounded-xl border border-[#07C160]/30 bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
+        <div className="fixed right-6 bottom-6 z-50 rounded-xl border border-[#047857]/30 bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
           {toast}
         </div>
       )}
@@ -311,13 +311,13 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
       {/* Top Wiki Space Header & Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
             <BookOpen className="h-5 w-5" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-[#1D2129]">企业 Living Wiki 中心</span>
-              <span className="rounded-full border border-[#07C160]/25 bg-[#E8F8EE] px-2 py-0.5 text-[10px] font-medium text-[#059669]">
+              <span className="rounded-full border border-[#047857]/25 bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
                 WeKnora 活文档 + 私有代码仓 Semble DeepWiki
               </span>
             </div>
@@ -336,7 +336,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
               </select>
               <button
                 onClick={() => setShowCreateSpace((v) => !v)}
-                className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 新建空间
@@ -394,14 +394,14 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             <button
               onClick={handleGenerateWiki}
               disabled={generating}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#07C160] px-3.5 text-xs font-medium text-white hover:bg-[#06AD56] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
             >
               <Sparkles className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
               {generating ? 'AI 合成中...' : '一键生成 / 刷新 Wiki'}
             </button>
             <button
               onClick={handleSyncToKB}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
               title="将当前 Wiki 全部页面同步写入知识库 RAG"
             >
               <Database className="h-3.5 w-3.5" />
@@ -409,7 +409,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             </button>
             <a
               href={`/api/v1/wikis/${activeSpace.id}/export`}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#4E5969] hover:border-[#07C160] hover:text-[#059669]"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]"
               title="导出全部 Markdown ZIP 并自动归档到对象存储"
             >
               <Download className="h-3.5 w-3.5" />
@@ -421,7 +421,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
 
       {/* Create Space Drawer */}
       {showCreateSpace && (
-        <div className="space-y-3 rounded-2xl border border-[#07C160]/30 bg-[#E8F8EE]/35 p-4">
+        <div className="space-y-3 rounded-2xl border border-[#047857]/30 bg-[#E6F4EE]/35 p-4">
           <div className="text-xs font-semibold text-[#1D2129]">新建双源企业 Wiki 空间</div>
           <div className="grid gap-3 sm:grid-cols-4">
             <div>
@@ -473,7 +473,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             <div className="flex items-end gap-2">
               <button
                 onClick={handleCreateSpace}
-                className="h-8 flex-1 rounded-lg bg-[#07C160] px-3 text-xs font-medium text-white hover:bg-[#06AD56]"
+                className="h-8 flex-1 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46]"
               >
                 确认创建
               </button>
@@ -495,7 +495,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             {activeSpace.source_type === 'code' ? (
               <FileCode2 className="h-3.5 w-3.5 text-violet-600" />
             ) : (
-              <BookOpen className="h-3.5 w-3.5 text-[#059669]" />
+              <BookOpen className="h-3.5 w-3.5 text-[#065F46]" />
             )}
             <span>{activeSpace.progress_note}</span>
           </div>
@@ -523,7 +523,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             <span className="text-xs font-semibold text-[#1D2129]">Wiki 目录树 ({pages.length})</span>
             <button
               onClick={() => setShowCreatePage((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#059669] hover:bg-[#E8F8EE]"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#065F46] hover:bg-[#E6F4EE]"
             >
               <Plus className="h-3 w-3" />
               新建页
@@ -540,7 +540,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
               />
               <button
                 onClick={handleCreateManualPage}
-                className="h-7 rounded-lg bg-[#07C160] px-2.5 text-xs text-white"
+                className="h-7 rounded-lg bg-[#047857] px-2.5 text-xs text-white"
               >
                 添加
               </button>
@@ -570,7 +570,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                       isChild ? 'pl-5' : ''
                     } ${
                       active
-                        ? 'border-[#07C160] bg-[#E8F8EE]/65 font-semibold text-[#059669]'
+                        ? 'border-[#047857] bg-[#E6F4EE]/65 font-semibold text-[#065F46]'
                         : 'border-transparent text-[#1D2129] hover:bg-[#F7F8FA]'
                     }`}
                   >
@@ -629,7 +629,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                       <button
                         onClick={handleSavePage}
                         disabled={savingPage}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#07C160] px-3 text-xs font-medium text-white hover:bg-[#06AD56]"
+                        className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#047857] px-3 text-xs font-medium text-white hover:bg-[#065F46]"
                       >
                         <Save className="h-3.5 w-3.5" />
                         {savingPage ? '保存中...' : '保存修订'}
@@ -644,7 +644,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                   ) : (
                     <button
                       onClick={startEdit}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       在线编辑
@@ -672,7 +672,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                   </div>
                 </div>
               ) : (
-                <article className="max-w-none text-sm text-[#1D2129] [&_blockquote]:my-3 [&_blockquote]:rounded-r-lg [&_blockquote]:border-l-4 [&_blockquote]:border-[#07C160] [&_blockquote]:bg-[#E8F8EE]/45 [&_blockquote]:px-3.5 [&_blockquote]:py-2 [&_code]:rounded [&_code]:bg-[#F2F3F5] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12px] [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-5 [&_h2]:mb-2.5 [&_h2]:border-b [&_h2]:border-[#F2F3F5] [&_h2]:pb-1.5 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_p]:leading-7 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-[#1D2129] [&_pre]:p-3.5 [&_pre]:text-xs [&_pre]:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#E5E7EB] [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-xs [&_th]:border [&_th]:border-[#E5E7EB] [&_th]:bg-[#F7F8FA] [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5">
+                <article className="max-w-none text-sm text-[#1D2129] [&_blockquote]:my-3 [&_blockquote]:rounded-r-lg [&_blockquote]:border-l-4 [&_blockquote]:border-[#047857] [&_blockquote]:bg-[#E6F4EE]/45 [&_blockquote]:px-3.5 [&_blockquote]:py-2 [&_code]:rounded [&_code]:bg-[#F2F3F5] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12px] [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-5 [&_h2]:mb-2.5 [&_h2]:border-b [&_h2]:border-[#F2F3F5] [&_h2]:pb-1.5 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_p]:leading-7 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-[#1D2129] [&_pre]:p-3.5 [&_pre]:text-xs [&_pre]:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#E5E7EB] [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-xs [&_th]:border [&_th]:border-[#E5E7EB] [&_th]:bg-[#F7F8FA] [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     urlTransform={(url) => url}
@@ -696,7 +696,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                             <button
                               type="button"
                               onClick={() => jumpToWikiTarget(target)}
-                              className="mx-0.5 inline-flex items-center gap-0.5 rounded bg-[#E8F8EE] px-1.5 py-0.5 text-xs font-medium text-[#059669] hover:bg-[#07C160] hover:text-white"
+                              className="mx-0.5 inline-flex items-center gap-0.5 rounded bg-[#E6F4EE] px-1.5 py-0.5 text-xs font-medium text-[#065F46] hover:bg-[#047857] hover:text-white"
                             >
                               <Link2 className="h-3 w-3" />
                               {children}
@@ -725,7 +725,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             <button
               onClick={() => setRightTab('links')}
               className={`rounded-md py-1 font-medium ${
-                rightTab === 'links' ? 'bg-white text-[#059669] shadow-2xs' : 'text-[#4E5969]'
+                rightTab === 'links' ? 'bg-white text-[#065F46] shadow-2xs' : 'text-[#4E5969]'
               }`}
             >
               反链与溯源
@@ -733,7 +733,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             <button
               onClick={() => setRightTab('revisions')}
               className={`rounded-md py-1 font-medium ${
-                rightTab === 'revisions' ? 'bg-white text-[#059669] shadow-2xs' : 'text-[#4E5969]'
+                rightTab === 'revisions' ? 'bg-white text-[#065F46] shadow-2xs' : 'text-[#4E5969]'
               }`}
             >
               历史 ({revisions.length})
@@ -744,7 +744,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                 if (activeSpaceId) runLint(activeSpaceId)
               }}
               className={`rounded-md py-1 font-medium ${
-                rightTab === 'lint' ? 'bg-white text-[#059669] shadow-2xs' : 'text-[#4E5969]'
+                rightTab === 'lint' ? 'bg-white text-[#065F46] shadow-2xs' : 'text-[#4E5969]'
               }`}
             >
               Lint 诊断
@@ -755,7 +755,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             <div className="space-y-4 text-xs">
               <div>
                 <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2129]">
-                  <Link2 className="h-3.5 w-3.5 text-[#059669]" />
+                  <Link2 className="h-3.5 w-3.5 text-[#065F46]" />
                   反向链接 Backlinks ({activePage.backlinks?.length || 0})
                 </div>
                 {activePage.backlinks && activePage.backlinks.length > 0 ? (
@@ -764,7 +764,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                       <button
                         key={bl.page_id}
                         onClick={() => setActivePageId(bl.page_id)}
-                        className="flex w-full items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] px-2.5 py-1.5 text-left hover:border-[#07C160] hover:text-[#059669]"
+                        className="flex w-full items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] px-2.5 py-1.5 text-left hover:border-[#047857] hover:text-[#065F46]"
                       >
                         <span className="truncate font-medium">{bl.title}</span>
                         <span className="text-[10px] text-[#86909C]">{bl.page_type}</span>
@@ -786,7 +786,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                     <button
                       key={t}
                       onClick={() => jumpToWikiTarget(t)}
-                      className="rounded-md bg-[#E8F8EE] px-2 py-0.5 text-[11px] text-[#059669] hover:bg-[#07C160] hover:text-white"
+                      className="rounded-md bg-[#E6F4EE] px-2 py-0.5 text-[11px] text-[#065F46] hover:bg-[#047857] hover:text-white"
                     >
                       [[{t}]]
                     </button>
@@ -821,7 +821,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
           {rightTab === 'revisions' && (
             <div className="space-y-2 text-xs">
               <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
-                <History className="h-3.5 w-3.5 text-[#059669]" />
+                <History className="h-3.5 w-3.5 text-[#065F46]" />
                 版本历史快照（WeKnora 规范）
               </div>
               {revisions.length === 0 ? (
@@ -840,7 +840,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                     </div>
                     <button
                       onClick={() => handleRestoreRevision(rv.revision)}
-                      className="mt-2 inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-medium text-[#059669] hover:border-[#07C160]"
+                      className="mt-2 inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] font-medium text-[#065F46] hover:border-[#047857]"
                     >
                       <RotateCcw className="h-2.5 w-2.5" />
                       回滚到此版本
@@ -860,7 +860,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                 </div>
                 <button
                   onClick={() => activeSpaceId && runLint(activeSpaceId)}
-                  className="rounded-lg border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:text-[#059669]"
+                  className="rounded-lg border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:text-[#065F46]"
                   title="重新体检"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />

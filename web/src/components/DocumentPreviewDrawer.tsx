@@ -80,7 +80,7 @@ export default function DocumentPreviewDrawer({
         {/* Top Clean Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAECEF] px-6 py-4">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E8F8EE] text-[#059669]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E6F4EE] text-[#065F46]">
               <BookOpen className="h-4.5 w-4.5" />
             </div>
             <div className="min-w-0">
@@ -104,7 +104,7 @@ export default function DocumentPreviewDrawer({
                   {images.length > 0 && (
                     <>
                       <span>·</span>
-                      <span className="text-[#059669]">{images.length} 张归档图</span>
+                      <span className="text-[#065F46]">{images.length} 张归档图</span>
                     </>
                   )}
                   {doc.object_key && (
@@ -123,7 +123,7 @@ export default function DocumentPreviewDrawer({
               <button
                 type="button"
                 onClick={onOpenChunks}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
               >
                 <Eye className="h-3.5 w-3.5" />
                 切片管理
@@ -133,7 +133,7 @@ export default function DocumentPreviewDrawer({
               <button
                 type="button"
                 onClick={onOpenRechunk}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#07C160] hover:text-[#059669]"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
               >
                 <Scissors className="h-3.5 w-3.5" />
                 一键重切
@@ -144,7 +144,7 @@ export default function DocumentPreviewDrawer({
               onClick={copyMarkdown}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#4E5969] hover:bg-[#FAFAFA]"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-[#07C160]" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? <Check className="h-3.5 w-3.5 text-[#047857]" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? '已复制' : '复制全文'}
             </button>
             <button
@@ -164,7 +164,7 @@ export default function DocumentPreviewDrawer({
             onClick={() => setTab('markdown')}
             className={`inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition ${
               tab === 'markdown'
-                ? 'border-[#07C160] text-[#059669]'
+                ? 'border-[#047857] text-[#065F46]'
                 : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
             }`}
           >
@@ -176,7 +176,7 @@ export default function DocumentPreviewDrawer({
             onClick={() => setTab('images')}
             className={`inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition ${
               tab === 'images'
-                ? 'border-[#07C160] text-[#059669]'
+                ? 'border-[#047857] text-[#065F46]'
                 : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
             }`}
           >
@@ -216,7 +216,7 @@ export default function DocumentPreviewDrawer({
                     </a>
                     <div className="space-y-1 border-t border-[#F2F3F5] p-3.5 text-xs">
                       <div className="flex items-center justify-between text-[11px] text-[#86909C]">
-                        <span className="font-mono font-semibold text-[#059669]">Chunk #{im.chunk_index}</span>
+                        <span className="font-mono font-semibold text-[#065F46]">Chunk #{im.chunk_index}</span>
                         {im.heading_path && <span className="truncate">§ {im.heading_path}</span>}
                       </div>
                       <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-[#4E5969]">
@@ -234,14 +234,14 @@ export default function DocumentPreviewDrawer({
             {headings.length > 0 && (
               <aside className="hidden w-60 shrink-0 overflow-y-auto border-r border-[#EAECEF] bg-[#FAFAFA] p-4 lg:block">
                 <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#4E5969]">
-                  <ListTree className="h-3.5 w-3.5 text-[#07C160]" />
+                  <ListTree className="h-3.5 w-3.5 text-[#047857]" />
                   文档目录结构 ({headings.length})
                 </div>
                 <div className="space-y-1">
                   {headings.map((h, i) => (
                     <div
                       key={`${h}-${i}`}
-                      className="truncate rounded-md px-2 py-1 text-[11px] text-[#4E5969] hover:bg-white hover:text-[#059669]"
+                      className="truncate rounded-md px-2 py-1 text-[11px] text-[#4E5969] hover:bg-white hover:text-[#065F46]"
                       title={h}
                     >
                       {h}
@@ -255,7 +255,7 @@ export default function DocumentPreviewDrawer({
                       {doc.tags.map((tg) => (
                         <span
                           key={tg}
-                          className="rounded bg-[#E8F8EE] px-1.5 py-0.5 text-[10px] font-medium text-[#059669]"
+                          className="rounded bg-[#E6F4EE] px-1.5 py-0.5 text-[10px] font-medium text-[#065F46]"
                         >
                           #{tg}
                         </span>
@@ -269,8 +269,8 @@ export default function DocumentPreviewDrawer({
             {/* Right Rendered Markdown */}
             <div className="flex-1 overflow-y-auto p-7">
               {doc.summary && (
-                <div className="mb-5 rounded-xl border border-[#C2ECD3] bg-[#E8F8EE]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
-                  <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#059669]">
+                <div className="mb-5 rounded-xl border border-[#A7D7C0] bg-[#E6F4EE]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
+                  <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#065F46]">
                     <Layers className="h-3.5 w-3.5" />
                     自动摘要
                   </div>

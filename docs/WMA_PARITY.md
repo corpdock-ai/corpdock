@@ -1,8 +1,8 @@
-# WorkBuddy Enterprise + WeKnora v0.9 vs CorpDock v1.0.0 全量功能对齐核对矩阵
+# WorkBuddy Enterprise + WeKnora v0.9 vs CorpDock v0.1.1 全量功能对齐核对矩阵
 
-> 基于 WorkBuddy Enterprise 官方全部非 OpenAPI 章节（36 份文档）与 WeKnora v0.9.1 核心特性逐项核对，同时坚守 CorpDock「**100 人以下中小企业 · 单机 3 容器 ~58 MiB 内存 · 全链路可插拔**」定位。
+> 基于 WorkBuddy Enterprise 官方全部非 OpenAPI 章节（36 份文档）与 WeKnora v0.9.1 核心特性逐项核对，同时坚守 CorpDock「**100 人以下中小企业 · 单机 6 容器 ~396 MiB 内存 · 全链路可插拔**」定位。
 
-| 模块分组 | 对标功能点（WorkBuddy Enterprise / WeKnora） | CorpDock v1.0.0 落地实现 | 对齐状态 |
+| 模块分组 | 对标功能点（WorkBuddy Enterprise / WeKnora） | CorpDock v0.1.1 落地实现 | 对齐状态 |
 | --- | --- | --- | --- |
 | **员工门户 · 应用广场** | 企业已发布数字员工广场、按部门视角过滤、精选技能推荐、快捷指令直达 | `EmployeePortalPage.tsx` + `/api/v1/portal/overview` 一键带 Agent/Skill/KB 直达对话 | ✅ 已对齐 |
 | **智能体构建 · Agents** | Agents 列表、双栏配置与实时测试、Manifest v2.0 多版本流量路由与 Diff、渠道与 VPC/A2A 接入、Recharts 监控大盘 | `AgentsWorkbench.tsx` + `agent_versions` + `agent-card.json` + 真实指标聚合 | ✅ 已对齐 |
