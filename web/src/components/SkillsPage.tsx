@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { DepartmentItem, SkillItem, UserItem, apiHeaders, apiJSON, downloadWithAuth } from '../lib/api'
+import { ENTERPRISE_SKILL_TEMPLATES, EnterpriseSkillTemplate } from '../lib/skillTemplates'
 import PolicyManagerPanel from './PolicyManagerPanel'
 
 interface SkillFile {
@@ -91,9 +92,10 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
   const [showBatchScope, setShowBatchScope] = useState(false)
   const [batchDepts, setBatchDepts] = useState<string[]>(['dept-root'])
 
-  // Create / ZIP upload modal
+  // Create / ZIP upload / Enterprise Template modal
   const [showCreate, setShowCreate] = useState(false)
-  const [createMode, setCreateMode] = useState<'zip' | 'manual'>('zip')
+  const [createMode, setCreateMode] = useState<'template' | 'zip' | 'manual'>('template')
+  const [installingTplSlug, setInstallingTplSlug] = useState<string | null>(null)
   const [newSlug, setNewSlug] = useState('')
   const [newName, setNewName] = useState('')
   const [newCatId, setNewCatId] = useState('cat-l2-data')
@@ -232,6 +234,37 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
     await openSkillIDE(ideSkill)
     await loadAll()
     onReloadGlobal()
+  }
+
+  async function installSkillTemplate(tpl: EnterpriseSkillTemplate) {
+    setInstallingTplSlug(tpl.slug)
+    try {
+      const catMatch = l2Cats.find((c) => c.id === tpl.category_id)?.id || l2Cats[0]?.id || tpl.category_id
+      const res = await apiJSON<{ id: string; scan_report: ScanReport }>('/api/v1/skills', {
+        method: 'POST',
+        body: JSON.stringify({
+          slug: tpl.slug,
+          name: tpl.name,
+          category_id: catMatch,
+          version: tpl.version,
+          description: tpl.description,
+          content_md: tpl.content_md,
+          files: tpl.files,
+          save_and_enable: newSaveEnable,
+        }),
+      })
+      notify(
+        res.scan_report?.status === 'blocked'
+          ? `模板《${tpl.name}》已安装，但命中高危扫描项已阻断启用`
+          : `已一键安装企业技能模板《${tpl.name}》（含 ${tpl.files.length} 个文件，已通过安全扫描）`,
+      )
+      await loadAll()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify(`模板安装失败：${e?.message || '未知错误'}`)
+    } finally {
+      setInstallingTplSlug(null)
+    }
   }
 
   async function createManualSkill() {
@@ -447,6 +480,16 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               {toast}
             </span>
           )}
+          <button
+            onClick={() => {
+              setCreateMode('template')
+              setShowCreate(true)
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#E6F4EE] px-3.5 py-2 text-xs font-medium text-[#065F46] hover:bg-[#D1FAE5]"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            企业场景模板库
+          </button>
           <button
             onClick={() => {
               setCreateMode('zip')
@@ -1336,9 +1379,10 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               </button>
             </div>
             <div className="space-y-4 p-5 text-xs">
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {[
-                  { id: 'zip', label: '上传 .zip 技能包（推荐 · 含 scripts/references）' },
+                  { id: 'template', label: '中小企业场景模板（一键安装）' },
+                  { id: 'zip', label: '上传 .zip 技能包（含 scripts/references）' },
                   { id: 'manual', label: '在线新建技能骨架' },
                 ].map((m) => (
                   <button
@@ -1355,98 +1399,145 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">显示名称</label>
-                  <input
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="如：合同风控审查技能"
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">技能标识 (slug)</label>
-                  <input
-                    value={newSlug}
-                    onChange={(e) => setNewSlug(e.target.value)}
-                    placeholder="如：contract-audit（ZIP 可自动读取）"
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">所属二级分类</label>
-                  <select
-                    value={newCatId}
-                    onChange={(e) => setNewCatId(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
-                  >
-                    {l2Cats.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">版本号</label>
-                  <input
-                    value={newVer}
-                    onChange={(e) => setNewVer(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">描述（直接影响 Agent 触发判断）</label>
-                <input
-                  value={newDesc}
-                  onChange={(e) => setNewDesc(e.target.value)}
-                  placeholder="一句话写清适用场景与输入输出约定"
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
-                />
-              </div>
-
-              {createMode === 'zip' ? (
-                <div className="rounded-xl border border-dashed border-[#047857]/50 bg-[#F5F9FF] p-5 text-center">
-                  <input
-                    ref={zipRef}
-                    type="file"
-                    accept=".zip"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0]
-                      if (f) handleZipUpload(f)
-                    }}
-                  />
-                  <p className="text-xs font-medium text-[#1D2129]">
-                    规范目录结构：根目录含 <code className="text-[#065F46]">SKILL.md</code>，可选{' '}
-                    <code>manifest.yaml</code> / <code>scripts/</code> / <code>references/</code> / <code>assets/</code>
-                  </p>
-                  <p className="mt-1 text-[11px] text-[#86909C]">上传后自动校验 Zip-Slip 并运行静态安全扫描</p>
-                  <button
-                    disabled={zipUploading}
-                    onClick={() => zipRef.current?.click()}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    {zipUploading ? '解压并扫描中...' : '选择本地 .zip 技能包上传'}
-                  </button>
+              {createMode === 'template' ? (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {ENTERPRISE_SKILL_TEMPLATES.map((tpl) => {
+                    const installed = skills.some((s) => s.slug === tpl.slug)
+                    const busy = installingTplSlug === tpl.slug
+                    return (
+                      <div
+                        key={tpl.slug}
+                        className="flex flex-col justify-between rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-3.5 transition hover:border-[#047857]/50 hover:bg-white"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-[#1D2129]">{tpl.name}</span>
+                            <span className="rounded-full bg-[#E6F4EE] px-2 py-0.5 text-[10px] font-medium text-[#065F46]">
+                              {tpl.badge}
+                            </span>
+                          </div>
+                          <div className="mt-1 font-mono text-[10px] text-[#86909C]">
+                            {tpl.slug} · {tpl.files.length} 个技能文件
+                          </div>
+                          <p className="mt-2 text-[11px] leading-relaxed text-[#4E5969]">{tpl.description}</p>
+                        </div>
+                        <div className="mt-3 flex items-center justify-between border-t border-[#F2F3F5] pt-2.5">
+                          <span className="text-[10px] text-[#86909C]">
+                            含 SKILL.md + references 规范
+                          </span>
+                          <button
+                            type="button"
+                            disabled={installed || busy}
+                            onClick={() => installSkillTemplate(tpl)}
+                            className={`rounded-lg px-3 py-1 text-[11px] font-medium transition ${
+                              installed
+                                ? 'border border-[#A7D7C0] bg-[#E6F4EE] text-[#065F46]'
+                                : 'bg-[#047857] text-white hover:bg-[#065F46] disabled:opacity-50'
+                            }`}
+                          >
+                            {installed ? '✓ 已安装' : busy ? '安装扫描中...' : '一键安装'}
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               ) : (
-                <div>
-                  <label className="mb-1 block font-medium text-[#1D2129]">SKILL.md 初始内容（创建后可在多文件 IDE 中继续添加 scripts/）</label>
-                  <textarea
-                    rows={6}
-                    value={newMD}
-                    onChange={(e) => setNewMD(e.target.value)}
-                    className="w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3 font-mono text-xs"
-                  />
-                </div>
+                <>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">显示名称</label>
+                      <input
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                        placeholder="如：合同风控审查技能"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">技能标识 (slug)</label>
+                      <input
+                        value={newSlug}
+                        onChange={(e) => setNewSlug(e.target.value)}
+                        placeholder="如：contract-audit（ZIP 可自动读取）"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">所属二级分类</label>
+                      <select
+                        value={newCatId}
+                        onChange={(e) => setNewCatId(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+                      >
+                        {l2Cats.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">版本号</label>
+                      <input
+                        value={newVer}
+                        onChange={(e) => setNewVer(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-medium text-[#1D2129]">描述（直接影响 Agent 触发判断）</label>
+                    <input
+                      value={newDesc}
+                      onChange={(e) => setNewDesc(e.target.value)}
+                      placeholder="一句话写清适用场景与输入输出约定"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                    />
+                  </div>
+
+                  {createMode === 'zip' ? (
+                    <div className="rounded-xl border border-dashed border-[#047857]/50 bg-[#F2FAF6] p-5 text-center">
+                      <input
+                        ref={zipRef}
+                        type="file"
+                        accept=".zip"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0]
+                          if (f) handleZipUpload(f)
+                        }}
+                      />
+                      <p className="text-xs font-medium text-[#1D2129]">
+                        规范目录结构：根目录含 <code className="text-[#065F46]">SKILL.md</code>，可选{' '}
+                        <code>manifest.yaml</code> / <code>scripts/</code> / <code>references/</code> / <code>assets/</code>
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#86909C]">上传后自动校验 Zip-Slip 并运行静态安全扫描</p>
+                      <button
+                        disabled={zipUploading}
+                        onClick={() => zipRef.current?.click()}
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-4 py-2 text-xs font-medium text-white hover:bg-[#065F46]"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        {zipUploading ? '解压并扫描中...' : '选择本地 .zip 技能包上传'}
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="mb-1 block font-medium text-[#1D2129]">SKILL.md 初始内容（创建后可在多文件 IDE 中继续添加 scripts/）</label>
+                      <textarea
+                        rows={6}
+                        value={newMD}
+                        onChange={(e) => setNewMD(e.target.value)}
+                        className="w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3 font-mono text-xs"
+                      />
+                    </div>
+                  )}
+                </>
               )}
 
               <label className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">

@@ -14,10 +14,12 @@ import {
   Check,
   Copy,
   GitBranch,
+  GitCompare,
   Globe,
   Info,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Sliders,
   Sparkles,
@@ -39,6 +41,7 @@ import {
   formatMs,
 } from '../lib/api'
 import AgentChatPanel from './AgentChatPanel'
+import { computeLineDiff } from '../lib/textDiff'
 
 interface Props {
   agents: AgentItem[]
@@ -114,6 +117,10 @@ export default function AgentsWorkbench({
   const [showTrafficModal, setShowTrafficModal] = useState(false)
   const [trafficWeights, setTrafficWeights] = useState<Record<string, number>>({})
   const [diffVersion, setDiffVersion] = useState<AgentVersionItem | null>(null)
+  const [diffCompareId, setDiffCompareId] = useState<string>('current')
+  const [diffTab, setDiffTab] = useState<'prompt' | 'manifest'>('prompt')
+  const [diffOnlyChanges, setDiffOnlyChanges] = useState(false)
+  const [rollingBackVer, setRollingBackVer] = useState(false)
   const [metrics, setMetrics] = useState<AgentMetricsResp | null>(null)
   const [monitorCategory, setMonitorCategory] = useState<'traffic' | 'cost' | 'latency' | 'quality'>('traffic')
   const [agentCardJSON, setAgentCardJSON] = useState<string>('')
@@ -235,7 +242,7 @@ export default function AgentsWorkbench({
       }),
     })
     onReload()
-    flash(`Agent 配置、${toolCatalog.length || 27} 工具白名单与 RAG 参数已保存并实时生效`)
+    flash(`Agent 配置、${toolCatalog.length || 33} 工具白名单与 RAG 参数已保存并实时生效`)
   }
 
   async function handlePublishVersion() {
@@ -253,6 +260,25 @@ export default function AgentsWorkbench({
     onReload()
     loadDetailData(selectedAgent.id)
     flash('新版本已发布并自动切换为 100% 主流版本')
+  }
+
+  async function handleRollbackVersion(ver: AgentVersionItem) {
+    if (!selectedAgent) return
+    if (!window.confirm(`确认将智能体回滚到版本 ${ver.version_tag} 并自动切换 100% 流量？`)) return
+    setRollingBackVer(true)
+    try {
+      await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions/${ver.id}/rollback`, {
+        method: 'POST',
+      })
+      setDiffVersion(null)
+      onReload()
+      await loadDetailData(selectedAgent.id)
+      flash(`已回滚至版本 ${ver.version_tag} 并切流 100%`)
+    } catch (e: any) {
+      flash(`回滚失败: ${e?.message || '未知错误'}`)
+    } finally {
+      setRollingBackVer(false)
+    }
   }
 
   async function handleSaveTraffic() {
@@ -1249,11 +1275,25 @@ export default function AgentsWorkbench({
                       <td className="whitespace-nowrap px-4 py-3.5 text-right">
                         <div className="inline-flex gap-3 whitespace-nowrap">
                           <button
-                            onClick={() => setDiffVersion(v)}
+                            onClick={() => {
+                              setDiffCompareId('current')
+                              setDiffTab('prompt')
+                              setDiffOnlyChanges(false)
+                              setDiffVersion(v)
+                            }}
                             className="whitespace-nowrap text-[#065F46] hover:underline"
                           >
-                            查看 Manifest / 对比
+                            Diff 对比 / Manifest
                           </button>
+                          {v.traffic_weight < 100 && (
+                            <button
+                              disabled={rollingBackVer}
+                              onClick={() => handleRollbackVersion(v)}
+                              className="whitespace-nowrap text-indigo-600 hover:underline disabled:opacity-50"
+                            >
+                              回滚切流
+                            </button>
+                          )}
                           {v.traffic_weight === 0 && (
                             <button
                               onClick={async () => {
@@ -1677,38 +1717,175 @@ export default function AgentsWorkbench({
         </div>
       )}
 
-      {/* Modal: Manifest v2.0 & Prompt Diff */}
-      {diffVersion && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <GitBranch className="h-4 w-4 text-[#065F46]" />
-                <span className="text-sm font-semibold text-[#1D2129]">
-                  版本 {diffVersion.version_tag} · Manifest v2.0 与 Prompt 详情
-                </span>
+      {/* Modal: Manifest v2.0 & Prompt LCS Line Diff + 1-Click Rollback */}
+      {diffVersion && selectedAgent && (() => {
+        const compareTarget =
+          diffCompareId === 'current'
+            ? {
+                label: '当前编辑态 / 最新运行配置',
+                prompt: editPrompt,
+                manifest: {
+                  version: '2.0',
+                  system_prompt: editPrompt,
+                  skills: editSkills.map((id) => ({ type: 'skill', id, version: 'latest' })),
+                  mcp_servers: editConns.map((id) => ({ id })),
+                  metadata: { welcome_message: editWelcome },
+                },
+              }
+            : (() => {
+                const other = versions.find((v) => v.id === diffCompareId)
+                return {
+                  label: other ? `版本 ${other.version_tag}` : '当前编辑态',
+                  prompt: other?.system_prompt ?? editPrompt,
+                  manifest: other?.manifest ?? {},
+                }
+              })()
+        const oldText =
+          diffTab === 'prompt'
+            ? diffVersion.system_prompt || ''
+            : JSON.stringify(diffVersion.manifest || {}, null, 2)
+        const newText =
+          diffTab === 'prompt'
+            ? compareTarget.prompt || ''
+            : JSON.stringify(compareTarget.manifest || {}, null, 2)
+        const diff = computeLineDiff(oldText, newText)
+        const visibleRows = diffOnlyChanges ? diff.rows.filter((r) => r.kind !== 'same') : diff.rows
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[1px]">
+            <div className="flex max-h-[86vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#EAECEF] bg-white shadow-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] px-5 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#E6F4EE] text-[#065F46]">
+                    <GitCompare className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-semibold text-[#1D2129]">
+                      版本 {diffVersion.version_tag} 行级差异对比（LCS Diff）
+                    </div>
+                    <div className="text-[11px] text-[#86909C]">
+                      基准快照 {diffVersion.version_tag} → 目标 {compareTarget.label}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700">
+                    +{diff.added}
+                  </span>
+                  <span className="rounded-md bg-rose-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-700">
+                    -{diff.removed}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={rollingBackVer}
+                    onClick={() => handleRollbackVersion(diffVersion)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#047857] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    {rollingBackVer ? '回滚中...' : `回滚并切流 100% 到 ${diffVersion.version_tag}`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiffVersion(null)}
+                    className="rounded-lg p-1 text-[#86909C] hover:bg-[#F3F4F6] hover:text-[#1D2129]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-              <button onClick={() => setDiffVersion(null)}>
-                <X className="h-4 w-4 text-[#86909C]" />
-              </button>
-            </div>
-            <div className="grid gap-4 md:grid-cols-2 text-xs">
-              <div>
-                <div className="mb-1.5 font-medium text-[#4E5969]">版本 System Prompt</div>
-                <pre className="max-h-64 overflow-auto rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3 whitespace-pre-wrap text-[#1D2129]">
-                  {diffVersion.system_prompt}
-                </pre>
+
+              {/* Controls Strip */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F2F3F5] bg-[#F8FAFC] px-5 py-2.5 text-xs">
+                <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setDiffTab('prompt')}
+                    className={`rounded-md px-3 py-1 font-medium transition ${
+                      diffTab === 'prompt' ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#4E5969]'
+                    }`}
+                  >
+                    System Prompt 差异
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiffTab('manifest')}
+                    className={`rounded-md px-3 py-1 font-medium transition ${
+                      diffTab === 'manifest' ? 'bg-[#E6F4EE] text-[#065F46]' : 'text-[#4E5969]'
+                    }`}
+                  >
+                    Manifest v2.0 JSON 差异
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1.5 text-[#4E5969]">
+                    <span>对比目标：</span>
+                    <select
+                      value={diffCompareId}
+                      onChange={(e) => setDiffCompareId(e.target.value)}
+                      className="h-7 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs text-[#1D2129]"
+                    >
+                      <option value="current">当前编辑态 / 最新运行配置</option>
+                      {versions
+                        .filter((v) => v.id !== diffVersion.id)
+                        .map((v) => (
+                          <option key={v.id} value={v.id}>
+                            版本 {v.version_tag} ({v.traffic_weight}%)
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-[#4E5969]">
+                    <input
+                      type="checkbox"
+                      checked={diffOnlyChanges}
+                      onChange={(e) => setDiffOnlyChanges(e.target.checked)}
+                      className="accent-[#047857]"
+                    />
+                    仅显示变更行
+                  </label>
+                </div>
               </div>
-              <div>
-                <div className="mb-1.5 font-medium text-[#4E5969]">Manifest v2.0 JSON</div>
-                <pre className="max-h-64 overflow-auto rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3 font-mono text-[11px] text-[#1D2129]">
-                  {JSON.stringify(diffVersion.manifest, null, 2)}
-                </pre>
+
+              {/* Unified LCS Line Diff View */}
+              <div className="flex-1 overflow-auto bg-[#FCFCFD] font-mono text-[11px] leading-relaxed">
+                {visibleRows.length === 0 ? (
+                  <div className="py-16 text-center font-sans text-xs text-[#86909C]">
+                    该维度下两版本内容完全一致，无行级差异。
+                  </div>
+                ) : (
+                  <table className="w-full border-collapse">
+                    <tbody>
+                      {visibleRows.map((row, idx) => (
+                        <tr
+                          key={idx}
+                          className={
+                            row.kind === 'add'
+                              ? 'bg-emerald-50/80 text-emerald-950'
+                              : row.kind === 'del'
+                                ? 'bg-rose-50/80 text-rose-950'
+                                : 'text-[#4E5969]'
+                          }
+                        >
+                          <td className="w-10 select-none border-r border-[#EAECEF] px-2 py-0.5 text-right text-[10px] text-[#9CA3AF]">
+                            {row.oldLine ?? ''}
+                          </td>
+                          <td className="w-10 select-none border-r border-[#EAECEF] px-2 py-0.5 text-right text-[10px] text-[#9CA3AF]">
+                            {row.newLine ?? ''}
+                          </td>
+                          <td className="w-6 select-none px-1.5 py-0.5 text-center font-bold">
+                            {row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' '}
+                          </td>
+                          <td className="whitespace-pre-wrap break-all px-2 py-0.5">{row.text || ' '}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
     </div>
   )
 }

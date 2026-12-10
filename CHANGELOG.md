@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.30] - 2026-12-10
+### Added & Fixed — Agent Version LCS Diff & 1-Click Rollback, SMB Skill Starter Templates & Nil-Slice SQL Fix
+- **1-Click Agent Version Rollback & Traffic Cutover (`POST /api/v1/agents/{id}/versions/{vid}/rollback`)**: Restores an immutable `agent_versions` snapshot (`model_provider_id`, `system_prompt`, `welcome_message`, `starter_prompts`, `skill_ids`, `connector_ids`, `kb_ids`) onto the live Agent and shifts 100% traffic cleanly with full audit trail.
+- **Shared LCS Line-Level Diff (`web/src/lib/textDiff.ts` + `AgentsWorkbench.tsx` + `WikiRevisionDiffModal.tsx`)**: Upgraded the Agent Version Diff Modal from static side-by-side text to an interactive unified LCS diff comparing any snapshot against either the current draft or any sibling version across both **System Prompt** and **Manifest v2.0 JSON** (with `+N/-M` stats, changes-only filter, and inline 1-click rollback).
+- **Chinese SMB 1-Click Skill Starter Library (`web/src/lib/skillTemplates.ts` + `SkillsPage.tsx`)**: Added 4 curated multi-file enterprise starter bundles (**合同条款风控审查**, **管理层周报与经营复盘**, **招投标文件合规体检**, **销售与财务表格自动透视**) with `SKILL.md` + `references/*.md` installed in one click through CorpDock's static security scanner.
+- **Bugfix (`wma_handlers.go`)**: Fixed `SQLSTATE 23502` NOT-NULL crash when `POST /api/v1/agents` or `PUT /api/v1/agents/{id}` omitted `skill_ids`, `connector_ids`, `kb_ids`, or `starter_prompts`.
+
 ## [0.1.29] - 2026-12-10
 ### Added & Hardened — Enterprise Knowledge Base Document Lifecycle (Drag-Drop, Original-File Re-Parse, Batch Ops & Upload Security)
 - **Original-File One-Click Re-Parse (`POST /api/v1/knowledge-bases/{id}/documents/{docId}/reparse`)**: Fetches archived original binaries directly from Object Storage (RustFS / S3 / OSS) and re-runs the KB's latest DocParser / VLM Vision / Audio ASR + chunking + embedding pipeline in place without re-uploading.

@@ -238,6 +238,45 @@ func (s *Server) handleDeleteAgentVersion(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": vid})
 }
 
+// handleRollbackAgentVersion restores an immutable agent_versions snapshot back onto the live Agent
+// and switches 100% traffic routing cleanly to the restored version.
+func (s *Server) handleRollbackAgentVersion(w http.ResponseWriter, r *http.Request) {
+	aid := r.PathValue("id")
+	vid := r.PathValue("vid")
+	var vTag, sys, wel string
+	var mid *string
+	var starters json.RawMessage
+	var skills, conns, kbs []string
+	err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT version_tag, model_provider_id, system_prompt, welcome_message, COALESCE(starter_prompts,'[]'::jsonb),
+		       COALESCE(skill_ids,'{}'), COALESCE(connector_ids,'{}'), COALESCE(kb_ids,'{}')
+		FROM agent_versions
+		WHERE id=$1 AND agent_id=$2
+	`, vid, aid).Scan(&vTag, &mid, &sys, &wel, &starters, &skills, &conns, &kbs)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "目标版本快照不存在"})
+		return
+	}
+	_, err = s.store.Pool.Exec(r.Context(), `
+		UPDATE agents
+		SET model_provider_id=$2, system_prompt=$3, welcome_message=$4, starter_prompts=$5::jsonb,
+		    skill_ids=$6, connector_ids=$7, kb_ids=$8, version=$9, updated_at=NOW()
+		WHERE id=$1
+	`, aid, mid, sys, wel, string(starters), nonNilSlice(skills), nonNilSlice(conns), nonNilSlice(kbs), vTag)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE agent_versions SET traffic_weight=0 WHERE agent_id=$1`, aid)
+	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE agent_versions SET traffic_weight=100 WHERE id=$1 AND agent_id=$2`, vid, aid)
+	s.audit(r.Context(), r, "rollback_agent_version", "agent_version", vid, map[string]any{
+		"agent_id": aid, "version_tag": vTag,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "agent_id": aid, "version_id": vid, "version_tag": vTag, "traffic_weight": 100,
+	})
+}
+
 // handleAgentMetrics aggregates live KPI metrics, trend charts, and Top-10 Tool usage distribution for an Agent.
 func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 	aid := r.PathValue("id")

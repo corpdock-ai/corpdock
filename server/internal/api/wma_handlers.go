@@ -180,7 +180,7 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	if len(body.AllowedDeptIDs) == 0 {
 		body.AllowedDeptIDs = []string{"dept-root"}
 	}
-	startersJSON, _ := json.Marshal(body.StarterPrompts)
+	startersJSON, _ := json.Marshal(nonNilSlice(body.StarterPrompts))
 	channelsJSON, _ := json.Marshal(body.Channels)
 	var mid *string
 	if body.ModelProviderID != "" {
@@ -190,7 +190,7 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	_, err := s.store.Pool.Exec(r.Context(), `
 		INSERT INTO agents (id, slug, name, description, welcome_message, starter_prompts, model_provider_id, system_prompt, skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy, allowed_dept_ids)
 		VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15)
-	`, id, body.Slug, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), mid, body.SystemPrompt, body.SkillIDs, body.ConnectorIDs, body.KBIDs, string(channelsJSON), body.SandboxEnabled, body.NetworkPolicy, body.AllowedDeptIDs)
+	`, id, body.Slug, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), mid, body.SystemPrompt, nonNilSlice(body.SkillIDs), nonNilSlice(body.ConnectorIDs), nonNilSlice(body.KBIDs), string(channelsJSON), body.SandboxEnabled, body.NetworkPolicy, nonNilSlice(body.AllowedDeptIDs))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -260,7 +260,7 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 		    enabled_tools=$15, max_iterations=$16, rag_top_k=$17, rerank_mode=$18, enable_hyde=$19,
 		    updated_at=NOW()
 		WHERE id=$1
-	`, id, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), body.SystemPrompt, mid, body.SandboxEnabled, body.NetworkPolicy, body.Enabled, body.SkillIDs, body.ConnectorIDs, body.KBIDs, string(chJSON), body.EnabledTools, body.MaxIterations, body.RAGTopK, body.RerankMode, body.EnableHyDE)
+	`, id, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), body.SystemPrompt, mid, body.SandboxEnabled, body.NetworkPolicy, body.Enabled, nonNilSlice(body.SkillIDs), nonNilSlice(body.ConnectorIDs), nonNilSlice(body.KBIDs), string(chJSON), nonNilSlice(body.EnabledTools), body.MaxIterations, body.RAGTopK, body.RerankMode, body.EnableHyDE)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
