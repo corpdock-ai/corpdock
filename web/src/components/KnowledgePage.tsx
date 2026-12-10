@@ -1643,12 +1643,53 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
                         {h.neighbor_context}
                       </div>
                     )}
-                    <div className="flex flex-wrap items-center gap-3 border-t border-[#F2F3F5] pt-2 font-mono text-[10px] text-[#86909C]">
-                      <span>向量分: {h.vector_score.toFixed(3)}</span>
-                      <span>关键词(pg_trgm): {h.keyword_score.toFixed(3)}</span>
-                      <span>RRF: {h.rrf_score.toFixed(3)}</span>
-                      {h.rerank_score > 0 && <span className="text-violet-600">Rerank: {h.rerank_score.toFixed(3)}</span>}
-                      <span className="ml-auto">库: {h.kb_name}</span>
+                    <div className="space-y-2 border-t border-[#F2F3F5] pt-2.5">
+                      <div className="grid gap-2 sm:grid-cols-3 text-[10px]">
+                        {[
+                          { label: '向量语义', val: h.vector_score, color: 'bg-[#047857]' },
+                          { label: '关键词 pg_trgm', val: h.keyword_score, color: 'bg-teal-600' },
+                          { label: h.rerank_score > 0 ? 'Rerank 精排' : 'RRF 融合', val: h.rerank_score > 0 ? h.rerank_score : Math.min(1, h.rrf_score * 30), raw: h.rerank_score > 0 ? h.rerank_score : h.rrf_score, color: 'bg-violet-600' },
+                        ].map((m) => (
+                          <div key={m.label} className="space-y-0.5">
+                            <div className="flex items-center justify-between font-mono text-[#86909C]">
+                              <span>{m.label}</span>
+                              <span className="text-[#1D2129]">{(m.raw ?? m.val).toFixed(3)}</span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F2F3F5]">
+                              <div
+                                className={`h-full rounded-full ${m.color}`}
+                                style={{ width: `${Math.min(100, Math.max(4, Math.round(m.val * 100)))}%` }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] text-[#86909C]">
+                        <span>知识库：{h.kb_name} · doc_id: {h.document_id}</span>
+                        {h.document_id && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewDoc({
+                                id: h.document_id,
+                                kb_id: h.kb_id || selectedKB.id,
+                                filename: h.title,
+                                doc_type: 'document',
+                                parser_used: '',
+                                chunk_count: 0,
+                                vector_count: 0,
+                                char_count: 0,
+                                status: 'indexed',
+                                created_at: '',
+                              } as KBDocItem)
+                            }
+                            className="inline-flex items-center gap-1 rounded-md border border-[#A7D7C0] bg-[#F2FAF6] px-2 py-0.5 font-sans text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+                          >
+                            <Eye className="h-3 w-3" />
+                            阅读原文
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))
@@ -2394,7 +2435,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
         )}
         {/* Document Online Reader Drawer (Markdown + Mermaid + TOC + Archived Images) */}
         <DocumentPreviewDrawer
-          kbId={selectedKB.id}
+          kbId={previewDoc?.kb_id || selectedKB.id}
           docId={previewDoc?.id || null}
           onClose={() => setPreviewDoc(null)}
           onOpenChunks={() => {

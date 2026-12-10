@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.48] - 2026-12-10
+### Security Fix & Polished — KB Search Server-Side RBAC Anti-Spoofing & Retrieval Playground Visual Breakdown
+- **P1 Security Fix: KB Search Department Spoofing Protection (`wma_handlers.go`, `kb_search_rbac_test.go`)**: Hardened `POST /api/v1/knowledge-bases/search` with `enforceSearchRBAC` + `canAccessKB` filtering so non-`super_admin` callers can NEVER spoof arbitrary `user_dept_ids` or query unauthorized `kb_ids` (spoofing attempts are clamped to `p.DeptChain` and audited as `rbac_denied`), while `super_admin` retains multi-department RBAC simulation.
+- **Retrieval Playground 2.0 (`web/src/components/KnowledgePage.tsx`)**: Added visual 3-channel score breakdown bars (**向量语义**, **关键词 pg_trgm**, **Rerank 精排 / RRF 融合**) and a direct **阅读原文** button on every search hit opening `DocumentPreviewDrawer` (cross-KB aware via `previewDoc?.kb_id`).
+
 ## [0.1.47] - 2026-12-10
 ### Fixed & Added — Embed Rate-Limit Port-Bypass Fix & Eval Workbench Case Editor + JSON Import/Export
 - **Security Fix: Public Embed Rate Limiter & Audit Client IP (`workbuddy_v7_handlers.go`, `router.go`, `embed_rate_test.go`)**: Replaced raw `r.RemoteAddr` (which included ephemeral TCP ports and allowed bypassing per-minute limits on new connections!) with `extractClientIP(r)` (honoring `X-Forwarded-For` / `X-Real-IP` and stripping port) in both `handleEmbedPublicChat` and `s.audit(...)`.

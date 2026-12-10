@@ -728,11 +728,63 @@ func (s *Server) handleUploadKBDoc(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"id": docID, "kb_id": kbID, "filename": body.Filename, "status": "indexed"})
 }
 
+// enforceSearchRBAC prevents non-super_admin users from spoofing arbitrary user_dept_ids
+// in /api/v1/knowledge-bases/search while allowing super_admin to simulate any department in the RBAC debugger.
+func enforceSearchRBAC(p RequestPrincipal, body drivers.AdvancedSearchRequest) (drivers.AdvancedSearchRequest, bool) {
+	if p.IsSuperAdmin() {
+		return body, false
+	}
+	allowedSet := make(map[string]bool, len(p.DeptChain))
+	for _, d := range p.DeptChain {
+		allowedSet[d] = true
+	}
+	spoofed := false
+	if len(body.UserDeptIDs) == 0 {
+		spoofed = true
+	} else {
+		for _, reqDept := range body.UserDeptIDs {
+			if !allowedSet[reqDept] {
+				spoofed = true
+				break
+			}
+		}
+	}
+	deptCopy := make([]string, len(p.DeptChain))
+	copy(deptCopy, p.DeptChain)
+	if len(deptCopy) == 0 {
+		deptCopy = []string{"dept-root"}
+	}
+	body.UserDeptIDs = deptCopy
+	return body, spoofed
+}
+
 func (s *Server) handleSearchKB(w http.ResponseWriter, r *http.Request) {
 	var body drivers.AdvancedSearchRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
+	}
+	p := PrincipalFromContext(r.Context())
+	var spoofed bool
+	body, spoofed = enforceSearchRBAC(p, body)
+	if spoofed {
+		s.audit(r.Context(), r, "rbac_denied", "knowledge_base", "search", map[string]any{
+			"reason":   "clamped_spoofed_user_dept_ids",
+			"enforced": body.UserDeptIDs,
+		})
+	}
+	if !p.IsSuperAdmin() && len(body.KBIDs) > 0 {
+		safeKBs := make([]string, 0, len(body.KBIDs))
+		for _, kid := range body.KBIDs {
+			if s.canAccessKB(r.Context(), kid) {
+				safeKBs = append(safeKBs, kid)
+			}
+		}
+		if len(safeKBs) == 0 {
+			writeJSON(w, http.StatusOK, map[string]any{"items": []any{}, "engine_used": "rbac_blocked", "latency_ms": 0})
+			return
+		}
+		body.KBIDs = safeKBs
 	}
 	if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
 		resp, err := pgk.AdvancedSearch(r.Context(), body)
