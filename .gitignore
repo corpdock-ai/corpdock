@@ -25,3 +25,6 @@ web/.vite/
 data/
 tmp/
 backups/
+
+# TypeScript incremental build info
+*.tsbuildinfo
