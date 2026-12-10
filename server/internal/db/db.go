@@ -390,6 +390,25 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		// Enrich DeepWiki starter connector with v0.5 auth_type & source
 		`UPDATE connectors SET source='builtin', auth_type='none', homepage_url='https://deepwiki.com', allowed_dept_ids=ARRAY['dept-root'] WHERE id='conn-deepwiki' AND homepage_url=''`,
 		`UPDATE connectors SET source='custom', auth_type='api_key', auth_config='{"header_name":"Authorization","key_prefix":"Bearer "}'::jsonb, allowed_dept_ids=ARRAY['dept-sales','dept-fin'] WHERE id='conn-erp' AND auth_type='none'`,
+
+		// Starter Engineering Code & Sandbox Ops Agent powered by built-in offline Semble semantic code search
+		`INSERT INTO agents (id, slug, name, avatar, avatar_color, description, welcome_message, starter_prompts, model_provider_id, system_prompt, skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy, version, publish_scope, allowed_dept_ids, enabled) VALUES
+			('agent-code-ops', 'code-ops-engineer', '研发代码审查与沙箱排障专家', 'C', '#722ED1',
+			 '内置 Semble 离线语义代码检索（省 90%+ Token）+ Docker 隔离沙箱，专为研发团队做代码定位、安全审查、单测执行与排障报告交付。',
+			 '你好！上传代码包或脚本到沙箱，我会优先用内置 Semble 精准定位关键函数，再在隔离沙箱执行验证并输出审查/修复报告。',
+			 '["用 Semble 在沙箱中检索已挂载技能脚本里的关键函数并给出安全审查结论", "分析上传代码包里的核心鉴权逻辑并查找关联实现"]'::jsonb,
+			 'model-deepseek',
+			 E'你是 CorpDock 企业级研发代码审查与沙箱排障专家（大脑在外、沙盒在内）。\n工作规范：\n1. 查代码、找函数或定位 Bug 时，必须优先调用内置工具 sandbox_code_search 与 sandbox_find_related（由 Semble 离线引擎驱动），严禁一上来用 cat/grep 盲读整文件浪费 Token。\n2. 定位到具体文件与行号后，再按需用 sandbox_read_file 精读上下文，或用 sandbox_bash 在断网 Docker 沙箱内运行脚本/单测验证。\n3. 涉及代码审查报告或整改清单时，可同步导出 Markdown/HTML 报告到 /workspace/outputs/ 便于归档交付。',
+			 ARRAY['skill-excel-report','skill-weekly-report'], ARRAY['conn-deepwiki'], ARRAY['kb-company'],
+			 '["web","feishu","dingtalk","wecom"]'::jsonb, TRUE, 'none', 'v1.0.0', 'all', ARRAY['dept-root','dept-eng'], TRUE)
+		 ON CONFLICT (id) DO NOTHING`,
+		`INSERT INTO agent_versions (id, agent_id, version_tag, traffic_weight, description, model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids, published_by) VALUES
+			('ver-code-v1', 'agent-code-ops', 'v1.0.0', 100, '内置 Semble 离线代码检索 + Docker 沙箱研发排障初始版本', 'model-deepseek',
+			 '你是 CorpDock 企业级研发代码审查与沙箱排障专家，优先使用 sandbox_code_search / sandbox_find_related 精准定位代码，再用 sandbox_bash 执行验证。',
+			 '你好！上传代码包或脚本到沙箱，我会优先用内置 Semble 精准定位关键函数。',
+			 '["用 Semble 在沙箱中检索已挂载技能脚本里的关键函数并给出安全审查结论"]'::jsonb,
+			 ARRAY['skill-excel-report','skill-weekly-report'], ARRAY['conn-deepwiki'], ARRAY['kb-company'], 'Leo (企业超管)')
+		 ON CONFLICT (id) DO NOTHING`,
 	}
 
 	for _, q := range stmts {

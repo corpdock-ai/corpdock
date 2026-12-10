@@ -1060,8 +1060,30 @@ func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]bou
 	if ag.SandboxEnabled {
 		tools = append(tools,
 			&schema.ToolInfo{
+				Name: "sandbox_code_search",
+				Desc: "【优先用于查代码】使用内置 Semble（Model2Vec 静态词向量 + BM25 + Tree-Sitter 语法切片，纯 CPU 离线运行）按自然语言在沙箱 /workspace/ 中精准定位相关函数、类、配置与行号，比 grep + 读整文件节省 90%+ Token。查代码/排障/审查前优先调用本工具。",
+				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+					"query":             {Type: schema.String, Desc: "自然语言问题或代码语义描述（如 'JWT token verification' 或 '审批拦截逻辑'）", Required: true},
+					"path":              {Type: schema.String, Desc: "沙箱 /workspace 内的相对子目录（默认 /workspace，如 uploads/repo 或 skills）", Required: false},
+					"content":           {Type: schema.String, Desc: "索引内容类型：code（默认，仅代码）| docs（文档）| config（配置）| all（全部）", Required: false},
+					"top_k":             {Type: schema.Integer, Desc: "返回最相关代码片段数量（默认 5，上限 15）", Required: false},
+					"max_snippet_lines": {Type: schema.Integer, Desc: "每条片段最多返回行数（默认 35，上限 80）", Required: false},
+				}),
+			},
+			&schema.ToolInfo{
+				Name: "sandbox_find_related",
+				Desc: "使用内置 Semble 查找与指定代码文件及行号在语义和结构上高度相关的其他代码片段（如调用方、配套实现、同模式处理函数），适合影响面分析与代码重构。",
+				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+					"file_path": {Type: schema.String, Desc: "相对 repo path 的源文件路径（如 internal/gov/webhook.go）", Required: true},
+					"line":      {Type: schema.Integer, Desc: "目标行号（从 1 开始）", Required: true},
+					"path":      {Type: schema.String, Desc: "沙箱 /workspace 内的仓库根目录（默认 /workspace）", Required: false},
+					"content":   {Type: schema.String, Desc: "内容类型：code（默认）| docs | config | all", Required: false},
+					"top_k":     {Type: schema.Integer, Desc: "返回相关片段数（默认 5，上限 15）", Required: false},
+				}),
+			},
+			&schema.ToolInfo{
 				Name: "sandbox_bash",
-				Desc: "在隔离的 Linux Docker 沙箱容器中执行 bash 或 python3 命令（已预装 pandas/openpyxl/matplotlib/docx/pptx/markitdown）。最终交付文件请写入 /workspace/outputs/。",
+				Desc: "在隔离的 Linux Docker 沙箱容器中执行 bash 或 python3 命令（已预装 pandas/openpyxl/matplotlib/docx/pptx/markitdown/semble）。最终交付文件请写入 /workspace/outputs/。",
 				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
 					"command": {Type: schema.String, Desc: "要执行的 Shell 命令", Required: true},
 				}),
@@ -1368,6 +1390,86 @@ func (e *EinoAgentEngine) executeTool(
 			}
 		}
 		return fmt.Sprintf("无权访问技能 %s 或技能未挂载", slug), map[string]any{"ok": false}
+
+	case "sandbox_code_search":
+		q, _ := args["query"].(string)
+		p, _ := args["path"].(string)
+		ct, _ := args["content"].(string)
+		topK := 0
+		if v, ok := args["top_k"].(float64); ok {
+			topK = int(v)
+		}
+		maxLines := 0
+		if v, ok := args["max_snippet_lines"].(float64); ok {
+			maxLines = int(v)
+		}
+		cmd, err := buildSembleSearchCmd(q, p, ct, topK, maxLines)
+		if err != nil {
+			return err.Error(), map[string]any{"ok": false, "engine": "semble"}
+		}
+		rtID, err := e.ensureSandbox(ctx, req, ag)
+		if err != nil {
+			return "启动隔离沙箱失败: " + err.Error(), map[string]any{"ok": false, "engine": "semble"}
+		}
+		started := time.Now()
+		res, err := e.sandbox.Exec(ctx, rtID, cmd)
+		durMs := time.Since(started).Milliseconds()
+		if err != nil {
+			return "Semble 代码检索失败: " + err.Error(), map[string]any{"ok": false, "engine": "semble"}
+		}
+		out := strings.TrimSpace(res.Stdout)
+		if out == "" && strings.TrimSpace(res.Stderr) != "" {
+			out = strings.TrimSpace(res.Stderr)
+		}
+		if out == "" {
+			out = "未在指定路径检索到匹配的代码片段。"
+		}
+		if r := []rune(out); len(r) > 6000 {
+			out = string(r[:6000]) + "\n...(Semble 结果已按 6000 字截断)"
+		}
+		return fmt.Sprintf("[Semble 离线语义代码检索 · 耗时 %dms · 路径 %s]\n\n%s", durMs, cmd[3], out), map[string]any{
+			"ok": res.ExitCode == 0, "engine": "semble-offline", "path": cmd[3], "duration_ms": durMs,
+		}
+
+	case "sandbox_find_related":
+		fp, _ := args["file_path"].(string)
+		line := 1
+		if v, ok := args["line"].(float64); ok && int(v) > 0 {
+			line = int(v)
+		}
+		p, _ := args["path"].(string)
+		ct, _ := args["content"].(string)
+		topK := 0
+		if v, ok := args["top_k"].(float64); ok {
+			topK = int(v)
+		}
+		cmd, err := buildSembleRelatedCmd(fp, line, p, ct, topK, 35)
+		if err != nil {
+			return err.Error(), map[string]any{"ok": false, "engine": "semble"}
+		}
+		rtID, err := e.ensureSandbox(ctx, req, ag)
+		if err != nil {
+			return "启动隔离沙箱失败: " + err.Error(), map[string]any{"ok": false, "engine": "semble"}
+		}
+		started := time.Now()
+		res, err := e.sandbox.Exec(ctx, rtID, cmd)
+		durMs := time.Since(started).Milliseconds()
+		if err != nil {
+			return "Semble 关联代码查找失败: " + err.Error(), map[string]any{"ok": false, "engine": "semble"}
+		}
+		out := strings.TrimSpace(res.Stdout)
+		if out == "" && strings.TrimSpace(res.Stderr) != "" {
+			out = strings.TrimSpace(res.Stderr)
+		}
+		if out == "" {
+			out = "未找到与该位置语义相关的其他代码片段。"
+		}
+		if r := []rune(out); len(r) > 6000 {
+			out = string(r[:6000]) + "\n...(Semble 结果已按 6000 字截断)"
+		}
+		return fmt.Sprintf("[Semble 关联代码定位 · %s:%d · 耗时 %dms]\n\n%s", fp, line, durMs, out), map[string]any{
+			"ok": res.ExitCode == 0, "engine": "semble-offline", "file": fp, "line": line, "duration_ms": durMs,
+		}
 
 	case "sandbox_bash":
 		cmdStr, _ := args["command"].(string)

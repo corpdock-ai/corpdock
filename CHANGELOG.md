@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Built-in Offline Semble Code Search Tools (`sandbox/Dockerfile`, `server/internal/drivers/semble_tools.go`, `eino_agent.go`)**:
+  - Pre-installed MinishLab `semble` (MIT, pure CPU Model2Vec + BM25 + Tree-Sitter) and pre-baked offline dense/sparse weights into `corpdock/sandbox:latest` (`HF_HOME=/opt/semble-hf`, `HF_HUB_OFFLINE=1`, `XDG_CACHE_HOME=/workspace/.semble-cache`), running 100% offline inside `--network=none` sandboxes with **0 MiB** extra idle RAM on `corpdock-server`
+  - Added two shell-free built-in Eino tools (`sandbox_code_search`, `sandbox_find_related`) with strict `/workspace` confinement, URL blocking, and CLI flag-injection guards + unit tests (`semble_tools_test.go`)
+  - Seeded built-in **`研发代码审查与沙箱排障专家` (`agent-code-ops`)** starter agent template
+
 ### Planned (M2)
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards

@@ -31,7 +31,7 @@
 ## 核心特性
 
 - **纯自主 Agent（拒绝繁琐拖拉拽工作流）**：基于 **CloudWeGo Eino** 的自主规划循环、长对话自动摘要压缩、多轮指代改写、跨会话长期记忆（`memory_save`）、断点持久化与人工审批中断（HITL）。
-- **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸、10 规则静态恶意技能拦截与 SSRF/DLP 脱敏防线）中完成，密钥零入箱。
+- **「大脑在外，沙盒在内」安全架构**：API Key、MCP 凭据、会话状态与权限审批留在受信任的 Go 控制面；代码执行、**离线 Semble 语义代码检索（`sandbox_code_search` / `sandbox_find_related`）**与文件交付在断网隔离的 Docker 沙箱（`/workspace/uploads` → `/workspace/outputs`，含 15 分钟闲置回收、防软链接逃逸、10 规则静态恶意技能拦截与 SSRF/DLP 脱敏防线）中完成，密钥零入箱。
 - **全面对标 WorkBuddy 企业版 + WeKnora v0.9（v1.0.0 全功能版）**：
   - **超轻 3 容器底座**：单机 `corpdock-postgres` + `corpdock-server` + `corpdock-web` 总空闲内存仅 **~58 MiB**（零 Redis/Neo4j/ES/MinIO 负担），2C4G 小机 3 分钟跑通。
   - **企业技能 2.0**：标准多文件技能包（`SKILL.md`/`manifest.yaml`/`scripts/`/`references/`/`assets/`）、安全 ZIP 导入导出（Zip-Slip 防护）、10 规则静态扫描与风险特批审计、二级分类、精选技能、统一策略引擎（`屏蔽 > 限定交集 > 可见范围` + 权限查询）、调用统计与真实沙箱 `/workspace/skills/<slug>/` 挂载执行。
