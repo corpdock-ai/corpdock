@@ -273,7 +273,7 @@ export default function SettingsModal({
       onClick={onClose}
     >
       <div
-        className="relative flex h-[88vh] w-[95vw] max-w-[1240px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
+        className="relative flex h-[92vh] w-[96vw] max-w-[1240px] flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl sm:h-[88vh] sm:w-[95vw] md:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
         {toast && (
@@ -283,8 +283,47 @@ export default function SettingsModal({
           </div>
         )}
 
-        {/* Left Settings Navigation (Exact WeKnora Clean Grouped Sidebar) */}
-        <aside className="flex w-[224px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#FAFAFA]">
+        {/* Mobile Horizontal Scrollable Settings Strip (< 768px) */}
+        <div className="flex shrink-0 flex-col border-b border-[#EAECEF] bg-[#FAFAFA] md:hidden">
+          <div className="flex h-11 items-center justify-between px-4">
+            <span className="flex items-center gap-2 text-xs font-semibold text-[#1D2129]">
+              <Settings className="h-3.5 w-3.5 text-[#047857]" />
+              系统设置
+            </span>
+            <button
+              type="button"
+              aria-label="关闭设置"
+              onClick={onClose}
+              className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="flex gap-1.5 overflow-x-auto px-3 pb-2.5">
+            {SETTINGS_GROUPS.flatMap((g) => g.items).map((it) => {
+              const Icon = it.icon
+              const active = section === it.id
+              return (
+                <button
+                  key={it.id}
+                  type="button"
+                  onClick={() => onChangeSection(it.id)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                    active
+                      ? 'border-[#047857] bg-[#E6F4EE] text-[#065F46]'
+                      : 'border-[#E5E7EB] bg-white text-[#4E5969]'
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  {it.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Left Settings Navigation (Exact WeKnora Clean Grouped Sidebar on >= 768px) */}
+        <aside className="hidden w-[224px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#FAFAFA] md:flex">
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#EFEFEF] px-5">
             <span className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
               <Settings className="h-4 w-4 text-[#047857]" />
@@ -329,8 +368,9 @@ export default function SettingsModal({
         <div className="flex min-w-0 flex-1 flex-col bg-white">
           <button
             type="button"
+            aria-label="关闭设置"
             onClick={onClose}
-            className="absolute top-3.5 right-4 z-10 rounded-lg p-1.5 text-[#86909C] transition hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+            className="absolute top-3.5 right-4 z-10 hidden rounded-lg p-1.5 text-[#86909C] transition hover:bg-[#F2F3F5] hover:text-[#1D2129] md:inline-flex"
             title="关闭设置 (ESC)"
           >
             <X className="h-4 w-4" />
@@ -794,7 +834,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.33'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.34'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
                       纯右路 Agentic RAG · 33 内置工具 · OpenAI API 网关 · 部门 RBAC 防火墙 · 只读 SQL · 回归评测 · 三端 IM 主动推送
                     </div>

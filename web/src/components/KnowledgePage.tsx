@@ -1211,8 +1211,8 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
               </div>
             )}
 
-            <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-              <table className="w-full text-left text-xs">
+            <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-white">
+              <table className="w-full min-w-[780px] text-left text-xs">
                 <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                   <tr>
                     <th className="w-9 px-3 py-3">

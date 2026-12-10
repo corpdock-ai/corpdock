@@ -11,6 +11,7 @@ import {
   KeyRound,
   LayoutGrid,
   LogOut,
+  Menu,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -25,6 +26,7 @@ import {
   Terminal,
   Trash2,
   Wrench,
+  X,
 } from 'lucide-react'
 import {
   AgentItem,
@@ -134,6 +136,7 @@ export default function App() {
   const [workspacePrefs, setWorkspacePrefs] = useState<WorkspaceModulePrefs>(loadLocalPrefs)
   const [nav, setNav] = useState<DailyNavId>(() => loadLocalPrefs().defaultHome || 'chat')
   const [collapsed, setCollapsed] = useState(false)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general')
   const [cmdkOpen, setCmdkOpen] = useState(false)
@@ -279,11 +282,13 @@ export default function App() {
   }
 
   function openSettings(sec: SettingsSectionId = 'general') {
+    setMobileNavOpen(false)
     setSettingsSection(sec)
     setSettingsOpen(true)
   }
 
   function startNewChat() {
+    setMobileNavOpen(false)
     setActiveSidebarSessionId('')
     setJumpChatCtx(null)
     setNewChatNonce((n) => n + 1)
@@ -291,6 +296,7 @@ export default function App() {
   }
 
   function openRecentSession(s: SessionItem) {
+    setMobileNavOpen(false)
     setActiveSidebarSessionId(s.id)
     setJumpChatCtx({ sessionId: s.id, agentId: s.agent_id })
     setNav('chat')
@@ -339,15 +345,23 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-white text-[#1D2129]">
+      {/* Mobile Off-Canvas Drawer Backdrop (< 768px) */}
+      {mobileNavOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/35 backdrop-blur-[1px] md:hidden"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+
       {/* ==================== ULTRA-CLEAN WEKNORA-STYLE DAILY SIDEBAR ==================== */}
       <aside
-        className={`flex shrink-0 flex-col border-r border-[#EBECEF] bg-[#FAFAFA] transition-all duration-200 ${
-          collapsed ? 'w-[60px]' : 'w-[240px]'
-        }`}
+        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-[#EBECEF] bg-[#FAFAFA] transition-all duration-200 md:static md:z-auto md:translate-x-0 ${
+          mobileNavOpen ? 'translate-x-0 w-[260px] shadow-2xl md:shadow-none' : '-translate-x-full'
+        } ${collapsed ? 'md:w-[60px]' : 'md:w-[240px]'}`}
       >
         {/* Top Brand + Quick ⌘K Search & Collapse Icons */}
         <div className="flex h-13 shrink-0 items-center justify-between px-3">
-          {!collapsed && (
+          {(!collapsed || mobileNavOpen) && (
             <button
               onClick={startNewChat}
               className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-[#EFEFEF]/60"
@@ -363,10 +377,13 @@ export default function App() {
               </div>
             </button>
           )}
-          <div className={`flex items-center gap-0.5 ${collapsed ? 'mx-auto flex-col gap-1' : ''}`}>
-            {!collapsed && (
+          <div className={`flex items-center gap-0.5 ${collapsed ? 'md:mx-auto md:flex-col md:gap-1' : ''}`}>
+            {(!collapsed || mobileNavOpen) && (
               <button
-                onClick={() => setCmdkOpen(true)}
+                onClick={() => {
+                  setMobileNavOpen(false)
+                  setCmdkOpen(true)
+                }}
                 title="快捷命令与搜索 (⌘K)"
                 className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129]"
               >
@@ -374,9 +391,16 @@ export default function App() {
               </button>
             )}
             <button
+              onClick={() => setMobileNavOpen(false)}
+              aria-label="关闭导航抽屉"
+              className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129] md:hidden"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <button
               onClick={() => setCollapsed((v) => !v)}
               title={collapsed ? '展开侧边栏' : '收起侧边栏'}
-              className="rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129]"
+              className="hidden rounded-lg p-1.5 text-[#6B7280] transition hover:bg-[#EFEFEF] hover:text-[#1D2129] md:inline-flex"
             >
               {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </button>
@@ -392,6 +416,7 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => {
+                  setMobileNavOpen(false)
                   if (item.id === 'chat') {
                     startNewChat()
                   } else {
@@ -622,23 +647,31 @@ export default function App() {
 
       {/* ==================== RIGHT CLEAN WORKSPACE CANVAS ==================== */}
       <div className="flex min-w-0 flex-1 flex-col bg-[#FAFAFA]">
-        {/* Minimalist Top Bar (Clean & Unobtrusive) */}
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#EAECEF] bg-white px-5">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-semibold text-[#1D2129]">{DAILY_TITLES[nav]}</span>
+        {/* Minimalist Top Bar (Clean & Mobile-Adaptive) */}
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-[#EAECEF] bg-white px-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2 text-xs">
+            <button
+              type="button"
+              aria-label="打开导航菜单"
+              onClick={() => setMobileNavOpen(true)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#EAECEF] bg-white text-[#374151] hover:border-[#047857] hover:text-[#065F46] md:hidden"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <span className="truncate font-semibold text-[#1D2129]">{DAILY_TITLES[nav]}</span>
             {nav === 'knowledge' && (
-              <span className="hidden text-[11px] text-[#86909C] sm:inline">
+              <span className="hidden truncate text-[11px] text-[#86909C] lg:inline">
                 · 支持多模态文档、父子分块、VLM 视觉识图与 2-Hop 知识图谱
               </span>
             )}
             {nav === 'wiki' && (
-              <span className="hidden text-[11px] text-[#86909C] sm:inline">
+              <span className="hidden truncate text-[11px] text-[#86909C] lg:inline">
                 · 知识库活文档 + 私有代码仓离线 Semble DeepWiki
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2 text-xs">
             <button
               onClick={() => setCmdkOpen(true)}
               className="hidden h-7 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-[#FAFAFA] px-2.5 text-[11px] text-[#6B7280] transition hover:border-[#047857]/50 hover:text-[#1D2129] sm:inline-flex"
@@ -650,7 +683,7 @@ export default function App() {
 
             <button
               onClick={() => openSettings('about')}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium transition ${
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2 sm:px-2.5 text-[11px] font-medium transition ${
                 health.status === 'ok'
                   ? 'border-[#A7D7C0] bg-[#E6F4EE] text-[#065F46] hover:bg-[#D1EAE0]'
                   : 'border-amber-200 bg-amber-50 text-amber-700'
@@ -662,14 +695,17 @@ export default function App() {
                   health.status === 'ok' ? 'bg-[#047857]' : 'bg-amber-500'
                 }`}
               />
-              {health.status === 'ok' ? 'PG17 · RustFS · DocReader · 沙箱在线' : '服务检测中'}
+              <span className="hidden lg:inline">
+                {health.status === 'ok' ? 'PG17 · RustFS · DocReader · 沙箱在线' : '服务检测中'}
+              </span>
+              <span className="lg:hidden">{health.status === 'ok' ? '在线' : '检测'}</span>
             </button>
 
             {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
               <button
                 type="button"
                 onClick={() => setApprovalsOpen(true)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-medium transition ${
+                className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 text-[11px] font-medium transition ${
                   pendingApprovalsCount > 0
                     ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
                     : 'border-[#EAECEF] bg-white text-[#374151] hover:border-[#047857] hover:text-[#065F46]'
@@ -677,7 +713,7 @@ export default function App() {
                 title="查看与审批高危工具 HITL 请求"
               >
                 <ShieldAlert className="h-3.5 w-3.5" />
-                <span>高危审批</span>
+                <span className="hidden sm:inline">高危审批</span>
                 {pendingApprovalsCount > 0 && (
                   <span className="rounded-full bg-amber-600 px-1.5 py-0 text-[10px] font-semibold text-white">
                     {pendingApprovalsCount}
@@ -688,10 +724,11 @@ export default function App() {
 
             <button
               onClick={() => openSettings('general')}
-              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-[11px] font-medium text-[#374151] transition hover:border-[#047857] hover:text-[#065F46]"
+              aria-label="系统设置"
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-2 sm:px-2.5 text-[11px] font-medium text-[#374151] transition hover:border-[#047857] hover:text-[#065F46]"
             >
               <Settings className="h-3.5 w-3.5" />
-              <span>系统设置</span>
+              <span className="hidden sm:inline">系统设置</span>
             </button>
           </div>
         </header>

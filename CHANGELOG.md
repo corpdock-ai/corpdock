@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.34] - 2026-12-10
+### Added — Mobile & Tablet Responsive Webview Support (Feishu / DingTalk / WeCom Mobile Ready)
+- **Off-Canvas Mobile Drawer Sidebar & Adaptive Header (`App.tsx`)**: Converted the fixed `240px` sidebar into a smooth slide-over mobile drawer (`< 768px`) with backdrop + hamburger trigger so mobile webviews gain 100% full-width canvas (`150px → 390px` on iPhone) while preserving the desktop/tablet layout untouched.
+- **Mobile-Adaptive Settings Modal & Scrollable Tables (`SettingsModal.tsx` + `KnowledgePage.tsx`)**: Replaced the fixed `224px` settings left rail on `< 768px` with a horizontal scrollable section pill strip (expanding settings content width `~140px → 308px`) and wrapped KB document tables in horizontal scroll containers (`overflow-x-auto`).
+
 ## [0.1.33] - 2026-12-10
 ### Added & Polished — Cron Next-5-Runs Previewer, Traces Channel/Status Filters & Command Palette Shortcuts
 - **5-Field Cron Explainer & Next-5-Runs Preview (`web/src/lib/cronPreview.ts` + `AutomationsPage.tsx`)**: Zero-dependency Cron parser rendering plain-Chinese schedule descriptions (`每天 09:00 执行`, `每周一至周五 09:00 执行`, etc.), real-time syntax validation, and exact next 5 local execution timestamps inside the Automation modal and on every task card.
