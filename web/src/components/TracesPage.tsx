@@ -7,6 +7,8 @@ import {
   Clock,
   Copy,
   Cpu,
+  Download,
+  FlaskConical,
   MessageSquare,
   RefreshCw,
   RotateCcw,
@@ -85,6 +87,19 @@ export default function TracesPage({
   const [traceId, setTraceId] = useState('')
   const [channelFilter, setChannelFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<'' | 'success' | 'error'>('')
+  const [feedbackFilter, setFeedbackFilter] = useState<'' | 'up' | 'down'>('')
+  const [keyword, setKeyword] = useState('')
+
+  // Promote Trace -> Eval Suite Case modal (Trace -> Regression Flywheel)
+  const [showPromoteModal, setShowPromoteModal] = useState(false)
+  const [evalSuites, setEvalSuites] = useState<Array<{ id: string; name: string; description: string; agent_id: string; model_provider_id: string; cases: any[] }>>([])
+  const [promoteSuiteId, setPromoteSuiteId] = useState('')
+  const [promoteCaseName, setPromoteCaseName] = useState('')
+  const [promotePrompt, setPromotePrompt] = useState('')
+  const [promoteMustContain, setPromoteMustContain] = useState('')
+  const [promoteMustNotContain, setPromoteMustNotContain] = useState('')
+  const [promoting, setPromoting] = useState(false)
+  const [promoteToast, setPromoteToast] = useState('')
 
   // Waterfall detail view
   const [detail, setDetail] = useState<TraceItem | null>(null)
@@ -190,7 +205,108 @@ export default function TracesPage({
     setTraceId('')
     setChannelFilter('')
     setStatusFilter('')
+    setFeedbackFilter('')
+    setKeyword('')
     fetchTraces({ agent_id: '', user_id: '', session_id: '', trace_id: '' })
+  }
+
+  async function openPromoteToEval(tr: TraceItem) {
+    setPromoteCaseName(`Trace 回归 · ${tr.id.slice(0, 12)}`)
+    setPromotePrompt(tr.input_text || '')
+    setPromoteMustContain('')
+    setPromoteMustNotContain('')
+    setShowPromoteModal(true)
+    try {
+      const res = await apiJSON<{ items: any[] }>('/api/v1/evals/suites')
+      const list = res.items || []
+      setEvalSuites(list)
+      if (list.length > 0) setPromoteSuiteId(list[0].id)
+    } catch {
+      setEvalSuites([])
+    }
+  }
+
+  async function submitPromoteToEval() {
+    const target = evalSuites.find((s) => s.id === promoteSuiteId)
+    if (!target || !promotePrompt.trim()) return
+    setPromoting(true)
+    try {
+      const splitTokens = (raw: string) =>
+        raw
+          .split(/[,，\n]/)
+          .map((x) => x.trim())
+          .filter(Boolean)
+      const nextCase = {
+        id: `case-tr-${Date.now().toString(36).slice(-4)}`,
+        name: promoteCaseName.trim() || 'Trace 沉淀用例',
+        prompt: promotePrompt.trim(),
+        test_user_id: detail?.user_id || '',
+        must_contain: splitTokens(promoteMustContain),
+        must_not_contain: splitTokens(promoteMustNotContain),
+      }
+      const mergedCases = [...(target.cases || []), nextCase]
+      await apiJSON(`/api/v1/evals/suites/${target.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: target.name,
+          description: target.description || '',
+          agent_id: target.agent_id || '',
+          model_provider_id: target.model_provider_id || '',
+          cases: mergedCases,
+        }),
+      })
+      setShowPromoteModal(false)
+      setPromoteToast(`已沉淀至评测集「${target.name}」（共 ${mergedCases.length} 条用例）`)
+      setTimeout(() => setPromoteToast(''), 4000)
+    } catch (e: any) {
+      setPromoteToast(`沉淀失败：${e?.message || '需部门主管或超管权限'}`)
+      setTimeout(() => setPromoteToast(''), 4000)
+    } finally {
+      setPromoting(false)
+    }
+  }
+
+  const filteredTraces = traces.filter((tr) => {
+    if (channelFilter && (tr.channel || 'web') !== channelFilter) return false
+    if (statusFilter === 'success' && tr.status !== 'success') return false
+    if (statusFilter === 'error' && tr.status === 'success') return false
+    if (feedbackFilter && tr.feedback_rating !== feedbackFilter) return false
+    if (keyword.trim()) {
+      const q = keyword.trim().toLowerCase()
+      const hay = `${tr.input_text || ''} ${tr.output_text || ''} ${tr.id || ''} ${tr.model_id || ''} ${tr.agent_name || ''}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
+    return true
+  })
+
+  function exportFilteredTracesCSV() {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`
+    const header = ['TraceID', 'SessionID', '时间', '用户', '渠道', '智能体', '模型', '状态', '总耗时(ms)', '首字TTFT(ms)', 'Tokens', '积分消耗', '员工反馈', '输入摘要', '输出摘要']
+    const rows = filteredTraces.map((tr) => [
+      tr.id,
+      tr.session_id,
+      new Date(tr.created_at).toLocaleString(),
+      tr.user_id,
+      tr.channel || 'web',
+      tr.agent_name || tr.agent_id || '通用',
+      tr.model_id || 'default',
+      tr.status,
+      tr.duration_ms,
+      tr.first_token_ms,
+      tr.tokens_used,
+      (tr.cost_credits || 0).toFixed(4),
+      tr.feedback_rating || '',
+      (tr.input_text || '').slice(0, 200),
+      (tr.output_text || '').slice(0, 300),
+    ])
+    const csv = '\uFEFF' + [header, ...rows].map((r) => r.map(esc).join(',')).join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-traces-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   function copyText(key: string, text: string) {
@@ -276,6 +392,19 @@ export default function TracesPage({
               {copiedKey === 'diag_json' ? <Check className="h-3 w-3 text-[#047857]" /> : <Copy className="h-3 w-3" />}
               {copiedKey === 'diag_json' ? '已复制 JSON' : '复制诊断包'}
             </button>
+            <button
+              type="button"
+              onClick={() => openPromoteToEval(detail)}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-2.5 py-1 text-[11px] font-medium text-[#065F46] hover:bg-[#E6F4EE]"
+            >
+              <FlaskConical className="h-3 w-3" />
+              沉淀为评测用例
+            </button>
+            {promoteToast && (
+              <span className="rounded-lg border border-[#A7D7C0] bg-[#E6F4EE] px-2.5 py-1 text-[11px] font-medium text-[#065F46]">
+                {promoteToast}
+              </span>
+            )}
             <span>
               模型/版本：<strong className="font-mono text-[#1D2129]">{detail.model_id || 'default'} ({detail.version_tag || 'V1.0'})</strong>
             </span>
@@ -541,6 +670,100 @@ export default function TracesPage({
             </div>
           </div>
         </div>
+
+        {/* Promote Trace -> Eval Suite Case Modal */}
+        {showPromoteModal && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
+            onClick={() => setShowPromoteModal(false)}
+          >
+            <div
+              className="w-full max-w-lg rounded-2xl border border-[#E5E7EB] bg-white shadow-xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-3.5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                  <FlaskConical className="h-4 w-4 text-[#047857]" />
+                  沉淀生产 Trace 为回归评测用例
+                </div>
+                <button type="button" onClick={() => setShowPromoteModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-3 p-5 text-xs">
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">目标回归评测集 *</label>
+                  <select
+                    value={promoteSuiteId}
+                    onChange={(e) => setPromoteSuiteId(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
+                  >
+                    {evalSuites.length === 0 && <option value="">暂无可用评测集（请先到工具箱→回归评测新建）</option>}
+                    {evalSuites.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}（现有 {s.cases?.length || 0} 条）
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">用例名称</label>
+                  <input
+                    value={promoteCaseName}
+                    onChange={(e) => setPromoteCaseName(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-[#4E5969]">测试提问 (Prompt) *</label>
+                  <textarea
+                    rows={3}
+                    value={promotePrompt}
+                    onChange={(e) => setPromotePrompt(e.target.value)}
+                    className="w-full rounded-lg border border-[#E5E7EB] p-2.5 text-xs text-[#1D2129]"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">必须包含关键词（逗号分隔）</label>
+                    <input
+                      value={promoteMustContain}
+                      onChange={(e) => setPromoteMustContain(e.target.value)}
+                      placeholder="如：550元, 财务审批"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-[#4E5969]">禁止出现关键词（防幻觉/防泄密）</label>
+                    <input
+                      value={promoteMustNotContain}
+                      onChange={(e) => setPromoteMustNotContain(e.target.value)}
+                      placeholder="如：底价, 薪资表"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => setShowPromoteModal(false)}
+                  className="rounded-lg border border-[#E5E7EB] px-3.5 py-1.5 text-xs text-[#4E5969]"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={promoting || !promoteSuiteId || !promotePrompt.trim()}
+                  onClick={submitPromoteToEval}
+                  className="rounded-lg bg-[#047857] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#065F46] disabled:opacity-50"
+                >
+                  {promoting ? '写入中...' : '追加到评测集'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     )
   }
@@ -653,7 +876,32 @@ export default function TracesPage({
           <option value="success">仅看成功</option>
           <option value="error">仅看异常</option>
         </select>
+        <select
+          aria-label="按员工反馈筛选"
+          value={feedbackFilter}
+          onChange={(e) => setFeedbackFilter(e.target.value as any)}
+          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#047857] focus:outline-none"
+        >
+          <option value="">全部反馈</option>
+          <option value="up">仅看 👍 点赞</option>
+          <option value="down">仅看 👎 待改进</option>
+        </select>
+        <input
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+          placeholder="搜索问答关键词 / 模型..."
+          className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#047857] focus:outline-none"
+        />
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            disabled={filteredTraces.length === 0}
+            onClick={exportFilteredTracesCSV}
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46] disabled:opacity-40"
+          >
+            <Download className="h-3 w-3" />
+            导出 CSV ({filteredTraces.length})
+          </button>
           <button
             onClick={resetFilters}
             className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
@@ -739,21 +987,14 @@ export default function TracesPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F2F3F5]">
-                {traces.length === 0 ? (
+                {filteredTraces.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-xs text-[#86909C]">
                       暂无匹配的 Trace 记录；去「智能体 → 效果测试」或「独立工作台」发起一次对话即可自动记录完整调用链。
                     </td>
                   </tr>
                 ) : (
-                  traces
-                    .filter((tr) => {
-                      if (channelFilter && (tr.channel || 'web') !== channelFilter) return false
-                      if (statusFilter === 'success' && tr.status !== 'success') return false
-                      if (statusFilter === 'error' && tr.status === 'success') return false
-                      return true
-                    })
-                    .map((tr) => (
+                  filteredTraces.map((tr) => (
                     <tr key={tr.id} className="hover:bg-[#F7F8FA]/80">
                       <td className="max-w-md px-4 py-3">
                         <div className="flex items-start gap-2">

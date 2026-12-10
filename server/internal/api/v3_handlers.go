@@ -499,10 +499,28 @@ func (s *Server) handleGetObservability(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, cfg)
 }
 
+func validateObservabilityEndpoints(cfg observability.Settings) error {
+	if ep := strings.TrimSpace(cfg.OTLPEndpoint); ep != "" {
+		if err := security.ValidateServiceEndpointURL(ep); err != nil {
+			return fmt.Errorf("OTLP 端点不安全：%w", err)
+		}
+	}
+	if host := strings.TrimSpace(cfg.LangfuseHost); host != "" {
+		if err := security.ValidateServiceEndpointURL(host); err != nil {
+			return fmt.Errorf("Langfuse 地址不安全：%w", err)
+		}
+	}
+	return nil
+}
+
 func (s *Server) handleUpdateObservability(w http.ResponseWriter, r *http.Request) {
 	var body observability.Settings
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if err := validateObservabilityEndpoints(body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	b, _ := json.Marshal(body)
@@ -524,6 +542,10 @@ func (s *Server) handleTestObservability(w http.ResponseWriter, r *http.Request)
 	var body observability.Settings
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		body = s.exporter.LoadSettings(r.Context())
+	}
+	if err := validateObservabilityEndpoints(body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
 	}
 	res := s.exporter.TestConnection(r.Context(), body)
 	writeJSON(w, http.StatusOK, res)

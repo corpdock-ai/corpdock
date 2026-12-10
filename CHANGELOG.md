@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.54] - 2026-12-10
+### Added & Hardened — Trace-to-Eval Regression Flywheel, Trace CSV Export & OTLP/Langfuse SSRF Guard
+- **Trace → Eval Regression Flywheel (`TracesPage.tsx`)**: Added 1-click「沉淀为评测用例」button and modal inside Trace Waterfall Detail view, enabling admins to promote real production traces (including `👎` feedback traces) directly into any persistent Eval Suite with customizable `must_contain` / `must_not_contain` assertions.
+- **Trace Search, Feedback Filter & CSV Export (`TracesPage.tsx`)**: Added instant full-text keyword search, `👍/👎` employee feedback filter, and UTF-8 BOM CSV export of filtered traces.
+- **Observability Endpoint SSRF Guard (`v3_handlers.go`)**: Enforced `security.ValidateServiceEndpointURL` on `otlp_endpoint` and `langfuse_host` across both `PUT /api/v1/observability/settings` and `POST /api/v1/observability/test`.
+
 ## [0.1.53] - 2026-12-10
 ### Added — Pre-Save Model Probe, Keyless Ollama Support, Parallel Batch Testing & 10 Enterprise Presets
 - **Pre-Save Connectivity Probe (`POST /api/v1/models/probe`) & Keyless Ollama Support (`enterprise_handlers.go`, `model_probe_test.go`)**: Extracted shared `probeModelEndpoint` supporting Chat, Embedding, Rerank, VLM, and Audio probes, allowing keyless probes for local Ollama/vLLM endpoints (`localhost`, `host.docker.internal`, `:11434`), falling back to saved encrypted keys on edit, and enforcing SSRF protection (`400` on cloud metadata / internal CorpDock containers).
