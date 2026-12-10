@@ -507,7 +507,7 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 	}
 
 	q := `
-		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''), COALESCE(a.avatar_color,'#2563EB'),
+		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''), COALESCE(a.avatar_color,'#047857'),
 		       COALESCE(t.version_tag,'V1.0'), COALESCE(t.model_id,''),
 		       t.user_id, t.channel, t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms,
 		       t.prompt_tokens, t.completion_tokens, t.tokens_used, t.cost_usd, t.cost_credits,
@@ -534,7 +534,11 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 		idx++
 	}
 	if uid != "" {
-		q += fmt.Sprintf(" AND t.user_id ILIKE '%%' || $%d || '%%'", idx)
+		if !p.IsSuperAdmin() {
+			q += fmt.Sprintf(" AND t.user_id=$%d", idx)
+		} else {
+			q += fmt.Sprintf(" AND t.user_id ILIKE '%%' || $%d || '%%'", idx)
+		}
 		args = append(args, uid)
 		idx++
 	}
@@ -607,7 +611,7 @@ func (s *Server) handleGetTraceDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := PrincipalFromContext(r.Context())
-	if !p.IsSuperAdmin() && uID != "" && uID != p.UserID {
+	if !p.IsSuperAdmin() && uID != p.UserID {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他员工的对话追踪详情"})
 		return
 	}
@@ -647,7 +651,7 @@ func (s *Server) handleRotateCredential(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var aid, prompt string
-	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(agent_id,'agent-analyst'), prompt FROM automation_tasks WHERE id=$1`, id).Scan(&aid, &prompt); err != nil {
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(agent_id,''), prompt FROM automation_tasks WHERE id=$1`, id).Scan(&aid, &prompt); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "automation task not found"})
 		return
 	}

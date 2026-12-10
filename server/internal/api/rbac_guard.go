@@ -91,6 +91,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if method == http.MethodGet {
 			if strings.HasPrefix(path, "/api/v1/audit/") ||
 				strings.HasPrefix(path, "/api/v1/billing/") ||
+				strings.HasPrefix(path, "/api/v1/evals/") ||
 				path == "/api/v1/skills/stats" ||
 				path == "/api/v1/connectors/stats" ||
 				path == "/api/v1/runtimes" ||

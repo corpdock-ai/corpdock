@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.66] - 2026-12-10
+### Hardened & Fixed — Exact-Match Trace Privacy, Colleague Directory Redaction, Eval Read RBAC & General-Agent Automation Run Fix
+- **Trace Ownership & Substring Leak Closure (`wma_v2_handlers.go`)**: Replaced `ILIKE '%user_id%'` with strict `t.user_id=$N` equality for non-super-admins on `GET /api/v1/traces` (closing prefix-collision leaks like `user-fin1` matching `user-fin10`), tightened `GET /api/v1/traces/{id}` to reject empty-owner system traces for non-super-admins, and unified default fallback `agent_color` from `#2563EB` to `#047857`.
+- **Employee Directory Privacy & Eval Read RBAC (`enterprise_handlers.go`, `rbac_guard.go`, `privacy_rbac_test.go`, `scripts/smoke-e2e.sh`)**: Redacted colleagues' `email`, `monthly_budget_usd`, `used_budget_usd`, `has_password`, and external IM bindings for regular `member` callers on `GET /api/v1/users` (preserving full self-row visibility); locked `GET /api/v1/evals/*` to `dept_admin`/`super_admin` and expanded `make smoke` to 38 live assertions.
+- **General-Agent Automation Run Fix (`wma_v2_handlers.go`)**: Fixed `handleRunAutomationNow` falling back to nonexistent `"agent-analyst"` when `automation_tasks.agent_id IS NULL` (now routes cleanly to CorpDock's General Agent `""`).
+
 ## [0.1.65] - 2026-12-10
 ### Hardened & Polished — Agent Versioning/Traffic Anti-IDOR, Runtime Listing RBAC & Settings Modal A11y Polish
 - **Agent Versioning & Publishing Full Anti-IDOR (`wma_v2_handlers.go`, `agent_versions_security_test.go`)**: Enforced `canAccessAgent` (`404`/`403`) across all 10 agent lifecycle handlers (clone, access config, publish scope, A2A card, list/create/delete/rollback versions, traffic weights, metrics); added `validateTrafficWeights` rejecting negative or out-of-range (`0..100`) weights, scoped version deletion strictly to `WHERE id=$1 AND agent_id=$2`, and recorded authenticated JWT `published_by`.

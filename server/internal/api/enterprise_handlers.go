@@ -464,20 +464,30 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
+	p := PrincipalFromContext(r.Context())
+	isAdmin := p.IsDeptOrSuperAdmin()
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, uname, dname, email, deptID, deptName, role, status string
 		var budget, used float64
 		var hasPassword bool
 		if rows.Scan(&id, &uname, &dname, &email, &deptID, &deptName, &role, &status, &budget, &used, &hasPassword) == nil {
-			bindings := s.loadUserBindings(r, id)
-			items = append(items, map[string]any{
-				"id": id, "username": uname, "display_name": dname, "email": email,
+			canSeePrivate := isAdmin || id == p.UserID
+			row := map[string]any{
+				"id": id, "username": uname, "display_name": dname,
 				"department_id": deptID, "department_name": deptName, "role": role,
-				"status": status, "monthly_budget_usd": budget, "used_budget_usd": used,
-				"has_password": hasPassword,
-				"im_bindings": bindings,
-			})
+				"status": status,
+			}
+			if canSeePrivate {
+				row["email"] = email
+				row["monthly_budget_usd"] = budget
+				row["used_budget_usd"] = used
+				row["has_password"] = hasPassword
+				row["im_bindings"] = s.loadUserBindings(r, id)
+			} else {
+				row["im_bindings"] = []map[string]any{}
+			}
+			items = append(items, row)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
