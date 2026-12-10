@@ -44,6 +44,9 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if strings.HasPrefix(path, "/api/v1/channels/") && method == http.MethodPut {
 			return false, "super_admin", "修改三端 IM 通道密钥与配置仅限企业超级管理员执行"
 		}
+		if strings.HasPrefix(path, "/api/v1/skills/") && strings.HasSuffix(path, "/override-risk") {
+			return false, "super_admin", "高危安全扫描阻断技能的特批放行仅限企业超级管理员执行"
+		}
 	}
 	if method == http.MethodGet {
 		if strings.HasPrefix(path, "/api/v1/credentials") ||
@@ -87,10 +90,11 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if method == http.MethodGet {
 			if strings.HasPrefix(path, "/api/v1/audit/") ||
 				strings.HasPrefix(path, "/api/v1/billing/") ||
+				path == "/api/v1/skills/stats" ||
 				path == "/api/v1/system/diagnostics" ||
 				path == "/api/v1/system/metrics" ||
 				path == "/metrics" {
-				return false, "dept_admin", "企业审计、计费明细、监控指标与系统诊断仅限部门主管或企业超级管理员查看"
+				return false, "dept_admin", "企业审计、计费明细、技能统计、监控指标与系统诊断仅限部门主管或企业超级管理员查看"
 			}
 		}
 	}

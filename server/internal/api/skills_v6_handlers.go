@@ -8,12 +8,64 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/google/uuid"
 )
+
+const maxSkillFileBytes = 2 << 20 // 2 MiB per individual text file inside a skill bundle
+
+func canAccessSkillPrincipal(p RequestPrincipal, allowedDeptIDs, allowedUserIDs []string) bool {
+	if p.IsSuperAdmin() {
+		return true
+	}
+	if len(allowedDeptIDs) == 0 && len(allowedUserIDs) == 0 {
+		return true
+	}
+	for _, d := range allowedDeptIDs {
+		if d == "dept-root" || d == "" {
+			return true
+		}
+		if p.DepartmentID != "" && d == p.DepartmentID {
+			return true
+		}
+		if len(p.DeptChain) > 0 && slices.Contains(p.DeptChain, d) {
+			return true
+		}
+	}
+	if p.UserID != "" && slices.Contains(allowedUserIDs, p.UserID) {
+		return true
+	}
+	return false
+}
+
+func (s *Server) canAccessSkill(ctx context.Context, p RequestPrincipal, skillID string) (exists bool, allowed bool) {
+	var depts, users []string
+	err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(allowed_dept_ids, '{}'), COALESCE(allowed_user_ids, '{}') FROM skills WHERE id=$1`, skillID).Scan(&depts, &users)
+	if err != nil {
+		return false, false
+	}
+	return true, canAccessSkillPrincipal(p, depts, users)
+}
+
+func sanitizeDownloadFilename(raw string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(raw) {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	out := strings.Trim(b.String(), ".-")
+	if out == "" {
+		return "skill"
+	}
+	return out
+}
 
 // ==================== ENTERPRISE SKILLS 2.0 (WorkBuddy + WeKnora Parity) ====================
 
@@ -111,6 +163,7 @@ func (s *Server) handleListSkillsV6(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
+	p := PrincipalFromContext(r.Context())
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, slug, name, cat, catID, catName, src, ver, author, desc, md, manYAML, pmode, scanSt, scanRisk, overrideBy, sha, status string
@@ -128,6 +181,9 @@ func (s *Server) handleListSkillsV6(w http.ResponseWriter, r *http.Request) {
 			}
 			if users == nil {
 				users = []string{}
+			}
+			if !canAccessSkillPrincipal(p, depts, users) {
+				continue
 			}
 			items = append(items, map[string]any{
 				"id": id, "slug": slug, "name": name, "category": catName, "category_id": catID,
@@ -164,6 +220,10 @@ func (s *Server) handleGetSkillDetail(w http.ResponseWriter, r *http.Request) {
 		&scanSt, &scanRisk, &scanRep, &overrideBy, &overrideAt, &scannedAt, &featured, &envEnc, &sha, &status, &enabled, &ts)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
+		return
+	}
+	if !canAccessSkillPrincipal(PrincipalFromContext(r.Context()), depts, users) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权访问该部门/用户专属技能包"})
 		return
 	}
 	files := s.loadSkillFiles(r.Context(), id)
@@ -250,10 +310,15 @@ func (s *Server) handleCreateSkillV6(w http.ResponseWriter, r *http.Request) {
 		body.ManifestYAML = fmt.Sprintf("name: %s\nversion: %s\ncategory: %s\nauthor: enterprise-admin\ndescription: %q\n", slug, body.Version, body.Category, body.Description)
 	}
 
+	p := PrincipalFromContext(r.Context())
+	author := strings.TrimSpace(p.DisplayName)
+	if author == "" {
+		author = "enterprise-admin"
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `
 		INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, allowed_dept_ids, allowed_user_ids, status, enabled)
-		VALUES ($1,$2,$3,$4,$5,'custom',$6,'enterprise-admin',$7,$8,$9,$10,$11,'published',$12)
-	`, id, slug, body.Name, body.Category, body.CategoryID, body.Version, body.Description, body.ContentMD, body.ManifestYAML, body.AllowedDeptIDs, body.AllowedUserIDs, body.SaveAndEnable)
+		VALUES ($1,$2,$3,$4,$5,'custom',$6,$7,$8,$9,$10,$11,$12,'published',$13)
+	`, id, slug, body.Name, body.Category, body.CategoryID, body.Version, author, body.Description, body.ContentMD, body.ManifestYAML, body.AllowedDeptIDs, body.AllowedUserIDs, body.SaveAndEnable)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -268,6 +333,9 @@ func (s *Server) handleCreateSkillV6(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, f := range files {
+		if len(f.Content) > maxSkillFileBytes {
+			continue
+		}
 		clean, err := gov.SanitizeSkillFilePath(f.Path)
 		if err != nil {
 			continue
@@ -288,6 +356,15 @@ func (s *Server) handleCreateSkillV6(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateSkillV6(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	exists, allowed := s.canAccessSkill(r.Context(), PrincipalFromContext(r.Context()), id)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门专属技能"})
+		return
+	}
 	var body struct {
 		Name           string            `json:"name"`
 		CategoryID     *string           `json:"category_id"`
@@ -371,9 +448,14 @@ func (s *Server) handleUpdateSkillV6(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteSkillV6(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var src string
-	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(source,'custom') FROM skills WHERE id=$1`, id).Scan(&src); err != nil {
+	var src, bundleKey string
+	var depts, users []string
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(source,'custom'), COALESCE(bundle_object_key,''), COALESCE(allowed_dept_ids,'{}'), COALESCE(allowed_user_ids,'{}') FROM skills WHERE id=$1`, id).Scan(&src, &bundleKey, &depts, &users); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
+		return
+	}
+	if !canAccessSkillPrincipal(PrincipalFromContext(r.Context()), depts, users) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门专属技能"})
 		return
 	}
 	if src == "builtin" {
@@ -381,8 +463,14 @@ func (s *Server) handleDeleteSkillV6(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM skills WHERE id=$1`, id)
-	s.audit(r.Context(), r, "delete_skill", "skill", id, nil)
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+	objectGC := false
+	if bundleKey != "" && s.registry != nil && s.registry.Storage != nil {
+		if err := s.registry.Storage.Delete(r.Context(), bundleKey); err == nil {
+			objectGC = true
+		}
+	}
+	s.audit(r.Context(), r, "delete_skill", "skill", id, map[string]any{"object_gc": objectGC})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "object_gc": objectGC})
 }
 
 func (s *Server) handleBatchSkills(w http.ResponseWriter, r *http.Request) {
@@ -399,7 +487,17 @@ func (s *Server) handleBatchSkills(w http.ResponseWriter, r *http.Request) {
 	succeeded := make([]string, 0)
 	failed := make([]map[string]string, 0)
 
+	p := PrincipalFromContext(r.Context())
 	for _, sid := range body.SkillIDs {
+		exists, allowed := s.canAccessSkill(r.Context(), p, sid)
+		if !exists {
+			failed = append(failed, map[string]string{"id": sid, "reason": "技能不存在"})
+			continue
+		}
+		if !allowed {
+			failed = append(failed, map[string]string{"id": sid, "reason": "无权批量操作其他部门专属技能"})
+			continue
+		}
 		switch body.Action {
 		case "enable":
 			var scanSt, overrideBy, name string
@@ -437,12 +535,25 @@ func (s *Server) handleBatchSkills(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpsertSkillFile(w http.ResponseWriter, r *http.Request) {
 	skillID := r.PathValue("id")
+	exists, allowed := s.canAccessSkill(r.Context(), PrincipalFromContext(r.Context()), skillID)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权编辑其他部门专属技能文件"})
+		return
+	}
 	var body struct {
 		Path    string `json:"path"`
 		Content string `json:"content"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if len(body.Content) > maxSkillFileBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "单个技能文件大小超过 2 MiB 上限"})
 		return
 	}
 	clean, err := gov.SanitizeSkillFilePath(body.Path)
@@ -474,6 +585,15 @@ func (s *Server) handleUpsertSkillFile(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteSkillFile(w http.ResponseWriter, r *http.Request) {
 	skillID := r.PathValue("id")
+	exists, allowed := s.canAccessSkill(r.Context(), PrincipalFromContext(r.Context()), skillID)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门专属技能文件"})
+		return
+	}
 	filePath := strings.TrimSpace(r.URL.Query().Get("path"))
 	if strings.EqualFold(filePath, "SKILL.md") {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "SKILL.md 为技能包必填入口文件，不允许删除"})
@@ -557,10 +677,15 @@ func (s *Server) handleImportSkillZip(w http.ResponseWriter, r *http.Request) {
 			bundleKey = meta.Key
 		}
 	}
+	p := PrincipalFromContext(r.Context())
+	author := strings.TrimSpace(p.DisplayName)
+	if author == "" {
+		author = "enterprise-admin"
+	}
 	_, err = s.store.Pool.Exec(r.Context(), `
 		INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, allowed_dept_ids, package_sha256, bundle_object_key, status, enabled)
-		VALUES ($1,$2,$3,$4,$5,'custom',$6,'enterprise-admin',$7,$8,$9,ARRAY['dept-root'],$10,$11,'published',$12)
-	`, id, slug, name, catName, catID, version, desc, parsed.SkillMD, parsed.ManifestYAML, parsed.SHA256, bundleKey, saveAndEnable)
+		VALUES ($1,$2,$3,$4,$5,'custom',$6,$7,$8,$9,$10,ARRAY['dept-root'],$11,$12,'published',$13)
+	`, id, slug, name, catName, catID, version, author, desc, parsed.SkillMD, parsed.ManifestYAML, parsed.SHA256, bundleKey, saveAndEnable)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -587,8 +712,13 @@ func (s *Server) handleImportSkillZip(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleExportSkillZip(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var slug, ver, md string
-	if err := s.store.Pool.QueryRow(r.Context(), `SELECT slug, version, content_md FROM skills WHERE id=$1`, id).Scan(&slug, &ver, &md); err != nil {
+	var depts, users []string
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT slug, version, content_md, COALESCE(allowed_dept_ids,'{}'), COALESCE(allowed_user_ids,'{}') FROM skills WHERE id=$1`, id).Scan(&slug, &ver, &md, &depts, &users); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
+		return
+	}
+	if !canAccessSkillPrincipal(PrincipalFromContext(r.Context()), depts, users) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权导出其他部门专属技能包"})
 		return
 	}
 	files := s.loadSkillFiles(r.Context(), id)
@@ -600,16 +730,22 @@ func (s *Server) handleExportSkillZip(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	safeName := sanitizeDownloadFilename(slug + "-" + ver)
 	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-%s.zip"`, slug, ver))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.zip"`, safeName))
 	_, _ = w.Write(zipBytes)
 }
 
 func (s *Server) handleRescanSkill(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var src string
-	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(source,'custom') FROM skills WHERE id=$1`, id).Scan(&src); err != nil {
+	var depts, users []string
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(source,'custom'), COALESCE(allowed_dept_ids,'{}'), COALESCE(allowed_user_ids,'{}') FROM skills WHERE id=$1`, id).Scan(&src, &depts, &users); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
+		return
+	}
+	if !canAccessSkillPrincipal(PrincipalFromContext(r.Context()), depts, users) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权触发其他部门专属技能扫描"})
 		return
 	}
 	rep := s.runAndPersistSkillScan(r.Context(), id, src)
@@ -619,6 +755,11 @@ func (s *Server) handleRescanSkill(w http.ResponseWriter, r *http.Request) {
 // handleOverrideSkillRisk implements WorkBuddy's「确认风险并仍要下发」with mandatory audit log & Security Center check.
 func (s *Server) handleOverrideSkillRisk(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "高危技能特批放行仅限企业超级管理员执行"})
+		return
+	}
 	var body struct {
 		Reason string `json:"reason"`
 	}
@@ -633,32 +774,44 @@ func (s *Server) handleOverrideSkillRisk(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
 		return
 	}
+	actorLabel := strings.TrimSpace(p.DisplayName)
+	if actorLabel == "" {
+		actorLabel = p.UserID
+	} else if p.UserID != "" {
+		actorLabel = fmt.Sprintf("%s (%s)", actorLabel, p.UserID)
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `
-		UPDATE skills SET scan_override_by='Leo (企业超管)', scan_override_at=NOW(), enabled=TRUE, updated_at=NOW()
+		UPDATE skills SET scan_override_by=$2, scan_override_at=NOW(), enabled=TRUE, updated_at=NOW()
 		WHERE id=$1
-	`, id)
+	`, id, actorLabel)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	s.audit(r.Context(), r, "override_skill_risk_allow", "skill", id, map[string]any{
-		"skill_name": name, "reason": body.Reason, "scan_report": scanRep,
+		"skill_name": name, "actor": actorLabel, "reason": body.Reason, "scan_report": scanRep,
 	})
-	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "overridden_and_enabled"})
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "overridden_and_enabled", "override_by": actorLabel})
 }
 
 func (s *Server) handleDownloadSkillScanReport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var slug, name, scanSt, scanRisk string
+	var depts, users []string
 	var scanRep json.RawMessage
-	if err := s.store.Pool.QueryRow(r.Context(), `SELECT slug, name, COALESCE(scan_status,'passed'), COALESCE(scan_risk_level,'low'), COALESCE(scan_report,'{}'::jsonb) FROM skills WHERE id=$1`, id).
-		Scan(&slug, &name, &scanSt, &scanRisk, &scanRep); err != nil {
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT slug, name, COALESCE(scan_status,'passed'), COALESCE(scan_risk_level,'low'), COALESCE(scan_report,'{}'::jsonb), COALESCE(allowed_dept_ids,'{}'), COALESCE(allowed_user_ids,'{}') FROM skills WHERE id=$1`, id).
+		Scan(&slug, &name, &scanSt, &scanRisk, &scanRep, &depts, &users); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
 		return
 	}
+	if !canAccessSkillPrincipal(PrincipalFromContext(r.Context()), depts, users) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权下载其他部门专属技能扫描报告"})
+		return
+	}
+	safeSlug := sanitizeDownloadFilename(slug)
 	if r.URL.Query().Get("format") == "json" {
 		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-scan-report.json"`, slug))
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-scan-report.json"`, safeSlug))
 		_, _ = w.Write(scanRep)
 		return
 	}
@@ -672,7 +825,7 @@ func (s *Server) handleDownloadSkillScanReport(w http.ResponseWriter, r *http.Re
 			i+1, strings.ToUpper(f.Severity), f.Title, f.RuleID, f.FilePath, f.Line, f.Snippet, f.Remediation)
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-scan-report.md"`, slug))
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s-scan-report.md"`, safeSlug))
 	_, _ = w.Write([]byte(b.String()))
 }
 

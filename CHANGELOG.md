@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.59] - 2026-12-10
+### Hardened — Enterprise Skills 2.0 RBAC Isolation, `override-risk` Super-Admin Lock & RustFS Bundle GC
+- **Privilege Escalation Prevention (`rbac_guard.go`, `skills_v6_handlers.go`)**: Locked `POST /api/v1/skills/{id}/override-risk` strictly to `super_admin` (preventing `dept_admin` bypass of blocked high-risk skills), locked `GET /api/v1/skills/stats` to `dept_admin`/`super_admin`, and replaced hardcoded `'Leo (企业超管)'` / `'enterprise-admin'` strings with authenticated JWT principal identity.
+- **Cross-Department Skill Anti-IDOR (`skills_v6_handlers.go`, `skills_security_test.go`)**: Enforced `canAccessSkillPrincipal` (`allowed_dept_ids` & `allowed_user_ids`) across skill listing, detail inspection, batch operations, update/delete, file IDE upsert/delete, ZIP export, rescan, and scan-report download; capped individual skill text files at `2 MiB` (`413`) and sanitized `Content-Disposition` filenames against header injection.
+- **Zero-Orphan RustFS Bundle GC & 29-Point Smoke Suite (`skills_v6_handlers.go`, `scripts/smoke-e2e.sh`)**: Deleting a ZIP-imported skill now automatically garbage-collects its archived `.zip` object in RustFS (`object_gc: true`); expanded `make smoke` from 27 to 29 live security assertions.
+
 ## [0.1.58] - 2026-12-10
 ### Fixed & Polished — Mobile `390×844` Responsive Overflow Fix & Accessibility (`a11y`) Polish
 - **Zero Mobile Horizontal Overflow (`KnowledgePage.tsx`, `EmployeePortalPage.tsx`)**: Eliminated `90px` mobile overflow on Knowledge Base (fixed CSS Grid `min-width: auto`, unwrapped department pill, and `shrink-0` top action bar) and `447px` mobile overflow on Employee Portal (added `grid-cols-1`, `min-w-0` on featured skills/commands sections, and mobile-fluid search bar).

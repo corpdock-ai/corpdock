@@ -117,6 +117,8 @@ rbac_cases = [
     ("sales blocked on GET /api/v1/storage/objects -> 403", "GET", "/api/v1/storage/objects", t_sales, None, 403),
     ("sales blocked on private storage download -> 403", "GET", "/api/v1/storage/download?key=artifacts/x/a.xlsx", t_sales, None, 403),
     ("fin blocked on storage traversal payload -> 403", "GET", "/api/v1/storage/download?key=kb-images/../artifacts/a.xlsx&inline=1", t_fin, None, 403),
+    ("dept_admin blocked on POST /api/v1/skills/x/override-risk -> 403", "POST", "/api/v1/skills/skill-test/override-risk", t_sales, {"reason": "bypass"}, 403),
+    ("member blocked on GET /api/v1/skills/stats -> 403", "GET", "/api/v1/skills/stats", t_fin, None, 403),
     ("admin allowed on GET /api/v1/storage/objects -> 200", "GET", "/api/v1/storage/objects", t_admin, None, 200),
 ]
 for label, m, p, tok, payload, want in rbac_cases:
