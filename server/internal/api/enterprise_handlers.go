@@ -577,6 +577,25 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
+	p := PrincipalFromContext(r.Context())
+	if body.Status != nil {
+		st := strings.TrimSpace(*body.Status)
+		if st != "active" && st != "disabled" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be active or disabled"})
+			return
+		}
+		if st == "disabled" && (id == p.UserID || id == "user-admin") {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "为防止系统锁死，禁止停权当前登录账号或系统默认超级管理员"})
+			return
+		}
+	}
+	if body.Role != nil {
+		role := normalizeEnterpriseRole(*body.Role)
+		if role != "super_admin" && (id == p.UserID || id == "user-admin") {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "为防止失去企业管理权，禁止降级当前登录超管或默认超级管理员角色"})
+			return
+		}
+	}
 	if body.DisplayName != nil && strings.TrimSpace(*body.DisplayName) != "" {
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET display_name=$2, updated_at=NOW() WHERE id=$1`, id, strings.TrimSpace(*body.DisplayName))
 	}
@@ -588,10 +607,6 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Status != nil {
 		st := strings.TrimSpace(*body.Status)
-		if st != "active" && st != "disabled" {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be active or disabled"})
-			return
-		}
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET status=$2, updated_at=NOW() WHERE id=$1`, id, st)
 	}
 	if body.MonthlyBudgetUSD != nil {

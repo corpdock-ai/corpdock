@@ -123,6 +123,7 @@ rbac_cases = [
     ("member blocked on GET /api/v1/connectors/stats -> 403", "GET", "/api/v1/connectors/stats", t_fin, None, 403),
     ("member blocked on GET /api/v1/runtimes -> 403", "GET", "/api/v1/runtimes", t_fin, None, 403),
     ("member blocked on GET /api/v1/evals/suites -> 403", "GET", "/api/v1/evals/suites", t_fin, None, 403),
+    ("admin self-disable lockout guard -> 400", "PATCH", "/api/v1/users/user-admin", t_admin, {"status": "disabled"}, 400),
     ("admin allowed on GET /api/v1/storage/objects -> 200", "GET", "/api/v1/storage/objects", t_admin, None, 200),
 ]
 for label, m, p, tok, payload, want in rbac_cases:

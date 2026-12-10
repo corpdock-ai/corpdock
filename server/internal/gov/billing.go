@@ -126,6 +126,32 @@ type SettledCost struct {
 	BalanceAfter float64
 }
 
+// CalculateTokenCost computes exact USD and Enterprise Credits from token usage with cache-hit discounts.
+// Negative counts are clamped to 0 and cachedTokens exceeding promptTokens safely fall back to uncached billing.
+func CalculateTokenCost(promptTokens, completionTokens, cachedTokens int, inPrice, outPrice, cachePrice, creditsPerUSD float64) (costUSD float64, costCredits float64) {
+	if promptTokens < 0 {
+		promptTokens = 0
+	}
+	if completionTokens < 0 {
+		completionTokens = 0
+	}
+	if cachedTokens < 0 {
+		cachedTokens = 0
+	}
+	if creditsPerUSD <= 0 {
+		creditsPerUSD = 1000.0
+	}
+	uncachedPrompt := promptTokens - cachedTokens
+	if uncachedPrompt < 0 {
+		uncachedPrompt = promptTokens
+		cachedTokens = 0
+	}
+	costUSD = (float64(uncachedPrompt)*inPrice + float64(cachedTokens)*cachePrice + float64(completionTokens)*outPrice) / 1_000_000.0
+	costUSD = math.Round(costUSD*1_000_000) / 1_000_000
+	costCredits = math.Round(costUSD*creditsPerUSD*10000) / 10000
+	return costUSD, costCredits
+}
+
 // SettleUsage computes exact USD & Enterprise Credit cost using per-model token pricing,
 // deducts from enterprise_wallets, increments users.used_budget_usd, and appends to billing_ledger.
 func (b *BillingEngine) SettleUsage(ctx context.Context, u UsageSettlement) (SettledCost, error) {
@@ -145,13 +171,7 @@ func (b *BillingEngine) SettleUsage(ctx context.Context, u UsageSettlement) (Set
 		creditsPerUSD = 1000.0
 	}
 
-	uncachedPrompt := u.PromptTokens - u.CachedTokens
-	if uncachedPrompt < 0 {
-		uncachedPrompt = u.PromptTokens
-	}
-	costUSD := (float64(uncachedPrompt)*inPrice + float64(u.CachedTokens)*cachePrice + float64(u.CompletionTokens)*outPrice) / 1_000_000.0
-	costUSD = math.Round(costUSD*1_000_000) / 1_000_000
-	credits := math.Round(costUSD*creditsPerUSD*10000) / 10000
+	costUSD, credits := CalculateTokenCost(u.PromptTokens, u.CompletionTokens, u.CachedTokens, inPrice, outPrice, cachePrice, creditsPerUSD)
 	if u.TotalTokens == 0 {
 		u.TotalTokens = u.PromptTokens + u.CompletionTokens
 	}
@@ -261,8 +281,8 @@ func (b *BillingEngine) ResetMonthlyBudgets(ctx context.Context, userID string) 
 
 // Recharge adds credits to the enterprise wallet and logs an immutable ledger entry.
 func (b *BillingEngine) Recharge(ctx context.Context, amountCredits float64, actorID, note string) (float64, error) {
-	if amountCredits <= 0 {
-		return 0, errors.New("充值积分必须大于 0")
+	if math.IsNaN(amountCredits) || math.IsInf(amountCredits, 0) || amountCredits <= 0 || amountCredits > 100_000_000 {
+		return 0, errors.New("充值积分必须为有效正数且单次不超过 1 亿积分")
 	}
 	if note == "" {
 		note = fmt.Sprintf("管理员手动充值 %.0f 积分", amountCredits)

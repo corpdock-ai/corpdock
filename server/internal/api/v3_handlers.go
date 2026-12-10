@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -205,8 +206,8 @@ func (s *Server) handleBillingRecharge(w http.ResponseWriter, r *http.Request) {
 		AmountCredits float64 `json:"amount_credits"`
 		Note          string  `json:"note"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.AmountCredits <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "amount_credits must be > 0"})
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || math.IsNaN(body.AmountCredits) || math.IsInf(body.AmountCredits, 0) || body.AmountCredits <= 0 || body.AmountCredits > 100_000_000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "充值积分必须是大于 0 且不超过 1 亿的有效数值"})
 		return
 	}
 	p := PrincipalFromContext(r.Context())
@@ -240,8 +241,10 @@ func (s *Server) handleBillingSettings(w http.ResponseWriter, r *http.Request) {
 		CreditsPerUSD   float64 `json:"credits_per_usd"`
 		LowBalanceAlert float64 `json:"low_balance_alert"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.CreditsPerUSD <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "credits_per_usd must be > 0"})
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil ||
+		math.IsNaN(body.CreditsPerUSD) || math.IsInf(body.CreditsPerUSD, 0) || body.CreditsPerUSD < 1 || body.CreditsPerUSD > 100_000 ||
+		math.IsNaN(body.LowBalanceAlert) || math.IsInf(body.LowBalanceAlert, 0) || body.LowBalanceAlert < 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "汇率需在 1~100000 之间且低水位预警值不能为负数"})
 		return
 	}
 	_, err := s.store.Pool.Exec(r.Context(), `

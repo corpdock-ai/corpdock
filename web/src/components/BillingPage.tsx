@@ -482,14 +482,16 @@ export default function BillingPage() {
           <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
               <h3 className="text-sm font-semibold text-[#1D2129]">充值企业主积分池</h3>
-              <button onClick={() => setShowRecharge(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button type="button" aria-label="关闭充值弹窗" onClick={() => setShowRecharge(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">充值积分数</label>
+                <label htmlFor="billing-recharge-amount" className="mb-1 block font-medium text-[#1D2129]">充值积分数</label>
                 <input
+                  id="billing-recharge-amount"
+                  name="billing_recharge_amount"
                   type="number"
                   value={rechargeAmount}
                   onChange={(e) => setRechargeAmount(e.target.value)}
@@ -497,8 +499,10 @@ export default function BillingPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">备注说明</label>
+                <label htmlFor="billing-recharge-note" className="mb-1 block font-medium text-[#1D2129]">备注说明</label>
                 <input
+                  id="billing-recharge-note"
+                  name="billing_recharge_note"
                   value={rechargeNote}
                   onChange={(e) => setRechargeNote(e.target.value)}
                   className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-[#1D2129]"
@@ -529,14 +533,16 @@ export default function BillingPage() {
           <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
               <h3 className="text-sm font-semibold text-[#1D2129]">配置企业积分汇率与预警线</h3>
-              <button onClick={() => setShowSettings(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button type="button" aria-label="关闭汇率设置弹窗" onClick={() => setShowSettings(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">1 USD 折合多少企业积分 (credits_per_usd)</label>
+                <label htmlFor="billing-rate-input" className="mb-1 block font-medium text-[#1D2129]">1 USD 折合多少企业积分 (credits_per_usd)</label>
                 <input
+                  id="billing-rate-input"
+                  name="billing_rate_input"
                   type="number"
                   value={rateInput}
                   onChange={(e) => setRateInput(e.target.value)}
@@ -544,8 +550,10 @@ export default function BillingPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#1D2129]">余额低水位告警阈值（积分）</label>
+                <label htmlFor="billing-alert-input" className="mb-1 block font-medium text-[#1D2129]">余额低水位告警阈值（积分）</label>
                 <input
+                  id="billing-alert-input"
+                  name="billing_alert_input"
                   type="number"
                   value={alertInput}
                   onChange={(e) => setAlertInput(e.target.value)}

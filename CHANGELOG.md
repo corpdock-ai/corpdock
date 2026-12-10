@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.68] - 2026-12-10
+### Hardened & Tested — Super-Admin Self-Lockout Guard, Billing Finite/Range Bounds & Cost Calculation Unit Tests
+- **Super-Admin Self-Lockout Prevention (`enterprise_handlers.go`, `scripts/smoke-e2e.sh`)**: Blocked disabling (`status: "disabled"`) or demoting the authenticated caller's own account or default `user-admin` inside `PATCH /api/v1/users/{id}` (`400 Bad Request`), preventing accidental admin lockout; expanded `make smoke` to 39 live assertions.
+- **Billing Math Extraction & Finite Bounds (`gov/billing.go`, `gov/billing_calc_test.go`, `v3_handlers.go`)**: Extracted pure `CalculateTokenCost` with negative/cache-overflow clamping and race-clean unit tests, and enforced finite range validation on credit recharge (`0 < amount <= 100M`), exchange rate (`1..100,000`), and non-negative low-balance alert thresholds.
+- **Billing Modals A11y (`BillingPage.tsx`)**: Added semantic `id`/`name`/`htmlFor`/`aria-label` on Recharge and Settings dialogs and close buttons.
+
 ## [0.1.67] - 2026-12-10
 ### Hardened — Living Wiki Space RustFS GC, Editor Anti-Spoofing, Plugin SSRF Guard & Duplicate Slug 409
 - **Zero-Orphan Wiki RustFS GC (`wiki_v11_handlers.go`)**: Deleting a Wiki space now recursively garbage-collects uploaded private codebase ZIPs (`wiki/code-repos/{spaceID}/`) and archived export bundles (`wiki/exports/{spaceID}/`) in RustFS, returning `object_gc_count`.
