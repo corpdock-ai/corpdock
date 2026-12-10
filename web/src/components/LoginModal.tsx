@@ -11,6 +11,7 @@ interface Props {
 
 export default function LoginModal({ open, requiredMode = false, onClose, onLoggedIn }: Props) {
   const [identifier, setIdentifier] = useState('')
+  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [errMsg, setErrMsg] = useState('')
 
@@ -28,11 +29,12 @@ export default function LoginModal({ open, requiredMode = false, onClose, onLogg
     try {
       const res = await apiJSON<{ token: string; user: AuthPrincipal }>('/api/v1/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ identifier: id }),
+        body: JSON.stringify({ identifier: id, password }),
       })
       setAuthToken(res.token)
       setActiveUserId('')
       setIdentifier('')
+      setPassword('')
       onLoggedIn(res.user)
     } catch (err: any) {
       if (err instanceof ApiError) {
@@ -93,6 +95,22 @@ export default function LoginModal({ open, requiredMode = false, onClose, onLogg
             <p className="mt-1.5 text-[11px] text-[#86909C]">
               已离职停权（disabled）员工将被后端策略引擎实时拦截并返回 HTTP 403。
             </p>
+          </div>
+
+          <div>
+            <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[#374151]">
+              登录密码（已设密码账号必填 · PBKDF2-SHA256 验密）
+            </label>
+            <input
+              id="login-password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="本地未设密码的演示账号可留空直登"
+              className="h-10 w-full rounded-xl border border-[#D1D5DB] bg-white px-3 text-sm text-[#1D2129] placeholder-[#9CA3AF] focus:border-[#047857] focus:outline-none focus:ring-2 focus:ring-[#047857]/15"
+            />
           </div>
 
           {errMsg && (

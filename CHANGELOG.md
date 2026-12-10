@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Real-time IM outbound delivery (`im_outbound.go`) pushing Automation digests & HITL cards to Feishu/DingTalk/WeCom Group Webhooks
 
+## [0.1.27] - 2026-12-10
+### Added — Production Auth & Upload Security Hardening (PBKDF2 Passwords, Brute-Force Guard, OWASP Headers & Binary Magic-Byte Filter)
+- **Salted PBKDF2-HMAC-SHA256 User Passwords (`crypto/password.go` + `013_user_passwords.sql` + `POST /api/v1/auth/password`)**: Zero-dependency 120,000-iteration salted password hashing with constant-time verification; accounts with a configured password strictly enforce verification on `POST /api/v1/auth/login` while preserving frictionless local dev login when unset. Added password inputs to `LoginModal.tsx` and inline **设密码 / 重置** controls in `EnterprisePage.tsx`.
+- **Login Brute-Force Protection & OWASP Security Headers**: Added per-IP sliding-window login throttling (`15 attempts / 5 min`, returning `429 rate_limited` + audit trail) and standard `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and `X-Frame-Options: SAMEORIGIN` headers.
+- **Upload Magic-Byte Executable Guard (`security/upload_guard.go`)**: Blocks dangerous executable extensions and disguised Windows PE / Linux ELF / macOS Mach-O binaries on `handleSessionUpload` with `upload_blocked_executable` audit events.
+
 ## [0.1.26] - 2026-12-10
 ### Added — Eval Workbench Multi-Model A/B Comparison, Token/Cost Telemetry & CSV Export
 - **Per-Case Token & Credit Accounting (`eval_scorer.go` + `eval_handlers.go`)**: Captures real `total_tokens`, `credits_used`, and resolved `model` from `EventDone` on every Eval case so admins can compare accuracy, latency, and cost across BYOK models.

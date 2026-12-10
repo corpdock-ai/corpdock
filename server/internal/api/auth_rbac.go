@@ -7,10 +7,62 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 )
+
+// loginRateLimiter guards POST /api/v1/auth/login against brute-force guessing (15 attempts / 5 min per IP).
+type loginRateLimiter struct {
+	mu      sync.Mutex
+	buckets map[string][]time.Time
+}
+
+func newLoginRateLimiter() *loginRateLimiter {
+	return &loginRateLimiter{buckets: make(map[string][]time.Time)}
+}
+
+func (l *loginRateLimiter) Allow(clientIP string, maxAttempts int, window time.Duration) bool {
+	if l == nil || maxAttempts <= 0 {
+		return true
+	}
+	now := time.Now()
+	cutoff := now.Add(-window)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	prev := l.buckets[clientIP]
+	kept := prev[:0]
+	for _, ts := range prev {
+		if ts.After(cutoff) {
+			kept = append(kept, ts)
+		}
+	}
+	if len(kept) >= maxAttempts {
+		l.buckets[clientIP] = kept
+		return false
+	}
+	kept = append(kept, now)
+	l.buckets[clientIP] = kept
+	return true
+}
+
+func extractClientIP(r *http.Request) string {
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		return strings.TrimSpace(strings.Split(xff, ",")[0])
+	}
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		return xri
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
+}
 
 type principalCtxKey struct{}
 
@@ -27,6 +79,7 @@ type RequestPrincipal struct {
 	Status           string   `json:"status"` // active | disabled
 	MonthlyBudgetUSD float64  `json:"monthly_budget_usd"`
 	UsedBudgetUSD    float64  `json:"used_budget_usd"`
+	HasPassword      bool     `json:"has_password"`
 	AuthSource       string   `json:"auth_source"` // jwt | header | default
 }
 
@@ -159,20 +212,22 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 		}
 		return p, true
 	}
+	var pwHash string
 	err := s.store.Pool.QueryRow(ctx, `
 		SELECT u.id, u.username, u.display_name, COALESCE(u.email,''), u.role,
 		       COALESCE(u.department_id,'dept-root'), COALESCE(d.name,'总公司（全员）'),
-		       u.status, u.monthly_budget_usd, u.used_budget_usd
+		       u.status, u.monthly_budget_usd, u.used_budget_usd, COALESCE(u.password_hash,'')
 		FROM users u
 		LEFT JOIN departments d ON d.id = u.department_id
 		WHERE u.id = $1
 	`, userID).Scan(
 		&p.UserID, &p.Username, &p.DisplayName, &p.Email, &p.Role,
-		&p.DepartmentID, &p.DepartmentName, &p.Status, &p.MonthlyBudgetUSD, &p.UsedBudgetUSD,
+		&p.DepartmentID, &p.DepartmentName, &p.Status, &p.MonthlyBudgetUSD, &p.UsedBudgetUSD, &pwHash,
 	)
 	if err != nil {
 		return RequestPrincipal{}, false
 	}
+	p.HasPassword = strings.TrimSpace(pwHash) != ""
 	// Resolve department ancestry chain up to dept-root (max 6 hops)
 	chain := []string{p.DepartmentID}
 	seen := map[string]bool{p.DepartmentID: true}
@@ -311,11 +366,21 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	clientIP := extractClientIP(r)
+	if !s.loginLimiter.Allow(clientIP, 15, 5*time.Minute) {
+		s.audit(r.Context(), r, "auth_login_rate_limited", "auth", clientIP, map[string]any{"ip": clientIP})
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": "登录尝试过于频繁，请 5 分钟后再试",
+			"code":  "rate_limited",
+		})
+		return
+	}
 	var body struct {
 		Identifier string `json:"identifier"`
 		UserID     string `json:"user_id"`
 		Username   string `json:"username"`
 		Email      string `json:"email"`
+		Password   string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -336,11 +401,13 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := ident
+	var storedHash string
 	if s.store != nil {
 		var resolved string
 		if err := s.store.Pool.QueryRow(r.Context(), `
-			SELECT id FROM users WHERE id=$1 OR LOWER(username)=LOWER($1) OR LOWER(email)=LOWER($1) LIMIT 1
-		`, ident).Scan(&resolved); err == nil && resolved != "" {
+			SELECT id, COALESCE(password_hash,'') FROM users
+			WHERE id=$1 OR LOWER(username)=LOWER($1) OR LOWER(email)=LOWER($1) LIMIT 1
+		`, ident).Scan(&resolved, &storedHash); err == nil && resolved != "" {
 			uid = resolved
 		}
 	}
@@ -356,19 +423,85 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// Strictly verify salted PBKDF2-HMAC-SHA256 password whenever a password has been configured on the account
+	if strings.TrimSpace(storedHash) != "" {
+		if body.Password == "" || !crypto.VerifyPassword(body.Password, storedHash) {
+			s.audit(context.WithValue(r.Context(), principalCtxKey{}, p), r, "auth_login_failed", "user", p.UserID, map[string]any{
+				"reason": "invalid_password", "ip": clientIP,
+			})
+			writeJSON(w, http.StatusUnauthorized, map[string]any{
+				"error":             "账号或密码错误，请输入正确的登录密码",
+				"code":              "invalid_credentials",
+				"password_required": true,
+			})
+			return
+		}
+	}
 	token, err := SignPrincipalToken(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, 7*24*time.Hour)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	s.audit(context.WithValue(r.Context(), principalCtxKey{}, p), r, "auth_login", "user", p.UserID, map[string]any{
-		"role": p.Role, "department_id": p.DepartmentID,
+		"role": p.Role, "department_id": p.DepartmentID, "password_verified": strings.TrimSpace(storedHash) != "",
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token":      token,
 		"expires_in": 7 * 24 * 3600,
 		"user":       p,
 	})
+}
+
+func (s *Server) handleAuthSetPassword(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	var body struct {
+		UserID          string `json:"user_id"`
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+		ClearPassword   bool   `json:"clear_password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	targetUID := strings.TrimSpace(body.UserID)
+	if targetUID == "" {
+		targetUID = p.UserID
+	}
+	if targetUID != p.UserID && !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可重置其他员工的登录密码"})
+		return
+	}
+	if body.ClearPassword {
+		if !p.IsSuperAdmin() {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可清空密码"})
+			return
+		}
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET password_hash='', password_updated_at=NOW() WHERE id=$1`, targetUID)
+		s.audit(r.Context(), r, "auth_password_cleared", "user", targetUID, nil)
+		writeJSON(w, http.StatusOK, map[string]any{"user_id": targetUID, "has_password": false})
+		return
+	}
+	if targetUID == p.UserID && !p.IsSuperAdmin() {
+		var curHash string
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(password_hash,'') FROM users WHERE id=$1`, targetUID).Scan(&curHash)
+		if curHash != "" && !crypto.VerifyPassword(body.CurrentPassword, curHash) {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "当前原密码不正确"})
+			return
+		}
+	}
+	hashed, err := crypto.HashPassword(body.NewPassword)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	_, err = s.store.Pool.Exec(r.Context(), `UPDATE users SET password_hash=$2, password_updated_at=NOW() WHERE id=$1`, targetUID, hashed)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "auth_password_updated", "user", targetUID, map[string]any{"self_service": targetUID == p.UserID})
+	writeJSON(w, http.StatusOK, map[string]any{"user_id": targetUID, "has_password": true})
 }
 
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {

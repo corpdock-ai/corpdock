@@ -376,7 +376,7 @@ func (s *Server) handleCreateDepartment(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT u.id, u.username, u.display_name, u.email, COALESCE(u.department_id,''), COALESCE(d.name,''),
-		       u.role, u.status, u.monthly_budget_usd, u.used_budget_usd
+		       u.role, u.status, u.monthly_budget_usd, u.used_budget_usd, (COALESCE(u.password_hash,'') <> '')
 		FROM users u
 		LEFT JOIN departments d ON d.id = u.department_id
 		ORDER BY u.created_at ASC
@@ -391,12 +391,14 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id, uname, dname, email, deptID, deptName, role, status string
 		var budget, used float64
-		if rows.Scan(&id, &uname, &dname, &email, &deptID, &deptName, &role, &status, &budget, &used) == nil {
+		var hasPassword bool
+		if rows.Scan(&id, &uname, &dname, &email, &deptID, &deptName, &role, &status, &budget, &used, &hasPassword) == nil {
 			bindings := s.loadUserBindings(r, id)
 			items = append(items, map[string]any{
 				"id": id, "username": uname, "display_name": dname, "email": email,
 				"department_id": deptID, "department_name": deptName, "role": role,
 				"status": status, "monthly_budget_usd": budget, "used_budget_usd": used,
+				"has_password": hasPassword,
 				"im_bindings": bindings,
 			})
 		}

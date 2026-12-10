@@ -21,6 +21,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/observability"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -35,6 +36,7 @@ type Server struct {
 	runHub        *drivers.RunHub
 	imManager     *drivers.IMManager
 	apiKeyLimiter *apiKeyRateLimiter
+	loginLimiter  *loginRateLimiter
 }
 
 func NewServer(
@@ -57,6 +59,7 @@ func NewServer(
 		runHub:        drivers.NewRunHub(),
 		imManager:     drivers.NewIMManager(),
 		apiKeyLimiter: newAPIKeyRateLimiter(),
+		loginLimiter:  newLoginRateLimiter(),
 	}
 	if reg != nil {
 		if eino, ok := reg.Agent.(*drivers.EinoAgentEngine); ok {
@@ -70,6 +73,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/auth/me", s.handleAuthMe)
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
+	mux.HandleFunc("POST /api/v1/auth/password", s.handleAuthSetPassword)
 	mux.HandleFunc("POST /api/v1/system/seed-demo", s.handleSeedDemoTemplates)
 	mux.HandleFunc("GET /api/v1/system/diagnostics", s.handleSystemDiagnostics)
 	mux.HandleFunc("GET /api/v1/search/global", s.handleGlobalSearch)
@@ -395,7 +399,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.26",
+		"version":        "0.1.27",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
@@ -694,6 +698,11 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
 		return
 	}
+	if err := security.ValidateUploadedFile(cleanName, rawBytes); err != nil {
+		s.audit(r.Context(), r, "upload_blocked_executable", "session", sessionID, map[string]any{"filename": cleanName, "reason": err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	relPath := filepath.Join("uploads", cleanName)
 	if s.registry.Sandbox != nil {
 		if err := s.registry.Sandbox.UploadFile(r.Context(), sessionID, relPath, bytes.NewReader(rawBytes)); err != nil {
@@ -820,8 +829,15 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// OWASP standard enterprise security headers
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		if !strings.HasPrefix(r.URL.Path, "/api/v1/embed/") {
+			w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		}
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CorpDock-User-ID")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-CorpDock-User-ID")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Expose-Headers", "X-CorpDock-Session-ID")
 		if r.Method == http.MethodOptions {

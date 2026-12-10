@@ -43,6 +43,8 @@ interface Props {
 
 export default function EnterprisePage({ section, agents, models, departments, onReloadGlobal }: Props) {
   const [users, setUsers] = useState<UserItem[]>([])
+  const [pwUserId, setPwUserId] = useState('')
+  const [pwInput, setPwInput] = useState('')
   const [channels, setChannels] = useState<ChannelConfigItem[]>([])
   const [embedChannels, setEmbedChannels] = useState<EmbedChannelItem[]>([])
   const [audits, setAudits] = useState<AuditLogItem[]>([])
@@ -180,6 +182,21 @@ export default function EnterprisePage({ section, agents, models, departments, o
       body: JSON.stringify(modules),
     })
     notify('6 大可插拔模块配置已持久化到 PostgreSQL')
+    loadEnterpriseData()
+  }
+
+  async function saveUserPassword(uid: string) {
+    if (pwInput.length < 8) {
+      notify('密码长度至少需要 8 位字符')
+      return
+    }
+    await apiJSON('/api/v1/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ user_id: uid, new_password: pwInput }),
+    })
+    setPwUserId('')
+    setPwInput('')
+    notify('员工登录密码已使用 PBKDF2-HMAC-SHA256 加密更新')
     loadEnterpriseData()
   }
 
@@ -1342,17 +1359,64 @@ export default function EnterprisePage({ section, agents, models, departments, o
                           </div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-right">
-                          <button
-                            onClick={() => toggleUserStatus(u)}
-                            className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium ${
-                              u.status === 'active'
-                                ? 'border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
-                                : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                            }`}
-                          >
-                            <UserX className="h-3 w-3" />
-                            {u.status === 'active' ? '正常 · 一键停权' : '已停权 · 点击恢复'}
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            {pwUserId === u.id ? (
+                              <div className="inline-flex items-center gap-1">
+                                <input
+                                  type="password"
+                                  autoComplete="new-password"
+                                  value={pwInput}
+                                  onChange={(e) => setPwInput(e.target.value)}
+                                  placeholder="至少8位新密码"
+                                  className="h-7 w-28 rounded-md border border-[#047857] px-2 text-[11px]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => saveUserPassword(u.id)}
+                                  className="h-7 rounded-md bg-[#047857] px-2 text-[10px] font-medium text-white"
+                                >
+                                  存
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPwUserId('')
+                                    setPwInput('')
+                                  }}
+                                  className="h-7 rounded-md border border-[#E5E7EB] px-1.5 text-[10px] text-[#4E5969]"
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPwUserId(u.id)
+                                  setPwInput('')
+                                }}
+                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium ${
+                                  (u as any).has_password
+                                    ? 'border-[#A7D7C0] bg-[#F2FAF6] text-[#065F46]'
+                                    : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#047857] hover:text-[#065F46]'
+                                }`}
+                                title="为该员工设置或重置登录密码"
+                              >
+                                {(u as any).has_password ? '已设密码 · 重置' : '设密码'}
+                              </button>
+                            )}
+                            <button
+                              onClick={() => toggleUserStatus(u)}
+                              className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                                u.status === 'active'
+                                  ? 'border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
+                                  : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                              }`}
+                            >
+                              <UserX className="h-3 w-3" />
+                              {u.status === 'active' ? '正常 · 一键停权' : '已停权 · 点击恢复'}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     )

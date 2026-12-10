@@ -45,6 +45,9 @@ var v11SQL string
 //go:embed migrations/012_session_shares.sql
 var v12SQL string
 
+//go:embed migrations/013_user_passwords.sql
+var v13SQL string
+
 type Store struct {
 	Pool *pgxpool.Pool
 }
@@ -120,6 +123,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if _, err := s.Pool.Exec(ctx, v12SQL); err != nil {
 		return fmt.Errorf("run 012_session_shares.sql migration: %w", err)
+	}
+	if _, err := s.Pool.Exec(ctx, v13SQL); err != nil {
+		return fmt.Errorf("run 013_user_passwords.sql migration: %w", err)
 	}
 	return nil
 }
