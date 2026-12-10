@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { DepartmentItem, SkillItem, UserItem, apiJSON } from '../lib/api'
+import { DepartmentItem, SkillItem, UserItem, apiHeaders, apiJSON } from '../lib/api'
 import PolicyManagerPanel from './PolicyManagerPanel'
 
 interface SkillFile {
@@ -272,7 +272,11 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
       if (newVer.trim()) fd.append('version', newVer.trim())
       if (newDesc.trim()) fd.append('description', newDesc.trim())
       fd.append('save_and_enable', String(newSaveEnable))
-      const res = await fetch('/api/v1/skills/import-zip', { method: 'POST', body: fd })
+      const res = await fetch('/api/v1/skills/import-zip', {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: fd,
+      })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
       setShowCreate(false)

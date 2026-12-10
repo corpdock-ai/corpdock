@@ -10,6 +10,7 @@ type Config struct {
 	Port            string
 	DatabaseURL     string
 	MasterKey       string
+	AuthMode        string // optional (default self-hosted/demo) | required (strict JWT)
 	WorkspaceRoot   string
 	AgentDriver     string
 	SandboxDriver   string
@@ -42,6 +43,7 @@ func Load() Config {
 		Port:              envOr("CORPDOCK_PORT", "8080"),
 		DatabaseURL:       envOr("DATABASE_URL", "postgres://corpdock:corpdock@localhost:5432/corpdock?sslmode=disable"),
 		MasterKey:         envOr("CORPDOCK_MASTER_KEY", "corpdock-dev-master-key-change-me"),
+		AuthMode:          envOr("CORPDOCK_AUTH_MODE", "optional"),
 		WorkspaceRoot:     envOr("CORPDOCK_WORKSPACE_ROOT", defaultWS),
 		AgentDriver:       envOr("CORPDOCK_AGENT_DRIVER", "eino"),
 		SandboxDriver:     envOr("CORPDOCK_SANDBOX_DRIVER", "docker"),

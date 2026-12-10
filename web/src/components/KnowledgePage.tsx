@@ -36,6 +36,7 @@ import {
   ModelItem,
   RAGPluginsConfig,
   RankedHitItem,
+  apiHeaders,
   apiJSON,
 } from '../lib/api'
 import DocumentPreviewDrawer from './DocumentPreviewDrawer'
@@ -264,6 +265,7 @@ export default function KnowledgePage({ models, departments, onReloadGlobal }: P
           fd.append('file', file)
           const res = await fetch(`/api/v1/knowledge-bases/${selectedKB.id}/upload`, {
             method: 'POST',
+            headers: apiHeaders(),
             body: fd,
           })
           const data = await res.json()

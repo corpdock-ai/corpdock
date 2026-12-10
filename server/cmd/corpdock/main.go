@@ -96,8 +96,8 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("CorpDock v0.1.4 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s, storage=%s)",
-			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Parser.Name(), reg.Storage.Name())
+		log.Printf("CorpDock v0.1.5 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s, storage=%s, auth_mode=%s)",
+			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Parser.Name(), reg.Storage.Name(), cfg.AuthMode)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)
 		}

@@ -1,9 +1,13 @@
-# CorpDock REST & SSE API 参考（v0.1.4）
+# CorpDock REST & SSE API 参考（v0.1.5）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
-## 1. 系统与可插拔模块空间
-- `GET /api/v1/health`：服务与 PostgreSQL 连通性健康检查
+## 1. 认证鉴权、系统健康与可插拔模块空间
+- `GET /api/v1/auth/me`：读取当前请求解析出的企业员工身份（含部门祖先链 `dept_chain`、角色、配额与离职状态）；`CORPDOCK_AUTH_MODE=optional` 时附带可体验切换员工列表
+- `POST /api/v1/auth/login`：签发 HS256 Bearer JWT（7 天有效期；离职 `disabled` 账号直接返回 `403 user_disabled`）
+- `POST /api/v1/auth/logout`：退出登录态
+- `POST /api/v1/system/seed-demo`：超管按需显式恢复示例智能体与自动化模板（绝不在重启时自动复活已删示例）
+- `GET /api/v1/health`：服务与 PostgreSQL / RustFS / DocReader 连通性健康检查
 - `GET /api/v1/system/drivers`：查看当前已挂载的 10 大可插拔核心 Go Driver（Registry）
 - `GET /api/v1/system/modules`：读取数据库中的模块空间热插拔配置
 - `PUT /api/v1/system/modules`：更新 `agent_engine` / `sandbox_runtime` / `knowledge_engine` / `doc_parser` / `embedding_provider` 策略

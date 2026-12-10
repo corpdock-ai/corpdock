@@ -554,3 +554,75 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 	`)
 	return nil
 }
+
+// SeedDemoTemplates explicitly restores the starter enterprise Agents (and versions + starter automation)
+// ONLY when an admin clicks "恢复示例模板" in Settings or the empty Agents workbench.
+func (s *Store) SeedDemoTemplates(ctx context.Context) (map[string]int, error) {
+	// Pick active default chat model ID dynamically (or NULL if none configured yet)
+	var defaultModelID *string
+	var mid string
+	if err := s.Pool.QueryRow(ctx, `
+		SELECT id FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat'
+		ORDER BY is_default DESC, sort_order ASC, created_at ASC LIMIT 1
+	`).Scan(&mid); err == nil && mid != "" {
+		defaultModelID = &mid
+	}
+	res := map[string]int{"agents": 0, "versions": 0, "automations": 0}
+
+	tag, err := s.Pool.Exec(ctx, `
+		INSERT INTO agents (id, slug, name, avatar, avatar_color, description, welcome_message, starter_prompts, model_provider_id, system_prompt, skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy, version, publish_scope, allowed_dept_ids, enabled)
+		VALUES
+		('agent-analyst', 'enterprise-data-analyst', '企业数据分析与交付专家', 'chart', '#047857',
+		 '在隔离 Docker 沙箱中自动编写并运行 DuckDB SQL / Python 脚本，完成数据清洗、中文图表绘制与 HTML/Excel/PDF 报告交付。',
+		 '你好！我是 CorpDock 企业数据分析专家。把数据需求或表格发给我，我会在隔离沙箱中跑完并把最终报告文件交给你。',
+		 '["在沙箱中生成一份 Q4 模拟销售数据 Excel 和可视化 HTML 报告","查询公司 2026 年北京出差住宿和餐补报销标准","分析我上传的 CSV/Excel 业务数据并绘制中文柱状图"]'::jsonb,
+		 $1,
+		 '你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用 data_analysis、sandbox_bash、sandbox_edit_file、sandbox_list_outputs 与 kb_search 工具，直接交付可执行验证的真实文件产物（写入 /workspace/outputs/），不要只给空洞建议。回答简洁专业、先给结论再列步骤。',
+		 ARRAY['skill-excel-report', 'skill-policy-qa'], ARRAY[]::TEXT[], ARRAY['kb-company'],
+		 '["web","feishu","dingtalk","wecom"]'::jsonb, TRUE, 'none', 'v1.0.0', 'all', ARRAY['dept-root'], TRUE),
+		('agent-hr-policy', 'enterprise-policy-copilot', '企业制度与合规助手', 'shield', '#059669',
+		 '基于 PostgreSQL pgvector 部门隔离知识库与 Living Wiki，精准解答公司报销、考勤、采购规范并附带出处引用。',
+		 '你好！我是企业制度与合规助手。请直接向我提问公司报销、考勤或审批流程，我会严格基于授权知识库作答。',
+		 '["北京出差住酒店上限是多少钱？餐补怎么算？","单笔 3500 元的采购报销需要谁审批？"]'::jsonb,
+		 $1,
+		 '你是企业制度与合规专家。回答前必须先调用 kb_search 或 wiki_search 工具检索企业知识库，严格依据检索到的原文条款作答并标注出处。',
+		 ARRAY['skill-policy-qa'], ARRAY[]::TEXT[], ARRAY['kb-company'],
+		 '["web","feishu","dingtalk","wecom"]'::jsonb, FALSE, 'none', 'v1.0.0', 'all', ARRAY['dept-root'], TRUE)
+		ON CONFLICT (id) DO NOTHING
+	`, defaultModelID)
+	if err != nil {
+		return nil, fmt.Errorf("restore starter agents: %w", err)
+	}
+	res["agents"] = int(tag.RowsAffected())
+
+	vTag, err := s.Pool.Exec(ctx, `
+		INSERT INTO agent_versions (id, agent_id, version_tag, traffic_weight, description, model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids, manifest, published_by)
+		VALUES
+		('ver-analyst-v2', 'agent-analyst', 'V2.0', 100, 'DuckDB + 中文图表沙箱交付版', $1,
+		 '你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用 data_analysis、sandbox_bash 与 kb_search 工具交付真实文件。',
+		 '你好！我是 CorpDock 企业数据分析专家。',
+		 '["在沙箱中生成一份 Q4 模拟销售数据 Excel 和可视化 HTML 报告"]'::jsonb,
+		 ARRAY['skill-excel-report', 'skill-policy-qa'], ARRAY[]::TEXT[], ARRAY['kb-company'],
+		 '{"version":"2.0","system_prompt":"CorpDock 企业数据分析专家"}'::jsonb, 'Leo (企业超管)'),
+		('ver-hr-v1', 'agent-hr-policy', 'V1.0', 100, '初始发布版本，绑定公司通用制度知识库', $1,
+		 '你是企业制度与合规专家。回答前必须先调用 kb_search 工具检索企业知识库，严格依据原文作答。',
+		 '你好！我是企业制度与合规助手。',
+		 '["北京出差住酒店上限是多少钱？餐补怎么算？"]'::jsonb,
+		 ARRAY['skill-policy-qa'], ARRAY[]::TEXT[], ARRAY['kb-company'],
+		 '{"version":"2.0","system_prompt":"企业制度与合规专家"}'::jsonb, 'Leo (企业超管)')
+		ON CONFLICT (id) DO NOTHING
+	`, defaultModelID)
+	if err == nil {
+		res["versions"] = int(vTag.RowsAffected())
+	}
+
+	aTag, err := s.Pool.Exec(ctx, `
+		INSERT INTO automation_tasks (id, name, agent_id, cron_expr, prompt, push_channels, enabled, last_status)
+		VALUES ('auto-daily-brief', '工作日 09:00 销售日报自动汇总', 'agent-analyst', '0 9 * * 1-5', '汇总昨日销售数据并生成精简晨报推送至管理群。', '["web","feishu","dingtalk","wecom"]'::jsonb, FALSE, 'paused')
+		ON CONFLICT (id) DO NOTHING
+	`)
+	if err == nil {
+		res["automations"] = int(aTag.RowsAffected())
+	}
+	return res, nil
+}

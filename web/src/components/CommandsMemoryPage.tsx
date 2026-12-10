@@ -12,7 +12,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON } from '../lib/api'
+import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON, getActiveUserId } from '../lib/api'
 
 interface Props {
   kbs: KBItem[]
@@ -71,7 +71,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
   async function loadAll() {
     const [c, m] = await Promise.all([
       apiJSON<{ items: CustomCommandItem[] }>('/api/v1/commands'),
-      apiJSON<{ items: UserMemoryItem[] }>('/api/v1/memories?user_id=user-admin'),
+      apiJSON<{ items: UserMemoryItem[] }>('/api/v1/memories'),
     ])
     setCommands(c.items || [])
     setMemories(m.items || [])
@@ -164,7 +164,6 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
       await apiJSON('/api/v1/memories', {
         method: 'POST',
         body: JSON.stringify({
-          user_id: 'user-admin',
           category: mCategory,
           content: mContent.trim(),
           status: mStatus,
@@ -216,7 +215,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
     }
     const res = await apiJSON<{ imported: number }>('/api/v1/memories/import', {
       method: 'POST',
-      body: JSON.stringify({ user_id: 'user-admin', items }),
+      body: JSON.stringify({ items }),
     })
     setImportModal(false)
     setImportRaw('')
@@ -295,7 +294,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 从其他 AI 导入
               </button>
               <a
-                href="/api/v1/memories/export?user_id=user-admin"
+                href={`/api/v1/memories/export${getActiveUserId() ? `?user_id=${encodeURIComponent(getActiveUserId())}` : ''}`}
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#047857] hover:text-[#065F46]"
               >
                 <Download className="h-3.5 w-3.5" />

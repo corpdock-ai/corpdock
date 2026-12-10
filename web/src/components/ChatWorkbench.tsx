@@ -60,7 +60,7 @@ export default function ChatWorkbench({
   hideSidebar = false,
   newSessionNonce = 0,
 }: Props) {
-  const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId || agents[0]?.id || 'agent-analyst')
+  const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId || agents[0]?.id || '')
   const [selectedModelId, setSelectedModelId] = useState<string>('')
   const [sessions, setSessions] = useState<SessionItem[]>([])
   const [sessionSearch, setSessionSearch] = useState('')
@@ -70,8 +70,9 @@ export default function ChatWorkbench({
   const [showCapDrawer, setShowCapDrawer] = useState(false)
   const [toolCatalog, setToolCatalog] = useState<RightPathToolSpec[]>([])
 
-  const currentAgent = agents.find((a) => a.id === selectedAgentId) ?? agents[0]
+  const currentAgent = selectedAgentId ? agents.find((a) => a.id === selectedAgentId) : agents[0]
   const chatModels = models.filter((m) => !m.model_type || m.model_type === 'chat')
+  const defaultChatModel = chatModels.find((m) => m.is_default) || chatModels[0]
   const activeAgentTools = toolCatalog.filter((t) => {
     if (t.requires_sandbox && currentAgent && !currentAgent.sandbox_enabled) return false
     const wl = currentAgent?.enabled_tools || []
@@ -102,8 +103,10 @@ export default function ChatWorkbench({
   }
 
   useEffect(() => {
-    loadSessions()
-  }, [])
+    if (!hideSidebar) {
+      loadSessions()
+    }
+  }, [hideSidebar])
 
   async function openSession(sid: string, aid?: string) {
     setActiveSessionId(sid)
@@ -295,6 +298,7 @@ export default function ChatWorkbench({
                 }}
                 className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#1D2129] focus:border-[#047857] focus:outline-none"
               >
+                {agents.length === 0 && <option value="">通用企业智能体 (默认全工具)</option>}
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({a.version})
@@ -310,7 +314,11 @@ export default function ChatWorkbench({
                 onChange={(e) => setSelectedModelId(e.target.value)}
                 className="h-8 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#4E5969] focus:border-[#047857] focus:outline-none"
               >
-                <option value="">跟随智能体默认模型</option>
+                <option value="">
+                  {currentAgent
+                    ? `跟随智能体默认模型${defaultChatModel ? ` (${defaultChatModel.name})` : ''}`
+                    : `默认模型 · ${defaultChatModel?.name || 'BYOK 聊天模型'}`}
+                </option>
                 {chatModels.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name} ({m.model_id}) {m.has_api_key ? '✓' : '· 本地沙箱模式'}
@@ -337,7 +345,7 @@ export default function ChatWorkbench({
               title="查看当前智能体已授权的右路工具箱、知识库与技能"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#047857]" />
-              {currentAgent?.sandbox_enabled ? '沙箱' : '纯RAG'} · {activeAgentTools.length || 23} 工具就绪
+              {!currentAgent || currentAgent.sandbox_enabled ? '自主 Agent · 沙箱就绪' : '自主 Agent · 知识检索'} · {activeAgentTools.length || 29} 工具
               <Wrench className="h-3 w-3" />
             </button>
             {activeSessionId && (

@@ -12,6 +12,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Feishu (`larkws`), DingTalk (`Stream`), and WeCom (`AIBot WS`) live IM bot adapters
 - Interactive IM HITL approval cards
 
+## [0.1.5] - 2026-12-10
+
+### Added & Fixed
+- **Enterprise Multi-Role Auth, Department SQL RBAC & Instant Offboarding Enforcement (`auth_rbac.go`, `config.go`, `router.go`, `wma_handlers.go`, `wiki_v11_handlers.go`, `chat_v9_handlers.go`, `workbuddy_v7_handlers.go`)**:
+  - Added pure-Go stdlib HS256 JWT authentication & request principal middleware supporting `CORPDOCK_AUTH_MODE=optional|required` (`GET /api/v1/auth/me`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `Authorization: Bearer <jwt>`, and `X-CorpDock-User-ID` workspace switcher header)
+  - Enforced **real instant offboarding** (`status='disabled'` -> immediate HTTP `403 user_disabled` across all business, KB, and SSE chat endpoints)
+  - Wired department ancestry chain RBAC across `GET /api/v1/knowledge-bases`, `GET /api/v1/wikis`, `GET /api/v1/agents`, `GET /api/v1/portal/overview`, `GET /api/v1/sessions` / `search` / `events` (403 on cross-user private chats), `GET/POST /api/v1/memories`, and `s.audit(...)` (recording real actor IDs instead of hardcoded `user-admin`)
+  - Added explicit admin-only on-demand template restore (`POST /api/v1/system/seed-demo` & `Store.SeedDemoTemplates`) so deleted demo agents never auto-resurrect on restart yet can be restored with 1 click
+- **Interactive Enterprise Identity Switcher & Live Chrome DevTools Audit Fixes (`App.tsx`, `api.ts`, `ChatWorkbench.tsx`, `AgentsWorkbench.tsx`, `AgentChatPanel.tsx`, `SettingsModal.tsx`, `CommandsMemoryPage.tsx`)**:
+  - Upgraded bottom-left user anchor into a live **"切换体验身份 · 实时验证部门隔离"** popover + top department-isolation preview banner; wired `apiHeaders()` across every JSON and multipart upload `fetch`
+  - Fixed blank Agent `<select>` when 0 custom agents exist, corrected top-right badge (`自主 Agent · 沙箱就绪 · 29 工具`), clarified default model label, added rich empty-state onboarding CTA in `AgentsWorkbench.tsx`, fixed `6 容器全栈在线` status label, eliminated duplicate initial `/api/v1/sessions` fetch, and fixed the `SettingsModal.tsx` `[open, section]` redundant API storm (~80% fewer settings requests)
+
+### Verified (`v0.1.5`)
+- Go `-race` tests (6/6 packages, including `auth_rbac_test.go` covering HS256 JWT signing/tamper/expiry, `required` 401 enforcement, and `optional` header switching)
+- Live multi-role E2E: verified `user-sales1` sees 3 KBs (hiding `kb-finance`) while `user-fin1` sees 4 KBs, cross-user session read blocked (`403`), JWT login (`auth_source=jwt`), and live offboarding (`status=disabled` -> immediate `403` on KB & chat, then restored)
+- Chrome DevTools visual walkthrough: verified homepage selectors, Agents empty state, live Sales Dept RBAC isolation banner & sidebar session filtering, Settings network deduplication, and 0 console errors
+
 ## [0.1.4] - 2026-12-10
 
 ### Added & Changed

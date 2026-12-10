@@ -29,6 +29,7 @@ import {
   WikiPageItem,
   WikiRevisionItem,
   WikiSpaceItem,
+  apiHeaders,
   apiJSON,
 } from '../lib/api'
 import MermaidDiagram from './MermaidDiagram'
@@ -189,7 +190,11 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
     if (!activeSpaceId) return
     const fd = new FormData()
     fd.append('file', file)
-    const res = await fetch(`/api/v1/wikis/${activeSpaceId}/upload-code`, { method: 'POST', body: fd })
+    const res = await fetch(`/api/v1/wikis/${activeSpaceId}/upload-code`, {
+      method: 'POST',
+      headers: apiHeaders(),
+      body: fd,
+    })
     if (!res.ok) {
       notify('代码包上传失败：' + (await res.text()))
       return

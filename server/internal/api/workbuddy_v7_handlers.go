@@ -582,9 +582,10 @@ func (s *Server) handleDeleteCommand(w http.ResponseWriter, r *http.Request) {
 // ==================== 5. CROSS-SESSION LONG-TERM MEMORY (WorkBuddy + WeKnora) ====================
 
 func (s *Server) handleListMemories(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	uid := strings.TrimSpace(r.URL.Query().Get("user_id"))
-	if uid == "" {
-		uid = "user-admin"
+	if !p.IsSuperAdmin() || uid == "" {
+		uid = p.UserID
 	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, user_id, category, content, status, source, updated_at
@@ -620,8 +621,9 @@ func (s *Server) handleCreateMemory(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "content is required"})
 		return
 	}
-	if body.UserID == "" {
-		body.UserID = "user-admin"
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() || body.UserID == "" {
+		body.UserID = p.UserID
 	}
 	if body.Category == "" {
 		body.Category = "preference"
@@ -678,8 +680,9 @@ func (s *Server) handleImportMemories(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "raw_text is required"})
 		return
 	}
-	if body.UserID == "" {
-		body.UserID = "user-admin"
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() || body.UserID == "" {
+		body.UserID = p.UserID
 	}
 	count := 0
 	for _, line := range strings.Split(body.RawText, "\n") {

@@ -56,8 +56,12 @@ func NewServer(
 	}
 	mux := http.NewServeMux()
 
-	// Health & Pluggable Module Space
+	// Health, Auth/Identity & Pluggable Module Space
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
+	mux.HandleFunc("GET /api/v1/auth/me", s.handleAuthMe)
+	mux.HandleFunc("POST /api/v1/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
+	mux.HandleFunc("POST /api/v1/system/seed-demo", s.handleSeedDemoTemplates)
 	mux.HandleFunc("GET /api/v1/system/drivers", s.handleDrivers)
 	mux.HandleFunc("GET /api/v1/system/modules", s.handleGetModules)
 	mux.HandleFunc("PUT /api/v1/system/modules", s.handleUpdateModules)
@@ -296,7 +300,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/wiki/plugins", s.handleGetWikiPlugins)
 	mux.HandleFunc("PUT /api/v1/wiki/plugins", s.handleUpdateWikiPlugins)
 
-	return withCORS(mux)
+	return withCORS(s.withAuthPrincipal(mux))
 }
 
 func (s *Server) audit(ctx context.Context, r *http.Request, action, resType, resID string, detail map[string]any) {
@@ -311,10 +315,11 @@ func (s *Server) audit(ctx context.Context, r *http.Request, action, resType, re
 	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 		ip = xff
 	}
+	p := PrincipalFromContext(ctx)
 	_, _ = s.store.Pool.Exec(ctx, `
 		INSERT INTO audit_logs (id, actor_user_id, actor_name, channel, action, resource_type, resource_id, detail, ip_addr)
-		VALUES ($1, 'user-admin', 'Leo (企业超管)', 'web', $2, $3, $4, $5::jsonb, $6)
-	`, "aud-"+uuid.NewString()[:8], action, resType, resID, string(b), ip)
+		VALUES ($1, $2, $3, 'web', $4, $5, $6, $7::jsonb, $8)
+	`, "aud-"+uuid.NewString()[:8], p.UserID, p.DisplayName, action, resType, resID, string(b), ip)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -341,7 +346,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.4",
+		"version":        "0.1.5",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
@@ -414,6 +419,10 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Channel == "" {
 		req.Channel = "web"
+	}
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() || strings.TrimSpace(req.UserID) == "" {
+		req.UserID = p.UserID
 	}
 	if req.SessionID == "" {
 		req.SessionID = "sess-" + uuid.NewString()[:8]
@@ -685,7 +694,7 @@ func writeJSON(w http.ResponseWriter, status int, data any) {
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CorpDock-User-ID")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Expose-Headers", "X-CorpDock-Session-ID")
 		if r.Method == http.MethodOptions {

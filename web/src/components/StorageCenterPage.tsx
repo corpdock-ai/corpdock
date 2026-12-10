@@ -18,6 +18,7 @@ import {
 import {
   StorageObjectItem,
   StorageProviderPresetItem,
+  apiHeaders,
   apiJSON,
   formatBytes,
 } from '../lib/api'
@@ -201,7 +202,11 @@ export default function StorageCenterPage() {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('prefix', prefix ? prefix.replace(/\/$/, '') : 'uploads')
-    const res = await fetch('/api/v1/storage/upload', { method: 'POST', body: fd })
+    const res = await fetch('/api/v1/storage/upload', {
+      method: 'POST',
+      headers: apiHeaders(),
+      body: fd,
+    })
     if (!res.ok) {
       notify('上传失败：' + (await res.text()))
       return

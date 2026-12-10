@@ -10,6 +10,7 @@ import {
 } from 'recharts'
 import {
   ArrowLeft,
+  Bot,
   Check,
   Copy,
   GitBranch,
@@ -19,6 +20,7 @@ import {
   RefreshCw,
   Search,
   Sliders,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
@@ -384,7 +386,52 @@ export default function AgentsWorkbench({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
-                {filtered.map((ag) => (
+                {filtered.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-6 py-12 text-center">
+                      <div className="mx-auto max-w-md space-y-3">
+                        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E6F4EE] text-[#065F46]">
+                          <Bot className="h-5 w-5" />
+                        </div>
+                        <div className="text-sm font-semibold text-[#1D2129]">
+                          {search.trim() ? '未搜索到匹配的智能体' : '尚未创建自定义企业智能体'}
+                        </div>
+                        <p className="text-xs leading-relaxed text-[#86909C]">
+                          {search.trim()
+                            ? '请尝试调整搜索关键词，或清空筛选查看全部托管智能体。'
+                            : '在「新对话」中可直接使用内置通用企业智能体（全 29 工具就绪）；也可以按岗位创建专属智能体，或按需一键恢复 2 个企业示例模板。'}
+                        </p>
+                        {!search.trim() && (
+                          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                            <button
+                              onClick={() => setShowCreateModal(true)}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 py-2 text-xs font-medium text-white shadow-xs transition hover:bg-[#065F46]"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                              创建全新智能体
+                            </button>
+                            <button
+                              onClick={async () => {
+                                try {
+                                  await apiJSON('/api/v1/system/seed-demo', { method: 'POST' })
+                                  onReload()
+                                  flash('已按需恢复 2 个企业示例智能体与自动化模板')
+                                } catch (e: any) {
+                                  flash('恢复失败：' + (e?.message || e))
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-[#A7D7C0] bg-[#F2FAF6] px-3.5 py-2 text-xs font-medium text-[#065F46] transition hover:bg-[#E6F4EE]"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              恢复示例模板
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                filtered.map((ag) => (
                   <tr key={ag.id} className="transition hover:bg-[#F9FAFB]">
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
@@ -489,7 +536,7 @@ export default function AgentsWorkbench({
                       </div>
                     </td>
                   </tr>
-                ))}
+                )))}
               </tbody>
             </table>
           </div>

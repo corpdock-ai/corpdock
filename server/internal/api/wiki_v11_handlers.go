@@ -22,14 +22,21 @@ func (s *Server) wikiEngine() *drivers.WikiEngine {
 }
 
 func (s *Server) handleListWikiSpaces(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.store.Pool.Query(r.Context(), `
+	p := PrincipalFromContext(r.Context())
+	q := `
 		SELECT id, name, slug, description, source_type, COALESCE(kb_id,''), code_repo_name,
 		       code_object_key, code_local_path, granularity, auto_generate, status, progress_note,
 		       (SELECT COUNT(*) FROM wiki_pages p WHERE p.space_id = wiki_spaces.id) AS page_cnt,
 		       last_generated_at, allowed_dept_ids, created_at, updated_at
 		FROM wiki_spaces
-		ORDER BY updated_at DESC
-	`)
+	`
+	var qArgs []any
+	if !p.IsSuperAdmin() {
+		q += ` WHERE allowed_dept_ids && $1::text[]`
+		qArgs = append(qArgs, p.DeptChain)
+	}
+	q += ` ORDER BY updated_at DESC`
+	rows, err := s.store.Pool.Query(r.Context(), q, qArgs...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

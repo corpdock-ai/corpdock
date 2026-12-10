@@ -237,7 +237,7 @@ export default function SettingsModal({
     if (open) {
       loadPluggableStates()
     }
-  }, [open, section])
+  }, [open])
 
   if (!open) return null
 
@@ -433,6 +433,34 @@ export default function SettingsModal({
                       </label>
                     )
                   })}
+                </div>
+
+                {/* On-Demand Starter Template Restore (Never Auto-Resurrects on Restart) */}
+                <div className="rounded-xl border border-[#A7D7C0] bg-[#F2FAF6] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-semibold text-[#065F46]">按需恢复企业示例模板</div>
+                      <div className="mt-0.5 text-[11px] text-[#4E5969]">
+                        手动删除的智能体/自动化在重启后绝不会自动复活；若需重新体验默认示例，可在此按需恢复（不会覆盖已有配置）。
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await apiJSON<{ message?: string }>('/api/v1/system/seed-demo', { method: 'POST' })
+                          onReloadGlobal()
+                          notify(res.message || '已按需恢复企业示例模板')
+                        } catch (e: any) {
+                          notify('恢复失败：' + (e?.message || e))
+                        }
+                      }}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#047857] px-3.5 text-xs font-medium text-white shadow-xs transition hover:bg-[#065F46]"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      恢复示例智能体模板
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
@@ -785,16 +813,16 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v0.1.4</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#1D2129]">v{health.version || '0.1.5'}</div>
                     <div className="mt-1 text-[11px] text-[#4E5969]">
-                      纯右路 Agentic RAG · 29 工具箱 · 对话直接贴图 VLM + DuckDB + 断线续传 + 自部署 SearXNG
+                      纯右路 Agentic RAG · 29 工具箱 · 多角色部门 RBAC + 对话贴图 VLM + DuckDB + 断线续传 + 自部署 SearXNG
                     </div>
                   </div>
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">后端服务健康状态</div>
                     <div className="mt-1 flex items-center gap-2 text-base font-bold text-[#065F46]">
                       <CheckCircle2 className="h-4 w-4" />
-                      {health.status === 'ok' ? '5 容器全栈在线' : '检测中'}
+                      {health.status === 'ok' ? '6 容器全栈在线' : '检测中'}
                     </div>
                     <div className="mt-1 font-mono text-[11px] text-[#4E5969]">
                       存储：{health.storage_driver || 'rustfs'} · 解析：{health.parser_driver || 'weknora-docreader'}

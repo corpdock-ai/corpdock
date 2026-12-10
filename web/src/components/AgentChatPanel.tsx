@@ -50,6 +50,7 @@ import {
   CustomCommandItem,
   KBItem,
   SkillItem,
+  apiHeaders,
   apiJSON,
   formatBytes,
 } from '../lib/api'
@@ -202,8 +203,8 @@ function ApprovalCard({
     try {
       const res = await fetch(`/api/v1/approvals/${approvalId}/decision`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approved, reviewer_id: 'Leo (企业超管)' }),
+        headers: apiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ approved, reviewer_id: '当前审批人' }),
       })
       const data = await res.json()
       setStatus(approved ? 'approved' : 'rejected')
@@ -561,6 +562,7 @@ export default function AgentChatPanel({
         showToast('已自动接管后台运行中的任务流')
         try {
           const res = await fetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?after_seq=0`, {
+            headers: apiHeaders(),
             signal: ctrl.signal,
           })
           const reader = res.body?.getReader()
@@ -614,7 +616,10 @@ export default function AgentChatPanel({
   function stopStreaming() {
     const activeSid = streamingSessionRef.current || sessionId
     if (activeSid) {
-      fetch(`/api/v1/sessions/${encodeURIComponent(activeSid)}/cancel`, { method: 'POST' }).catch(() => {})
+      fetch(`/api/v1/sessions/${encodeURIComponent(activeSid)}/cancel`, {
+        method: 'POST',
+        headers: apiHeaders(),
+      }).catch(() => {})
     }
     if (abortRef.current) {
       abortRef.current.abort()
@@ -691,7 +696,11 @@ export default function AgentChatPanel({
     try {
       const fd = new FormData()
       fd.append('file', file)
-      const res = await fetch(`/api/v1/sessions/${sid}/upload`, { method: 'POST', body: fd })
+      const res = await fetch(`/api/v1/sessions/${sid}/upload`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: fd,
+      })
       if (res.ok) {
         const data = await res.json()
         if (data.is_image && data.object_key && data.image_url) {
@@ -764,7 +773,7 @@ export default function AgentChatPanel({
     try {
       const res = await fetch('/api/v1/chat/stream', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: apiHeaders({ 'Content-Type': 'application/json' }),
         signal: ac.signal,
         body: JSON.stringify({
           session_id: sid,
@@ -781,6 +790,15 @@ export default function AgentChatPanel({
           thinking_effort: deepThinking ? 'high' : 'auto',
         }),
       })
+      if (!res.ok) {
+        let errText = `请求被拒绝 (HTTP ${res.status})`
+        try {
+          const j = await res.json()
+          if (j?.error) errText = String(j.error)
+        } catch {}
+        onEventsChange((prev) => [...prev, { type: 'error', content: errText }])
+        return
+      }
       const reader = res.body?.getReader()
       const decoder = new TextDecoder()
       if (!reader) return

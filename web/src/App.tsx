@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   BookOpen,
   Bot,
+  Check,
+  ChevronUp,
   Clock,
   Database,
   FileText,
@@ -14,6 +16,7 @@ import {
   Plug,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   SquarePen,
   Terminal,
@@ -22,6 +25,8 @@ import {
 } from 'lucide-react'
 import {
   AgentItem,
+  AuthMeResponse,
+  AuthPrincipal,
   ChannelConfigItem,
   ConnectorItem,
   DepartmentItem,
@@ -30,6 +35,7 @@ import {
   SessionItem,
   SkillItem,
   apiJSON,
+  setActiveUserId,
 } from './lib/api'
 import AgentsWorkbench from './components/AgentsWorkbench'
 import AssetsPage from './components/AssetsPage'
@@ -107,6 +113,11 @@ export default function App() {
   const [sessions, setSessions] = useState<SessionItem[]>([])
   const [activeSidebarSessionId, setActiveSidebarSessionId] = useState('')
   const [newChatNonce, setNewChatNonce] = useState(0)
+  const [personaNonce, setPersonaNonce] = useState(0)
+  const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
+  const [switchableUsers, setSwitchableUsers] = useState<AuthPrincipal[]>([])
+  const [personaOpen, setPersonaOpen] = useState(false)
+  const [authDisabledMsg, setAuthDisabledMsg] = useState('')
   const [health, setHealth] = useState<{
     status: string
     version?: string
@@ -131,7 +142,20 @@ export default function App() {
   }
 
   async function loadGlobal() {
+    setAuthDisabledMsg('')
     try {
+      const me = await apiJSON<AuthMeResponse>('/api/v1/auth/me').catch(() => null)
+      if (me?.user) {
+        setCurrentUser(me.user)
+        setSwitchableUsers(me.switchable_users || [])
+        if (me.user.status === 'disabled') {
+          setAuthDisabledMsg(`当前身份「${me.user.display_name}」已被离职停权，所有业务接口已按企业策略拦截（HTTP 403）。`)
+          setAgents([])
+          setKbs([])
+          setSessions([])
+          return
+        }
+      }
       const [h, ag, mo, sk, co, kb, ch, dp, ss] = await Promise.all([
         apiJSON<any>('/api/v1/health'),
         apiJSON<{ items: AgentItem[] }>('/api/v1/agents'),
@@ -155,6 +179,16 @@ export default function App() {
     } catch {
       setHealth({ status: 'offline' })
     }
+  }
+
+  function handleSwitchPersona(uid: string) {
+    setActiveUserId(uid === 'user-admin' ? '' : uid)
+    setPersonaOpen(false)
+    setActiveSidebarSessionId('')
+    setJumpChatCtx(null)
+    setNewChatNonce((n) => n + 1)
+    setPersonaNonce((n) => n + 1)
+    loadGlobal()
   }
 
   useEffect(() => {
@@ -395,21 +429,91 @@ export default function App() {
           </div>
         )}
 
-        {/* Bottom Single Anchor: User Profile + Settings Modal Trigger */}
-        <div className="mt-auto border-t border-[#EFEFEF] p-2.5">
-          <div className="flex items-center justify-between gap-2 rounded-xl px-2 py-1.5 transition hover:bg-[#EFEFEF]/80">
+        {/* Bottom Single Anchor: Interactive Enterprise Identity / Dept RBAC Switcher + Settings Trigger */}
+        <div className="relative mt-auto border-t border-[#EFEFEF] p-2.5">
+          {personaOpen && switchableUsers.length > 0 && (
+            <div className="absolute right-2.5 bottom-14 left-2.5 z-50 rounded-xl border border-[#E5E7EB] bg-white p-2 shadow-xl">
+              <div className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold tracking-wide text-[#86909C]">
+                <span>切换体验身份 · 实时验证部门隔离</span>
+                <ShieldCheck className="h-3 w-3 text-[#047857]" />
+              </div>
+              <div className="mt-1 space-y-1">
+                {switchableUsers.map((u) => {
+                  const active = (currentUser?.user_id || 'user-admin') === u.user_id
+                  const roleLabel =
+                    u.role === 'super_admin' ? '企业超管' : u.role === 'dept_admin' ? '部门主管' : '普通员工'
+                  return (
+                    <button
+                      key={u.user_id}
+                      type="button"
+                      onClick={() => handleSwitchPersona(u.user_id)}
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition ${
+                        active ? 'bg-[#E6F4EE] text-[#065F46]' : 'hover:bg-[#F7F8FA] text-[#1D2129]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <div
+                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${
+                            u.status === 'disabled'
+                              ? 'bg-rose-500'
+                              : u.role === 'super_admin'
+                                ? 'bg-[#047857]'
+                                : 'bg-slate-600'
+                          }`}
+                        >
+                          {(u.display_name || u.username || 'U').slice(0, 1).toUpperCase()}
+                        </div>
+                        <div className="min-w-0 leading-tight">
+                          <div className="truncate text-[11px] font-semibold">{u.display_name}</div>
+                          <div className="truncate text-[10px] text-[#86909C]">
+                            {u.department_name} · {roleLabel}
+                            {u.status === 'disabled' ? ' · 已停权' : ''}
+                          </div>
+                        </div>
+                      </div>
+                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#047857]" />}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 transition hover:bg-[#EFEFEF]/80">
             <button
-              onClick={() => openSettings('general')}
+              type="button"
+              onClick={() =>
+                switchableUsers.length > 0 ? setPersonaOpen((v) => !v) : openSettings('general')
+              }
               className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-              title="打开系统设置中心 (⌘,)"
+              title="切换体验员工身份（实时验证部门级 SQL 隔离与离职停权）"
             >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-semibold text-white">
-                L
+              <div
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${
+                  currentUser?.status === 'disabled'
+                    ? 'bg-rose-600'
+                    : currentUser && currentUser.role !== 'super_admin'
+                      ? 'bg-amber-600'
+                      : 'bg-[#047857]'
+                }`}
+              >
+                {(currentUser?.display_name || 'L').slice(0, 1).toUpperCase()}
               </div>
               {!collapsed && (
-                <div className="min-w-0 leading-tight">
-                  <div className="truncate text-xs font-semibold text-[#1D2129]">Leo</div>
-                  <div className="truncate text-[10px] text-[#86909C]">企业超管 · 设置</div>
+                <div className="min-w-0 flex-1 leading-tight">
+                  <div className="flex items-center gap-1 truncate text-xs font-semibold text-[#1D2129]">
+                    <span className="truncate">{currentUser?.display_name || 'Leo'}</span>
+                    {switchableUsers.length > 0 && (
+                      <ChevronUp
+                        className={`h-3 w-3 shrink-0 text-[#86909C] transition ${personaOpen ? 'rotate-180' : ''}`}
+                      />
+                    )}
+                  </div>
+                  <div className="truncate text-[10px] text-[#86909C]">
+                    {currentUser
+                      ? `${currentUser.department_name} · ${currentUser.role === 'super_admin' ? '超管' : currentUser.role === 'dept_admin' ? '主管' : '员工'}`
+                      : '企业超管 · 设置'}
+                  </div>
                 </div>
               )}
             </button>
@@ -481,8 +585,40 @@ export default function App() {
           </div>
         </header>
 
+        {/* Non-Admin Department RBAC Preview Banner / Offboarding Enforcement Alert */}
+        {authDisabledMsg && (
+          <div className="flex items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-5 py-2 text-xs text-rose-800">
+            <span className="font-medium">{authDisabledMsg}</span>
+            <button
+              type="button"
+              onClick={() => handleSwitchPersona('user-admin')}
+              className="rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
+            >
+              切回企业超管
+            </button>
+          </div>
+        )}
+        {!authDisabledMsg && currentUser && currentUser.role !== 'super_admin' && (
+          <div className="flex items-center justify-between gap-3 border-b border-[#A7D7C0] bg-[#E6F4EE]/75 px-5 py-1.5 text-[11px] text-[#065F46]">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#047857]" />
+              <span>
+                当前以 <strong>{currentUser.display_name}</strong>（{currentUser.department_name}）视角运行 ·
+                知识库、Living Wiki、智能体与会话历史已按 SQL 部门边界实时隔离
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSwitchPersona('user-admin')}
+              className="shrink-0 rounded-md border border-[#A7D7C0] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#065F46] hover:bg-[#F2FAF6]"
+            >
+              切回超管视角
+            </button>
+          </div>
+        )}
+
         {/* Main Workspace Canvas */}
-        <main className="min-h-0 flex-1 overflow-y-auto">
+        <main key={personaNonce} className="min-h-0 flex-1 overflow-y-auto">
           {nav === 'chat' && (
             <ChatWorkbench
               agents={agents}

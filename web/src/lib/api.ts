@@ -845,10 +845,85 @@ export interface AuditLogItem {
   created_at: string
 }
 
+export interface AuthPrincipal {
+  user_id: string
+  username: string
+  display_name: string
+  email: string
+  role: 'super_admin' | 'dept_admin' | 'member' | string
+  department_id: string
+  department_name: string
+  dept_chain?: string[]
+  status: 'active' | 'disabled' | string
+  monthly_budget_usd: number
+  used_budget_usd: number
+  auth_source?: string
+}
+
+export interface AuthMeResponse {
+  auth_mode: string
+  user: AuthPrincipal
+  switchable_users?: AuthPrincipal[]
+}
+
+const ACTIVE_USER_KEY = 'corpdock_active_user_id'
+const AUTH_TOKEN_KEY = 'corpdock_auth_token'
+
+export function getActiveUserId(): string {
+  try {
+    return localStorage.getItem(ACTIVE_USER_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setActiveUserId(uid: string): void {
+  try {
+    if (uid) localStorage.setItem(ACTIVE_USER_KEY, uid)
+    else localStorage.removeItem(ACTIVE_USER_KEY)
+  } catch {}
+}
+
+export function getAuthToken(): string {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setAuthToken(tok: string): void {
+  try {
+    if (tok) localStorage.setItem(AUTH_TOKEN_KEY, tok)
+    else localStorage.removeItem(AUTH_TOKEN_KEY)
+  } catch {}
+}
+
+export function apiHeaders(extra?: HeadersInit): Record<string, string> {
+  const out: Record<string, string> = {}
+  const tok = getAuthToken()
+  if (tok) out['Authorization'] = `Bearer ${tok}`
+  const uid = getActiveUserId()
+  if (uid) out['X-CorpDock-User-ID'] = uid
+  if (extra) {
+    if (extra instanceof Headers) {
+      extra.forEach((v, k) => {
+        out[k] = v
+      })
+    } else if (Array.isArray(extra)) {
+      for (const [k, v] of extra) out[k] = v
+    } else {
+      Object.assign(out, extra)
+    }
+  }
+  return out
+}
+
 export async function apiJSON<T>(url: string, init?: RequestInit): Promise<T> {
+  const headers = apiHeaders({ 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> ?? {}) })
   const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
+    headers,
   })
   if (!res.ok) {
     const text = await res.text()

@@ -19,16 +19,23 @@ func (s *Server) handleSearchSessions(w http.ResponseWriter, r *http.Request) {
 		s.handleListSessions(w, r)
 		return
 	}
-	rows, err := s.store.Pool.Query(r.Context(), `
+	p := PrincipalFromContext(r.Context())
+	sqlStr := `
 		SELECT DISTINCT s.id, COALESCE(s.agent_id,''), COALESCE(a.name,''), COALESCE(s.user_id,''),
 		       s.channel, s.title, s.status, COALESCE(s.pinned,FALSE), COALESCE(s.parent_session_id,''),
 		       COALESCE(s.permission_mode,'default_safe'), s.created_at, s.updated_at
 		FROM sessions s
 		LEFT JOIN agents a ON a.id = s.agent_id
 		LEFT JOIN session_events e ON e.session_id = s.id
-		WHERE s.title ILIKE '%' || $1 || '%' OR e.content ILIKE '%' || $1 || '%'
-		ORDER BY s.updated_at DESC LIMIT 50
-	`, q)
+		WHERE (s.title ILIKE '%' || $1 || '%' OR e.content ILIKE '%' || $1 || '%')
+	`
+	args := []any{q}
+	if !p.IsSuperAdmin() {
+		sqlStr += ` AND s.user_id = $2`
+		args = append(args, p.UserID)
+	}
+	sqlStr += ` ORDER BY s.updated_at DESC LIMIT 50`
+	rows, err := s.store.Pool.Query(r.Context(), sqlStr, args...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -243,13 +250,22 @@ func (s *Server) handlePreviewArtifact(w http.ResponseWriter, r *http.Request) {
 // ==================== 4. EMPLOYEE PORTAL & @MENTION AUTOCOMPLETE FEED ====================
 
 func (s *Server) handlePortalOverview(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	deptID := strings.TrimSpace(r.URL.Query().Get("dept_id"))
-	if deptID == "" {
-		deptID = "dept-root"
-	}
-	depts := []string{deptID}
-	if deptID != "dept-root" {
-		depts = append(depts, "dept-root")
+	var depts []string
+	if !p.IsSuperAdmin() {
+		depts = p.DeptChain
+	} else {
+		if deptID == "" {
+			deptID = p.DepartmentID
+		}
+		if deptID == "" {
+			deptID = "dept-root"
+		}
+		depts = []string{deptID}
+		if deptID != "dept-root" {
+			depts = append(depts, "dept-root")
+		}
 	}
 
 	// Mentionable docs

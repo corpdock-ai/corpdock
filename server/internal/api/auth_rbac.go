@@ -1,0 +1,385 @@
+package api
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+)
+
+type principalCtxKey struct{}
+
+// RequestPrincipal represents the authenticated/active enterprise employee for the current HTTP request.
+type RequestPrincipal struct {
+	UserID           string   `json:"user_id"`
+	Username         string   `json:"username"`
+	DisplayName      string   `json:"display_name"`
+	Email            string   `json:"email"`
+	Role             string   `json:"role"` // super_admin | dept_admin | member
+	DepartmentID     string   `json:"department_id"`
+	DepartmentName   string   `json:"department_name"`
+	DeptChain        []string `json:"dept_chain"`
+	Status           string   `json:"status"` // active | disabled
+	MonthlyBudgetUSD float64  `json:"monthly_budget_usd"`
+	UsedBudgetUSD    float64  `json:"used_budget_usd"`
+	AuthSource       string   `json:"auth_source"` // jwt | header | default
+}
+
+func (p RequestPrincipal) IsSuperAdmin() bool {
+	return p.Role == "super_admin"
+}
+
+func (p RequestPrincipal) IsDeptOrSuperAdmin() bool {
+	return p.Role == "super_admin" || p.Role == "dept_admin"
+}
+
+// PrincipalFromContext retrieves the resolved RequestPrincipal from ctx, defaulting safely to super_admin in unit tests.
+func PrincipalFromContext(ctx context.Context) RequestPrincipal {
+	if p, ok := ctx.Value(principalCtxKey{}).(RequestPrincipal); ok && p.UserID != "" {
+		return p
+	}
+	return RequestPrincipal{
+		UserID:         "user-admin",
+		Username:       "leo",
+		DisplayName:    "Leo (企业超管)",
+		Role:           "super_admin",
+		DepartmentID:   "dept-root",
+		DepartmentName: "总公司（全员）",
+		DeptChain:      []string{"dept-root"},
+		Status:         "active",
+		AuthSource:     "default",
+	}
+}
+
+type jwtPayload struct {
+	Sub  string `json:"sub"`
+	Role string `json:"role"`
+	Dept string `json:"dept"`
+	Iat  int64  `json:"iat"`
+	Exp  int64  `json:"exp"`
+}
+
+// SignPrincipalToken issues a compact HS256 JWT signed with masterKey (pure Go stdlib, zero extra deps).
+func SignPrincipalToken(masterKey string, userID, role, deptID string, ttl time.Duration) (string, error) {
+	if strings.TrimSpace(masterKey) == "" {
+		return "", errors.New("master key required for token signing")
+	}
+	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
+	now := time.Now().Unix()
+	payloadBytes, err := json.Marshal(jwtPayload{
+		Sub:  userID,
+		Role: role,
+		Dept: deptID,
+		Iat:  now,
+		Exp:  now + int64(ttl.Seconds()),
+	})
+	if err != nil {
+		return "", err
+	}
+	body := base64.RawURLEncoding.EncodeToString(payloadBytes)
+	signingInput := header + "." + body
+	mac := hmac.New(sha256.New, []byte("corpdock-jwt:"+masterKey))
+	_, _ = mac.Write([]byte(signingInput))
+	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return signingInput + "." + sig, nil
+}
+
+// VerifyPrincipalToken validates an HS256 JWT signature and expiry and returns its payload.
+func VerifyPrincipalToken(masterKey, token string) (*jwtPayload, error) {
+	parts := strings.Split(strings.TrimSpace(token), ".")
+	if len(parts) != 3 {
+		return nil, errors.New("malformed bearer token")
+	}
+	signingInput := parts[0] + "." + parts[1]
+	mac := hmac.New(sha256.New, []byte("corpdock-jwt:"+masterKey))
+	_, _ = mac.Write([]byte(signingInput))
+	expected := mac.Sum(nil)
+	got, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil || !hmac.Equal(expected, got) {
+		return nil, errors.New("invalid token signature")
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return nil, errors.New("invalid token payload")
+	}
+	var p jwtPayload
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, errors.New("invalid token claims")
+	}
+	if p.Sub == "" || p.Exp < time.Now().Unix() {
+		return nil, errors.New("token expired")
+	}
+	return &p, nil
+}
+
+func isPublicAuthExemptPath(path string) bool {
+	if path == "/api/v1/health" || path == "/api/v1/auth/login" || path == "/api/v1/auth/logout" {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/v1/embed/") {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/v1/storage/download") {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/v1/artifacts/") && strings.HasSuffix(path, "/download") {
+		return true
+	}
+	if strings.HasPrefix(path, "/api/v1/channels/") && strings.HasSuffix(path, "/webhook") {
+		return true
+	}
+	return false
+}
+
+func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource string) (RequestPrincipal, bool) {
+	p := RequestPrincipal{
+		UserID:         userID,
+		DisplayName:    userID,
+		Role:           "member",
+		DepartmentID:   "dept-root",
+		DepartmentName: "总公司（全员）",
+		DeptChain:      []string{"dept-root"},
+		Status:         "active",
+		AuthSource:     authSource,
+	}
+	if s.store == nil {
+		if userID == "user-admin" {
+			p.Username = "leo"
+			p.DisplayName = "Leo (企业超管)"
+			p.Role = "super_admin"
+		}
+		return p, true
+	}
+	err := s.store.Pool.QueryRow(ctx, `
+		SELECT u.id, u.username, u.display_name, COALESCE(u.email,''), u.role,
+		       COALESCE(u.department_id,'dept-root'), COALESCE(d.name,'总公司（全员）'),
+		       u.status, u.monthly_budget_usd, u.used_budget_usd
+		FROM users u
+		LEFT JOIN departments d ON d.id = u.department_id
+		WHERE u.id = $1
+	`, userID).Scan(
+		&p.UserID, &p.Username, &p.DisplayName, &p.Email, &p.Role,
+		&p.DepartmentID, &p.DepartmentName, &p.Status, &p.MonthlyBudgetUSD, &p.UsedBudgetUSD,
+	)
+	if err != nil {
+		return RequestPrincipal{}, false
+	}
+	// Resolve department ancestry chain up to dept-root (max 6 hops)
+	chain := []string{p.DepartmentID}
+	seen := map[string]bool{p.DepartmentID: true}
+	cur := p.DepartmentID
+	for i := 0; i < 6 && cur != "" && cur != "dept-root"; i++ {
+		var parentID string
+		if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(parent_id,'') FROM departments WHERE id=$1`, cur).Scan(&parentID); err != nil || parentID == "" || seen[parentID] {
+			break
+		}
+		chain = append(chain, parentID)
+		seen[parentID] = true
+		cur = parentID
+	}
+	if !seen["dept-root"] {
+		chain = append(chain, "dept-root")
+	}
+	p.DeptChain = chain
+	return p, true
+}
+
+func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodOptions || isPublicAuthExemptPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		strict := strings.EqualFold(strings.TrimSpace(s.cfg.AuthMode), "required")
+
+		var targetUserID string
+		var authSource string
+
+		// 1. Check Bearer JWT first
+		if authz := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(strings.ToLower(authz), "bearer ") {
+			token := strings.TrimSpace(authz[7:])
+			claims, err := VerifyPrincipalToken(s.cfg.MasterKey, token)
+			if err != nil {
+				writeJSON(w, http.StatusUnauthorized, map[string]any{
+					"error": "登录令牌无效或已过期，请重新登录",
+					"code":  "invalid_token",
+				})
+				return
+			}
+			targetUserID = claims.Sub
+			authSource = "jwt"
+		}
+
+		// 2. Optional self-hosted/workspace persona header when auth_mode != required
+		if targetUserID == "" && !strict {
+			if hdrUID := strings.TrimSpace(r.Header.Get("X-CorpDock-User-ID")); hdrUID != "" {
+				targetUserID = hdrUID
+				authSource = "header"
+			} else if qUID := strings.TrimSpace(r.URL.Query().Get("as_user_id")); qUID != "" {
+				targetUserID = qUID
+				authSource = "header"
+			}
+		}
+
+		// 3. Fallback default admin in optional mode; reject in required mode
+		if targetUserID == "" {
+			if strict {
+				writeJSON(w, http.StatusUnauthorized, map[string]any{
+					"error": "当前实例已启用强制认证模式 (CORPDOCK_AUTH_MODE=required)，请先登录获取 Bearer 令牌",
+					"code":  "auth_required",
+				})
+				return
+			}
+			targetUserID = "user-admin"
+			authSource = "default"
+		}
+
+		principal, ok := s.loadPrincipalFromDB(r.Context(), targetUserID, authSource)
+		if !ok {
+			if strict {
+				writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "账号不存在", "code": "user_not_found"})
+				return
+			}
+			// Fallback to user-admin if stale header points to a deleted user
+			principal, ok = s.loadPrincipalFromDB(r.Context(), "user-admin", "default")
+			if !ok {
+				principal = PrincipalFromContext(r.Context())
+			}
+		}
+
+		// REAL Enterprise Instant Offboarding Enforcement: disabled users are blocked immediately across ALL business APIs!
+		if principal.Status == "disabled" && r.URL.Path != "/api/v1/auth/me" {
+			writeJSON(w, http.StatusForbidden, map[string]any{
+				"error":   "该账号已离职停权，所有 AI 对话、知识库检索与企业资产访问权限已立即吊销",
+				"code":    "user_disabled",
+				"user_id": principal.UserID,
+			})
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), principalCtxKey{}, principal)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	authMode := s.cfg.AuthMode
+	if authMode == "" {
+		authMode = "optional"
+	}
+	resp := map[string]any{
+		"auth_mode": authMode,
+		"user":      p,
+	}
+	if !strings.EqualFold(authMode, "required") && s.store != nil {
+		rows, err := s.store.Pool.Query(r.Context(), `
+			SELECT u.id, u.username, u.display_name, COALESCE(u.email,''), u.role,
+			       COALESCE(u.department_id,'dept-root'), COALESCE(d.name,'总公司（全员）'),
+			       u.status, u.monthly_budget_usd, u.used_budget_usd
+			FROM users u
+			LEFT JOIN departments d ON d.id = u.department_id
+			ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'dept_admin' THEN 1 ELSE 2 END, u.created_at ASC
+		`)
+		if err == nil {
+			defer rows.Close()
+			list := make([]map[string]any, 0)
+			for rows.Next() {
+				var id, un, dn, em, role, did, dname, st string
+				var mb, ub float64
+				if rows.Scan(&id, &un, &dn, &em, &role, &did, &dname, &st, &mb, &ub) == nil {
+					list = append(list, map[string]any{
+						"user_id": id, "username": un, "display_name": dn, "email": em,
+						"role": role, "department_id": did, "department_name": dname,
+						"status": st, "monthly_budget_usd": mb, "used_budget_usd": ub,
+					})
+				}
+			}
+			resp["switchable_users"] = list
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		UserID   string `json:"user_id"`
+		Username string `json:"username"`
+		Email    string `json:"email"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	uid := strings.TrimSpace(body.UserID)
+	if uid == "" && s.store != nil {
+		ident := strings.TrimSpace(body.Username)
+		if ident == "" {
+			ident = strings.TrimSpace(body.Email)
+		}
+		if ident != "" {
+			_ = s.store.Pool.QueryRow(r.Context(), `SELECT id FROM users WHERE username=$1 OR email=$1 LIMIT 1`, ident).Scan(&uid)
+		}
+	}
+	if uid == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "user_id, username, or email is required"})
+		return
+	}
+	p, ok := s.loadPrincipalFromDB(r.Context(), uid, "jwt")
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "未找到匹配的企业账号"})
+		return
+	}
+	if p.Status == "disabled" {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "该账号已离职停权，禁止签发登录令牌",
+			"code":  "user_disabled",
+		})
+		return
+	}
+	token, err := SignPrincipalToken(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, 7*24*time.Hour)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(context.WithValue(r.Context(), principalCtxKey{}, p), r, "auth_login", "user", p.UserID, map[string]any{
+		"role": p.Role, "department_id": p.DepartmentID,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token":      token,
+		"expires_in": 7 * 24 * 3600,
+		"user":       p,
+	})
+}
+
+func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleSeedDemoTemplates(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可恢复示例智能体与自动化模板"})
+		return
+	}
+	if s.store == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		return
+	}
+	summary, err := s.store.SeedDemoTemplates(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "seed_demo_templates", "system", "demo_templates", map[string]any{"restored": summary})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":   "restored",
+		"restored": summary,
+		"message":  "已按需恢复企业示例智能体与自动化任务模板（不会覆盖现有配置，重启后仍遵循手动删除记录）",
+	})
+}

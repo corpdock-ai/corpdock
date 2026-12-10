@@ -13,14 +13,22 @@ import (
 )
 
 func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.store.Pool.Query(r.Context(), `
+	p := PrincipalFromContext(r.Context())
+	scope := strings.TrimSpace(r.URL.Query().Get("scope"))
+	q := `
 		SELECT s.id, COALESCE(s.agent_id,''), COALESCE(a.name,''), COALESCE(s.user_id,''), s.channel, s.title, s.status,
 		       COALESCE(s.pinned,FALSE), COALESCE(s.parent_session_id,''), COALESCE(s.permission_mode,'default_safe'),
 		       s.created_at, s.updated_at
 		FROM sessions s
 		LEFT JOIN agents a ON a.id = s.agent_id
-		ORDER BY COALESCE(s.pinned,FALSE) DESC, s.updated_at DESC LIMIT 80
-	`)
+	`
+	var qArgs []any
+	if !p.IsSuperAdmin() || scope == "mine" {
+		q += ` WHERE s.user_id = $1`
+		qArgs = append(qArgs, p.UserID)
+	}
+	q += ` ORDER BY COALESCE(s.pinned,FALSE) DESC, s.updated_at DESC LIMIT 80`
+	rows, err := s.store.Pool.Query(r.Context(), q, qArgs...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -46,6 +54,14 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() {
+		var ownerID string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM sessions WHERE id=$1`, sid).Scan(&ownerID); err == nil && ownerID != "" && ownerID != p.UserID {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他员工的私密会话记录"})
+			return
+		}
+	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, seq, event_type, content, metadata, created_at
 		FROM session_events WHERE session_id=$1 ORDER BY seq ASC
@@ -72,7 +88,8 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.store.Pool.Query(r.Context(), `
+	p := PrincipalFromContext(r.Context())
+	q := `
 		SELECT a.id, a.slug, a.name, a.avatar, a.avatar_color, a.description, a.welcome_message, a.starter_prompts,
 		       COALESCE(a.model_provider_id,''), COALESCE(m.name, m.model_id, '默认模型'), a.system_prompt, a.skill_ids,
 		       a.connector_ids, a.kb_ids, a.channels, a.sandbox_enabled, a.network_policy, a.version,
@@ -82,8 +99,14 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(a.rag_top_k, 6), COALESCE(a.rerank_mode, 'auto'), COALESCE(a.enable_hyde, FALSE)
 		FROM agents a
 		LEFT JOIN model_providers m ON m.id = a.model_provider_id
-		ORDER BY a.created_at ASC
-	`)
+	`
+	var qArgs []any
+	if !p.IsSuperAdmin() {
+		q += ` WHERE a.enabled = TRUE AND (a.publish_scope = 'all' OR a.allowed_dept_ids && $1::text[])`
+		qArgs = append(qArgs, p.DeptChain)
+	}
+	q += ` ORDER BY a.created_at ASC`
+	rows, err := s.store.Pool.Query(r.Context(), q, qArgs...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -501,7 +524,8 @@ func (s *Server) handleCreateCredential(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
-	rows, err := s.store.Pool.Query(r.Context(), `
+	p := PrincipalFromContext(r.Context())
+	q := `
 		SELECT kb.id, kb.name, kb.description, COALESCE(kb.kb_type,'document'), kb.allowed_dept_ids,
 		       kb.parser_driver, kb.embedding_driver, kb.embedding_model, kb.embedding_dimensions,
 		       kb.chunk_size, kb.chunk_overlap, kb.retrieval_mode, kb.vector_weight, kb.keyword_weight,
@@ -517,8 +541,15 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id) AS chunk_count,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id AND c.embedding IS NOT NULL) AS vector_count,
 		       (SELECT COUNT(*) FROM kb_entities e WHERE e.kb_id = kb.id) AS entity_count
-		FROM knowledge_bases kb ORDER BY kb.created_at ASC
-	`)
+		FROM knowledge_bases kb
+	`
+	var qArgs []any
+	if !p.IsSuperAdmin() {
+		q += ` WHERE kb.allowed_dept_ids && $1::text[]`
+		qArgs = append(qArgs, p.DeptChain)
+	}
+	q += ` ORDER BY kb.created_at ASC`
+	rows, err := s.store.Pool.Query(r.Context(), q, qArgs...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
