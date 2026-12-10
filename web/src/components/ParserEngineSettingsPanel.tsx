@@ -5,7 +5,7 @@ import { ParserCatalogItem, apiJSON } from '../lib/api'
 const BADGE_CLASSES: Record<string, string> = {
   emerald: 'bg-[#E6F4EE] text-[#065F46]',
   slate: 'bg-[#F1F3F5] text-[#4E5969]',
-  sky: 'bg-[#EBF5FF] text-[#2563EB]',
+  sky: 'bg-[#F0F9FF] text-[#0369A1]',
   indigo: 'bg-[#EEF2FF] text-[#4F46E5]',
   violet: 'bg-[#F3EEFF] text-[#7C3AED]',
   purple: 'bg-[#F5EEFF] text-[#9333EA]',
@@ -276,10 +276,12 @@ export default function ParserEngineSettingsPanel() {
               {activeEngine.id === 'builtin' && (
                 <div className="space-y-3">
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">
+                    <label htmlFor="parser-builtin-addr" className="mb-1 block font-medium text-[#4E5969]">
                       WeKnora DocReader gRPC 地址
                     </label>
                     <input
+                      id="parser-builtin-addr"
+                      name="builtin_addr"
                       value={builtinAddr}
                       onChange={(e) => setBuiltinAddr(e.target.value)}
                       placeholder="docreader:50051"
@@ -307,6 +309,8 @@ export default function ParserEngineSettingsPanel() {
                     </div>
                   </div>
                   <input
+                    id="parser-odl-enabled"
+                    name="odl_enabled"
                     type="checkbox"
                     className="h-4 w-4 accent-[#047857]"
                     checked={odlEnabled}
@@ -318,8 +322,10 @@ export default function ParserEngineSettingsPanel() {
               {activeEngine.id === 'mineru' && (
                 <div className="space-y-3">
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">MinerU 自部署服务 URL</label>
+                    <label htmlFor="parser-mineru-url" className="mb-1 block font-medium text-[#4E5969]">MinerU 自部署服务 URL</label>
                     <input
+                      id="parser-mineru-url"
+                      name="mineru_url"
                       value={mineruUrl}
                       onChange={(e) => setMineruUrl(e.target.value)}
                       placeholder="http://mineru:8000"
@@ -327,10 +333,12 @@ export default function ParserEngineSettingsPanel() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">
+                    <label htmlFor="parser-mineru-key" className="mb-1 block font-medium text-[#4E5969]">
                       API Token（可选 {overrides.has_mineru_api_key ? `· 已配置 ${overrides.masked_mineru_api_key}` : ''}）
                     </label>
                     <input
+                      id="parser-mineru-key"
+                      name="mineru_key"
                       type="password"
                       value={mineruKey}
                       onChange={(e) => setMineruKey(e.target.value)}
@@ -343,10 +351,12 @@ export default function ParserEngineSettingsPanel() {
 
               {activeEngine.id === 'mineru_cloud' && (
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">
+                  <label htmlFor="parser-mineru-cloud-key" className="mb-1 block font-medium text-[#4E5969]">
                     MinerU Cloud API Key {overrides.has_mineru_cloud_api_key ? `（已配置 ${overrides.masked_mineru_cloud_key}）` : ''}
                   </label>
                   <input
+                    id="parser-mineru-cloud-key"
+                    name="mineru_cloud_key"
                     type="password"
                     value={mineruCloudKey}
                     onChange={(e) => setMineruCloudKey(e.target.value)}
@@ -359,8 +369,10 @@ export default function ParserEngineSettingsPanel() {
               {activeEngine.id === 'paddleocr_vl' && (
                 <div className="space-y-3">
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">PaddleOCR-VL 服务地址</label>
+                    <label htmlFor="parser-paddle-url" className="mb-1 block font-medium text-[#4E5969]">PaddleOCR-VL 服务地址</label>
                     <input
+                      id="parser-paddle-url"
+                      name="paddle_url"
                       value={paddleUrl}
                       onChange={(e) => setPaddleUrl(e.target.value)}
                       placeholder="http://paddleocr-vl:8118"
@@ -368,8 +380,10 @@ export default function ParserEngineSettingsPanel() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-medium text-[#4E5969]">模型名称（可选）</label>
+                    <label htmlFor="parser-paddle-model" className="mb-1 block font-medium text-[#4E5969]">模型名称（可选）</label>
                     <input
+                      id="parser-paddle-model"
+                      name="paddle_model"
                       value={paddleModel}
                       onChange={(e) => setPaddleModel(e.target.value)}
                       placeholder="PaddleOCR-VL-0.9B"
@@ -381,10 +395,12 @@ export default function ParserEngineSettingsPanel() {
 
               {activeEngine.id === 'paddleocr_vl_cloud' && (
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">
+                  <label htmlFor="parser-paddle-cloud-key" className="mb-1 block font-medium text-[#4E5969]">
                     PaddleOCR-VL Cloud API Key {overrides.has_paddleocr_cloud_key ? `（已配置 ${overrides.masked_paddleocr_cloud_key}）` : ''}
                   </label>
                   <input
+                    id="parser-paddle-cloud-key"
+                    name="paddle_cloud_key"
                     type="password"
                     value={paddleCloudKey}
                     onChange={(e) => setPaddleCloudKey(e.target.value)}

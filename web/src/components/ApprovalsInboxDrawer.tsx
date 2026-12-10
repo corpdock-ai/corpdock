@@ -232,6 +232,9 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                   {isPending ? (
                     <div className="space-y-2 pt-0.5">
                       <input
+                        id={`approval-note-${ap.id}`}
+                        name={`approval_note_${ap.id}`}
+                        aria-label="审批备注"
                         value={notesById[ap.id] || ''}
                         onChange={(e) => setNotesById((prev) => ({ ...prev, [ap.id]: e.target.value }))}
                         placeholder="可选：填写审批备注（同步记入企业审计日志与三端群通知）"

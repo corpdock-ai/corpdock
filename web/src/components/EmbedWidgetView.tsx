@@ -111,8 +111,10 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
       {!initialToken && (
         <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-800">
           <KeyRound className="h-3.5 w-3.5 shrink-0" />
-          <span>嵌入凭证 (em_...)：</span>
+          <label htmlFor="embed-publish-token">嵌入凭证 (em_...)：</label>
           <input
+            id="embed-publish-token"
+            name="publish_token"
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder="粘贴渠道 publish_token (em_...)"
@@ -176,6 +178,9 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
       <div className="border-t border-[#E5E7EB] bg-white px-5 py-3">
         <div className="mx-auto flex max-w-3xl items-center gap-2">
           <input
+            id="embed-chat-input"
+            name="embed_chat_input"
+            aria-label="输入问题"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && sendMessage()}

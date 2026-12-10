@@ -25,7 +25,7 @@ interface Props {
 }
 
 const TYPE_STYLE: Record<string, { label: string; color: string; badge: string }> = {
-  document: { label: '源文档', color: '#2563EB', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+  document: { label: '源文档', color: '#0369A1', badge: 'bg-sky-50 text-sky-700 border-sky-200' },
   section: { label: '章节', color: '#4F46E5', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
   person: { label: '人物/角色', color: '#E11D48', badge: 'bg-rose-50 text-rose-700 border-rose-200' },
   organization: { label: '组织', color: '#0284C7', badge: 'bg-sky-50 text-sky-700 border-sky-200' },

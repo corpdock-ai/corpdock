@@ -265,8 +265,10 @@ export default function DataSourcesPanel({ departments }: Props) {
 
         <div className="grid gap-3 md:grid-cols-12">
           <div className="md:col-span-4">
-            <label className="mb-1 block font-medium text-[#4E5969]">数据源名称 *</label>
+            <label htmlFor="ds-name" className="mb-1 block font-medium text-[#4E5969]">数据源名称 *</label>
             <input
+              id="ds-name"
+              name="ds_name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="如：ERP 销售订单只读从库"
@@ -274,8 +276,10 @@ export default function DataSourcesPanel({ departments }: Props) {
             />
           </div>
           <div className="md:col-span-8">
-            <label className="mb-1 block font-medium text-[#4E5969]">PostgreSQL DSN 连接串 *（AES-256-GCM 加密存库）</label>
+            <label htmlFor="ds-dsn" className="mb-1 block font-medium text-[#4E5969]">PostgreSQL DSN 连接串 *（AES-256-GCM 加密存库）</label>
             <input
+              id="ds-dsn"
+              name="ds_dsn"
               type="password"
               autoComplete="new-password"
               value={dsn}
@@ -285,8 +289,10 @@ export default function DataSourcesPanel({ departments }: Props) {
             />
           </div>
           <div className="md:col-span-5">
-            <label className="mb-1 block font-medium text-[#4E5969]">业务说明（帮 Agent 判断何时查询此库）</label>
+            <label htmlFor="ds-desc" className="mb-1 block font-medium text-[#4E5969]">业务说明（帮 Agent 判断何时查询此库）</label>
             <input
+              id="ds-desc"
+              name="ds_desc"
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
               placeholder="包含每日订单、客户余额、库存台账等实时业务数据"
@@ -294,8 +300,10 @@ export default function DataSourcesPanel({ departments }: Props) {
             />
           </div>
           <div className="md:col-span-4">
-            <label className="mb-1 block font-medium text-[#4E5969]">表白名单（逗号分隔，留空允许全部非系统表）</label>
+            <label htmlFor="ds-tables" className="mb-1 block font-medium text-[#4E5969]">表白名单（逗号分隔，留空允许全部非系统表）</label>
             <input
+              id="ds-tables"
+              name="ds_tables"
               value={tablesInput}
               onChange={(e) => setTablesInput(e.target.value)}
               placeholder="orders, customers, inventory"
@@ -304,8 +312,10 @@ export default function DataSourcesPanel({ departments }: Props) {
           </div>
           <div className="grid grid-cols-2 gap-2 md:col-span-3">
             <div>
-              <label className="mb-1 block font-medium text-[#4E5969]">最大返回行</label>
+              <label htmlFor="ds-max-rows" className="mb-1 block font-medium text-[#4E5969]">最大返回行</label>
               <input
+                id="ds-max-rows"
+                name="ds_max_rows"
                 type="number"
                 min={10}
                 max={200}
@@ -315,8 +325,10 @@ export default function DataSourcesPanel({ departments }: Props) {
               />
             </div>
             <div>
-              <label className="mb-1 block font-medium text-[#4E5969]">超时 (秒)</label>
+              <label htmlFor="ds-timeout" className="mb-1 block font-medium text-[#4E5969]">超时 (秒)</label>
               <input
+                id="ds-timeout"
+                name="ds_timeout"
                 type="number"
                 min={2}
                 max={30}
@@ -504,6 +516,9 @@ export default function DataSourcesPanel({ departments }: Props) {
                   <div className="relative">
                     <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
                     <input
+                      id="ds-schema-filter"
+                      name="schema_filter"
+                      aria-label="搜索表名或字段"
                       value={schemaFilter}
                       onChange={(e) => setSchemaFilter(e.target.value)}
                       placeholder="搜索表名或字段..."
@@ -594,6 +609,8 @@ export default function DataSourcesPanel({ departments }: Props) {
                     </button>
                   </div>
                   <textarea
+                    id="ds-sql-editor"
+                    name="sql_query"
                     value={sqlText}
                     onChange={(e) => setSqlText(e.target.value)}
                     onKeyDown={(e) => {

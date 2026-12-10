@@ -416,6 +416,9 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                 <Upload className="h-3.5 w-3.5" />
                 {activeSpace.code_object_key ? '更新代码仓 .zip' : '上传私有代码仓 .zip'}
                 <input
+                  id="wiki-code-zip-upload"
+                  name="code_zip_upload"
+                  aria-label="上传私有代码仓 ZIP"
                   type="file"
                   accept=".zip"
                   className="hidden"
@@ -505,8 +508,10 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
           <div className="text-xs font-semibold text-[#1D2129]">新建双源企业 Wiki 空间</div>
           <div className="grid gap-3 sm:grid-cols-4">
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">生成数据源模式</label>
+              <label htmlFor="wiki-source-type" className="mb-1 block text-[11px] font-medium text-[#4E5969]">生成数据源模式</label>
               <select
+                id="wiki-source-type"
+                name="wiki_source_type"
                 value={newSpace.source_type}
                 onChange={(e) => setNewSpace({ ...newSpace, source_type: e.target.value as any })}
                 className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
@@ -516,8 +521,10 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">空间名称</label>
+              <label htmlFor="wiki-space-name" className="mb-1 block text-[11px] font-medium text-[#4E5969]">空间名称</label>
               <input
+                id="wiki-space-name"
+                name="wiki_space_name"
                 value={newSpace.name}
                 onChange={(e) => setNewSpace({ ...newSpace, name: e.target.value })}
                 placeholder={newSpace.source_type === 'code' ? '如：核心订单微服务 DeepWiki' : '如：销售制度与操作手册 Wiki'}
@@ -526,8 +533,10 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             </div>
             {newSpace.source_type === 'kb' ? (
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">绑定源知识库</label>
+                <label htmlFor="wiki-source-kb" className="mb-1 block text-[11px] font-medium text-[#4E5969]">绑定源知识库</label>
                 <select
+                  id="wiki-source-kb"
+                  name="wiki_source_kb"
                   value={newSpace.kb_id}
                   onChange={(e) => setNewSpace({ ...newSpace, kb_id: e.target.value })}
                   className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
@@ -541,8 +550,10 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
               </div>
             ) : (
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-[#4E5969]">代码仓库名</label>
+                <label htmlFor="wiki-code-repo" className="mb-1 block text-[11px] font-medium text-[#4E5969]">代码仓库名</label>
                 <input
+                  id="wiki-code-repo"
+                  name="wiki_code_repo"
                   value={newSpace.code_repo_name}
                   onChange={(e) => setNewSpace({ ...newSpace, code_repo_name: e.target.value })}
                   placeholder="如：corpdock-billing-service"
@@ -613,6 +624,9 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
           {showCreatePage && (
             <div className="flex gap-1.5">
               <input
+                id="wiki-new-page-title"
+                name="wiki_new_page_title"
+                aria-label="新建 Wiki 页面标题"
                 value={newPageTitle}
                 onChange={(e) => setNewPageTitle(e.target.value)}
                 placeholder="输入页面标题..."
@@ -780,6 +794,9 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
               {editing ? (
                 <div className="space-y-3">
                   <input
+                    id="wiki-edit-page-title"
+                    name="wiki_edit_page_title"
+                    aria-label="编辑 Wiki 页面标题"
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-sm font-semibold focus:border-[#047857] focus:outline-none"
@@ -900,6 +917,9 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
 
                   <div className={splitPreview ? 'grid gap-3 xl:grid-cols-2' : ''}>
                     <textarea
+                      id="wiki-edit-page-markdown"
+                      name="wiki_edit_page_markdown"
+                      aria-label="Wiki Markdown 正文编辑器"
                       ref={editorRef}
                       value={editMD}
                       onChange={(e) => setEditMD(e.target.value)}

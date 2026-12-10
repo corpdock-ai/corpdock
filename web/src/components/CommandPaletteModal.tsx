@@ -252,6 +252,9 @@ export default function CommandPaletteModal({
         <div className="flex items-center gap-2.5 border-b border-[#F2F3F5] px-4 py-3">
           <Search className="h-4 w-4 text-[#86909C]" />
           <input
+            id="cmd-palette-search"
+            name="command_search"
+            aria-label="快捷命令与全局检索"
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}

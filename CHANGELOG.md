@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.77] - 2026-12-10
+### UI & A11y — Full-App Workspace Form A11y Sweep #1 (11 Core Modules) & Zero `#2563EB` Legacy Blue Cleanup
+- **Core Chat, Modals & Navigation A11y (`App.tsx`, `LoginModal.tsx`, `SessionShareModal.tsx`, `CommandPaletteModal.tsx`, `ApprovalsInboxDrawer.tsx`, `EmbedWidgetView.tsx`, `ChatWorkbench.tsx`, `AgentChatPanel.tsx`)**: Added semantic `id`, `name`, `htmlFor`, `autoComplete`, and `aria-label` across every remaining form control and icon close button in login, session share, command palette, approvals drawer, embedded chat widget, session search/rename, and save-to-KB modal.
+- **Automations, SQL DataSources, Parser Engines & Living Wiki A11y (`AutomationsPage.tsx`, `DataSourcesPanel.tsx`, `ParserEngineSettingsPanel.tsx`, `WikiPage.tsx`)**: Bound all remaining inputs, selects, checkboxes, and Markdown/SQL editors with explicit `id`/`name`/`htmlFor`/`aria-label`, replaced orphan `<label>` wrappers over button groups, and eliminated the final 2 `#2563EB` legacy blue hex literals across `web/src/` (`ParserEngineSettingsPanel.tsx`, `KBGraphPanel.tsx`).
+
 ## [0.1.76] - 2026-12-10
 ### Performance & Verified — Query Embedding TTL Cache + Singleflight Coalescing, Pooled HTTP Client & 6/6 Live Eval Regression
 - **Query Embedding TTL Cache & Singleflight Deduplication (`drivers/embedding_cache.go`, `drivers/pg_knowledge.go`)**: Identified via 80-concurrency live mixed soak that repeated hot RAG queries were fanning out redundant upstream embedding HTTP calls (causing `p95=1,753ms` and burst timeouts); added a bounded 512-entry 15-minute TTL LRU cache with singleflight coalescing and a shared pooled `http.Client` (eliminating per-query TLS handshakes).

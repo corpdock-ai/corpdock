@@ -275,6 +275,9 @@ export default function ChatWorkbench({
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
             <input
+              id="chat-session-search"
+              name="session_search"
+              aria-label="跨会话搜索标题或聊天内容"
               value={sessionSearch}
               onChange={(e) => {
                 setSessionSearch(e.target.value)
@@ -309,12 +312,14 @@ export default function ChatWorkbench({
                       {s.pinned ? (
                         <Pin className="h-3 w-3 shrink-0 text-amber-500" />
                       ) : s.parent_session_id ? (
-                        <GitFork className="h-3 w-3 shrink-0 text-indigo-500" />
+                        <GitFork className="h-3 w-3 shrink-0 text-[#047857]" />
                       ) : (
                         <MessageSquare className="h-3.5 w-3.5 shrink-0 opacity-70" />
                       )}
                       {renamingSid === s.id ? (
                         <input
+                          id="chat-session-rename"
+                          name="session_rename"
                           autoFocus
                           value={renameDraft}
                           onClick={(e) => e.stopPropagation()}

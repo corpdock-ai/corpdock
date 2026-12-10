@@ -1558,12 +1558,20 @@ export default function AgentChatPanel({
                   </span>
                   <div className="flex items-center gap-1.5">
                     <input
+                      id="chat-picker-filter"
+                      name="picker_filter"
+                      aria-label="筛选指令、知识库或技能"
                       value={pickerFilter}
                       onChange={(e) => setPickerFilter(e.target.value)}
                       placeholder="筛选..."
                       className="h-6 w-32 rounded border border-[#E5E7EB] px-2 text-[11px]"
                     />
-                    <button onClick={() => setPickerMode('none')} className="text-[#86909C] hover:text-[#1D2129]">
+                    <button
+                      type="button"
+                      aria-label="关闭快捷选择浮层"
+                      onClick={() => setPickerMode('none')}
+                      className="text-[#86909C] hover:text-[#1D2129]"
+                    >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -1824,6 +1832,9 @@ export default function AgentChatPanel({
             {/* Main Input Box */}
             <div className="flex items-center gap-2 rounded-xl border border-[#DCE0E6] bg-white px-2.5 py-1.5 focus-within:border-[#047857] focus-within:ring-2 focus-within:ring-[#047857]/15">
               <input
+                id="chat-file-upload"
+                name="chat_file_upload"
+                aria-label="上传附件到沙箱"
                 ref={fileInputRef}
                 type="file"
                 className="hidden"
@@ -1987,14 +1998,16 @@ export default function AgentChatPanel({
           <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <h3 className="text-sm font-semibold text-[#1D2129]">将优质回答存入企业知识库</h3>
-              <button onClick={() => setSaveKbContent(null)} className="text-[#86909C]">
+              <button type="button" aria-label="关闭存入知识库弹窗" onClick={() => setSaveKbContent(null)} className="text-[#86909C]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">目标知识库</label>
+                <label htmlFor="save-kb-target" className="mb-1 block font-medium text-[#4E5969]">目标知识库</label>
                 <select
+                  id="save-kb-target"
+                  name="save_kb_target"
                   value={saveKbTargetId}
                   onChange={(e) => setSaveKbTargetId(e.target.value)}
                   className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
@@ -2007,8 +2020,10 @@ export default function AgentChatPanel({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">文档标题</label>
+                <label htmlFor="save-kb-filename" className="mb-1 block font-medium text-[#4E5969]">文档标题</label>
                 <input
+                  id="save-kb-filename"
+                  name="save_kb_filename"
                   value={saveKbFilename}
                   onChange={(e) => setSaveKbFilename(e.target.value)}
                   className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"

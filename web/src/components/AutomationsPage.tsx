@@ -354,15 +354,17 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               <h2 className="text-sm font-semibold text-[#1D2129]">
                 {editingId ? '编辑自动化定时任务' : '新建自动化定时任务'}
               </h2>
-              <button onClick={() => setModalOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button type="button" aria-label="关闭定时任务弹窗" onClick={() => setModalOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-4 p-6 text-xs">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">任务名称 *</label>
+                  <label htmlFor="auto-task-name" className="mb-1 block font-medium text-[#4E5969]">任务名称 *</label>
                   <input
+                    id="auto-task-name"
+                    name="task_name"
                     value={fName}
                     onChange={(e) => setFName(e.target.value)}
                     placeholder="如：每日销售经营早报推送"
@@ -370,8 +372,10 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium text-[#4E5969]">执行智能体</label>
+                  <label htmlFor="auto-task-agent" className="mb-1 block font-medium text-[#4E5969]">执行智能体</label>
                   <select
+                    id="auto-task-agent"
+                    name="agent_id"
                     value={fAgentId}
                     onChange={(e) => setFAgentId(e.target.value)}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
@@ -387,7 +391,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               </div>
 
               <div>
-                <label className="mb-1.5 block font-medium text-[#4E5969]">可视化定时周期</label>
+                <label htmlFor="auto-task-cron" className="mb-1.5 block font-medium text-[#4E5969]">可视化定时周期</label>
                 <div className="flex flex-wrap gap-1.5">
                   {CRON_PRESETS.map((p) => (
                     <button
@@ -408,6 +412,8 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                   ))}
                 </div>
                 <input
+                  id="auto-task-cron"
+                  name="cron_expr"
                   value={fCron}
                   onChange={(e) => {
                     setFCron(e.target.value)
@@ -441,8 +447,10 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               </div>
 
               <div>
-                <label className="mb-1 block font-medium text-[#4E5969]">自动触发指令 (Prompt) *</label>
+                <label htmlFor="auto-task-prompt" className="mb-1 block font-medium text-[#4E5969]">自动触发指令 (Prompt) *</label>
                 <textarea
+                  id="auto-task-prompt"
+                  name="task_prompt"
                   value={fPrompt}
                   onChange={(e) => setFPrompt(e.target.value)}
                   rows={3}
@@ -452,7 +460,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               </div>
 
               <div>
-                <label className="mb-1.5 block font-medium text-[#4E5969]">推送渠道</label>
+                <div className="mb-1.5 block font-medium text-[#4E5969]">推送渠道</div>
                 <div className="flex flex-wrap gap-2">
                   {['web', 'feishu', 'dingtalk', 'wecom'].map((ch) => {
                     const active = fChannels.includes(ch)
@@ -499,6 +507,9 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                 {fWebhooks.map((wh, idx) => (
                   <div key={idx} className="grid gap-2 rounded-lg border border-[#E5E7EB] bg-white p-3 sm:grid-cols-12">
                     <input
+                      id={`auto-wh-name-${idx}`}
+                      name={`webhook_name_${idx}`}
+                      aria-label={`Webhook #${idx + 1} 名称`}
                       value={wh.name}
                       onChange={(e) => {
                         const next = [...fWebhooks]
@@ -509,6 +520,9 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                       className="h-8 rounded border border-[#E5E7EB] px-2 sm:col-span-3"
                     />
                     <input
+                      id={`auto-wh-url-${idx}`}
+                      name={`webhook_url_${idx}`}
+                      aria-label={`Webhook #${idx + 1} 地址`}
                       value={wh.url}
                       onChange={(e) => {
                         const next = [...fWebhooks]
@@ -519,6 +533,9 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                       className="h-8 rounded border border-[#E5E7EB] px-2 font-mono sm:col-span-5"
                     />
                     <input
+                      id={`auto-wh-secret-${idx}`}
+                      name={`webhook_secret_${idx}`}
+                      aria-label={`Webhook #${idx + 1} 签名密钥`}
                       value={wh.secret || ''}
                       onChange={(e) => {
                         const next = [...fWebhooks]
@@ -530,6 +547,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                     />
                     <button
                       type="button"
+                      aria-label={`删除 Webhook #${idx + 1}`}
                       onClick={() => setFWebhooks((prev) => prev.filter((_, i) => i !== idx))}
                       className="flex h-8 items-center justify-center rounded border border-rose-200 text-rose-600 hover:bg-rose-50 sm:col-span-1"
                     >

@@ -500,12 +500,14 @@ export default function App() {
                         {s.pinned ? (
                           <Pin className="h-3 w-3 shrink-0 text-amber-500" />
                         ) : s.parent_session_id ? (
-                          <GitFork className="h-3 w-3 shrink-0 text-indigo-500" />
+                          <GitFork className="h-3 w-3 shrink-0 text-[#047857]" />
                         ) : (
                           <MessageSquare className="h-3 w-3 shrink-0 opacity-60" />
                         )}
                         {isRenaming ? (
                           <input
+                            id="sidebar-session-rename"
+                            name="session_rename"
                             autoFocus
                             value={renameDraft}
                             onClick={(e) => e.stopPropagation()}

@@ -70,6 +70,7 @@ export default function LoginModal({ open, requiredMode = false, onClose, onLogg
             <button
               type="button"
               onClick={onClose}
+              aria-label="关闭登录弹窗"
               className="rounded-lg p-1 text-white/80 hover:bg-white/10 hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -79,12 +80,15 @@ export default function LoginModal({ open, requiredMode = false, onClose, onLogg
 
         <form onSubmit={handleSubmit} className="space-y-4 p-6">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-[#374151]">
+            <label htmlFor="login-identifier" className="mb-1.5 block text-xs font-medium text-[#374151]">
               企业员工账号（用户名 / 邮箱 / 员工 ID）
             </label>
             <div className="flex items-center gap-2 rounded-xl border border-[#D1D5DB] bg-white px-3 focus-within:border-[#047857] focus-within:ring-2 focus-within:ring-[#047857]/15">
               <KeyRound className="h-4 w-4 shrink-0 text-[#9CA3AF]" />
               <input
+                id="login-identifier"
+                name="username"
+                autoComplete="username"
                 autoFocus
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}

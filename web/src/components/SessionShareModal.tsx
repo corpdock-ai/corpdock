@@ -147,6 +147,8 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
               </div>
               <label className="inline-flex items-center gap-1.5 text-[11px] text-[#4E5969]">
                 <input
+                  id="share-include-tools"
+                  name="include_tools"
                   type="checkbox"
                   checked={includeTools}
                   onChange={(e) => setIncludeTools(e.target.checked)}
