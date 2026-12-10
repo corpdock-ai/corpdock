@@ -1,4 +1,4 @@
-# CorpDock v0.1.4 纯右路 Agentic RAG 工具全清单（29 内置工具 + 动态 MCP）
+# CorpDock v0.1.10 纯右路 Agentic RAG 工具全清单（32 内置工具 + 动态 MCP）
 
 CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构：不维护割裂的“静态问答流”，而是把企业知识库、图谱、Living Wiki、长期记忆、联网搜索、断网沙箱 SQL 数据分析、离线 Semble 代码检索与企业 MCP 连接器统一拆分为细粒度工具，由大模型按任务自主规划、多轮组合调用，并受**按智能体粒度的工具白名单**与**部门级 SQL 硬隔离**双重约束。
 
@@ -25,7 +25,7 @@ CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构�
 | `memory_save` | 长期记忆写入 | 写入 | 将员工长期偏好（如汇报模板、关注指标）持久化至 `user_memories`，后续对话自动复用 |
 | `search_conversations` | 历史会话检索 | 只读 | 跨历史会话检索此前讨论过的业务方案、数据结论与决策背景 |
 
-## 三、企业 Living Wiki（5 个工具）
+## 三、企业 Living Wiki（6 个工具）
 
 | 工具名 | 中文名称 | 风险级别 | 核心能力与触发场景 |
 | --- | --- | --- | --- |
@@ -34,6 +34,7 @@ CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构�
 | `wiki_read_page` | Wiki 页面精读 | 只读 | 读取指定 Wiki 页面的完整 Markdown 正文与 Mermaid 架构图 |
 | `wiki_write_page` | Wiki 活文档写入 | 写入 | 由 Agent 自动新建或整页修订企业 Wiki 页面（自动提取 `[[双向链接]]` 并留存不可篡改历史快照 `wiki_revisions`） |
 | `wiki_replace_text` | Wiki 精准局部修订 | 写入 | 对已有 Wiki 页面执行精确搜索替换并输出 Unified Diff，自动更新 `outbound_links` 与 `wiki_revisions` 快照 |
+| `wiki_rename_page` | Wiki 重命名与断链自愈 | 写入 | 重命名 Wiki 页面标题或 `slug`，自动同步改写同空间关联页的 `[[双向链接]]` 并留存不可篡改历史快照 |
 
 ## 四、企业受控联网与网页浏览（3 个工具）
 
@@ -43,11 +44,13 @@ CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构�
 | `web_fetch` | 网页正文抓取 | 只读 | 经受控 Go 控制面抓取公开网页并清洗为 Markdown（支持长页面 `offset` 分页续读，**强制拦截内网 IP / localhost / 云元数据 SSRF**） |
 | `browser_browse` | 受控浏览器浏览 | 只读 | SSRF 安全受控网页渲染与结构化 DOM/表格/链接提取（可选通过 `docker-compose.browser.yml` 挂接无头 Chromium CDP 边车） |
 
-## 五、断网沙箱、DuckDB 数据分析与离线 Semble 代码检索（9 个工具）
+## 五、断网沙箱、DuckDB 数据分析、产物精读与离线 Semble 代码检索（11 个工具）
 
 | 工具名 | 中文名称 | 风险级别 | 核心能力与触发场景 |
 | --- | --- | --- | --- |
+| `data_schema` | 表格免 SQL 快速体检 | 只读 | 免写 SQL 一键探测 CSV（自动识别 UTF-8/GBK）、多工作表 Excel、Parquet、JSON 的编码、列名、空值率、极值与 3 行样例 |
 | `data_analysis` | DuckDB SQL 数据分析 | 沙箱执行 | 在 `--network=none` 隔离容器中用真 **DuckDB** 向量化 SQL 引擎分析 CSV（自动识别 UTF-8/GBK 中文编码）、多工作表 Excel、Parquet 与 JSON（支持只读 `SELECT / WITH / SUMMARIZE / DESCRIBE`） |
+| `read_artifact` | 持久化产物分页精读 | 只读 | 跨容器生命周期直接从对象存储（RustFS/S3）分页阅读当前会话生成的 Markdown/HTML/CSV/JSON/脚本产物（自动拒绝二进制文件并给出引导） |
 | `sandbox_bash` | 隔离沙箱命令执行 | 沙箱执行 | 运行 Python 3.12（预装 `duckdb/pandas/openpyxl/matplotlib+文泉驿中文字体/docx/pptx/semble`）生成高清中文图表与可下载交付物 |
 | `sandbox_write_file` | 沙箱文件写入 | 写入 | 向 `/workspace/` 写入全新分析脚本、Markdown 或可视化 HTML 报告 |
 | `sandbox_edit_file` | 沙箱精准局部编辑 | 写入 | 对已有沙箱脚本/报告执行精确搜索替换（唯一性防歧义校验 + 返回 Diff + 保护 `uploads/` 只读），省 Token 防截断 |

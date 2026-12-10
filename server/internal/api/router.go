@@ -54,6 +54,11 @@ func NewServer(
 		scheduler: scheduler,
 		runHub:    drivers.NewRunHub(),
 	}
+	if reg != nil {
+		if eino, ok := reg.Agent.(*drivers.EinoAgentEngine); ok {
+			eino.WithRunHub(s.runHub)
+		}
+	}
 	mux := http.NewServeMux()
 
 	// Health, Auth/Identity & Pluggable Module Space
@@ -73,6 +78,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/sessions/{id}/status", s.handleSessionRunStatus)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/stream", s.handleSessionResumeStream)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/cancel", s.handleSessionCancel)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/steer", s.handleSessionSteer)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/upload", s.handleSessionUpload)
 	mux.HandleFunc("GET /api/v1/sessions", s.handleListSessions)
 	mux.HandleFunc("GET /api/v1/sessions/search", s.handleSearchSessions)
@@ -356,7 +362,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.9",
+		"version":        "0.1.10",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
@@ -512,11 +518,66 @@ func (s *Server) handleSessionRunStatus(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleSessionCancel(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() && s.store != nil {
+		var ownerID string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM sessions WHERE id=$1`, sid).Scan(&ownerID); err == nil && ownerID != "" && ownerID != p.UserID {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权中止其他员工的运行中任务"})
+			return
+		}
+	}
 	canceled := s.runHub.Cancel(sid)
 	if canceled {
 		s.audit(r.Context(), r, "cancel_agent_run", "session", sid, nil)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"session_id": sid, "canceled": canceled})
+}
+
+func (s *Server) handleSessionSteer(w http.ResponseWriter, r *http.Request) {
+	sid := r.PathValue("id")
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() && s.store != nil {
+		var ownerID string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM sessions WHERE id=$1`, sid).Scan(&ownerID); err == nil && ownerID != "" && ownerID != p.UserID {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权向其他员工的会话注入实时指令"})
+			return
+		}
+	}
+	var body struct {
+		Content string `json:"content"`
+		Prompt  string `json:"prompt"`
+		Message string `json:"message"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	text := strings.TrimSpace(body.Content)
+	if text == "" {
+		text = strings.TrimSpace(body.Prompt)
+	}
+	if text == "" {
+		text = strings.TrimSpace(body.Message)
+	}
+	if text == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "纠偏指令内容不能为空"})
+		return
+	}
+	qLen, ok := s.runHub.PushSteer(sid, text)
+	if !ok {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"session_id": sid,
+			"steered":    false,
+			"error":      "当前会话没有运行中的智能体任务，请直接发送新消息",
+		})
+		return
+	}
+	s.audit(r.Context(), r, "steer_agent_run", "session", sid, map[string]any{"pending_steers": qLen})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id":     sid,
+		"steered":        true,
+		"pending_steers": qLen,
+	})
 }
 
 func (s *Server) handleSessionResumeStream(w http.ResponseWriter, r *http.Request) {

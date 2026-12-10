@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/cloudwego/eino/schema"
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -83,6 +86,26 @@ func appendRightPathToolsV2(tools []*schema.ToolInfo, ag loadedAgent) []*schema.
 			}),
 		},
 		&schema.ToolInfo{
+			Name: "wiki_rename_page",
+			Desc: "重命名企业 Living Wiki 页面的标题或 slug，并自动同步改写同空间其他页面中引用该页的 [[双向链接]]（含自动版本快照）。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"space_id":  {Type: schema.String, Desc: "目标 Wiki 空间 ID（留空自动按 old_slug 定位授权页面）", Required: false},
+				"old_slug":  {Type: schema.String, Desc: "当前 Wiki 页面 slug", Required: true},
+				"new_title": {Type: schema.String, Desc: "新的页面标题（可选，留空保持原标题）", Required: false},
+				"new_slug":  {Type: schema.String, Desc: "新的页面短链接 slug（可选，留空保持原 slug）", Required: false},
+			}),
+		},
+		&schema.ToolInfo{
+			Name: "read_artifact",
+			Desc: "列出或分页精读当前会话已持久化到对象存储（RustFS/S3）的交付产物文本（Markdown/CSV/JSON/HTML/代码/日志等），即使沙箱容器已自动回收也能跨轮读取。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"artifact_id":  {Type: schema.String, Desc: "产物 ID（可选；与 filename 均留空时列出当前会话全部持久化产物）", Required: false},
+				"filename":     {Type: schema.String, Desc: "产物文件名（可选，如 Q4_sales_report.html）", Required: false},
+				"offset_lines": {Type: schema.Integer, Desc: "起始行号（从 1 开始，默认 1）", Required: false},
+				"limit_lines":  {Type: schema.Integer, Desc: "最多返回行数（默认 120，上限 400）", Required: false},
+			}),
+		},
+		&schema.ToolInfo{
 			Name: "todo_write",
 			Desc: "为 3 步以上的复杂检索、多文档核对或数据分析任务记录结构化执行清单，向用户清晰展示当前进展。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
@@ -102,6 +125,14 @@ func appendRightPathToolsV2(tools []*schema.ToolInfo, ag loadedAgent) []*schema.
 
 	if ag.SandboxEnabled {
 		tools = append(tools,
+			&schema.ToolInfo{
+				Name: "data_schema",
+				Desc: "免写 SQL 快速体检沙箱内 CSV（自动识别 UTF-8/GBK）/ Excel 多工作表 / Parquet / JSON 数据的完整结构：返回编码、工作表清单、行数、每列类型/空值率/唯一值数/数值范围与 3 行样例；分析数据前建议优先调用。",
+				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+					"file_path": {Type: schema.String, Desc: "可选：数据文件路径（如 /workspace/uploads/orders.csv；留空自动巡检 uploads/ 下最多 3 个表格文件）", Required: false},
+					"sheet":     {Type: schema.String, Desc: "可选：仅查看 Excel 的指定 Sheet", Required: false},
+				}),
+			},
 			&schema.ToolInfo{
 				Name: "data_analysis",
 				Desc: "在隔离断网 Docker 沙箱中用 DuckDB 向量化 SQL 引擎对上传的 CSV（自动识别 UTF-8/GBK 中文编码）/ Excel 多工作表 / Parquet / JSON 文件执行只读 SQL 分析（主表名 dataset，也支持 DESCRIBE/SUMMARIZE 与窗口函数），精准统计汇总。",
@@ -554,6 +585,320 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 		return fmt.Sprintf("已精准修订 Wiki 页面《%s》（slug=%s, 替换 %d 处, 新版本 rev=v%d，已保存历史快照并更新 %d 条双链）：\n```diff\n%s```", pTitle, slug, replCount, nextRev, len(outbound), diffStr),
 			map[string]any{"ok": true, "page_id": pid, "space_id": pSpace, "revision": nextRev, "replacements": replCount, "outbound_links": outbound}, true
 
+	case "wiki_rename_page":
+		spaceID, _ := args["space_id"].(string)
+		oldSlug, _ := args["old_slug"].(string)
+		newTitle, _ := args["new_title"].(string)
+		newSlug, _ := args["new_slug"].(string)
+		oldSlug = strings.TrimSpace(oldSlug)
+		newTitle = strings.TrimSpace(newTitle)
+		newSlug = strings.TrimSpace(newSlug)
+		if oldSlug == "" {
+			return "old_slug 为必填项", map[string]any{"ok": false}, true
+		}
+		if newTitle == "" && newSlug == "" {
+			return "new_title 与 new_slug 至少填写一项", map[string]any{"ok": false}, true
+		}
+		var pid, pSpace, curTitle, pSummary, pMD string
+		var curRev int
+		var err error
+		if strings.TrimSpace(spaceID) != "" {
+			err = e.store.Pool.QueryRow(ctx, `
+				SELECT p.id, p.space_id, p.title, COALESCE(p.summary,''), p.content_md, p.revision
+				FROM wiki_pages p JOIN wiki_spaces s ON s.id = p.space_id
+				WHERE p.space_id=$1 AND p.slug=$2 AND s.allowed_dept_ids && $3::text[]
+			`, strings.TrimSpace(spaceID), oldSlug, userDepts).Scan(&pid, &pSpace, &curTitle, &pSummary, &pMD, &curRev)
+		} else {
+			err = e.store.Pool.QueryRow(ctx, `
+				SELECT p.id, p.space_id, p.title, COALESCE(p.summary,''), p.content_md, p.revision
+				FROM wiki_pages p JOIN wiki_spaces s ON s.id = p.space_id
+				WHERE p.slug=$1 AND s.allowed_dept_ids && $2::text[]
+				ORDER BY p.updated_at DESC LIMIT 1
+			`, oldSlug, userDepts).Scan(&pid, &pSpace, &curTitle, &pSummary, &pMD, &curRev)
+		}
+		if err != nil {
+			return fmt.Sprintf("未找到授权可重命名的 Wiki 页面 (old_slug=%s)", oldSlug), map[string]any{"ok": false}, true
+		}
+		finalTitle := curTitle
+		if newTitle != "" {
+			finalTitle = newTitle
+		}
+		finalSlug := oldSlug
+		if newSlug != "" {
+			finalSlug = newSlug
+		}
+		if finalSlug != oldSlug {
+			var conflictID string
+			if e.store.Pool.QueryRow(ctx, `SELECT id FROM wiki_pages WHERE space_id=$1 AND slug=$2 AND id<>$3`, pSpace, finalSlug, pid).Scan(&conflictID) == nil {
+				return fmt.Sprintf("目标 slug「%s」在同空间内已存在，请换一个唯一 slug。", finalSlug), map[string]any{"ok": false}, true
+			}
+		}
+		nextRev := curRev + 1
+		_, err = e.store.Pool.Exec(ctx, `
+			UPDATE wiki_pages SET slug=$2, title=$3, last_edit_source='agent', last_editor=$4, revision=$5, updated_at=NOW()
+			WHERE id=$1
+		`, pid, finalSlug, finalTitle, ag.Name, nextRev)
+		if err != nil {
+			return "重命名 Wiki 页面失败: " + err.Error(), map[string]any{"ok": false}, true
+		}
+		_, _ = e.store.Pool.Exec(ctx, `
+			INSERT INTO wiki_revisions (id, page_id, space_id, revision, title, summary, content_md, edit_source, editor)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,'agent',$8)
+		`, "wrev-"+uuid.NewString()[:8], pid, pSpace, nextRev, finalTitle, pSummary, pMD, ag.Name)
+
+		// Rewrite [[oldSlug]] / [[curTitle]] references across sibling pages in the same Wiki space!
+		updatedSiblings := 0
+		totalLinksRewritten := 0
+		if sRows, sErr := e.store.Pool.Query(ctx, `
+			SELECT id, slug, title, COALESCE(summary,''), content_md, revision
+			FROM wiki_pages WHERE space_id=$1 AND id<>$2
+		`, pSpace, pid); sErr == nil {
+			type sibRow struct {
+				id, slug, title, summary, md string
+				rev                          int
+			}
+			var sibs []sibRow
+			for sRows.Next() {
+				var sr sibRow
+				if sRows.Scan(&sr.id, &sr.slug, &sr.title, &sr.summary, &sr.md, &sr.rev) == nil {
+					sibs = append(sibs, sr)
+				}
+			}
+			sRows.Close()
+			for _, sr := range sibs {
+				rewritten, n := RewriteWikiLinks(sr.md, oldSlug, finalSlug, curTitle, finalTitle)
+				if n > 0 {
+					updatedSiblings++
+					totalLinksRewritten += n
+					sNextRev := sr.rev + 1
+					sOutbound := ExtractWikiLinks(rewritten)
+					_, _ = e.store.Pool.Exec(ctx, `
+						UPDATE wiki_pages SET content_md=$2, outbound_links=$3, last_edit_source='agent', last_editor=$4, revision=$5, updated_at=NOW()
+						WHERE id=$1
+					`, sr.id, rewritten, sOutbound, ag.Name, sNextRev)
+					_, _ = e.store.Pool.Exec(ctx, `
+						INSERT INTO wiki_revisions (id, page_id, space_id, revision, title, summary, content_md, edit_source, editor)
+						VALUES ($1,$2,$3,$4,$5,$6,$7,'agent',$8)
+					`, "wrev-"+uuid.NewString()[:8], sr.id, pSpace, sNextRev, sr.title, sr.summary, rewritten, ag.Name)
+				}
+			}
+		}
+		return fmt.Sprintf("已重命名 Wiki 页面：《%s》(%s) → 《%s》(%s)，新版本 rev=v%d；同时自动更新同空间 %d 篇关联页面中的 %d 处双向链接。",
+			curTitle, oldSlug, finalTitle, finalSlug, nextRev, updatedSiblings, totalLinksRewritten), map[string]any{
+			"ok": true, "page_id": pid, "space_id": pSpace, "old_slug": oldSlug, "new_slug": finalSlug,
+			"old_title": curTitle, "new_title": finalTitle, "revision": nextRev,
+			"updated_siblings": updatedSiblings, "rewritten_links": totalLinksRewritten,
+		}, true
+
+	case "read_artifact":
+		artID, _ := args["artifact_id"].(string)
+		filename, _ := args["filename"].(string)
+		artID = strings.TrimSpace(artID)
+		filename = strings.TrimSpace(filename)
+		offsetLines := intFromAny(args["offset_lines"], 1)
+		if offsetLines < 1 {
+			offsetLines = 1
+		}
+		limitLines := intFromAny(args["limit_lines"], 120)
+		if limitLines <= 0 {
+			limitLines = 120
+		}
+		if limitLines > 400 {
+			limitLines = 400
+		}
+
+		// List mode when neither artifact_id nor filename is specified
+		if artID == "" && filename == "" {
+			rows, err := e.store.Pool.Query(ctx, `
+				SELECT id, filename, mime_type, size_bytes, COALESCE(storage_provider,'local'), created_at
+				FROM artifacts WHERE session_id=$1 ORDER BY created_at DESC LIMIT 30
+			`, req.SessionID)
+			if err != nil {
+				return "查询会话产物失败: " + err.Error(), map[string]any{"ok": false}, true
+			}
+			defer rows.Close()
+			var sb strings.Builder
+			cnt := 0
+			for rows.Next() {
+				var id, fn, mt, prov string
+				var sz int64
+				var ts any
+				if rows.Scan(&id, &fn, &mt, &sz, &prov, &ts) == nil {
+					cnt++
+					fmt.Fprintf(&sb, "%d. %s (artifact_id=%s | %s | %d bytes | 存储=%s)\n", cnt, fn, id, mt, sz, prov)
+				}
+			}
+			if cnt == 0 {
+				return "当前会话尚未生成任何持久化交付产物。", map[string]any{"ok": true, "count": 0}, true
+			}
+			return fmt.Sprintf("当前会话已持久化 %d 份产物（可传 artifact_id 或 filename 分页精读文本类产物）：\n\n%s", cnt, sb.String()),
+				map[string]any{"ok": true, "count": cnt}, true
+		}
+
+		// Read specific artifact (strictly scoped to current session OR owned by req.UserID)
+		var foundID, foundSID, foundFN, foundRel, foundMime, foundObjKey string
+		var foundSize int64
+		var qErr error
+		if artID != "" {
+			qErr = e.store.Pool.QueryRow(ctx, `
+				SELECT a.id, a.session_id, a.filename, a.rel_path, a.mime_type, a.size_bytes, COALESCE(a.object_key,'')
+				FROM artifacts a
+				LEFT JOIN sessions s ON s.id = a.session_id
+				WHERE a.id=$1 AND (a.session_id=$2 OR COALESCE(s.user_id,'')=$3)
+			`, artID, req.SessionID, req.UserID).Scan(&foundID, &foundSID, &foundFN, &foundRel, &foundMime, &foundSize, &foundObjKey)
+		} else {
+			qErr = e.store.Pool.QueryRow(ctx, `
+				SELECT id, session_id, filename, rel_path, mime_type, size_bytes, COALESCE(object_key,'')
+				FROM artifacts
+				WHERE session_id=$1 AND (filename=$2 OR filename ILIKE '%' || $2 || '%')
+				ORDER BY created_at DESC LIMIT 1
+			`, req.SessionID, filename).Scan(&foundID, &foundSID, &foundFN, &foundRel, &foundMime, &foundSize, &foundObjKey)
+		}
+		if qErr != nil {
+			return fmt.Sprintf("未找到授权可读取的持久化产物（artifact_id=%s, filename=%s）。", artID, filename), map[string]any{"ok": false}, true
+		}
+
+		if !IsReadableTextArtifact(foundFN, foundMime) {
+			return fmt.Sprintf("产物《%s》（%s, %d bytes）属于二进制格式（如 Excel/PDF/图片），无法以纯文本直接分页阅读；若是表格数据请使用 data_schema 或 data_analysis 读取，若是图片请直接查看对话预览。",
+				foundFN, foundMime, foundSize), map[string]any{"ok": false, "binary": true, "artifact_id": foundID}, true
+		}
+
+		var rawBytes []byte
+		var readErr error
+		if foundObjKey != "" && e.objectStore != nil {
+			if rc, _, err := e.objectStore.Get(ctx, foundObjKey); err == nil {
+				rawBytes, readErr = io.ReadAll(io.LimitReader(rc, 2<<20))
+				_ = rc.Close()
+			} else {
+				readErr = err
+			}
+		}
+		if len(rawBytes) == 0 && e.sandbox != nil && foundRel != "" {
+			if rc, err := e.sandbox.DownloadFile(ctx, foundSID, foundRel); err == nil {
+				rawBytes, readErr = io.ReadAll(io.LimitReader(rc, 2<<20))
+				_ = rc.Close()
+			} else if readErr == nil {
+				readErr = err
+			}
+		}
+		if len(rawBytes) == 0 && readErr != nil {
+			return "读取产物内容失败: " + readErr.Error(), map[string]any{"ok": false}, true
+		}
+		if !utf8.Valid(rawBytes) {
+			return fmt.Sprintf("产物《%s》包含非 UTF-8 二进制字节，无法直接按文本行读取。", foundFN), map[string]any{"ok": false, "binary": true}, true
+		}
+		sliced, startLine, endLine, totalLines := SliceLinesWindow(string(rawBytes), offsetLines, limitLines)
+		return fmt.Sprintf("【持久化产物精读】《%s》(id=%s | %d bytes | 第 %d~%d 行 / 共 %d 行)\n\n%s",
+			foundFN, foundID, len(rawBytes), startLine, endLine, totalLines, sliced), map[string]any{
+			"ok": true, "artifact_id": foundID, "filename": foundFN, "total_lines": totalLines,
+			"start_line": startLine, "end_line": endLine,
+		}, true
+
+	case "data_schema":
+		fp, _ := args["file_path"].(string)
+		sheet, _ := args["sheet"].(string)
+		fp = strings.TrimSpace(fp)
+		if fp != "" && !strings.HasPrefix(fp, "/workspace/") {
+			fp = "/workspace/" + strings.TrimPrefix(fp, "/")
+		}
+		rtID, err := e.sandbox.Create(ctx, req.SessionID, e.cfg.SandboxImage)
+		if err != nil {
+			return "启动隔离沙箱失败: " + err.Error(), map[string]any{"ok": false}, true
+		}
+		pyPayload, _ := json.Marshal(map[string]string{
+			"file_path": fp,
+			"sheet":     strings.TrimSpace(sheet),
+		})
+		pyCode := fmt.Sprintf(`import json, os, pandas as pd
+cfg = json.loads(%q)
+target = cfg["file_path"]
+sheet_req = cfg["sheet"]
+TABULAR_EXTS = (".csv", ".tsv", ".xlsx", ".xls", ".parquet", ".json", ".jsonl")
+
+def detect_csv(path):
+    for enc in ("utf-8-sig", "utf-8", "gb18030", "gbk", "latin1"):
+        try:
+            df = pd.read_csv(path, encoding=enc)
+            return df, enc
+        except Exception:
+            continue
+    return pd.read_csv(path), "default"
+
+def profile_file(path):
+    if not os.path.exists(path):
+        return {"file": path, "error": "文件不存在"}
+    low = path.lower()
+    size_bytes = os.path.getsize(path)
+    enc = "binary"
+    sheets = []
+    if low.endswith(".csv") or low.endswith(".tsv"):
+        df, enc = detect_csv(path)
+    elif low.endswith(".parquet"):
+        df = pd.read_parquet(path)
+    elif low.endswith(".json") or low.endswith(".jsonl"):
+        enc = "utf-8"
+        try:
+            df = pd.read_json(path, lines=low.endswith(".jsonl"))
+        except Exception:
+            df = pd.read_json(path)
+    else:
+        xl = pd.ExcelFile(path)
+        sheets = list(xl.sheet_names)
+        use_sheet = sheet_req if sheet_req else (sheets[0] if sheets else 0)
+        df = pd.read_excel(xl, sheet_name=use_sheet)
+    rows_n = int(len(df))
+    cols = []
+    for c in df.columns[:50]:
+        s = df[c]
+        nulls = int(s.isna().sum())
+        col_info = {
+            "name": str(c),
+            "dtype": str(s.dtype),
+            "non_null": rows_n - nulls,
+            "null_pct": round((nulls / rows_n * 100.0), 1) if rows_n > 0 else 0.0,
+            "distinct": int(s.nunique(dropna=True)),
+        }
+        if pd.api.types.is_numeric_dtype(s) and rows_n > nulls:
+            col_info["min"] = float(s.min())
+            col_info["max"] = float(s.max())
+        cols.append(col_info)
+    sample = json.loads(df.head(3).fillna("").to_json(orient="records", force_ascii=False))
+    return {
+        "file": path,
+        "size_bytes": size_bytes,
+        "encoding": enc,
+        "sheets": sheets,
+        "rows": rows_n,
+        "column_count": int(len(df.columns)),
+        "columns": cols,
+        "sample_rows": sample,
+    }
+
+targets = []
+if target:
+    targets = [os.path.normpath(target)]
+else:
+    up_dir = "/workspace/uploads"
+    if os.path.isdir(up_dir):
+        for fn in sorted(os.listdir(up_dir)):
+            if fn.lower().endswith(TABULAR_EXTS):
+                targets.append(os.path.join(up_dir, fn))
+    targets = targets[:3]
+
+if not targets:
+    print(json.dumps({"files": [], "hint": "uploads/ 目录下暂无 CSV/Excel/Parquet/JSON 表格文件"}, ensure_ascii=False, indent=2))
+else:
+    print(json.dumps({"files": [profile_file(p) for p in targets]}, ensure_ascii=False, indent=2))
+`, string(pyPayload))
+		execRes, err := e.sandbox.Exec(ctx, rtID, []string{"python3", "-c", pyCode})
+		if err != nil {
+			return "沙箱数据体检失败: " + err.Error(), map[string]any{"ok": false}, true
+		}
+		if execRes.ExitCode != 0 {
+			return "数据体检解析报错:\n" + execRes.Stderr, map[string]any{"ok": false, "exit_code": execRes.ExitCode}, true
+		}
+		return execRes.Stdout, map[string]any{"ok": true, "file_path": fp}, true
+
 	case "data_analysis":
 		fp, _ := args["file_path"].(string)
 		sqlStmt, _ := args["sql"].(string)
@@ -888,7 +1233,79 @@ func IsToolAllowed(ag loadedAgent, toolName string) bool {
 	return false
 }
 
-// RightPathToolsCatalog returns the complete 22-tool catalog mirroring and extending WeKnora's right-path agent tools.
+// RewriteWikiLinks updates [[oldSlug]], [[oldTitle]], [[oldSlug|Alias]], and [[oldTitle|Alias]]
+// references cleanly inside Markdown text when a Wiki page is renamed.
+func RewriteWikiLinks(md, oldSlug, newSlug, oldTitle, newTitle string) (string, int) {
+	if md == "" || (oldSlug == newSlug && oldTitle == newTitle) {
+		return md, 0
+	}
+	re := regexp.MustCompile(`\[\[([^\]\|]+)(\|[^\]]+)?\]\]`)
+	count := 0
+	out := re.ReplaceAllStringFunc(md, func(m string) string {
+		sub := re.FindStringSubmatch(m)
+		if len(sub) < 2 {
+			return m
+		}
+		target := strings.TrimSpace(sub[1])
+		alias := sub[2]
+		if oldSlug != "" && newSlug != "" && oldSlug != newSlug && target == oldSlug {
+			count++
+			return "[[" + newSlug + alias + "]]"
+		}
+		if oldTitle != "" && newTitle != "" && oldTitle != newTitle && target == oldTitle {
+			count++
+			return "[[" + newTitle + alias + "]]"
+		}
+		return m
+	})
+	return out, count
+}
+
+// IsReadableTextArtifact returns true for UTF-8 text, markup, structured data, or source code artifacts
+// safe to inspect line-by-line via read_artifact.
+func IsReadableTextArtifact(filename, mimeType string) bool {
+	ext := strings.ToLower(filepath.Ext(filename))
+	switch ext {
+	case ".xlsx", ".xls", ".docx", ".doc", ".pptx", ".ppt", ".pdf", ".zip", ".gz", ".tar", ".7z",
+		".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".parquet", ".mp3", ".mp4", ".wav":
+		return false
+	case ".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".jsonl", ".html", ".htm", ".xml", ".svg",
+		".yaml", ".yml", ".toml", ".ini", ".log", ".sql", ".py", ".go", ".ts", ".tsx", ".js", ".jsx", ".css", ".sh", ".env":
+		return true
+	}
+	mt := strings.ToLower(strings.TrimSpace(mimeType))
+	if strings.Contains(mt, "openxmlformats") || strings.Contains(mt, "ms-excel") || strings.Contains(mt, "msword") {
+		return false
+	}
+	if strings.HasPrefix(mt, "text/") || mt == "application/json" || mt == "application/xml" ||
+		mt == "image/svg+xml" || mt == "application/yaml" || mt == "application/x-yaml" || mt == "application/javascript" {
+		return true
+	}
+	return false
+}
+
+// SliceLinesWindow slices 1-indexed line ranges safely with line numbers prefixed.
+func SliceLinesWindow(text string, offsetLines, limitLines int) (string, int, int, int) {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	total := len(lines)
+	if offsetLines < 1 {
+		offsetLines = 1
+	}
+	if offsetLines > total {
+		return "(已超出文件末尾，无更多内容)", offsetLines, total, total
+	}
+	end := offsetLines + limitLines - 1
+	if end > total {
+		end = total
+	}
+	var sb strings.Builder
+	for i := offsetLines - 1; i < end; i++ {
+		fmt.Fprintf(&sb, "%4d | %s\n", i+1, lines[i])
+	}
+	return strings.TrimRight(sb.String(), "\n"), offsetLines, end, total
+}
+
+// RightPathToolsCatalog returns the complete 32-tool enterprise right-path catalog mirroring and extending WeKnora.
 func RightPathToolsCatalog() []RightPathToolSpec {
 	return []RightPathToolSpec{
 		// 1. Knowledge Base & GraphRAG (6)
@@ -902,18 +1319,21 @@ func RightPathToolsCatalog() []RightPathToolSpec {
 		{ID: "memory_search", Label: "长期记忆召回", Category: "记忆与会话", Risk: "read", Description: "按需检索当前员工的长期工作偏好、画像与历史事实"},
 		{ID: "memory_save", Label: "长期记忆写入", Category: "记忆与会话", Risk: "write", Description: "沉淀跨会话长期有效的用户习惯、常用格式与待办事项"},
 		{ID: "search_conversations", Label: "历史会话检索", Category: "记忆与会话", Risk: "read", Description: "跨历史对话回顾此前沟通过的方案、结论与指标口径"},
-		// 3. Living Wiki (5)
+		// 3. Living Wiki (6)
 		{ID: "wiki_list_spaces", Label: "Wiki 空间与目录", Category: "Living Wiki", Risk: "read", Description: "列出当前部门有权访问的所有企业 Wiki 空间及页面 slug 清单"},
 		{ID: "wiki_search", Label: "企业 Wiki 检索", Category: "Living Wiki", Risk: "read", Description: "搜索企业知识库活文档与私有代码仓 DeepWiki 页面"},
 		{ID: "wiki_read_page", Label: "Wiki 页面精读", Category: "Living Wiki", Risk: "read", Description: "阅读指定 Wiki 页面的完整 Markdown 正文与 Mermaid 图"},
 		{ID: "wiki_write_page", Label: "Wiki 活文档写入", Category: "Living Wiki", Risk: "write", Description: "由 Agent 沉淀新 Wiki 页面或全量更新修订版本（自动保留历史快照）"},
 		{ID: "wiki_replace_text", Label: "Wiki 精准局部修订", Category: "Living Wiki", Risk: "write", Description: "对已有 Wiki 页面执行精确局部替换并自动留存不可篡改历史快照"},
+		{ID: "wiki_rename_page", Label: "Wiki 页面重命名与断链自愈", Category: "Living Wiki", Risk: "write", Description: "重命名 Wiki 标题/slug 并自动改写同空间关联页中的 [[双向链接]]"},
 		// 4. Web Search, Fetch & Controlled Browser (3)
 		{ID: "web_search", Label: "互联网实时搜索", Category: "联网与网页", Risk: "read", Description: "经可插拔搜索驱动（SearXNG内网自部署/博查/Tavily/Brave/DuckDuckGo）联网检索", RequiresNetwork: true},
 		{ID: "web_fetch", Label: "网页正文抓取", Category: "联网与网页", Risk: "read", Description: "经受控 Go 代理抓取公开网页并清洗为 Markdown（强制 SSRF 拦截）", RequiresNetwork: true},
 		{ID: "browser_browse", Label: "受控浏览器浏览", Category: "联网与网页", Risk: "read", Description: "SSRF 安全网页渲染与 DOM/表格/链接提取（可选挂接无头 Chromium CDP 边车）", RequiresNetwork: true},
-		// 5. Sandbox, DuckDB Data Analysis & Offline Semble Code Search (9)
+		// 5. Sandbox, DuckDB Data Analysis, Artifacts & Offline Semble Code Search (11)
+		{ID: "data_schema", Label: "表格数据免SQL快速体检", Category: "沙箱与代码分析", Risk: "read", Description: "快速透视 CSV(UTF-8/GBK)/多表 Excel/Parquet/JSON 的编码、列名、空值率、极值与样例行", RequiresSandbox: true},
 		{ID: "data_analysis", Label: "DuckDB SQL 数据分析", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网容器内用 DuckDB 对 CSV(UTF-8/GBK)/多表 Excel/Parquet/JSON 执行只读分析 SQL", RequiresSandbox: true},
+		{ID: "read_artifact", Label: "持久化产物分页精读", Category: "沙箱与代码分析", Risk: "read", Description: "跨容器生命周期直接从对象存储分页读取本会话 Markdown/HTML/CSV/JSON 交付产物"},
 		{ID: "sandbox_bash", Label: "隔离沙箱命令执行", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网 Linux 容器内运行 Python/Shell 脚本生成含中文图表的 Excel/HTML/PDF 报告", RequiresSandbox: true},
 		{ID: "sandbox_write_file", Label: "沙箱文件写入", Category: "沙箱与代码分析", Risk: "write", Description: "向 /workspace/ 写入新分析脚本或交付产物文件", RequiresSandbox: true},
 		{ID: "sandbox_edit_file", Label: "沙箱精准局部编辑", Category: "沙箱与代码分析", Risk: "write", Description: "对已有沙箱脚本/报告执行精确搜索替换与唯一性校验（返回 Diff，省 Token 防截断）", RequiresSandbox: true},

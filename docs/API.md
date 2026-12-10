@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.9）
+# CorpDock REST & SSE API 参考（v0.1.10）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -23,7 +23,8 @@
   - 事件流（均携带递增 `id:` 序号支持断点续传）：`session` → `thinking_delta` / `thinking` → `tool_call` → `tool_result` → `artifact` → `message_delta` → `message` → `done`
 - `GET /api/v1/sessions/{id}/status`：查询该会话后台 Agent 任务是否仍在运行及最新事件 `seq`
 - `GET /api/v1/sessions/{id}/stream?after_seq=N`：断线/刷新后无缝重连并从第 `N` 帧后继续接收实时 SSE 流
-- `POST /api/v1/sessions/{id}/cancel`：真正中止正在后台运行的 Go Eino Agent 任务
+- `POST /api/v1/sessions/{id}/cancel`：真正中止正在后台运行的 Go Eino Agent 任务（校验会话所有权 RBAC）
+- `POST /api/v1/sessions/{id}/steer`：在 Agent 运行中途无损注入实时插话纠偏指令（`{"content": "..."}`），由 `RunHub` 排队并在下一轮推理/收尾前动态生效并持久化为 `steered: true` 事件
 - `POST /api/v1/sessions/{id}/upload`：上传附件或 `Cmd+V` 粘贴截图（`multipart/form-data`, field=`file`）；同时写入沙箱 `/workspace/uploads/`，图片自动归档至 RustFS/S3 `chat-images/` 并返回 `is_image`/`object_key`/`image_url` 供视觉大模型直读
 - `GET /api/v1/sessions`：列出最近会话历史
 - `GET /api/v1/sessions/{id}/events`：按序回放 `Session-as-Event-Log` 全量事件

@@ -9,7 +9,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Mid-run Agent steering (`POST /api/v1/sessions/{id}/steer`) & instant `data_schema` / `read_artifact` / `wiki_rename_page` tools
+- Managed IM long-connection runtime worker & enterprise self-service JWT sign-in UI (`LoginModal`)
+
+## [0.1.10] - 2026-12-10
+
+### Added & Improved
+- **Mid-Run Live User Steering (`RunHub.PushSteer`/`DrainSteers`, `POST /api/v1/sessions/{id}/steer`, `eino_agent.go`, `AgentChatPanel.tsx`)**:
+  - Added thread-safe per-session steer queue in `RunHub` (capped cleanly at 12 pending instructions) + RBAC-checked `POST /api/v1/sessions/{id}/steer` and RBAC ownership check on `cancel`
+  - Wired `EinoAgentEngine.WithRunHub(s.runHub)` in `NewServer`: drains pending steers at step boundaries (`step >= 2`) AND right before final text completion (preventing late steers from being lost), persists each steer as a `user` event (`metadata.steered=true`), and injects `<user_steer>` into the active ReAct context
+  - Upgraded `AgentChatPanel.tsx` so employees can type & press Enter (or click **「⚡ 插话纠偏」**) while an Agent is actively running, displaying a live pending-steer bar and amber `⚡ 运行中插话纠偏` user bubbles
+- **32-Tool Enterprise Right-Path Suite (`agent_tools_v2.go`, `docs/TOOLS.md`, `steer_tools_test.go`)**:
+  - Added `data_schema`: fast zero-SQL schema, encoding (UTF-8/GBK), sheet, null-rate %, distinct count, numeric min/max, and 3-row sample profiler for CSV/Excel/Parquet/JSON files in `/workspace/uploads/`
+  - Added `read_artifact`: RBAC-scoped persisted artifact lister & line-paginated reader directly from RustFS/S3 (works across container lifecycle even after sandbox auto-reap; safely rejects binary `.xlsx`/`.pdf`/`.png` with guidance)
+  - Added `wiki_rename_page`: renames authorized Wiki page title/slug, enforces per-space slug uniqueness, automatically rewrites `[[old_slug]]` / `[[old_title]]` bidirectional links across sibling pages, and saves immutable `wiki_revisions` snapshots
+
+### Verified (`v0.1.10`)
+- Go `-race` tests (6/6 packages, including new `steer_tools_test.go` catching & fixing OpenXML `.xlsx` MIME detection edge case), Vite build, live Docker deployment, and live E2E verification across `data_schema`, `read_artifact`, `wiki_rename_page`, and mid-run `steer`
 
 ## [0.1.9] - 2026-12-10
 

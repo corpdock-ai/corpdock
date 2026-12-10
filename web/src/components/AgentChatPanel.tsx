@@ -42,6 +42,7 @@ import {
   ThumbsUp,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react'
 import {
   AgentEvent,
@@ -84,7 +85,7 @@ type ToolBlock = {
 }
 
 type DisplayBlock =
-  | { kind: 'user'; content: string; seq?: number; images?: string[] }
+  | { kind: 'user'; content: string; seq?: number; images?: string[]; steered?: boolean }
   | { kind: 'thinking'; content: string }
   | ToolBlock
   | { kind: 'approval'; content: string; meta: Record<string, any> }
@@ -109,7 +110,8 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
     if (ev.type === 'user' && ev.content) {
       pendingCitations = []
       const imgs = Array.isArray(ev.metadata?.images) ? (ev.metadata.images as string[]) : undefined
-      blocks.push({ kind: 'user', content: ev.content, seq, images: imgs && imgs.length > 0 ? imgs : undefined })
+      const steered = Boolean(ev.metadata?.steered)
+      blocks.push({ kind: 'user', content: ev.content, seq, images: imgs && imgs.length > 0 ? imgs : undefined, steered })
     } else if (ev.type === 'thinking' && ev.content) {
       // Merge consecutive thinking blocks cleanly so the UI doesn't show stacked duplicate thinking bars
       const prev = blocks[blocks.length - 1]
@@ -306,7 +308,10 @@ const TOOL_BADGE_MAP: Record<string, { label: string; icon: any; tone: string }>
   wiki_read_page: { label: 'Wiki 页面阅读', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   wiki_write_page: { label: 'Wiki 活文档写入', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
   wiki_replace_text: { label: 'Wiki 精准修订', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
+  wiki_rename_page: { label: 'Wiki 重命名与双链', icon: BookOpen, tone: 'bg-emerald-50 text-emerald-700' },
+  data_schema: { label: '表格免SQL体检', icon: Table2, tone: 'bg-amber-50 text-amber-700' },
   data_analysis: { label: 'DuckDB 数据分析', icon: Table2, tone: 'bg-amber-50 text-amber-700' },
+  read_artifact: { label: '持久化产物精读', icon: FileText, tone: 'bg-[#E6F4EE] text-[#065F46]' },
   todo_write: { label: '任务清单规划', icon: ListTodo, tone: 'bg-indigo-50 text-indigo-700' },
   ask_user: { label: '结构化澄清追问', icon: Sparkles, tone: 'bg-[#E6F4EE] text-[#065F46]' },
   sandbox_bash: { label: '隔离沙箱命令', icon: Terminal, tone: 'bg-zinc-100 text-zinc-700' },
@@ -509,6 +514,8 @@ export default function AgentChatPanel({
   const [uploadedImages, setUploadedImages] = useState<Array<{ filename: string; object_key: string; image_url: string }>>([])
   const [previewUrl, setPreviewUrl] = useState<{ title: string; url: string } | null>(null)
   const [actionToast, setActionToast] = useState('')
+  const [pendingSteers, setPendingSteers] = useState<string[]>([])
+  const [steeringBusy, setSteeringBusy] = useState(false)
 
   // v0.9 Mentions (@KB/@Doc/@Skill) & Slash Commands (/)
   const [allKBs, setAllKBs] = useState<KBItem[]>(propKBs || [])
@@ -583,6 +590,9 @@ export default function AgentChatPanel({
                 setStreamingText((prev) => prev + parsed.content)
               } else if ((parsed.type as string) === 'thinking_delta' && parsed.content) {
                 setStreamingThinking((prev) => prev + parsed.content)
+              } else if (parsed.type === 'user' && parsed.metadata?.steered) {
+                setPendingSteers((prev) => prev.filter((s) => s !== parsed.content))
+                onEventsChange((prev) => [...prev, parsed])
               } else if (parsed.type !== 'session' && parsed.type !== 'user') {
                 if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
                   setStreamingText('')
@@ -632,6 +642,30 @@ export default function AgentChatPanel({
       setStreamingText('')
       setStreamingThinking('')
       showToast('已向后台发送停止指令并中断生成')
+    }
+  }
+
+  async function handleSteer() {
+    const text = prompt.trim()
+    const activeSid = streamingSessionRef.current || sessionId
+    if (!text || !running || !activeSid || steeringBusy) return
+    setSteeringBusy(true)
+    try {
+      const res = await fetch(`/api/v1/sessions/${encodeURIComponent(activeSid)}/steer`, {
+        method: 'POST',
+        headers: apiHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ content: text }),
+      })
+      if (res.ok) {
+        setPrompt('')
+        setPendingSteers((prev) => [...prev, text])
+        showToast('⚡ 已注入运行中实时纠偏指令，将在当前步骤完成后立即生效')
+      } else {
+        const j = await res.json().catch(() => ({}))
+        showToast(j?.error || '当前任务已接近结束，请稍后直接发送新消息')
+      }
+    } finally {
+      setSteeringBusy(false)
     }
   }
 
@@ -822,6 +856,9 @@ export default function AgentChatPanel({
             setStreamingText((prev) => prev + parsed.content)
           } else if ((parsed.type as string) === 'thinking_delta' && parsed.content) {
             setStreamingThinking((prev) => prev + parsed.content)
+          } else if (parsed.type === 'user' && parsed.metadata?.steered) {
+            setPendingSteers((prev) => prev.filter((s) => s !== parsed.content))
+            onEventsChange((prev) => [...prev, parsed])
           } else if (parsed.type !== 'user') {
             if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
               setStreamingText('')
@@ -848,6 +885,7 @@ export default function AgentChatPanel({
     } finally {
       abortRef.current = null
       streamingSessionRef.current = null
+      setPendingSteers([])
       setRunning(false)
     }
   }
@@ -986,7 +1024,17 @@ export default function AgentChatPanel({
                 if (b.kind === 'user') {
                   return (
                     <div key={idx} className="flex justify-end">
-                      <div className="max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm bg-[#E6F4EE] px-4 py-2.5 text-sm leading-relaxed text-[#14532D] whitespace-pre-wrap">
+                      <div className={`max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
+                        b.steered
+                          ? 'border border-amber-300 bg-amber-50 text-amber-950'
+                          : 'bg-[#E6F4EE] text-[#14532D]'
+                      }`}>
+                        {b.steered && (
+                          <div className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                            <Zap className="h-3 w-3" />
+                            运行中插话纠偏
+                          </div>
+                        )}
                         {b.images && b.images.length > 0 && (
                           <div className="flex flex-wrap gap-2">
                             {b.images.map((u, imi) => (
@@ -1557,6 +1605,15 @@ export default function AgentChatPanel({
               </div>
             )}
 
+            {/* Pending Mid-Run Steer Indicator */}
+            {running && pendingSteers.length > 0 && (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/90 px-3 py-1.5 text-[11px] text-amber-900">
+                <Zap className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span className="font-medium">待生效实时纠偏 ({pendingSteers.length})：</span>
+                <span className="truncate text-amber-800">{pendingSteers[pendingSteers.length - 1]}</span>
+              </div>
+            )}
+
             {/* Main Input Box */}
             <div className="flex items-center gap-2 rounded-xl border border-[#DCE0E6] bg-white px-2.5 py-1.5 focus-within:border-[#047857] focus-within:ring-2 focus-within:ring-[#047857]/15">
               <input
@@ -1581,19 +1638,42 @@ export default function AgentChatPanel({
                 value={prompt}
                 onChange={(e) => handlePromptChange(e.target.value)}
                 onPaste={handlePaste}
-                onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
-                placeholder="输入问题，可直接 Cmd+V 粘贴截图识图，或输入 @ 知识库、/ 指令..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    if (running) handleSteer()
+                    else handleSend()
+                  }
+                }}
+                placeholder={
+                  running
+                    ? '智能体执行中，可直接输入补充要求并回车「插话纠偏」...'
+                    : '输入问题，可直接 Cmd+V 粘贴截图识图，或输入 @ 知识库、/ 指令...'
+                }
                 className="flex-1 bg-transparent text-sm text-[#1D2129] placeholder-[#86909C] outline-none"
               />
               {running ? (
-                <button
-                  type="button"
-                  onClick={stopStreaming}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 text-xs font-medium text-rose-600 transition hover:bg-rose-100"
-                >
-                  <Square className="h-3 w-3 fill-current" />
-                  停止
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {prompt.trim() && (
+                    <button
+                      type="button"
+                      onClick={handleSteer}
+                      disabled={steeringBusy}
+                      title="不中断当前任务，在下一轮思考前注入你的补充要求"
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-amber-500 px-3 text-xs font-medium text-white transition hover:bg-amber-600 disabled:opacity-60"
+                    >
+                      <Zap className="h-3.5 w-3.5" />
+                      插话纠偏
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={stopStreaming}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 text-xs font-medium text-rose-600 transition hover:bg-rose-100"
+                  >
+                    <Square className="h-3 w-3 fill-current" />
+                    停止
+                  </button>
+                </div>
               ) : (
                 <button
                   onClick={() => handleSend()}

@@ -33,19 +33,32 @@ import (
 // real Eino Callback tracing + OTLP/Langfuse export, live Streamable HTTP MCP tools with HITL approvals,
 // real token-to-credit billing settlement, weighted version routing, and "Brain Outside Sandbox" Docker execution.
 type EinoAgentEngine struct {
-	cfg       config.Config
-	store     *db.Store
-	vault     *crypto.Vault
+	cfg         config.Config
+	store       *db.Store
+	vault       *crypto.Vault
 	sandbox     core.SandboxRuntime
 	knowledge   core.KnowledgeEngine
 	objectStore core.ObjectStore
 	billing     *gov.BillingEngine
 	exporter    *observability.Exporter
+	runHub      *RunHub
 }
 
 func (e *EinoAgentEngine) WithObjectStore(st core.ObjectStore) *EinoAgentEngine {
 	e.objectStore = st
 	return e
+}
+
+func (e *EinoAgentEngine) WithRunHub(hub *RunHub) *EinoAgentEngine {
+	e.runHub = hub
+	return e
+}
+
+func (e *EinoAgentEngine) drainPendingSteers(sessionID string) []string {
+	if e == nil || e.runHub == nil || strings.TrimSpace(sessionID) == "" {
+		return nil
+	}
+	return e.runHub.DrainSteers(sessionID)
 }
 
 func NewEinoAgentEngine(
@@ -1042,11 +1055,37 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			compactTriggerTokens = 16000
 		}
 	}
+	injectSteers := func(stepNum int) bool {
+		steers := e.drainPendingSteers(req.SessionID)
+		if len(steers) == 0 {
+			return false
+		}
+		for _, st := range steers {
+			emit("user", st, map[string]any{
+				"channel":  req.Channel,
+				"agent_id": ag.ID,
+				"version":  ag.VersionTag,
+				"steered":  true,
+				"step":     stepNum,
+			})
+		}
+		emit(core.EventThinking, fmt.Sprintf("收到用户运行中实时插话纠偏（%d 条），正在按最新要求动态调整后续步骤与交付内容...", len(steers)), map[string]any{
+			"steered": true, "step": stepNum, "count": len(steers),
+		})
+		messages = append(messages, schema.UserMessage(
+			"<user_steer>\n用户在任务执行中途实时补充/纠偏了指令，请优先遵从以下最新要求调整后续工具调用与最终回答：\n"+strings.Join(steers, "\n")+"\n</user_steer>",
+		))
+		return true
+	}
+
 	for step := 1; step <= maxSteps; step++ {
 		if ctx.Err() != nil {
 			emit(core.EventMessage, "当前任务已中止。", map[string]any{"canceled": true, "steps": step - 1})
 			emit(core.EventDone, "", nil)
 			return
+		}
+		if step >= 2 {
+			injectSteers(step)
 		}
 		// Pre-flight token-aware context compaction (Stage 1 tool micro-pruning + Stage 2 history folding)
 		if compacted, cStats := CompactInLoopMessages(messages, compactTriggerTokens); cStats.Applied {
@@ -1140,6 +1179,13 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		messages = append(messages, resp)
 
 		if len(resp.ToolCalls) == 0 {
+			// If the user sent a live steering correction during this final stream, honor it cleanly in the next step!
+			if step < maxSteps && injectSteers(step+1) {
+				if strings.TrimSpace(resp.Content) != "" {
+					emit(core.EventThinking, "已完成阶段性草稿，现按用户实时纠偏指令进入下一轮补充调整。", map[string]any{"step": step, "steered": true})
+				}
+				continue
+			}
 			e.syncArtifacts(ctx, req.SessionID, ag.dbID(), emit)
 			outText := resp.Content
 			if len([]rune(strings.TrimSpace(outText))) < 140 && len([]rune(lastSubstantialDraft)) > 150 {

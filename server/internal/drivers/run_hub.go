@@ -2,6 +2,7 @@ package drivers
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,12 +17,13 @@ type SequencedEvent struct {
 }
 
 type RunStatus struct {
-	SessionID  string     `json:"session_id"`
-	Running    bool       `json:"running"`
-	Seq        int        `json:"seq"`
-	Canceled   bool       `json:"canceled"`
-	StartedAt  time.Time  `json:"started_at"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	SessionID     string     `json:"session_id"`
+	Running       bool       `json:"running"`
+	Seq           int        `json:"seq"`
+	Canceled      bool       `json:"canceled"`
+	PendingSteers int        `json:"pending_steers,omitempty"`
+	StartedAt     time.Time  `json:"started_at"`
+	FinishedAt    *time.Time `json:"finished_at,omitempty"`
 }
 
 type runSubscriber struct {
@@ -30,17 +32,18 @@ type runSubscriber struct {
 }
 
 type activeRun struct {
-	mu          sync.Mutex
-	sessionID   string
-	cancel      context.CancelFunc
-	startedAt   time.Time
-	finishedAt  *time.Time
-	done        bool
-	canceled    bool
-	seq         int
-	buffer      []SequencedEvent
-	subscribers map[int]runSubscriber
-	nextSubID   int
+	mu            sync.Mutex
+	sessionID     string
+	cancel        context.CancelFunc
+	startedAt     time.Time
+	finishedAt    *time.Time
+	done          bool
+	canceled      bool
+	seq           int
+	buffer        []SequencedEvent
+	subscribers   map[int]runSubscriber
+	nextSubID     int
+	pendingSteers []string
 }
 
 // RunHub coordinates detached background Agent executions per session, supporting:
@@ -135,12 +138,13 @@ func (h *RunHub) Subscribe(sessionID string, afterSeq int) (ch <-chan SequencedE
 		}
 	}
 	st := RunStatus{
-		SessionID:  r.sessionID,
-		Running:    !r.done,
-		Seq:        r.seq,
-		Canceled:   r.canceled,
-		StartedAt:  r.startedAt,
-		FinishedAt: r.finishedAt,
+		SessionID:     r.sessionID,
+		Running:       !r.done,
+		Seq:           r.seq,
+		Canceled:      r.canceled,
+		PendingSteers: len(r.pendingSteers),
+		StartedAt:     r.startedAt,
+		FinishedAt:    r.finishedAt,
 	}
 	if r.done {
 		r.mu.Unlock()
@@ -195,6 +199,54 @@ func (h *RunHub) Cancel(sessionID string) bool {
 	return true
 }
 
+// PushSteer queues a live mid-run user steering/correction instruction onto an active session.
+// Returns (queuedCount, true) when accepted, or (0, false) when no active run exists or content is empty.
+func (h *RunHub) PushSteer(sessionID, content string) (int, bool) {
+	text := strings.TrimSpace(content)
+	if text == "" || h == nil {
+		return 0, false
+	}
+	h.mu.Lock()
+	r, exists := h.runs[sessionID]
+	h.mu.Unlock()
+	if !exists {
+		return 0, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.done || r.canceled {
+		return 0, false
+	}
+	if len(r.pendingSteers) >= 12 {
+		r.pendingSteers = append(r.pendingSteers[1:], text)
+	} else {
+		r.pendingSteers = append(r.pendingSteers, text)
+	}
+	return len(r.pendingSteers), true
+}
+
+// DrainSteers atomically dequeues all pending mid-run steering instructions for the session.
+func (h *RunHub) DrainSteers(sessionID string) []string {
+	if h == nil {
+		return nil
+	}
+	h.mu.Lock()
+	r, exists := h.runs[sessionID]
+	h.mu.Unlock()
+	if !exists {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.pendingSteers) == 0 {
+		return nil
+	}
+	out := make([]string, len(r.pendingSteers))
+	copy(out, r.pendingSteers)
+	r.pendingSteers = nil
+	return out
+}
+
 // Status inspects whether a session currently has an active background run.
 func (h *RunHub) Status(sessionID string) RunStatus {
 	h.mu.Lock()
@@ -206,12 +258,13 @@ func (h *RunHub) Status(sessionID string) RunStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return RunStatus{
-		SessionID:  r.sessionID,
-		Running:    !r.done,
-		Seq:        r.seq,
-		Canceled:   r.canceled,
-		StartedAt:  r.startedAt,
-		FinishedAt: r.finishedAt,
+		SessionID:     r.sessionID,
+		Running:       !r.done,
+		Seq:           r.seq,
+		Canceled:      r.canceled,
+		PendingSteers: len(r.pendingSteers),
+		StartedAt:     r.startedAt,
+		FinishedAt:    r.finishedAt,
 	}
 }
 
