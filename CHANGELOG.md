@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.60] - 2026-12-10
+### Hardened & Verified — KB Update/Delete Cross-Dept Anti-IDOR, Full RustFS Document/Image GC & Live Multimodal/Sandbox E2E
+- **Critical KB ACL Takeover & Cross-Dept Delete Fix (`rbac_guard.go`, `rag_v4_handlers.go`, `kb_rbac_test.go`)**: Locked `PUT /api/v1/knowledge-bases/{id}` to `dept_admin`/`super_admin` in route RBAC and enforced `canAccessKB` inside both `handleUpdateKB` and `handleDeleteKB`, closing cross-department ACL rewrite and deletion vectors (`403`).
+- **Zero-Orphan RustFS Object GC (`rag_v4_handlers.go`, `rag_v8_handlers.go`)**: Added recursive prefix garbage collection (`gcKBDocumentObjects` & `gcStoragePrefix`) across whole-KB deletion (`kb-docs/{kbID}/` + `kb-images/{kbID}/`), single-document deletion, and batch document deletion, returning `object_gc_count` in responses.
+- **Unicode Character Count Consistency & 31-Point Smoke Suite (`v3_handlers.go`, `scripts/smoke-e2e.sh`)**: Unified `handleUploadKBFile` `chars` reporting from raw UTF-8 byte length to `len([]rune(md))` (matching `/reparse`); expanded `make smoke` to 31 live assertions and verified real DocReader gRPC (`.docx` + `.xlsx`) + real Docker Sandbox (`.xlsx` + `.png` chart + native table preview + session GC) end-to-end.
+
 ## [0.1.59] - 2026-12-10
 ### Hardened — Enterprise Skills 2.0 RBAC Isolation, `override-risk` Super-Admin Lock & RustFS Bundle GC
 - **Privilege Escalation Prevention (`rbac_guard.go`, `skills_v6_handlers.go`)**: Locked `POST /api/v1/skills/{id}/override-risk` strictly to `super_admin` (preventing `dept_admin` bypass of blocked high-risk skills), locked `GET /api/v1/skills/stats` to `dept_admin`/`super_admin`, and replaced hardcoded `'Leo (企业超管)'` / `'enterprise-admin'` strings with authenticated JWT principal identity.

@@ -143,6 +143,8 @@ idor_cases = [
     ("sales blocked on kb-finance graph query -> 403", "POST", "/api/v1/knowledge-bases/kb-finance/graph/query", t_sales, {"query": "报销", "user_dept_ids": ["dept-fin"]}, 403),
     ("sales blocked on kb-finance FAQ export -> 403", "GET", "/api/v1/knowledge-bases/kb-finance/faq/export", t_sales, None, 403),
     ("sales blocked binding kb-finance to new Wiki -> 403", "POST", "/api/v1/wikis", t_sales, {"name": "smoke-evil", "kb_id": "kb-finance"}, 403),
+    ("sales blocked rewriting kb-finance ACL -> 403", "PUT", "/api/v1/knowledge-bases/kb-finance", t_sales, {"name": "pwned", "allowed_dept_ids": ["dept-root"]}, 403),
+    ("sales blocked deleting kb-finance -> 403", "DELETE", "/api/v1/knowledge-bases/kb-finance", t_sales, None, 403),
     ("admin allowed on kb-finance graph query -> 200", "POST", "/api/v1/knowledge-bases/kb-finance/graph/query", t_admin, {"query": "报销"}, 200),
 ]
 for label, m, p, tok, payload, want in idor_cases:

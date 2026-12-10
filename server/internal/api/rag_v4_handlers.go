@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,10 +14,45 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 )
 
+func (s *Server) gcStoragePrefix(ctx context.Context, prefix string) int {
+	if s.registry == nil || s.registry.Storage == nil || strings.TrimSpace(prefix) == "" {
+		return 0
+	}
+	items, err := s.registry.Storage.List(ctx, prefix, 500)
+	if err != nil {
+		return 0
+	}
+	deleted := 0
+	for _, it := range items {
+		if it.Key != "" && s.registry.Storage.Delete(ctx, it.Key) == nil {
+			deleted++
+		}
+	}
+	return deleted
+}
+
+func (s *Server) gcKBDocumentObjects(ctx context.Context, kbID, docID, objKey string) int {
+	if s.registry == nil || s.registry.Storage == nil {
+		return 0
+	}
+	gc := 0
+	if objKey != "" && s.registry.Storage.Delete(ctx, objKey) == nil {
+		gc++
+	}
+	if kbID != "" && docID != "" {
+		gc += s.gcStoragePrefix(ctx, fmt.Sprintf("kb-images/%s/%s/", kbID, docID))
+	}
+	return gc
+}
+
 // ==================== 1. FULL KB SETTINGS UPDATE & DELETE ====================
 
 func (s *Server) handleUpdateKB(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), id) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该知识库配置"})
+		return
+	}
 	var body struct {
 		Name                  string          `json:"name"`
 		Description           string          `json:"description"`
@@ -125,12 +161,39 @@ func (s *Server) handleUpdateKB(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteKB(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), id) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权删除该知识库"})
+		return
+	}
+	// Collect stored document object keys before cascade delete
+	var objKeys []string
+	if rows, err := s.store.Pool.Query(r.Context(), `SELECT COALESCE(object_key,'') FROM kb_documents WHERE kb_id=$1 AND COALESCE(object_key,'') <> ''`, id); err == nil {
+		for rows.Next() {
+			var k string
+			if rows.Scan(&k) == nil && k != "" {
+				objKeys = append(objKeys, k)
+			}
+		}
+		rows.Close()
+	}
 	if _, err := s.store.Pool.Exec(r.Context(), `DELETE FROM knowledge_bases WHERE id=$1`, id); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "delete_kb", "knowledge_base", id, nil)
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
+	gcCount := 0
+	if s.registry != nil && s.registry.Storage != nil {
+		seen := make(map[string]bool, len(objKeys))
+		for _, k := range objKeys {
+			if !seen[k] && s.registry.Storage.Delete(r.Context(), k) == nil {
+				seen[k] = true
+				gcCount++
+			}
+		}
+		gcCount += s.gcStoragePrefix(r.Context(), fmt.Sprintf("kb-docs/%s/", id))
+		gcCount += s.gcStoragePrefix(r.Context(), fmt.Sprintf("kb-images/%s/", id))
+	}
+	s.audit(r.Context(), r, "delete_kb", "knowledge_base", id, map[string]any{"object_gc_count": gcCount})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "object_gc_count": gcCount})
 }
 
 // ==================== 2. DOCUMENTS & CHUNKS MANAGEMENT ====================
@@ -256,11 +319,9 @@ func (s *Server) handleDeleteKBDoc(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	if objKey != "" && s.registry.Storage != nil {
-		_ = s.registry.Storage.Delete(r.Context(), objKey)
-	}
-	s.audit(r.Context(), r, "delete_kb_doc", "kb_document", docID, map[string]any{"kb_id": kbID, "object_key_gc": objKey != ""})
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": docID})
+	gcCount := s.gcKBDocumentObjects(r.Context(), kbID, docID, objKey)
+	s.audit(r.Context(), r, "delete_kb_doc", "kb_document", docID, map[string]any{"kb_id": kbID, "object_gc_count": gcCount})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": docID, "object_gc_count": gcCount})
 }
 
 func (s *Server) handleListDocChunks(w http.ResponseWriter, r *http.Request) {

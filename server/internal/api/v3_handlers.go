@@ -663,13 +663,14 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	charCount := len([]rune(md))
 	s.audit(r.Context(), r, "upload_kb_file", "kb_document", docID, map[string]any{
-		"kb_id": kbID, "filename": cleanName, "chars": len(md), "chunks": chunkCount,
+		"kb_id": kbID, "filename": cleanName, "chars": charCount, "chunks": chunkCount,
 		"images": len(parsedImages), "parser": parserUsed, "object_key": objKey, "storage_provider": objProv,
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id": docID, "kb_id": kbID, "filename": cleanName, "parser": parserUsed,
-		"chars": len(md), "chunks": chunkCount, "chunk_count": chunkCount,
+		"chars": charCount, "chunks": chunkCount, "chunk_count": chunkCount,
 		"images": len(parsedImages), "images_count": len(parsedImages),
 		"status": "indexed", "object_key": objKey, "storage_provider": objProv,
 	})

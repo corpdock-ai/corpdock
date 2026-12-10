@@ -756,11 +756,7 @@ func (s *Server) handleBatchDeleteKBDocs(w http.ResponseWriter, r *http.Request)
 		tag, err := s.store.Pool.Exec(r.Context(), `DELETE FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID)
 		if err == nil && tag.RowsAffected() > 0 {
 			deletedIDs = append(deletedIDs, docID)
-			if objKey != "" && s.registry.Storage != nil {
-				if s.registry.Storage.Delete(r.Context(), objKey) == nil {
-					gcCount++
-				}
-			}
+			gcCount += s.gcKBDocumentObjects(r.Context(), kbID, docID, objKey)
 		}
 	}
 	s.audit(r.Context(), r, "batch_delete_kb_docs", "knowledge_base", kbID, map[string]any{
