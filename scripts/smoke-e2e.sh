@@ -119,6 +119,7 @@ rbac_cases = [
     ("fin blocked on storage traversal payload -> 403", "GET", "/api/v1/storage/download?key=kb-images/../artifacts/a.xlsx&inline=1", t_fin, None, 403),
     ("dept_admin blocked on POST /api/v1/skills/x/override-risk -> 403", "POST", "/api/v1/skills/skill-test/override-risk", t_sales, {"reason": "bypass"}, 403),
     ("member blocked on GET /api/v1/skills/stats -> 403", "GET", "/api/v1/skills/stats", t_fin, None, 403),
+    ("member blocked on POST /api/v1/commands -> 403", "POST", "/api/v1/commands", t_fin, {"name": "evil", "prompt_template": "x"}, 403),
     ("admin allowed on GET /api/v1/storage/objects -> 200", "GET", "/api/v1/storage/objects", t_admin, None, 200),
 ]
 for label, m, p, tok, payload, want in rbac_cases:
@@ -145,6 +146,7 @@ idor_cases = [
     ("sales blocked binding kb-finance to new Wiki -> 403", "POST", "/api/v1/wikis", t_sales, {"name": "smoke-evil", "kb_id": "kb-finance"}, 403),
     ("sales blocked rewriting kb-finance ACL -> 403", "PUT", "/api/v1/knowledge-bases/kb-finance", t_sales, {"name": "pwned", "allowed_dept_ids": ["dept-root"]}, 403),
     ("sales blocked deleting kb-finance -> 403", "DELETE", "/api/v1/knowledge-bases/kb-finance", t_sales, None, 403),
+    ("sales blocked binding kb-finance to slash command -> 403", "POST", "/api/v1/commands", t_sales, {"name": "smoke-evil-cmd", "prompt_template": "test", "kb_ids": ["kb-finance"]}, 403),
     ("admin allowed on kb-finance graph query -> 200", "POST", "/api/v1/knowledge-bases/kb-finance/graph/query", t_admin, {"query": "报销"}, 200),
 ]
 for label, m, p, tok, payload, want in idor_cases:

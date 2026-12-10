@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/google/uuid"
 )
 
@@ -55,9 +56,10 @@ func SanitizeShareSnapshot(events []rawSessionEvent, includeTools bool) []ShareS
 			}
 			pendingTools = nil
 			seenTool = map[string]bool{}
+			cleanUser, _ := gov.RedactSensitiveText(ev.Content)
 			items = append(items, ShareSnapshotItem{
 				Role:      "user",
-				Content:   ev.Content,
+				Content:   cleanUser,
 				Timestamp: ts,
 			})
 		case "tool_call":
@@ -85,9 +87,10 @@ func SanitizeShareSnapshot(events []rawSessionEvent, includeTools bool) []ShareS
 					}
 				}
 			}
+			cleanAssistant, _ := gov.RedactSensitiveText(ev.Content)
 			item := ShareSnapshotItem{
 				Role:      "assistant",
-				Content:   ev.Content,
+				Content:   cleanAssistant,
 				Citations: cleanCits,
 				Timestamp: ts,
 			}

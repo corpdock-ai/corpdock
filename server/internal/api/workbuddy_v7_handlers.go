@@ -629,6 +629,13 @@ func (s *Server) handleCreateCommand(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "指令名称和提示词模板必填"})
 		return
 	}
+	for _, kbID := range body.KBIDs {
+		kbID = strings.TrimSpace(kbID)
+		if kbID != "" && !s.canAccessKB(r.Context(), kbID) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属知识库绑定到快捷指令: " + kbID})
+			return
+		}
+	}
 	name := strings.TrimPrefix(strings.TrimSpace(body.Name), "/")
 	id := "cmd-" + uuid.NewString()[:8]
 	_, err := s.store.Pool.Exec(r.Context(), `
@@ -656,6 +663,13 @@ func (s *Server) handleUpdateCommand(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
+	}
+	for _, kbID := range body.KBIDs {
+		kbID = strings.TrimSpace(kbID)
+		if kbID != "" && !s.canAccessKB(r.Context(), kbID) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属知识库绑定到快捷指令: " + kbID})
+			return
+		}
 	}
 	name := strings.TrimPrefix(strings.TrimSpace(body.Name), "/")
 	_, err := s.store.Pool.Exec(r.Context(), `

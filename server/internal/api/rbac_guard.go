@@ -67,6 +67,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				"/api/v1/connectors",
 				"/api/v1/skills",
 				"/api/v1/skill-categories",
+				"/api/v1/commands",
 				"/api/v1/automations",
 				"/api/v1/embed-channels",
 				"/api/v1/approvals/",

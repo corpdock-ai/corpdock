@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -114,10 +115,11 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	chatImgGC := s.gcStoragePrefix(r.Context(), fmt.Sprintf("chat-images/%s/", id))
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM artifacts WHERE session_id=$1`, id)
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM sessions WHERE id=$1`, id)
-	s.audit(r.Context(), r, "delete_session", "session", id, map[string]any{"artifact_object_gc": gcCount})
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "artifact_object_gc": gcCount})
+	s.audit(r.Context(), r, "delete_session", "session", id, map[string]any{"artifact_object_gc": gcCount, "chat_image_gc": chatImgGC})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "artifact_object_gc": gcCount, "chat_image_gc": chatImgGC})
 }
 
 func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
@@ -145,10 +147,15 @@ func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
 	if newTitle == "" {
 		newTitle = "[分支] " + srcTitle
 	}
+	var aidPtr *string
+	if strings.TrimSpace(aid) != "" {
+		a := strings.TrimSpace(aid)
+		aidPtr = &a
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `
 		INSERT INTO sessions (id, agent_id, user_id, channel, title, status, parent_session_id, permission_mode)
 		VALUES ($1,$2,$3,$4,$5,'active',$6,$7)
-	`, newID, aid, uid, ch, newTitle, srcID, perm)
+	`, newID, aidPtr, uid, ch, newTitle, srcID, perm)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

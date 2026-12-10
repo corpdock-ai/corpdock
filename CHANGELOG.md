@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.63] - 2026-12-10
+### Hardened — Public Share Snapshot DLP Redaction, Slash Command RBAC & Session Chat-Image GC
+- **Public Share Snapshot Automatic DLP Redaction (`share_handlers.go`, `share_commands_security_test.go`)**: Integrated `gov.RedactSensitiveText` inside `SanitizeShareSnapshot` so public `/share/{token}` read-only links automatically redact OpenAI/CorpDock/GitHub/AWS/Alibaba/Tencent API keys, PEM blocks, Chinese ID numbers, and mobile phone numbers before snapshot persistence.
+- **Slash Commands RBAC & Cross-Dept KB Binding Guard (`rbac_guard.go`, `workbuddy_v7_handlers.go`)**: Locked `POST`/`PUT`/`DELETE /api/v1/commands` to `dept_admin`/`super_admin` (preventing regular members from modifying company-wide prompt templates) and enforced `canAccessKB` on every `kb_ids` entry bound to a slash command.
+- **Session Chat-Image RustFS GC, General-Agent Fork Fix & Safe Export Headers (`chat_v9_handlers.go`, `export_diag_handlers.go`, `scripts/smoke-e2e.sh`)**: Fixed `500` PostgreSQL `sessions_agent_id_fkey` crash when forking a General Agent session (`agent_id IS NULL`), added automatic RustFS `chat-images/{sessionID}/` garbage collection on session deletion (`chat_image_gc`), sanitized session export `Content-Disposition` filenames, and expanded `make smoke` to 33 live checks.
+
 ## [0.1.62] - 2026-12-10
 ### Hardened & Tested — SSRF FQDN/IPv6 Bypass Closure, Upload Magic-Byte Hardening, OTLP/Langfuse Path Fix & Coverage Sprint #2
 - **SSRF Trailing-Dot FQDN & IPv4-Mapped IPv6 Closure (`url_guard.go`, `url_guard_deep_test.go`)**: Stripped trailing DNS dots (`.`) in `ValidateExternalURL` and `ValidateServiceEndpointURL` (blocking `corpdock-rustfs.` and `metadata.google.internal.` FQDN bypasses) and explicitly blocked IPv4-mapped IPv6 cloud metadata addresses (`[::ffff:169.254.169.254]`, `[::ffff:100.100.100.200]`).

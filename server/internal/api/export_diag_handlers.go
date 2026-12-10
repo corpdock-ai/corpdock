@@ -201,9 +201,10 @@ func (s *Server) handleExportSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	safeSID := sanitizeDownloadFilename(sid)
 	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
 	if format == "json" {
-		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.json\"", sid))
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.json\"", safeSID))
 		writeJSON(w, http.StatusOK, map[string]any{
 			"session_id": sid, "title": title, "channel": channel, "owner_id": ownerID, "events": events,
 		})
@@ -226,7 +227,7 @@ func (s *Server) handleExportSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.md\"", sid))
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.md\"", safeSID))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(md.String()))
 }
