@@ -684,6 +684,15 @@ func (s *Server) handleImportSkillZip(w http.ResponseWriter, r *http.Request) {
 		catName = "数据分析"
 	}
 	saveAndEnable := r.FormValue("save_and_enable") == "true"
+	reqApprRaw := strings.ToLower(strings.TrimSpace(r.FormValue("require_approval")))
+	if reqApprRaw == "" {
+		reqApprRaw = strings.ToLower(strings.TrimSpace(parsed.Meta["require_approval"]))
+	}
+	reqApproval := reqApprRaw == "true" || reqApprRaw == "1" || reqApprRaw == "yes"
+	apprPrompt := strings.TrimSpace(r.FormValue("approval_prompt"))
+	if apprPrompt == "" {
+		apprPrompt = strings.TrimSpace(parsed.Meta["approval_prompt"])
+	}
 
 	// Ensure unique slug if importing a duplicate name
 	var exists int
@@ -706,9 +715,9 @@ func (s *Server) handleImportSkillZip(w http.ResponseWriter, r *http.Request) {
 		author = "enterprise-admin"
 	}
 	_, err = s.store.Pool.Exec(r.Context(), `
-		INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, allowed_dept_ids, package_sha256, bundle_object_key, status, enabled)
-		VALUES ($1,$2,$3,$4,$5,'custom',$6,$7,$8,$9,$10,ARRAY['dept-root'],$11,$12,'published',$13)
-	`, id, slug, name, catName, catID, version, author, desc, parsed.SkillMD, parsed.ManifestYAML, parsed.SHA256, bundleKey, saveAndEnable)
+		INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, allowed_dept_ids, package_sha256, bundle_object_key, status, enabled, require_approval, approval_prompt)
+		VALUES ($1,$2,$3,$4,$5,'custom',$6,$7,$8,$9,$10,ARRAY['dept-root'],$11,$12,'published',$13,$14,$15)
+	`, id, slug, name, catName, catID, version, author, desc, parsed.SkillMD, parsed.ManifestYAML, parsed.SHA256, bundleKey, saveAndEnable, reqApproval, apprPrompt)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -723,11 +732,12 @@ func (s *Server) handleImportSkillZip(w http.ResponseWriter, r *http.Request) {
 
 	rep := s.runAndPersistSkillScan(r.Context(), id, "custom")
 	s.audit(r.Context(), r, "import_skill_zip", "skill", id, map[string]any{
-		"slug": slug, "file_count": len(parsed.Files), "sha256": parsed.SHA256[:16], "scan_status": rep.Status,
+		"slug": slug, "file_count": len(parsed.Files), "sha256": parsed.SHA256[:16], "scan_status": rep.Status, "require_approval": reqApproval,
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id": id, "slug": slug, "name": name, "file_count": len(parsed.Files),
 		"sha256": parsed.SHA256, "scan_status": rep.Status, "scan_risk_level": rep.RiskLevel,
+		"require_approval": reqApproval, "approval_prompt": apprPrompt,
 		"scan_report": rep,
 	})
 }

@@ -54,3 +54,23 @@ func TestBuildAndParseSkillZipAndBlockZipSlip(t *testing.T) {
 		t.Fatalf("expected Zip-Slip archive to be rejected!")
 	}
 }
+
+func TestParseSkillZipFrontmatterHITL(t *testing.T) {
+	skillMD := "---\nname: payroll-audit\nversion: v1.2.0\nrequire_approval: true\napproval_prompt: 薪资核验前需财务主管人工确认\n---\n\n# 薪资核验技能\n"
+	zipBytes, err := BuildSkillZip("payroll-audit", []SkillFileEntry{
+		{Path: "SKILL.md", Content: skillMD, SizeBytes: len(skillMD)},
+	})
+	if err != nil {
+		t.Fatalf("BuildSkillZip failed: %v", err)
+	}
+	parsed, err := ParseSkillZip(zipBytes)
+	if err != nil {
+		t.Fatalf("ParseSkillZip failed: %v", err)
+	}
+	if parsed.Meta["require_approval"] != "true" {
+		t.Fatalf("expected require_approval=true from frontmatter, got %q", parsed.Meta["require_approval"])
+	}
+	if parsed.Meta["approval_prompt"] != "薪资核验前需财务主管人工确认" {
+		t.Fatalf("expected approval_prompt preserved, got %q", parsed.Meta["approval_prompt"])
+	}
+}
