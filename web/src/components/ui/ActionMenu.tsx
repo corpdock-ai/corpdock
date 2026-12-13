@@ -6,6 +6,7 @@ export interface ActionMenuItem {
   icon?: ReactNode
   danger?: boolean
   disabled?: boolean
+  dividerBefore?: boolean
   onClick: () => void
 }
 
@@ -52,23 +53,25 @@ export default function ActionMenu({ items, label, ariaLabel = '更多操作' }:
       {open && (
         <div className="absolute right-0 z-50 mt-1.5 min-w-[148px] overflow-hidden rounded-xl border border-black/[0.08] bg-white p-1 shadow-xl">
           {visibleItems.map((it, idx) => (
-            <button
-              key={idx}
-              type="button"
-              disabled={it.disabled}
-              onClick={() => {
-                setOpen(false)
-                it.onClick()
-              }}
-              className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                it.danger
-                  ? 'text-rose-600 hover:bg-rose-50'
-                  : 'text-[#27272A] hover:bg-[#F4F5F7]'
-              }`}
-            >
-              {it.icon && <span className="shrink-0 opacity-80">{it.icon}</span>}
-              <span className="truncate font-medium">{it.label}</span>
-            </button>
+            <div key={idx}>
+              {it.dividerBefore && idx > 0 && <div className="my-1 border-t border-black/[0.06]" />}
+              <button
+                type="button"
+                disabled={it.disabled}
+                onClick={() => {
+                  setOpen(false)
+                  it.onClick()
+                }}
+                className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  it.danger
+                    ? 'text-rose-600 hover:bg-rose-50'
+                    : 'text-[#27272A] hover:bg-[#F4F5F7]'
+                }`}
+              >
+                {it.icon && <span className="shrink-0 opacity-80">{it.icon}</span>}
+                <span className="truncate font-medium">{it.label}</span>
+              </button>
+            </div>
           ))}
         </div>
       )}

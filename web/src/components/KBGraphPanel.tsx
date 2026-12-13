@@ -5,6 +5,7 @@ import {
   Download,
   GitBranch,
   Layers,
+  Maximize2,
   Network,
   Plus,
   RefreshCw,
@@ -14,10 +15,12 @@ import {
   Sparkles,
   Trash2,
   Waypoints,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
 import { GraphPathEdgeItem, KGEntityItem, KGRelationItem, apiJSON } from '../lib/api'
+import { SearchableSelect } from './ui'
 
 interface Props {
   kbId: string
@@ -388,108 +391,8 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
   }
 
   return (
-    <div className="space-y-4">
-      {/* Top Toolbar */}
-      <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
-              <Network className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="text-sm font-semibold text-[#1D2129]">
-                企业知识图谱与关联分析
-              </div>
-              <div className="text-[11px] text-[#86909C]">
-                支持大模型 15 类实体/别名消歧抽取、PG17 递归 2-Hop 推理融合及外接 LightRAG；当前共{' '}
-                <strong className="text-[#1D2129]">{entities.length}</strong> 个实体、
-                <strong className="text-[#1D2129]">{relations.length}</strong> 条关系。
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              id="kg-extract-mode"
-              name="kg_extract_mode"
-              aria-label="知识图谱抽取模式"
-              value={extractMode}
-              onChange={(e) => setExtractMode(e.target.value as any)}
-              className="h-8 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-xs text-[#1D2129]"
-            >
-              <option value="llm">智能深度抽取（推荐）</option>
-              <option value="rule">规则极速抽取 (0 Token)</option>
-              <option value="lightrag">外接 HKUDS/LightRAG 同步</option>
-            </select>
-            <button
-              onClick={extractGraph}
-              disabled={extracting}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-            >
-              <Sparkles className={`h-3.5 w-3.5 ${extracting ? 'animate-spin' : ''}`} />
-              {extracting ? '图谱抽取中...' : '一键抽取构建图谱'}
-            </button>
-          </div>
-        </div>
-
-        {/* Sub-Nav + Custom Instructions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F3F5] pt-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {[
-              { id: 'canvas', label: '可视化交互图谱', icon: Network },
-              { id: 'list', label: '实体与三元组明细', icon: Layers },
-              { id: 'query', label: '关联推理测试', icon: Waypoints },
-              { id: 'lightrag', label: '可插拔 LightRAG / 图谱设置', icon: Settings2 },
-            ].map((tab) => {
-              const Icon = tab.icon
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setViewMode(tab.id as any)}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition ${
-                    viewMode === tab.id
-                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                      : 'text-[#4E5969] hover:bg-[#F7F8FA] hover:text-[#1D2129]'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {tab.label}
-                </button>
-              )
-            })}
-          </div>
-
-          <div className="flex items-center gap-2">
-            {extractMode === 'llm' && (
-              <input
-                id="kg-custom-inst"
-                name="kg_custom_instructions"
-                aria-label="自定义图谱抽取指令"
-                value={customInst}
-                onChange={(e) => setCustomInst(e.target.value)}
-                placeholder="可选：自定义抽取指令（如重点抽取金额阈值与审批人）"
-                className="h-7 w-64 rounded-lg border border-[#E5E7EB] px-2.5 text-[11px]"
-              />
-            )}
-            <button
-              onClick={() => setShowAddEnt(true)}
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-            >
-              <Plus className="h-3 w-3" />
-              实体
-            </button>
-            <button
-              onClick={() => setShowAddRel(true)}
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-            >
-              <Plus className="h-3 w-3" />
-              关系
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Quick Manual Add Modals */}
+    <div className="space-y-3">
+      {/* Quick Manual Add Modals (Inline when triggered) */}
       {showAddEnt && (
         <div className="grid gap-2 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3]/40 p-3.5 sm:grid-cols-5">
           <input
@@ -605,64 +508,177 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
         </div>
       )}
 
-      {/* VIEW 1: INTERACTIVE VISUAL FORCE GRAPH CANVAS */}
-      {viewMode === 'canvas' && (
-        <div className="grid gap-4 lg:grid-cols-12">
-          <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white lg:col-span-8">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F2F3F5] bg-[#F7F8FA] px-3.5 py-2">
-              <div className="flex flex-wrap items-center gap-1">
+      {/* Non-canvas subview slim bar */}
+      {viewMode !== 'canvas' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-white px-4 py-2.5">
+          <div className="inline-flex items-center gap-1 rounded-lg bg-[#F2F3F5] p-0.5 text-xs">
+            {[
+              { id: 'canvas', label: '图谱画布', icon: Network },
+              { id: 'list', label: '实体明细', icon: Layers },
+              { id: 'query', label: '关联推理', icon: Waypoints },
+              { id: 'lightrag', label: '图谱设置', icon: Settings2 },
+            ].map((tab) => {
+              const Icon = tab.icon
+              return (
                 <button
-                  onClick={() => setFilterType('')}
-                  className={`rounded-full px-2 py-0.5 text-[10px] ${
-                    filterType === '' ? 'bg-[#0D9468] text-white' : 'bg-white text-[#4E5969]'
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewMode(tab.id as any)}
+                  className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition ${
+                    viewMode === tab.id
+                      ? 'bg-white text-[#0B7A56] shadow-2xs'
+                      : 'text-[#52525B] hover:text-[#18181B]'
                   }`}
                 >
-                  全部 ({entities.length})
+                  <Icon className="h-3.5 w-3.5" />
+                  {tab.label}
                 </button>
-                {Object.entries(TYPE_STYLE).map(([k, v]) => {
-                  const cnt = entities.filter((e) => e.entity_type === k).length
-                  if (cnt === 0) return null
-                  return (
-                    <button
-                      key={k}
-                      onClick={() => setFilterType(k)}
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] ${
-                        filterType === k ? 'bg-[#0D9468] text-white' : 'bg-white text-[#4E5969]'
-                      }`}
-                    >
-                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: v.color }} />
-                      {v.label} ({cnt})
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#4E5969]">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2 top-1.5 h-3 w-3 text-[#86909C]" />
-                  <input
-                    id="kg-canvas-search"
-                    name="kg_canvas_search"
-                    value={keyword}
-                    onChange={(e) => setKeyword(e.target.value)}
-                    placeholder="检索节点..."
-                    aria-label="检索知识图谱节点"
-                    className="h-6 w-28 rounded-md border border-[#E5E7EB] bg-white pl-6 pr-2 text-[11px] text-[#1D2129] focus:w-36 focus:border-[#0D9468] focus:outline-none transition-all"
-                  />
+              )
+            })}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddEnt((v) => !v)}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.09] bg-white px-2.5 text-xs text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
+            >
+              <Plus className="h-3 w-3" />
+              实体
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddRel((v) => !v)}
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.09] bg-white px-2.5 text-xs text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
+            >
+              <Plus className="h-3 w-3" />
+              关系
+            </button>
+            <button
+              type="button"
+              onClick={extractGraph}
+              disabled={extracting}
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+            >
+              <Sparkles className={`h-3.5 w-3.5 ${extracting ? 'animate-spin' : ''}`} />
+              {extracting ? '抽取中...' : '抽取构建'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 1: SERENE FULL-BLEED INTERACTIVE GRAPH CANVAS (WeKnora-inspired floating overlays) */}
+      {viewMode === 'canvas' && (
+        <div className="relative h-[calc(100vh-205px)] min-h-[540px] w-full overflow-hidden rounded-2xl border border-black/[0.07] bg-white">
+          {/* Floating Top-Left: Search & Compact Subview Switcher */}
+          <div className="absolute left-4 top-4 z-20 flex flex-wrap items-center gap-2">
+            <div className="relative flex items-center rounded-xl border border-black/[0.09] bg-white/95 shadow-xs backdrop-blur-xs">
+              <Search className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-[#A1A1AA]" />
+              <input
+                id="kg-canvas-search"
+                name="kg_canvas_search"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                placeholder="搜索实体节点..."
+                aria-label="检索知识图谱节点"
+                className="h-8 w-44 rounded-xl bg-transparent pl-8 pr-7 text-xs text-[#18181B] placeholder:text-[#A1A1AA] focus:w-56 focus:outline-none transition-all"
+              />
+              {keyword && (
+                <button
+                  type="button"
+                  onClick={() => setKeyword('')}
+                  className="absolute right-2.5 text-[#A1A1AA] hover:text-[#18181B]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+
+            <div className="inline-flex items-center gap-0.5 rounded-xl border border-black/[0.08] bg-white/95 p-0.5 shadow-xs backdrop-blur-xs">
+              {[
+                { id: 'canvas', label: '图谱', icon: Network },
+                { id: 'list', label: '明细', icon: Layers },
+                { id: 'query', label: '推理', icon: Waypoints },
+                { id: 'lightrag', label: '设置', icon: Settings2 },
+              ].map((tab) => {
+                const Icon = tab.icon
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setViewMode(tab.id as any)}
+                    className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11.5px] font-medium transition ${
+                      viewMode === tab.id
+                        ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                        : 'text-[#52525B] hover:bg-[#F4F5F7] hover:text-[#18181B]'
+                    }`}
+                  >
+                    <Icon className="h-3 w-3" />
+                    {tab.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Floating Top-Right: Legend + Canvas Controls + Stats + Extract Action (WeKnora-inspired floating card) */}
+          <div className="absolute right-4 top-4 z-20 w-48 space-y-2.5 rounded-2xl border border-black/[0.08] bg-white/95 p-3 text-[11.5px] shadow-sm backdrop-blur-xs">
+            {/* Entity Type Legend */}
+            {entities.length > 0 && (
+              <div className="space-y-1 border-b border-black/[0.06] pb-2.5">
+                <button
+                  type="button"
+                  onClick={() => setFilterType('')}
+                  className={`flex w-full items-center justify-between rounded-md px-1.5 py-0.5 text-left transition ${
+                    filterType === '' ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]' : 'text-[#52525B] hover:bg-[#F4F5F7]'
+                  }`}
+                >
+                  <span>全部类型</span>
+                  <span className="font-mono text-[10.5px]">{entities.length}</span>
+                </button>
+                <div className="max-h-36 space-y-0.5 overflow-y-auto pr-0.5">
+                  {Object.entries(TYPE_STYLE).map(([k, v]) => {
+                    const cnt = entities.filter((e) => e.entity_type === k).length
+                    if (cnt === 0) return null
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setFilterType(filterType === k ? '' : k)}
+                        className={`flex w-full items-center justify-between rounded-md px-1.5 py-0.5 text-left transition ${
+                          filterType === k
+                            ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                            : 'text-[#52525B] hover:bg-[#F4F5F7]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1.5 truncate">
+                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: v.color }} />
+                          <span className="truncate">{v.label}</span>
+                        </span>
+                        <span className="font-mono text-[10.5px] text-[#8E95A2]">{cnt}</span>
+                      </button>
+                    )
+                  })}
                 </div>
+              </div>
+            )}
+
+            {/* Zoom & Fit Controls */}
+            <div className="space-y-1.5 border-b border-black/[0.06] pb-2.5">
+              <div className="flex items-center justify-between gap-1 text-[#52525B]">
                 <button
                   type="button"
                   onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
                   title="缩小画布"
-                  className="rounded p-1 hover:bg-white"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-[#F4F5F7]"
                 >
                   <ZoomOut className="h-3.5 w-3.5" />
                 </button>
-                <span className="w-9 text-center font-mono text-[10px]">{Math.round(zoom * 100)}%</span>
+                <span className="font-mono text-[10.5px]">{Math.round(zoom * 100)}%</span>
                 <button
                   type="button"
                   onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}
                   title="放大画布"
-                  className="rounded p-1 hover:bg-white"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-[#F4F5F7]"
                 >
                   <ZoomIn className="h-3.5 w-3.5" />
                 </button>
@@ -675,238 +691,331 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                     setKeyword('')
                     setFilterType('')
                   }}
-                  title="重置缩放、筛选与节点位置"
-                  className="rounded p-1 hover:bg-white hover:text-[#0B7A56]"
+                  title="适应屏幕并重置"
+                  className="inline-flex h-6 w-6 items-center justify-center rounded-md hover:bg-[#F4F5F7] hover:text-[#0B7A56]"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <Maximize2 className="h-3.5 w-3.5" />
                 </button>
-                {entities.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={exportGraphMermaid}
-                      title="复制当前子图为 Mermaid flowchart 代码"
-                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 text-[10px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                    >
-                      <Copy className="h-2.5 w-2.5" />
-                      Mermaid
-                    </button>
-                    <button
-                      type="button"
-                      onClick={exportGraphJSON}
-                      title="导出当前图谱实体与关系 JSON"
-                      className="inline-flex h-6 items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 text-[10px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                    >
-                      <Download className="h-2.5 w-2.5" />
-                      JSON
-                    </button>
-                  </>
-                )}
               </div>
-            </div>
-
-            {entities.length === 0 ? (
-              <div className="py-20 text-center text-xs text-[#86909C]">
-                尚未构建知识图谱，点击右上角「一键抽取构建图谱」立即用大模型生成企业实体关系网络。
-              </div>
-            ) : (
-              <div className="relative h-[480px] overflow-auto bg-[radial-gradient(#E5E7EB_1px,transparent_1px)] [background-size:18px_18px]">
-                <svg
-                  ref={svgRef}
-                  viewBox="0 0 820 480"
-                  className="h-full w-full select-none"
-                  style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
-                  onPointerMove={handleSvgPointerMove}
-                  onPointerUp={() => {
-                    draggingRef.current = null
-                  }}
-                >
-                  <defs>
-                    <marker id="cd-arrow" viewBox="0 0 10 10" refX="20" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#94A3B8" />
-                    </marker>
-                  </defs>
-                  {/* Edges */}
-                  {relations.map((r) => {
-                    const s = nodePosMap.get(r.source_entity.toLowerCase())
-                    const t = nodePosMap.get(r.target_entity.toLowerCase())
-                    if (!s || !t) return null
-                    const highlighted =
-                      selectedEntity &&
-                      (r.source_entity === selectedEntity || r.target_entity === selectedEntity)
-                    const dimmed = selectedEntity && !highlighted
-                    const mx = (s.x + t.x) / 2
-                    const my = (s.y + t.y) / 2
-                    return (
-                      <g key={r.id} opacity={dimmed ? 0.16 : 0.92}>
-                        <line
-                          x1={s.x}
-                          y1={s.y}
-                          x2={t.x}
-                          y2={t.y}
-                          stroke={highlighted ? '#0D9468' : '#CBD5E1'}
-                          strokeWidth={highlighted ? 2.2 : 1.3}
-                          markerEnd="url(#cd-arrow)"
-                        />
-                        <rect
-                          x={mx - Math.min(44, r.relation.length * 5.5 + 8)}
-                          y={my - 9}
-                          width={Math.min(88, r.relation.length * 11 + 16)}
-                          height={16}
-                          rx={8}
-                          fill={highlighted ? '#EEF7F3' : '#FFFFFF'}
-                          stroke={highlighted ? '#0D9468' : '#E5E7EB'}
-                          strokeWidth={0.8}
-                        />
-                        <text
-                          x={mx}
-                          y={my + 2.5}
-                          textAnchor="middle"
-                          fontSize="9"
-                          fill={highlighted ? '#0B7A56' : '#64748B'}
-                        >
-                          {r.relation.length > 7 ? r.relation.slice(0, 7) + '…' : r.relation}
-                        </text>
-                      </g>
-                    )
-                  })}
-
-                  {/* Nodes */}
-                  {layoutNodes.map((n) => {
-                    const pos = nodePosMap.get(n.name.toLowerCase()) || n
-                    const style = TYPE_STYLE[n.entity_type] || TYPE_STYLE.concept
-                    const radius = Math.min(24, 13 + Math.min(5, n.degree) * 1.8)
-                    const isSel = selectedEntity === n.name
-                    return (
-                      <g
-                        key={n.id}
-                        transform={`translate(${pos.x}, ${pos.y})`}
-                        className="cursor-pointer"
-                        onPointerDown={(e) => {
-                          e.stopPropagation()
-                          draggingRef.current = n.id
-                          setSelectedEntity(n.name)
-                        }}
-                      >
-                        {isSel && <circle r={radius + 6} fill={style.color} opacity={0.18} />}
-                        <circle
-                          r={radius}
-                          fill={style.color}
-                          stroke="#FFFFFF"
-                          strokeWidth={isSel ? 3 : 2}
-                        />
-                        <text
-                          y={radius + 14}
-                          textAnchor="middle"
-                          fontSize="10.5"
-                          fontWeight={isSel ? '700' : '500'}
-                          fill="#1D2129"
-                        >
-                          {n.name.length > 12 ? n.name.slice(0, 12) + '…' : n.name}
-                        </text>
-                      </g>
-                    )
-                  })}
-                </svg>
-                <div className="pointer-events-none absolute bottom-2 left-3 rounded-md bg-white/90 px-2 py-1 text-[10px] text-[#86909C] shadow-2xs">
-                  拖拽任意节点可调整布局 · 点击节点聚焦关系并查看右侧详情
+              {entities.length > 0 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={exportGraphMermaid}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-black/[0.08] bg-[#FAFAFB] py-1 text-[10.5px] text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  >
+                    <Copy className="h-2.5 w-2.5" />
+                    Mermaid
+                  </button>
+                  <button
+                    type="button"
+                    onClick={exportGraphJSON}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-black/[0.08] bg-[#FAFAFB] py-1 text-[10.5px] text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  >
+                    <Download className="h-2.5 w-2.5" />
+                    JSON
+                  </button>
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* Right Inspector */}
-          <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4 lg:col-span-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#1D2129]">节点检视器与关联三元组</span>
-              {selectedEntity && (
-                <button onClick={() => setSelectedEntity('')} className="text-[11px] text-[#0B7A56] hover:underline">
-                  显示全部
-                </button>
               )}
             </div>
 
-            {selectedEntityObj ? (
-              <div className="space-y-2.5 rounded-xl border border-[#0D9468]/25 bg-[#EEF7F3]/35 p-3 text-xs">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-sm font-semibold text-[#1D2129]">{selectedEntityObj.name}</div>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] ${
-                          (TYPE_STYLE[selectedEntityObj.entity_type] || TYPE_STYLE.concept).badge
-                        }`}
+            {/* Stats & Extract Button */}
+            <div className="space-y-2">
+              <div className="text-[11px] text-[#71717A]">
+                <div className="font-semibold text-[#18181B]">
+                  {entities.length} 个节点 · {relations.length} 条关系
+                </div>
+                <div className="mt-0.5 text-[10.5px] text-[#8E95A2]">全库知识关联概览</div>
+              </div>
+
+              <button
+                type="button"
+                onClick={extractGraph}
+                disabled={extracting}
+                className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D9468] text-xs font-medium text-white shadow-2xs transition hover:bg-[#0B7A56] disabled:opacity-50"
+              >
+                <Sparkles className={`h-3.5 w-3.5 ${extracting ? 'animate-spin' : ''}`} />
+                {extracting ? '抽取构建中...' : '抽取构建图谱'}
+              </button>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAddEnt((v) => !v)}
+                  className="inline-flex flex-1 items-center justify-center gap-0.5 rounded-md border border-black/[0.08] py-1 text-[10.5px] text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                >
+                  <Plus className="h-2.5 w-2.5" />
+                  实体
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddRel((v) => !v)}
+                  className="inline-flex flex-1 items-center justify-center gap-0.5 rounded-md border border-black/[0.08] py-1 text-[10.5px] text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                >
+                  <Plus className="h-2.5 w-2.5" />
+                  关系
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Canvas Body */}
+          {entities.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF7F3] text-[#0B7A56]">
+                <Network className="h-6 w-6" />
+              </div>
+              <div className="mt-3 text-sm font-semibold text-[#18181B]">尚未构建本知识库关联图谱</div>
+              <p className="mt-1 max-w-md text-xs leading-relaxed text-[#8E95A2]">
+                点击下方按钮自动识别文档中的人物、部门、制度、金额与流程实体，构建可视化关系网络并增强多跳检索。
+              </p>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                <SearchableSelect
+                  id="kg-extract-mode"
+                  ariaLabel="知识图谱抽取模式"
+                  size="sm"
+                  searchable={false}
+                  className="w-48"
+                  value={extractMode}
+                  onChange={(val) => setExtractMode(val as any)}
+                  options={[
+                    { value: 'llm', label: '智能深度抽取（推荐）' },
+                    { value: 'rule', label: '规则极速抽取 (0 Token)' },
+                    { value: 'lightrag', label: '外接 LightRAG 同步' },
+                  ]}
+                />
+                <button
+                  type="button"
+                  onClick={extractGraph}
+                  disabled={extracting}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56] disabled:opacity-50"
+                >
+                  <Sparkles className={`h-3.5 w-3.5 ${extracting ? 'animate-spin' : ''}`} />
+                  {extracting ? '图谱抽取中...' : '一键抽取构建图谱'}
+                </button>
+              </div>
+              {extractMode === 'llm' && (
+                <input
+                  id="kg-custom-inst"
+                  name="kg_custom_instructions"
+                  aria-label="自定义图谱抽取指令"
+                  value={customInst}
+                  onChange={(e) => setCustomInst(e.target.value)}
+                  placeholder="可选：自定义抽取指令（如重点抽取金额阈值与审批人）"
+                  className="mt-3 h-8 w-80 max-w-full rounded-lg border border-black/[0.09] bg-[#FAFAFB] px-3 text-xs text-[#18181B] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+                />
+              )}
+            </div>
+          ) : (
+            <div
+              className="relative h-full w-full overflow-auto bg-[radial-gradient(#E5E7EB_0.8px,transparent_0.8px)] [background-size:22px_22px]"
+              onClick={() => setSelectedEntity('')}
+            >
+              <svg
+                ref={svgRef}
+                viewBox="0 0 820 480"
+                className="h-full w-full select-none"
+                style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
+                onPointerMove={handleSvgPointerMove}
+                onPointerUp={() => {
+                  draggingRef.current = null
+                }}
+              >
+                <defs>
+                  <marker id="cd-arrow" viewBox="0 0 10 10" refX="20" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#94A3B8" />
+                  </marker>
+                </defs>
+                {/* Edges */}
+                {relations.map((r) => {
+                  const s = nodePosMap.get(r.source_entity.toLowerCase())
+                  const t = nodePosMap.get(r.target_entity.toLowerCase())
+                  if (!s || !t) return null
+                  const highlighted =
+                    selectedEntity &&
+                    (r.source_entity === selectedEntity || r.target_entity === selectedEntity)
+                  const dimmed = selectedEntity && !highlighted
+                  const mx = (s.x + t.x) / 2
+                  const my = (s.y + t.y) / 2
+                  return (
+                    <g key={r.id} opacity={dimmed ? 0.14 : 0.88}>
+                      <line
+                        x1={s.x}
+                        y1={s.y}
+                        x2={t.x}
+                        y2={t.y}
+                        stroke={highlighted ? '#0D9468' : '#CBD5E1'}
+                        strokeWidth={highlighted ? 2 : 1.1}
+                        markerEnd="url(#cd-arrow)"
+                      />
+                      {highlighted && (
+                        <>
+                          <rect
+                            x={mx - Math.min(44, r.relation.length * 5.5 + 8)}
+                            y={my - 9}
+                            width={Math.min(88, r.relation.length * 11 + 16)}
+                            height={16}
+                            rx={8}
+                            fill="#EEF7F3"
+                            stroke="#0D9468"
+                            strokeWidth={0.8}
+                          />
+                          <text
+                            x={mx}
+                            y={my + 2.5}
+                            textAnchor="middle"
+                            fontSize="9"
+                            fill="#0B7A56"
+                          >
+                            {r.relation.length > 7 ? r.relation.slice(0, 7) + '…' : r.relation}
+                          </text>
+                        </>
+                      )}
+                    </g>
+                  )
+                })}
+
+                {/* Nodes */}
+                {layoutNodes.map((n) => {
+                  const pos = nodePosMap.get(n.name.toLowerCase()) || n
+                  const style = TYPE_STYLE[n.entity_type] || TYPE_STYLE.concept
+                  const radius = Math.min(18, 7 + Math.min(5, n.degree) * 1.8)
+                  const isSel = selectedEntity === n.name
+                  return (
+                    <g
+                      key={n.id}
+                      transform={`translate(${pos.x}, ${pos.y})`}
+                      className="cursor-pointer"
+                      onClick={(e) => e.stopPropagation()}
+                      onPointerDown={(e) => {
+                        e.stopPropagation()
+                        draggingRef.current = n.id
+                        setSelectedEntity(n.name)
+                      }}
+                    >
+                      {isSel && <circle r={radius + 6} fill={style.color} opacity={0.18} />}
+                      <circle
+                        r={radius}
+                        fill={style.color}
+                        stroke="#FFFFFF"
+                        strokeWidth={isSel ? 2.5 : 1.5}
+                      />
+                      <text
+                        y={radius + 13}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fontWeight={isSel ? '700' : '500'}
+                        fill={isSel ? '#18181B' : '#3F3F46'}
                       >
-                        {(TYPE_STYLE[selectedEntityObj.entity_type] || TYPE_STYLE.concept).label}
-                      </span>
-                      <span className="rounded bg-white px-1.5 py-0.5 text-[10px] text-[#4E5969]">
-                        抽取方式: {selectedEntityObj.extraction_mode || 'rule'}
-                      </span>
-                      <span className="rounded bg-white px-1.5 py-0.5 text-[10px] text-[#4E5969]">
-                        关联度: {selectedEntityObj.degree || 0}
-                      </span>
-                    </div>
+                        {n.name.length > 12 ? n.name.slice(0, 12) + '…' : n.name}
+                      </text>
+                    </g>
+                  )
+                })}
+              </svg>
+
+              {/* Subtle Bottom-Left Hint */}
+              <div className="pointer-events-none absolute bottom-3 left-4 rounded-lg bg-white/90 px-2.5 py-1 text-[10.5px] text-[#8E95A2] shadow-2xs">
+                拖拽节点可调整位置 · 点击任意节点展开详情与关联关系
+              </div>
+            </div>
+          )}
+
+          {/* Slide-over Node Inspector Drawer (ONLY appears when a node is selected!) */}
+          {selectedEntityObj && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute right-4 bottom-4 top-4 z-30 flex w-80 flex-col overflow-hidden rounded-2xl border border-black/[0.1] bg-white shadow-xl"
+            >
+              <div className="flex items-start justify-between gap-2 border-b border-black/[0.06] px-4 py-3.5">
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold text-[#18181B]">{selectedEntityObj.name}</div>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <span
+                      className={`rounded border px-1.5 py-0.5 text-[10px] ${
+                        (TYPE_STYLE[selectedEntityObj.entity_type] || TYPE_STYLE.concept).badge
+                      }`}
+                    >
+                      {(TYPE_STYLE[selectedEntityObj.entity_type] || TYPE_STYLE.concept).label}
+                    </span>
+                    <span className="rounded bg-[#F4F5F7] px-1.5 py-0.5 text-[10px] text-[#52525B]">
+                      关联度 {selectedEntityObj.degree || 0}
+                    </span>
                   </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
                   <button
+                    type="button"
                     onClick={() => handleDeleteEntity(selectedEntityObj.id)}
-                    className="rounded p-1 text-[#86909C] hover:bg-rose-50 hover:text-rose-600"
+                    className="rounded-lg p-1 text-[#8E95A2] hover:bg-rose-50 hover:text-rose-600"
                     title="删除实体"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedEntity('')}
+                    className="rounded-lg p-1 text-[#8E95A2] hover:bg-[#F4F5F7] hover:text-[#18181B]"
+                    title="关闭详情"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
+              </div>
+
+              <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
                 {selectedEntityObj.description && (
                   <p className="leading-relaxed text-[#4E5969]">{selectedEntityObj.description}</p>
                 )}
                 {selectedEntityObj.aliases && selectedEntityObj.aliases.length > 0 && (
-                  <div className="text-[11px] text-[#4E5969]">
+                  <div className="rounded-lg bg-[#FAFAFB] px-2.5 py-1.5 text-[11px] text-[#52525B]">
                     同义别名：{selectedEntityObj.aliases.join('、')}
                   </div>
                 )}
-              </div>
-            ) : (
-              <div className="rounded-lg border border-dashed border-[#E5E7EB] p-3 text-[11px] text-[#86909C]">
-                在左侧画布中点击任意节点，查看实体描述、同义别名及直接关联关系。
-              </div>
-            )}
 
-            <div className="max-h-[310px] space-y-2 overflow-y-auto pr-1">
-              {filteredRelations.slice(0, 30).map((r) => (
-                <div key={r.id} className="group rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] p-2.5 text-xs">
-                  <div className="flex items-center justify-between gap-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        onClick={() => setSelectedEntity(r.source_entity)}
-                        className="font-semibold text-[#1D2129] hover:text-[#0B7A56]"
-                      >
-                        {r.source_entity}
-                      </button>
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] text-[#0B7A56]">
-                        {r.relation}
-                        <ArrowRight className="h-2.5 w-2.5" />
-                      </span>
-                      <button
-                        onClick={() => setSelectedEntity(r.target_entity)}
-                        className="font-semibold text-emerald-700 hover:underline"
-                      >
-                        {r.target_entity}
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`删除关系 ${r.source_entity} 到 ${r.target_entity}`}
-                      title="删除关系"
-                      onClick={() => handleDeleteRelation(r.id)}
-                      className="opacity-0 transition group-hover:opacity-100 text-[#86909C] hover:text-rose-600"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </button>
+                <div className="space-y-2 pt-1">
+                  <div className="text-[11px] font-semibold text-[#71717A]">
+                    关联关系 ({filteredRelations.length})
                   </div>
-                  {r.evidence && <div className="mt-1 text-[10px] text-[#86909C]">依据：{r.evidence}</div>}
+                  {filteredRelations.slice(0, 30).map((r) => (
+                    <div key={r.id} className="group rounded-xl border border-black/[0.06] bg-[#FAFAFB] p-2.5 text-xs">
+                      <div className="flex items-center justify-between gap-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedEntity(r.source_entity)}
+                            className="font-medium text-[#18181B] hover:text-[#0B7A56]"
+                          >
+                            {r.source_entity}
+                          </button>
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] text-[#0B7A56]">
+                            {r.relation}
+                            <ArrowRight className="h-2.5 w-2.5" />
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedEntity(r.target_entity)}
+                            className="font-medium text-[#0B7A56] hover:underline"
+                          >
+                            {r.target_entity}
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`删除关系 ${r.source_entity} 到 ${r.target_entity}`}
+                          onClick={() => handleDeleteRelation(r.id)}
+                          className="text-[#A1A1AA] opacity-0 transition group-hover:opacity-100 hover:text-rose-600"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                      {r.evidence && <div className="mt-1 text-[10.5px] text-[#8E95A2]">依据：{r.evidence}</div>}
+                    </div>
+                  ))}
                 </div>
-              ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 

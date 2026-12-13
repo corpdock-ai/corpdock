@@ -6,6 +6,8 @@ import {
   Bold,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Code2,
   Columns2,
   Database,
@@ -20,6 +22,7 @@ import {
   Link2,
   Lock,
   MessageSquare,
+  PanelRight,
   Plus,
   Printer,
   RefreshCw,
@@ -31,6 +34,7 @@ import {
   Table2,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react'
 import {
   KBItem,
@@ -45,10 +49,13 @@ import {
 import MermaidDiagram from './MermaidDiagram'
 import WikiBacklinkGraph from './WikiBacklinkGraph'
 import WikiRevisionDiffModal from './WikiRevisionDiffModal'
+import { ActionMenu, SearchableSelect } from './ui'
 
 interface Props {
   kbs: KBItem[]
   initialPageId?: string
+  embeddedKbId?: string
+  embeddedKbName?: string
   onConsumedInitial?: () => void
   onAskAboutPage?: (title: string, prompt: string) => void
   onReloadGlobal: () => void
@@ -73,7 +80,7 @@ function preprocessWikiLinks(md: string): string {
   })
 }
 
-export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskAboutPage, onReloadGlobal }: Props) {
+export default function WikiPage({ kbs, initialPageId, embeddedKbId, embeddedKbName, onConsumedInitial, onAskAboutPage, onReloadGlobal }: Props) {
   const [spaces, setSpaces] = useState<WikiSpaceItem[]>([])
   const [activeSpaceId, setActiveSpaceId] = useState('')
   const [pages, setPages] = useState<WikiPageItem[]>([])
@@ -81,6 +88,8 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
   const [revisions, setRevisions] = useState<WikiRevisionItem[]>([])
   const [lintReport, setLintReport] = useState<WikiLintReportItem | null>(null)
   const [rightTab, setRightTab] = useState<'links' | 'revisions' | 'lint'>('links')
+  const [showInspector, setShowInspector] = useState(false)
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({})
   const [centerMode, setCenterMode] = useState<'reader' | 'graph'>('reader')
   const [pageSearch, setPageSearch] = useState('')
   const [diffRevision, setDiffRevision] = useState<WikiRevisionItem | null>(null)
@@ -151,6 +160,19 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
     const res = await apiJSON<{ items: WikiSpaceItem[] }>('/api/v1/wikis')
     const list = res.items || []
     setSpaces(list)
+    if (embeddedKbId) {
+      const bound = list.find((s) => s.kb_id === embeddedKbId)
+      if (preferId && list.some((s) => s.id === preferId)) {
+        setActiveSpaceId(preferId)
+      } else if (bound) {
+        setActiveSpaceId(bound.id)
+      } else {
+        setActiveSpaceId('')
+        setPages([])
+        setActivePageId('')
+      }
+      return
+    }
     if (preferId && list.some((s) => s.id === preferId)) {
       setActiveSpaceId(preferId)
     } else if (!activeSpaceId && list.length > 0) {
@@ -191,7 +213,7 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
 
   useEffect(() => {
     loadSpaces().catch(() => {})
-  }, [])
+  }, [embeddedKbId])
 
   useEffect(() => {
     if (!activeSpaceId) return
@@ -363,156 +385,193 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
     }
   }
 
+  async function handleQuickBootstrapKBWiki() {
+    if (!embeddedKbId) return
+    setGenerating(true)
+    try {
+      const created = await apiJSON<{ id: string }>('/api/v1/wikis', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: `${embeddedKbName || '知识库'} Wiki`,
+          description: `从知识库自动整理的团队活文档空间`,
+          source_type: 'kb',
+          kb_id: embeddedKbId,
+          granularity,
+        }),
+      })
+      await loadSpaces(created.id)
+      const gen = await apiJSON<{ pages_created: number; pages_updated: number; mermaid_diagrams: number }>(
+        `/api/v1/wikis/${created.id}/generate`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ granularity, force_overwrite: false }),
+        },
+      )
+      await loadPages(created.id)
+      await runLint(created.id)
+      notify(`已为本知识库创建并生成 ${gen.pages_created} 篇 Wiki 文档`)
+    } catch (e: any) {
+      notify('创建 Wiki 失败：' + (e?.message || '请稍后重试'))
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const groupedPages = useMemo(() => {
+    const order = ['overview', 'policy', 'process', 'guide', 'architecture', 'module', 'concept', 'reference']
+    const map = new Map<string, WikiPageItem[]>()
+    for (const p of filteredPages) {
+      const k = p.page_type || 'concept'
+      if (!map.has(k)) map.set(k, [])
+      map.get(k)!.push(p)
+    }
+    const keys = Array.from(map.keys()).sort((a, b) => {
+      const ia = order.indexOf(a)
+      const ib = order.indexOf(b)
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
+    })
+    return keys.map((k) => ({
+      type: k,
+      label: PAGE_TYPE_BADGE[k]?.label || '文档',
+      items: map.get(k) || [],
+    }))
+  }, [filteredPages])
+
   return (
-    <div className="mx-auto max-w-[1480px] space-y-4 p-6">
+    <div className={embeddedKbId ? 'space-y-3' : 'mx-auto max-w-[1480px] space-y-3 p-5'}>
       {toast && (
         <div className="fixed right-6 bottom-6 z-50 rounded-xl border border-[#0D9468]/30 bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
           {toast}
         </div>
       )}
 
-      {/* Top Wiki Space Header & Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
-            <BookOpen className="h-5 w-5" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-[#1D2129]">团队文档中心</span>
-              <span className="rounded-full border border-[#0D9468]/25 bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
-                知识库文档 + 项目代码文档
-              </span>
+      {/* Standalone Slim Top Header Bar (hidden when embedded inside KB Wiki tab!) */}
+      {!embeddedKbId && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
+              <BookOpen className="h-4 w-4" />
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <select
-                id="wiki-space-select"
-                name="wiki_space"
-                aria-label="切换企业 Wiki 空间"
-                value={activeSpaceId}
-                onChange={(e) => setActiveSpaceId(e.target.value)}
-                className="h-7 max-w-full rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-xs font-medium text-[#1D2129]"
-              >
-                {spaces.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.source_type === 'code' ? '[代码仓 DeepWiki] ' : '[知识库 Wiki] '}
-                    {s.name} ({s.page_count} 页)
-                  </option>
-                ))}
-              </select>
-              <button
-                onClick={() => setShowCreateSpace((v) => !v)}
-                className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                新建空间
-              </button>
-              {activeSpace && (
-                <button
-                  onClick={() => handleDeleteSpace(activeSpace.id)}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-transparent px-2 text-xs text-[#86909C] hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
-                  title="删除当前空间"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
+            <SearchableSelect
+              id="wiki-space-select"
+              ariaLabel="切换企业 Wiki 空间"
+              size="sm"
+              className="w-72"
+              value={activeSpaceId}
+              onChange={(val) => setActiveSpaceId(val)}
+              placeholder="选择 Wiki 空间..."
+              searchPlaceholder="搜索空间名称..."
+              options={spaces.map((s) => ({
+                value: s.id,
+                label: s.name,
+                sublabel: s.source_type === 'code' ? '代码仓 DeepWiki' : '知识库 Wiki',
+                badge: `${s.page_count} 页`,
+              }))}
+            />
+            <button
+              type="button"
+              onClick={() => setShowCreateSpace((v) => !v)}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.09] bg-white px-2.5 text-xs font-medium text-[#27272A] hover:border-[#0D9468] hover:text-[#0B7A56]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              新建空间
+            </button>
           </div>
-        </div>
 
-        {/* Right Actions */}
-        {activeSpace && (
-          <div className="flex flex-wrap items-center gap-2">
-            {activeSpace.source_type === 'code' && (
-              <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-xs font-medium text-violet-700 hover:bg-violet-100">
-                <Upload className="h-3.5 w-3.5" />
-                {activeSpace.code_object_key ? '更新代码仓 .zip' : '上传私有代码仓 .zip'}
-                <input
-                  id="wiki-code-zip-upload"
-                  name="code_zip_upload"
-                  aria-label="上传私有代码仓 ZIP"
-                  type="file"
-                  accept=".zip"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0]
-                    if (f) handleUploadCodeZip(f)
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-            )}
-            <select
-              id="wiki-granularity-select"
-              name="wiki_granularity"
-              aria-label="Wiki 生成粒度"
-              value={granularity}
-              onChange={(e) => setGranularity(e.target.value)}
-              className="h-8 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2 text-xs"
-              title="Wiki 生成粒度"
-            >
-              <option value="focused">精简版 (3页)</option>
-              <option value="standard">标准版 (4-5页)</option>
-              <option value="exhaustive">详尽版 (6+页)</option>
-            </select>
-            <label htmlFor="wiki-force-overwrite" className="inline-flex items-center gap-1 text-[11px] text-[#4E5969]">
-              <input
-                id="wiki-force-overwrite"
-                name="wiki_force_overwrite"
-                type="checkbox"
-                checked={forceOverwrite}
-                onChange={(e) => setForceOverwrite(e.target.checked)}
+          {activeSpace && (
+            <div className="flex flex-wrap items-center gap-2">
+              {activeSpace.source_type === 'code' && (
+                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-xs font-medium text-violet-700 hover:bg-violet-100">
+                  <Upload className="h-3.5 w-3.5" />
+                  {activeSpace.code_object_key ? '更新代码仓 .zip' : '上传代码仓 .zip'}
+                  <input
+                    id="wiki-code-zip-upload"
+                    name="code_zip_upload"
+                    aria-label="上传私有代码仓 ZIP"
+                    type="file"
+                    accept=".zip"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (f) handleUploadCodeZip(f)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              )}
+              <SearchableSelect
+                id="wiki-granularity-select"
+                ariaLabel="Wiki 生成粒度"
+                size="sm"
+                searchable={false}
+                className="w-32"
+                value={granularity}
+                onChange={(val) => setGranularity(val)}
+                options={[
+                  { value: 'focused', label: '精简版 (3页)' },
+                  { value: 'standard', label: '标准版 (4-5页)' },
+                  { value: 'exhaustive', label: '详尽版 (6+页)' },
+                ]}
               />
-              覆盖人工锁
-            </label>
-            <button
-              onClick={handleGenerateWiki}
-              disabled={generating}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-            >
-              <Sparkles className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
-              {generating ? '整理生成中...' : '一键生成 / 更新文档'}
-            </button>
-            <button
-              onClick={handleSyncToKB}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-              title="将当前 Wiki 全部页面同步写入知识库 RAG"
-            >
-              <Database className="h-3.5 w-3.5" />
-              同步回知识库
-            </button>
-            <button
-              type="button"
-              onClick={() => setCenterMode((m) => (m === 'graph' ? 'reader' : 'graph'))}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
-                centerMode === 'graph'
-                  ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
-                  : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]'
-              }`}
-              title="可视化查看当前空间的全部双链关系、枢纽页、孤立页与待补齐断链"
-            >
-              <GitBranch className="h-3.5 w-3.5" />
-              {centerMode === 'graph' ? '返回正文阅读' : '双链图谱'}
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await downloadWithAuth(`/api/v1/wikis/${activeSpace.id}/export`, `corpdock-wiki-${activeSpace.id}.zip`)
-                  notify('已开始下载 Wiki Markdown 归档 ZIP')
-                } catch (e: any) {
-                  notify('导出失败：' + (e?.message || e))
-                }
-              }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-              title="导出全部 Markdown ZIP 并自动归档到对象存储"
-            >
-              <Download className="h-3.5 w-3.5" />
-              导出 ZIP
-            </button>
-          </div>
-        )}
-      </div>
+              <button
+                type="button"
+                onClick={handleGenerateWiki}
+                disabled={generating}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56] disabled:opacity-50"
+              >
+                <Sparkles className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
+                {generating ? '整理生成中...' : '一键生成 / 更新'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCenterMode((m) => (m === 'graph' ? 'reader' : 'graph'))}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+                  centerMode === 'graph'
+                    ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                    : 'border-black/[0.09] bg-white text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]'
+                }`}
+              >
+                <GitBranch className="h-3.5 w-3.5" />
+                {centerMode === 'graph' ? '返回正文' : '双链图谱'}
+              </button>
+              <ActionMenu
+                ariaLabel="更多 Wiki 空间操作"
+                items={[
+                  {
+                    label: forceOverwrite ? '✓ 覆盖人工编辑锁（已开启）' : '覆盖人工编辑锁（未开启）',
+                    icon: <Lock className="h-3.5 w-3.5" />,
+                    onClick: () => setForceOverwrite((v) => !v),
+                  },
+                  {
+                    label: '同步回知识库 RAG',
+                    icon: <Database className="h-3.5 w-3.5" />,
+                    onClick: handleSyncToKB,
+                  },
+                  {
+                    label: '导出全部 Markdown ZIP',
+                    icon: <Download className="h-3.5 w-3.5" />,
+                    onClick: async () => {
+                      try {
+                        await downloadWithAuth(`/api/v1/wikis/${activeSpace.id}/export`, `corpdock-wiki-${activeSpace.id}.zip`)
+                        notify('已开始下载 Wiki Markdown 归档 ZIP')
+                      } catch (e: any) {
+                        notify('导出失败：' + (e?.message || e))
+                      }
+                    },
+                  },
+                  {
+                    label: '删除当前 Wiki 空间',
+                    icon: <Trash2 className="h-3.5 w-3.5" />,
+                    danger: true,
+                    dividerBefore: true,
+                    onClick: () => handleDeleteSpace(activeSpace.id),
+                  },
+                ]}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Create Space Drawer */}
       {showCreateSpace && (
@@ -591,148 +650,217 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
         </div>
       )}
 
-      {/* Space Progress Bar */}
-      {activeSpace && activeSpace.progress_note && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-4 py-2 text-xs text-[#4E5969]">
-          <div className="flex items-center gap-2">
-            {activeSpace.source_type === 'code' ? (
-              <FileCode2 className="h-3.5 w-3.5 text-violet-600" />
-            ) : (
-              <BookOpen className="h-3.5 w-3.5 text-[#0B7A56]" />
-            )}
-            <span>{activeSpace.progress_note}</span>
+      {/* Embedded Empty State (KB doesn't have a Wiki space yet) */}
+      {embeddedKbId && !activeSpace ? (
+        <div className="flex min-h-[460px] flex-col items-center justify-center rounded-2xl border border-black/[0.07] bg-white px-6 text-center">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF7F3] text-[#0B7A56]">
+            <BookOpen className="h-6 w-6" />
           </div>
-          {lintReport && (
-            <button
-              onClick={() => setRightTab('lint')}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                lintReport.health_score >= 90
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-amber-50 text-amber-800'
-              }`}
-            >
-              <CheckCircle2 className="h-3 w-3" />
-              文档完整度 {lintReport.health_score}/100 · {lintReport.mermaid_diagrams} 张架构图
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* 3-Pane Wiki Workbench */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        {/* LEFT PANE: Page Tree */}
-        <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 lg:col-span-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#1D2129]">文档目录 ({pages.length})</span>
-            <button
-              onClick={() => setShowCreatePage((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#0B7A56] hover:bg-[#EEF7F3]"
-            >
-              <Plus className="h-3 w-3" />
-              新建页
-            </button>
+          <div className="mt-3 text-base font-semibold text-[#18181B]">
+            为「{embeddedKbName || '当前知识库'}」整理团队 Wiki
           </div>
-
-          {showCreatePage && (
-            <div className="flex gap-1.5">
-              <input
-                id="wiki-new-page-title"
-                name="wiki_new_page_title"
-                aria-label="新建 Wiki 页面标题"
-                value={newPageTitle}
-                onChange={(e) => setNewPageTitle(e.target.value)}
-                placeholder="输入页面标题..."
-                className="h-7 flex-1 rounded-lg border border-[#E5E7EB] px-2 text-xs"
-              />
-              <button
-                onClick={handleCreateManualPage}
-                className="h-7 rounded-lg bg-[#0D9468] px-2.5 text-xs text-white"
-              >
-                添加
-              </button>
-            </div>
-          )}
-
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#86909C]" />
-            <input
-              id="wiki-page-search"
-              name="wiki_page_search"
-              value={pageSearch}
-              onChange={(e) => setPageSearch(e.target.value)}
-              placeholder="筛选目录页..."
-              className="h-7 w-full rounded-lg border border-[#EAECEF] bg-[#F7F8FA] pl-7 pr-2 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+          <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#71717A]">
+            自动提炼本知识库中的全部文档，合成带结构化目录、Mermaid 流程图与 [[双向链接]] 的团队活文档，支持人工编辑锁定与版本追溯。
+          </p>
+          <div className="mt-5 flex items-center gap-2.5">
+            <SearchableSelect
+              id="wiki-embedded-granularity"
+              ariaLabel="Wiki 生成粒度"
+              size="sm"
+              searchable={false}
+              className="w-36"
+              value={granularity}
+              onChange={(val) => setGranularity(val)}
+              options={[
+                { value: 'focused', label: '精简版 (3页)' },
+                { value: 'standard', label: '标准版 (4-5页)' },
+                { value: 'exhaustive', label: '详尽版 (6+页)' },
+              ]}
             />
+            <button
+              type="button"
+              disabled={generating}
+              onClick={handleQuickBootstrapKBWiki}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56] disabled:opacity-50"
+            >
+              <Sparkles className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
+              {generating ? '正在生成 Wiki...' : '一键整理生成 Wiki'}
+            </button>
+          </div>
+        </div>
+      ) : (
+      /* SERENE SEAMLESS 2-PANE WIKI BROWSER (WeKnora wiki-browser.png aesthetic + on-demand inspector drawer) */
+      <div className="relative flex min-h-[calc(100vh-205px)] overflow-hidden rounded-2xl border border-black/[0.07] bg-white">
+        {/* LEFT SIDEBAR: Clean Borderless Tree */}
+        <aside className="flex w-[264px] shrink-0 flex-col border-r border-black/[0.06] bg-[#FAFAFB]/70">
+          <div className="space-y-2.5 border-b border-black/[0.05] p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
+              <input
+                id="wiki-page-search"
+                name="wiki_page_search"
+                value={pageSearch}
+                onChange={(e) => setPageSearch(e.target.value)}
+                placeholder="搜索 Wiki 页面..."
+                className="h-8 w-full rounded-lg border border-black/[0.08] bg-white pl-8 pr-2.5 text-xs text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-between px-1 text-[11px]">
+              <span className="font-medium text-[#52525B]">
+                目录索引 <span className="ml-1 font-mono text-[#8E95A2]">{pages.length}</span>
+              </span>
+              <div className="flex items-center gap-1">
+                {embeddedKbId && activeSpace && (
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={handleGenerateWiki}
+                    title="根据知识库最新文档重新整理 Wiki"
+                    className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${generating ? 'animate-spin' : ''}`} />
+                    整理
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowCreatePage((v) => !v)}
+                  title="新建 Wiki 页面"
+                  className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-[11px] font-medium text-[#52525B] hover:bg-black/[0.05] hover:text-[#18181B]"
+                >
+                  <Plus className="h-3 w-3" />
+                  新建
+                </button>
+              </div>
+            </div>
+
+            {showCreatePage && (
+              <div className="flex gap-1.5 pt-0.5">
+                <input
+                  id="wiki-new-page-title"
+                  name="wiki_new_page_title"
+                  aria-label="新建 Wiki 页面标题"
+                  value={newPageTitle}
+                  onChange={(e) => setNewPageTitle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleCreateManualPage()
+                  }}
+                  placeholder="输入页面标题..."
+                  className="h-7 flex-1 rounded-lg border border-black/[0.1] bg-white px-2 text-xs focus:border-[#0D9468] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleCreateManualPage}
+                  className="h-7 rounded-lg bg-[#0D9468] px-2.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
+                >
+                  添加
+                </button>
+              </div>
+            )}
           </div>
 
-          <div className="max-h-[560px] space-y-1 overflow-y-auto pr-1">
+          {/* Grouped Collapsible Tree */}
+          <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
             {filteredPages.length === 0 ? (
-              <div className="py-10 text-center text-xs text-[#86909C]">
-                {pages.length === 0
-                  ? activeSpace?.source_type === 'code'
-                    ? '请先上传代码仓 .zip 并点击「一键生成 Wiki」'
-                    : '点击右上角「一键生成 Wiki」自动合成活文档'
-                  : '未找到匹配的 Wiki 页面'}
+              <div className="py-12 text-center text-xs text-[#8E95A2]">
+                {pages.length === 0 ? '点击上方「整理」自动合成活文档' : '未找到匹配的页面'}
               </div>
             ) : (
-              filteredPages.map((p) => {
-                const active = p.id === activePageId
-                const badge = PAGE_TYPE_BADGE[p.page_type] || PAGE_TYPE_BADGE.concept
-                const isChild = p.parent_slug !== '' && p.slug !== 'overview'
+              groupedPages.map((grp) => {
+                const isCollapsed = !!collapsedGroups[grp.type]
                 return (
-                  <button
-                    key={p.id}
-                    onClick={() => {
-                      setActivePageId(p.id)
-                      setEditing(false)
-                    }}
-                    className={`flex w-full items-start justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
-                      isChild ? 'pl-5' : ''
-                    } ${
-                      active
-                        ? 'border-[#0D9468] bg-[#EEF7F3]/65 font-semibold text-[#0B7A56]'
-                        : 'border-transparent text-[#1D2129] hover:bg-[#F7F8FA]'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <FileText className="h-3.5 w-3.5 shrink-0 opacity-75" />
-                        <span className="truncate">{p.title}</span>
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] font-normal text-[#86909C]">
-                        <span className={`rounded border px-1 py-0 text-[9px] ${badge.cls}`}>{badge.label}</span>
-                        <span>v{p.revision}</span>
-                        {p.mermaid_count > 0 && <span className="text-indigo-600">· {p.mermaid_count} 图</span>}
-                        {p.is_human_edited && (
-                          <span className="inline-flex items-center gap-0.5 text-amber-700" title="人工编辑保护锁">
-                            <Lock className="h-2.5 w-2.5" />
-                            人工锁
-                          </span>
+                  <div key={grp.type} className="space-y-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedGroups((prev) => ({ ...prev, [grp.type]: !prev[grp.type] }))
+                      }
+                      className="flex w-full items-center justify-between rounded-md px-1.5 py-1 text-[11px] font-medium text-[#71717A] transition hover:bg-black/[0.04] hover:text-[#18181B]"
+                    >
+                      <span className="flex items-center gap-1">
+                        {isCollapsed ? (
+                          <ChevronRight className="h-3 w-3 opacity-70" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3 opacity-70" />
                         )}
+                        {grp.label}
+                      </span>
+                      <span className="font-mono text-[10px] text-[#A1A1AA]">{grp.items.length}</span>
+                    </button>
+                    {!isCollapsed && (
+                      <div className="space-y-0.5 pl-2">
+                        {grp.items.map((p) => {
+                          const active = p.id === activePageId
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                setActivePageId(p.id)
+                                setEditing(false)
+                                setCenterMode('reader')
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition ${
+                                active
+                                  ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                                  : 'text-[#3F3F46] hover:bg-black/[0.04] hover:text-[#18181B]'
+                              }`}
+                            >
+                              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                                <FileText className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#0D9468]' : 'text-[#A1A1AA]'}`} />
+                                <span className="truncate">{p.title}</span>
+                              </span>
+                              {p.is_human_edited && (
+                                <span title="人工编辑已锁定" className="shrink-0 text-amber-600">
+                                  <Lock className="h-2.5 w-2.5" />
+                                </span>
+                              )}
+                            </button>
+                          )
+                        })}
                       </div>
-                    </div>
-                  </button>
+                    )}
+                  </div>
                 )
               })
             )}
           </div>
-        </div>
 
-        {/* CENTER PANE: Rich Markdown + Mermaid.js Viewer / Inline Editor / Visual Backlink Graph */}
-        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 lg:col-span-6">
+          {lintReport && (
+            <button
+              type="button"
+              onClick={() => {
+                setRightTab('lint')
+                setShowInspector(true)
+                if (activeSpaceId) runLint(activeSpaceId)
+              }}
+              className="flex items-center justify-between border-t border-black/[0.05] px-3.5 py-2.5 text-[11px] text-[#52525B] transition hover:bg-white hover:text-[#0B7A56]"
+            >
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className={`h-3.5 w-3.5 ${lintReport.health_score >= 85 ? 'text-[#0D9468]' : 'text-amber-500'}`} />
+                文档完整度
+              </span>
+              <span className="font-mono font-semibold text-[#18181B]">{lintReport.health_score}/100</span>
+            </button>
+          )}
+        </aside>
+
+        {/* CENTER READING CANVAS (Spacious Magazine-style Reader) */}
+        <div className="min-w-0 flex-1 overflow-y-auto bg-white">
           {centerMode === 'graph' ? (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between border-b border-[#F2F3F5] pb-2.5">
+            <div className="space-y-3 p-6">
+              <div className="flex items-center justify-between border-b border-black/[0.06] pb-3">
                 <div>
-                  <h2 className="text-sm font-bold text-[#1D2129]">双链知识图谱 · {activeSpace?.name}</h2>
-                  <p className="text-[11px] text-[#86909C]">实时映射本空间全部 `[[双向链接]]`、枢纽页、孤立节点与断裂引用</p>
+                  <h2 className="text-sm font-bold text-[#18181B]">双链关系图谱 · {activeSpace?.name}</h2>
+                  <p className="text-[11px] text-[#8E95A2]">实时映射本空间全部 [[双向链接]]、枢纽页、孤立节点与待补齐断链</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setCenterMode('reader')}
-                  className="rounded-lg border border-[#EAECEF] px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  className="rounded-lg border border-black/[0.09] px-3 py-1 text-xs font-medium text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
                 >
-                  切回正文
+                  返回正文阅读
                 </button>
               </div>
               <WikiBacklinkGraph
@@ -751,113 +879,151 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
               />
             </div>
           ) : !activePage ? (
-            <div className="py-24 text-center text-xs text-[#86909C]">请在左侧选择一个 Wiki 页面阅读或编辑</div>
+            <div className="flex h-full items-center justify-center py-24 text-xs text-[#8E95A2]">
+              请在左侧目录选择一个 Wiki 页面开始阅读
+            </div>
           ) : (
-            <div className="space-y-4">
-              {/* Page Meta Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F2F3F5] pb-3">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-bold text-[#1D2129]">{activePage.title}</h2>
-                    <span className="rounded-full bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                      v{activePage.revision} · {activePage.last_edit_source === 'human' ? '人工修订' : activePage.last_edit_source === 'chat' ? '对话沉淀' : 'AI 生成'}
+            <div className="mx-auto max-w-[820px] px-8 py-7">
+              {/* Quiet Top Reading Bar: Back-link crumb + Title + Minimal Icon Actions */}
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <h1 className="text-2xl font-bold tracking-[-0.02em] text-[#18181B]">{activePage.title}</h1>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#8E95A2]">
+                    <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F5F7] px-2 py-0.5 font-medium text-[#52525B]">
+                      {PAGE_TYPE_BADGE[activePage.page_type]?.label || '条目'}
+                    </span>
+                    <span className="rounded-md bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[#52525B]">
+                      v{activePage.revision}
                     </span>
                     {activePage.is_human_edited && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-800">
+                      <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-amber-800">
                         <Lock className="h-2.5 w-2.5" />
-                        人工编辑已锁定（重生成默认不覆盖）
+                        人工锁
                       </span>
                     )}
-                  </div>
-                  <div className="mt-1 text-[11px] text-[#86909C]">
-                    最近更新：{activePage.last_editor} · {new Date(activePage.updated_at).toLocaleString()}
+                    <span>· 更新于 {new Date(activePage.updated_at).toLocaleString()}</span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+
+                {/* Minimal Icon Action Strip (matches wiki-browser.png top-right!) */}
+                <div className="flex shrink-0 items-center gap-1 pt-1">
                   {editing ? (
                     <>
                       <button
+                        type="button"
                         onClick={handleSavePage}
                         disabled={savingPage}
                         className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56]"
                       >
                         <Save className="h-3.5 w-3.5" />
-                        {savingPage ? '保存中...' : '保存修订'}
+                        {savingPage ? '保存中...' : '保存'}
                       </button>
                       <button
+                        type="button"
                         onClick={() => setEditing(false)}
-                        className="h-8 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#4E5969]"
+                        className="h-8 rounded-lg border border-black/[0.09] px-3 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
                       >
                         取消
                       </button>
                     </>
                   ) : (
                     <>
-                      {onAskAboutPage && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onAskAboutPage(
-                              activePage.title,
-                              `请结合团队文档《${activePage.title}》的内容，帮我用通俗易懂的要点解答实操注意事项：`,
-                            )
-                          }
-                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#0D9468]/35 bg-[#EEF7F3] px-3 text-xs font-medium text-[#0B7A56] hover:bg-[#DCF1E8]"
-                        >
-                          <MessageSquare className="h-3.5 w-3.5" />
-                          基于本页提问
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const win = window.open('', '_blank', 'width=900,height=720')
-                          if (!win) return
-                          const esc = (s: string) =>
-                            s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                          win.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>${esc(activePage.title)} - 企坞团队文档</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:780px;margin:32px auto;padding:0 24px;color:#1D2129;line-height:1.75}h1{font-size:22px;border-bottom:2px solid #0D9468;padding-bottom:8px}pre{white-space:pre-wrap;font-family:inherit;font-size:13px;background:#F8F9FA;padding:16px;border-radius:10px;border:1px solid #EAECEF}.meta{font-size:12px;color:#86909C;margin-bottom:18px}@media print{body{margin:12mm auto}}</style></head><body><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 团队文档 · v${activePage.revision} · 最近更新：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><pre>${esc(activePage.content_md || '')}</pre><script>setTimeout(()=>window.print(),250)</script></body></html>`)
-                          win.document.close()
-                        }}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                        title="打印或另存为 PDF 文档"
-                      >
-                        <Printer className="h-3.5 w-3.5" />
-                        打印/PDF
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const esc = (s: string) =>
-                            s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                          const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${esc(activePage.title)} - 企坞离线员工手册</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:820px;margin:32px auto;padding:0 24px;color:#18181B;line-height:1.8;background:#FAFAFA}.card{background:#FFF;border:1px solid #E5E7EB;border-radius:16px;padding:32px 36px;box-shadow:0 2px 12px rgba(0,0,0,.03)}h1{font-size:24px;margin:0 0 8px;color:#18181B;border-bottom:2px solid #0D9468;padding-bottom:10px}.meta{font-size:12px;color:#71717A;margin-bottom:20px}pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:#F8F9FA;padding:18px 20px;border-radius:10px;border:1px solid #EAECEF}.foot{margin-top:24px;text-align:center;font-size:11.5px;color:#A1A1AA}</style></head><body><div class="card"><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 离线团队文档 · 版本 v${activePage.revision} · 维护人：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><pre>${esc(activePage.content_md || '')}</pre></div><div class="foot">由企坞（CorpDock）企业级 AI 办公工作台导出，可离线阅读与传阅</div></body></html>`
-                          const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
-                          const url = URL.createObjectURL(blob)
-                          const a = document.createElement('a')
-                          a.href = url
-                          a.download = `${(activePage.slug || activePage.title || 'wiki-handbook').replace(/[^\w\u4e00-\u9fa5-]+/g, '-')}.html`
-                          a.click()
-                          URL.revokeObjectURL(url)
-                          notify(`已导出离线员工手册 HTML：《${activePage.title}》`)
-                        }}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                        title="导出单文件离线 HTML 手册，无需登录即可直接打开或发群传阅"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        离线 HTML
-                      </button>
                       <button
                         type="button"
                         onClick={startEdit}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                        title="在线编辑此页"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#71717A] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
                       >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        在线编辑
+                        <Edit3 className="h-4 w-4" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRightTab('revisions')
+                          setShowInspector((v) => (rightTab === 'revisions' ? !v : true))
+                        }}
+                        title={`历史版本 (${revisions.length})`}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                          showInspector && rightTab === 'revisions'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                            : 'text-[#71717A] hover:bg-[#F4F5F7] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <History className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRightTab('links')
+                          setShowInspector((v) => (rightTab === 'links' ? !v : true))
+                        }}
+                        title="反链、溯源与质量体检面板"
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition ${
+                          showInspector && rightTab !== 'revisions'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                            : 'text-[#71717A] hover:bg-[#F4F5F7] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <PanelRight className="h-4 w-4" />
+                      </button>
+                      <ActionMenu
+                        ariaLabel="更多页面操作"
+                        items={[
+                          ...(onAskAboutPage
+                            ? [
+                                {
+                                  label: '基于本页发起 AI 提问',
+                                  icon: <MessageSquare className="h-3.5 w-3.5" />,
+                                  onClick: () =>
+                                    onAskAboutPage(
+                                      activePage.title,
+                                      `请结合团队文档《${activePage.title}》的内容，帮我用通俗易懂的要点解答实操注意事项：`,
+                                    ),
+                                },
+                              ]
+                            : []),
+                          {
+                            label: '查看空间双链图谱',
+                            icon: <GitBranch className="h-3.5 w-3.5" />,
+                            onClick: () => setCenterMode('graph'),
+                          },
+                          {
+                            label: '打印 / 另存为 PDF',
+                            icon: <Printer className="h-3.5 w-3.5" />,
+                            onClick: () => {
+                              const win = window.open('', '_blank', 'width=900,height=720')
+                              if (!win) return
+                              const esc = (s: string) =>
+                                s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                              win.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>${esc(activePage.title)} - 企坞团队文档</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:780px;margin:32px auto;padding:0 24px;color:#1D2129;line-height:1.75}h1{font-size:22px;border-bottom:2px solid #0D9468;padding-bottom:8px}pre{white-space:pre-wrap;font-family:inherit;font-size:13px;background:#F8F9FA;padding:16px;border-radius:10px;border:1px solid #EAECEF}.meta{font-size:12px;color:#86909C;margin-bottom:18px}@media print{body{margin:12mm auto}}</style></head><body><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 团队文档 · v${activePage.revision} · 最近更新：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><pre>${esc(activePage.content_md || '')}</pre><script>setTimeout(()=>window.print(),250)</script></body></html>`)
+                              win.document.close()
+                            },
+                          },
+                          {
+                            label: '导出离线 HTML 手册',
+                            icon: <Download className="h-3.5 w-3.5" />,
+                            onClick: () => {
+                              const esc = (s: string) =>
+                                s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                              const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${esc(activePage.title)} - 企坞离线员工手册</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:820px;margin:32px auto;padding:0 24px;color:#18181B;line-height:1.8;background:#FAFAFA}.card{background:#FFF;border:1px solid #E5E7EB;border-radius:16px;padding:32px 36px;box-shadow:0 2px 12px rgba(0,0,0,.03)}h1{font-size:24px;margin:0 0 8px;color:#18181B;border-bottom:2px solid #0D9468;padding-bottom:10px}.meta{font-size:12px;color:#71717A;margin-bottom:20px}pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:#F8F9FA;padding:18px 20px;border-radius:10px;border:1px solid #EAECEF}.foot{margin-top:24px;text-align:center;font-size:11.5px;color:#A1A1AA}</style></head><body><div class="card"><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 离线团队文档 · 版本 v${activePage.revision} · 维护人：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><pre>${esc(activePage.content_md || '')}</pre></div><div class="foot">由企坞（CorpDock）企业级 AI 办公工作台导出，可离线阅读与传阅</div></body></html>`
+                              const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+                              const url = URL.createObjectURL(blob)
+                              const a = document.createElement('a')
+                              a.href = url
+                              a.download = `${(activePage.slug || activePage.title || 'wiki-handbook').replace(/[^\w\u4e00-\u9fa5-]+/g, '-')}.html`
+                              a.click()
+                              URL.revokeObjectURL(url)
+                              notify(`已导出离线员工手册 HTML：《${activePage.title}》`)
+                            },
+                          },
+                        ]}
+                      />
                     </>
                   )}
                 </div>
               </div>
 
+              <div className="mt-6">
               {editing ? (
                 <div className="space-y-3">
                   <input
@@ -1049,86 +1215,142 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
                   </div>
                 </div>
               ) : (
-                <article className="max-w-none text-sm text-[#1D2129] [&_blockquote]:my-3 [&_blockquote]:rounded-r-lg [&_blockquote]:border-l-4 [&_blockquote]:border-[#0D9468] [&_blockquote]:bg-[#EEF7F3]/45 [&_blockquote]:px-3.5 [&_blockquote]:py-2 [&_code]:rounded [&_code]:bg-[#F2F3F5] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12px] [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-5 [&_h2]:mb-2.5 [&_h2]:border-b [&_h2]:border-[#F2F3F5] [&_h2]:pb-1.5 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mt-4 [&_h3]:mb-1.5 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:my-1 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_p]:leading-7 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-[#1D2129] [&_pre]:p-3.5 [&_pre]:text-xs [&_pre]:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 [&_table]:my-3 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#E5E7EB] [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:text-xs [&_th]:border [&_th]:border-[#E5E7EB] [&_th]:bg-[#F7F8FA] [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-5">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    urlTransform={(url) => {
-                      const trimmed = (url || '').trim()
-                      if (/^(wiki:\/\/|https?:\/\/|mailto:|\/|#)/i.test(trimmed)) return trimmed
-                      return ''
-                    }}
-                    components={{
-                      code({ className, children, ...props }) {
-                        const match = /language-(\w+)/.exec(className || '')
-                        const codeStr = String(children).replace(/\n$/, '')
-                        if (match && match[1].toLowerCase() === 'mermaid') {
-                          return <MermaidDiagram chart={codeStr} />
-                        }
-                        return (
-                          <code className={className} {...props}>
-                            {children}
-                          </code>
-                        )
-                      },
-                      a({ href, children, ...props }) {
-                        if (href && href.startsWith('wiki://')) {
-                          const target = decodeURIComponent(href.slice('wiki://'.length))
+                <>
+                  <article className="max-w-none text-[14.5px] leading-7 text-[#27272A] [&_blockquote]:my-3.5 [&_blockquote]:rounded-r-lg [&_blockquote]:border-l-4 [&_blockquote]:border-[#0D9468] [&_blockquote]:bg-[#EEF7F3]/45 [&_blockquote]:px-4 [&_blockquote]:py-2.5 [&_code]:rounded [&_code]:bg-[#F4F5F7] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12.5px] [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-7 [&_h2]:mb-3 [&_h2]:border-b [&_h2]:border-black/[0.06] [&_h2]:pb-2 [&_h2]:text-[16.5px] [&_h2]:font-semibold [&_h2]:text-[#18181B] [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-[14.5px] [&_h3]:font-semibold [&_li]:my-1.5 [&_ol]:my-2.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2.5 [&_p]:leading-7 [&_pre]:my-3.5 [&_pre]:overflow-x-auto [&_pre]:rounded-xl [&_pre]:bg-[#18181B] [&_pre]:p-4 [&_pre]:text-xs [&_pre]:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-black/[0.08] [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_th]:border [&_th]:border-black/[0.08] [&_th]:bg-[#F8F9FA] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_ul]:my-2.5 [&_ul]:list-disc [&_ul]:pl-5">
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      urlTransform={(url) => {
+                        const trimmed = (url || '').trim()
+                        if (/^(wiki:\/\/|https?:\/\/|mailto:|\/|#)/i.test(trimmed)) return trimmed
+                        return ''
+                      }}
+                      components={{
+                        code({ className, children, ...props }) {
+                          const match = /language-(\w+)/.exec(className || '')
+                          const codeStr = String(children).replace(/\n$/, '')
+                          if (match && match[1].toLowerCase() === 'mermaid') {
+                            return <MermaidDiagram chart={codeStr} />
+                          }
                           return (
-                            <button
-                              type="button"
-                              onClick={() => jumpToWikiTarget(target)}
-                              className="mx-0.5 inline-flex items-center gap-0.5 rounded bg-[#EEF7F3] px-1.5 py-0.5 text-xs font-medium text-[#0B7A56] hover:bg-[#0D9468] hover:text-white"
-                            >
-                              <Link2 className="h-3 w-3" />
+                            <code className={className} {...props}>
                               {children}
-                            </button>
+                            </code>
                           )
-                        }
-                        return (
-                          <a href={href} target="_blank" rel="noreferrer" {...props}>
-                            {children}
-                          </a>
-                        )
-                      },
-                    }}
-                  >
-                    {preprocessWikiLinks(activePage.content_md)}
-                  </ReactMarkdown>
-                </article>
+                        },
+                        a({ href, children, ...props }) {
+                          if (href && href.startsWith('wiki://')) {
+                            const target = decodeURIComponent(href.slice('wiki://'.length))
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => jumpToWikiTarget(target)}
+                                className="mx-0.5 inline font-medium text-[#0B7A56] underline decoration-[#0D9468]/45 underline-offset-4 transition hover:text-[#0D9468] hover:decoration-[#0D9468]"
+                              >
+                                {children}
+                              </button>
+                            )
+                          }
+                          return (
+                            <a href={href} target="_blank" rel="noreferrer" className="text-[#0B7A56] underline underline-offset-2" {...props}>
+                              {children}
+                            </a>
+                          )
+                        },
+                      }}
+                    >
+                      {preprocessWikiLinks(activePage.content_md)}
+                    </ReactMarkdown>
+                  </article>
+
+                  {/* Serene Footer Backlinks & Source Docs Strip (WeKnora wiki-browser.png style!) */}
+                  {((activePage.backlinks && activePage.backlinks.length > 0) ||
+                    (activePage.source_refs && activePage.source_refs.length > 0)) && (
+                    <div className="mt-10 space-y-2.5 border-t border-black/[0.07] pt-5 text-xs">
+                      {activePage.backlinks && activePage.backlinks.length > 0 && (
+                        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+                          <span className="w-16 shrink-0 text-[#8E95A2]">被链接</span>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1">
+                            {activePage.backlinks.map((bl) => (
+                              <button
+                                key={bl.page_id}
+                                type="button"
+                                onClick={() => setActivePageId(bl.page_id)}
+                                className="font-medium text-[#0B7A56] underline decoration-[#0D9468]/40 underline-offset-4 hover:decoration-[#0D9468]"
+                              >
+                                {bl.title}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {activePage.source_refs && activePage.source_refs.length > 0 && (
+                        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1.5">
+                          <span className="w-16 shrink-0 text-[#8E95A2]">来源文档</span>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1">
+                            {activePage.source_refs.map((ref, idx) => (
+                              <span
+                                key={idx}
+                                title={ref.excerpt || ref.filename}
+                                className="font-medium text-[#0B7A56] underline decoration-[#0D9468]/40 underline-offset-4"
+                              >
+                                {ref.filename}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
+              </div>
             </div>
           )}
         </div>
 
-        {/* RIGHT PANE: Backlinks & Citations | Revision History | Wiki Lint */}
-        <div className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 lg:col-span-3">
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F7F8FA] p-1 text-[11px]">
+        {/* ON-DEMAND RIGHT INSPECTOR DRAWER (Does NOT squeeze reader when closed!) */}
+        {showInspector && (
+        <div className="w-80 shrink-0 space-y-3 border-l border-black/[0.06] bg-[#FAFAFB]/80 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="grid flex-1 grid-cols-3 gap-1 rounded-lg bg-black/[0.05] p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setRightTab('links')}
+                className={`rounded-md py-1 font-medium ${
+                  rightTab === 'links' ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#52525B]'
+                }`}
+              >
+                反链溯源
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightTab('revisions')}
+                className={`rounded-md py-1 font-medium ${
+                  rightTab === 'revisions' ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#52525B]'
+                }`}
+              >
+                历史 ({revisions.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRightTab('lint')
+                  if (activeSpaceId) runLint(activeSpaceId)
+                }}
+                className={`rounded-md py-1 font-medium ${
+                  rightTab === 'lint' ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#52525B]'
+                }`}
+              >
+                体检
+              </button>
+            </div>
             <button
-              onClick={() => setRightTab('links')}
-              className={`rounded-md py-1 font-medium ${
-                rightTab === 'links' ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#4E5969]'
-              }`}
+              type="button"
+              aria-label="关闭侧边检视面板"
+              onClick={() => setShowInspector(false)}
+              className="rounded-lg p-1 text-[#8E95A2] hover:bg-white hover:text-[#18181B]"
             >
-              反链与溯源
-            </button>
-            <button
-              onClick={() => setRightTab('revisions')}
-              className={`rounded-md py-1 font-medium ${
-                rightTab === 'revisions' ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#4E5969]'
-              }`}
-            >
-              历史 ({revisions.length})
-            </button>
-            <button
-              onClick={() => {
-                setRightTab('lint')
-                if (activeSpaceId) runLint(activeSpaceId)
-              }}
-              className={`rounded-md py-1 font-medium ${
-                rightTab === 'lint' ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#4E5969]'
-              }`}
-            >
-              质量体检
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
 
@@ -1322,7 +1544,9 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
             </div>
           )}
         </div>
+        )}
       </div>
+      )}
       <WikiRevisionDiffModal
         open={Boolean(diffRevision)}
         revision={diffRevision}
