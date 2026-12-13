@@ -6,6 +6,7 @@ import {
   DollarSign,
   Download,
   PlusCircle,
+  Printer,
   RefreshCw,
   Settings2,
   TrendingUp,
@@ -13,6 +14,7 @@ import {
   X,
 } from 'lucide-react'
 import { BillingSummaryResp, ModelItem, apiJSON, downloadWithAuth } from '../lib/api'
+import { buildBillingStatementHTML } from '../lib/billingStatement'
 
 export default function BillingPage() {
   const [data, setData] = useState<BillingSummaryResp | null>(null)
@@ -184,6 +186,34 @@ export default function BillingPage() {
           >
             <Download className="h-3.5 w-3.5" />
             导出对账 CSV
+          </button>
+          <button
+            type="button"
+            disabled={!data}
+            onClick={() => {
+              if (!data) return
+              const html = buildBillingStatementHTML(data)
+              const win = window.open('', '_blank', 'width=920,height=780')
+              if (win) {
+                win.document.write(html)
+                win.document.close()
+                setTimeout(() => win.print(), 200)
+                notify('月度费用对账报表已打开，可直接打印或存为 PDF')
+              } else {
+                const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = url
+                a.download = `corpdock-billing-statement-${new Date().toISOString().slice(0, 10)}.html`
+                a.click()
+                URL.revokeObjectURL(url)
+                notify('月度费用对账报表 (.html) 已下载')
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-2 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            月度报表 (PDF)
           </button>
           <button
             onClick={() => load()}

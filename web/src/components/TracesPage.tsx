@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Activity,
   ArrowLeft,
+  BookMarked,
   Check,
   CheckCircle2,
   Clock,
@@ -100,6 +101,53 @@ export default function TracesPage({
   const [promoteMustNotContain, setPromoteMustNotContain] = useState('')
   const [promoting, setPromoting] = useState(false)
   const [promoteToast, setPromoteToast] = useState('')
+
+  // Promote Trace -> Standard Golden FAQ in KB
+  const [showFaqModal, setShowFaqModal] = useState(false)
+  const [faqKBs, setFaqKBs] = useState<Array<{ id: string; name: string; kb_type?: string }>>([])
+  const [faqKbId, setFaqKbId] = useState('')
+  const [faqQuestion, setFaqQuestion] = useState('')
+  const [faqAnswer, setFaqAnswer] = useState('')
+  const [savingFaq, setSavingFaq] = useState(false)
+
+  async function openPromoteToFaq(tr: TraceItem) {
+    setFaqQuestion((tr.input_text || '').trim())
+    setFaqAnswer((tr.output_text || '').trim())
+    setShowFaqModal(true)
+    try {
+      const res = await apiJSON<{ items: Array<{ id: string; name: string; kb_type?: string }> }>('/api/v1/knowledge-bases')
+      const items = res.items || []
+      setFaqKBs(items)
+      if (items.length > 0 && !faqKbId) {
+        const preferred = items.find((k) => k.kb_type === 'faq') || items[0]
+        setFaqKbId(preferred.id)
+      }
+    } catch {}
+  }
+
+  async function submitPromoteToFaq() {
+    if (!faqKbId || !faqQuestion.trim() || !faqAnswer.trim()) return
+    setSavingFaq(true)
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${encodeURIComponent(faqKbId)}/faq/entries`, {
+        method: 'POST',
+        body: JSON.stringify({
+          standard_question: faqQuestion.trim(),
+          similar_questions: [],
+          negative_questions: [],
+          answers: [faqAnswer.trim()],
+        }),
+      })
+      setShowFaqModal(false)
+      setPromoteToast('已固化为标准 FAQ 并向量化（后续全员享 1.25x 优先召回）')
+      setTimeout(() => setPromoteToast(''), 4000)
+    } catch (e: any) {
+      setPromoteToast('固化 FAQ 失败：' + (e?.message || '请确认拥有该知识库权限'))
+      setTimeout(() => setPromoteToast(''), 4000)
+    } finally {
+      setSavingFaq(false)
+    }
+  }
 
   // Waterfall detail view
   const [detail, setDetail] = useState<TraceItem | null>(null)
@@ -402,6 +450,14 @@ export default function TracesPage({
               <FlaskConical className="h-3 w-3" />
               沉淀为评测用例
             </button>
+            <button
+              type="button"
+              onClick={() => openPromoteToFaq(detail)}
+              className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100/80"
+            >
+              <BookMarked className="h-3 w-3" />
+              固化为标准 FAQ
+            </button>
             {promoteToast && (
               <span className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56]">
                 {promoteToast}
@@ -674,6 +730,89 @@ export default function TracesPage({
         </div>
 
         {/* Promote Trace -> Eval Suite Case Modal */}
+        {showFaqModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
+            <div className="w-full max-w-lg rounded-2xl border border-[#EAECEF] bg-white shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-3.5">
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                  <BookMarked className="h-4 w-4 text-[#0D9468]" />
+                  固化生产问答为标准 FAQ 知识
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowFaqModal(false)}
+                  aria-label="关闭固化 FAQ 弹窗"
+                  className="text-[#86909C] hover:text-[#1D2129]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-3 p-5 text-xs">
+                <div>
+                  <label htmlFor="trace-faq-kb" className="mb-1 block font-medium text-[#4E5969]">
+                    写入目标知识库 *
+                  </label>
+                  <select
+                    id="trace-faq-kb"
+                    name="trace_faq_kb_id"
+                    value={faqKbId}
+                    onChange={(e) => setFaqKbId(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
+                  >
+                    {faqKBs.map((k) => (
+                      <option key={k.id} value={k.id}>
+                        {k.name} {k.kb_type === 'faq' ? '（FAQ 专库）' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="trace-faq-q" className="mb-1 block font-medium text-[#4E5969]">
+                    标准问题 *
+                  </label>
+                  <input
+                    id="trace-faq-q"
+                    name="trace_faq_question"
+                    value={faqQuestion}
+                    onChange={(e) => setFaqQuestion(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="trace-faq-a" className="mb-1 block font-medium text-[#4E5969]">
+                    官方标准回答（可微调校准）*
+                  </label>
+                  <textarea
+                    id="trace-faq-a"
+                    name="trace_faq_answer"
+                    rows={5}
+                    value={faqAnswer}
+                    onChange={(e) => setFaqAnswer(e.target.value)}
+                    className="w-full rounded-lg border border-[#E5E7EB] p-2.5 text-xs leading-relaxed text-[#1D2129]"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => setShowFaqModal(false)}
+                  className="rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-1.5 text-xs text-[#4E5969] hover:bg-[#F7F8FA]"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={savingFaq || !faqKbId || !faqQuestion.trim() || !faqAnswer.trim()}
+                  onClick={submitPromoteToFaq}
+                  className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                >
+                  {savingFaq ? '向量化入库中...' : '确认固化入库'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {showPromoteModal && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"

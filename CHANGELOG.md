@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.144] - 2026-12-13
+
+### Added
+- **生产追踪一键「固化为标准 FAQ 知识」（`TracesPage.tsx`）**：管理员在「对话追踪与审计」抽屉查看真实业务提问时，可一键校准回答并固化写入指定知识库的标准 FAQ（自动向量化并享 1.25x 优先召回权重），打通「线上真实提问 → 人工审核校准 → 全员高准召回」飞轮。
+- **计费中心「月度费用对账报表 (PDF)」打印导出（`web/src/lib/billingStatement.ts`）**：在「计费与企业积分中心」新增面向老板与财务的 A4 单页月度费用对账报表（主积分余额 / Token 总量 / 美元与人民币实耗 / 部门预算使用率 / 模型成本拆分），新增 3 项前端单测（前端单元测试突破整 **20 项**）。
+
 ## [0.1.143] - 2026-12-13
 
 ### Added
