@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.105] - 2026-12-13
+### Enterprise Workspace Announcement Banner & Interactive 10–100 Seat SMB Savings Calculator
+- **Workspace Announcement Banner (`GET/PUT /api/v1/workspace/announcement`, `SettingsModal.tsx`, `App.tsx`)**: Admins can broadcast dismissible top-bar notices (`常规通知 / 新功能上线 / 重要提醒`) with optional 1-click navigation links to all employees; writes are RBAC-gated (`dept_admin`/`super_admin`) and audited.
+- **Interactive SMB Savings Simulator (`ExecutiveDashboardPage.tsx`)**: Added a live 10–100 seat slider inside the Executive Cockpit comparing ¥198/seat/mo commercial licenses against CorpDock self-hosted + pay-as-you-go API costs.
+- **Expanded Smoke Suite (`79/79`)**: Added live read/RBAC assertions for the workspace announcement endpoint.
+
 ## [0.1.104] - 2026-12-13
 ### Sidebar Instant Conversation Filter & Printable HTML/PDF Report Export
 - **Sidebar Recent Chats Filter (`App.tsx`)**: Added an inline quick-filter search box above Recent Conversations (auto-shown when >5 chats exist) for instant filtering across pinned and time-grouped history.

@@ -193,6 +193,14 @@ export default function SettingsModal({
   const [sandboxMemMB, setSandboxMemMB] = useState(512)
   const [sandboxIdleMins, setSandboxIdleMins] = useState(15)
   const [showRuntimes, setShowRuntimes] = useState(false)
+  const [announcement, setAnnouncement] = useState({
+    enabled: false,
+    message: '',
+    level: 'info' as 'info' | 'success' | 'warning',
+    link_label: '',
+    link_target: '',
+  })
+  const [savingAnn, setSavingAnn] = useState(false)
 
   function notify(msg: string) {
     setToast(msg)
@@ -210,7 +218,7 @@ export default function SettingsModal({
 
   async function loadPluggableStates() {
     try {
-      const [mRes, gRes, wRes, dRes, diagRes] = await Promise.all([
+      const [mRes, gRes, wRes, dRes, diagRes, annRes] = await Promise.all([
         apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules').catch(() => ({ modules: {} })),
         apiJSON<any>('/api/v1/graph/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/wiki/plugins').catch(() => ({})),
@@ -218,7 +226,17 @@ export default function SettingsModal({
         userLvl >= 2
           ? apiJSON<any>('/api/v1/system/diagnostics').catch(() => null)
           : Promise.resolve(null),
+        apiJSON<any>('/api/v1/workspace/announcement').catch(() => null),
       ])
+      if (annRes) {
+        setAnnouncement({
+          enabled: !!annRes.enabled,
+          message: annRes.message || '',
+          level: annRes.level || 'info',
+          link_label: annRes.link_label || '',
+          link_target: annRes.link_target || '',
+        })
+      }
       const mods: Record<string, any> = mRes.modules || {}
       setModulesCfg(mods)
       if (mods.sandbox_runtime) {
@@ -492,6 +510,102 @@ export default function SettingsModal({
                     )
                   })}
                 </div>
+
+                {/* Enterprise Workspace Announcement Banner Editor (Admin Only) */}
+                {userLvl >= 2 && (
+                  <div className="space-y-3 rounded-xl border border-black/[0.08] bg-white p-4 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold text-[#18181B]">全员工作台顶部公告条</div>
+                        <div className="mt-0.5 text-[11px] text-[#71717A]">
+                          发布制度变更、新助手上线或行政通知，全公司员工登录工作台即刻可见。
+                        </div>
+                      </div>
+                      <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[#27272A]">
+                        <input
+                          id="settings-ann-enabled"
+                          name="settings_ann_enabled"
+                          type="checkbox"
+                          checked={announcement.enabled}
+                          onChange={(e) => setAnnouncement((p) => ({ ...p, enabled: e.target.checked }))}
+                          className="h-4 w-4 accent-[#0D9468]"
+                        />
+                        <span>{announcement.enabled ? '已开启' : '未开启'}</span>
+                      </label>
+                    </div>
+                    <input
+                      id="settings-ann-message"
+                      name="settings_ann_message"
+                      aria-label="全员公告正文"
+                      value={announcement.message}
+                      onChange={(e) => setAnnouncement((p) => ({ ...p, message: e.target.value }))}
+                      placeholder="例如：2026 年新版差旅报销标准已更新，点击右侧按钮直接查阅制度原文。"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                    />
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      <select
+                        id="settings-ann-level"
+                        name="settings_ann_level"
+                        aria-label="公告样式级别"
+                        value={announcement.level}
+                        onChange={(e) => setAnnouncement((p) => ({ ...p, level: e.target.value as any }))}
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                      >
+                        <option value="info">常规通知（淡灰）</option>
+                        <option value="success">新功能上线（企坞绿）</option>
+                        <option value="warning">重要提醒（琥珀橙）</option>
+                      </select>
+                      <input
+                        id="settings-ann-link-label"
+                        name="settings_ann_link_label"
+                        aria-label="跳转按钮文案"
+                        value={announcement.link_label}
+                        onChange={(e) => setAnnouncement((p) => ({ ...p, link_label: e.target.value }))}
+                        placeholder="按钮文案（如：去查看）"
+                        className="h-8 rounded-lg border border-[#E5E7EB] px-2.5 text-xs"
+                      />
+                      <select
+                        id="settings-ann-link-target"
+                        name="settings_ann_link_target"
+                        aria-label="公告跳转目标页"
+                        value={announcement.link_target}
+                        onChange={(e) => setAnnouncement((p) => ({ ...p, link_target: e.target.value }))}
+                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
+                      >
+                        <option value="">不带跳转按钮</option>
+                        <option value="portal">跳转到：应用广场</option>
+                        <option value="knowledge">跳转到：知识库</option>
+                        <option value="wiki">跳转到：团队文档</option>
+                        <option value="agents">跳转到：助手管理</option>
+                      </select>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={savingAnn}
+                        onClick={async () => {
+                          setSavingAnn(true)
+                          try {
+                            await apiJSON('/api/v1/workspace/announcement', {
+                              method: 'PUT',
+                              body: JSON.stringify(announcement),
+                            })
+                            onReloadGlobal()
+                            notify(announcement.enabled ? '全员工作台公告已发布' : '已保存公告配置（未开启展示）')
+                          } catch (e: any) {
+                            notify('保存公告失败：' + (e?.message || '请稍后重试'))
+                          } finally {
+                            setSavingAnn(false)
+                          }
+                        }}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        {savingAnn ? '保存中...' : '保存公告设置'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* On-Demand Starter Template Restore (Never Auto-Resurrects on Restart) */}
                 <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
@@ -896,7 +1010,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.104'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.105'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>

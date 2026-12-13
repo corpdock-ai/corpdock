@@ -474,6 +474,12 @@ check("KB health diagnostics returns 0-100 score & recommendations -> 200", c ==
 c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-finance/health", token=t_sales)
 check("sales blocked on kb-finance health diagnostics -> 403", c == 403, f"got {c}")
 
+c, b, _ = http_req("GET", "/api/v1/workspace/announcement", token=t_fin)
+check("Workspace announcement readable by all employees -> 200", c == 200 and "enabled" in b, f"status={c}")
+
+c, b, _ = http_req("PUT", "/api/v1/workspace/announcement", token=t_fin, body={"enabled": True, "message": "spoof"})
+check("member blocked editing workspace announcement -> 403", c == 403, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

@@ -170,6 +170,21 @@ export default function App() {
   const [switchableUsers, setSwitchableUsers] = useState<AuthPrincipal[]>([])
   const [personaOpen, setPersonaOpen] = useState(false)
   const [authDisabledMsg, setAuthDisabledMsg] = useState('')
+  const [announcement, setAnnouncement] = useState<{
+    enabled: boolean
+    message: string
+    level: 'info' | 'success' | 'warning'
+    link_label?: string
+    link_target?: string
+    updated_at?: string
+  } | null>(null)
+  const [dismissedAnnKey, setDismissedAnnKey] = useState(() => {
+    try {
+      return localStorage.getItem('corpdock_dismissed_ann_v1') || ''
+    } catch {
+      return ''
+    }
+  })
   const [authRequired, setAuthRequired] = useState(false)
   const [loginModalOpen, setLoginModalOpen] = useState(false)
   const [health, setHealth] = useState<{
@@ -229,7 +244,7 @@ export default function App() {
           return
         }
       }
-      const [h, ag, mo, sk, co, kb, ch, dp, ss, ap] = await Promise.all([
+      const [h, ag, mo, sk, co, kb, ch, dp, ss, ap, ann] = await Promise.all([
         apiJSON<any>('/api/v1/health'),
         apiJSON<{ items: AgentItem[] }>('/api/v1/agents'),
         apiJSON<{ items: ModelItem[] }>('/api/v1/models'),
@@ -240,6 +255,7 @@ export default function App() {
         apiJSON<{ items: DepartmentItem[] }>('/api/v1/departments'),
         apiJSON<{ items: SessionItem[] }>('/api/v1/sessions'),
         apiJSON<{ items: any[]; pending_count?: number }>('/api/v1/approvals?status=pending').catch(() => ({ items: [], pending_count: 0 })),
+        apiJSON<any>('/api/v1/workspace/announcement').catch(() => null),
       ])
       setHealth(h)
       setAgents(ag.items || [])
@@ -251,6 +267,7 @@ export default function App() {
       setDepartments(dp.items || [])
       setSessions(ss.items || [])
       setPendingApprovalsCount(typeof ap.pending_count === 'number' ? ap.pending_count : (ap.items || []).length)
+      if (ann) setAnnouncement(ann)
     } catch {
       setHealth({ status: 'offline' })
     }
@@ -891,6 +908,54 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {/* Workspace Announcement Banner */}
+        {announcement?.enabled &&
+          announcement.message &&
+          dismissedAnnKey !== (announcement.updated_at || announcement.message) && (
+            <div
+              className={`flex items-center justify-between gap-3 border-b px-5 py-1.5 text-[11.5px] ${
+                announcement.level === 'warning'
+                  ? 'border-amber-200 bg-amber-50/90 text-amber-900'
+                  : announcement.level === 'success'
+                    ? 'border-[#C5E6D8] bg-[#EEF7F3] text-[#0B7A56]'
+                    : 'border-black/[0.06] bg-[#F8F9FA] text-[#3F3F46]'
+              }`}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate font-medium">{announcement.message}</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {announcement.link_target && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSidebarSessionId('')
+                      setNav(announcement.link_target as DailyNavId)
+                    }}
+                    className="rounded-md border border-current/25 bg-white/80 px-2 py-0.5 text-[11px] font-medium hover:bg-white"
+                  >
+                    {announcement.link_label || '去查看'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="关闭公告条"
+                  onClick={() => {
+                    const key = announcement.updated_at || announcement.message
+                    setDismissedAnnKey(key)
+                    try {
+                      localStorage.setItem('corpdock_dismissed_ann_v1', key)
+                    } catch {}
+                  }}
+                  className="rounded p-0.5 opacity-65 hover:opacity-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
         {/* Department Preview Notice / Offboarding Alert */}
         {authDisabledMsg && (

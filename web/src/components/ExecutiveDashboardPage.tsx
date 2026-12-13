@@ -114,6 +114,7 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
     results: Array<{ platform: string; platform_label: string; status: string; detail: string }>
   } | null>(null)
   const [reportCopied, setReportCopied] = useState(false)
+  const [simSeats, setSimSeats] = useState(50)
 
   async function runExecutiveReport(dryRun: boolean, autoDownload = false) {
     setReportBusy(true)
@@ -474,6 +475,57 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
               })}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Interactive SMB Savings Simulator (10 ~ 100 Seats) */}
+      <div className="rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-[#18181B]">
+              中小企业省钱测算器（当前按 {simSeats} 人团队估算）
+            </div>
+            <p className="mt-0.5 text-[11.5px] text-[#52525B]">
+              对比商业版企业智能体 ¥198/人/月席位费，与企坞开源自部署 + 按量直连模型 API（约 ¥25/人/月均值）
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <input
+              id="exec-sim-seats"
+              name="exec_sim_seats"
+              aria-label="模拟企业员工人数"
+              type="range"
+              min={10}
+              max={100}
+              step={5}
+              value={simSeats}
+              onChange={(e) => setSimSeats(Number(e.target.value))}
+              className="w-36 accent-[#0D9468]"
+            />
+            <span className="w-12 rounded-lg border border-[#C5E6D8] bg-white py-1 text-center font-mono text-xs font-bold text-[#0B7A56]">
+              {simSeats} 人
+            </span>
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-black/[0.06] bg-white p-3.5">
+            <div className="text-[11px] text-[#71717A]">大厂商业席位年成本</div>
+            <div className="mt-1 text-lg font-bold text-[#71717A] line-through">
+              ¥{(simSeats * 198 * 12).toLocaleString()} / 年
+            </div>
+          </div>
+          <div className="rounded-xl border border-black/[0.06] bg-white p-3.5">
+            <div className="text-[11px] text-[#71717A]">企坞开源自部署 + 按量 API</div>
+            <div className="mt-1 text-lg font-bold text-[#18181B]">
+              约 ¥{(simSeats * 25 * 12).toLocaleString()} / 年
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3] p-3.5">
+            <div className="text-[11px] font-medium text-[#0B7A56]">预计每年净省预算</div>
+            <div className="mt-1 text-lg font-bold text-[#0B7A56]">
+              ¥{(simSeats * (198 - 25) * 12).toLocaleString()} / 年（省 87%）
+            </div>
+          </div>
         </div>
       </div>
 

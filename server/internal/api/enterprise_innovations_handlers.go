@@ -1238,3 +1238,61 @@ func (s *Server) handleKBHealthDiagnostics(w http.ResponseWriter, r *http.Reques
 		"recommendations":        recs,
 	})
 }
+
+// ==================== 8. ENTERPRISE WORKSPACE ANNOUNCEMENT BANNER ====================
+
+type WorkspaceAnnouncement struct {
+	Enabled    bool   `json:"enabled"`
+	Message    string `json:"message"`
+	Level      string `json:"level"` // info | success | warning
+	LinkLabel  string `json:"link_label"`
+	LinkTarget string `json:"link_target"` // "" | portal | knowledge | wiki | agents
+	UpdatedBy  string `json:"updated_by,omitempty"`
+	UpdatedAt  string `json:"updated_at,omitempty"`
+}
+
+func (s *Server) handleGetWorkspaceAnnouncement(w http.ResponseWriter, r *http.Request) {
+	out := WorkspaceAnnouncement{Enabled: false, Level: "info"}
+	if s.store != nil && s.store.Pool != nil {
+		var raw json.RawMessage
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='workspace_announcement'`).Scan(&raw); err == nil && len(raw) > 0 {
+			_ = json.Unmarshal(raw, &out)
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleUpdateWorkspaceAnnouncement(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	var body WorkspaceAnnouncement
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的公告 JSON"})
+		return
+	}
+	body.Message = strings.TrimSpace(body.Message)
+	body.LinkLabel = strings.TrimSpace(body.LinkLabel)
+	body.LinkTarget = strings.TrimSpace(body.LinkTarget)
+	if len([]rune(body.Message)) > 240 {
+		body.Message = string([]rune(body.Message)[:240])
+	}
+	if body.Level != "info" && body.Level != "success" && body.Level != "warning" {
+		body.Level = "info"
+	}
+	body.UpdatedBy = p.DisplayName
+	body.UpdatedAt = time.Now().Format(time.RFC3339)
+
+	if s.store != nil && s.store.Pool != nil {
+		b, _ := json.Marshal(body)
+		if _, err := s.store.Pool.Exec(r.Context(), `
+			INSERT INTO system_settings (key, value, updated_at) VALUES ('workspace_announcement', $1::jsonb, NOW())
+			ON CONFLICT (key) DO UPDATE SET value=$1::jsonb, updated_at=NOW()
+		`, string(b)); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	s.audit(r.Context(), r, "update_workspace_announcement", "system_settings", "workspace_announcement", map[string]any{
+		"enabled": body.Enabled, "level": body.Level,
+	})
+	writeJSON(w, http.StatusOK, body)
+}

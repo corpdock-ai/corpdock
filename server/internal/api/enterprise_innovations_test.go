@@ -137,3 +137,19 @@ func TestNormalizeDocStemAndKBHealth(t *testing.T) {
 		t.Fatalf("expected 200 health JSON, got %d: %s", w.Code, w.Body.String())
 	}
 }
+
+func TestWorkspaceAnnouncementRBAC(t *testing.T) {
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPut, "/api/v1/workspace/announcement", RequestPrincipal{Role: "member"}); allowed {
+		t.Fatalf("expected member blocked on PUT /api/v1/workspace/announcement")
+	}
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPut, "/api/v1/workspace/announcement", RequestPrincipal{Role: "dept_admin"}); !allowed {
+		t.Fatalf("expected dept_admin allowed on PUT /api/v1/workspace/announcement")
+	}
+	srv := &Server{}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/workspace/announcement", nil)
+	w := httptest.NewRecorder()
+	srv.handleGetWorkspaceAnnouncement(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200 for GET announcement, got %d", w.Code)
+	}
+}
