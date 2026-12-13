@@ -1085,6 +1085,8 @@ export default function ChatWorkbench({
                 { key: '⌘ , / Ctrl ,', desc: '打开系统设置' },
                 { key: '@', desc: '引用公司知识库、具体文档或技能' },
                 { key: '/compact [重点]', desc: '手动四段式压缩较早对话历史，释放上下文窗口' },
+                { key: '/uncompact', desc: '无损撤销最近一次上下文压缩，恢复完整原文' },
+                { key: '/pin 规则', desc: '固定本会话回答口径与约束（压缩历史永不丢失）' },
                 { key: '/clear', desc: '开启全新空白上下文会话，切换话题不串味' },
                 { key: '/max 20 [任务]', desc: '单轮临时放宽自主循环上限（2–30 轮）' },
                 { key: '/plan · /ask · /auto', desc: '一键切换只读规划 / 写入确认 / 智能安全模式' },

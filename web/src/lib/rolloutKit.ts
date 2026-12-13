@@ -46,6 +46,7 @@ export function buildCompanyRolloutMarkdown(input: RolloutKitInput): string {
     ``,
     `## 实用快捷键与安全提示`,
     `- \`⌘K\` / \`Ctrl+K\`：全局搜索历史对话、制度文档与文件；\`⌘/\` 查看全部快捷键；\`Shift+Enter\` 输入换行。`,
+    `- 长对话可随时输入 \`/compact\` 整理上下文（支持 \`/uncompact\` 无损恢复），输入 \`/pin 规则\` 固定本会话口径；触发敏感技能或写入操作时系统会暂停弹出「人工确认卡」，核对参数后点击批准才执行。`,
     `- 个人月度额度与三端绑定可在右上角「设置 → 常规与工作台显示」自助查看。`,
     `- 请勿向外部未知公开网站粘贴公司机密资料，公司业务问题请优先在企坞内处理。`,
   )
@@ -107,6 +108,7 @@ export function buildCompanyRolloutHTML(input: RolloutKitInput): string {
   <h2>快捷键与安全提醒</h2>
   <ul>
     <li><strong>⌘K / Ctrl+K</strong>：全局秒搜历史对话、文档与文件；<strong>⌘/</strong>：打开快捷键速查卡；<strong>Shift+Enter</strong>：输入框换行。</li>
+    <li>长对话支持 <strong>/compact</strong> 压缩与 <strong>/uncompact</strong> 无损恢复、<strong>/pin</strong> 固定会话口径；涉及敏感技能或写入操作将弹出「人工确认卡」，核对参数后批准才执行。</li>
     <li>个人本月 AI 额度与飞书/钉钉/企微绑定状态，可在右上角「设置 → 常规与工作台显示」自助查看。</li>
     <li>公司内部数据请统一在企坞工作台处理，严禁将机密原件粘贴到未经授权的外部网站。</li>
   </ul>
