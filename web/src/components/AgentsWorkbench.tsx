@@ -47,6 +47,7 @@ import {
 } from '../lib/api'
 import { parseAgentBlueprint, serializeAgentBlueprint } from '../lib/agentBlueprint'
 import { applyCanaryPreset, computeTrafficSum } from '../lib/traceAnalytics'
+import { ENTERPRISE_PROMPT_SNIPPETS, appendGuardrailSnippet } from '../lib/promptGuardrails'
 import AgentChatPanel from './AgentChatPanel'
 import { computeLineDiff } from '../lib/textDiff'
 
@@ -1278,9 +1279,43 @@ export default function AgentsWorkbench({
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="ag-edit-prompt" className="mb-1.5 block font-medium text-[#4E5969]">
-                    提示词（System Prompt）
-                  </label>
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <label htmlFor="ag-edit-prompt" className="block font-medium text-[#4E5969]">
+                      提示词（System Prompt）
+                    </label>
+                    <span className="font-mono text-[10.5px] text-[#86909C]">
+                      {editPrompt.length} 字
+                    </span>
+                  </div>
+                  <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-[#86909C]">快捷插入企业规范：</span>
+                    {ENTERPRISE_PROMPT_SNIPPETS.map((sp) => {
+                      const alreadyIn = editPrompt.includes(sp.snippet)
+                      return (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          onClick={() => {
+                            const res = appendGuardrailSnippet(editPrompt, sp.snippet)
+                            if (res.added) {
+                              setEditPrompt(res.text)
+                              flash(`已插入「${sp.label}」企业规范`)
+                            } else {
+                              flash(`提示词中已包含「${sp.label}」规范`)
+                            }
+                          }}
+                          className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition ${
+                            alreadyIn
+                              ? 'border-[#C5E6D8] bg-[#EEF7F3] text-[#0B7A56]'
+                              : 'border-[#E5E7EB] bg-[#F8F9FA] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]'
+                          }`}
+                        >
+                          {alreadyIn ? '✓ ' : '+ '}
+                          {sp.label}
+                        </button>
+                      )
+                    })}
+                  </div>
                   <textarea
                     id="ag-edit-prompt"
                     name="agent_system_prompt"

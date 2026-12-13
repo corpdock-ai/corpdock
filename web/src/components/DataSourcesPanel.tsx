@@ -73,6 +73,26 @@ export default function DataSourcesPanel({ departments }: Props) {
   const [queryRunning, setQueryRunning] = useState(false)
   const [queryResult, setQueryResult] = useState<SQLQueryResultData | null>(null)
   const [queryError, setQueryError] = useState('')
+  const [sqlHistory, setSqlHistory] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('corpdock_sql_history_v1')
+      return raw ? JSON.parse(raw) : []
+    } catch {
+      return []
+    }
+  })
+
+  function pushSqlHistory(q: string) {
+    const clean = q.trim()
+    if (!clean) return
+    setSqlHistory((prev) => {
+      const next = [clean, ...prev.filter((x) => x !== clean)].slice(0, 8)
+      try {
+        localStorage.setItem('corpdock_sql_history_v1', JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }
 
   function notify(msg: string) {
     setToast(msg)
@@ -201,6 +221,7 @@ export default function DataSourcesPanel({ departments }: Props) {
         { method: 'POST', body: JSON.stringify({ sql: targetSQL }) },
       )
       setQueryResult(res)
+      pushSqlHistory(targetSQL)
     } catch (e: any) {
       setQueryResult(null)
       setQueryError(e?.message || 'SQL 执行失败')
@@ -212,7 +233,8 @@ export default function DataSourcesPanel({ departments }: Props) {
   function exportQueryCSV() {
     if (!queryResult || queryResult.columns.length === 0) return
     const esc = (v: any) => {
-      const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+      const raw = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
+      const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
       return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
     }
     const header = queryResult.columns.map(esc).join(',')
@@ -624,6 +646,22 @@ export default function DataSourcesPanel({ departments }: Props) {
                     placeholder="仅允许单条 SELECT / WITH / EXPLAIN 查询；任何写入/删除语句将被三重护栏实时拦截..."
                     className="w-full rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-3 font-mono text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
                   />
+                  {sqlHistory.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                      <span className="text-[#86909C]">最近查询：</span>
+                      {sqlHistory.slice(0, 5).map((hq, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setSqlText(hq)}
+                          title={hq}
+                          className="max-w-[220px] truncate rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 font-mono text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                        >
+                          {hq.replace(/\s+/g, ' ')}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {queryError && (
                     <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
                       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
