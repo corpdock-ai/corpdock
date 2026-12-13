@@ -54,6 +54,8 @@ func buildApprovalsExportCSV(rows []approvalExportRow) []byte {
 			statusCN = "已批准"
 		case "rejected":
 			statusCN = "已拒绝"
+		case "expired":
+			statusCN = "已自动失效"
 		}
 		resolvedStr := ""
 		if it.ResolvedAt != nil {

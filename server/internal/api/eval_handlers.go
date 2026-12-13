@@ -289,8 +289,8 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 			_, _ = s.store.Pool.Exec(context.Background(), `
 				UPDATE approval_requests
 				   SET status = 'expired',
-				       decision_note = '离线评测用例触发人工确认暂停后自动归档',
-				       decided_at = NOW()
+				       tool_output = '离线评测用例触发人工确认暂停后自动归档',
+				       resolved_at = NOW()
 				 WHERE id = $1 AND status = 'pending'
 			`, apID)
 		}

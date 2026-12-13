@@ -245,7 +245,13 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
     const rows = items.map((a) =>
       [
         a.id,
-        a.status === 'pending' ? '待审批' : a.status === 'approved' ? '已批准' : '已拒绝',
+        a.status === 'pending'
+          ? '待审批'
+          : a.status === 'approved'
+            ? '已批准'
+            : a.status === 'expired'
+              ? '已自动失效'
+              : '已拒绝',
         a.tool_name,
         a.connector_name || a.connector_id || '',
         a.requester_name || a.user_id,
@@ -554,13 +560,14 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                 {filter === 'pending' ? '当前没有待处理的高危审批单' : '暂无高危操作审批记录'}
               </div>
               <p className="mt-1 max-w-xs text-[11px] leading-relaxed">
-                当员工在对话或三端 IM 中触发标记为高危的 MCP 写操作时，系统会自动挂起并同步推送卡片到此处及群机器人。
+                当员工在对话或三端 IM 中触发标记需确认的技能、内置写入工具或高危外部 MCP 操作时，系统会自动挂起并同步推送卡片到此处及群机器人。
               </p>
             </div>
           ) : (
             visible.map((ap) => {
               const isPending = ap.status === 'pending'
               const isApproved = ap.status === 'approved'
+              const isExpired = ap.status === 'expired'
               return (
                 <div
                   key={ap.id}
@@ -637,10 +644,12 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                             ? 'bg-amber-100 text-amber-800'
                             : isApproved
                               ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                              : 'bg-rose-50 text-rose-700'
+                              : isExpired
+                                ? 'bg-slate-100 text-slate-600'
+                                : 'bg-rose-50 text-rose-700'
                         }`}
                       >
-                        {isPending ? '待审批' : isApproved ? '已批准' : '已拒绝'}
+                        {isPending ? '待审批' : isApproved ? '已批准' : isExpired ? '已自动失效' : '已拒绝'}
                       </span>
                       {isPending && (() => {
                         const sla = formatWaitSLA(ap.created_at, policy.sla_warning_minutes)
