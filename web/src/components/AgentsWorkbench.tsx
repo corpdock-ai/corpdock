@@ -13,6 +13,7 @@ import {
   Bot,
   Check,
   Copy,
+  Download,
   GitBranch,
   GitCompare,
   Globe,
@@ -27,6 +28,7 @@ import {
   Sparkles,
   Star,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react'
 import {
@@ -43,6 +45,7 @@ import {
   apiJSON,
   formatMs,
 } from '../lib/api'
+import { parseAgentBlueprint, serializeAgentBlueprint } from '../lib/agentBlueprint'
 import AgentChatPanel from './AgentChatPanel'
 import { computeLineDiff } from '../lib/textDiff'
 
@@ -497,6 +500,47 @@ export default function AgentsWorkbench({
                 {toast}
               </span>
             )}
+            <input
+              id="agent-blueprint-import-input"
+              name="agent_blueprint_file"
+              type="file"
+              accept=".json"
+              aria-label="导入助手蓝图 JSON 文件"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (!file) return
+                try {
+                  const raw = await file.text()
+                  const parsed = parseAgentBlueprint(raw)
+                  if (!parsed.ok) {
+                    flash('导入失败：' + parsed.error)
+                    return
+                  }
+                  await apiJSON('/api/v1/agents', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      ...parsed.payload,
+                      allowed_dept_ids: ['dept-root'],
+                    }),
+                  })
+                  onReload()
+                  flash(`已从蓝图导入助手「${parsed.payload.name}」（零密钥安全导入）`)
+                } catch (err: any) {
+                  flash('导入蓝图失败：' + (err?.message || '请确认权限'))
+                }
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => document.getElementById('agent-blueprint-import-input')?.click()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+              title="导入零密钥助手蓝图 JSON 快速复用提示词与工具配置"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              导入蓝图
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -753,6 +797,25 @@ export default function AgentsWorkbench({
                           className="whitespace-nowrap font-medium text-[#1D2129] hover:text-[#0B7A56] hover:underline"
                         >
                           配置与监控
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const bp = serializeAgentBlueprint(ag)
+                            const blob = new Blob([JSON.stringify(bp, null, 2)], { type: 'application/json;charset=utf-8' })
+                            const url = URL.createObjectURL(blob)
+                            const a = document.createElement('a')
+                            a.href = url
+                            a.download = `${ag.slug || ag.id}.corpdock-agent.json`
+                            a.click()
+                            URL.revokeObjectURL(url)
+                            flash(`已导出零密钥助手蓝图「${ag.name}」`)
+                          }}
+                          className="inline-flex items-center gap-0.5 whitespace-nowrap text-[#4E5969] hover:text-[#0B7A56]"
+                          title="导出零密钥助手配置蓝图 JSON，便于团队或社区分享"
+                        >
+                          <Download className="h-3 w-3" />
+                          蓝图
                         </button>
                         <button
                           onClick={() => handleClone(ag.id)}

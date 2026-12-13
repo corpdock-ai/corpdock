@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.147）
+# CorpDock REST & SSE API 参考（v0.1.148）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -220,7 +220,7 @@
 - **对象存储与沙箱资源边界**：存储配置保存/探测/迁移拦截云元数据 SSRF（`169.254.169.254` / `100.100.100.200` / `metadata.google.internal`）、平台内网容器与越界 `local_root`（如 `/etc`），上传/删除校验 `SanitizeObjectKey` 且单对象上限 128 MiB；KB ZIP 导入防跨平台反斜杠 Zip-Slip 并设 32 MiB 解压上限；Docker 沙箱单流输出 2 MiB 截断防 OOM + 50 MiB 上传上限
 - **查询向量 Singleflight 缓存与 125 项自动化烟测**：`drivers/embedding_cache.go` 提供 512 条 15m TTL LRU + Singleflight 合并；`make smoke` 0.30s 一键覆盖 125 项活体权限、SSRF、CSV、防篡改举证包、跨部门隔离与企业治理验收
 
-## 22. 中小企业专属企业治理、合规举证与效率飞轮（`v0.1.91`–`v0.1.147`）
+## 22. 中小企业专属企业治理、合规举证与效率飞轮（`v0.1.91`–`v0.1.148`）
 
 - **经营驾驶舱与管理群推送**：
   - `GET /api/v1/enterprise/executive-summary`（`dept_admin`+）：单 CTE 聚合 + 10s 部门隔离微缓存，返回 API 实耗 vs 商业席位省钱 ROI、近 30 天团队采用率、满意度、越权拦截数、部门活跃度与 14 天使用曲线

@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.148] - 2026-12-13
+
+### Added
+- **零密钥助手蓝图 JSON 导出与导入（`web/src/lib/agentBlueprint.ts`）**：在「助手管理」页支持将任意助手的角色提示词、工具白名单、沙箱开关与快捷提问一键导出为 `.corpdock-agent.json`（严格零密钥），并可一键导入复用或社区共享，前端单元测试扩充至 **23 项**。
+
 ## [0.1.147] - 2026-12-13
 
 ### Added
