@@ -44,6 +44,7 @@ interface Props {
   departments: DepartmentItem[]
   currentUserRole?: string
   onOpenExecutive?: () => void
+  onOpenQuotaSettings?: () => void
   onReloadGlobal?: () => void
   onLaunchChat: (opts: {
     agentId?: string
@@ -60,9 +61,22 @@ export default function EmployeePortalPage({
   departments,
   currentUserRole,
   onOpenExecutive,
+  onOpenQuotaSettings,
   onReloadGlobal,
   onLaunchChat,
 }: Props) {
+  const [myUsage, setMyUsage] = useState<{
+    display_name: string
+    department_name: string
+    monthly_budget_usd: number
+    used_budget_usd: number
+    remaining_usd: number
+    usage_pct: number
+    sessions_30d: number
+    queries_30d: number
+    tokens_30d: number
+    pending_quota_requests: number
+  } | null>(null)
   const [deptFilter, setDeptFilter] = useState('dept-root')
   const [keyword, setKeyword] = useState('')
   const [commands, setCommands] = useState<CustomCommandItem[]>([])
@@ -115,6 +129,11 @@ export default function EmployeePortalPage({
     loadPacks()
     apiJSON<{ items: any[] }>('/api/v1/prompt-presets')
       .then((res) => setTeamPresets(res.items || []))
+      .catch(() => {})
+    apiJSON<any>('/api/v1/me/usage-summary')
+      .then((res) => {
+        if (res && typeof res.monthly_budget_usd === 'number') setMyUsage(res)
+      })
       .catch(() => {})
   }, [agents.length])
 
@@ -242,6 +261,44 @@ export default function EmployeePortalPage({
             </div>
           </div>
         </div>
+        {myUsage && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-white px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-medium text-[#18181B]">
+                本月个人额度：
+                <span className="ml-1 font-mono font-semibold text-[#0B7A56]">
+                  ${myUsage.used_budget_usd.toFixed(2)} / ${myUsage.monthly_budget_usd.toFixed(0)}
+                </span>
+              </span>
+              <div className="h-1.5 w-24 overflow-hidden rounded-full bg-black/[0.07]">
+                <div
+                  className={`h-full rounded-full ${
+                    myUsage.usage_pct >= 85 ? 'bg-rose-500' : myUsage.usage_pct >= 65 ? 'bg-amber-500' : 'bg-[#0D9468]'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(3, myUsage.usage_pct))}%` }}
+                />
+              </div>
+              <span className="text-[11px] text-[#71717A]">
+                剩余 ${myUsage.remaining_usd.toFixed(2)} · 近 30 天 {myUsage.queries_30d} 次提问（{myUsage.sessions_30d} 会话）
+              </span>
+              {myUsage.pending_quota_requests > 0 && (
+                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
+                  {myUsage.pending_quota_requests} 条提额待审批
+                </span>
+              )}
+            </div>
+            {onOpenQuotaSettings && (
+              <button
+                type="button"
+                onClick={onOpenQuotaSettings}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+              >
+                {myUsage.usage_pct >= 75 ? '额度紧张 · 申请提额' : '个人额度与提额'}
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Published Agents Marketplace */}

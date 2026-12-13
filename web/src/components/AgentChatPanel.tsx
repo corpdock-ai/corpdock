@@ -1342,6 +1342,8 @@ export default function AgentChatPanel({
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <span className="shrink-0 font-medium text-[#0B7A56]">归档到：</span>
               <select
+                id="canvas-archive-kb"
+                name="canvas_archive_kb"
                 aria-label="选择目标知识库"
                 value={canvasArchiveKbId || allKBs[0]?.id || ''}
                 onChange={(e) => setCanvasArchiveKbId(e.target.value)}
@@ -1762,6 +1764,8 @@ export default function AgentChatPanel({
                       {isEditingThis ? (
                         <div className="w-full max-w-[86%] rounded-2xl border border-[#0D9468] bg-white p-3 shadow-sm">
                           <textarea
+                            id="chat-inline-edit-prompt"
+                            name="chat_inline_edit_prompt"
                             aria-label="编辑并重发这条提问"
                             autoFocus
                             rows={3}

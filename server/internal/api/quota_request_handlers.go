@@ -147,3 +147,76 @@ func (s *Server) handleListMyQuotaRequests(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
+
+func computeBudgetSummary(budgetUSD, usedUSD float64) (remainingUSD float64, usagePct float64) {
+	if budgetUSD < 0 {
+		budgetUSD = 0
+	}
+	if usedUSD < 0 {
+		usedUSD = 0
+	}
+	rem := budgetUSD - usedUSD
+	if rem < 0 {
+		rem = 0
+	}
+	remainingUSD = math.Round(rem*10000) / 10000
+	if budgetUSD <= 0 {
+		usagePct = 0
+		return
+	}
+	pct := (usedUSD / budgetUSD) * 100
+	if pct > 100 {
+		pct = 100
+	}
+	usagePct = math.Round(pct*10) / 10
+	return
+}
+
+// handleMyUsageSummary returns the authenticated employee's personal monthly budget,
+// remaining quota, and 30-day AI usage counters for the Employee Portal.
+func (s *Server) handleMyUsageSummary(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if strings.TrimSpace(p.UserID) == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	var budgetUSD, usedUSD float64
+	var sessions30d, queries30d, pendingQuota int
+	var tokens30d int64
+
+	if s.store != nil && s.store.Pool != nil {
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COALESCE(monthly_budget_usd, 10), COALESCE(used_budget_usd, 0)
+			FROM users WHERE id = $1
+		`, p.UserID).Scan(&budgetUSD, &usedUSD)
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COUNT(*) FROM sessions WHERE user_id = $1 AND created_at >= NOW() - INTERVAL '30 days'
+		`, p.UserID).Scan(&sessions30d)
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COUNT(*), COALESCE(SUM(tokens_used), 0)
+			FROM traces WHERE user_id = $1 AND created_at >= NOW() - INTERVAL '30 days'
+		`, p.UserID).Scan(&queries30d, &tokens30d)
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COUNT(*) FROM approval_requests
+			WHERE user_id = $1 AND tool_name = 'quota_topup_request' AND status = 'pending'
+		`, p.UserID).Scan(&pendingQuota)
+	}
+
+	remUSD, usagePct := computeBudgetSummary(budgetUSD, usedUSD)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user_id":                p.UserID,
+		"display_name":           p.DisplayName,
+		"department_name":        p.DepartmentName,
+		"role":                   p.Role,
+		"monthly_budget_usd":     math.Round(budgetUSD*100) / 100,
+		"used_budget_usd":        math.Round(usedUSD*10000) / 10000,
+		"remaining_usd":          remUSD,
+		"usage_pct":              usagePct,
+		"sessions_30d":           sessions30d,
+		"queries_30d":            queries30d,
+		"tokens_30d":             tokens30d,
+		"pending_quota_requests": pendingQuota,
+	})
+}

@@ -957,6 +957,15 @@ if ag96_list:
 else:
     check("agent metrics range=7d skipped (no agents)", True)
 
+# 16z. Sprint 97: Employee Personal Usage & Monthly Budget Summary
+c_me97, b_me97, _ = http_req("GET", "/api/v1/me/usage-summary", token=t_fin)
+me97 = json.loads(b_me97) if c_me97 == 200 else {}
+check(
+    "member GET /api/v1/me/usage-summary returns personal quota & 30d usage -> 200",
+    c_me97 == 200 and me97.get("user_id") == "user-fin1" and isinstance(me97.get("monthly_budget_usd"), (int, float)) and isinstance(me97.get("sessions_30d"), int),
+    f"status={c_me97}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

@@ -42,3 +42,31 @@ func TestQuotaRequestValidationGuards(t *testing.T) {
 		})
 	}
 }
+
+func TestComputeBudgetSummaryAndUsageHandler(t *testing.T) {
+	rem, pct := computeBudgetSummary(50, 12.5)
+	if rem != 37.5 || pct != 25.0 {
+		t.Fatalf("expected (37.5, 25.0), got (%v, %v)", rem, pct)
+	}
+	rem2, pct2 := computeBudgetSummary(20, 30)
+	if rem2 != 0 || pct2 != 100.0 {
+		t.Fatalf("overspent budget should clamp to (0, 100), got (%v, %v)", rem2, pct2)
+	}
+
+	srv := &Server{}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/me/usage-summary", nil)
+	reqAuth := req.WithContext(context.WithValue(req.Context(), principalCtxKey{}, RequestPrincipal{
+		UserID:         "user-fin1",
+		DisplayName:    "李四",
+		DepartmentName: "财务部",
+		Role:           "member",
+	}))
+	rec2 := httptest.NewRecorder()
+	srv.handleMyUsageSummary(rec2, reqAuth)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("authenticated member should get 200, got %d", rec2.Code)
+	}
+	if !bytes.Contains(rec2.Body.Bytes(), []byte(`"user_id":"user-fin1"`)) || !bytes.Contains(rec2.Body.Bytes(), []byte(`"usage_pct":0`)) {
+		t.Fatalf("unexpected usage summary JSON: %s", rec2.Body.String())
+	}
+}

@@ -753,6 +753,8 @@ export default function ChatWorkbench({
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <Search className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
               <input
+                id="chat-session-turn-search"
+                name="chat_session_turn_search"
                 type="search"
                 aria-label="搜索当前会话内的消息与工具调用"
                 autoFocus

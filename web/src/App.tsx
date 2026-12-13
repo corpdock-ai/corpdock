@@ -1149,6 +1149,7 @@ export default function App() {
               departments={departments}
               currentUserRole={currentUser?.role}
               onOpenExecutive={() => openSettings('executive')}
+              onOpenQuotaSettings={() => openSettings('general')}
               onReloadGlobal={loadGlobal}
               onLaunchChat={(opts) => {
                 setActiveSidebarSessionId('')

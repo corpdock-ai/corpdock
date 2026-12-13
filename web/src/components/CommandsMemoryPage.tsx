@@ -661,6 +661,8 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
             <div className="relative min-w-[200px]">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
               <input
+                id="memories-keyword-search"
+                name="memories_keyword_search"
                 type="search"
                 aria-label="搜索长期记忆"
                 value={memSearch}
