@@ -368,6 +368,9 @@ export default function ContextInspectorPopover({
                 </div>
               ))}
             </div>
+            <div className="mt-2 border-t border-black/[0.05] pt-1.5 text-[10px] leading-relaxed text-[#8E95A2]">
+              上下文装配：静态提示+技能（KV 缓存复用）→ 固定规则 → 压缩记忆 → 近 {stats?.keep_recent_turns || 4} 轮原文（旧工具超长结果自动折叠）
+            </div>
           </div>
 
           {/* Runtime Guardrails Strip */}
@@ -390,22 +393,24 @@ export default function ContextInspectorPopover({
                 <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-indigo-700">
                   <Archive className="h-3 w-3" />
                   已压缩 {stats.compaction_count} 次
+                  {Number(stats.compaction_saved_tokens || 0) > 0
+                    ? ` · 省 ${formatTokenCount(stats.compaction_saved_tokens || 0)}`
+                    : ''}
+                </span>
+              )}
+              {Number(stats.kv_cache_hit_pct || 0) > 0 && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-md bg-[#EEF7F3] px-2 py-0.5 font-medium text-[#0B7A56]"
+                  title={`本会话静态前缀累计命中 KV 缓存 ${Number(stats.kv_cache_hit_tokens || 0).toLocaleString()} Tokens`}
+                >
+                  ⚡ 缓存命中 {stats.kv_cache_hit_pct}%
                 </span>
               )}
             </div>
           )}
 
           {/* Session Trusted Tools */}
-          {stats && stats.pinned_instructions && (
-          <span
-            className="hidden items-center gap-0.5 rounded bg-[#EEF7F3] px-1 py-0.2 text-[9.5px] font-medium text-[#0B7A56] lg:inline-flex"
-            title={`本会话固定规则：${stats.pinned_instructions}`}
-          >
-            <Pin className="h-2.5 w-2.5" />
-            固定规则
-          </span>
-        )}
-        {stats && stats.trusted_tools && stats.trusted_tools.length > 0 && (
+          {stats && stats.trusted_tools && stats.trusted_tools.length > 0 && (
             <div className="mt-3 rounded-xl border border-amber-200/70 bg-amber-50/40 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-900">

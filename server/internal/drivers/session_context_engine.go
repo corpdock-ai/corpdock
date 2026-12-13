@@ -307,6 +307,9 @@ type SessionContextStats struct {
 	CompactionThresholdPct int      `json:"compaction_threshold_pct"`
 	KeepRecentTurns        int      `json:"keep_recent_turns"`
 	CompactionCount        int      `json:"compaction_count"`
+	CompactionSavedTokens  int      `json:"compaction_saved_tokens"`
+	KVCacheHitTokens       int      `json:"kv_cache_hit_tokens"`
+	KVCacheHitPct          int      `json:"kv_cache_hit_pct"`
 	UncompactedTurns       int      `json:"uncompacted_turns"`
 	LatestSummary          string   `json:"latest_summary"`
 	PinnedInstructions     string   `json:"pinned_instructions"`
@@ -334,7 +337,7 @@ func (e *EinoAgentEngine) GetSessionContextStats(ctx context.Context, sessionID,
 		skillsTokens += EstimateTextTokens(sk.ContentMD) + 30
 	}
 
-	var compactedUntilSeq, compactionCount int
+	var compactedUntilSeq, compactionCount, compactionSavedTokens, kvCachedTok, kvPromptTok int
 	var compSummary, pinnedInstr string
 	var trusted []string
 	if e.store != nil && sessionID != "" {
@@ -346,8 +349,17 @@ func (e *EinoAgentEngine) GetSessionContextStats(ctx context.Context, sessionID,
 			sysTokens += EstimateTextTokens(pinnedInstr) + 20
 		}
 		_ = e.store.Pool.QueryRow(ctx, `
-			SELECT COUNT(*) FROM session_events WHERE session_id=$1 AND event_type='compaction'
-		`, sessionID).Scan(&compactionCount)
+			SELECT COUNT(*), COALESCE(SUM(CASE WHEN (metadata->>'saved_tokens') ~ '^[0-9]+$' THEN (metadata->>'saved_tokens')::int ELSE 0 END), 0)
+			FROM session_events WHERE session_id=$1 AND event_type='compaction'
+		`, sessionID).Scan(&compactionCount, &compactionSavedTokens)
+		_ = e.store.Pool.QueryRow(ctx, `
+			SELECT COALESCE(SUM(prompt_tokens), 0), COALESCE(SUM(cached_tokens), 0)
+			FROM billing_ledger WHERE session_id=$1 AND tx_type='consumption'
+		`, sessionID).Scan(&kvPromptTok, &kvCachedTok)
+	}
+	kvCacheHitPct := 0
+	if kvPromptTok > 0 && kvCachedTok > 0 {
+		kvCacheHitPct = min(100, (kvCachedTok*100)/kvPromptTok)
 	}
 	if trusted == nil {
 		trusted = []string{}
@@ -409,6 +421,9 @@ func (e *EinoAgentEngine) GetSessionContextStats(ctx context.Context, sessionID,
 		CompactionThresholdPct: ag.CompactionThresholdPct,
 		KeepRecentTurns:        ag.KeepRecentTurns,
 		CompactionCount:        compactionCount,
+		CompactionSavedTokens:  compactionSavedTokens,
+		KVCacheHitTokens:       kvCachedTok,
+		KVCacheHitPct:          kvCacheHitPct,
 		UncompactedTurns:       uncompactedTurns,
 		LatestSummary:          compSummary,
 		PinnedInstructions:     strings.TrimSpace(pinnedInstr),

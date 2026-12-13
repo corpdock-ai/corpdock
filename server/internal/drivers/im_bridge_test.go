@@ -110,3 +110,26 @@ func TestBuildPlatformCards(t *testing.T) {
 		}
 	}
 }
+
+func TestParseIMRuntimeCommand(t *testing.T) {
+	cmd, arg := ParseIMRuntimeCommand("/compact 保留差旅金额和审批结论")
+	if cmd != "compact" || arg != "保留差旅金额和审批结论" {
+		t.Fatalf("unexpected compact parse: %q %q", cmd, arg)
+	}
+	cmd, arg = ParseIMRuntimeCommand("/COMPACT")
+	if cmd != "compact" || arg != "" {
+		t.Fatalf("unexpected bare compact parse: %q %q", cmd, arg)
+	}
+	cmd, arg = ParseIMRuntimeCommand("/pin 金额保留两位小数，单位万元")
+	if cmd != "pin_set" || arg != "金额保留两位小数，单位万元" {
+		t.Fatalf("unexpected pin_set parse: %q %q", cmd, arg)
+	}
+	cmd, arg = ParseIMRuntimeCommand("/pin clear")
+	if cmd != "pin_clear" || arg != "" {
+		t.Fatalf("unexpected pin_clear parse: %q %q", cmd, arg)
+	}
+	cmd, _ = ParseIMRuntimeCommand("查一下今天差旅报销标准")
+	if cmd != "" {
+		t.Fatalf("ordinary text must not match runtime command, got %q", cmd)
+	}
+}

@@ -128,6 +128,71 @@ func (s *Server) executeIMBridgeMessage(
 
 	// Deterministic per-(platform, chatID, userID) session ID so multi-turn IM conversations keep context!
 	sessionID := s.imManager.ResolveChatSessionID(plat, firstNonEmptyLocal(chatID, extUID), resolved.UserID)
+
+	// Handle lightweight context-management commands (/compact, /pin) natively across Feishu / DingTalk / WeCom
+	if rtCmd, rtArg := drivers.ParseIMRuntimeCommand(text); rtCmd != "" {
+		s.imManager.RecordInbound(plat, false)
+		switch rtCmd {
+		case "compact":
+			msg := "当前对话历史较短，无需压缩。"
+			if eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine); ok {
+				if compRes, cErr := eino.CompactSessionNow(ctx, sessionID, defaultAgentID, "", resolved.UserID, rtArg); cErr == nil {
+					if compRes.Compacted {
+						msg = fmt.Sprintf("已为您压缩 %d 轮较早 %s 对话历史，释放约 %d Tokens 上下文空间，近期原文与固定规则已完整保留。", compRes.CompactedTurns, platDisplayName(plat), compRes.SavedTokens)
+					} else if compRes.Message != "" {
+						msg = compRes.Message
+					}
+				} else {
+					msg = "上下文压缩失败：" + cErr.Error()
+				}
+			}
+			return map[string]any{
+				"ok":                  true,
+				"blocked":             false,
+				"runtime_command":     "compact",
+				"platform":            plat,
+				"session_id":          sessionID,
+				"resolved_user":       resolved,
+				"reply_text":          msg,
+				"tools_used":          []string{},
+				"citations":           []any{},
+				"artifacts":           []map[string]any{},
+				"native_card_payload": drivers.BuildPlatformReplyCard(plat, "上下文整理完成", msg, nil, nil, resolved.DepartmentName),
+			}
+		case "pin_set", "pin_clear":
+			pinVal := rtArg
+			if rtCmd == "pin_clear" {
+				pinVal = ""
+			}
+			if s.store != nil {
+				_, _ = s.store.Pool.Exec(ctx, `
+					INSERT INTO sessions (id, agent_id, user_id, channel, title, pinned_instructions, status)
+					VALUES ($1, NULLIF($2,''), $3, $4, $5, $6, 'active')
+					ON CONFLICT (id) DO UPDATE SET pinned_instructions = EXCLUDED.pinned_instructions, updated_at = NOW()
+				`, sessionID, defaultAgentID, resolved.UserID, plat, platDisplayName(plat)+" 会话", pinVal)
+			}
+			msg := "已清空本会话固定工作规则。"
+			cardTitle := "已清空固定规则"
+			if pinVal != "" {
+				msg = fmt.Sprintf("已为本 %s 会话固定工作规则（触发上下文压缩永不丢失）：\n> %s", platDisplayName(plat), pinVal)
+				cardTitle = "已固定本会话工作规则"
+			}
+			return map[string]any{
+				"ok":                  true,
+				"blocked":             false,
+				"runtime_command":     rtCmd,
+				"platform":            plat,
+				"session_id":          sessionID,
+				"resolved_user":       resolved,
+				"reply_text":          msg,
+				"tools_used":          []string{},
+				"citations":           []any{},
+				"artifacts":           []map[string]any{},
+				"native_card_payload": drivers.BuildPlatformReplyCard(plat, cardTitle, msg, nil, nil, resolved.DepartmentName),
+			}
+		}
+	}
+
 	replyText := ""
 	toolsUsed := make([]string, 0)
 	artifacts := make([]map[string]any, 0)
@@ -163,10 +228,22 @@ func (s *Server) executeIMBridgeMessage(
 				case core.EventApprovalRequired:
 					aid, _ := ev.Metadata["approval_id"].(string)
 					tname, _ := ev.Metadata["tool_name"].(string)
+					if tname == "" {
+						tname, _ = ev.Metadata["tool"].(string)
+					}
+					apprKind, _ := ev.Metadata["approval_kind"].(string)
+					skillName, _ := ev.Metadata["skill_name"].(string)
+					cardTitle := tname
+					switch apprKind {
+					case "skill":
+						cardTitle = "技能确认 · " + firstNonEmptyLocal(skillName, tname)
+					case "builtin_tool":
+						cardTitle = "写入操作确认 · " + tname
+					}
 					approvalID = aid
 					approvalCard = drivers.BuildPlatformApprovalCard(plat, core.ApprovalCard{
 						ApprovalID:  aid,
-						Title:       tname,
+						Title:       cardTitle,
 						ActionName:  tname,
 						RequesterID: resolved.DisplayName,
 						Description: ev.Content,
@@ -193,7 +270,7 @@ func (s *Server) executeIMBridgeMessage(
 	}
 
 	if replyText == "" && approvalCard != nil {
-		replyText = "当前操作涉及高危外部写入，已触发 HITL 人工审批卡片，待主管确认后继续执行。"
+		replyText = "当前操作已触发人工确认门控（HITL），请在审批卡片中点击「批准执行」或「拒绝拦截」后继续。"
 	}
 
 	title := fmt.Sprintf("CorpDock · %s 数字员工回复", platDisplayName(plat))
@@ -626,12 +703,24 @@ func (s *Server) resolveIMCardApproval(ctx context.Context, r *http.Request, pla
 	}
 	var out string
 	if eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine); ok {
-		if res, err := eino.ResolveApproval(ctx, approvalID, approved, reviewer); err == nil {
+		if res, err := eino.ResolveApprovalWithOptions(ctx, approvalID, drivers.ApprovalDecisionOptions{
+			Approved:   approved,
+			ReviewerID: reviewer,
+		}); err == nil {
 			if sOut, ok := res["output"].(string); ok && sOut != "" {
 				out = sOut
 			}
+			if already, _ := res["already_handled"].(bool); already {
+				msg = fmt.Sprintf("审批单 `%s` 此前已处理完毕（幂等拦截，未重复执行）。", approvalID)
+			} else if approved && out != "" {
+				preview := out
+				if r := []rune(preview); len(r) > 240 {
+					preview = string(r[:240]) + "..."
+				}
+				msg += "\n\n**执行结果摘要**：\n```\n" + preview + "\n```"
+			}
 		} else if s.store != nil {
-			_, _ = s.store.Pool.Exec(ctx, `UPDATE approval_requests SET status=$2, reviewer_id=$3, resolved_at=NOW() WHERE id=$1`, approvalID, status, reviewer)
+			_, _ = s.store.Pool.Exec(ctx, `UPDATE approval_requests SET status=$2, reviewer_id=$3, resolved_at=NOW() WHERE id=$1 AND status='pending'`, approvalID, status, reviewer)
 		}
 	}
 	go gov.BroadcastIMNotification(context.Background(), s.store, s.vault, gov.IMOutboundMessage{

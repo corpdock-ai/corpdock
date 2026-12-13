@@ -55,6 +55,7 @@ import {
   APPROVAL_POLICY_PRESETS,
   MAX_ITERATION_PRESETS,
   MUTATING_TOOL_OPTIONS,
+  estimateAgentStaticContextBudget,
   formatTokenCount,
 } from '../lib/agentRuntime'
 import { applyCanaryPreset, computeTrafficSum } from '../lib/traceAnalytics'
@@ -1708,6 +1709,67 @@ export default function AgentsWorkbench({
 
             {configSubTab === 'runtime' && (
               <div className="space-y-4 text-xs">
+                {/* 0. Live Static Context Prefix & KV-Cache Budget Simulator */}
+                {(() => {
+                  const activeModel =
+                    models.find((m) => m.id === editModelId) ||
+                    models.find((m) => (!m.model_type || m.model_type === 'chat') && m.is_default) ||
+                    models[0]
+                  const mountedSkillMDs = skills
+                    .filter((sk) => editSkills.includes(sk.id))
+                    .map((sk) => sk.content_md || '')
+                  const budget = estimateAgentStaticContextBudget({
+                    systemPrompt: editPrompt,
+                    mountedSkillContents: mountedSkillMDs,
+                    maxContextTokens: activeModel?.capabilities?.max_context_tokens || 128000,
+                    compactionThresholdPct: editCompactionThreshold,
+                  })
+                  const badgeCls =
+                    budget.tone === 'rose'
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : budget.tone === 'amber'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-[#EEF7F3] text-[#0B7A56] border-[#C5E6D8]'
+                  const barCls =
+                    budget.tone === 'rose'
+                      ? 'bg-rose-500'
+                      : budget.tone === 'amber'
+                        ? 'bg-amber-500'
+                        : 'bg-[#0D9468]'
+                  return (
+                    <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9]/80 p-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                          <span>静态前缀上下文预算预估（KV-Cache 复用层）</span>
+                          <span className={`rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-medium ${badgeCls}`}>
+                            占窗口 {budget.staticPct}%
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] text-[#4E5969]">
+                          静态 ~{formatTokenCount(budget.totalStaticTokens)} / {formatTokenCount(budget.maxContextTokens)} tok
+                        </span>
+                      </div>
+                      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/[0.07]">
+                        <div
+                          className={`h-full rounded-full transition-all ${barCls}`}
+                          style={{ width: `${Math.max(2, Math.min(100, budget.staticPct))}%` }}
+                        />
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#4E5969]">
+                        <div className="flex flex-wrap items-center gap-3 font-mono text-[10.5px]">
+                          <span>提示词 ~{formatTokenCount(budget.promptTokens)}</span>
+                          <span>已挂 {mountedSkillMDs.length} 项技能 ~{formatTokenCount(budget.skillsTokens)}</span>
+                          <span>安全与路由 ~{formatTokenCount(budget.guardrailTokens)}</span>
+                          <span className="text-[#0B7A56]">
+                            压缩前可用对话 ~{formatTokenCount(budget.availableForHistoryTokens)}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="mt-1 text-[10.5px] text-[#71717A]">{budget.verdict}</div>
+                    </div>
+                  )
+                })()}
+
                 {/* 1. Max Iterations & Continuation */}
                 <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">

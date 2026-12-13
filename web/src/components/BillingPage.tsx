@@ -16,6 +16,7 @@ import {
 import { BillingSummaryResp, ModelItem, apiJSON, downloadWithAuth } from '../lib/api'
 import { buildBillingStatementHTML } from '../lib/billingStatement'
 import { buildBillingForecastMarkdown, forecastMonthEndBilling } from '../lib/billingForecast'
+import { formatTokenCount } from '../lib/agentRuntime'
 
 export default function BillingPage() {
   const [data, setData] = useState<BillingSummaryResp | null>(null)
@@ -267,8 +268,11 @@ export default function BillingPage() {
             输入 {(totals?.prompt_tokens ?? 0).toLocaleString()} / 输出 {(totals?.completion_tokens ?? 0).toLocaleString()}
           </div>
           {Number(totals?.cached_tokens || 0) > 0 && (
-            <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B7A56]">
-              ⚡ KV 缓存命中 {Number(totals?.cached_tokens || 0).toLocaleString()} tok ({totals?.cache_hit_pct || 0}%)
+            <div
+              className="mt-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-[#EEF7F3] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B7A56]"
+              title={`累计 KV 缓存命中 ${Number(totals?.cached_tokens || 0).toLocaleString()} Tokens，占全部输入 ${totals?.cache_hit_pct || 0}%`}
+            >
+              ⚡ 缓存命中 {formatTokenCount(totals?.cached_tokens || 0)} · {totals?.cache_hit_pct || 0}%
             </div>
           )}
         </div>

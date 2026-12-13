@@ -4,6 +4,7 @@ import {
   classifyContextHealth,
   computeContextSegments,
   countPendingApprovals,
+  estimateAgentStaticContextBudget,
   extractLatestTodoPlan,
   formatApprovalKindMeta,
   formatDurationMs,
@@ -167,4 +168,25 @@ test('countPendingApprovals ignores resolved and locally resolved approval block
   assert.equal(countPendingApprovals(blocks), 2)
   assert.equal(countPendingApprovals(blocks, ['apr-2']), 1)
   assert.equal(countPendingApprovals(blocks, ['apr-2', 'apr-3']), 0)
+})
+
+test('estimateAgentStaticContextBudget computes static prefix ratio and warns on oversized skills', () => {
+  const light = estimateAgentStaticContextBudget({
+    systemPrompt: '你是企业差旅与报销制度助手，请严格引用原文条款作答。',
+    mountedSkillContents: ['# 差旅核验\n按一线城市标准 550 元核验。'],
+    maxContextTokens: 200000,
+    compactionThresholdPct: 75,
+  })
+  assert.equal(light.tone, 'emerald')
+  assert.ok(light.staticPct < 5)
+  assert.ok(light.availableForHistoryTokens > 140000)
+
+  const heavy = estimateAgentStaticContextBudget({
+    systemPrompt: '制度说明'.repeat(1000),
+    mountedSkillContents: ['技能规范文本'.repeat(2500), '分析脚本模板'.repeat(2500)],
+    maxContextTokens: 32000,
+    compactionThresholdPct: 75,
+  })
+  assert.equal(heavy.tone, 'rose')
+  assert.ok(heavy.staticPct >= 28)
 })

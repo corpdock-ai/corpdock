@@ -13,6 +13,9 @@ export interface SessionContextStatsData {
   compaction_threshold_pct: number
   keep_recent_turns: number
   compaction_count: number
+  compaction_saved_tokens?: number
+  kv_cache_hit_tokens?: number
+  kv_cache_hit_pct?: number
   uncompacted_turns: number
   latest_summary: string
   pinned_instructions?: string
@@ -330,4 +333,68 @@ export function countPendingApprovals(
     count++
   }
   return count
+}
+
+export function estimateApproxTokens(text: string): number {
+  const s = (text || '').trim()
+  if (!s) return 0
+  // CJK characters average ~1.5 chars/token; ASCII words ~4 chars/token
+  let cjk = 0
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) > 0x2e80) cjk++
+  }
+  const nonCjk = s.length - cjk
+  return Math.max(1, Math.round(cjk * 0.72 + nonCjk / 3.8))
+}
+
+export interface AgentStaticBudgetSummary {
+  promptTokens: number
+  skillsTokens: number
+  guardrailTokens: number
+  totalStaticTokens: number
+  maxContextTokens: number
+  staticPct: number
+  availableForHistoryTokens: number
+  tone: 'emerald' | 'amber' | 'rose'
+  verdict: string
+}
+
+export function estimateAgentStaticContextBudget(opts: {
+  systemPrompt: string
+  mountedSkillContents: string[]
+  maxContextTokens?: number
+  compactionThresholdPct?: number
+}): AgentStaticBudgetSummary {
+  const maxCtx = Math.max(16000, Number(opts.maxContextTokens) || 128000)
+  const thresholdPct = Math.max(50, Math.min(95, Number(opts.compactionThresholdPct) || 75))
+  const promptTokens = estimateApproxTokens(opts.systemPrompt)
+  const skillsTokens = (opts.mountedSkillContents || []).reduce(
+    (acc, md) => acc + estimateApproxTokens(md) + 30,
+    0,
+  )
+  const guardrailTokens = 450 // grounding + language + dept KB routing profile
+  const totalStaticTokens = promptTokens + skillsTokens + guardrailTokens
+  const staticPct = Math.min(100, Math.round((totalStaticTokens / maxCtx) * 1000) / 10)
+  const triggerBudget = Math.round((maxCtx * thresholdPct) / 100)
+  const availableForHistoryTokens = Math.max(0, triggerBudget - totalStaticTokens)
+  let tone: 'emerald' | 'amber' | 'rose' = 'emerald'
+  let verdict = '静态前缀精炼，跨员工 KV 缓存复用极佳，对话可用窗口充裕'
+  if (staticPct >= 28) {
+    tone = 'rose'
+    verdict = '静态前缀偏重（建议精简挂载技能或切更大上下文模型，避免频繁压缩）'
+  } else if (staticPct >= 15) {
+    tone = 'amber'
+    verdict = '静态前缀适中，建议关注长对话压缩阈值与技能数量'
+  }
+  return {
+    promptTokens,
+    skillsTokens,
+    guardrailTokens,
+    totalStaticTokens,
+    maxContextTokens: maxCtx,
+    staticPct,
+    availableForHistoryTokens,
+    tone,
+    verdict,
+  }
 }
