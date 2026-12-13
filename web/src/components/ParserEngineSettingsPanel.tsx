@@ -337,6 +337,7 @@ export default function ParserEngineSettingsPanel() {
                       API Token（可选 {overrides.has_mineru_api_key ? `· 已配置 ${overrides.masked_mineru_api_key}` : ''}）
                     </label>
                     <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                      <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                       <input
                         id="parser-mineru-key"
                         name="mineru_key"
@@ -358,6 +359,7 @@ export default function ParserEngineSettingsPanel() {
                     MinerU Cloud API Key {overrides.has_mineru_cloud_api_key ? `（已配置 ${overrides.masked_mineru_cloud_key}）` : ''}
                   </label>
                   <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                     <input
                       id="parser-mineru-cloud-key"
                       name="mineru_cloud_key"
@@ -405,6 +407,7 @@ export default function ParserEngineSettingsPanel() {
                     PaddleOCR-VL Cloud API Key {overrides.has_paddleocr_cloud_key ? `（已配置 ${overrides.masked_paddleocr_cloud_key}）` : ''}
                   </label>
                   <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                     <input
                       id="parser-paddle-cloud-key"
                       name="paddle_cloud_key"

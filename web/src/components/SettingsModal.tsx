@@ -1105,16 +1105,41 @@ export default function SettingsModal({
             {/* 6. PLATFORM VERSION & HEALTH */}
             {section === 'about' && (
               <div className="max-w-3xl space-y-5 p-7">
-                <div>
-                  <h2 className="text-lg font-semibold text-[#1D2129]">版本与平台运行状态</h2>
-                  <p className="mt-1 text-xs text-[#86909C]">
-                    CorpDock（企坞）面向 100 人以下中小企业的全链路可插拔企业 AI Agent 工作台 · Apache-2.0 开源协议
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold text-[#1D2129]">版本与平台运行状态</h2>
+                    <p className="mt-1 text-xs text-[#86909C]">
+                      CorpDock（企坞）面向 100 人以下中小企业的全链路可插拔企业 AI 办公工作台 · Apache-2.0 开源协议
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lines = [
+                        `CorpDock Version: v${health.version || '0.1.142'}`,
+                        `Status: ${health.status || 'unknown'} | Storage: ${health.storage_driver || 'rustfs'} | Parser: ${health.parser_driver || 'docreader-grpc'}`,
+                        diagInfo
+                          ? `Go Runtime: ${diagInfo.go_version || '-'} | Goroutines: ${diagInfo.goroutines ?? '-'} | Heap: ${Number(diagInfo.heap_alloc_mb || 0).toFixed(2)} MiB | Auth: ${diagInfo.auth_mode || '-'}`
+                          : 'Go Runtime: (diagnostics unavailable)',
+                        diagInfo?.postgres
+                          ? `PostgreSQL 17: size=${diagInfo.postgres.database_size || '-'} | indexes=${diagInfo.postgres.total_indexes ?? '-'} | HNSW=${diagInfo.postgres.hnsw_vector_idx ? 'ready' : 'pending'}`
+                          : '',
+                        `Active Drivers (${Object.keys(driversInfo || {}).length}): ${Object.entries(driversInfo || {}).map(([k, v]) => `${k}=${v}`).join('; ')}`,
+                        `Readiness: ${diagInfo ? `${diagInfo.readiness_passed}/${diagInfo.readiness_total}` : '-'} (zero-secret diagnostic snapshot)`,
+                      ].filter(Boolean)
+                      navigator.clipboard?.writeText(lines.join('\n'))
+                      notify('已复制零密钥排障诊断快照（可直接贴入 GitHub Issue）')
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    复制排障诊断快照
+                  </button>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.121'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.142'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>

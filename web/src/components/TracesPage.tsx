@@ -1291,6 +1291,7 @@ export default function TracesPage({
                     className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
                   />
                   <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                     <input
                       id="obs-langfuse-secret-key"
                       name="langfuse_secret_key"

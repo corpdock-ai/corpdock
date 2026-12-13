@@ -1137,6 +1137,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                 LightRAG API Key {lrCfg.has_lightrag_key ? '（已加密）' : '（可选）'}
               </label>
               <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                 <input
                   id="kg-lr-api-key"
                   name="kg_lr_api_key"

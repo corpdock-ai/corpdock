@@ -1250,6 +1250,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                         className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-[11px]"
                       />
                       <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                        <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                         <input
                           id="skills-ide-env-val"
                           name="ide_env_val"

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.142] - 2026-12-13
+
+### Added
+- **一键复制零密钥排障诊断快照**：在「设置 → 版本与平台运行状态」新增「复制排障诊断快照」按钮，一键汇总服务版本、Go 运行态、PG17 索引、10 驱动清单与生产就绪度（严格零密钥），方便管理员提 Issue 或内部巡检。
+- **外链分享防泄漏 Go 竞态单测 & 全站表单无障碍 100% 清零**：新增 `share_handlers_test.go` 验证脱敏分享快照严格剥离手机号/身份证/密钥/思考链/工具原始参数，并完成剩余 6 个组件共 10 处密码表单无障碍字段补齐。
+
 ## [0.1.141] - 2026-12-13
 
 ### Added

@@ -1232,6 +1232,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                       密钥明文（自动 AES-256-GCM 加密）
                     </label>
                     <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                      <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                       <input
                         id="assets-cred-secret"
                         name="credential_secret"
@@ -1371,6 +1372,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                   输入新密钥明文
                 </label>
                 <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                  <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                   <input
                     id="assets-rotate-secret"
                     name="rotate_secret"

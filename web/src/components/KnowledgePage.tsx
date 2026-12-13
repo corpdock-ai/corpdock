@@ -763,6 +763,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                   API Key {plugins.rerank_has_key ? `(${plugins.rerank_masked_key})` : '(未配置)'}
                 </label>
                 <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                  <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                   <input
                     id="kbp-rerank-key"
                     name="rerank_api_key"
@@ -841,6 +842,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                   RAGFlow API Key {plugins.ragflow_has_key ? `(${plugins.ragflow_masked_key})` : '(未配置)'}
                 </label>
                 <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                  <input type="text" name="hidden_username" autoComplete="username" value="corpdock-secret" readOnly hidden aria-hidden="true" tabIndex={-1} />
                   <input
                     id="kbp-ragflow-key"
                     name="ragflow_api_key"
