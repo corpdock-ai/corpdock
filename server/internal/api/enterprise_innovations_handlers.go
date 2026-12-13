@@ -94,6 +94,8 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 			"savings_pct":        0,
 			"total_credits_30d":  0.0,
 			"total_tokens_30d":   int64(0),
+			"cached_tokens_30d":  int64(0),
+			"cache_hit_pct":      0,
 		},
 		"adoption": map[string]any{
 			"total_employees":      0,
@@ -189,6 +191,20 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 		satPct = int(math.Round(float64(upCnt) * 100 / float64(upCnt+downCnt)))
 	}
 
+	var promptTok30d, cachedTok30d int64
+	_ = s.store.Pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COALESCE(SUM(l.prompt_tokens), 0), COALESCE(SUM(l.cached_tokens), 0)
+		FROM billing_ledger l
+		LEFT JOIN users u ON u.id = l.user_id
+		WHERE l.tx_type = 'consumption'
+		  AND l.created_at >= NOW() - INTERVAL '30 days'
+		  AND (%s)
+	`, userWhere), userArgs...).Scan(&promptTok30d, &cachedTok30d)
+	cacheHitPct := 0
+	if promptTok30d > 0 && cachedTok30d > 0 {
+		cacheHitPct = int(math.Min(100, math.Round(float64(cachedTok30d)*100/float64(promptTok30d))))
+	}
+
 	resp["savings"] = map[string]any{
 		"seat_benchmark_cny": 198.0,
 		"active_seats":       billableSeats,
@@ -199,6 +215,8 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 		"savings_pct":        savingsPct,
 		"total_credits_30d":  math.Round(totalCredits30d*1000) / 1000,
 		"total_tokens_30d":   totalTokens30d,
+		"cached_tokens_30d":  cachedTok30d,
+		"cache_hit_pct":      cacheHitPct,
 	}
 	resp["adoption"] = map[string]any{
 		"total_employees":      totalEmp,

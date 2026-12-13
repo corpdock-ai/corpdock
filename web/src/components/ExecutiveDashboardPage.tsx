@@ -40,6 +40,8 @@ interface ExecSummary {
     savings_pct: number
     total_credits_30d: number
     total_tokens_30d: number
+    cached_tokens_30d?: number
+    cache_hit_pct?: number
   }
   adoption: {
     total_employees: number
@@ -489,6 +491,14 @@ export default function ExecutiveDashboardPage({
             <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[11px] font-semibold text-[#0B7A56]">
               省 {sav?.savings_pct ?? 0}%
             </span>
+            {Number(sav?.cache_hit_pct || 0) > 0 && (
+              <span
+                className="rounded-full bg-white px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B7A56] shadow-2xs"
+                title={`近 30 天静态前缀 KV 缓存累计命中 ${Number(sav?.cached_tokens_30d || 0).toLocaleString()} Tokens`}
+              >
+                ⚡ 缓存 {sav?.cache_hit_pct}%
+              </span>
+            )}
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[#52525B]">
             <span className="truncate">
