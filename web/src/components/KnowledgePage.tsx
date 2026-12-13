@@ -6,7 +6,9 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   BookOpen,
+  Check,
   CheckCircle2,
+  Copy,
   Database,
   Download,
   Edit3,
@@ -300,6 +302,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
     latency_ms: number
   } | null>(null)
   const [searching, setSearching] = useState(false)
+  const [diagCopied, setDiagCopied] = useState(false)
 
   // Detail: Settings form + Live Chunk Debugger
   const [cfgForm, setCfgForm] = useState<Partial<KBItem>>({})
@@ -1866,6 +1869,57 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                   />
                 </div>
               </div>
+              <div className="space-y-1.5 border-t border-[#F2F3F5] pt-2.5">
+                <div className="text-[11px] font-medium text-[#4E5969]">一键场景策略预设</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    {
+                      label: '精准制度',
+                      hint: '重关键词+高阈值',
+                      apply: () => {
+                        setTestMode('hybrid')
+                        setTestVecW(0.4)
+                        setTestThreshold(0.25)
+                        setTestMMR(false)
+                        setTestHyDE(false)
+                      },
+                    },
+                    {
+                      label: '均衡推荐',
+                      hint: '混合+MMR去重',
+                      apply: () => {
+                        setTestMode('hybrid')
+                        setTestVecW(0.65)
+                        setTestThreshold(0.15)
+                        setTestMMR(true)
+                        setTestHyDE(false)
+                      },
+                    },
+                    {
+                      label: '语义拓展',
+                      hint: '重向量+HyDE+邻域',
+                      apply: () => {
+                        setTestMode('hybrid')
+                        setTestVecW(0.8)
+                        setTestThreshold(0.1)
+                        setTestMMR(true)
+                        setTestHyDE(true)
+                        setTestNeighborWindow(true)
+                      },
+                    },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      title={preset.hint}
+                      onClick={preset.apply}
+                      className="rounded-lg border border-[#EAECEF] bg-[#F8F9FA] px-2 py-1.5 text-[11px] font-medium text-[#1D2129] transition hover:border-[#0D9468] hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <button
                 onClick={runRetrievalTest}
                 disabled={searching}
@@ -1895,9 +1949,52 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                       </span>
                     )}
                   </div>
-                  <span className="font-mono text-[#4E5969]">
-                    命中 {searchResult.items.length} 条 · 耗时 {searchResult.latency_ms}ms
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[#4E5969]">
+                      命中 {searchResult.items.length} 条 · 耗时 {searchResult.latency_ms}ms
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const payload = {
+                          query,
+                          params: {
+                            dept: testDept,
+                            mode: testMode,
+                            top_k: testTopK,
+                            vector_weight: testVecW,
+                            threshold: testThreshold,
+                            mmr: testMMR,
+                            rerank: testRerankMode,
+                            hyde: testHyDE,
+                            neighbor_window: testNeighborWindow ? 1 : 0,
+                          },
+                          engine_used: searchResult.engine_used,
+                          rerank_driver: searchResult.rerank_driver || '',
+                          latency_ms: searchResult.latency_ms,
+                          hit_count: searchResult.items.length,
+                          hits: searchResult.items.map((h, idx) => ({
+                            rank: idx + 1,
+                            title: h.title,
+                            heading_path: h.heading_path,
+                            match_type: h.match_type,
+                            score: Number(h.score.toFixed(4)),
+                            vector_score: Number(h.vector_score.toFixed(4)),
+                            keyword_score: Number(h.keyword_score.toFixed(4)),
+                            rrf_score: Number(h.rrf_score.toFixed(4)),
+                            rerank_score: Number(h.rerank_score.toFixed(4)),
+                          })),
+                        }
+                        navigator.clipboard?.writeText(JSON.stringify(payload, null, 2))
+                        setDiagCopied(true)
+                        setTimeout(() => setDiagCopied(false), 2000)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#C5E6D8] bg-white px-2 py-0.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                    >
+                      {diagCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      {diagCopied ? '已复制诊断' : '复制诊断 JSON'}
+                    </button>
+                  </div>
                 </div>
               )}
 

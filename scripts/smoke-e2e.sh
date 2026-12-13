@@ -650,6 +650,7 @@ c_up, b_up, _ = http_req(
     "/api/v1/knowledge-bases/kb-company/documents",
     token=t_admin,
     body={"filename": "smoke-rev-policy.md", "content": "# 2026 临时制度 v1\n\n差旅住宿标准：一线城市 500 元/晚。"},
+    timeout=30,
 )
 rev_doc_id = (json.loads(b_up).get("document_id") or json.loads(b_up).get("id") or "") if c_up in (200, 201) else ""
 rev_roundtrip_ok = False
@@ -894,6 +895,22 @@ check("sessions batch-delete handles non-existent IDs idempotently -> 200", c ==
 c, b, _ = http_req("GET", "/api/v1/api-keys", token=t_admin)
 ak89 = json.loads(b) if c == 200 else {}
 check("admin GET /api/v1/api-keys exposes expiring_soon_count -> 200", c == 200 and isinstance(ak89.get("expiring_soon_count"), int) and isinstance(ak89.get("items"), list), f"status={c}")
+
+# 16v. Sprint 90: Hybrid Retrieval Score Breakdown Diagnostic Schema
+c, b, _ = http_req(
+    "POST",
+    "/api/v1/knowledge-bases/search",
+    token=t_admin,
+    body={"kb_ids": ["kb-company"], "query": "差旅住宿报销标准", "top_k": 3},
+    timeout=25,
+)
+sr90 = json.loads(b) if c == 200 else {}
+sr90_items = sr90.get("items") or []
+check(
+    "hybrid KB search returns engine_used & per-chunk score breakdown -> 200",
+    c == 200 and bool(sr90.get("engine_used")) and len(sr90_items) >= 1 and "vector_score" in sr90_items[0] and "keyword_score" in sr90_items[0],
+    f"status={c} hits={len(sr90_items)}",
+)
 
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)

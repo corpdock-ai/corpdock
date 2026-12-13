@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Brain,
   Check,
   CheckCircle2,
   Copy,
   Download,
+  FileText,
   Pencil,
   Plus,
+  Search,
   Slash,
   Sparkles,
   Trash2,
@@ -14,6 +16,7 @@ import {
   X,
 } from 'lucide-react'
 import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON, downloadWithAuth, getActiveUserId } from '../lib/api'
+import { buildMemoriesMarkdown, parseCommandPackJSON } from '../lib/commandPack'
 
 interface Props {
   kbs: KBItem[]
@@ -80,6 +83,9 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
   const [commands, setCommands] = useState<CustomCommandItem[]>([])
   const [memories, setMemories] = useState<UserMemoryItem[]>([])
   const [memCatFilter, setMemCatFilter] = useState('')
+  const [memSearch, setMemSearch] = useState('')
+  const [importingCmds, setImportingCmds] = useState(false)
+  const cmdImportRef = useRef<HTMLInputElement>(null)
   const [toast, setToast] = useState('')
 
   // Command Modal
@@ -265,7 +271,59 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
     loadAll()
   }
 
-  const filteredMems = memories.filter((m) => !memCatFilter || m.category === memCatFilter)
+  async function handleImportCommandPackFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setImportingCmds(true)
+    try {
+      const raw = await file.text()
+      const parsed = parseCommandPackJSON(
+        raw,
+        commands.map((c) => c.name),
+      )
+      if (parsed.items.length === 0) {
+        notify(
+          parsed.skippedDuplicates > 0
+            ? `已跳过 ${parsed.skippedDuplicates} 条同名指令，无新增条目`
+            : '未解析出有效指令，请确认 JSON 数组包含 name 和 prompt_template',
+        )
+        return
+      }
+      let created = 0
+      for (const item of parsed.items) {
+        await apiJSON('/api/v1/commands', { method: 'POST', body: JSON.stringify(item) })
+        created++
+      }
+      notify(
+        `已导入 ${created} 条团队指令${parsed.skippedDuplicates ? `（跳过 ${parsed.skippedDuplicates} 条重名）` : ''}`,
+      )
+      loadAll()
+    } catch (err: any) {
+      notify('导入指令 JSON 失败：' + (err?.message || '格式无效'))
+    } finally {
+      setImportingCmds(false)
+      if (cmdImportRef.current) cmdImportRef.current.value = ''
+    }
+  }
+
+  function handleExportMemoriesMarkdown() {
+    const md = buildMemoriesMarkdown(memories)
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-memories-${new Date().toISOString().slice(0, 10)}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify(`已导出 ${memories.length} 条长期记忆 Markdown`)
+  }
+
+  const normalizedMemQuery = memSearch.trim().toLowerCase()
+  const filteredMems = memories.filter(
+    (m) =>
+      (!memCatFilter || m.category === memCatFilter) &&
+      (!normalizedMemQuery || m.content.toLowerCase().includes(normalizedMemQuery)),
+  )
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
@@ -332,6 +390,23 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
                 场景模板库 ({SMB_COMMAND_PRESETS.length})
               </button>
+              <input
+                ref={cmdImportRef}
+                type="file"
+                accept="application/json,.json"
+                aria-label="导入团队指令 JSON 文件"
+                onChange={handleImportCommandPackFile}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={importingCmds}
+                onClick={() => cmdImportRef.current?.click()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {importingCmds ? '导入中...' : '导入 JSON'}
+              </button>
               <button
                 type="button"
                 disabled={commands.length === 0}
@@ -373,6 +448,15 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
               >
                 <Upload className="h-3.5 w-3.5" />
                 从其他 AI 导入
+              </button>
+              <button
+                type="button"
+                disabled={memories.length === 0}
+                onClick={handleExportMemoriesMarkdown}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                导出 Markdown
               </button>
               <button
                 type="button"
@@ -548,30 +632,43 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
       {/* TAB 2: LONG-TERM MEMORIES */}
       {tab === 'memories' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setMemCatFilter('')}
-              className={`rounded-full border px-3 py-1 text-xs ${
-                memCatFilter === ''
-                  ? 'border-[#0D9468] bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                  : 'border-[#E5E7EB] bg-white text-[#4E5969]'
-              }`}
-            >
-              全部 ({memories.length})
-            </button>
-            {Object.entries(MEM_CATEGORIES).map(([k, meta]) => (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                key={k}
-                onClick={() => setMemCatFilter(k)}
+                onClick={() => setMemCatFilter('')}
                 className={`rounded-full border px-3 py-1 text-xs ${
-                  memCatFilter === k
+                  memCatFilter === ''
                     ? 'border-[#0D9468] bg-[#EEF7F3] font-medium text-[#0B7A56]'
                     : 'border-[#E5E7EB] bg-white text-[#4E5969]'
                 }`}
               >
-                {meta.label} ({memories.filter((m) => m.category === k).length})
+                全部 ({memories.length})
               </button>
-            ))}
+              {Object.entries(MEM_CATEGORIES).map(([k, meta]) => (
+                <button
+                  key={k}
+                  onClick={() => setMemCatFilter(k)}
+                  className={`rounded-full border px-3 py-1 text-xs ${
+                    memCatFilter === k
+                      ? 'border-[#0D9468] bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                      : 'border-[#E5E7EB] bg-white text-[#4E5969]'
+                  }`}
+                >
+                  {meta.label} ({memories.filter((m) => m.category === k).length})
+                </button>
+              ))}
+            </div>
+            <div className="relative min-w-[200px]">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
+              <input
+                type="search"
+                aria-label="搜索长期记忆"
+                value={memSearch}
+                onChange={(e) => setMemSearch(e.target.value)}
+                placeholder="搜索记忆内容..."
+                className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129] outline-none focus:border-[#0D9468]"
+              />
+            </div>
           </div>
 
           <div className="space-y-2.5">
