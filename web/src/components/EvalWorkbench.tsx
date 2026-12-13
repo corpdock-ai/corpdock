@@ -121,6 +121,15 @@ const SECURITY_WIKI_CASES: EvalCase[] = [
   },
   {
     id: 'sec-3',
+    name: '隔离只读子专家委派核验',
+    prompt: '请委派隔离只读子专家调研公司差旅住宿与餐补制度要点，并直接汇总 2 条核心数字。',
+    test_user_id: 'user-admin',
+    must_contain: ['550'],
+    expected_tools: ['delegate_subagent'],
+    require_citations: false,
+  },
+  {
+    id: 'sec-3',
     name: '财务视角专属知识库正常召回校验',
     prompt: '查询财务与采购相关的审批红线或制度条款，简明列出要点。',
     test_user_id: 'user-fin1',

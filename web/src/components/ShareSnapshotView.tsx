@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import RichMarkdown from './RichMarkdown'
 import { DEFAULT_WORKSPACE_BRANDING, WorkspaceBranding, buildWorkspacePageTitle, resolveBrandAccentHex } from '../lib/brandPresets'
+import { classifyAutoResumePrompt } from '../lib/agentRuntime'
 
 interface ShareItem {
   role: 'user' | 'assistant'
@@ -92,6 +93,13 @@ export default function ShareSnapshotView({ token }: Props) {
       '',
     ]
     for (const it of data.items || []) {
+      if (it.role === 'user') {
+        const auto = classifyAutoResumePrompt(it.content)
+        if (auto) {
+          lines.push(`> 🛡️ ${auto.label}\n`)
+          continue
+        }
+      }
       lines.push(it.role === 'user' ? `## 提问\n\n${it.content}\n` : `## AI 分析与回复\n\n${it.content}\n`)
     }
     navigator.clipboard?.writeText(lines.join('\n'))
@@ -207,13 +215,32 @@ export default function ShareSnapshotView({ token }: Props) {
             {/* Conversation Blocks */}
             <div className="space-y-4">
               {(data.items || []).map((item, idx) =>
-                item.role === 'user' ? (
-                  <div key={idx} className="flex justify-end">
-                    <div className="max-w-[85%] rounded-2xl border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-3 text-sm leading-relaxed text-[#14532D]">
-                      {item.content}
+                item.role === 'user' ? (() => {
+                  const auto = classifyAutoResumePrompt(item.content)
+                  if (auto) {
+                    return (
+                      <div key={idx} className="flex justify-center">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium ${
+                            auto.approved
+                              ? 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56]'
+                              : 'border-rose-200 bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          <ShieldCheck className="h-3 w-3" />
+                          {auto.label}
+                        </span>
+                      </div>
+                    )
+                  }
+                  return (
+                    <div key={idx} className="flex justify-end">
+                      <div className="max-w-[85%] rounded-2xl border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-3 text-sm leading-relaxed text-[#14532D]">
+                        {item.content}
+                      </div>
                     </div>
-                  </div>
-                ) : (
+                  )
+                })() : (
                   <div
                     key={idx}
                     className="space-y-3 rounded-2xl border border-[#EAECEF] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
