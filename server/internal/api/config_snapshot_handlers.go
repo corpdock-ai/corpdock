@@ -96,24 +96,28 @@ func (s *Server) handleExportConfigSnapshot(w http.ResponseWriter, r *http.Reque
 		rows.Close()
 	}
 
-	// 3. Agents metadata (zero secret)
+	// 3. Agents metadata (zero secret, including Round 3 runtime/HITL/context guardrails)
 	agents := make([]map[string]any, 0)
 	if rows, err := s.store.Pool.Query(ctx, `
 		SELECT id, slug, name, COALESCE(version,'v1.0.0'), enabled, sandbox_enabled,
 		       COALESCE(network_policy,'restricted'), COALESCE(publish_scope,'company'),
-		       COALESCE(rerank_mode,'auto'), rag_top_k, max_iterations
+		       COALESCE(rerank_mode,'auto'), rag_top_k, max_iterations,
+		       COALESCE(approval_policy,'auto_safe'), COALESCE(compaction_threshold_pct,75),
+		       COALESCE(enable_loop_guard,TRUE), COALESCE(max_output_tokens,4096)
 		FROM agents ORDER BY created_at ASC
 	`); err == nil {
 		for rows.Next() {
-			var id, slug, name, version, netPol, scope, rerank string
-			var enabled, sandbox bool
-			var topK, maxIter int
-			if rows.Scan(&id, &slug, &name, &version, &enabled, &sandbox, &netPol, &scope, &rerank, &topK, &maxIter) == nil {
+			var id, slug, name, version, netPol, scope, rerank, apprPol string
+			var enabled, sandbox, loopGuard bool
+			var topK, maxIter, compactPct, maxOut int
+			if rows.Scan(&id, &slug, &name, &version, &enabled, &sandbox, &netPol, &scope, &rerank, &topK, &maxIter, &apprPol, &compactPct, &loopGuard, &maxOut) == nil {
 				agents = append(agents, map[string]any{
 					"id": id, "slug": slug, "name": name, "version": version,
 					"enabled": enabled, "sandbox_enabled": sandbox,
 					"network_policy": netPol, "publish_scope": scope,
 					"rerank_mode": rerank, "rag_top_k": topK, "max_iterations": maxIter,
+					"approval_policy": apprPol, "compaction_threshold_pct": compactPct,
+					"enable_loop_guard": loopGuard, "max_output_tokens": maxOut,
 				})
 			}
 		}
@@ -180,6 +184,9 @@ func (s *Server) handleExportConfigSnapshot(w http.ResponseWriter, r *http.Reque
 		rows.Close()
 	}
 
+	var hitlSkillsCount int
+	_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM skills WHERE enabled=TRUE AND require_approval=TRUE`).Scan(&hitlSkillsCount)
+
 	snapshot := map[string]any{
 		"schema_version": "corpdock.config-snapshot.v1",
 		"app_version":    "0.1.205",
@@ -193,6 +200,7 @@ func (s *Server) handleExportConfigSnapshot(w http.ResponseWriter, r *http.Reque
 			"agents":             len(agents),
 			"knowledge_bases":    len(kbs),
 			"enabled_skills":     skillsCount,
+			"hitl_skills":        hitlSkillsCount,
 			"enabled_connectors": connectorsCount,
 			"enabled_tasks":      automationsCount,
 		},

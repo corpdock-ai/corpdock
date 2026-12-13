@@ -14,6 +14,8 @@ test('buildCompanyRolloutMarkdown includes portal URL, KBs, agents, and 3-step q
   assert.match(md, /\*\*公司通用制度与员工手册\*\*（12 篇文档）/)
   assert.match(md, /企业制度与合规助手/)
   assert.match(md, /飞书\/钉钉\/企业微信/)
+  assert.match(md, /\/compact/)
+  assert.match(md, /人工确认卡/)
 })
 
 test('buildCompanyRolloutHTML produces standalone printable HTML and escapes XSS chars', () => {
@@ -28,6 +30,8 @@ test('buildCompanyRolloutHTML produces standalone printable HTML and escapes XSS
   assert.doesNotMatch(html, /<script>alert\(1\)<\/script>/)
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;制度库/)
   assert.match(html, /财务助手/)
+  assert.match(html, /\/uncompact/)
+  assert.match(html, /人工确认卡/)
 })
 
 test('buildCompanyRolloutMarkdown handles empty KB and agent lists gracefully', () => {
