@@ -103,6 +103,7 @@ type RequestPrincipal struct {
 	MonthlyBudgetUSD float64  `json:"monthly_budget_usd"`
 	UsedBudgetUSD    float64  `json:"used_budget_usd"`
 	HasPassword      bool     `json:"has_password"`
+	TokenVersion     int      `json:"token_version"`
 	AuthSource       string   `json:"auth_source"` // jwt | header | default
 }
 
@@ -128,6 +129,7 @@ func PrincipalFromContext(ctx context.Context) RequestPrincipal {
 		DepartmentName: "总公司（全员）",
 		DeptChain:      []string{"dept-root"},
 		Status:         "active",
+		TokenVersion:   1,
 		AuthSource:     "default",
 	}
 }
@@ -136,14 +138,38 @@ type jwtPayload struct {
 	Sub  string `json:"sub"`
 	Role string `json:"role"`
 	Dept string `json:"dept"`
+	Tv   int    `json:"tv,omitempty"`
 	Iat  int64  `json:"iat"`
 	Exp  int64  `json:"exp"`
 }
 
-// SignPrincipalToken issues a compact HS256 JWT signed with masterKey (pure Go stdlib, zero extra deps).
+// IsTokenVersionValid enforces server-side instant JWT revocation.
+// Legacy tokens minted before migration 016 (claimTv == 0) remain valid only while
+// the user's token_version is still at its initial value (1); once revoked or password
+// rotated (token_version >= 2), only tokens with the exact matching tv are accepted.
+func IsTokenVersionValid(claimTv, currentVersion int) bool {
+	if currentVersion <= 0 {
+		currentVersion = 1
+	}
+	if claimTv <= 0 {
+		return currentVersion == 1
+	}
+	return claimTv == currentVersion
+}
+
+// SignPrincipalToken issues a compact HS256 JWT signed with masterKey (version 1 default).
 func SignPrincipalToken(masterKey string, userID, role, deptID string, ttl time.Duration) (string, error) {
+	return SignPrincipalTokenWithVersion(masterKey, userID, role, deptID, 1, ttl)
+}
+
+// SignPrincipalTokenWithVersion issues an HS256 JWT bound to the user's current token_version
+// so admins (or the user themselves) can instantaneously revoke all previously minted tokens.
+func SignPrincipalTokenWithVersion(masterKey string, userID, role, deptID string, tokenVersion int, ttl time.Duration) (string, error) {
 	if strings.TrimSpace(masterKey) == "" {
 		return "", errors.New("master key required for token signing")
+	}
+	if tokenVersion <= 0 {
+		tokenVersion = 1
 	}
 	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
 	now := time.Now().Unix()
@@ -151,6 +177,7 @@ func SignPrincipalToken(masterKey string, userID, role, deptID string, ttl time.
 		Sub:  userID,
 		Role: role,
 		Dept: deptID,
+		Tv:   tokenVersion,
 		Iat:  now,
 		Exp:  now + int64(ttl.Seconds()),
 	})
@@ -238,6 +265,7 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 		DepartmentName: "总公司（全员）",
 		DeptChain:      []string{"dept-root"},
 		Status:         "active",
+		TokenVersion:   1,
 		AuthSource:     authSource,
 	}
 	if s.store == nil {
@@ -252,13 +280,15 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 	err := s.store.Pool.QueryRow(ctx, `
 		SELECT u.id, u.username, u.display_name, COALESCE(u.email,''), u.role,
 		       COALESCE(u.department_id,'dept-root'), COALESCE(d.name,'总公司（全员）'),
-		       u.status, u.monthly_budget_usd, u.used_budget_usd, COALESCE(u.password_hash,'')
+		       u.status, u.monthly_budget_usd, u.used_budget_usd, COALESCE(u.password_hash,''),
+		       COALESCE(u.token_version, 1)
 		FROM users u
 		LEFT JOIN departments d ON d.id = u.department_id
 		WHERE u.id = $1
 	`, userID).Scan(
 		&p.UserID, &p.Username, &p.DisplayName, &p.Email, &p.Role,
 		&p.DepartmentID, &p.DepartmentName, &p.Status, &p.MonthlyBudgetUSD, &p.UsedBudgetUSD, &pwHash,
+		&p.TokenVersion,
 	)
 	if err != nil {
 		return RequestPrincipal{}, false
@@ -294,6 +324,7 @@ func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
 
 		var targetUserID string
 		var authSource string
+		var jwtClaims *jwtPayload
 
 		// 1. Check Bearer JWT first
 		if authz := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(strings.ToLower(authz), "bearer ") {
@@ -308,6 +339,7 @@ func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
 			}
 			targetUserID = claims.Sub
 			authSource = "jwt"
+			jwtClaims = claims
 		}
 
 		// 2. Optional self-hosted/workspace persona header when auth_mode != required
@@ -345,6 +377,15 @@ func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
 			if !ok {
 				principal = PrincipalFromContext(r.Context())
 			}
+		}
+
+		// Zero-Trust Instant JWT Revocation: reject tokens minted before password rotation or admin force-logout
+		if authSource == "jwt" && jwtClaims != nil && !IsTokenVersionValid(jwtClaims.Tv, principal.TokenVersion) {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{
+				"error": "当前登录会话已被吊销或已修改密码，请重新登录",
+				"code":  "token_revoked",
+			})
+			return
 		}
 
 		// REAL Enterprise Instant Offboarding Enforcement: disabled users are blocked immediately across ALL business APIs!
@@ -473,7 +514,7 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	token, err := SignPrincipalToken(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, 7*24*time.Hour)
+	token, err := SignPrincipalTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, p.TokenVersion, 7*24*time.Hour)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -513,7 +554,7 @@ func (s *Server) handleAuthSetPassword(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可清空密码"})
 			return
 		}
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET password_hash='', password_updated_at=NOW() WHERE id=$1`, targetUID)
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET password_hash='', token_version=COALESCE(token_version,1)+1, password_updated_at=NOW() WHERE id=$1`, targetUID)
 		s.audit(r.Context(), r, "auth_password_cleared", "user", targetUID, nil)
 		writeJSON(w, http.StatusOK, map[string]any{"user_id": targetUID, "has_password": false})
 		return
@@ -531,17 +572,89 @@ func (s *Server) handleAuthSetPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	_, err = s.store.Pool.Exec(r.Context(), `UPDATE users SET password_hash=$2, password_updated_at=NOW() WHERE id=$1`, targetUID, hashed)
+	var newTokenVer int
+	err = s.store.Pool.QueryRow(r.Context(), `UPDATE users SET password_hash=$2, token_version=COALESCE(token_version,1)+1, password_updated_at=NOW() WHERE id=$1 RETURNING token_version`, targetUID, hashed).Scan(&newTokenVer)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "auth_password_updated", "user", targetUID, map[string]any{"self_service": targetUID == p.UserID})
-	writeJSON(w, http.StatusOK, map[string]any{"user_id": targetUID, "has_password": true})
+	s.audit(r.Context(), r, "auth_password_updated", "user", targetUID, map[string]any{"self_service": targetUID == p.UserID, "token_version": newTokenVer})
+	resp := map[string]any{"user_id": targetUID, "has_password": true, "token_version": newTokenVer}
+	if targetUID == p.UserID {
+		if fresh, fErr := SignPrincipalTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, newTokenVer, 7*24*time.Hour); fErr == nil {
+			resp["token"] = fresh
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// handleRevokeUserSessions lets a super_admin immediately invalidate all JWT tokens previously issued to target user.
+func (s *Server) handleRevokeUserSessions(w http.ResponseWriter, r *http.Request) {
+	targetID := strings.TrimSpace(r.PathValue("id"))
+	if targetID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少目标员工 ID"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "user_id": targetID, "token_version": 2})
+		return
+	}
+	var newVer int
+	var displayName string
+	err := s.store.Pool.QueryRow(r.Context(), `
+		UPDATE users
+		SET token_version = COALESCE(token_version, 1) + 1, updated_at = NOW()
+		WHERE id = $1
+		RETURNING token_version, COALESCE(display_name, username)
+	`, targetID).Scan(&newVer, &displayName)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到该员工账号"})
+		return
+	}
+	s.audit(r.Context(), r, "revoke_user_sessions", "user", targetID, map[string]any{
+		"display_name":  displayName,
+		"token_version": newVer,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"user_id":       targetID,
+		"display_name":  displayName,
+		"token_version": newVer,
+		"message":       "已立即吊销该员工的全部登录会话，对方需重新登录",
+	})
+}
+
+// handleRevokeMySessions lets any authenticated employee immediately sign out across all browsers & devices.
+func (s *Server) handleRevokeMySessions(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "user_id": p.UserID, "token_version": p.TokenVersion + 1})
+		return
+	}
+	var newVer int
+	err := s.store.Pool.QueryRow(r.Context(), `
+		UPDATE users
+		SET token_version = COALESCE(token_version, 1) + 1, updated_at = NOW()
+		WHERE id = $1
+		RETURNING token_version
+	`, p.UserID).Scan(&newVer)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "吊销登录设备失败：" + err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "revoke_my_sessions", "user", p.UserID, map[string]any{
+		"token_version": newVer,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"user_id":       p.UserID,
+		"token_version": newVer,
+		"message":       "已退出您的全部登录设备",
+	})
 }
 
 func (s *Server) handleSeedDemoTemplates(w http.ResponseWriter, r *http.Request) {

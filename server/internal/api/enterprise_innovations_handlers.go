@@ -964,8 +964,8 @@ func (s *Server) handleOffboardUserHandover(w http.ResponseWriter, r *http.Reque
 	}
 	defer tx.Rollback(ctx)
 
-	// 1. Instant 3-IM + Web lockout
-	if _, err := tx.Exec(ctx, `UPDATE users SET status='disabled' WHERE id=$1`, targetID); err != nil {
+	// 1. Instant 3-IM + Web lockout + JWT token version invalidation
+	if _, err := tx.Exec(ctx, `UPDATE users SET status='disabled', token_version=COALESCE(token_version,1)+1 WHERE id=$1`, targetID); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "停权账号失败：" + err.Error()})
 		return
 	}
@@ -1882,7 +1882,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.150",
+		"version":     "0.1.151",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",

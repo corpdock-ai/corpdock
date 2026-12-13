@@ -453,7 +453,8 @@ func (s *Server) handleCreateDepartment(w http.ResponseWriter, r *http.Request) 
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT u.id, u.username, u.display_name, u.email, COALESCE(u.department_id,''), COALESCE(d.name,''),
-		       u.role, u.status, u.monthly_budget_usd, u.used_budget_usd, (COALESCE(u.password_hash,'') <> '')
+		       u.role, u.status, u.monthly_budget_usd, u.used_budget_usd, (COALESCE(u.password_hash,'') <> ''),
+		       COALESCE(u.token_version, 1)
 		FROM users u
 		LEFT JOIN departments d ON d.id = u.department_id
 		ORDER BY u.created_at ASC
@@ -471,7 +472,8 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 		var id, uname, dname, email, deptID, deptName, role, status string
 		var budget, used float64
 		var hasPassword bool
-		if rows.Scan(&id, &uname, &dname, &email, &deptID, &deptName, &role, &status, &budget, &used, &hasPassword) == nil {
+		var tokenVersion int
+		if rows.Scan(&id, &uname, &dname, &email, &deptID, &deptName, &role, &status, &budget, &used, &hasPassword, &tokenVersion) == nil {
 			canSeePrivate := isAdmin || id == p.UserID
 			row := map[string]any{
 				"id": id, "username": uname, "display_name": dname,
@@ -483,6 +485,7 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 				row["monthly_budget_usd"] = budget
 				row["used_budget_usd"] = used
 				row["has_password"] = hasPassword
+				row["token_version"] = tokenVersion
 				row["im_bindings"] = s.loadUserBindings(r, id)
 			} else {
 				row["im_bindings"] = []map[string]any{}
@@ -607,7 +610,11 @@ func (s *Server) handlePatchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Status != nil {
 		st := strings.TrimSpace(*body.Status)
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET status=$2, updated_at=NOW() WHERE id=$1`, id, st)
+		if st == "disabled" {
+			_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET status=$2, token_version=COALESCE(token_version,1)+1, updated_at=NOW() WHERE id=$1`, id, st)
+		} else {
+			_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET status=$2, updated_at=NOW() WHERE id=$1`, id, st)
+		}
 	}
 	if body.MonthlyBudgetUSD != nil {
 		b := *body.MonthlyBudgetUSD

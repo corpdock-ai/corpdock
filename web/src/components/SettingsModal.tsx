@@ -15,6 +15,7 @@ import {
   HardDrive,
   Info,
   KeyRound,
+  LogOut,
   Radio,
   RefreshCw,
   Save,
@@ -33,6 +34,7 @@ import {
   ModelItem,
   apiJSON,
   downloadWithAuth,
+  setAuthToken,
 } from '../lib/api'
 const ApiGatewayPanel = lazy(() => import('./ApiGatewayPanel'))
 const AssetsPage = lazy(() => import('./AssetsPage'))
@@ -490,13 +492,32 @@ export default function SettingsModal({
                           近 30 天共提问 <strong>{meSummary.queries_30d}</strong> 次 · 历史会话 {meSummary.sessions_count} 组 · 长期记忆 {meSummary.memories_count} 条 · 生效外链 {meSummary.active_shares_count} 条
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => onChangeSection('memory')}
-                        className="rounded-lg border border-[#C5E6D8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
-                      >
-                        管理我的记忆 →
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiJSON('/api/v1/auth/revoke-my-sessions', { method: 'POST' })
+                              setAuthToken('')
+                              notify('已安全退出全部设备的登录态')
+                            } catch (e: any) {
+                              notify('退出设备失败：' + (e?.message || e))
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                          title="立即作废当前账号在所有浏览器和终端的已登录令牌"
+                        >
+                          <LogOut className="h-3 w-3" />
+                          退出所有设备
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onChangeSection('memory')}
+                          className="rounded-lg border border-[#C5E6D8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                        >
+                          管理我的记忆 →
+                        </button>
+                      </div>
                     </div>
                     <div className="mt-3">
                       <div className="flex items-center justify-between text-[11px]">

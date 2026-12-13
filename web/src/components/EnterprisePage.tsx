@@ -294,8 +294,21 @@ export default function EnterprisePage({ section, agents, models, departments, o
     })
     setPwUserId('')
     setPwInput('')
-    notify('员工登录密码已安全更新')
+    notify('员工登录密码已安全更新，并已作废其旧设备登录态')
     loadEnterpriseData()
+  }
+
+  async function revokeUserSessions(u: UserItem) {
+    try {
+      const res = await apiJSON<{ ok: boolean; token_version?: number; message?: string }>(
+        `/api/v1/users/${u.id}/revoke-sessions`,
+        { method: 'POST' },
+      )
+      notify(`已强制踢下线 ${u.display_name}（令牌版本升级至 v${res.token_version ?? 2}，需重新登录）`)
+      loadEnterpriseData()
+    } catch (e: any) {
+      notify('强制踢下线失败：' + (e?.message || e))
+    }
   }
 
   async function toggleUserStatus(u: UserItem) {
@@ -2060,6 +2073,16 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   title="为该员工设置或重置登录密码"
                                 >
                                   {(u as any).has_password ? '重置密码' : '设密码'}
+                                </button>
+                              )}
+                              {u.status === 'active' && (
+                                <button
+                                  type="button"
+                                  onClick={() => revokeUserSessions(u)}
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#4E5969] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
+                                  title="立即作废该员工所有设备上的已签发 JWT 登录令牌"
+                                >
+                                  踢下线
                                 </button>
                               )}
                               {u.status === 'active' && u.id !== 'user-admin' && (

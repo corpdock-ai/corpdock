@@ -635,6 +635,32 @@ check("artifacts batch-zip rejects empty selection -> 400", c == 400, f"got {c}"
 c, b, _ = http_req("POST", "/api/v1/artifacts/batch-zip", token=t_admin, body={"artifact_ids": [f"a-{i}" for i in range(55)]})
 check("artifacts batch-zip rejects >50 items -> 400", c == 400, f"got {c}")
 
+# 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
+c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
+check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/users/user-fin1/revoke-sessions", token=t_sales)
+check("dept_admin blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
+
+c_rev, b_rev, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_admin)
+c_old, b_old, _ = http_req("GET", "/api/v1/auth/me", token=t_sales)
+c_relog, b_relog, _ = http_req("POST", "/api/v1/auth/login", body={"user_id": "user-sales1"})
+t_sales_new = json.loads(b_relog).get("token", "") if c_relog == 200 else ""
+c_new, _, _ = http_req("GET", "/api/v1/auth/me", token=t_sales_new) if t_sales_new else (0, "", {})
+check(
+    "admin force-revoke immediately invalidates old JWT (401 token_revoked) & allows fresh re-login (200)",
+    c_rev == 200 and c_old == 401 and "token_revoked" in b_old and c_new == 200,
+    f"rev={c_rev} old={c_old} body={b_old[:80]} new={c_new}",
+)
+
+c_self, _, _ = http_req("POST", "/api/v1/auth/revoke-my-sessions", token=t_fin)
+c_fin_old, b_fin_old, _ = http_req("GET", "/api/v1/auth/me", token=t_fin)
+check(
+    "member self-service revoke-my-sessions invalidates own JWT immediately -> 401 token_revoked",
+    c_self == 200 and c_fin_old == 401 and "token_revoked" in b_fin_old,
+    f"self={c_self} old={c_fin_old} body={b_fin_old[:80]}",
+)
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

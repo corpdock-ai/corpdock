@@ -980,6 +980,9 @@ export async function apiJSON<T>(url: string, init?: RequestInit): Promise<T> {
       if (parsed?.error) msg = String(parsed.error)
       if (parsed?.code) code = String(parsed.code)
     } catch {}
+    if (res.status === 401 && code === 'token_revoked') {
+      setAuthToken('')
+    }
     throw new ApiError(res.status, msg, code)
   }
   return res.json() as Promise<T>

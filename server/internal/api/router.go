@@ -82,6 +82,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
 	mux.HandleFunc("POST /api/v1/auth/password", s.handleAuthSetPassword)
+	mux.HandleFunc("POST /api/v1/auth/revoke-my-sessions", s.handleRevokeMySessions)
 	mux.HandleFunc("POST /api/v1/system/seed-demo", s.handleSeedDemoTemplates)
 	mux.HandleFunc("GET /api/v1/system/diagnostics", s.handleSystemDiagnostics)
 	mux.HandleFunc("GET /api/v1/search/global", s.handleGlobalSearch)
@@ -324,6 +325,7 @@ func NewServer(
 	mux.HandleFunc("DELETE /api/v1/users/{id}", s.handleDeleteUser)
 	mux.HandleFunc("GET /api/v1/users/{id}/offboard-preview", s.handleOffboardUserPreview)
 	mux.HandleFunc("POST /api/v1/users/{id}/offboard", s.handleOffboardUserHandover)
+	mux.HandleFunc("POST /api/v1/users/{id}/revoke-sessions", s.handleRevokeUserSessions)
 	mux.HandleFunc("POST /api/v1/users/{id}/im-bindings", s.handleCreateIMBinding)
 	mux.HandleFunc("DELETE /api/v1/users/{id}/im-bindings/{bindId}", s.handleDeleteIMBinding)
 
@@ -455,7 +457,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.150",
+		"version":        "0.1.151",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
