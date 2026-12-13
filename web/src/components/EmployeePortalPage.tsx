@@ -275,7 +275,7 @@ export default function EmployeePortalPage({
                         </span>
                       </div>
                       <div className="mt-0.5 text-[11px] text-[#86909C]">
-                        已服务 {a.session_count} 次会话 · {a.sandbox_enabled ? '含 Docker 沙箱' : '纯对话'}
+                        已服务 {a.session_count} 次会话 · {a.sandbox_enabled ? '支持数据处理' : '纯对话'}
                       </div>
                     </div>
                   </div>

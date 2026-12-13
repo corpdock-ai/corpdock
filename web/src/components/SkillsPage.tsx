@@ -544,7 +544,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     setKeyword(e.target.value)
                     setSelectedIds([])
                   }}
-                  placeholder="按技能名称 / slug 搜索..."
+                  placeholder="按技能名称或标识搜索..."
                   className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129] sm:w-56"
                 />
               </div>

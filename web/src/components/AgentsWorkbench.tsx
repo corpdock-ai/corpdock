@@ -590,7 +590,7 @@ export default function AgentsWorkbench({
                   <th className="px-4 py-3 font-medium">模型与版本</th>
                   <th className="px-4 py-3 font-medium">已接入渠道</th>
                   <th className="px-4 py-3 font-medium">发布范围</th>
-                  <th className="px-4 py-3 font-medium">对话数</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">对话数</th>
                   <th className="px-4 py-3 font-medium">更新时间</th>
                   <th className="px-4 py-3 text-right font-medium">操作</th>
                 </tr>
@@ -774,7 +774,7 @@ export default function AgentsWorkbench({
             </table>
           </div>
           <div className="border-t border-[#F1F5F9] bg-[#FAFBFC] px-4 py-2.5 text-[11px] text-[#86909C]">
-            共 {filtered.length} 个企业托管智能体
+            共 {filtered.length} 个企业专属助手
           </div>
         </div>
 

@@ -111,6 +111,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/preview", s.handlePreviewArtifact)
 	mux.HandleFunc("DELETE /api/v1/artifacts/{id}", s.handleDeleteArtifact)
 	mux.HandleFunc("GET /api/v1/artifacts/{id}/download", s.handleDownloadArtifact)
+	mux.HandleFunc("POST /api/v1/artifacts/{id}/archive-to-kb", s.handleArchiveArtifactToKB)
 	mux.HandleFunc("GET /api/v1/portal/overview", s.handlePortalOverview)
 
 	// WMA: Agents, Versions, Access, Metrics, Traces, Runtimes, Skills, Connectors, Credentials, Knowledge Bases
@@ -444,7 +445,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.124",
+		"version":        "0.1.125",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

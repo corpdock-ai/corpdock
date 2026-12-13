@@ -1881,7 +1881,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.124",
+		"version":     "0.1.125",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -2556,5 +2556,114 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 			"credentials_count": credCount,
 		},
 		"report_markdown": md.String(),
+	})
+}
+
+// ==================== 13. ONE-CLICK ARTIFACT -> ENTERPRISE KB ARCHIVAL FLYWHEEL ====================
+
+// handleArchiveArtifactToKB promotes a sandbox-generated artifact (report/CSV/Markdown/Excel/PDF/HTML)
+// directly into an authorized Enterprise Knowledge Base (parsing + chunking + embedding automatically),
+// enforcing dual RBAC: session ownership on the artifact AND department ACL on the target KB.
+func (s *Server) handleArchiveArtifactToKB(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	artID := strings.TrimSpace(r.PathValue("id"))
+	if artID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少文件 ID"})
+		return
+	}
+
+	var body struct {
+		KBID     string `json:"kb_id"`
+		Filename string `json:"filename"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.KBID) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请选择要归档的目标知识库 (kb_id)"})
+		return
+	}
+	kbID := strings.TrimSpace(body.KBID)
+	if !s.canAccessKB(ctx, kbID) {
+		s.audit(ctx, r, "rbac_denied", "knowledge_base", kbID, map[string]any{"action": "archive_artifact_to_kb", "artifact_id": artID})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该目标知识库归档文档"})
+		return
+	}
+
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "数据库未就绪"})
+		return
+	}
+
+	var sid, fn, rp, mt, objKey string
+	err := s.store.Pool.QueryRow(ctx,
+		`SELECT session_id, filename, rel_path, mime_type, COALESCE(object_key,'') FROM artifacts WHERE id=$1`, artID).
+		Scan(&sid, &fn, &rp, &mt, &objKey)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到目标文件产物"})
+		return
+	}
+	if !s.canAccessSession(ctx, sid) {
+		s.audit(ctx, r, "rbac_denied", "artifact", artID, map[string]any{"action": "archive_artifact_to_kb"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权操作其他员工的私密沙箱产物"})
+		return
+	}
+
+	targetName := strings.TrimSpace(body.Filename)
+	if targetName == "" {
+		targetName = fn
+	}
+
+	rc, err := s.registry.Sandbox.DownloadFile(ctx, sid, rp)
+	if err != nil && objKey != "" && s.registry.Storage != nil {
+		rc, _, err = s.registry.Storage.Get(ctx, objKey)
+	}
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "底层文件已不存在于沙箱或对象存储中"})
+		return
+	}
+	defer rc.Close()
+
+	rawBytes, err := io.ReadAll(io.LimitReader(rc, 10*1024*1024+1))
+	if err != nil || len(rawBytes) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取文件内容为空或失败"})
+		return
+	}
+	if len(rawBytes) > 10*1024*1024 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单份归档文件不能超过 10 MiB"})
+		return
+	}
+
+	md, err := s.registry.Parser.ParseToMarkdown(ctx, targetName, bytes.NewReader(rawBytes))
+	if err != nil || strings.TrimSpace(md) == "" {
+		// Fallback for plain text/csv/md if parser returned empty
+		md = strings.TrimSpace(string(rawBytes))
+	}
+	if md == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "未能从该文件提取出有效文本内容（图片请直接上传至多模态图集）"})
+		return
+	}
+
+	docID := "doc-" + uuid.NewString()[:8]
+	_, err = s.store.Pool.Exec(ctx, `
+		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, status, owner_name)
+		VALUES ($1,$2,$3,$4,$5,'indexing',$6)
+	`, docID, kbID, targetName, md, s.registry.Parser.Name(), p.DisplayName)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "写入知识库文档失败: " + err.Error()})
+		return
+	}
+	if err := s.registry.Knowledge.IndexMarkdown(ctx, kbID, docID, md, nil); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "切片与向量索引失败: " + err.Error()})
+		return
+	}
+
+	s.audit(ctx, r, "archive_artifact_to_kb", "kb_document", docID, map[string]any{
+		"artifact_id": artID, "kb_id": kbID, "filename": targetName, "bytes": len(rawBytes),
+	})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"ok":          true,
+		"document_id": docID,
+		"kb_id":       kbID,
+		"filename":    targetName,
+		"status":      "indexed",
 	})
 }

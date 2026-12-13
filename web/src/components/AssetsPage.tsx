@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  BookMarked,
   Box,
   CheckCircle2,
   Clock,
@@ -39,6 +40,7 @@ import {
   AutomationItem,
   ConnectorItem,
   CredentialItem,
+  KBItem,
   RuntimeItem,
   SkillItem,
   XLSXSheetPreview,
@@ -63,6 +65,11 @@ interface Props {
 export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOpenSession, onAnalyzeArtifact, onReloadGlobal }: Props) {
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [connectors, setConnectors] = useState<ConnectorItem[]>([])
+  const [availableKBs, setAvailableKBs] = useState<KBItem[]>([])
+  const [archiveTarget, setArchiveTarget] = useState<ArtifactItem | null>(null)
+  const [archiveKBId, setArchiveKBId] = useState('')
+  const [archiveFilename, setArchiveFilename] = useState('')
+  const [archiving, setArchiving] = useState(false)
   const [credentials, setCredentials] = useState<CredentialItem[]>([])
   const [artifacts, setArtifacts] = useState<ArtifactItem[]>([])
   const [automations, setAutomations] = useState<AutomationItem[]>([])
@@ -168,8 +175,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
         const cr = await apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials')
         setCredentials(cr.items || [])
       } else if (section === 'artifacts') {
-        const ar = await apiJSON<{ items: ArtifactItem[] }>('/api/v1/artifacts')
+        const [ar, kbRes] = await Promise.all([
+          apiJSON<{ items: ArtifactItem[] }>('/api/v1/artifacts'),
+          apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases').catch(() => ({ items: [] })),
+        ])
         setArtifacts(ar.items || [])
+        setAvailableKBs(kbRes.items || [])
       } else if (section === 'automations') {
         const au = await apiJSON<{ items: AutomationItem[] }>('/api/v1/automations')
         setAutomations(au.items || [])
@@ -472,7 +483,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               onChange={(e) => setArtifactAgentFilter(e.target.value)}
               className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
             >
-              <option value="">全部智能体</option>
+              <option value="">全部助手</option>
               {agents.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -866,6 +877,21 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                               >
                                 <MessageSquare className="h-3 w-3" />
                                 对话
+                              </button>
+                            )}
+                            {!isImg && availableKBs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setArchiveTarget(a)
+                                  setArchiveKBId(availableKBs[0]?.id || '')
+                                  setArchiveFilename(a.filename)
+                                }}
+                                title="将该文件一键归档至企业知识库并自动切片索引"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                              >
+                                <BookMarked className="h-3 w-3" />
+                                入知识库
                               </button>
                             )}
                             <button
@@ -1645,6 +1671,101 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 className="flex-1 w-full bg-white"
               />
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 1-Click Archive Artifact -> Enterprise KB Modal */}
+      {archiveTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+                <BookMarked className="h-4 w-4 text-[#0D9468]" />
+                <span>归档至企业知识库</span>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭归档弹窗"
+                onClick={() => setArchiveTarget(null)}
+                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.05]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs text-[#71717A]">
+              将文件「{archiveTarget.filename}」直接解析切片并写入目标知识库，归档后授权部门员工即可在对话中随时检索溯源。
+            </p>
+            <div className="mt-4 space-y-3 text-xs">
+              <div>
+                <label htmlFor="archive-kb-select" className="mb-1 block font-medium text-[#27272A]">
+                  目标知识库
+                </label>
+                <select
+                  id="archive-kb-select"
+                  name="archive_kb_id"
+                  value={archiveKBId}
+                  onChange={(e) => setArchiveKBId(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                >
+                  {availableKBs.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="archive-doc-name" className="mb-1 block font-medium text-[#27272A]">
+                  知识库文档标题
+                </label>
+                <input
+                  id="archive-doc-name"
+                  name="archive_doc_name"
+                  value={archiveFilename}
+                  onChange={(e) => setArchiveFilename(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-black/[0.12] px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setArchiveTarget(null)}
+                className="rounded-lg border border-black/[0.1] px-3 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F5F7]"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={archiving || !archiveKBId}
+                onClick={async () => {
+                  if (!archiveTarget || !archiveKBId) return
+                  setArchiving(true)
+                  try {
+                    await apiJSON(`/api/v1/artifacts/${archiveTarget.id}/archive-to-kb`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        kb_id: archiveKBId,
+                        filename: archiveFilename.trim() || archiveTarget.filename,
+                      }),
+                    })
+                    const kbName = availableKBs.find((k) => k.id === archiveKBId)?.name || '知识库'
+                    notify(`已成功归档至「${kbName}」并完成切片向量索引`)
+                    setArchiveTarget(null)
+                    onReloadGlobal?.()
+                  } catch (e: any) {
+                    notify('归档失败：' + (e?.message || '请确认知识库权限或文件格式'))
+                  } finally {
+                    setArchiving(false)
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+              >
+                <BookMarked className="h-3.5 w-3.5" />
+                {archiving ? '正在解析索引...' : '确认归档入库'}
+              </button>
+            </div>
           </div>
         </div>
       )}

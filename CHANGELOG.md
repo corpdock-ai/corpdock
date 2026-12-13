@@ -11,6 +11,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.125] - 2026-12-13
+
+### Added
+- **沙箱文件「一键归档入企业知识库」知识飞轮**：新增 `POST /api/v1/artifacts/{id}/archive-to-kb`（双重校验会话归属与目标知识库部门 RBAC），并在「文件中心」为文档/表格/报告类产物新增「入知识库」按钮与弹窗，直接读取 RustFS/沙箱产物解析切片并写入 pgvector 索引，实现「AI 对话产出 → 文件中心预览 → 沉淀至企业知识库 → 全员溯源复用」完整闭环。
+- **端到端冒烟扩充至 106 项**：新增跨部门归档越权拦截与空知识库参数校验。
+
+### Fixed
+- **6 屏巡检细节打磨**：修正助手管理列表「对话数」表头折行（`whitespace-nowrap`），统一文件中心「全部助手」下拉文案、技能搜索「按技能名称或标识搜索」与应用广场「支持数据处理」业务化表达。
+
 ## [0.1.124] - 2026-12-13
 
 ### Added

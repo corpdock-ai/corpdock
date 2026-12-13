@@ -559,6 +559,12 @@ c, b, _ = http_req("GET", "/api/v1/security/compliance-report", token=t_admin)
 comp = json.loads(b) if c == 200 else {}
 check("admin security compliance report returns 7-dim score & markdown -> 200", c == 200 and isinstance(comp.get("score"), int) and len(comp.get("checks", [])) == 7 and "企业 AI 安全与合规自检证明报告" in comp.get("report_markdown", ""), f"status={c}")
 
+c, b, _ = http_req("POST", "/api/v1/artifacts/art-nonexistent/archive-to-kb", token=t_sales, body={"kb_id": "kb-finance"})
+check("sales blocked archiving artifact into kb-finance -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/artifacts/art-nonexistent/archive-to-kb", token=t_admin, body={"kb_id": ""})
+check("admin artifact archive-to-kb rejects empty kb_id -> 400", c == 400, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:
