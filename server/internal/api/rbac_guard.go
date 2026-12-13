@@ -46,8 +46,8 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if strings.HasPrefix(path, "/api/v1/channels/") && (method == http.MethodPut || strings.Contains(path, "/longconn/") || path == "/api/v1/channels/broadcast") {
 			return false, "super_admin", "修改三端 IM 通道密钥、免公网长连接启停与全员公告广播仅限企业超级管理员执行"
 		}
-		if strings.HasPrefix(path, "/api/v1/skills/") && strings.HasSuffix(path, "/override-risk") {
-			return false, "super_admin", "高危安全扫描阻断技能的特批放行仅限企业超级管理员执行"
+		if (strings.HasPrefix(path, "/api/v1/skills/") && strings.HasSuffix(path, "/override-risk")) || path == "/api/v1/skills/rescan-all" {
+			return false, "super_admin", "高危安全扫描阻断技能的特批放行与全量技能安全复扫仅限企业超级管理员执行"
 		}
 		if path == "/api/v1/shares/revoke-all" {
 			return false, "super_admin", "一键作废全公司外链分享仅限企业超级管理员执行"

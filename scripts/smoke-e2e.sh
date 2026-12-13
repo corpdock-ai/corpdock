@@ -1006,6 +1006,21 @@ check(
     f"status={c_sw100}",
 )
 
+# 16ad. Sprint 101: Enterprise Skill Registry Batch Security Re-Scan (super_admin only)
+c_rs101_m, _, _ = http_req("POST", "/api/v1/skills/rescan-all", token=t_fin)
+check("member blocked running batch skill security rescan -> 403", c_rs101_m == 403, f"got {c_rs101_m}")
+
+c_rs101_s, _, _ = http_req("POST", "/api/v1/skills/rescan-all", token=t_sales)
+check("dept_admin blocked running batch skill security rescan -> 403", c_rs101_s == 403, f"got {c_rs101_s}")
+
+c_rs101, b_rs101, _ = http_req("POST", "/api/v1/skills/rescan-all", token=t_admin)
+rs101 = json.loads(b_rs101) if c_rs101 == 200 else {}
+check(
+    "admin POST /api/v1/skills/rescan-all scans registry & returns counts -> 200",
+    c_rs101 == 200 and isinstance(rs101.get("total_scanned"), int) and rs101.get("total_scanned", 0) >= 1,
+    f"status={c_rs101}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

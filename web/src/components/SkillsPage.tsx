@@ -84,6 +84,27 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
   const [stats, setStats] = useState<any>(null)
   const [statsDays, setStatsDays] = useState<7 | 30>(30)
   const [toast, setToast] = useState('')
+  const [rescanningAll, setRescanningAll] = useState(false)
+
+  async function handleRescanAllSkills() {
+    setRescanningAll(true)
+    try {
+      const res = await apiJSON<{
+        total_scanned: number
+        passed_count: number
+        builtin_exempt_count: number
+        blocked_count: number
+      }>('/api/v1/skills/rescan-all', { method: 'POST' })
+      notify(
+        `全量安全复扫完成：共 ${res.total_scanned} 项（安全/内置 ${res.passed_count + res.builtin_exempt_count} · 拦截 ${res.blocked_count}）`,
+      )
+      loadAll()
+    } catch (e: any) {
+      notify('全量复扫失败：' + (e?.message || '仅企业超级管理员可执行'))
+    } finally {
+      setRescanningAll(false)
+    }
+  }
 
   // Filters & batch selection
   const [keyword, setKeyword] = useState('')
@@ -481,6 +502,15 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               {toast}
             </span>
           )}
+          <button
+            type="button"
+            disabled={rescanningAll || skills.length === 0}
+            onClick={handleRescanAllSkills}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-45"
+          >
+            <ShieldCheck className={`h-3.5 w-3.5 ${rescanningAll ? 'animate-pulse text-[#0D9468]' : ''}`} />
+            {rescanningAll ? '复扫中...' : '全量安全复扫'}
+          </button>
           <button
             type="button"
             onClick={() => {

@@ -162,6 +162,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/skills", s.handleListSkillsV6)
 	mux.HandleFunc("POST /api/v1/skills", s.handleCreateSkillV6)
 	mux.HandleFunc("POST /api/v1/skills/batch", s.handleBatchSkills)
+	mux.HandleFunc("POST /api/v1/skills/rescan-all", s.handleRescanAllSkills)
 	mux.HandleFunc("POST /api/v1/skills/import-zip", s.handleImportSkillZip)
 	mux.HandleFunc("GET /api/v1/skills/stats", s.handleSkillStats)
 	mux.HandleFunc("GET /api/v1/skills/{id}", s.handleGetSkillDetail)
@@ -494,7 +495,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.190",
+		"version":        "0.1.191",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
