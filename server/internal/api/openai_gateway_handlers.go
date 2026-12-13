@@ -276,6 +276,23 @@ func (s *Server) authenticateAPIKey(w http.ResponseWriter, r *http.Request) (*au
 	return &rec, http.StatusOK, "", "", ""
 }
 
+func evaluateAPIKeyExpiry(expires *time.Time, revoked bool, now time.Time) (*int, bool, bool) {
+	if expires == nil {
+		return nil, false, false
+	}
+	d := int(expires.Sub(now).Hours() / 24)
+	if revoked {
+		return &d, false, false
+	}
+	if expires.Before(now) {
+		return &d, false, true
+	}
+	if d <= 14 {
+		return &d, true, false
+	}
+	return &d, false, false
+}
+
 // ==================== ADMIN API KEY MANAGEMENT (/api/v1/api-keys) ====================
 
 func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
@@ -306,20 +323,9 @@ func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
 		var revoked bool
 		var created time.Time
 		if rows.Scan(&id, &name, &prefix, &uid, &uname, &dname, &ustat, &aid, &aname, &rpm, &usage, &lastUsed, &expires, &revoked, &created) == nil {
-			var daysUntil *int
-			expiringSoon := false
-			isExpired := false
-			if expires != nil {
-				d := int(expires.Sub(now).Hours() / 24)
-				daysUntil = &d
-				if !revoked {
-					if expires.Before(now) {
-						isExpired = true
-					} else if d <= 14 {
-						expiringSoon = true
-						expiringSoonCount++
-					}
-				}
+			daysUntil, expiringSoon, isExpired := evaluateAPIKeyExpiry(expires, revoked, now)
+			if expiringSoon {
+				expiringSoonCount++
 			}
 			items = append(items, map[string]any{
 				"id": id, "name": name, "key_prefix": prefix,

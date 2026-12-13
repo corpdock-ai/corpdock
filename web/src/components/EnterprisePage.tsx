@@ -38,6 +38,7 @@ import {
   downloadWithAuth,
 } from '../lib/api'
 import { buildSecurityRadarMarkdown } from '../lib/securityRadarReport'
+import { buildOrgRosterCSV } from '../lib/orgRosterExport'
 
 export type EnterpriseSection = 'models' | 'modules' | 'channels' | 'org' | 'audit'
 
@@ -2212,6 +2213,25 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] pl-7 pr-2 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
                   />
                 </div>
+                <button
+                  type="button"
+                  disabled={filteredOrgUsers.length === 0}
+                  onClick={() => {
+                    const csv = buildOrgRosterCSV(filteredOrgUsers)
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `corpdock-org-roster-${new Date().toISOString().slice(0, 10)}.csv`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                    notify(`已导出 ${filteredOrgUsers.length} 位员工花名册与配额 CSV`)
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  导出花名册 CSV
+                </button>
                 <button
                   type="button"
                   onClick={() => {
