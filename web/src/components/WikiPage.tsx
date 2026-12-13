@@ -1250,13 +1250,33 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
                   <div className="text-[11px] text-[#86909C]">空间健康评分</div>
                   <div className="text-xl font-bold text-[#1D2129]">{lintReport.health_score} / 100</div>
                 </div>
-                <button
-                  onClick={() => activeSpaceId && runLint(activeSpaceId)}
-                  className="rounded-lg border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:text-[#0B7A56]"
-                  title="重新体检"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      activeSpaceId &&
+                      downloadWithAuth(
+                        `/api/v1/wikis/${activeSpaceId}/lint?format=csv`,
+                        `corpdock-wiki-lint-${activeSpaceId}.csv`,
+                      )
+                        .then(() => notify('已导出团队文档质量体检清单 CSV'))
+                        .catch((e) => notify('导出失败：' + (e?.message || '')))
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                    title="导出质量体检问题清单 CSV"
+                  >
+                    <Download className="h-3 w-3" />
+                    CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => activeSpaceId && runLint(activeSpaceId)}
+                    className="rounded-lg border border-[#E5E7EB] bg-white p-1.5 text-[#4E5969] hover:text-[#0B7A56]"
+                    title="重新体检"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="rounded-lg bg-[#F7F8FA] p-2">

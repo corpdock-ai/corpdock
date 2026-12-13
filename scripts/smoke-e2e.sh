@@ -1085,6 +1085,20 @@ check(
     f"status={c_nt106}",
 )
 
+# 16aj. Sprint 108: Wiki Space Quality Lint CSV Export
+c_wk108, b_wk108, _ = http_req("GET", "/api/v1/wikis", token=t_admin)
+wk108_list = (json.loads(b_wk108).get("items") or []) if c_wk108 == 200 else []
+if wk108_list:
+    wid108 = wk108_list[0]["id"]
+    c_wl108, b_wl108, _ = http_req("GET", f"/api/v1/wikis/{wid108}/lint?format=csv", token=t_admin)
+    check(
+        "admin GET /api/v1/wikis/{id}/lint?format=csv returns UTF-8 BOM CSV -> 200",
+        c_wl108 == 200 and "健康评分" in b_wl108,
+        f"status={c_wl108}",
+    )
+else:
+    check("wiki lint csv export skipped (no wiki spaces)", True)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

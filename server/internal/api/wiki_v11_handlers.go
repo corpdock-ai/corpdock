@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -417,7 +418,38 @@ func (s *Server) handleWikiLint(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rep := drivers.EvaluateWikiLint(spaceID, pages, staleNote)
+	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "csv") {
+		s.audit(r.Context(), r, "export_wiki_lint", "wiki_space", spaceID, map[string]any{
+			"health_score": rep.HealthScore, "issues": len(rep.Issues),
+		})
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"corpdock-wiki-lint-%s.csv\"", sanitizeDownloadFilename(spaceID)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(buildWikiLintCSV(rep))
+		return
+	}
 	writeJSON(w, http.StatusOK, rep)
+}
+
+func buildWikiLintCSV(rep drivers.WikiLintReport) []byte {
+	var buf bytes.Buffer
+	buf.Write([]byte{0xEF, 0xBB, 0xBF})
+	cw := csv.NewWriter(&buf)
+	_ = cw.Write([]string{"空间ID", "健康评分", "严重级别", "问题类型", "涉及页面", "目标链接", "详细说明"})
+	if len(rep.Issues) == 0 {
+		_ = cw.Write(sanitizeCSVRow([]string{
+			rep.SpaceID, fmt.Sprintf("%d", rep.HealthScore), "info", "healthy", "", "", "所有页面链接完整、无孤立节点、架构图齐全",
+		}))
+	} else {
+		for _, iss := range rep.Issues {
+			_ = cw.Write(sanitizeCSVRow([]string{
+				rep.SpaceID, fmt.Sprintf("%d", rep.HealthScore), iss.Severity, iss.Kind, iss.PageTitle, iss.Target, iss.Message,
+			}))
+		}
+	}
+	cw.Flush()
+	return buf.Bytes()
 }
 
 func (s *Server) handleSyncWikiToKB(w http.ResponseWriter, r *http.Request) {
