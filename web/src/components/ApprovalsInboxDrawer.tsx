@@ -67,6 +67,10 @@ interface ApprovalRecord {
   status: 'pending' | 'approved' | 'rejected' | string
   reviewer_id: string
   tool_output: string
+  approval_kind?: string
+  skill_slug?: string
+  reason?: string
+  trust_session?: boolean
   created_at: string
   resolved_at?: string | null
 }
@@ -513,14 +517,30 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                             className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
                               ap.tool_name === 'quota_topup_request'
                                 ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                                : 'bg-[#F2F3F5] text-[#4E5969]'
+                                : ap.approval_kind === 'skill'
+                                  ? 'bg-indigo-50 text-indigo-700'
+                                  : ap.approval_kind === 'builtin_tool'
+                                    ? 'bg-amber-50 text-amber-800'
+                                    : 'bg-[#F2F3F5] text-[#4E5969]'
                             }`}
                           >
                             {ap.tool_name === 'quota_topup_request'
                               ? '批准后自动增加月度额度'
-                              : ap.connector_name || ap.connector_id || '企业连接器'}
+                              : ap.approval_kind === 'skill'
+                                ? `技能确认${ap.skill_slug ? ` · ${ap.skill_slug}` : ''}`
+                                : ap.approval_kind === 'builtin_tool'
+                                  ? '对话内写入确认'
+                                  : ap.connector_name || ap.connector_id || '企业连接器'}
                           </span>
+                          {ap.trust_session && (
+                            <span className="rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
+                              本会话免确认
+                            </span>
+                          )}
                         </div>
+                        {ap.reason && (
+                          <div className="mt-1 text-[11px] text-[#52525B]">{ap.reason}</div>
+                        )}
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]">
                           <span>申请人：{ap.requester_name || ap.user_id}</span>
                           <span>·</span>

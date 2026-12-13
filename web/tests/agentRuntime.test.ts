@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import {
   classifyContextHealth,
   computeContextSegments,
+  extractLatestTodoPlan,
   formatApprovalKindMeta,
   formatDurationMs,
   formatTokenCount,
   parseSlashCompactCommand,
+  parseSlashMaxCommand,
   summarizeToolArgs,
 } from '../src/lib/agentRuntime.ts'
 
@@ -83,4 +85,52 @@ test('summarizeToolArgs extracts concise human-readable summaries across tools',
     'excel-data-report / scripts/analyze.py',
   )
   assert.equal(summarizeToolArgs('kb_search', '{not json'), '')
+})
+
+test('parseSlashMaxCommand extracts clamped step limit and prompt remainder', () => {
+  assert.deepEqual(parseSlashMaxCommand('/max 25 深度分析季度报表'), {
+    isMax: true,
+    maxSteps: 25,
+    rest: '深度分析季度报表',
+  })
+  assert.deepEqual(parseSlashMaxCommand('/max 99 冲刺任务'), {
+    isMax: true,
+    maxSteps: 30,
+    rest: '冲刺任务',
+  })
+  assert.deepEqual(parseSlashMaxCommand('/max 1 极短'), {
+    isMax: true,
+    maxSteps: 2,
+    rest: '极短',
+  })
+  assert.deepEqual(parseSlashMaxCommand('普通问题'), { isMax: false, maxSteps: 0, rest: '' })
+})
+
+test('extractLatestTodoPlan returns the newest todo_write plan with progress metrics', () => {
+  const plan = extractLatestTodoPlan([
+    {
+      kind: 'tool',
+      tool: 'todo_write',
+      args: JSON.stringify({
+        todos: [
+          { title: '旧计划', status: 'pending' },
+        ],
+      }),
+    },
+    {
+      kind: 'tool',
+      tool: 'todo_write',
+      args: JSON.stringify({
+        todos: [
+          { title: '拉取销售表', status: 'completed' },
+          { title: '生成趋势图', status: 'in_progress' },
+          { title: '导出汇总报告', status: 'pending' },
+        ],
+      }),
+    },
+  ])
+  assert.ok(plan)
+  assert.equal(plan?.doneCount, 1)
+  assert.equal(plan?.items.length, 3)
+  assert.equal(plan?.currentTask, '生成趋势图')
 })

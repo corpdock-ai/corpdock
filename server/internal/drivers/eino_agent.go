@@ -1150,6 +1150,26 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	var lastSubstantialDraft string
 	loopGuard := NewToolLoopGuard(ag.EnableLoopGuard)
 	sessionTrusted := e.loadSessionTrustedTools(ctx, req.SessionID)
+	// Merge workspace-level enterprise approval policy switches (system_settings.approval_policy)
+	// with per-agent require_approval_tools so admin toggles in ApprovalsInboxDrawer take live effect!
+	effectiveRequireApprovalTools := append([]string(nil), ag.RequireApprovalTools...)
+	if e.store != nil && e.store.Pool != nil {
+		var polRaw []byte
+		if err := e.store.Pool.QueryRow(ctx, `SELECT value FROM system_settings WHERE key='approval_policy'`).Scan(&polRaw); err == nil && len(polRaw) > 0 {
+			var wsPol struct {
+				RequireApprovalSandboxExec bool `json:"require_approval_sandbox_exec"`
+				RequireApprovalWikiWrite   bool `json:"require_approval_wiki_write"`
+			}
+			if json.Unmarshal(polRaw, &wsPol) == nil {
+				if wsPol.RequireApprovalSandboxExec {
+					effectiveRequireApprovalTools = append(effectiveRequireApprovalTools, "sandbox_bash")
+				}
+				if wsPol.RequireApprovalWikiWrite {
+					effectiveRequireApprovalTools = append(effectiveRequireApprovalTools, "wiki_write_page", "wiki_replace_text", "wiki_rename_page")
+				}
+			}
+		}
+	}
 	skillApprMetas := make([]SkillApprovalMeta, 0, len(ag.Skills))
 	for _, sk := range ag.Skills {
 		skillApprMetas = append(skillApprMetas, SkillApprovalMeta{
@@ -1382,7 +1402,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		}
 		batchNeedsConfirm := false
 		for _, tc := range resp.ToolCalls {
-			if EvaluateBuiltinConfirmation(ag.ApprovalPolicy, req.PermissionMode, ag.RequireApprovalTools, sessionTrusted, tc.Function.Name, tc.Function.Arguments, skillApprMetas).Required {
+			if EvaluateBuiltinConfirmation(ag.ApprovalPolicy, req.PermissionMode, effectiveRequireApprovalTools, sessionTrusted, tc.Function.Name, tc.Function.Arguments, skillApprMetas).Required {
 				batchNeedsConfirm = true
 				break
 			}
@@ -1521,8 +1541,8 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				return
 			}
 
-			// Universal Built-in Tool & Skill Human-in-the-Loop Confirmation Gate (Claude Code / Cline / OpenHands model)
-			if conf := EvaluateBuiltinConfirmation(ag.ApprovalPolicy, req.PermissionMode, ag.RequireApprovalTools, sessionTrusted, toolName, argsJSON, skillApprMetas); conf.Required {
+			// Universal Built-in Tool & Skill Human-in-the-Loop Confirmation Gate
+			if conf := EvaluateBuiltinConfirmation(ag.ApprovalPolicy, req.PermissionMode, effectiveRequireApprovalTools, sessionTrusted, toolName, argsJSON, skillApprMetas); conf.Required {
 				apprID := "appr-" + uuid.NewString()[:8]
 				_, _ = e.store.Pool.Exec(context.Background(), `
 					INSERT INTO approval_requests (id, session_id, agent_id, user_id, connector_id, tool_name, tool_args, status, approval_kind, skill_slug, reason)

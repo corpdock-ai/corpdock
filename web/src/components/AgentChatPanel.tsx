@@ -85,10 +85,12 @@ import {
 import { OFFICE_PROMPT_CATEGORIES, OFFICE_PROMPT_TEMPLATES } from '../lib/promptTemplates'
 import { buildContextualFollowups, formatAnswerWithAttribution } from '../lib/chatFollowups'
 import {
+  extractLatestTodoPlan,
   formatApprovalKindMeta,
   formatDurationMs,
   formatTokenCount,
   parseSlashCompactCommand,
+  parseSlashMaxCommand,
   summarizeToolArgs,
 } from '../lib/agentRuntime'
 
@@ -103,6 +105,7 @@ interface Props {
   onEventsChange: React.Dispatch<React.SetStateAction<AgentEvent[]>>
   onCompleted?: () => void
   onForkedSession?: (newSessionId: string) => void
+  onNewSession?: () => void
   compact?: boolean
   headerTitle?: string
   kbs?: KBItem[]
@@ -933,6 +936,7 @@ export default function AgentChatPanel({
   onEventsChange,
   onCompleted,
   onForkedSession,
+  onNewSession,
   compact = false,
   headerTitle,
   kbs: propKBs,
@@ -1004,6 +1008,7 @@ export default function AgentChatPanel({
   const [outlineOpen, setOutlineOpen] = useState(false)
   const [liveStep, setLiveStep] = useState<{ step: number; maxSteps: number; activeTool?: string } | null>(null)
   const [askCustomDrafts, setAskCustomDrafts] = useState<Record<number, string>>({})
+  const [pinnedPlanOpen, setPinnedPlanOpen] = useState(false)
 
   // Citation Drawer, Feedback, Save-to-KB modal
   const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
@@ -1346,6 +1351,29 @@ export default function AgentChatPanel({
         setPickerMode('none')
         setPermMode('default_safe')
         showToast('已切换为「智能安全」模式：常规只读与沙箱自动执行，标记需确认的技能与高危操作暂停')
+        return
+      }
+      if (/^\/clear$/i.test(text)) {
+        setPrompt('')
+        setPickerMode('none')
+        if (onNewSession) {
+          onNewSession()
+        } else {
+          onSessionChange('')
+          onEventsChange([])
+        }
+        showToast('已开启全新空白上下文对话（/clear）')
+        return
+      }
+      const maxCmd = parseSlashMaxCommand(text)
+      if (maxCmd.isMax) {
+        if (!maxCmd.rest) {
+          setPrompt(`/max ${maxCmd.maxSteps} `)
+          showToast(`已设置本轮最大执行 ${maxCmd.maxSteps} 轮，请在后面继续输入你的任务后回车发送`)
+          return
+        }
+        setPrompt('')
+        await handleSend(maxCmd.rest, overrideModelId, maxCmd.maxSteps)
         return
       }
     }
@@ -2949,6 +2977,57 @@ export default function AgentChatPanel({
         {/* Modern Floating Composer */}
         <div className="relative bg-white px-4 pt-1 pb-4">
           <div className={`mx-auto ${compact ? 'max-w-full' : 'max-w-[780px]'}`}>
+            {/* Sticky Live Task Plan Progress Bar (appears whenever Agent uses todo_write) */}
+            {!compact && (() => {
+              const plan = extractLatestTodoPlan(blocks as any)
+              if (!plan || plan.items.length === 0) return null
+              const pct = Math.round((plan.doneCount / plan.items.length) * 100)
+              return (
+                <div className="mb-2 overflow-hidden rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setPinnedPlanOpen((v) => !v)}
+                    className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition hover:bg-[#EEF7F3]"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <ListTodo className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+                      <span className="shrink-0 font-semibold text-[#0B7A56]">
+                        任务进度 {plan.doneCount}/{plan.items.length}
+                      </span>
+                      <span className="hidden h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-[#D8EFE5] sm:inline-block">
+                        <span
+                          className="block h-full rounded-full bg-[#0D9468] transition-all"
+                          style={{ width: `${Math.max(6, pct)}%` }}
+                        />
+                      </span>
+                      <span className="truncate text-[11.5px] text-[#3F3F46]">{plan.currentTask}</span>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] text-[#0B7A56]">
+                      <span>{pinnedPlanOpen ? '收起' : '清单'}</span>
+                      {pinnedPlanOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                    </span>
+                  </button>
+                  {pinnedPlanOpen && (
+                    <div className="space-y-1 border-t border-[#D8EFE5] bg-white px-3 py-2">
+                      {plan.items.map((it, i) => (
+                        <div key={i} className="flex items-start gap-2 text-[11.5px]">
+                          {it.status === 'completed' ? (
+                            <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+                          ) : it.status === 'in_progress' ? (
+                            <span className="mt-1 h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-amber-500" />
+                          ) : (
+                            <Circle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D4D4D8]" />
+                          )}
+                          <span className={it.status === 'completed' ? 'text-[#8E95A2] line-through' : 'text-[#27272A]'}>
+                            {it.title}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
             {/* Floating @Mention or /Command Popover */}
             {pickerMode !== 'none' && (
               <div className="mb-2 max-h-60 overflow-y-auto rounded-2xl border border-black/[0.08] bg-white p-3 text-xs shadow-xl">
@@ -3266,6 +3345,8 @@ export default function AgentChatPanel({
                   <div className="space-y-1">
                     {[
                       { cmd: '/compact', desc: '手动四段式压缩较早对话历史，释放上下文窗口（可附保留重点）', tag: '上下文' },
+                      { cmd: '/clear', desc: '立即开启全新空白上下文会话，切换话题避免上下文串味', tag: '上下文' },
+                      { cmd: '/max 20', desc: '单轮临时放宽自主循环上限（2–30 轮），适合复杂多步任务', tag: '循环' },
                       { cmd: '/plan', desc: '切到只读规划模式：仅检索与分析方案，禁止写入与改文件', tag: '模式' },
                       { cmd: '/ask', desc: '切到写入确认模式：运行脚本、改文件、写文档前均弹窗确认', tag: '模式' },
                       { cmd: '/auto', desc: '切到智能安全模式：默认平衡放行，高危与受控技能需确认', tag: '模式' },
@@ -3279,8 +3360,8 @@ export default function AgentChatPanel({
                           key={item.cmd}
                           type="button"
                           onClick={() => {
-                            if (item.cmd === '/compact') {
-                              setPrompt('/compact ')
+                            if (item.cmd === '/compact' || item.cmd.startsWith('/max')) {
+                              setPrompt(`${item.cmd} `)
                             } else {
                               setPrompt(item.cmd)
                             }

@@ -225,3 +225,57 @@ export function summarizeToolArgs(tool: string, rawArgs: string): string {
     }
   }
 }
+
+export function parseSlashMaxCommand(raw: string): { isMax: boolean; maxSteps: number; rest: string } {
+  const s = (raw || '').trim()
+  const m = s.match(/^\/max\s+(\d{1,2})(?:\s+([\s\S]*))?$/i)
+  if (!m) return { isMax: false, maxSteps: 0, rest: '' }
+  const n = Math.max(2, Math.min(30, parseInt(m[1], 10) || 12))
+  return { isMax: true, maxSteps: n, rest: (m[2] || '').trim() }
+}
+
+export interface ParsedTodoItem {
+  title: string
+  status: 'pending' | 'in_progress' | 'completed'
+}
+
+export function extractLatestTodoPlan(
+  blocks: Array<{ kind: string; tool?: string; args?: string }>,
+): { items: ParsedTodoItem[]; doneCount: number; currentTask: string } | null {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i]
+    if (b.kind !== 'tool' || b.tool !== 'todo_write' || !b.args) continue
+    try {
+      const parsed = JSON.parse(b.args)
+      let rawTodos = parsed?.todos
+      if (typeof rawTodos === 'string') rawTodos = JSON.parse(rawTodos)
+      if (!Array.isArray(rawTodos) || rawTodos.length === 0) continue
+      const items: ParsedTodoItem[] = rawTodos
+        .map((t: any, idx: number) => {
+          const st = String(t?.status || 'pending').toLowerCase()
+          const norm: ParsedTodoItem['status'] =
+            st === 'completed' || st === 'done'
+              ? 'completed'
+              : st === 'in_progress'
+                ? 'in_progress'
+                : 'pending'
+          return {
+            title: String(t?.title || t?.content || `步骤 ${idx + 1}`).trim(),
+            status: norm,
+          }
+        })
+        .filter((x) => Boolean(x.title))
+      if (items.length === 0) continue
+      const doneCount = items.filter((x) => x.status === 'completed').length
+      const inProg = items.find((x) => x.status === 'in_progress') || items.find((x) => x.status === 'pending')
+      return {
+        items,
+        doneCount,
+        currentTask: inProg ? inProg.title : '所有规划步骤已完成',
+      }
+    } catch {
+      continue
+    }
+  }
+  return null
+}

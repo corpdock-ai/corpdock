@@ -472,7 +472,8 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 		SELECT a.id, a.session_id, a.agent_id, a.user_id,
 		       COALESCE(u.display_name, a.user_id), COALESCE(d.name, '总公司（全员）'),
 		       a.connector_id, COALESCE(c.name, a.connector_id),
-		       a.tool_name, a.tool_args, a.status, a.reviewer_id, a.tool_output, a.created_at, a.resolved_at
+		       a.tool_name, a.tool_args, a.status, a.reviewer_id, a.tool_output, a.created_at, a.resolved_at,
+		       COALESCE(a.approval_kind, 'mcp'), COALESCE(a.skill_slug, ''), COALESCE(a.reason, ''), COALESCE(a.trust_session, FALSE)
 		FROM approval_requests a
 		LEFT JOIN connectors c ON c.id = a.connector_id
 		LEFT JOIN users u ON u.id = a.user_id
@@ -503,9 +504,11 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	pendingCnt := 0
 	for rows.Next() {
 		var id, sid, aid, uid, reqName, deptName, cid, cname, tname, targs, st, rev, out string
+		var kind, skillSlug, reason string
+		var trustSession bool
 		var created time.Time
 		var resolved *time.Time
-		if rows.Scan(&id, &sid, &aid, &uid, &reqName, &deptName, &cid, &cname, &tname, &targs, &st, &rev, &out, &created, &resolved) == nil {
+		if rows.Scan(&id, &sid, &aid, &uid, &reqName, &deptName, &cid, &cname, &tname, &targs, &st, &rev, &out, &created, &resolved, &kind, &skillSlug, &reason, &trustSession) == nil {
 			if st == "pending" {
 				pendingCnt++
 			}
@@ -514,6 +517,7 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 				"requester_name": reqName, "department_name": deptName,
 				"connector_id": cid, "connector_name": cname, "tool_name": tname, "tool_args": targs,
 				"status": st, "reviewer_id": rev, "tool_output": out,
+				"approval_kind": kind, "skill_slug": skillSlug, "reason": reason, "trust_session": trustSession,
 				"created_at": created, "resolved_at": resolved,
 			})
 		}

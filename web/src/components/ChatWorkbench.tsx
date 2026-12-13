@@ -798,6 +798,7 @@ export default function ChatWorkbench({
               prefillSkillSlug={prefill.skillSlug}
               prefillKbIds={prefill.kbIds}
               onConsumedPrefill={() => setPrefill({})}
+              onNewSession={startNewSession}
               onForkedSession={(newSid) => {
                 loadSessions()
                 onSessionsChanged?.()

@@ -137,6 +137,24 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 	output := ""
 	if apprKind == "builtin_tool" || apprKind == "skill" {
 		ag, lm := e.loadAgentAndModel(ctx, agentID, "", userID)
+		// If user invoked an authorized skill via @mention (not statically bound in agent.skill_ids),
+		// load it through the same policy-enforced loadAuthorizedSkills path so skill_read_file succeeds cleanly.
+		if skillSlug != "" {
+			hasSkill := false
+			for _, sk := range ag.Skills {
+				if sk.Slug == skillSlug || sk.ID == skillSlug {
+					hasSkill = true
+					break
+				}
+			}
+			if !hasSkill {
+				var skID string
+				if err := e.store.Pool.QueryRow(ctx, `SELECT id FROM skills WHERE slug=$1 OR id=$1 LIMIT 1`, skillSlug).Scan(&skID); err == nil && skID != "" {
+					extra := e.loadAuthorizedSkills(ctx, []string{skID}, userID)
+					ag.Skills = append(ag.Skills, extra...)
+				}
+			}
+		}
 		userDepts := e.loadUserDepartments(ctx, userID)
 		runReq := core.RunRequest{
 			SessionID:    sessID,
