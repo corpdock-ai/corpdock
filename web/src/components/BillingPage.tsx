@@ -12,7 +12,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { BillingSummaryResp, apiJSON, downloadWithAuth } from '../lib/api'
+import { BillingSummaryResp, ModelItem, apiJSON, downloadWithAuth } from '../lib/api'
 
 export default function BillingPage() {
   const [data, setData] = useState<BillingSummaryResp | null>(null)
@@ -30,6 +30,11 @@ export default function BillingPage() {
   const [editingBudgetVal, setEditingBudgetVal] = useState<string>('')
   const [editingDeptId, setEditingDeptId] = useState<string>('')
   const [editingDeptBudget, setEditingDeptBudget] = useState<string>('')
+  const [chatModels, setChatModels] = useState<ModelItem[]>([])
+  const [policyEnabled, setPolicyEnabled] = useState(false)
+  const [policyThreshold, setPolicyThreshold] = useState(80)
+  const [policyFallbackId, setPolicyFallbackId] = useState('')
+  const [savingPolicy, setSavingPolicy] = useState(false)
 
   function notify(msg: string) {
     setToast(msg)
@@ -50,7 +55,38 @@ export default function BillingPage() {
 
   useEffect(() => {
     load().catch(() => {})
+    apiJSON<{ items: ModelItem[] }>('/api/v1/models')
+      .then((res) => setChatModels((res.items || []).filter((m) => (m.model_type || 'chat') === 'chat' && m.enabled)))
+      .catch(() => {})
+    apiJSON<{ enabled: boolean; threshold_pct: number; fallback_model_id: string }>('/api/v1/billing/policy')
+      .then((pol) => {
+        if (pol) {
+          setPolicyEnabled(!!pol.enabled)
+          setPolicyThreshold(pol.threshold_pct || 80)
+          setPolicyFallbackId(pol.fallback_model_id || '')
+        }
+      })
+      .catch(() => {})
   }, [])
+
+  async function handleSaveBudgetPolicy() {
+    setSavingPolicy(true)
+    try {
+      await apiJSON('/api/v1/billing/policy', {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: policyEnabled,
+          threshold_pct: policyThreshold,
+          fallback_model_id: policyFallbackId,
+        }),
+      })
+      notify(policyEnabled ? `已开启额度达 ${policyThreshold}% 自动平滑切换经济模型` : '已关闭自动降级策略')
+    } catch (e: any) {
+      notify('保存降级策略失败：' + (e?.message || '仅超管可修改'))
+    } finally {
+      setSavingPolicy(false)
+    }
+  }
 
   async function handleRecharge() {
     const amt = parseFloat(rechargeAmount)
@@ -224,6 +260,71 @@ export default function BillingPage() {
           </div>
           <div className="mt-1 text-[11px] text-[#86909C]">
             单价在「模型管理」按 $/1M tokens 独立设定
+          </div>
+        </div>
+      </div>
+
+      {/* Smart Budget Soft-Fallback Policy Strip */}
+      <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#1D2129]">
+              <span>省钱不断工 · 个人额度预警自动切经济模型</span>
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${policyEnabled ? 'bg-[#0D9468] text-white' : 'bg-white text-[#86909C]'}`}>
+                {policyEnabled ? `已开启 · 达 ${policyThreshold}% 自动降级` : '未开启'}
+              </span>
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#52525B]">
+              员工月度消费接近上限时，自动平滑切换到低价或本地 Ollama 模型继续办公，避免硬熔断中断任务。
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129]">
+              <input
+                id="billing-policy-enabled"
+                name="billing_policy_enabled"
+                type="checkbox"
+                checked={policyEnabled}
+                onChange={(e) => setPolicyEnabled(e.target.checked)}
+                className="accent-[#0D9468]"
+              />
+              启用降级
+            </label>
+            <select
+              id="billing-policy-threshold"
+              name="billing_policy_threshold"
+              aria-label="触发降级额度比例"
+              value={policyThreshold}
+              onChange={(e) => setPolicyThreshold(Number(e.target.value))}
+              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-[#1D2129]"
+            >
+              <option value={70}>达到 70% 额度</option>
+              <option value={80}>达到 80% 额度（推荐）</option>
+              <option value={90}>达到 90% 额度</option>
+            </select>
+            <select
+              id="billing-policy-model"
+              name="billing_policy_model"
+              aria-label="自动切换目标经济模型"
+              value={policyFallbackId}
+              onChange={(e) => setPolicyFallbackId(e.target.value)}
+              className="h-8 max-w-[220px] rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-[#1D2129]"
+            >
+              <option value="">选择降级经济模型...</option>
+              {chatModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} (${m.input_price_per_1m}/1M)
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={savingPolicy}
+              onClick={handleSaveBudgetPolicy}
+              className="h-8 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+            >
+              {savingPolicy ? '保存中...' : '保存策略'}
+            </button>
           </div>
         </div>
       </div>

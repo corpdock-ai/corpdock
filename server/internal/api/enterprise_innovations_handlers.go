@@ -1882,7 +1882,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.139",
+		"version":     "0.1.140",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -3011,4 +3011,56 @@ func (s *Server) handleMeSummary(w http.ResponseWriter, r *http.Request) {
 		"active_shares_count": activeSharesCnt,
 		"bound_channels":      bound,
 	})
+}
+
+func (s *Server) handleGetBillingPolicy(w http.ResponseWriter, r *http.Request) {
+	pol := gov.BudgetDowngradePolicy{Enabled: false, ThresholdPct: 80}
+	if s.store != nil && s.store.Pool != nil {
+		var raw string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT value::text FROM system_settings WHERE key='billing_budget_policy'`).Scan(&raw); err == nil && raw != "" {
+			_ = json.Unmarshal([]byte(raw), &pol)
+		}
+	}
+	if pol.ThresholdPct < 50 || pol.ThresholdPct > 99 {
+		pol.ThresholdPct = 80
+	}
+	writeJSON(w, http.StatusOK, pol)
+}
+
+func (s *Server) handleUpdateBillingPolicy(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "修改省钱自动降级模型策略仅限企业超级管理员执行"})
+		return
+	}
+	var body gov.BudgetDowngradePolicy
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数格式错误"})
+		return
+	}
+	if body.ThresholdPct < 50 || body.ThresholdPct > 99 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "触发降级阈值须在 50% ～ 99% 之间"})
+		return
+	}
+	body.FallbackModelID = strings.TrimSpace(body.FallbackModelID)
+	if body.Enabled && body.FallbackModelID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "开启自动降级时必须选择一个目标经济模型"})
+		return
+	}
+	raw, _ := json.Marshal(body)
+	if s.store != nil && s.store.Pool != nil {
+		_, err := s.store.Pool.Exec(r.Context(), `
+			INSERT INTO system_settings (key, value, updated_at)
+			VALUES ('billing_budget_policy', $1::jsonb, NOW())
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+		`, string(raw))
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "保存省钱策略失败: " + err.Error()})
+			return
+		}
+		s.audit(r.Context(), r, "update_billing_policy", "billing", "billing_budget_policy", map[string]any{
+			"enabled": body.Enabled, "threshold_pct": body.ThresholdPct, "fallback_model_id": body.FallbackModelID,
+		})
+	}
+	writeJSON(w, http.StatusOK, body)
 }

@@ -619,6 +619,16 @@ c, b, _ = http_req("GET", "/api/v1/me/summary", token=t_fin)
 me_sum = json.loads(b) if c == 200 else {}
 check("member self-service /api/v1/me/summary returns scoped quota & 30d stats -> 200", c == 200 and me_sum.get("user_id") == "user-fin1" and "bound_channels" in me_sum and "budget_pct" in me_sum, f"status={c}")
 
+c, b, _ = http_req("PUT", "/api/v1/billing/policy", token=t_fin, body={"enabled": False, "threshold_pct": 80, "fallback_model_id": ""})
+check("member blocked updating billing budget downgrade policy -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("PUT", "/api/v1/billing/policy", token=t_sales, body={"enabled": False, "threshold_pct": 80, "fallback_model_id": ""})
+check("dept_admin blocked updating billing budget downgrade policy -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/billing/policy", token=t_admin)
+bpol = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/billing/policy returns budget soft-fallback policy -> 200", c == 200 and "threshold_pct" in bpol and "enabled" in bpol, f"status={c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

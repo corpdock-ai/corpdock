@@ -284,6 +284,8 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/billing/settings", s.handleBillingSettings)
 	mux.HandleFunc("POST /api/v1/billing/reset-monthly-budgets", s.handleBillingResetMonthlyBudgets)
 	mux.HandleFunc("POST /api/v1/billing/departments/{id}/budget", s.handleUpdateDepartmentBudget)
+	mux.HandleFunc("GET /api/v1/billing/policy", s.handleGetBillingPolicy)
+	mux.HandleFunc("PUT /api/v1/billing/policy", s.handleUpdateBillingPolicy)
 	mux.HandleFunc("GET /api/v1/observability/settings", s.handleGetObservability)
 	mux.HandleFunc("PUT /api/v1/observability/settings", s.handleUpdateObservability)
 	mux.HandleFunc("POST /api/v1/observability/test", s.handleTestObservability)
@@ -452,7 +454,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.139",
+		"version":        "0.1.140",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

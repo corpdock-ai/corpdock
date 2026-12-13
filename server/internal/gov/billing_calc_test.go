@@ -53,3 +53,19 @@ func TestBillingEngineGuardsAndAlertCooldown(t *testing.T) {
 		t.Fatalf("alert after cooldown must fire again")
 	}
 }
+
+func TestShouldDowngradeForBudget(t *testing.T) {
+	pol := BudgetDowngradePolicy{Enabled: true, ThresholdPct: 80, FallbackModelID: "mdl-eco"}
+	if ok, pct := ShouldDowngradeForBudget(15, 20, pol); ok || pct != 75 {
+		t.Fatalf("expected no downgrade at 75%%, got ok=%v pct=%d", ok, pct)
+	}
+	if ok, pct := ShouldDowngradeForBudget(16.2, 20, pol); !ok || pct != 81 {
+		t.Fatalf("expected downgrade at 81%%, got ok=%v pct=%d", ok, pct)
+	}
+	if ok, _ := ShouldDowngradeForBudget(18, 20, BudgetDowngradePolicy{Enabled: false, ThresholdPct: 80, FallbackModelID: "mdl-eco"}); ok {
+		t.Fatalf("expected no downgrade when policy disabled")
+	}
+	if ok, _ := ShouldDowngradeForBudget(18, 0, pol); ok {
+		t.Fatalf("expected no downgrade when monthly budget is unlimited (0)")
+	}
+}

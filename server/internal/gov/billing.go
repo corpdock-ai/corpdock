@@ -2,6 +2,7 @@ package gov
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -104,6 +105,47 @@ func (b *BillingEngine) CheckAllowed(ctx context.Context, userID string) (*Quota
 		UsedBudgetUSD:    used,
 		WalletCredits:    balance,
 	}, nil
+}
+
+// BudgetDowngradePolicy controls automatic graceful fallback to an economy chat model
+// when an employee's monthly budget usage reaches the warning threshold (e.g. 80%).
+type BudgetDowngradePolicy struct {
+	Enabled         bool   `json:"enabled"`
+	ThresholdPct    int    `json:"threshold_pct"`     // 50..99, default 80
+	FallbackModelID string `json:"fallback_model_id"` // model_providers.id
+}
+
+// ShouldDowngradeForBudget evaluates whether an employee should be gracefully routed
+// to the configured economy model to save budget without interrupting work.
+func ShouldDowngradeForBudget(usedUSD, monthlyUSD float64, policy BudgetDowngradePolicy) (bool, int) {
+	if !policy.Enabled || strings.TrimSpace(policy.FallbackModelID) == "" || monthlyUSD <= 0 {
+		return false, 0
+	}
+	thresh := policy.ThresholdPct
+	if thresh < 50 || thresh > 99 {
+		thresh = 80
+	}
+	pct := int(math.Round((usedUSD / monthlyUSD) * 100))
+	if pct >= thresh {
+		return true, pct
+	}
+	return false, pct
+}
+
+// LoadBudgetDowngradePolicy reads the enterprise budget soft-fallback policy from system_settings.
+func (b *BillingEngine) LoadBudgetDowngradePolicy(ctx context.Context) BudgetDowngradePolicy {
+	pol := BudgetDowngradePolicy{Enabled: false, ThresholdPct: 80}
+	if b == nil || b.store == nil || b.store.Pool == nil {
+		return pol
+	}
+	var raw string
+	if err := b.store.Pool.QueryRow(ctx, `SELECT value::text FROM system_settings WHERE key='billing_budget_policy'`).Scan(&raw); err == nil && raw != "" {
+		_ = json.Unmarshal([]byte(raw), &pol)
+	}
+	if pol.ThresholdPct < 50 || pol.ThresholdPct > 99 {
+		pol.ThresholdPct = 80
+	}
+	return pol
 }
 
 type UsageSettlement struct {

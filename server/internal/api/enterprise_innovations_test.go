@@ -299,3 +299,31 @@ func TestMeSummarySelfScoped(t *testing.T) {
 		t.Fatalf("expected budget_pct:20 in response, got %s", rec.Body.String())
 	}
 }
+
+func TestBillingPolicyValidation(t *testing.T) {
+	srv := &Server{}
+	adminCtx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{
+		UserID: "user-admin", Role: "super_admin", DisplayName: "Leo",
+	})
+	// Out-of-range threshold -> 400
+	req1 := httptest.NewRequest(http.MethodPut, "/api/v1/billing/policy", strings.NewReader(`{"enabled":true,"threshold_pct":10,"fallback_model_id":"mdl-1"}`)).WithContext(adminCtx)
+	rec1 := httptest.NewRecorder()
+	srv.handleUpdateBillingPolicy(rec1, req1)
+	if rec1.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for threshold<50, got %d", rec1.Code)
+	}
+	// Enabled without fallback model -> 400
+	req2 := httptest.NewRequest(http.MethodPut, "/api/v1/billing/policy", strings.NewReader(`{"enabled":true,"threshold_pct":80,"fallback_model_id":""}`)).WithContext(adminCtx)
+	rec2 := httptest.NewRecorder()
+	srv.handleUpdateBillingPolicy(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for missing fallback model, got %d", rec2.Code)
+	}
+	// Valid disabled policy -> 200
+	req3 := httptest.NewRequest(http.MethodPut, "/api/v1/billing/policy", strings.NewReader(`{"enabled":false,"threshold_pct":80,"fallback_model_id":""}`)).WithContext(adminCtx)
+	rec3 := httptest.NewRecorder()
+	srv.handleUpdateBillingPolicy(rec3, req3)
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid policy, got %d", rec3.Code)
+	}
+}

@@ -763,6 +763,21 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 			if qRes != nil && qRes.DepartmentID != "" {
 				userDeptID = qRes.DepartmentID
 			}
+			// Graceful Budget Soft-Fallback: auto-switch to economy model when usage hits threshold
+			if qRes != nil {
+				pol := e.billing.LoadBudgetDowngradePolicy(ctx)
+				if ok, usedPct := gov.ShouldDowngradeForBudget(qRes.UsedBudgetUSD, qRes.MonthlyBudgetUSD, pol); ok && lm.ID != pol.FallbackModelID {
+					_, fbLM := e.loadAgentAndModel(ctx, ag.ID, pol.FallbackModelID, req.UserID)
+					if fbLM.ID == pol.FallbackModelID && strings.TrimSpace(fbLM.APIKey) != "" {
+						lm = fbLM
+						emit(core.EventThinking, fmt.Sprintf("💡 个人本月 AI 额度已使用 %d%%（达 %d%% 省钱预警线），已自动平滑切换至经济模型「%s」，工作不中断。", usedPct, pol.ThresholdPct, fbLM.ModelID), map[string]any{
+							"budget_downgrade":  true,
+							"fallback_model_id": fbLM.ID,
+							"used_pct":          usedPct,
+						})
+					}
+				}
+			}
 		}
 
 		userDepts := e.loadUserDepartments(ctx, req.UserID)

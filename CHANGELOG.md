@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.140] - 2026-12-13
+
+### Added
+- **「省钱不断工」个人额度预警自动切换经济模型（`GET/PUT /api/v1/billing/policy`）**：超管在「计费与企业积分」页可按 70%/80%/90% 阈值配置目标经济模型（如低价 Flash 或本地 Ollama）；当员工月度消费触发预警线时，Eino 对话引擎自动平滑切换至指定经济模型并在前端思考流提示，既控预算又不中断工作。
+- **端到端冒烟扩充至 123 项**：新增自动降级策略 RBAC 校验与策略读写验收，补充 `TestShouldDowngradeForBudget` 与 `TestBillingPolicyValidation` Go 竞态单测。
+
 ## [0.1.139] - 2026-12-13
 
 ### Added
