@@ -88,7 +88,9 @@ export default function ToolboxPage({
         )}
         {effectiveTab === 'datasources' && <DataSourcesPanel departments={departments} />}
         {effectiveTab === 'evals' && isAdmin && <EvalWorkbench />}
-        {effectiveTab === 'commands' && <CommandsMemoryPage kbs={kbs} initialTab="commands" hideTabs />}
+        {effectiveTab === 'commands' && (
+          <CommandsMemoryPage kbs={kbs} initialTab="commands" hideTabs currentUserRole={currentUserRole} />
+        )}
       </div>
     </div>
   )

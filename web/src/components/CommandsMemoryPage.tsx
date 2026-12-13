@@ -22,6 +22,7 @@ interface Props {
   kbs: KBItem[]
   initialTab?: 'commands' | 'memories'
   hideTabs?: boolean
+  currentUserRole?: string
 }
 
 const MEM_CATEGORIES: Record<string, { label: string; color: string }> = {
@@ -78,7 +79,8 @@ const IMPORT_PROMPT_TEMPLATE = `请把你目前对我（岗位、常用工作流
   {"category": "fact", "content": "..."}
 ]`
 
-export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideTabs = false }: Props) {
+export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideTabs = false, currentUserRole }: Props) {
+  const canManageCommands = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [tab, setTab] = useState<'commands' | 'memories'>(initialTab)
   const [commands, setCommands] = useState<CustomCommandItem[]>([])
   const [memories, setMemories] = useState<UserMemoryItem[]>([])
@@ -378,35 +380,39 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
         <div className="mb-1.5 flex items-center gap-2">
           {tab === 'commands' ? (
             <>
-              <button
-                type="button"
-                onClick={() => setShowPresets((v) => !v)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
-                  showPresets
-                    ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
-                    : 'border-[#E5E7EB] bg-white text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
-                场景模板库 ({SMB_COMMAND_PRESETS.length})
-              </button>
-              <input
-                ref={cmdImportRef}
-                type="file"
-                accept="application/json,.json"
-                aria-label="导入团队指令 JSON 文件"
-                onChange={handleImportCommandPackFile}
-                className="hidden"
-              />
-              <button
-                type="button"
-                disabled={importingCmds}
-                onClick={() => cmdImportRef.current?.click()}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
-              >
-                <Upload className="h-3.5 w-3.5" />
-                {importingCmds ? '导入中...' : '导入 JSON'}
-              </button>
+              {canManageCommands && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowPresets((v) => !v)}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+                      showPresets
+                        ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                        : 'border-[#E5E7EB] bg-white text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]'
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
+                    场景模板库 ({SMB_COMMAND_PRESETS.length})
+                  </button>
+                  <input
+                    ref={cmdImportRef}
+                    type="file"
+                    accept="application/json,.json"
+                    aria-label="导入团队指令 JSON 文件"
+                    onChange={handleImportCommandPackFile}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={importingCmds}
+                    onClick={() => cmdImportRef.current?.click()}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    {importingCmds ? '导入中...' : '导入 JSON'}
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 disabled={commands.length === 0}
@@ -432,13 +438,15 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 <Download className="h-3.5 w-3.5" />
                 导出 JSON
               </button>
-              <button
-                onClick={openCreateCmd}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                新建 / 指令
-              </button>
+              {canManageCommands && (
+                <button
+                  onClick={openCreateCmd}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56]"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  新建 / 指令
+                </button>
+              )}
             </>
           ) : (
             <>
@@ -582,26 +590,28 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                       {cmd.enabled ? '已启用' : '已停用'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      aria-label={`编辑指令 /${cmd.name}`}
-                      title="编辑指令"
-                      onClick={() => openEditCmd(cmd)}
-                      className="rounded-lg border border-[#E5E7EB] p-1.5 text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`删除指令 /${cmd.name}`}
-                      title="删除指令"
-                      onClick={() => deleteCmd(cmd)}
-                      className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {canManageCommands && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`编辑指令 /${cmd.name}`}
+                        title="编辑指令"
+                        onClick={() => openEditCmd(cmd)}
+                        className="rounded-lg border border-[#E5E7EB] p-1.5 text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`删除指令 /${cmd.name}`}
+                        title="删除指令"
+                        onClick={() => deleteCmd(cmd)}
+                        className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <p className="text-xs text-[#4E5969]">{cmd.description || '企业级标准斜杠指令'}</p>
                 <div className="rounded-lg bg-[#F7F8FA] p-3 font-mono text-[11px] leading-relaxed text-[#1D2129] whitespace-pre-wrap">
