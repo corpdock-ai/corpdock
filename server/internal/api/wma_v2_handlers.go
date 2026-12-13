@@ -701,6 +701,18 @@ func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 		WHERE agent_id=$1 AND created_at >= $2
 	`, aid, since).Scan(&hitlTotal, &hitlApproved, &hitlRejected, &hitlPending, &hitlSkill, &hitlBuiltin, &hitlMCP)
 
+	var kvPromptTok, kvCachedTok int
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT COALESCE(SUM(b.prompt_tokens), 0), COALESCE(SUM(b.cached_tokens), 0)
+		FROM billing_ledger b
+		JOIN sessions s ON s.id = b.session_id
+		WHERE s.agent_id=$1 AND b.tx_type='consumption' AND b.created_at >= $2
+	`, aid, since).Scan(&kvPromptTok, &kvCachedTok)
+	kvCacheHitPct := 0
+	if kvPromptTok > 0 && kvCachedTok > 0 {
+		kvCacheHitPct = min(100, (kvCachedTok*100)/kvPromptTok)
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"agent_id": aid,
 		"range":    win.Key,
@@ -728,6 +740,8 @@ func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 			"max_steps_hits":            maxStepsHits,
 			"compaction_count":          compactionCount,
 			"compaction_saved_tokens":   compactionSavedTokens,
+			"kv_cache_hit_tokens":       kvCachedTok,
+			"kv_cache_hit_pct":          kvCacheHitPct,
 			"loop_guard_interventions":  loopGuardHits,
 			"subagent_delegations":      subagentCalls,
 			"hitl_total":                hitlTotal,

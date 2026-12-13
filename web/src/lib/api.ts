@@ -166,6 +166,8 @@ export interface AgentMetricsResp {
     max_steps_hits: number
     compaction_count: number
     compaction_saved_tokens: number
+    kv_cache_hit_tokens?: number
+    kv_cache_hit_pct?: number
     loop_guard_interventions: number
     subagent_delegations: number
     hitl_total: number

@@ -2831,10 +2831,12 @@ export default function AgentsWorkbench({
                   <div className="flex items-center justify-between text-[#86909C]">
                     <span className="inline-flex items-center gap-1 font-medium">
                       <Archive className="h-3.5 w-3.5 text-indigo-600" />
-                      上下文压缩节流
+                      上下文压缩与缓存
                     </span>
                     <span className="font-mono text-[10.5px] text-indigo-700">
-                      阈值 {selectedAgent.compaction_threshold_pct || 75}%
+                      {Number(metrics.runtime_health.kv_cache_hit_pct || 0) > 0
+                        ? `⚡ 缓存 ${metrics.runtime_health.kv_cache_hit_pct}%`
+                        : `阈值 ${selectedAgent.compaction_threshold_pct || 75}%`}
                     </span>
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-2">
@@ -2842,7 +2844,10 @@ export default function AgentsWorkbench({
                       {metrics.runtime_health.compaction_count} 次
                     </span>
                     <span className="text-[11px] text-[#86909C]">
-                      累计节省 {formatTokenCount(metrics.runtime_health.compaction_saved_tokens)} tok
+                      省 {formatTokenCount(metrics.runtime_health.compaction_saved_tokens)} tok
+                      {Number(metrics.runtime_health.kv_cache_hit_tokens || 0) > 0
+                        ? ` · 命中 ${formatTokenCount(metrics.runtime_health.kv_cache_hit_tokens || 0)}`
+                        : ''}
                     </span>
                   </div>
                 </div>
