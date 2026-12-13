@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { humanizeParserLabel, humanizeRerankMode } from '../lib/parserLabel'
 import {
   Activity,
   AlertTriangle,
@@ -934,7 +935,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                   </span>
                 </div>
                 <div className="text-[11px] text-[#86909C]">
-                  {selectedKB.doc_count} 篇文档 · {selectedKB.chunk_count ?? 0} 个切片 · 已向量化 {selectedKB.vector_count ?? 0} 个 (1024d pgvector)
+                  {selectedKB.doc_count} 篇文档 · {selectedKB.chunk_count ?? 0} 个切片 · 已就绪 {selectedKB.vector_count ?? 0} 个
                 </div>
               </div>
             </div>
@@ -1052,7 +1053,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             <div className="text-[11px] text-[#86909C]">分块策略</div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <span className="font-semibold text-[#1D2129]">
-                {selectedKB.chunking_config?.enable_parent_child ? '父子分块 (Small-to-Big)' : '智能标题重叠分块'}
+                {selectedKB.chunking_config?.enable_parent_child ? '父子分层分块' : '智能标题重叠分块'}
               </span>
               <span className="rounded bg-[#F5F6F8] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
                 {selectedKB.chunk_size ?? 600}±{selectedKB.chunk_overlap ?? 100}
@@ -1060,28 +1061,28 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             </div>
           </div>
           <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
-            <div className="text-[11px] text-[#86909C]">多模态 & 精排管线</div>
+            <div className="text-[11px] text-[#86909C]">识图与精排</div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
-                Rerank: {selectedKB.advanced_config?.rerank_mode || 'auto'}
+                {humanizeRerankMode(selectedKB.advanced_config?.rerank_mode)}
               </span>
               {selectedKB.image_processing_config?.enabled && (
                 <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-700">
-                  VLM 识图开
+                  图片识别已开
                 </span>
               )}
               {selectedKB.advanced_config?.enable_hyde && (
                 <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                  HyDE
+                  问题扩写
                 </span>
               )}
             </div>
           </div>
           <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
-            <div className="text-[11px] text-[#86909C]">双源索引 & 图谱</div>
+            <div className="text-[11px] text-[#86909C]">检索与图谱</div>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
-                RAG 混合检索
+                语义混合检索
               </span>
               {selectedKB.index_wiki && (
                 <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
@@ -1506,7 +1507,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                           >
                             {d.doc_type === 'faq' ? 'FAQ 问答' : '结构化文档'}
                           </span>
-                          <div className="mt-1 font-mono text-[10px] text-[#86909C]">{d.parser_used}</div>
+                          <div className="mt-1 text-[10px] text-[#86909C]" title={d.parser_used || ''}>
+                            {humanizeParserLabel(d.parser_used)}
+                          </div>
                         </td>
                         <td className="whitespace-nowrap px-4 py-3.5 font-mono">
                           <span className="font-semibold text-[#1D2129]">{d.chunk_count}</span> 切片
@@ -2365,7 +2368,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                               ch.has_vector ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
                             }`}
                           >
-                            {ch.has_vector ? '1024d 向量 ✓' : '待向量化'}
+                            {ch.has_vector ? '已索引 ✓' : '待索引'}
                           </span>
                           <span className="font-mono text-[10px] text-[#86909C]">{ch.char_count} 字</span>
                         </div>

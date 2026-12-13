@@ -810,6 +810,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     API Key {editingModel?.has_api_key ? '（留空保持原密钥）' : ''}
                   </label>
                   <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input type="text" autoComplete="username" value={mName || mModelId || 'model'} readOnly hidden aria-hidden="true" tabIndex={-1} />
                     <input
                       id="model-modal-key"
                       name="model_api_key"
@@ -939,7 +940,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               <div>
                 <div className="flex items-center gap-2 text-base font-semibold text-[#1D2129]">
                   <Scale className="h-4 w-4 text-[#0D9468]" />
-                  多模型并排实测对比台（Arena）
+                  多模型并排实测对比台
                 </div>
                 <p className="mt-0.5 text-xs text-[#86909C]">
                   同时向 1～3 个对话模型发起并发提问，直观对比速度、Token 消耗、单次费用与企业制度问答质量

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.136] - 2026-12-13
+
+### Changed
+- **全站真机巡检收口与办公文案去技术化（`web/src/lib/parserLabel.ts`）**：移除知识库详情页残余的 `(1024d pgvector)`、`markitdown (Pluggable Parser)`、`Rerank: auto`、`VLM 识图开` 等技术缩写，全面替换为面向普通员工的直观中文办公标签（悬停仍保留原始解析器名供排障），同步优化浏览器页面标题与多模型对比台中文标题。
+- **表单无障碍零提示加固**：为三端 IM 密钥、模型 API Key 与成员密码表单补充隐藏 `autoComplete="username"` 字段，消除 Chrome DOM 无障碍提示；新增 `parserLabel.test.ts` 前端单测（前端测试扩充至 **14 项**）。
+
 ## [0.1.135] - 2026-12-13
 
 ### Added
