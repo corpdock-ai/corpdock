@@ -1115,28 +1115,28 @@ check(
     f"status={c_be109}",
 )
 
-# 16al. Sprint 110 (v0.1.200 Milestone): Version Consistency, Prometheus /metrics, Zero-Secret Snapshot & 6-Pillar Integrity
+# 16al. Sprint 110 (v0.1.205 Milestone): Version Consistency, Prometheus /metrics, Zero-Secret Snapshot & 6-Pillar Integrity
 c_h110, b_h110, _ = http_req("GET", "/api/v1/health")
 h110 = json.loads(b_h110) if c_h110 == 200 else {}
 check(
-    "GET /api/v1/health reports version 0.1.200 and database ok -> 200",
-    c_h110 == 200 and h110.get("version") == "0.1.200" and h110.get("database") == "ok",
+    "GET /api/v1/health reports version 0.1.205 and database ok -> 200",
+    c_h110 == 200 and h110.get("version") == "0.1.205" and h110.get("database") == "ok",
     f"status={c_h110} ver={h110.get('version')} db={h110.get('database')}",
 )
 
 c_m110, b_m110, _ = http_req("GET", "/metrics", token=t_admin)
 check(
-    "GET /metrics exports corpdock_build_info 0.1.200 and go_goroutines -> 200",
-    c_m110 == 200 and 'version="0.1.200"' in b_m110 and "corpdock_go_goroutines" in b_m110,
+    "GET /metrics exports corpdock_build_info 0.1.205 and go_goroutines -> 200",
+    c_m110 == 200 and 'version="0.1.205"' in b_m110 and "corpdock_go_goroutines" in b_m110,
     f"status={c_m110}",
 )
 
 c_cs110, b_cs110, _ = http_req("GET", "/api/v1/system/config-snapshot", token=t_admin)
 cs110 = json.loads(b_cs110) if c_cs110 == 200 else {}
 check(
-    "GET /api/v1/system/config-snapshot matches 0.1.200 with strictly zero plaintext secrets -> 200",
+    "GET /api/v1/system/config-snapshot matches 0.1.205 with strictly zero plaintext secrets -> 200",
     c_cs110 == 200
-    and cs110.get("app_version") == "0.1.200"
+    and cs110.get("app_version") == "0.1.205"
     and cs110.get("zero_secret") is True
     and "password_hash" not in b_cs110
     and "sk-ep-" not in b_cs110
@@ -1451,6 +1451,53 @@ if s111_id:
     )
 else:
     check("session fork /pin inheritance skipped (no admin sessions)", True)
+
+# 16c. Wave DD1/JJ1: Migration 021 PG17 Hot Indexes & SKILL.md ZIP Import HITL Preservation
+c_diag21, b_diag21, _ = http_req("GET", "/api/v1/system/diagnostics", token=t_admin)
+diag21_pg = (json.loads(b_diag21).get("postgres") or {}) if c_diag21 == 200 else {}
+check(
+    "GET /api/v1/system/diagnostics confirms Migration 021 PG17 runtime hot indexes active (>= 123) -> 200",
+    c_diag21 == 200 and int(diag21_pg.get("total_indexes") or 0) >= 123,
+    f"status={c_diag21} total_indexes={diag21_pg.get('total_indexes')}",
+)
+
+import io as _io_mod, zipfile as _zip_mod
+_zbuf = _io_mod.BytesIO()
+with _zip_mod.ZipFile(_zbuf, "w") as _zf:
+    _zf.writestr(
+        "SKILL.md",
+        "---\nname: smoke-hitl-zip\nversion: v1.0.0\nrequire_approval: true\napproval_prompt: Smoke ZIP 人工确认提示\n---\n\n# Smoke HITL Skill\n",
+    )
+_boundary = "----CorpDockSmokeZipBoundary205"
+_mp_body = (
+    f"--{_boundary}\r\n"
+    f'Content-Disposition: form-data; name="file"; filename="smoke-hitl-zip.zip"\r\n'
+    f"Content-Type: application/zip\r\n\r\n"
+).encode("utf-8") + _zbuf.getvalue() + f"\r\n--{_boundary}--\r\n".encode("utf-8")
+_zreq = urllib.request.Request(
+    f"{BASE}/api/v1/skills/import-zip",
+    data=_mp_body,
+    method="POST",
+    headers={
+        "Authorization": f"Bearer {t_admin}",
+        "Content-Type": f"multipart/form-data; boundary={_boundary}",
+    },
+)
+c_szip, b_szip = 0, ""
+try:
+    with urllib.request.urlopen(_zreq, timeout=15) as _zresp:
+        c_szip, b_szip = _zresp.status, _zresp.read().decode("utf-8", errors="replace")
+except urllib.error.HTTPError as _ze:
+    c_szip, b_szip = _ze.code, _ze.read().decode("utf-8", errors="replace")
+szip_obj = json.loads(b_szip) if c_szip in (200, 201) else {}
+szip_id = szip_obj.get("id", "")
+if szip_id:
+    http_req("DELETE", f"/api/v1/skills/{szip_id}", token=t_admin)
+check(
+    "POST /api/v1/skills/import-zip preserves SKILL.md require_approval & approval_prompt with zero residue -> 201",
+    c_szip == 201 and szip_obj.get("require_approval") is True and "Smoke ZIP 人工确认提示" in str(szip_obj.get("approval_prompt") or ""),
+    f"status={c_szip} body={b_szip[:140]}",
+)
 
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)

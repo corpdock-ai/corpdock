@@ -27,8 +27,8 @@ test('buildReadinessBriefMarkdown renders scorecard table and recommendations cl
     ],
     recommendations: ['建议增配 1 个备用对话模型', '建议接入飞书/钉钉/企微办公群'],
   }
-  const md = buildReadinessBriefMarkdown(sample, '0.1.200')
-  assert.match(md, /v0\.1\.200/)
+  const md = buildReadinessBriefMarkdown(sample, '0.1.205')
+  assert.match(md, /v0\.1\.205/)
   assert.match(md, /75\/100（B 级）/)
   assert.match(md, /组织与 RBAC 隔离 \| 15\/15 \| ✅ 已就绪/)
   assert.match(md, /三端 IM 办公群融合 \| 5\/10 \| ⚠️ 待优化/)

@@ -34,7 +34,7 @@ docker build -t corpdock/sandbox:latest ./sandbox
 make up
 # 等价于：docker compose up -d --build
 
-# 5. 一键中文健康体检（含 34 项工具、KV 缓存效率、6 维生产就绪度评分）与 233 项全栈安全冒烟（零残留验收）
+# 5. 一键中文健康体检（含 34 项工具、KV 缓存效率、6 维生产就绪度评分）与 236 项全栈安全冒烟（零残留验收）
 make doctor
 make smoke
 ```
