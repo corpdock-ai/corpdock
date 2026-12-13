@@ -45,6 +45,7 @@ func TestEvaluateRouteRBACComprehensiveMatrix(t *testing.T) {
 
 		// Dept-admin+ governance controls (blocked for member, allowed for dept_admin & super_admin)
 		{http.MethodGet, "/api/v1/enterprise/executive-summary", true, true, false},
+		{http.MethodGet, "/api/v1/enterprise/readiness-brief", true, true, false},
 		{http.MethodGet, "/api/v1/system/telemetry", true, true, false},
 		{http.MethodGet, "/api/v1/audit/anomalies", true, true, false},
 		{http.MethodGet, "/api/v1/audit/retention-summary", true, true, false},

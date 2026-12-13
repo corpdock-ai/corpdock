@@ -1064,6 +1064,18 @@ check(
     f"status={c_ar104}",
 )
 
+# 16ah. Sprint 105: Enterprise 6-Pillar Production Readiness Brief
+c_rb105_m, _, _ = http_req("GET", "/api/v1/enterprise/readiness-brief", token=t_fin)
+check("member blocked viewing enterprise readiness brief -> 403", c_rb105_m == 403, f"got {c_rb105_m}")
+
+c_rb105, b_rb105, _ = http_req("GET", "/api/v1/enterprise/readiness-brief", token=t_admin)
+rb105 = json.loads(b_rb105) if c_rb105 == 200 else {}
+check(
+    "admin GET /api/v1/enterprise/readiness-brief returns 6-pillar scorecard -> 200",
+    c_rb105 == 200 and isinstance(rb105.get("score"), int) and len(rb105.get("pillars") or []) == 6,
+    f"status={c_rb105}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

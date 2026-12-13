@@ -56,6 +56,15 @@ try:
 except Exception as e:
     print(f"[!] 获取合规自检报告失败: {e}")
 
+try:
+    rb = get_json("/api/v1/enterprise/readiness-brief", admin=True)
+    print(f"[✓] 6 维企业就绪  : {rb.get('score')}/100 ({rb.get('grade')} 级)")
+    for pl in rb.get("pillars", []):
+        icon = "✓" if pl.get("status") == "ready" else "△"
+        print(f"    [{icon}] {pl.get('label')}: {pl.get('score')}/{pl.get('max')}")
+except Exception as e:
+    print(f"[!] 获取 6 维企业就绪简报失败: {e}")
+
 print("\n--- Docker 容器状态 ---")
 try:
     out = subprocess.check_output(
