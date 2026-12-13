@@ -87,6 +87,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
   const [loading, setLoading] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [filter, setFilter] = useState<'all' | 'pending'>('pending')
+  const [kindFilter, setKindFilter] = useState<'all' | 'skill' | 'builtin_tool' | 'mcp' | 'quota'>('all')
   const [searchQ, setSearchQ] = useState('')
   const [notesById, setNotesById] = useState<Record<string, string>>({})
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -200,11 +201,27 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
 
   const pendingItems = items.filter((a) => a.status === 'pending')
   const overduePendingCount = pendingItems.filter((a) => formatWaitSLA(a.created_at, policy.sla_warning_minutes).urgent).length
+  const resolveBucket = (a: ApprovalRecord): 'skill' | 'builtin_tool' | 'mcp' | 'quota' => {
+    if (a.tool_name === 'quota_topup_request' || a.approval_kind === 'quota_topup') return 'quota'
+    if (a.approval_kind === 'skill') return 'skill'
+    if (a.approval_kind === 'builtin_tool') return 'builtin_tool'
+    return 'mcp'
+  }
+  const baseList = filter === 'pending' ? pendingItems : items
+  const kindCounts = {
+    all: baseList.length,
+    skill: baseList.filter((a) => resolveBucket(a) === 'skill').length,
+    builtin_tool: baseList.filter((a) => resolveBucket(a) === 'builtin_tool').length,
+    mcp: baseList.filter((a) => resolveBucket(a) === 'mcp').length,
+    quota: baseList.filter((a) => resolveBucket(a) === 'quota').length,
+  }
   const q = searchQ.trim().toLowerCase()
-  const visible = (filter === 'pending' ? pendingItems : items).filter((a) => {
+  const visible = baseList.filter((a) => {
+    if (kindFilter !== 'all' && resolveBucket(a) !== kindFilter) return false
     if (!q) return true
     return (
       (a.tool_name || '').toLowerCase().includes(q) ||
+      (a.skill_slug || '').toLowerCase().includes(q) ||
       (a.connector_name || '').toLowerCase().includes(q) ||
       (a.requester_name || a.user_id || '').toLowerCase().includes(q) ||
       (a.department_name || '').toLowerCase().includes(q)
@@ -370,6 +387,31 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                 className="h-7 w-full rounded-lg border border-[#EAECEF] bg-white pl-7 pr-2 text-[11px] text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
               />
             </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+            {(
+              [
+                { id: 'all', label: '全类型' },
+                { id: 'skill', label: '技能确认' },
+                { id: 'builtin_tool', label: '内置写入' },
+                { id: 'mcp', label: '外部 MCP' },
+                { id: 'quota', label: '提额申请' },
+              ] as const
+            ).map((k) => (
+              <button
+                key={k.id}
+                type="button"
+                onClick={() => setKindFilter(k.id)}
+                className={`rounded-md border px-2 py-0.5 font-medium transition ${
+                  kindFilter === k.id
+                    ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                    : 'border-[#EAECEF] bg-white text-[#52525B] hover:border-[#0D9468]/40 hover:text-[#1D2129]'
+                }`}
+              >
+                {k.label}
+                {kindCounts[k.id] > 0 ? ` (${kindCounts[k.id]})` : ''}
+              </button>
+            ))}
           </div>
           {toast && <div className="truncate text-[11px] font-medium text-[#0B7A56]">{toast}</div>}
           {policyOpen && (
