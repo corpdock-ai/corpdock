@@ -926,6 +926,21 @@ if sess91_items:
 else:
     check("session markdown export skipped cleanly (no sessions yet)", True)
 
+# 16x. Sprint 95: Zero-Secret Workspace Config Snapshot Export (super_admin only)
+c, _, _ = http_req("GET", "/api/v1/system/config-snapshot", token=t_fin)
+check("member blocked exporting workspace config snapshot -> 403", c == 403, f"got {c}")
+
+c, _, _ = http_req("GET", "/api/v1/system/config-snapshot", token=t_sales)
+check("dept_admin blocked exporting workspace config snapshot -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/system/config-snapshot", token=t_admin)
+snap95 = json.loads(b) if c == 200 else {}
+check(
+    "admin GET /api/v1/system/config-snapshot returns zero-secret workspace snapshot -> 200",
+    c == 200 and snap95.get("zero_secret") is True and snap95.get("schema_version") == "corpdock.config-snapshot.v1" and isinstance(snap95.get("agents"), list),
+    f"status={c}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

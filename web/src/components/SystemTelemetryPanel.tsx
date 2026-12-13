@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Activity, Cpu, Database, Gauge, RefreshCw, Zap } from 'lucide-react'
+import { Activity, Cpu, Database, Download, Gauge, RefreshCw, Zap } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { apiJSON } from '../lib/api'
+import { apiJSON, downloadWithAuth } from '../lib/api'
 import { evaluateTelemetryHealth, formatHitRatePct, formatUptimeZh } from '../lib/telemetryFormat'
 
 interface TelemetryResp {
@@ -82,6 +82,20 @@ export default function SystemTelemetryPanel() {
         </div>
         <div className="flex items-center gap-2 text-[10.5px] text-[#86909C]">
           <span>连续运行 {formatUptimeZh(data.runtime.uptime_seconds)}</span>
+          <button
+            type="button"
+            onClick={() =>
+              downloadWithAuth(
+                '/api/v1/system/config-snapshot?download=1',
+                `corpdock-config-snapshot-${new Date().toISOString().slice(0, 10)}.json`,
+              ).catch(() => {})
+            }
+            title="导出零密钥企业工作台配置快照（用于版本留档与跨环境迁移）"
+            className="inline-flex items-center gap-1 rounded-md border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+          >
+            <Download className="h-3 w-3" />
+            导出配置快照
+          </button>
           <button
             type="button"
             disabled={loading}

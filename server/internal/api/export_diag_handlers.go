@@ -311,7 +311,7 @@ func (s *Server) handleExportSession(w http.ResponseWriter, r *http.Request) {
 	// Enforce enterprise DLP redaction policy consistently on exported transcripts
 	redactDLP := false
 	var secRaw []byte
-	if s.store.Pool.QueryRow(r.Context(), `SELECT value_json FROM platform_settings WHERE key='security_center'`).Scan(&secRaw) == nil && len(secRaw) > 0 {
+	if s.store.Pool.QueryRow(r.Context(), `SELECT value FROM system_settings WHERE key='security_center'`).Scan(&secRaw) == nil && len(secRaw) > 0 {
 		var secMap map[string]any
 		if json.Unmarshal(secRaw, &secMap) == nil {
 			if b, ok := secMap["sensitive_data_redaction"].(bool); ok {
