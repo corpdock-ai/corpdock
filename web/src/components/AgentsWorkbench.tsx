@@ -248,6 +248,7 @@ export default function AgentsWorkbench({
   const [rollingBackVer, setRollingBackVer] = useState(false)
   const [metrics, setMetrics] = useState<AgentMetricsResp | null>(null)
   const [monitorCategory, setMonitorCategory] = useState<'traffic' | 'cost' | 'latency' | 'quality'>('traffic')
+  const [monitorRange, setMonitorRange] = useState<'24h' | '7d' | '30d'>('24h')
   const [agentCardJSON, setAgentCardJSON] = useState<string>('')
 
   function flash(msg: string) {
@@ -292,11 +293,12 @@ export default function AgentsWorkbench({
     loadDetailData(selectedAgent.id)
   }, [selectedId])
 
-  async function loadDetailData(aid: string) {
+  async function loadDetailData(aid: string, rangeOverride?: '24h' | '7d' | '30d') {
+    const rng = rangeOverride || monitorRange
     try {
       const [v, m] = await Promise.all([
         apiJSON<{ items: AgentVersionItem[] }>(`/api/v1/agents/${aid}/versions`),
-        apiJSON<AgentMetricsResp>(`/api/v1/agents/${aid}/metrics`),
+        apiJSON<AgentMetricsResp>(`/api/v1/agents/${aid}/metrics?range=${rng}`),
       ])
       setVersions(v.items || [])
       setMetrics(m)
@@ -2170,42 +2172,111 @@ export default function AgentsWorkbench({
                   </button>
                 ))}
               </div>
-              <button
-                onClick={() => loadDetailData(selectedAgent.id)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#4E5969] hover:text-[#0B7A56]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                最近 24 小时 · 刷新数据
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] p-0.5 text-[11px]">
+                  {(
+                    [
+                      { id: '24h', label: '近 24 小时' },
+                      { id: '7d', label: '近 7 天' },
+                      { id: '30d', label: '近 30 天' },
+                    ] as const
+                  ).map((rng) => (
+                    <button
+                      key={rng.id}
+                      type="button"
+                      onClick={() => {
+                        setMonitorRange(rng.id)
+                        loadDetailData(selectedAgent.id, rng.id)
+                      }}
+                      className={`rounded-md px-2.5 py-1 font-medium transition ${
+                        monitorRange === rng.id
+                          ? 'bg-white text-[#0B7A56] shadow-2xs'
+                          : 'text-[#52525B] hover:text-[#18181B]'
+                      }`}
+                    >
+                      {rng.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={!metrics?.trend?.length}
+                  onClick={() => {
+                    const rows = (metrics?.trend || []).map((t) =>
+                      [
+                        t.time,
+                        t.sessions,
+                        t.traces,
+                        t.errors,
+                        t.tokens ?? 0,
+                        (t.credits ?? 0).toFixed(2),
+                        t.avg_duration_ms ?? 0,
+                        t.avg_ttft_ms ?? 0,
+                        t.success_rate_pct ?? 100,
+                      ].join(','),
+                    )
+                    const csv =
+                      '\uFEFF时段,会话数,对话量,异常数,Token消耗,积分消耗,平均耗时(ms),首Token(ms),成功率(%)\r\n' +
+                      rows.join('\r\n') +
+                      '\r\n'
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `corpdock-agent-${selectedAgent.slug || selectedAgent.id}-${monitorRange}.csv`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  导出 CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => loadDetailData(selectedAgent.id, monitorRange)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs text-[#4E5969] hover:text-[#0B7A56]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  刷新
+                </button>
+              </div>
             </div>
 
             {/* 5 Crisp KPI Cards */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                <div className="text-xs text-[#86909C]">会话数 (Session)</div>
-                <div className="mt-2 text-2xl font-bold text-[#1D2129]">{kpi?.sessions ?? 0}</div>
+              <div className={`rounded-xl border bg-white p-4 transition ${monitorCategory === 'traffic' ? 'border-[#0D9468] ring-1 ring-[#0D9468]/20' : 'border-[#E5E7EB]'}`}>
+                <div className="text-xs text-[#86909C]">会话数 / 活跃用户</div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-[#1D2129]">{kpi?.sessions ?? 0}</span>
+                  <span className="text-xs text-[#86909C]">{kpi?.dau ?? 0} DAU</span>
+                </div>
               </div>
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                <div className="text-xs text-[#86909C]">活跃用户 (DAU)</div>
-                <div className="mt-2 text-2xl font-bold text-[#1D2129]">{kpi?.dau ?? 0}</div>
+              <div className={`rounded-xl border bg-white p-4 transition ${monitorCategory === 'quality' ? 'border-[#F59E0B] ring-1 ring-amber-400/25' : 'border-[#E5E7EB]'}`}>
+                <div className="text-xs text-[#86909C]">成功率 / 满意度</div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-[#0B7A56]">{(kpi?.success_rate_pct ?? 100).toFixed(1)}%</span>
+                  <span className="text-xs text-[#86909C]">👍 {kpi?.thumbs_up ?? 0} / 👎 {kpi?.thumbs_down ?? 0}</span>
+                </div>
               </div>
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                <div className="text-xs text-[#86909C]">积分 / Token 消耗</div>
-                <div className="mt-2 text-2xl font-bold text-[#0B7A56]">
-                  {(kpi?.credits_used ?? 0).toFixed(2)}
+              <div className={`rounded-xl border bg-white p-4 transition ${monitorCategory === 'cost' ? 'border-[#0B7A56] ring-1 ring-[#0D9468]/25' : 'border-[#E5E7EB]'}`}>
+                <div className="text-xs text-[#86909C]">积分 / 估算成本</div>
+                <div className="mt-2 flex items-baseline gap-2">
+                  <span className="text-2xl font-bold text-[#0B7A56]">{(kpi?.credits_used ?? 0).toFixed(2)}</span>
+                  <span className="font-mono text-xs text-[#86909C]">≈ ¥{(kpi?.est_cny ?? 0).toFixed(2)}</span>
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] text-[#86909C]">
-                  {kpi?.tokens_used ?? 0} tokens
+                  {(kpi?.tokens_used ?? 0).toLocaleString()} tokens
                 </div>
               </div>
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className={`rounded-xl border bg-white p-4 transition ${monitorCategory === 'latency' ? 'border-[#7C3AED] ring-1 ring-violet-500/25' : 'border-[#E5E7EB]'}`}>
                 <div className="text-xs text-[#86909C]">首 Token 耗时 P50/P90/P99</div>
                 <div className="mt-2 font-mono text-sm font-bold text-[#0EA5E9]">
                   {formatMs(kpi?.ttft_p50_ms ?? 0)} / {formatMs(kpi?.ttft_p90_ms ?? 0)} /{' '}
                   {formatMs(kpi?.ttft_p99_ms ?? 0)}
                 </div>
               </div>
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
+              <div className={`rounded-xl border bg-white p-4 transition ${monitorCategory === 'latency' ? 'border-[#7C3AED] ring-1 ring-violet-500/25' : 'border-[#E5E7EB]'}`}>
                 <div className="text-xs text-[#86909C]">单次对话耗时 P50/P90/P99</div>
                 <div className="mt-2 font-mono text-sm font-bold text-[#0B7A56]">
                   {formatMs(kpi?.duration_p50_ms ?? 0)} / {formatMs(kpi?.duration_p90_ms ?? 0)} /{' '}
@@ -2214,72 +2285,111 @@ export default function AgentsWorkbench({
               </div>
             </div>
 
-            {/* Trend Charts (Recharts AreaCharts!) */}
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
-                <div className="mb-4 text-sm font-semibold text-[#1D2129]">会话量趋势 (Session)</div>
-                <div className="h-56">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={metrics?.trend || []}>
-                      <defs>
-                        <linearGradient id="sessGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#059669" stopOpacity={0.28} />
-                          <stop offset="95%" stopColor="#059669" stopOpacity={0.02} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                      <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#86909C' }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#86909C' }} />
-                      <Tooltip />
-                      <Area
-                        type="monotone"
-                        dataKey="sessions"
-                        name="活跃 Session"
-                        stroke="#059669"
-                        strokeWidth={2}
-                        fill="url(#sessGrad)"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
+            {/* Trend Charts — Dynamically Driven by Active Monitor Category Pill */}
+            {(() => {
+              const chartMeta = {
+                traffic: {
+                  leftTitle: '会话量趋势 (Session)',
+                  leftKey: 'sessions',
+                  leftName: '活跃 Session',
+                  leftColor: '#059669',
+                  rightTitle: '对话请求量趋势 (Trace)',
+                  rightKey: 'traces',
+                  rightName: '对话量',
+                  rightColor: '#0284C7',
+                },
+                cost: {
+                  leftTitle: 'Token 消耗趋势',
+                  leftKey: 'tokens',
+                  leftName: 'Token 数',
+                  leftColor: '#0D9468',
+                  rightTitle: '企业积分消耗趋势',
+                  rightKey: 'credits',
+                  rightName: '消耗积分',
+                  rightColor: '#D97706',
+                },
+                latency: {
+                  leftTitle: '单次回答平均耗时 (ms)',
+                  leftKey: 'avg_duration_ms',
+                  leftName: '平均耗时(ms)',
+                  leftColor: '#7C3AED',
+                  rightTitle: '首 Token 响应耗时 (TTFT ms)',
+                  rightKey: 'avg_ttft_ms',
+                  rightName: '首字延迟(ms)',
+                  rightColor: '#0EA5E9',
+                },
+                quality: {
+                  leftTitle: '回答成功率趋势 (%)',
+                  leftKey: 'success_rate_pct',
+                  leftName: '成功率(%)',
+                  leftColor: '#059669',
+                  rightTitle: '运行异常与报错数 (Error)',
+                  rightKey: 'errors',
+                  rightName: '异常次数',
+                  rightColor: '#E11D48',
+                },
+              }[monitorCategory]
 
-              <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
-                <div className="mb-4 text-sm font-semibold text-[#1D2129]">对话量与异常趋势 (Trace)</div>
-                <div className="h-56">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={metrics?.trend || []}>
-                      <defs>
-                        <linearGradient id="traceGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#7C3AED" stopOpacity={0.28} />
-                          <stop offset="95%" stopColor="#7C3AED" stopOpacity={0.02} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                      <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#86909C' }} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#86909C' }} />
-                      <Tooltip />
-                      <Area
-                        type="monotone"
-                        dataKey="traces"
-                        name="对话量"
-                        stroke="#7C3AED"
-                        strokeWidth={2}
-                        fill="url(#traceGrad)"
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="errors"
-                        name="异常数"
-                        stroke="#F53F3F"
-                        strokeWidth={2}
-                        fill="transparent"
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
+              return (
+                <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+                    <div className="mb-4 text-sm font-semibold text-[#1D2129]">{chartMeta.leftTitle}</div>
+                    <div className="h-56">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={metrics?.trend || []}>
+                          <defs>
+                            <linearGradient id="leftMonitorGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor={chartMeta.leftColor} stopOpacity={0.28} />
+                              <stop offset="95%" stopColor={chartMeta.leftColor} stopOpacity={0.02} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                          <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#86909C' }} />
+                          <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#86909C' }} />
+                          <Tooltip />
+                          <Area
+                            type="monotone"
+                            dataKey={chartMeta.leftKey}
+                            name={chartMeta.leftName}
+                            stroke={chartMeta.leftColor}
+                            strokeWidth={2}
+                            fill="url(#leftMonitorGrad)"
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
+                    <div className="mb-4 text-sm font-semibold text-[#1D2129]">{chartMeta.rightTitle}</div>
+                    <div className="h-56">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={metrics?.trend || []}>
+                          <defs>
+                            <linearGradient id="rightMonitorGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor={chartMeta.rightColor} stopOpacity={0.28} />
+                              <stop offset="95%" stopColor={chartMeta.rightColor} stopOpacity={0.02} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+                          <XAxis dataKey="time" tick={{ fontSize: 11, fill: '#86909C' }} />
+                          <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#86909C' }} />
+                          <Tooltip />
+                          <Area
+                            type="monotone"
+                            dataKey={chartMeta.rightKey}
+                            name={chartMeta.rightName}
+                            stroke={chartMeta.rightColor}
+                            strokeWidth={2}
+                            fill="url(#rightMonitorGrad)"
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
+              )
+            })()}
 
             {/* Top 10 Tools Distribution Bar Card */}
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">

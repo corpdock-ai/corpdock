@@ -941,6 +941,22 @@ check(
     f"status={c}",
 )
 
+# 16y. Sprint 96: Multi-Range & 4-Dimension Agent Telemetry Metrics
+c_ag96, b_ag96, _ = http_req("GET", "/api/v1/agents", token=t_admin)
+ag96_list = (json.loads(b_ag96).get("items") or []) if c_ag96 == 200 else []
+if ag96_list:
+    aid96 = ag96_list[0]["id"]
+    c_m96, b_m96, _ = http_req("GET", f"/api/v1/agents/{aid96}/metrics?range=7d", token=t_admin)
+    m96 = json.loads(b_m96) if c_m96 == 200 else {}
+    tr96 = m96.get("trend") or []
+    check(
+        "agent metrics ?range=7d returns 7-slot 4-dimension trend & success_rate_pct -> 200",
+        c_m96 == 200 and m96.get("range") == "7d" and len(tr96) == 7 and "success_rate_pct" in (m96.get("kpi") or {}) and "avg_duration_ms" in tr96[0],
+        f"status={c_m96} range={m96.get('range')} slots={len(tr96)}",
+    )
+else:
+    check("agent metrics range=7d skipped (no agents)", True)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

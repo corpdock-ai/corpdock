@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
@@ -403,7 +404,58 @@ func (s *Server) handleRollbackAgentVersion(w http.ResponseWriter, r *http.Reque
 	})
 }
 
-// handleAgentMetrics aggregates live KPI metrics, trend charts, and Top-10 Tool usage distribution for an Agent.
+type metricsWindowSpec struct {
+	Key        string
+	Lookback   time.Duration
+	Slots      int
+	SlotStep   time.Duration
+	TimeFormat string
+}
+
+func resolveMetricsRange(raw string) metricsWindowSpec {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "7d":
+		return metricsWindowSpec{
+			Key:        "7d",
+			Lookback:   7 * 24 * time.Hour,
+			Slots:      7,
+			SlotStep:   24 * time.Hour,
+			TimeFormat: "01-02",
+		}
+	case "30d":
+		return metricsWindowSpec{
+			Key:        "30d",
+			Lookback:   30 * 24 * time.Hour,
+			Slots:      10,
+			SlotStep:   72 * time.Hour,
+			TimeFormat: "01-02",
+		}
+	default:
+		return metricsWindowSpec{
+			Key:        "24h",
+			Lookback:   24 * time.Hour,
+			Slots:      8,
+			SlotStep:   3 * time.Hour,
+			TimeFormat: "01-02 15:00",
+		}
+	}
+}
+
+func computePercent(part, total int) float64 {
+	if total <= 0 {
+		return 100
+	}
+	v := (float64(part) / float64(total)) * 100
+	if v < 0 {
+		return 0
+	}
+	if v > 100 {
+		return 100
+	}
+	return float64(int(v*10+0.5)) / 10
+}
+
+// handleAgentMetrics aggregates live KPI metrics, multi-dimension trend charts, and Top-10 Tool usage distribution for an Agent.
 func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 	aid := r.PathValue("id")
 	exists, allowed := s.canAccessAgent(r.Context(), aid)
@@ -416,16 +468,29 @@ func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var sessionCount, traceCount, errorCount, totalTokens, dau int
-	var totalCredits float64
-	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*), COUNT(DISTINCT user_id) FROM sessions WHERE agent_id=$1`, aid).Scan(&sessionCount, &dau)
+	win := resolveMetricsRange(r.URL.Query().Get("range"))
+	now := time.Now()
+	since := now.Add(-win.Lookback)
+
+	var sessionCount, traceCount, errorCount, totalTokens, dau, thumbsUp, thumbsDown int
+	var totalCredits, totalCostUSD float64
 	_ = s.store.Pool.QueryRow(r.Context(), `
-		SELECT COUNT(*), COUNT(*) FILTER (WHERE status='error'), COALESCE(SUM(tokens_used),0), COALESCE(SUM(cost_credits),0)
-		FROM traces WHERE agent_id=$1
-	`, aid).Scan(&traceCount, &errorCount, &totalTokens, &totalCredits)
+		SELECT COUNT(*), COUNT(DISTINCT user_id)
+		FROM sessions WHERE agent_id=$1 AND created_at >= $2
+	`, aid, since).Scan(&sessionCount, &dau)
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT COUNT(*),
+		       COUNT(*) FILTER (WHERE status='error'),
+		       COALESCE(SUM(tokens_used),0),
+		       COALESCE(SUM(cost_credits),0),
+		       COALESCE(SUM(cost_usd),0),
+		       COUNT(*) FILTER (WHERE feedback_rating = 1),
+		       COUNT(*) FILTER (WHERE feedback_rating = -1)
+		FROM traces WHERE agent_id=$1 AND created_at >= $2
+	`, aid, since).Scan(&traceCount, &errorCount, &totalTokens, &totalCredits, &totalCostUSD, &thumbsUp, &thumbsDown)
 
 	// Collect latencies for P50/P90/P99
-	rows, _ := s.store.Pool.Query(r.Context(), `SELECT first_token_ms, duration_ms FROM traces WHERE agent_id=$1 ORDER BY created_at DESC LIMIT 200`, aid)
+	rows, _ := s.store.Pool.Query(r.Context(), `SELECT first_token_ms, duration_ms FROM traces WHERE agent_id=$1 AND created_at >= $2 ORDER BY created_at DESC LIMIT 300`, aid, since)
 	var ttft, dur []int
 	if rows != nil {
 		for rows.Next() {
@@ -443,10 +508,10 @@ func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 		SELECT e.content, COUNT(*) AS cnt
 		FROM session_events e
 		JOIN sessions s ON s.id = e.session_id
-		WHERE s.agent_id=$1 AND e.event_type='tool_call'
+		WHERE s.agent_id=$1 AND e.event_type='tool_call' AND e.created_at >= $2
 		GROUP BY e.content
 		ORDER BY cnt DESC LIMIT 10
-	`, aid)
+	`, aid, since)
 	type toolStat struct {
 		Name  string `json:"name"`
 		Count int    `json:"count"`
@@ -462,38 +527,57 @@ func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 		toolRows.Close()
 	}
 
-	// Build 12-slot hourly trend over last 24h
-	now := time.Now()
-	trend := make([]map[string]any, 0, 8)
-	for i := 7; i >= 0; i-- {
-		slotEnd := now.Add(-time.Duration(i*3) * time.Hour)
-		slotStart := slotEnd.Add(-3 * time.Hour)
-		var sc, tc, ec int
+	// Build multi-dimension trend slots across traffic / cost / latency / quality
+	trend := make([]map[string]any, 0, win.Slots)
+	for i := win.Slots - 1; i >= 0; i-- {
+		slotEnd := now.Add(-time.Duration(i) * win.SlotStep)
+		slotStart := slotEnd.Add(-win.SlotStep)
+		var sc, tc, ec, slotTokens int
+		var slotCredits, avgDur, avgTTFT float64
 		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM sessions WHERE agent_id=$1 AND created_at >= $2 AND created_at < $3`, aid, slotStart, slotEnd).Scan(&sc)
-		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*), COUNT(*) FILTER (WHERE status='error') FROM traces WHERE agent_id=$1 AND created_at >= $2 AND created_at < $3`, aid, slotStart, slotEnd).Scan(&tc, &ec)
+		_ = s.store.Pool.QueryRow(r.Context(), `
+			SELECT COUNT(*),
+			       COUNT(*) FILTER (WHERE status='error'),
+			       COALESCE(SUM(tokens_used),0),
+			       COALESCE(SUM(cost_credits),0),
+			       COALESCE(AVG(duration_ms),0),
+			       COALESCE(AVG(first_token_ms),0)
+			FROM traces WHERE agent_id=$1 AND created_at >= $2 AND created_at < $3
+		`, aid, slotStart, slotEnd).Scan(&tc, &ec, &slotTokens, &slotCredits, &avgDur, &avgTTFT)
 		trend = append(trend, map[string]any{
-			"time":     slotEnd.Format("01-02 15:00"),
-			"sessions": sc,
-			"traces":   tc,
-			"errors":   ec,
+			"time":             slotEnd.Format(win.TimeFormat),
+			"sessions":         sc,
+			"traces":           tc,
+			"errors":           ec,
+			"tokens":           slotTokens,
+			"credits":          float64(int(slotCredits*100+0.5)) / 100,
+			"avg_duration_ms":  int(avgDur + 0.5),
+			"avg_ttft_ms":      int(avgTTFT + 0.5),
+			"success_rate_pct": computePercent(tc-ec, tc),
 		})
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"agent_id": aid,
+		"range":    win.Key,
 		"kpi": map[string]any{
-			"sessions":          sessionCount,
-			"dau":               dau,
-			"traces":            traceCount,
-			"errors":            errorCount,
-			"tokens_used":       totalTokens,
-			"credits_used":      totalCredits,
-			"ttft_p50_ms":       percentile(ttft, 50),
-			"ttft_p90_ms":       percentile(ttft, 90),
-			"ttft_p99_ms":       percentile(ttft, 99),
-			"duration_p50_ms":   percentile(dur, 50),
-			"duration_p90_ms":   percentile(dur, 90),
-			"duration_p99_ms":   percentile(dur, 99),
+			"sessions":         sessionCount,
+			"dau":              dau,
+			"traces":           traceCount,
+			"errors":           errorCount,
+			"success_rate_pct": computePercent(traceCount-errorCount, traceCount),
+			"thumbs_up":        thumbsUp,
+			"thumbs_down":      thumbsDown,
+			"satisfaction_pct": computePercent(thumbsUp, thumbsUp+thumbsDown),
+			"tokens_used":      totalTokens,
+			"credits_used":     totalCredits,
+			"est_cny":          float64(int(totalCostUSD*7.2*100+0.5)) / 100,
+			"ttft_p50_ms":      percentile(ttft, 50),
+			"ttft_p90_ms":      percentile(ttft, 90),
+			"ttft_p99_ms":      percentile(ttft, 99),
+			"duration_p50_ms":  percentile(dur, 50),
+			"duration_p90_ms":  percentile(dur, 90),
+			"duration_p99_ms":  percentile(dur, 99),
 		},
 		"trend":     trend,
 		"top_tools": topTools,

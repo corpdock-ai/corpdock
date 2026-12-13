@@ -131,13 +131,19 @@ export interface AgentVersionItem {
 
 export interface AgentMetricsResp {
   agent_id: string
+  range?: '24h' | '7d' | '30d'
   kpi: {
     sessions: number
     dau: number
     traces: number
     errors: number
+    success_rate_pct?: number
+    thumbs_up?: number
+    thumbs_down?: number
+    satisfaction_pct?: number
     tokens_used: number
     credits_used: number
+    est_cny?: number
     ttft_p50_ms: number
     ttft_p90_ms: number
     ttft_p99_ms: number
@@ -145,7 +151,17 @@ export interface AgentMetricsResp {
     duration_p90_ms: number
     duration_p99_ms: number
   }
-  trend: Array<{ time: string; sessions: number; traces: number; errors: number }>
+  trend: Array<{
+    time: string
+    sessions: number
+    traces: number
+    errors: number
+    tokens?: number
+    credits?: number
+    avg_duration_ms?: number
+    avg_ttft_ms?: number
+    success_rate_pct?: number
+  }>
   top_tools: Array<{ name: string; count: number }>
 }
 
