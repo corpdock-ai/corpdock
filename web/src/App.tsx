@@ -1408,6 +1408,31 @@ export default function App() {
                 </div>
               ))}
             </div>
+            <div className="mt-4 border-t border-black/[0.06] pt-3">
+              <div className="mb-2 text-[11px] font-semibold text-[#52525B]">
+                智能体运行与上下文控制指令（对话与三端 IM 通用）
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 text-[11.5px]">
+                {[
+                  { keys: '/compact', desc: '手动四段式压缩较早历史，腾出窗口' },
+                  { keys: '/uncompact', desc: '无损撤销最近一次压缩，恢复完整原文' },
+                  { keys: '/pin 规则', desc: '固定本会话长期规则（压缩永不丢失）' },
+                  { keys: '/max 20', desc: '单轮临时放宽自主最大执行步数' },
+                  { keys: '/plan · /ask', desc: '切换只读规划模式或写入前必确认' },
+                  { keys: 'Esc', desc: '随时中断正在流式执行的任务' },
+                ].map((item) => (
+                  <div
+                    key={item.keys}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#C5E6D8]/70 bg-[#F6FBF9] px-2.5 py-2"
+                  >
+                    <span className="text-[#3F3F46]">{item.desc}</span>
+                    <kbd className="shrink-0 rounded-md border border-[#C5E6D8] bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B7A56]">
+                      {item.keys}
+                    </kbd>
+                  </div>
+                ))}
+              </div>
+            </div>
             <div className="mt-4 flex items-center justify-between border-t border-black/[0.06] pt-3 text-[11px] text-[#8E95A2]">
               <span>Windows / Linux 用户请将 ⌘ 替换为 Ctrl</span>
               <button
