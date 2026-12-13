@@ -1242,6 +1242,14 @@ export default function App() {
               kbs={kbs}
               currentUserRole={currentUser?.role}
               onReloadGlobal={loadGlobal}
+              onTrySkill={(sk) => {
+                setActiveSidebarSessionId('')
+                setJumpChatCtx({
+                  skillSlug: sk.slug,
+                  prompt: `请按照企业技能「${sk.name}」(@${sk.slug}) 的规范执行一次示例演示。`,
+                })
+                setNav('chat')
+              }}
             />
           )}
           </Suspense>

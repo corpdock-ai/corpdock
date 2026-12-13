@@ -34,6 +34,7 @@ import AgentChatPanel from './AgentChatPanel'
 import ContextInspectorPopover from './ContextInspectorPopover'
 import SessionShareModal from './SessionShareModal'
 import { filterSessionEventsByQuery } from '../lib/sessionEventFilter'
+import { formatTokenCount } from '../lib/agentRuntime'
 
 interface Props {
   agents: AgentItem[]
@@ -567,11 +568,14 @@ export default function ChatWorkbench({
                 className="h-8 rounded-lg border border-transparent bg-transparent px-2 text-xs text-[#52525B] transition hover:bg-black/[0.04] hover:text-[#18181B] focus:border-black/[0.12] focus:bg-white focus:outline-none"
               >
                 <option value="">
-                  {defaultChatModel ? `默认 · ${defaultChatModel.name}` : '默认模型'}
+                  {defaultChatModel
+                    ? `默认 · ${defaultChatModel.name}${defaultChatModel.capabilities?.max_context_tokens ? ` (${formatTokenCount(defaultChatModel.capabilities.max_context_tokens)})` : ''}`
+                    : '默认模型'}
                 </option>
                 {chatModels.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}
+                    {m.capabilities?.max_context_tokens ? ` (${formatTokenCount(m.capabilities.max_context_tokens)})` : ''}
                   </option>
                 ))}
               </select>

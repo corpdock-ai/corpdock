@@ -862,6 +862,14 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {block.tool === 'delegate_subagent' && Number(block.meta?.meta?.steps || 0) > 0 && (
+            <span
+              className="rounded bg-indigo-50 px-1.5 py-0.5 text-[9.5px] font-medium text-indigo-700"
+              title={`隔离只读子专家「${String(block.meta?.meta?.role || '专项调研')}」独立运行 ${Number(block.meta?.meta?.steps || 0)} 步，调用 ${Number(block.meta?.meta?.tool_calls || 0)} 次工具`}
+            >
+              独立 {Number(block.meta?.meta?.steps || 0)} 步 · {Number(block.meta?.meta?.tool_calls || 0)} 工具
+            </span>
+          )}
           {block.parallel && (
             <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[9.5px] font-medium text-[#0B7A56]">
               并行
@@ -1327,8 +1335,8 @@ export default function AgentChatPanel({
     }
   }
 
-  async function handleSteer() {
-    const text = prompt.trim()
+  async function handleSteer(overrideText?: string) {
+    const text = (overrideText ?? prompt).trim()
     const activeSid = streamingSessionRef.current || sessionId
     if (!text || !running || !activeSid || steeringBusy) return
     setSteeringBusy(true)
@@ -1339,7 +1347,7 @@ export default function AgentChatPanel({
         body: JSON.stringify({ content: text }),
       })
       if (res.ok) {
-        setPrompt('')
+        if (!overrideText) setPrompt('')
         setPendingSteers((prev) => [...prev, text])
         showToast('已记录你的补充说明，将在下一步生效')
       } else {
@@ -3400,7 +3408,29 @@ export default function AgentChatPanel({
                           : '正在规划下一步操作...'}
                   </span>
                 </div>
-                <div className="flex shrink-0 items-center gap-2 text-[10.5px] text-[#71717A]">
+                <div className="flex shrink-0 items-center gap-1.5 text-[10.5px] text-[#71717A]">
+                  {liveStep.step >= 2 && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={steeringBusy}
+                        onClick={() => handleSteer('请基于当前已有证据尽快收敛，不再扩展额外搜索，直接输出清晰结论。')}
+                        className="hidden rounded-md border border-[#C5E6D8] bg-white px-2 py-0.5 text-[10px] font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3] disabled:opacity-50 md:inline-flex"
+                        title="向运行中的助手注入实时纠偏：停止扩展并立即汇总结论"
+                      >
+                        ⚡ 加快收尾
+                      </button>
+                      <button
+                        type="button"
+                        disabled={steeringBusy}
+                        onClick={() => handleSteer('请将核心结果整理为结构化 Markdown 对比表格输出。')}
+                        className="hidden rounded-md border border-black/[0.08] bg-white px-2 py-0.5 text-[10px] font-medium text-[#52525B] transition hover:border-[#0D9468]/40 hover:text-[#0B7A56] disabled:opacity-50 lg:inline-flex"
+                        title="向运行中的助手注入实时纠偏：改用对比表格交付"
+                      >
+                        表格汇总
+                      </button>
+                    </>
+                  )}
                   {liveStep.estTokens && liveStep.maxCtxTokens ? (
                     <span className="hidden font-mono sm:inline">
                       上下文 ~{formatTokenCount(liveStep.estTokens)}/{formatTokenCount(liveStep.maxCtxTokens)}
@@ -4278,7 +4308,7 @@ export default function AgentChatPanel({
                       {prompt.trim() && (
                         <button
                           type="button"
-                          onClick={handleSteer}
+                          onClick={() => handleSteer()}
                           disabled={steeringBusy}
                           title="不中断当前回复，补充新的要求"
                           className="inline-flex h-8 items-center gap-1 rounded-xl bg-amber-500 px-3 text-xs font-medium text-white transition hover:bg-amber-600 disabled:opacity-60"

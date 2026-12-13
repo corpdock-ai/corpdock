@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Database, FlaskConical, Plug, Sparkles, Terminal } from 'lucide-react'
-import { DepartmentItem, KBItem } from '../lib/api'
+import { DepartmentItem, KBItem, SkillItem } from '../lib/api'
 import CommandsMemoryPage from './CommandsMemoryPage'
 import ConnectorsPage from './ConnectorsPage'
 import DataSourcesPanel from './DataSourcesPanel'
@@ -13,6 +13,7 @@ interface Props {
   initialTab?: 'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'
   currentUserRole?: string
   onReloadGlobal: () => void
+  onTrySkill?: (skill: SkillItem) => void
 }
 
 export default function ToolboxPage({
@@ -21,6 +22,7 @@ export default function ToolboxPage({
   initialTab = 'skills',
   currentUserRole,
   onReloadGlobal,
+  onTrySkill,
 }: Props) {
   const [tab, setTab] = useState<'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'>(initialTab)
 
@@ -63,7 +65,7 @@ export default function ToolboxPage({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === 'skills' && <SkillsPage departments={departments} onReloadGlobal={onReloadGlobal} />}
+        {tab === 'skills' && <SkillsPage departments={departments} onReloadGlobal={onReloadGlobal} onTrySkill={onTrySkill} />}
         {tab === 'connectors' && (
           <ConnectorsPage
             departments={departments}

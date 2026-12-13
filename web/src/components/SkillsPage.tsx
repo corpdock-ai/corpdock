@@ -72,11 +72,12 @@ interface SkillCategory {
 interface Props {
   departments: DepartmentItem[]
   onReloadGlobal: () => void
+  onTrySkill?: (skill: SkillItem) => void
 }
 
 type SkillsTab = 'list' | 'featured' | 'categories' | 'policies' | 'member' | 'stats'
 
-export default function SkillsPage({ departments, onReloadGlobal }: Props) {
+export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: Props) {
   const [tab, setTab] = useState<SkillsTab>('list')
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [categories, setCategories] = useState<SkillCategory[]>([])
@@ -1190,6 +1191,21 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                {onTrySkill && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = ideSkill
+                      setIdeSkill(null)
+                      onTrySkill(target)
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
+                    title="直接跳转到对话工作台并挂载此技能进行实测（若已开启人工确认可当场验证确认卡）"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    在对话中试用
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => downloadWithAuth(`/api/v1/skills/${ideSkill.id}/export-zip`, `${ideSkill.slug || ideSkill.id}.zip`).catch((e) => notify('导出失败: ' + e.message))}
