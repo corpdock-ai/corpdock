@@ -15,6 +15,7 @@ import {
   RotateCw,
   Save,
   Search,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -95,6 +96,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [channelOutboundSigns, setChannelOutboundSigns] = useState<Record<string, string>>({})
   const [channelTestRes, setChannelTestRes] = useState<Record<string, { ok: boolean; configured?: boolean; latency_ms?: number; message: string }>>({})
   const [triHealthBusy, setTriHealthBusy] = useState(false)
+  const [bcTitle, setBcTitle] = useState('')
+  const [bcBody, setBcBody] = useState('')
+  const [bcLevel, setBcLevel] = useState<'info' | 'success' | 'warning'>('info')
+  const [bcPlats, setBcPlats] = useState<string[]>(['feishu', 'dingtalk', 'wecom'])
+  const [bcBusy, setBcBusy] = useState(false)
+  const [bcResult, setBcResult] = useState<any>(null)
   const [triHealthRes, setTriHealthRes] = useState<{
     ready_count: number
     total_count: number
@@ -1570,6 +1577,238 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 </details>
               </div>
             )}
+          </div>
+
+          {/* Tri-IM Enterprise Announcement Broadcast Console (Sprint 80) */}
+          <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
+                  <Send className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-semibold text-[#1D2129]">
+                    企业三端办公群一键公告广播
+                  </h2>
+                  <p className="text-[11px] text-[#86909C]">
+                    将公司制度更新、AI 新助手上线或月末额度提醒，一键同步广播到已配置的飞书、钉钉与企业微信群机器人（支持先预演再推送）。
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {[
+                  {
+                    label: '新制度上线',
+                    title: '公司最新制度已入库，支持随时提问查条款',
+                    body: '大家好！最新一版《差旅报销与考勤制度》已上传至企业知识库，现在在飞书/钉钉/企微群 @AI 或登录企坞工作台即可直接查原文出处。',
+                    level: 'success' as const,
+                  },
+                  {
+                    label: 'AI 全员启用',
+                    title: '企坞 AI 办公工作台已向全员开放',
+                    body: '团队 AI 助手已就绪！支持查公司制度、总结会议纪要、分析 Excel 报表并导出 Word/PDF。请使用企业账号登录体验，每位同事已分配本月专属额度。',
+                    level: 'info' as const,
+                  },
+                  {
+                    label: '月末额度提醒',
+                    title: '本月 AI 额度盘点与提额通道提醒',
+                    body: '温馨提示：若本月个人 AI 额度接近 80%，可在工作台「设置 → 常规」一键提交临时提额申请，管理员批准后自动生效。',
+                    level: 'warning' as const,
+                  },
+                ].map((tpl) => (
+                  <button
+                    key={tpl.label}
+                    type="button"
+                    onClick={() => {
+                      setBcTitle(tpl.title)
+                      setBcBody(tpl.body)
+                      setBcLevel(tpl.level)
+                    }}
+                    className="rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] px-2.5 py-1 font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  >
+                    模板：{tpl.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-3 rounded-xl border border-[#F2F3F5] bg-[#FAFAFB] p-4 text-xs">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <label htmlFor="im-bc-title" className="mb-1 block font-medium text-[#4E5969]">
+                    公告标题 *
+                  </label>
+                  <input
+                    id="im-bc-title"
+                    name="im_broadcast_title"
+                    value={bcTitle}
+                    onChange={(e) => setBcTitle(e.target.value)}
+                    placeholder="如：2026 Q4 新报销制度已同步至企业 AI 知识库"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] outline-none focus:border-[#0D9468]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="im-bc-level" className="mb-1 block font-medium text-[#4E5969]">
+                    卡片色标
+                  </label>
+                  <select
+                    id="im-bc-level"
+                    name="im_broadcast_level"
+                    value={bcLevel}
+                    onChange={(e) => setBcLevel(e.target.value as any)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
+                  >
+                    <option value="info">普通公告（蓝）</option>
+                    <option value="success">上线喜报（绿）</option>
+                    <option value="warning">重要提醒（橙）</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label htmlFor="im-bc-body" className="mb-1 block font-medium text-[#4E5969]">
+                  公告正文（支持 Markdown）*
+                </label>
+                <textarea
+                  id="im-bc-body"
+                  name="im_broadcast_body"
+                  rows={3}
+                  value={bcBody}
+                  onChange={(e) => setBcBody(e.target.value)}
+                  placeholder="输入要广播到飞书/钉钉/企微办公群的正文内容..."
+                  className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2.5 text-xs text-[#1D2129] outline-none focus:border-[#0D9468]"
+                />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-medium text-[#4E5969]">目标群渠道：</span>
+                  {[
+                    { id: 'feishu', label: '飞书群' },
+                    { id: 'dingtalk', label: '钉钉群' },
+                    { id: 'wecom', label: '企微群' },
+                  ].map((ch) => (
+                    <label key={ch.id} htmlFor={`im-bc-plat-${ch.id}`} className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        id={`im-bc-plat-${ch.id}`}
+                        name={`im_bc_plat_${ch.id}`}
+                        type="checkbox"
+                        checked={bcPlats.includes(ch.id)}
+                        onChange={(e) =>
+                          setBcPlats((prev) =>
+                            e.target.checked ? [...prev, ch.id] : prev.filter((x) => x !== ch.id),
+                          )
+                        }
+                        className="h-3.5 w-3.5 rounded accent-[#0D9468]"
+                      />
+                      <span>{ch.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={bcBusy || !bcTitle.trim() || !bcBody.trim() || bcPlats.length === 0}
+                    onClick={async () => {
+                      setBcBusy(true)
+                      try {
+                        const res = await apiJSON('/api/v1/channels/broadcast', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            title: bcTitle.trim(),
+                            markdown_body: bcBody.trim(),
+                            platforms: bcPlats,
+                            level: bcLevel,
+                            dry_run: true,
+                          }),
+                        })
+                        setBcResult(res)
+                      } catch (e: any) {
+                        notify('预演失败：' + (e?.message || '请检查超管权限'))
+                      } finally {
+                        setBcBusy(false)
+                      }
+                    }}
+                    className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+                  >
+                    预演检查
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bcBusy || !bcTitle.trim() || !bcBody.trim() || bcPlats.length === 0}
+                    onClick={async () => {
+                      if (!window.confirm(`确认向已选的 ${bcPlats.length} 个办公群渠道立即广播公告「${bcTitle.trim()}」？`)) return
+                      setBcBusy(true)
+                      try {
+                        const res = await apiJSON<any>('/api/v1/channels/broadcast', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            title: bcTitle.trim(),
+                            markdown_body: bcBody.trim(),
+                            platforms: bcPlats,
+                            level: bcLevel,
+                            dry_run: false,
+                          }),
+                        })
+                        setBcResult(res)
+                        notify(`广播完成：成功 ${res.sent_count || 0}，跳过未配置 ${res.skipped_count || 0}，失败 ${res.failed_count || 0}`)
+                      } catch (e: any) {
+                        notify('广播失败：' + (e?.message || '未知错误'))
+                      } finally {
+                        setBcBusy(false)
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3.5 py-1.5 font-medium text-white hover:bg-[#0B7A56] disabled:opacity-40"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {bcBusy ? '推送中...' : '立即广播推送'}
+                  </button>
+                </div>
+              </div>
+              {bcResult && (
+                <div className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] p-3 text-[11px] text-[#1D2129]">
+                  {bcResult.dry_run ? (
+                    <div className="space-y-1.5">
+                      <div className="font-semibold text-[#0B7A56]">
+                        预演结果：{bcResult.ready_count}/{bcResult.total_count} 个渠道已配置出站 Webhook
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(bcResult.platforms || []).map((pl: any) => (
+                          <span
+                            key={pl.platform}
+                            className={`rounded-md px-2 py-0.5 font-medium ${
+                              pl.ready ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {pl.label}：{pl.ready ? '✓ 就绪' : '未配出站 Webhook'}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      <div className="font-semibold text-[#0B7A56]">
+                        推送回执：成功 {bcResult.sent_count} · 未配置跳过 {bcResult.skipped_count} · 失败 {bcResult.failed_count}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(bcResult.results || []).map((r: any) => (
+                          <span
+                            key={r.platform}
+                            className={`rounded-md px-2 py-0.5 font-medium ${
+                              r.status === 'success'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : r.status === 'skipped'
+                                ? 'bg-slate-100 text-slate-600'
+                                : 'bg-rose-100 text-rose-700'
+                            }`}
+                          >
+                            {r.platform}: {r.message || r.status}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Web Embed Channels */}
@@ -3139,6 +3378,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           clean_session_sandbox: '清理会话沙箱文件',
           batch_review_kb_docs: '批量复核知识库制度文档',
           request_quota_topup: '员工提交临时提额申请',
+          broadcast_im_announcement: '企业三端办公群一键公告广播',
         }
         const QUICK_FILTERS = [
           { label: '全部记录', kw: '', sec: false },

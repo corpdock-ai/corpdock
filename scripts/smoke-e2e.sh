@@ -858,6 +858,17 @@ check("admin GET /api/v1/knowledge-bases/kb-company/analytics returns citation m
 c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-finance/analytics", token=t_sales)
 check("sales blocked viewing cross-dept kb-finance citation analytics -> 403", c == 403, f"got {c}")
 
+# 16q. Sprint 80: Enterprise Tri-IM Announcement Broadcast (Super-Admin Only + Dry-Run)
+c, b, _ = http_req("POST", "/api/v1/channels/broadcast", token=t_fin, body={"title": "spoof", "markdown_body": "spoof", "dry_run": True})
+check("member blocked on tri-IM enterprise announcement broadcast -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/channels/broadcast", token=t_sales, body={"title": "spoof", "markdown_body": "spoof", "dry_run": True})
+check("dept_admin blocked on tri-IM enterprise announcement broadcast -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/channels/broadcast", token=t_admin, body={"title": "制度更新测试", "markdown_body": "2026 新制度上线预演", "platforms": ["feishu", "dingtalk", "wecom"], "dry_run": True})
+bc80 = json.loads(b) if c == 200 else {}
+check("admin tri-IM broadcast dry-run inspects all 3 IM platforms safely -> 200", c == 200 and bc80.get("dry_run") is True and bc80.get("total_count") == 3, f"status={c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

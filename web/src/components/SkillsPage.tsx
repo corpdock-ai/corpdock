@@ -24,6 +24,7 @@ import {
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { DepartmentItem, SkillItem, UserItem, apiHeaders, apiJSON, downloadWithAuth } from '../lib/api'
 import { ENTERPRISE_SKILL_TEMPLATES, EnterpriseSkillTemplate } from '../lib/skillTemplates'
+import { buildSkillsHandbookMarkdown } from '../lib/skillsHandbook'
 import PolicyManagerPanel from './PolicyManagerPanel'
 
 interface SkillFile {
@@ -480,6 +481,26 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
               {toast}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              const deptMap: Record<string, string> = {}
+              for (const d of departments || []) deptMap[d.id] = d.name
+              const md = buildSkillsHandbookMarkdown(skills, deptMap)
+              const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' })
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `corpdock-skills-handbook-${new Date().toISOString().slice(0, 10)}.md`
+              a.click()
+              URL.revokeObjectURL(url)
+              notify('已导出《企业 AI 技能使用手册》Markdown，可直接发给全员')
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+          >
+            <Download className="h-3.5 w-3.5" />
+            导出技能手册
+          </button>
           <button
             onClick={() => {
               setCreateMode('template')

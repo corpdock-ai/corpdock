@@ -112,6 +112,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				path == "/api/v1/connectors/stats" ||
 				path == "/api/v1/channels/bridge-status" ||
 				path == "/api/v1/channels/longconn/status" ||
+				path == "/api/v1/channels/broadcast" ||
 				path == "/api/v1/approvals/policy" ||
 				path == "/api/v1/runtimes" ||
 				path == "/api/v1/system/diagnostics" ||
