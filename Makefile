@@ -19,7 +19,7 @@ logs:
 	docker compose logs -f --tail=100 server web
 
 test:
-	cd server && go vet ./... && go test -race -count=1 ./...
+	cd server && test -z "$$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...
 	cd web && npm test
 
 build-web:

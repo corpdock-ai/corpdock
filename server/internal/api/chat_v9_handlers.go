@@ -217,11 +217,12 @@ func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
-	var aid, uid, ch, srcTitle, perm string
+	var aid, uid, ch, srcTitle, perm, pinnedInstr string
 	if err := s.store.Pool.QueryRow(r.Context(), `
-		SELECT COALESCE(agent_id,''), COALESCE(user_id,'user-admin'), channel, title, COALESCE(permission_mode,'default_safe')
+		SELECT COALESCE(agent_id,''), COALESCE(user_id,'user-admin'), channel, title,
+		       COALESCE(permission_mode,'default_safe'), COALESCE(pinned_instructions,'')
 		FROM sessions WHERE id=$1
-	`, srcID).Scan(&aid, &uid, &ch, &srcTitle, &perm); err != nil {
+	`, srcID).Scan(&aid, &uid, &ch, &srcTitle, &perm, &pinnedInstr); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "源会话不存在"})
 		return
 	}
@@ -236,9 +237,9 @@ func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
 		aidPtr = &a
 	}
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO sessions (id, agent_id, user_id, channel, title, status, parent_session_id, permission_mode)
-		VALUES ($1,$2,$3,$4,$5,'active',$6,$7)
-	`, newID, aidPtr, uid, ch, newTitle, srcID, perm)
+		INSERT INTO sessions (id, agent_id, user_id, channel, title, status, parent_session_id, permission_mode, pinned_instructions)
+		VALUES ($1,$2,$3,$4,$5,'active',$6,$7,$8)
+	`, newID, aidPtr, uid, ch, newTitle, srcID, perm, pinnedInstr)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -300,6 +301,13 @@ func (s *Server) handleRewindSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.reconcileSessionCompactionState(r.Context(), sid)
+	// Expire any pending HITL confirmation cards created after the rewind watermark so no ghost approvals linger.
+	_, _ = s.store.Pool.Exec(r.Context(), `
+		UPDATE approval_requests
+		SET status='expired', tool_output='已随会话回滚自动取消', resolved_at=NOW()
+		WHERE session_id=$1 AND status='pending'
+		  AND created_at > COALESCE((SELECT MAX(created_at) FROM session_events WHERE session_id=$1), to_timestamp(0))
+	`, sid)
 	s.audit(r.Context(), r, "rewind_session", "session", sid, map[string]any{"up_to_seq": body.UpToSeq, "removed": tag.RowsAffected()})
 	writeJSON(w, http.StatusOK, map[string]any{"id": sid, "up_to_seq": body.UpToSeq, "removed": tag.RowsAffected()})
 }
