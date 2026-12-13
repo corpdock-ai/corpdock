@@ -218,13 +218,13 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 
 		// Weighted Traffic Version Routing across agent_versions (if traffic_weight > 0)
 		type verCand struct {
-			tag      string
-			weight   int
-			modelID  *string
-			sys      string
-			skills   []string
-			conns    []string
-			kbs      []string
+			tag     string
+			weight  int
+			modelID *string
+			sys     string
+			skills  []string
+			conns   []string
+			kbs     []string
 		}
 		if vrows, verr := e.store.Pool.Query(ctx, `
 			SELECT version_tag, traffic_weight, model_provider_id, system_prompt, skill_ids, connector_ids, kb_ids
@@ -1450,9 +1450,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		finalOut, _ = gov.RedactSensitiveText(finalOut)
 	}
 	finalMeta := map[string]any{
-		"steps":                maxSteps,
-		"model":                lm.ModelID,
-		"version":              ag.VersionTag,
+		"steps":                 maxSteps,
+		"model":                 lm.ModelID,
+		"version":               ag.VersionTag,
 		"max_steps_synthesized": true,
 	}
 	if len(turnCitations) > 0 {
@@ -1701,8 +1701,8 @@ func (e *EinoAgentEngine) buildUserMessageWithImages(
 func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]boundMCPTool) []*schema.ToolInfo {
 	tools := []*schema.ToolInfo{
 		{
-			Name: "kb_list_docs",
-			Desc: "列出当前员工部门及本智能体有权访问的企业知识库文档目录（返回 doc_id、文件名、类型、章节目录与摘要）。当用户询问“有哪些制度/文件”或需要总结整份文档时优先调用。",
+			Name:        "kb_list_docs",
+			Desc:        "列出当前员工部门及本智能体有权访问的企业知识库文档目录（返回 doc_id、文件名、类型、章节目录与摘要）。当用户询问“有哪些制度/文件”或需要总结整份文档时优先调用。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{}),
 		},
 		{
@@ -1812,8 +1812,8 @@ func (e *EinoAgentEngine) buildToolInfos(ag loadedAgent, mcpTools map[string]bou
 				}),
 			},
 			&schema.ToolInfo{
-				Name: "sandbox_list_outputs",
-				Desc: "列出沙箱 /workspace/outputs/ 目录中已生成的所有可交付产物文件名。",
+				Name:        "sandbox_list_outputs",
+				Desc:        "列出沙箱 /workspace/outputs/ 目录中已生成的所有可交付产物文件名。",
 				ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{}),
 			},
 		)
@@ -2104,10 +2104,10 @@ func (e *EinoAgentEngine) executeTool(
 					"image_url":       h.ImageURL,
 					"parent_resolved": h.ParentResolved,
 					"rerank_score":    h.RerankScore,
-					"content":      h.Content,
-					"neighbor":     h.NeighborContext,
-					"score":        h.Score,
-					"match_type":   h.MatchType,
+					"content":         h.Content,
+					"neighbor":        h.NeighborContext,
+					"score":           h.Score,
+					"match_type":      h.MatchType,
 				})
 			}
 			return b.String(), map[string]any{

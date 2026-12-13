@@ -693,11 +693,11 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 			}
 		}
 		return fmt.Sprintf("已重命名 Wiki 页面：《%s》(%s) → 《%s》(%s)，新版本 rev=v%d；同时自动更新同空间 %d 篇关联页面中的 %d 处双向链接。",
-			curTitle, oldSlug, finalTitle, finalSlug, nextRev, updatedSiblings, totalLinksRewritten), map[string]any{
-			"ok": true, "page_id": pid, "space_id": pSpace, "old_slug": oldSlug, "new_slug": finalSlug,
-			"old_title": curTitle, "new_title": finalTitle, "revision": nextRev,
-			"updated_siblings": updatedSiblings, "rewritten_links": totalLinksRewritten,
-		}, true
+				curTitle, oldSlug, finalTitle, finalSlug, nextRev, updatedSiblings, totalLinksRewritten), map[string]any{
+				"ok": true, "page_id": pid, "space_id": pSpace, "old_slug": oldSlug, "new_slug": finalSlug,
+				"old_title": curTitle, "new_title": finalTitle, "revision": nextRev,
+				"updated_siblings": updatedSiblings, "rewritten_links": totalLinksRewritten,
+			}, true
 
 	case "read_artifact":
 		artID, _ := args["artifact_id"].(string)
@@ -798,10 +798,10 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 		}
 		sliced, startLine, endLine, totalLines := SliceLinesWindow(string(rawBytes), offsetLines, limitLines)
 		return fmt.Sprintf("【持久化产物精读】《%s》(id=%s | %d bytes | 第 %d~%d 行 / 共 %d 行)\n\n%s",
-			foundFN, foundID, len(rawBytes), startLine, endLine, totalLines, sliced), map[string]any{
-			"ok": true, "artifact_id": foundID, "filename": foundFN, "total_lines": totalLines,
-			"start_line": startLine, "end_line": endLine,
-		}, true
+				foundFN, foundID, len(rawBytes), startLine, endLine, totalLines, sliced), map[string]any{
+				"ok": true, "artifact_id": foundID, "filename": foundFN, "total_lines": totalLines,
+				"start_line": startLine, "end_line": endLine,
+			}, true
 
 	case "database_query":
 		action, _ := args["action"].(string)
@@ -897,14 +897,14 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 			}
 			b, _ := json.MarshalIndent(res, "", "  ")
 			return fmt.Sprintf("【只读 SQL 查询结果】数据源《%s》(%dms | 返回 %d 行%s)\n```json\n%s\n```",
-				dsName, res.DurationMs, res.RowCount, func() string {
-					if res.Truncated {
-						return fmt.Sprintf("，已按上限 %d 行截断", maxRows)
-					}
-					return ""
-				}(), string(b)), map[string]any{
-				"ok": true, "source_id": sourceID, "row_count": res.RowCount, "truncated": res.Truncated, "duration_ms": res.DurationMs,
-			}, true
+					dsName, res.DurationMs, res.RowCount, func() string {
+						if res.Truncated {
+							return fmt.Sprintf("，已按上限 %d 行截断", maxRows)
+						}
+						return ""
+					}(), string(b)), map[string]any{
+					"ok": true, "source_id": sourceID, "row_count": res.RowCount, "truncated": res.Truncated, "duration_ms": res.DurationMs,
+				}, true
 		}
 
 		return fmt.Sprintf("不支持的 database_query action: %s（仅支持 list_sources | schema | query）", action), map[string]any{"ok": false}, true

@@ -74,3 +74,77 @@ export function summarizeSpanBreakdown(totalMs: number, spans: TraceSpanLite[]):
     slowestSpan: slowest,
   }
 }
+
+export const SLOW_TRACE_THRESHOLD_MS = 5000
+
+export function isSlowTrace(durationMs: number, thresholdMs = SLOW_TRACE_THRESHOLD_MS): boolean {
+  return Number.isFinite(durationMs) && durationMs >= thresholdMs
+}
+
+/**
+ * Escapes CSV cell values and neutralizes OWASP Excel formula injection (=, +, -, @, tab, CR).
+ */
+export function neutralizeCSVFormulaCell(v: unknown): string {
+  let s = String(v ?? '').replace(/\r?\n/g, ' ')
+  if (/^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`
+  }
+  return `"${s.replace(/"/g, '""')}"`
+}
+
+export interface TraceCSVRow {
+  id: string
+  session_id: string
+  created_at: string
+  user_id: string
+  channel?: string
+  agent_name?: string
+  agent_id?: string
+  model_id?: string
+  status: string
+  duration_ms: number
+  first_token_ms: number
+  tokens_used: number
+  cost_credits?: number
+  feedback_rating?: string
+  input_text?: string
+  output_text?: string
+}
+
+export function buildTracesExportCSV(traces: TraceCSVRow[]): string {
+  const header = [
+    'TraceID',
+    'SessionID',
+    '时间',
+    '用户',
+    '渠道',
+    '智能体',
+    '模型',
+    '状态',
+    '总耗时(ms)',
+    '首字TTFT(ms)',
+    'Tokens',
+    '积分消耗',
+    '员工反馈',
+    '输入摘要',
+    '输出摘要',
+  ]
+  const rows = (traces || []).map((tr) => [
+    tr.id,
+    tr.session_id,
+    tr.created_at,
+    tr.user_id,
+    tr.channel || 'web',
+    tr.agent_name || tr.agent_id || '通用',
+    tr.model_id || 'default',
+    tr.status,
+    tr.duration_ms,
+    tr.first_token_ms,
+    tr.tokens_used,
+    (tr.cost_credits || 0).toFixed(4),
+    tr.feedback_rating || '',
+    (tr.input_text || '').slice(0, 200),
+    (tr.output_text || '').slice(0, 300),
+  ])
+  return '\uFEFF' + [header, ...rows].map((r) => r.map(neutralizeCSVFormulaCell).join(',')).join('\n')
+}

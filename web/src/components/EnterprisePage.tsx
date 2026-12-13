@@ -823,7 +823,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
               {
                 key: 'knowledge_engine',
                 title: '3. KnowledgeEngine（企业 RAG 引擎）',
-                desc: '默认 PostgreSQL 17 pgvector + pg_trgm RRF/MMR + Agentic RAG（SQL 部门硬隔离），已内置真实 RAGFlow REST 适配器可一键热切。',
+                desc: '默认内置 PostgreSQL 17 语义向量与中文关键词混合检索（部门权限硬隔离），支持按需一键热切外部检索引擎。',
               },
               {
                 key: 'doc_parser',

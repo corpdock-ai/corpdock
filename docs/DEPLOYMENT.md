@@ -1,6 +1,6 @@
-# CorpDock（企坞）生产自部署与运维指南（v0.1.150）
+# CorpDock（企坞）生产自部署与运维指南（v0.1.200）
 
-CorpDock 专为 **10～100 人中小企业**设计：无需 Kubernetes 集群，单台 Linux / macOS 主机 3 分钟即可启动完整的 6 容器企业 AI 工作台（PostgreSQL 17 + RustFS + 独立多格式文档解析引擎 + SearXNG + Go Eino Server + React/Nginx Web，6/6 容器自带原生 `(healthy)` 健康检查），80 并发 4,000 请求持续混合耐力压测实测可达 **`4,419 – 7,036 req/s` · P50 `8.9–16.0ms` · 0 错误 · 零协程泄漏**，`corpdock-server` 仅占 **`19.5 MiB`**，6 容器常驻总内存约 **`677 MiB`**。
+CorpDock 专为 **10～100 人中小企业**设计：无需 Kubernetes 集群，单台 Linux / macOS 主机 3 分钟即可启动完整的 6 容器企业 AI 工作台（PostgreSQL 17 + RustFS + 独立多格式文档解析引擎 + SearXNG + Go Eino Server + React/Nginx Web，6/6 容器自带原生 `(healthy)` 健康检查），80 并发 4,000 混合请求压测实测 **`3,364 req/s` · P50 `17.1ms` · 0 错误 · Go 协程 `12→12` 零泄漏**，压测后 `corpdock-server` 仅占 **`49.8 MiB`**，6 容器总内存约 **`819 MiB`**。
 
 ---
 
@@ -34,7 +34,7 @@ docker build -t corpdock/sandbox:latest ./sandbox
 make up
 # 等价于：docker compose up -d --build
 
-# 5. 一键中文健康体检与 125 项全栈安全冒烟（0.3s 零残留验收）
+# 5. 一键中文健康体检（含 6 维企业生产就绪度评分）与 215 项全栈安全冒烟（零残留验收）
 make doctor
 make smoke
 ```
@@ -42,7 +42,7 @@ make smoke
 启动后访问 `http://<服务器IP>:3000`：
 1. 进入 **「系统设置 → 模型管理」** 填入企业 BYOK API Key（DeepSeek / 通义千问 / OpenAI / Ollama）并连通测试；
 2. 进入 **「系统设置 → 组织与三端账号」** 为超管和员工设置 PBKDF2 密码、分配部门并绑定飞书 / 钉钉 / 企业微信外部 ID；
-3. 进入 **「系统设置 → 版本与系统状态」** 核对 6 项 **生产就绪度与安全体检** 全绿。
+3. 进入 **「系统设置 → 系统监控与遥测」** 核对 **6 维生产就绪度评分**、Go 运行态指标，并可随时通过 `GET /api/v1/system/config-snapshot` 一键导出零密钥工作区配置快照用于内部审计与排障。
 
 ---
 
@@ -104,7 +104,7 @@ make backup
 ./scripts/backup.sh /var/backups/corpdock 30
 ```
 
-### 2. 无损预检（Dry-Run）与正式恢复
+### 2. 无损预检（Dry-Run）与正式恢复（已实测校验 258 个 PG17 数据库对象）
 ```bash
 # 先校验 SHA-256 与 pg_restore 对象清单（不动线上库！）
 ./scripts/restore.sh ./backups/<时间戳> --dry-run

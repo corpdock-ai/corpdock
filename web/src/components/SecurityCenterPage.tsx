@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Ban, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, EyeOff, FileArchive, FlaskConical, Globe, Link2, Lock, Plus, Printer, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { Ban, BookOpen, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, EyeOff, FileArchive, FileText, FlaskConical, Globe, Link2, Lock, Plus, Printer, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { apiJSON, downloadWithAuth } from '../lib/api'
 import { ENTERPRISE_DLP_PRESET_PACKS, mergeDLPTerms } from '../lib/dlpPresets'
+import { generateEnterpriseAIPolicyMarkdown } from '../lib/aiPolicyGenerator'
 
 export default function SecurityCenterPage() {
   const [cfg, setCfg] = useState<any>({
@@ -64,6 +65,67 @@ export default function SecurityCenterPage() {
   const [loadingShares, setLoadingShares] = useState(false)
   const [confirmRevokeAll, setConfirmRevokeAll] = useState(false)
   const [revokingToken, setRevokingToken] = useState('')
+  const [showPolicyPanel, setShowPolicyPanel] = useState(false)
+  const [policyCompanyName, setPolicyCompanyName] = useState('本公司')
+  const [policyKBs, setPolicyKBs] = useState<Array<{ id: string; name: string }>>([])
+  const [policyTargetKB, setPolicyTargetKB] = useState('')
+  const [savingPolicyToKB, setSavingPolicyToKB] = useState(false)
+
+  async function togglePolicyPanel() {
+    const next = !showPolicyPanel
+    setShowPolicyPanel(next)
+    if (next && policyKBs.length === 0) {
+      try {
+        const [kbRes, brandRes] = await Promise.all([
+          apiJSON<{ items: Array<{ id: string; name: string }> }>('/api/v1/knowledge-bases').catch(() => ({ items: [] })),
+          apiJSON<{ company_name?: string }>('/api/v1/workspace/branding').catch(() => ({} as { company_name?: string })),
+        ])
+        const list = kbRes.items || []
+        setPolicyKBs(list)
+        if (list.length > 0 && !policyTargetKB) setPolicyTargetKB(list[0].id)
+        if (brandRes.company_name && brandRes.company_name.trim()) {
+          setPolicyCompanyName(brandRes.company_name.trim())
+        }
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  function currentPolicyMarkdown() {
+    return generateEnterpriseAIPolicyMarkdown({
+      companyName: policyCompanyName,
+      dlpEnabled: !!cfg.sensitive_data_redaction,
+      customDlpTermCount: Array.isArray(cfg.custom_dlp_terms) ? cfg.custom_dlp_terms.length : 0,
+      blockHighRiskSkill: !!cfg.block_high_risk_skill_install,
+      defaultPermissionMode: String(cfg.default_permission_mode || 'default_safe'),
+      memoryEnabled: cfg.memory_enabled !== false,
+      memoryWriteMode: String(cfg.memory_write_mode || 'explicit_only'),
+      complianceScore: compliance?.score,
+      complianceGrade: compliance?.grade,
+    })
+  }
+
+  async function savePolicyToKB() {
+    if (!policyTargetKB) {
+      notify('请先选择一个目标企业知识库')
+      return
+    }
+    setSavingPolicyToKB(true)
+    try {
+      const md = currentPolicyMarkdown()
+      const filename = `${policyCompanyName.trim() || '企业'}-AI办公安全与合规管理制度-${new Date().toISOString().slice(0, 10)}.md`
+      await apiJSON(`/api/v1/knowledge-bases/${encodeURIComponent(policyTargetKB)}/documents`, {
+        method: 'POST',
+        body: JSON.stringify({ filename, content: md }),
+      })
+      notify(`《${filename}》已一键存入企业知识库，员工现在可直接向 AI 提问查询`)
+    } catch (e: any) {
+      notify('存入知识库失败：' + (e?.message || '请检查部门权限'))
+    } finally {
+      setSavingPolicyToKB(false)
+    }
+  }
 
   async function loadShares() {
     setLoadingShares(true)
@@ -296,6 +358,14 @@ export default function SecurityCenterPage() {
               </button>
               <button
                 type="button"
+                onClick={togglePolicyPanel}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-white px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                {showPolicyPanel ? '收起制度生成器' : '生成 AI 使用制度'}
+              </button>
+              <button
+                type="button"
                 onClick={printComplianceCertificate}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
               >
@@ -304,6 +374,100 @@ export default function SecurityCenterPage() {
               </button>
             </div>
           </div>
+
+          {showPolicyPanel && (
+            <div className="mt-3 space-y-3 rounded-xl border border-[#C5E6D8] bg-white p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                    <BookOpen className="h-4 w-4 text-[#0D9468]" />
+                    <span>《企业 AI 办公安全与合规管理制度》一键生成器</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[#86909C]">
+                    自动融合当前 DLP 脱敏、审批模式、技能拦截与安全评分，可直接发全员或一键存入知识库供员工问答溯源。
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(currentPolicyMarkdown()).catch(() => {})
+                      notify('企业 AI 使用管理制度（Markdown）已复制')
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#EAECEF] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  >
+                    <Copy className="h-3 w-3" />
+                    复制 Markdown
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const md = currentPolicyMarkdown()
+                      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = `corpdock-ai-usage-policy-${new Date().toISOString().slice(0, 10)}.md`
+                      a.click()
+                      URL.revokeObjectURL(url)
+                      notify('企业 AI 使用管理制度文档 (.md) 已下载')
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#EAECEF] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  >
+                    <Download className="h-3 w-3" />
+                    下载 .md
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] p-2.5">
+                <label htmlFor="policy-company-name" className="text-[11px] font-medium text-[#4E5969]">
+                  企业名称
+                </label>
+                <input
+                  id="policy-company-name"
+                  name="policy_company_name"
+                  value={policyCompanyName}
+                  onChange={(e) => setPolicyCompanyName(e.target.value)}
+                  className="h-7 w-40 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs text-[#1D2129]"
+                  placeholder="例如：星辰科技有限公司"
+                />
+                {policyKBs.length > 0 && (
+                  <>
+                    <label htmlFor="policy-target-kb" className="ml-1 text-[11px] font-medium text-[#4E5969]">
+                      存入知识库
+                    </label>
+                    <select
+                      id="policy-target-kb"
+                      name="policy_target_kb"
+                      value={policyTargetKB}
+                      onChange={(e) => setPolicyTargetKB(e.target.value)}
+                      className="h-7 rounded-md border border-[#E5E7EB] bg-white px-2 text-xs text-[#1D2129]"
+                    >
+                      {policyKBs.map((kb) => (
+                        <option key={kb.id} value={kb.id}>
+                          {kb.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={savingPolicyToKB}
+                      onClick={savePolicyToKB}
+                      className="inline-flex h-7 items-center gap-1 rounded-md bg-[#0D9468] px-2.5 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                    >
+                      <BookOpen className="h-3 w-3" />
+                      {savingPolicyToKB ? '入库中...' : '一键存入企业知识库'}
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#EAECEF] bg-[#FAFAFB] p-3 font-mono text-[11px] leading-relaxed text-[#4E5969]">
+                {currentPolicyMarkdown()}
+              </pre>
+            </div>
+          )}
 
           {showComplianceMatrix && (
             <div className="mt-3 grid gap-2 border-t border-[#C5E6D8] pt-3 sm:grid-cols-2">

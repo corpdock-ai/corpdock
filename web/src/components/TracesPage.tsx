@@ -31,7 +31,7 @@ import {
   apiJSON,
   formatMs,
 } from '../lib/api'
-import { summarizeSpanBreakdown } from '../lib/traceAnalytics'
+import { buildTracesExportCSV, isSlowTrace, summarizeSpanBreakdown } from '../lib/traceAnalytics'
 
 interface Props {
   agents: AgentItem[]
@@ -90,6 +90,7 @@ export default function TracesPage({
   const [channelFilter, setChannelFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<'' | 'success' | 'error'>('')
   const [feedbackFilter, setFeedbackFilter] = useState<'' | 'up' | 'down'>('')
+  const [slowOnly, setSlowOnly] = useState(false)
   const [keyword, setKeyword] = useState('')
 
   // Promote Trace -> Eval Suite Case modal (Trace -> Regression Flywheel)
@@ -255,6 +256,7 @@ export default function TracesPage({
     setChannelFilter('')
     setStatusFilter('')
     setFeedbackFilter('')
+    setSlowOnly(false)
     setKeyword('')
     fetchTraces({ agent_id: '', user_id: '', session_id: '', trace_id: '' })
   }
@@ -320,6 +322,7 @@ export default function TracesPage({
     if (statusFilter === 'success' && tr.status !== 'success') return false
     if (statusFilter === 'error' && tr.status === 'success') return false
     if (feedbackFilter && tr.feedback_rating !== feedbackFilter) return false
+    if (slowOnly && !isSlowTrace(tr.duration_ms)) return false
     if (keyword.trim()) {
       const q = keyword.trim().toLowerCase()
       const hay = `${tr.input_text || ''} ${tr.output_text || ''} ${tr.id || ''} ${tr.model_id || ''} ${tr.agent_name || ''}`.toLowerCase()
@@ -329,26 +332,7 @@ export default function TracesPage({
   })
 
   function exportFilteredTracesCSV() {
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`
-    const header = ['TraceID', 'SessionID', '时间', '用户', '渠道', '智能体', '模型', '状态', '总耗时(ms)', '首字TTFT(ms)', 'Tokens', '积分消耗', '员工反馈', '输入摘要', '输出摘要']
-    const rows = filteredTraces.map((tr) => [
-      tr.id,
-      tr.session_id,
-      new Date(tr.created_at).toLocaleString(),
-      tr.user_id,
-      tr.channel || 'web',
-      tr.agent_name || tr.agent_id || '通用',
-      tr.model_id || 'default',
-      tr.status,
-      tr.duration_ms,
-      tr.first_token_ms,
-      tr.tokens_used,
-      (tr.cost_credits || 0).toFixed(4),
-      tr.feedback_rating || '',
-      (tr.input_text || '').slice(0, 200),
-      (tr.output_text || '').slice(0, 300),
-    ])
-    const csv = '\uFEFF' + [header, ...rows].map((r) => r.map(esc).join(',')).join('\n')
+    const csv = buildTracesExportCSV(filteredTraces)
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -1133,6 +1117,19 @@ export default function TracesPage({
           placeholder="搜索问答关键词 / 模型..."
           className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
         />
+        <button
+          type="button"
+          onClick={() => setSlowOnly((v) => !v)}
+          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+            slowOnly
+              ? 'border-amber-300 bg-amber-50 text-amber-800'
+              : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-amber-300 hover:text-amber-700'
+          }`}
+          title="筛选端到端耗时 ≥ 5 秒的慢调用记录"
+        >
+          <Clock className="h-3 w-3" />
+          慢响应 (&gt;5s)
+        </button>
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"

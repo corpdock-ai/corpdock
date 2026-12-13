@@ -81,8 +81,8 @@ func (m *mockInspectableSandbox) CleanWorkspaceDir(ctx context.Context, sessionI
 func TestSandboxFilesHandlersLifecycle(t *testing.T) {
 	sb := &mockInspectableSandbox{
 		files: map[string][]byte{
-			"uploads/sales.csv":   []byte("col1,col2\n1,2\n"),
-			"outputs/report.md":   []byte("# Q4 Report\nOK"),
+			"uploads/sales.csv": []byte("col1,col2\n1,2\n"),
+			"outputs/report.md": []byte("# Q4 Report\nOK"),
 		},
 	}
 	srv := &Server{

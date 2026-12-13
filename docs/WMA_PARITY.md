@@ -1,18 +1,18 @@
-# WorkBuddy Enterprise + WeKnora v0.9 vs CorpDock v0.1.89 全量功能对齐核对矩阵
+# CorpDock（企坞）企业级全功能能力矩阵（v0.1.200）
 
-> 基于 WorkBuddy Enterprise 官方全部非 OpenAPI 章节（36 份文档）与 WeKnora v0.9.x 核心特性逐项核对，同时坚守 CorpDock「**100 人以下中小企业 · 单机 6 容器全 `(healthy)` ~620 MiB 内存 · 80 并发含混合 RAG 1,728 req/s · 427/427 全站无障碍 · 10 大接口全链路可插拔**」定位。
+> 面向 **100 人以下中小企业与成长型团队** 的全栈自托管企业 AI 工作台能力总览：单机 6 容器全 `(healthy)`（常驻总内存 `707–855 MiB`）、80 并发 4,000 混合请求 `2,740–3,364 req/s` 零误差零泄漏、**215 项**零残留 E2E 冒烟、**86 项**前端原生单测、**123 项**三角色 RBAC 断言、**10 大 Go 接口全链路可插拔**。
 
-| 模块分组 | 对标功能点（WorkBuddy Enterprise / WeKnora） | CorpDock v0.1.89 落地实现 | 对齐状态 |
+| 模块分组 | 企业级核心能力清单 | CorpDock v0.1.200 落地实现 | 状态 |
 | --- | --- | --- | --- |
-| **员工门户 · 应用广场** | 企业已发布数字员工广场、按部门视角过滤、精选技能推荐、零智能体一键通用对话 | `EmployeePortalPage.tsx` + `/api/v1/portal/overview` + 33 工具通用工作台直达 | ✅ 超越对齐 |
-| **智能体构建 · Agents** | Agents 列表、双栏配置与实时测试、Manifest v2.0 多版本灰度路由、LCS 行级 Diff 与一键回滚切流、A2A/渠道接入、Recharts 监控大盘 | `AgentsWorkbench.tsx` + `POST .../rollback` + `textDiff.ts` + `agent-card.json` | ✅ 超越对齐 |
-| **智能体构建 · 技能 2.0** | 多文件技能包、ZIP 导入导出、10 规则静态扫描与特批、二级分类、精选技能、限定/屏蔽策略、调用统计 + 4 套中小企业一键场景模板库 | 6-Tab `SkillsPage.tsx` + `skillTemplates.ts` + Zip-Slip 防护 + `/workspace/skills/` 沙箱挂载 | ✅ 超越对齐 |
-| **智能体构建 · 连接器 2.0** | 三步向导接入 MCP、凭据保险库、工具发现试调、高危写入 HITL 审批收件箱与三端双向卡片推送 | `ConnectorsPage.tsx` + `ApprovalsInboxDrawer.tsx` + Streamable HTTP MCP + `im_outbound.go` | ✅ 超越对齐 |
-| **智能体构建 · 凭证与指令/记忆** | AES-256-GCM 凭据保险库、`/` 企业斜杠指令、跨会话长期记忆导入导出 | `credentials` 保险库 + `CommandsMemoryPage.tsx` + `memory_search` / `memory_save` | ✅ 已对齐 |
-| **智能体运行 · 三端 IM 与网页嵌入** | 飞书/钉钉/企微三端融合 + 5 分钟 TTL 幂等去重 + `±5m` 防重放验签 + 多轮上下文（`/new`）+ `?async=1` 2ms 极速应答 + 网页嵌入（`/embed/{id}`） | `EnterprisePage.tsx` + `im_manager.go` + `im_bridge.go` + `EmbedWidgetView.tsx` | ✅ 超越对齐 |
-| **智能体运行 · OpenAI 兼容网关** | 对接 Dify / Cursor / n8n / 内部系统的标准 `/v1/models` & `/v1/chat/completions`（SSE）+ 作用域 `cd_sk_` 密钥 | `openai_gateway_handlers.go` + `ApiGatewayPanel.tsx`（SHA-256 存库 + RPM 限流 + 继承部门隔离） | ✅ 超越对齐 |
-| **智能体运行 · 自动化与追踪** | 可视化定时策略 + 5 段 Cron 语义与未来 5 次预览、HMAC-SHA256 签名 Webhook、`Trace` 瀑布图（渠道/状态筛选 + 诊断包导出）、OTLP/Langfuse、Prometheus `/metrics` | `AutomationsPage.tsx` + `cronPreview.ts` + `TracesPage.tsx` + `metrics_handlers.go` | ✅ 超越对齐 |
-| **旗舰对话与移动响应式工作台** | 33 工具只读真并发（`⚡ 并发 ×N`）、上下文窗口监控、脱敏只读分享页（`/share/{token}`）、`Cmd+V` 贴图识图、运行中实时纠偏、手机/平板抽屉适配 | `ChatWorkbench.tsx` + `AgentChatPanel.tsx` + `ShareSnapshotView.tsx` + 移动端适配 | ✅ 超越对齐 |
-| **智能体管理 · 五类模型中心与评测** | `对话 / Embedding / ReRank / 视觉 / 语音` 五类模型中心 + 回归评测台（多模型 A/B 对比、逐用例 Token/积分与 CSV 导出） | `ModelsPage.tsx` + `EvalWorkbench.tsx` + `eval_handlers.go` | ✅ 超越对齐 |
-| **智能体管理 · 多模态 RAG & Living Wiki** | 8 引擎 DocReader 矩阵、全区拖拽批量上传、从 RustFS 原件一键重解析（`/reparse`）、批量打标/删除（S3 自动回收）、父子分块、3 模复合 Rerank + HyDE、2-Hop 图谱、双源 Living Wiki（SVG 双链图谱 + LCS 版本 Diff） | `KnowledgePage.tsx` + `WikiPage.tsx` + `WikiBacklinkGraph.tsx` + `rag_v2_pipeline.go` | ✅ 超越对齐 |
-| **企业治理 · 安全、计费与灾备运维** | 声明式路由 RBAC 防火墙 + IDOR 防护、PBKDF2 密码 + 防暴力限流、PE/ELF/Mach-O 上传拦截、部门核算与 14 日趋势图、一键 SHA-256 灾备与 `--dry-run` 预检、6 项生产就绪度体检 | `rbac_guard.go` + `crypto/password.go` + `upload_guard.go` + `BillingPage.tsx` + `scripts/backup.sh` | ✅ 超越对齐 |
+| **员工门户 · 应用广场** | 已发布数字员工广场、按部门视角过滤、个人星标置顶、4 套部门开箱包、个人月度额度自助申请与进度条 | `EmployeePortalPage.tsx` + `/api/v1/portal/overview` + `/api/v1/me/usage-summary` + `/api/v1/me/quota-request` | ✅ 已落地 |
+| **智能体构建 · Agents** | 双栏配置与实时试调、Manifest v2.0 多版本灰度流量可视化、LCS 行级 Diff 与一键回滚、4 维时间窗监控大盘（流量/成本/延迟/质量 + CSV）、A2A Card、Prompt 护栏预设、零密钥蓝图导入导出 | `AgentsWorkbench.tsx` + `GET /api/v1/agents/{id}/metrics?range=` + `agentBlueprint.ts` + `textDiff.ts` | ✅ 已落地 |
+| **智能体构建 · 技能 2.0** | 多文件 `SKILL.md` 技能包、ZIP 导入导出（防 Zip-Slip）、10 规则静态安全扫描与全量安全复扫、二级分类、限定/屏蔽策略、中小企业一键场景模板与技能手册导出 | 6-Tab `SkillsPage.tsx` + `POST /api/v1/skills/rescan-all` + `skillTemplates.ts` + `/workspace/skills/` 沙箱挂载 | ✅ 已落地 |
+| **智能体构建 · 连接器与审批** | 三步向导接入 Streamable HTTP MCP、并发全量连接器健康巡检、高危写入 HITL 审批策略矩阵、批量审批、SLA 逾期升级横幅与服务端审计导出（CSV/JSON） | `ConnectorsPage.tsx` + `POST /api/v1/connectors/health-sweep` + `ApprovalsInboxDrawer.tsx` + `GET /api/v1/approvals/export` | ✅ 已落地 |
+| **智能体构建 · 凭证与指令/记忆** | AES-256-GCM 凭据保险库 + 90 天轮换雷达、`/` 企业斜杠指令 JSON 套件导入、跨会话长期记忆搜索与分组 Markdown 导出、部门共享提示词模板库 | `credentials` 保险库 + `CommandsMemoryPage.tsx` + `commandPack.ts` + `prompt_presets` | ✅ 已落地 |
+| **智能体运行 · 三端 IM 与网页嵌入** | 飞书 WebSocket & 钉钉 Stream 免公网 IP 原生长连接管理器、飞书/钉钉/企微三端 Webhook 验签防重、三端群统一广播台、离职秒停与网站嵌入挂件（`/embed/{id}`） | `EnterprisePage.tsx` + `im_longconn.go` + `im_manager.go` + `POST /api/v1/channels/broadcast` + `EmbedWidgetView.tsx` | ✅ 已落地 |
+| **智能体运行 · OpenAI 兼容网关** | 标准 `/v1/models` & `/v1/chat/completions`（SSE 含用量尾包）+ 作用域 `cd_sk_` 密钥（SHA-256 存库、RPM 限流、14 天到期预警、继承部门隔离） | `openai_gateway_handlers.go` + `ApiGatewayPanel.tsx` + 通知中心到期预警联动 | ✅ 已落地 |
+| **智能体运行 · 自动化与追踪** | 5 段 Cron 语义与下次执行预览、调度器健康遥测、任务一键克隆与运行 CSV、HMAC-SHA256 Webhook、`Trace` Span 瀑布图（一键固化 FAQ）、OTLP/Langfuse、Prometheus `/metrics` | `AutomationsPage.tsx` + `GET /api/v1/automations/health` + `TracesPage.tsx` + `metrics_handlers.go` | ✅ 已落地 |
+| **旗舰对话与分屏工作台** | 33 工具只读真并发、分屏产物画布（Split-Screen Canvas）、原地编辑重发与换模型重生成、会话内多词检索、实时 Token/人民币消耗条、一键归档会话入知识库、脱敏只读分享与移动端响应式适配 | `ChatWorkbench.tsx` + `AgentChatPanel.tsx` + `sessionEventFilter.ts` + `ShareSnapshotView.tsx` | ✅ 已落地 |
+| **模型中心与质量评测** | `对话 / Embedding / ReRank / 视觉 / 语音` 五类模型池、主备容灾与 7 日可靠性雷达、5～100 人团队成本估算器、多模型同题擂台、双次回归评测差异对比 | `ModelsPage.tsx` + `GET /api/v1/models/health-summary` + `teamCostEstimator.ts` + `EvalWorkbench.tsx` | ✅ 已落地 |
+| **多模态 RAG & Living Wiki** | 8 引擎解析矩阵、原件重解析、URL 文档一键刷新、制度历史版本 Diff 回滚、到期复核雷达、30 天引用统计、**KB × 部门 RBAC 权限矩阵 CSV**、父子分块、3 模 Rerank + 2-Hop 图谱、双源 Living Wiki 与质量巡检 CSV | `KnowledgePage.tsx` + `GET /api/v1/knowledge-bases/permission-matrix` + `WikiPage.tsx` + `rag_v2_pipeline.go` | ✅ 已落地 |
+| **企业治理 · 安全、计费与遥测运维** | 零信任 JWT `token_version` 全端吊销、123 项 RBAC 路由守卫、7 维合规报告 & 防篡改举证 ZIP、7 天安全异常雷达、审计保留期核验、SMB DLP 预设包、经营驾驶舱 ROI、月度预算降级与预测简报、零 Grafana 遥测 + 零密钥配置快照、6 维生产就绪度体检 & SHA-256 一键灾备 | `rbac_guard.go` + `SystemTelemetryPanel.tsx` + `readiness_brief_handlers.go` + `billingForecast.ts` + `scripts/backup.sh` | ✅ 已落地 |

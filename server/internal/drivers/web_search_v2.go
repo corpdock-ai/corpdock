@@ -22,14 +22,14 @@ import (
 // WebSearchSettings configures CorpDock's pluggable enterprise Web Search providers
 // (DuckDuckGo zero-key default, SearXNG self-hosted, Tavily, Bocha 博查中文, Brave).
 type WebSearchSettings struct {
-	Enabled             bool   `json:"enabled"`
-	Provider            string `json:"provider"` // duckduckgo | searxng | tavily | bocha | brave
-	MaxResults          int    `json:"max_results"`
-	SearXNGURL          string `json:"searxng_url"`
-	TavilyAPIKeyEnc     string `json:"tavily_api_key_encrypted,omitempty"`
-	BochaAPIKeyEnc      string `json:"bocha_api_key_encrypted,omitempty"`
-	BraveAPIKeyEnc      string `json:"brave_api_key_encrypted,omitempty"`
-	BlockedDomains      string `json:"blocked_domains,omitempty"`
+	Enabled         bool   `json:"enabled"`
+	Provider        string `json:"provider"` // duckduckgo | searxng | tavily | bocha | brave
+	MaxResults      int    `json:"max_results"`
+	SearXNGURL      string `json:"searxng_url"`
+	TavilyAPIKeyEnc string `json:"tavily_api_key_encrypted,omitempty"`
+	BochaAPIKeyEnc  string `json:"bocha_api_key_encrypted,omitempty"`
+	BraveAPIKeyEnc  string `json:"brave_api_key_encrypted,omitempty"`
+	BlockedDomains  string `json:"blocked_domains,omitempty"`
 }
 
 type WebSearchResultItem struct {
@@ -178,9 +178,9 @@ func (w *WebSearchEngine) Search(ctx context.Context, query string, maxResults i
 
 func searchTavily(ctx context.Context, endpoint, apiKey, query string, maxResults int) ([]WebSearchResultItem, error) {
 	body, _ := json.Marshal(map[string]any{
-		"api_key":     apiKey,
-		"query":       query,
-		"max_results": maxResults,
+		"api_key":      apiKey,
+		"query":        query,
+		"max_results":  maxResults,
 		"search_depth": "basic",
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))

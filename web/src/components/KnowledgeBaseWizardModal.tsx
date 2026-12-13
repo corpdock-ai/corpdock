@@ -758,7 +758,7 @@ export default function KnowledgeBaseWizardModal({
                       onChange={(e) => setEmbeddingModelId(e.target.value)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs"
                     >
-                      <option value="">自动使用系统默认 Embedding（1024d）</option>
+                      <option value="">自动使用系统默认向量模型</option>
                       {embModels.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.name} ({m.model_id} · {m.dimensions || 1024}d)
@@ -814,14 +814,14 @@ export default function KnowledgeBaseWizardModal({
                 <div>
                   <h3 className="text-base font-semibold text-[#1D2129]">向量存储与召回参数</h3>
                   <p className="mt-0.5 text-xs text-[#86909C]">
-                    由 PostgreSQL 17（pgvector 1024d + pg_trgm 中文混合 + 多跳关联推理）提供部门 SQL 硬隔离检索
+                    由内置 PostgreSQL 17（语义向量 + 中文关键词混合 + 多跳关联推理）提供部门权限硬隔离检索
                   </p>
                 </div>
 
                 <div className="rounded-xl border border-[#0D9468]/40 bg-[#F2FBF6] p-4 text-xs">
                   <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
                     <Database className="h-4 w-4 text-[#0D9468]" />
-                    PostgreSQL 17 · pgvector + pg_trgm
+                    PostgreSQL 17 · 语义向量 + 中文混合检索
                     <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">DEFAULT</span>
                   </div>
                   <p className="mt-1 text-[11px] text-[#4E5969]">
@@ -839,9 +839,9 @@ export default function KnowledgeBaseWizardModal({
                       onChange={(e) => setRetrievalMode(e.target.value)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
                     >
-                      <option value="hybrid">混合检索 RRF（向量 + 中文关键词 · 推荐）</option>
-                      <option value="vector">纯语义向量 (pgvector)</option>
-                      <option value="keyword">纯中文关键词 (pg_trgm + FTS)</option>
+                      <option value="hybrid">混合检索（语义向量 + 中文关键词 · 推荐）</option>
+                      <option value="vector">纯语义向量检索</option>
+                      <option value="keyword">纯中文关键词检索</option>
                     </select>
                   </div>
                   <div>

@@ -2029,7 +2029,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
 
               {!searchResult ? (
                 <div className="rounded-xl border border-dashed border-[#EAECEF] bg-white py-20 text-center text-xs text-[#86909C]">
-                  调整左侧参数并点击「运行召回实测」，即可直观查看每条切片的向量分、pg_trgm 关键词分、RRF 融合分、父块溯源与 3 模 Rerank 精排明细。
+                  调整左侧参数并点击「运行召回实测」，即可直观查看每条切片的语义向量分、关键词匹配分、融合排序分、父块溯源与精排明细。
                 </div>
               ) : searchResult.items.length === 0 ? (
                 <div className="rounded-xl border border-[#EAECEF] bg-white py-16 text-center text-xs text-[#86909C]">
@@ -2087,7 +2087,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                       <div className="grid gap-2 sm:grid-cols-3 text-[10px]">
                         {[
                           { label: '向量语义', val: h.vector_score, color: 'bg-[#0D9468]' },
-                          { label: '关键词 pg_trgm', val: h.keyword_score, color: 'bg-teal-600' },
+                          { label: '关键词匹配', val: h.keyword_score, color: 'bg-teal-600' },
                           { label: h.rerank_score > 0 ? 'Rerank 精排' : 'RRF 融合', val: h.rerank_score > 0 ? h.rerank_score : Math.min(1, h.rrf_score * 30), raw: h.rerank_score > 0 ? h.rerank_score : h.rrf_score, color: 'bg-violet-600' },
                         ].map((m) => (
                           <div key={m.label} className="space-y-0.5">

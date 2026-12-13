@@ -1115,6 +1115,46 @@ check(
     f"status={c_be109}",
 )
 
+# 16al. Sprint 110 (v0.1.200 Milestone): Version Consistency, Prometheus /metrics, Zero-Secret Snapshot & 6-Pillar Integrity
+c_h110, b_h110, _ = http_req("GET", "/api/v1/health")
+h110 = json.loads(b_h110) if c_h110 == 200 else {}
+check(
+    "GET /api/v1/health reports version 0.1.200 and database ok -> 200",
+    c_h110 == 200 and h110.get("version") == "0.1.200" and h110.get("database") == "ok",
+    f"status={c_h110} ver={h110.get('version')} db={h110.get('database')}",
+)
+
+c_m110, b_m110, _ = http_req("GET", "/metrics", token=t_admin)
+check(
+    "GET /metrics exports corpdock_build_info 0.1.200 and go_goroutines -> 200",
+    c_m110 == 200 and 'version="0.1.200"' in b_m110 and "corpdock_go_goroutines" in b_m110,
+    f"status={c_m110}",
+)
+
+c_cs110, b_cs110, _ = http_req("GET", "/api/v1/system/config-snapshot", token=t_admin)
+cs110 = json.loads(b_cs110) if c_cs110 == 200 else {}
+check(
+    "GET /api/v1/system/config-snapshot matches 0.1.200 with strictly zero plaintext secrets -> 200",
+    c_cs110 == 200
+    and cs110.get("app_version") == "0.1.200"
+    and cs110.get("zero_secret") is True
+    and "password_hash" not in b_cs110
+    and "sk-ep-" not in b_cs110
+    and "BEGIN PRIVATE KEY" not in b_cs110,
+    f"status={c_cs110} ver={cs110.get('app_version')} zs={cs110.get('zero_secret')}",
+)
+
+c_rb110, b_rb110, _ = http_req("GET", "/api/v1/enterprise/readiness-brief", token=t_admin)
+rb110 = json.loads(b_rb110) if c_rb110 == 200 else {}
+check(
+    "GET /api/v1/enterprise/readiness-brief returns 6 pillars, valid grade & 0..100 score -> 200",
+    c_rb110 == 200
+    and len(rb110.get("pillars") or []) == 6
+    and rb110.get("grade") in ("A+", "A", "B", "C")
+    and 0 <= int(rb110.get("score", -1)) <= 100,
+    f"status={c_rb110} pillars={len(rb110.get('pillars') or [])} grade={rb110.get('grade')}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

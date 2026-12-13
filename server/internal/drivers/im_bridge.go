@@ -407,8 +407,8 @@ func BuildPlatformReplyCard(platform, title, markdown string, toolsUsed []string
 			}
 		}
 		elements = append(elements, map[string]any{
-			"tag":      "markdown",
-			"content":  fmt.Sprintf("<font color='grey'>%s</font>", footer),
+			"tag":       "markdown",
+			"content":   fmt.Sprintf("<font color='grey'>%s</font>", footer),
 			"text_size": "notation",
 		})
 		return map[string]any{

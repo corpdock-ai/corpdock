@@ -68,17 +68,17 @@ type AdvancedSearchResponse struct {
 }
 
 type DocSummaryItem struct {
-	ID         string   `json:"id"`
-	KBID       string   `json:"kb_id"`
-	KBName     string   `json:"kb_name"`
-	Filename   string   `json:"filename"`
-	DocType    string   `json:"doc_type"`
-	ParserUsed string   `json:"parser_used"`
-	ChunkCount int      `json:"chunk_count"`
-	CharCount  int      `json:"char_count"`
-	Summary    string   `json:"summary"`
-	Headings   []string `json:"headings"`
-	Status     string   `json:"status"`
+	ID         string    `json:"id"`
+	KBID       string    `json:"kb_id"`
+	KBName     string    `json:"kb_name"`
+	Filename   string    `json:"filename"`
+	DocType    string    `json:"doc_type"`
+	ParserUsed string    `json:"parser_used"`
+	ChunkCount int       `json:"chunk_count"`
+	CharCount  int       `json:"char_count"`
+	Summary    string    `json:"summary"`
+	Headings   []string  `json:"headings"`
+	Status     string    `json:"status"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 

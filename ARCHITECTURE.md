@@ -1,4 +1,4 @@
-# CorpDock（企坞）架构设计文档（v0.1.150）
+# CorpDock（企坞）架构设计文档（v0.1.200）
 
 ## 1. 核心设计原则
 
@@ -75,14 +75,14 @@ flowchart LR
 
 ## 4. 安全纵深防线
 
-1. **认证与密码**：HS256 JWT（支持 `CORPDOCK_AUTH_MODE=required` 强制模式）、PBKDF2-HMAC-SHA256 加盐密码（120,000 次迭代）、单 IP 滑动窗口防暴力破解限流（`15 次 / 5 分钟 → 429`）。
-2. **声明式 RBAC 与对象级防越权**：`EvaluateRouteRBAC` 统一拦截所有企业治理写操作与敏感只读路由；`canAccessKB` / `canAccessSession` / `canAccessWikiSpace` 严格校验部门权限链与会话归属，离职 `disabled` 账号全端瞬时阻断。
-3. **凭据与密钥隔离**：主密钥 `CORPDOCK_MASTER_KEY` 驱动 AES-256-GCM 加密保险库；OpenAI 网关 `cd_sk_...` 密钥仅存 SHA-256 哈希；DLP 自动脱敏响应中的敏感数据；只读分享页 `/share/{token}` 彻底剥离思维链、工具原始入参与私密凭据。
+1. **认证与密码**：HS256 JWT（支持 `CORPDOCK_AUTH_MODE=required` 强制模式）+ 零信任 `token_version` 强制全端吊销、PBKDF2-HMAC-SHA256 加盐密码（120,000 次迭代）、单 IP 滑动窗口防暴力破解限流（`15 次 / 5 分钟 → 429`）。
+2. **声明式 RBAC 与对象级防越权**：`EvaluateRouteRBAC` 统一拦截所有企业治理写操作与敏感只读路由（自动化矩阵测试覆盖 **41 条关键路由 × 三级角色 = 123 项断言**）；`canAccessKB` / `canAccessSession` / `canAccessWikiSpace` 严格校验部门权限链与会话归属，支持知识库 × 部门权限审计矩阵一键导出，离职 `disabled` 账号全端瞬时阻断。
+3. **凭据与密钥隔离**：主密钥 `CORPDOCK_MASTER_KEY` 驱动 AES-256-GCM 加密保险库（附 90 天凭据轮换雷达）；OpenAI 网关 `cd_sk_...` 密钥仅存 SHA-256 哈希（附 14 天到期预警）；DLP（含财务/人事/研发快捷预设包）自动脱敏响应中的敏感数据；零密钥配置快照与只读分享页 `/share/{token}` 彻底剥离密钥、思维链与工具原始入参。
 4. **输入、导出与外联防护**：SSRF 外联校验拦截私网/回环/元数据地址与内部容器（覆盖连接器、Webhook、模型/Rerank/Embedding、LightRAG 与对象存储）；上传文件魔数校验拦截伪装 PE/ELF/Mach-O；内联对象下载对 `.svg`/`.html`/`.js` 强制降级 `application/octet-stream` + `attachment` + `CSP sandbox`；全站 4 处 CSV 导出中和 OWASP Excel 公式注入；KB/Wiki/Skill ZIP 统一防跨平台 Zip-Slip 与解压炸弹；SQL 数据源严格限制单条只读 `SELECT` + 超时与行数上限。
 
 ---
 
 ## 5. 数据层与性能基准（实测数据）
 
-- **自动迁移与健康检查**：`server/internal/db/db.go` 通过 `//go:embed migrations/*.sql` 按序自动执行全部 14 份幂等 SQL 迁移，共 43 张表、**119 个活跃索引**（含 PG17 HNSW 向量索引、GIN 权限数组索引、`pg_trgm` 全文索引与热点复合 B-Tree 索引）；6 个 Docker 容器全部配置原生 `healthcheck` 与 `no-new-privileges` 加固。
-- **80 并发 4,000 请求持续混合耐力压测实测（`v0.1.132` – `v0.1.139`）**：接入 Query Embedding TTL Singleflight 缓存与经营驾驶舱/合规报告微缓存后，80 并发 4,000 请求混合压测稳定达到 **`4,419 – 7,036 req/s`**、**`0/4,000` 错误（100% 成功）**、**P50 8.9–16.0ms / P95 21.7–33.1ms**、**Go 协程 `8 → 8`（零泄漏）**、连接池 `0 → 0`、`corpdock-server` RSS 仅 **`19.5 MiB`**，6 容器常驻总内存 **`677 MiB`**；前端主入口按需拆分瘦身 68%（`160 KB`）。
+- **自动迁移与健康检查**：`server/internal/db/db.go` 通过 `//go:embed migrations/*.sql` 按序自动执行全部幂等 SQL 迁移（含 PG17 HNSW 向量索引、GIN 权限数组索引、`pg_trgm` 全文索引与热点复合 B-Tree 索引）；6 个 Docker 容器全部配置原生 `healthcheck` 与 `no-new-privileges` 加固；内置零 Grafana 实时遥测大盘、`GET /api/v1/system/config-snapshot` 零密钥配置快照、6 维企业生产就绪度体检与飞书 WebSocket / 钉钉 Stream 原生长连接管理器。
+- **80 并发 4,000 请求持续混合耐力压测实测（`v0.1.200`）**：涵盖混合 RAG、权限矩阵、6 维就绪度、合规报告与实时遥测等 10 类企业端点，80 并发 4,000 混合请求稳定达到 **`2,740 – 3,364 req/s`**、**`0 / 4,000` 错误（100% 成功）**、**P50 14.1–17.1ms / P95 49.7–60.6ms**、**Go 协程 `13 → 13`（零泄漏）**、PG17 连接池 `0 → 0`；常规待机 `corpdock-server` 仅 **`26.2 MiB`**（6 容器总内存 **`707–855 MiB`**）；全栈自动化验证包含 **215 项**零残留 E2E 冒烟（`0.87s`）与 **86 项**前端原生单测。

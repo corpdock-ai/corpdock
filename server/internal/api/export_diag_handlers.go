@@ -438,18 +438,18 @@ func (s *Server) handleSystemDiagnostics(w http.ResponseWriter, r *http.Request)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"go_version":        runtime.Version(),
-		"goroutines":        runtime.NumGoroutine(),
-		"heap_alloc_mb":     float64(mem.HeapAlloc) / (1024 * 1024),
-		"heap_sys_mb":       float64(mem.HeapSys) / (1024 * 1024),
-		"gc_cycles":         mem.NumGC,
-		"active_bg_runs":    s.runHub.ActiveCount(),
-		"auth_mode":         firstNonEmptyLocal(s.cfg.AuthMode, "hybrid"),
-		"postgres":          dbStats,
-		"readiness_checks":  readiness,
-		"readiness_passed":  passCnt,
-		"readiness_total":   len(readiness),
-		"checked_at":        time.Now().UTC(),
+		"go_version":       runtime.Version(),
+		"goroutines":       runtime.NumGoroutine(),
+		"heap_alloc_mb":    float64(mem.HeapAlloc) / (1024 * 1024),
+		"heap_sys_mb":      float64(mem.HeapSys) / (1024 * 1024),
+		"gc_cycles":        mem.NumGC,
+		"active_bg_runs":   s.runHub.ActiveCount(),
+		"auth_mode":        firstNonEmptyLocal(s.cfg.AuthMode, "hybrid"),
+		"postgres":         dbStats,
+		"readiness_checks": readiness,
+		"readiness_passed": passCnt,
+		"readiness_total":  len(readiness),
+		"checked_at":       time.Now().UTC(),
 	})
 }
 

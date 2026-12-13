@@ -17,19 +17,19 @@ type readinessPillar struct {
 }
 
 type readinessInputs struct {
-	ActiveUsers       int
-	Departments       int
-	ChatModels        int
-	EmbedModels       int
-	KBs               int
-	TotalChunks       int
-	EmbeddedChunks    int
-	ConfiguredIMs     int
-	DLPEnabled        bool
-	CustomDLPTerms    int
-	CredentialsCount  int
-	AuditLogs30d      int
-	EnabledTasks      int
+	ActiveUsers      int
+	Departments      int
+	ChatModels       int
+	EmbedModels      int
+	KBs              int
+	TotalChunks      int
+	EmbeddedChunks   int
+	ConfiguredIMs    int
+	DLPEnabled       bool
+	CustomDLPTerms   int
+	CredentialsCount int
+	AuditLogs30d     int
+	EnabledTasks     int
 }
 
 func computeEnterpriseReadinessBrief(in readinessInputs) (int, string, []readinessPillar, []string) {

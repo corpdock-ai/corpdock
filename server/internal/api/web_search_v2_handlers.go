@@ -30,17 +30,17 @@ func (s *Server) handleGetWebSearchSettings(w http.ResponseWriter, r *http.Reque
 	hasBrave, maskBrave := decMask(cfg.BraveAPIKeyEnc)
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled":              cfg.Enabled,
-		"provider":             cfg.Provider,
-		"max_results":          cfg.MaxResults,
-		"searxng_url":          cfg.SearXNGURL,
-		"blocked_domains":      cfg.BlockedDomains,
-		"has_tavily_api_key":   hasTavily,
-		"masked_tavily_key":    maskTavily,
-		"has_bocha_api_key":    hasBocha,
-		"masked_bocha_key":     maskBocha,
-		"has_brave_api_key":    hasBrave,
-		"masked_brave_key":     maskBrave,
+		"enabled":            cfg.Enabled,
+		"provider":           cfg.Provider,
+		"max_results":        cfg.MaxResults,
+		"searxng_url":        cfg.SearXNGURL,
+		"blocked_domains":    cfg.BlockedDomains,
+		"has_tavily_api_key": hasTavily,
+		"masked_tavily_key":  maskTavily,
+		"has_bocha_api_key":  hasBocha,
+		"masked_bocha_key":   maskBocha,
+		"has_brave_api_key":  hasBrave,
+		"masked_brave_key":   maskBrave,
 	})
 }
 

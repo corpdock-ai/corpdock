@@ -52,14 +52,14 @@ type ParserEngineRule struct {
 
 // ParserEngineOverrides stores server-wide engine configuration overrides (secrets encrypted at rest).
 type ParserEngineOverrides struct {
-	BuiltinAddr                    string `json:"builtin_addr"`
-	MinerUEndpoint                 string `json:"mineru_endpoint"`
-	MinerUAPIKeyEncrypted          string `json:"mineru_api_key_encrypted,omitempty"`
-	MinerUCloudAPIKeyEncrypted     string `json:"mineru_cloud_api_key_encrypted,omitempty"`
-	PaddleOCRVLEndpoint            string `json:"paddleocr_vl_endpoint"`
-	PaddleOCRVLModel               string `json:"paddleocr_vl_model"`
-	PaddleOCRVLCloudAPIKeyEnc      string `json:"paddleocr_vl_cloud_api_key_encrypted,omitempty"`
-	OpenDataLoaderEnabled          bool   `json:"opendataloader_enabled"`
+	BuiltinAddr                string `json:"builtin_addr"`
+	MinerUEndpoint             string `json:"mineru_endpoint"`
+	MinerUAPIKeyEncrypted      string `json:"mineru_api_key_encrypted,omitempty"`
+	MinerUCloudAPIKeyEncrypted string `json:"mineru_cloud_api_key_encrypted,omitempty"`
+	PaddleOCRVLEndpoint        string `json:"paddleocr_vl_endpoint"`
+	PaddleOCRVLModel           string `json:"paddleocr_vl_model"`
+	PaddleOCRVLCloudAPIKeyEnc  string `json:"paddleocr_vl_cloud_api_key_encrypted,omitempty"`
+	OpenDataLoaderEnabled      bool   `json:"opendataloader_enabled"`
 }
 
 // ParserCatalogItem matches WeKnora's 2-column Parser Engine status & configuration card grid.
@@ -78,17 +78,17 @@ type ParserCatalogItem struct {
 
 // DocParseOptions carries per-KB engine rules & multimodal hints into rich document parsing.
 type DocParseOptions struct {
-	Rules         []ParserEngineRule
-	ForcedEngine  string
-	EnableVLM     bool
-	VLMPipeline   string
-	VLMModelID    string
-	VLMPrompt     string
-	MaxImages     int
-	EnableASR     bool
-	ASRModelID    string
-	ASRLanguage   string
-	ASRPrompt     string
+	Rules        []ParserEngineRule
+	ForcedEngine string
+	EnableVLM    bool
+	VLMPipeline  string
+	VLMModelID   string
+	VLMPrompt    string
+	MaxImages    int
+	EnableASR    bool
+	ASRModelID   string
+	ASRLanguage  string
+	ASRPrompt    string
 }
 
 // ParseRichResult returns Markdown + every extracted/uploaded image asset (archived in ObjectStore).

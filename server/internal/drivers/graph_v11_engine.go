@@ -23,13 +23,13 @@ import (
 // ==================== 1. GRAPH PLUGIN SETTINGS & ENHANCED TYPES ====================
 
 type GraphPluginSettings struct {
-	DefaultMode        string `json:"default_mode"` // llm | rule | lightrag
-	GraphRAGAutoFuse   bool   `json:"graphrag_auto_fuse"`
-	MaxHops            int    `json:"max_hops"`
-	LightRAGEnabled    bool   `json:"lightrag_enabled"`
-	LightRAGBaseURL    string `json:"lightrag_base_url"`
-	LightRAGAPIKeyEnc  string `json:"lightrag_api_key_encrypted,omitempty"`
-	LightRAGQueryMode  string `json:"lightrag_query_mode"` // hybrid | local | global | naive
+	DefaultMode       string `json:"default_mode"` // llm | rule | lightrag
+	GraphRAGAutoFuse  bool   `json:"graphrag_auto_fuse"`
+	MaxHops           int    `json:"max_hops"`
+	LightRAGEnabled   bool   `json:"lightrag_enabled"`
+	LightRAGBaseURL   string `json:"lightrag_base_url"`
+	LightRAGAPIKeyEnc string `json:"lightrag_api_key_encrypted,omitempty"`
+	LightRAGQueryMode string `json:"lightrag_query_mode"` // hybrid | local | global | naive
 }
 
 type KGEntityV11 struct {

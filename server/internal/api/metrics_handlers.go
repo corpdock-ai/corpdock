@@ -101,7 +101,7 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 
 	b.WriteString("# HELP corpdock_build_info Static build metadata for CorpDock server.\n")
 	b.WriteString("# TYPE corpdock_build_info gauge\n")
-	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.199", runtime.Version())
+	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.200", runtime.Version())
 
 	b.WriteString("# HELP corpdock_uptime_seconds Server uptime in seconds.\n")
 	b.WriteString("# TYPE corpdock_uptime_seconds gauge\n")
@@ -334,12 +334,12 @@ func (s *Server) handleSystemTelemetry(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"runtime": map[string]any{
-			"go_version":      runtime.Version(),
-			"uptime_seconds":  int64(uptimeSec),
-			"goroutines":      runtime.NumGoroutine(),
-			"heap_alloc_mb":   float64(ms.Alloc) / (1024 * 1024),
-			"sys_mb":          float64(ms.Sys) / (1024 * 1024),
-			"gc_cycles":       ms.NumGC,
+			"go_version":       runtime.Version(),
+			"uptime_seconds":   int64(uptimeSec),
+			"goroutines":       runtime.NumGoroutine(),
+			"heap_alloc_mb":    float64(ms.Alloc) / (1024 * 1024),
+			"sys_mb":           float64(ms.Sys) / (1024 * 1024),
+			"gc_cycles":        ms.NumGC,
 			"last_gc_pause_ms": lastGCPauseMs,
 		},
 		"http": map[string]any{

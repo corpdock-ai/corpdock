@@ -43,7 +43,7 @@ func MaskDSN(dsn string) string {
 }
 
 // stripSQLCommentsAndStrings removes SQL comments and replaces single-quoted string literals
-// with '' so keyword & table checks never false-positive on user filter values like WHERE status='deleted'.
+// with ” so keyword & table checks never false-positive on user filter values like WHERE status='deleted'.
 func stripSQLCommentsAndStrings(raw string) string {
 	noBlock := reBlockComment.ReplaceAllString(raw, " ")
 	noLine := reLineComment.ReplaceAllString(noBlock, " ")

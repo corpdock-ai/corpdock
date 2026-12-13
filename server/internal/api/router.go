@@ -26,13 +26,13 @@ import (
 )
 
 type Server struct {
-	cfg       config.Config
-	store     *db.Store
-	vault     *crypto.Vault
-	registry  *core.Registry
-	billing   *gov.BillingEngine
-	exporter  *observability.Exporter
-	scheduler *gov.AutomationScheduler
+	cfg           config.Config
+	store         *db.Store
+	vault         *crypto.Vault
+	registry      *core.Registry
+	billing       *gov.BillingEngine
+	exporter      *observability.Exporter
+	scheduler     *gov.AutomationScheduler
 	runHub        *drivers.RunHub
 	imManager     *drivers.IMManager
 	longConn      *drivers.IMLongConnManager
@@ -52,13 +52,13 @@ func NewServer(
 	scheduler *gov.AutomationScheduler,
 ) http.Handler {
 	s := &Server{
-		cfg:       cfg,
-		store:     store,
-		vault:     vault,
-		registry:  reg,
-		billing:   billing,
-		exporter:  exporter,
-		scheduler: scheduler,
+		cfg:           cfg,
+		store:         store,
+		vault:         vault,
+		registry:      reg,
+		billing:       billing,
+		exporter:      exporter,
+		scheduler:     scheduler,
 		runHub:        drivers.NewRunHub(),
 		imManager:     drivers.NewIMManager(),
 		longConn:      drivers.NewIMLongConnManager(),
@@ -499,7 +499,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.199",
+		"version":        "0.1.200",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

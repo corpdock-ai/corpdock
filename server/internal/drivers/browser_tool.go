@@ -20,15 +20,15 @@ import (
 
 // BrowserBrowseResult holds structured page extraction results from `browser_browse`.
 type BrowserBrowseResult struct {
-	URL            string              `json:"url"`
-	Title          string              `json:"title"`
-	Engine         string              `json:"engine"` // cdp-chromium | smart-http-dom
-	StatusCode     int                 `json:"status_code,omitempty"`
-	Markdown       string              `json:"markdown"`
-	Links          []BrowserLinkItem   `json:"links,omitempty"`
-	TablesCount    int                 `json:"tables_count"`
-	ScreenshotPath string              `json:"screenshot_path,omitempty"`
-	TotalChars     int                 `json:"total_chars"`
+	URL            string            `json:"url"`
+	Title          string            `json:"title"`
+	Engine         string            `json:"engine"` // cdp-chromium | smart-http-dom
+	StatusCode     int               `json:"status_code,omitempty"`
+	Markdown       string            `json:"markdown"`
+	Links          []BrowserLinkItem `json:"links,omitempty"`
+	TablesCount    int               `json:"tables_count"`
+	ScreenshotPath string            `json:"screenshot_path,omitempty"`
+	TotalChars     int               `json:"total_chars"`
 }
 
 type BrowserLinkItem struct {

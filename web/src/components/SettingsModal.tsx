@@ -1088,7 +1088,7 @@ export default function SettingsModal({
                 <div>
                   <h2 className="text-lg font-semibold text-[#1D2129]">检索、向量与图谱引擎</h2>
                   <p className="mt-1 text-xs text-[#86909C]">
-                    默认内置 <strong>PostgreSQL 17</strong>（pgvector 1024d 向量 + pg_trgm 中文分词 + RRF/MMR + 2-Hop SQL 递归图谱），天然实现部门级 SQL 硬隔离与低内存稳定运行。
+                    默认内置 <strong>PostgreSQL 17</strong>（语义向量 + 中文关键词混合检索 + 多跳关联图谱），天然实现部门级权限硬隔离与单机低内存稳定运行。
                   </p>
                 </div>
 
@@ -1110,7 +1110,7 @@ export default function SettingsModal({
                         </span>
                       </div>
                       <div className="mt-0.5 text-xs text-[#4E5969]">
-                        pgvector 1024d + pg_trgm 中文混合检索 + 15 类 LLM 实体图谱 + 多跳关联推理
+                        语义向量 + 中文关键词混合检索 + 15 类企业实体图谱 + 多跳关联推理
                       </div>
                     </div>
                   </div>
@@ -1399,7 +1399,7 @@ export default function SettingsModal({
                     type="button"
                     onClick={() => {
                       const lines = [
-                        `CorpDock Version: v${health.version || '0.1.142'}`,
+                        `CorpDock Version: v${health.version || '0.1.200'}`,
                         `Status: ${health.status || 'unknown'} | Storage: ${health.storage_driver || 'rustfs'} | Parser: ${health.parser_driver || 'docreader-grpc'}`,
                         diagInfo
                           ? `Go Runtime: ${diagInfo.go_version || '-'} | Goroutines: ${diagInfo.goroutines ?? '-'} | Heap: ${Number(diagInfo.heap_alloc_mb || 0).toFixed(2)} MiB | Auth: ${diagInfo.auth_mode || '-'}`
@@ -1422,7 +1422,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.142'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.200'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>
@@ -1557,7 +1557,10 @@ export default function SettingsModal({
                     )}
                     {/* Live Zero-Grafana System Observability & Performance Telemetry Dashboard */}
                     <Suspense fallback={null}>
-                      <SystemTelemetryPanel />
+                      <SystemTelemetryPanel
+                        onNavigateSection={(sec) => onChangeSection(sec)}
+                        appVersion={health.version || '0.1.200'}
+                      />
                     </Suspense>
 
                     {/* Prometheus / OpenMetrics Endpoint Strip (v0.1.32) */}

@@ -18,19 +18,19 @@ import (
 
 // RankedHit carries full retrieval & reranking score diagnostics (WeKnora-grade transparency).
 type RankedHit struct {
-	ChunkID       string  `json:"chunk_id"`
-	DocumentID    string  `json:"document_id"`
-	KBID          string  `json:"kb_id"`
-	KBName        string  `json:"kb_name"`
-	Title         string  `json:"title"`
-	HeadingPath   string  `json:"heading_path"`
-	Content       string  `json:"content"`
-	DocType       string  `json:"doc_type"` // document | faq
-	VectorScore   float64 `json:"vector_score"`
-	KeywordScore  float64 `json:"keyword_score"`
-	RRFScore      float64 `json:"rrf_score"`
-	RerankScore   float64 `json:"rerank_score"`
-	Score         float64 `json:"score"`
+	ChunkID         string  `json:"chunk_id"`
+	DocumentID      string  `json:"document_id"`
+	KBID            string  `json:"kb_id"`
+	KBName          string  `json:"kb_name"`
+	Title           string  `json:"title"`
+	HeadingPath     string  `json:"heading_path"`
+	Content         string  `json:"content"`
+	DocType         string  `json:"doc_type"` // document | faq
+	VectorScore     float64 `json:"vector_score"`
+	KeywordScore    float64 `json:"keyword_score"`
+	RRFScore        float64 `json:"rrf_score"`
+	RerankScore     float64 `json:"rerank_score"`
+	Score           float64 `json:"score"`
 	MatchType       string  `json:"match_type"` // hybrid | vector | keyword | reranked | ragflow
 	FAQBoosted      bool    `json:"faq_boosted"`
 	ChunkIndex      int     `json:"chunk_index,omitempty"`

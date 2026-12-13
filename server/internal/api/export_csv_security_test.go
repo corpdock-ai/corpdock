@@ -9,17 +9,17 @@ import (
 
 func TestSanitizeCSVCellFormulaInjectionAndNumericPreservation(t *testing.T) {
 	dangerous := map[string]string{
-		"=CMD|' /C calc'!A0":      "'=CMD|' /C calc'!A0",
-		"+SUM(A1:A9)":             "'+SUM(A1:A9)",
-		"-1+1":                    "'-1+1",
-		"-cmd|'/c whoami'!A0":     "'-cmd|'/c whoami'!A0",
-		"@SUM(1+1)*cmd|' /C'!A0":  "'@SUM(1+1)*cmd|' /C'!A0",
+		"=CMD|' /C calc'!A0":         "'=CMD|' /C calc'!A0",
+		"+SUM(A1:A9)":                "'+SUM(A1:A9)",
+		"-1+1":                       "'-1+1",
+		"-cmd|'/c whoami'!A0":        "'-cmd|'/c whoami'!A0",
+		"@SUM(1+1)*cmd|' /C'!A0":     "'@SUM(1+1)*cmd|' /C'!A0",
 		"\t=HYPERLINK(\"http://x\")": "'\t=HYPERLINK(\"http://x\")",
-		"\r+2+3":                  "'\r+2+3",
-		"  =1+1":                  "'  =1+1",
-		"-":                       "'-",
-		"-.":                      "'-.",
-		"-1.2.3":                  "'-1.2.3",
+		"\r+2+3":                     "'\r+2+3",
+		"  =1+1":                     "'  =1+1",
+		"-":                          "'-",
+		"-.":                         "'-.",
+		"-1.2.3":                     "'-1.2.3",
 	}
 	for in, want := range dangerous {
 		if got := sanitizeCSVCell(in); got != want {

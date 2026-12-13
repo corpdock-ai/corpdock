@@ -21,24 +21,24 @@ type PolicyItem struct {
 
 // ResourceDescriptor describes an enterprise asset subject to visibility + policy evaluation.
 type ResourceDescriptor struct {
-	ID                      string   `json:"id"`
-	Name                    string   `json:"name"`
-	Enabled                 bool     `json:"enabled"`
-	AllowedDeptIDs          []string `json:"allowed_dept_ids"`
-	AllowedUserIDs          []string `json:"allowed_user_ids"`
-	CategoryAllowedDeptIDs  []string `json:"category_allowed_dept_ids,omitempty"`
-	CategoryAllowedUserIDs  []string `json:"category_allowed_user_ids,omitempty"`
-	ScanBlocked             bool     `json:"scan_blocked,omitempty"`
+	ID                     string   `json:"id"`
+	Name                   string   `json:"name"`
+	Enabled                bool     `json:"enabled"`
+	AllowedDeptIDs         []string `json:"allowed_dept_ids"`
+	AllowedUserIDs         []string `json:"allowed_user_ids"`
+	CategoryAllowedDeptIDs []string `json:"category_allowed_dept_ids,omitempty"`
+	CategoryAllowedUserIDs []string `json:"category_allowed_user_ids,omitempty"`
+	ScanBlocked            bool     `json:"scan_blocked,omitempty"`
 }
 
 // ResourceAccessVerdict explains WHY a user can or cannot use a resource (WorkBuddy 权限查询).
 type ResourceAccessVerdict struct {
-	ResourceID       string   `json:"resource_id"`
-	ResourceName     string   `json:"resource_name"`
-	Allowed          bool     `json:"allowed"`
-	ReasonCode       string   `json:"reason_code"`  // allowed | disabled | scan_blocked | category_hidden | scope_hidden | not_in_restrict | blocked_by_policy
-	ReasonLabel      string   `json:"reason_label"` // Human-readable Chinese reason
-	MatchedPolicies  []string `json:"matched_policies"`
+	ResourceID      string   `json:"resource_id"`
+	ResourceName    string   `json:"resource_name"`
+	Allowed         bool     `json:"allowed"`
+	ReasonCode      string   `json:"reason_code"`  // allowed | disabled | scan_blocked | category_hidden | scope_hidden | not_in_restrict | blocked_by_policy
+	ReasonLabel     string   `json:"reason_label"` // Human-readable Chinese reason
+	MatchedPolicies []string `json:"matched_policies"`
 }
 
 // UserPrincipal represents the evaluated employee's identity & department membership.

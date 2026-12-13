@@ -17,8 +17,8 @@ import (
 
 type NotificationItem struct {
 	ID        string    `json:"id"`
-	Kind      string    `json:"kind"`      // approval | automation | document
-	Level     string    `json:"level"`     // warning | success | error | info
+	Kind      string    `json:"kind"`  // approval | automation | document
+	Level     string    `json:"level"` // warning | success | error | info
 	Title     string    `json:"title"`
 	Summary   string    `json:"summary"`
 	CreatedAt time.Time `json:"created_at"`

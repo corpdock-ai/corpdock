@@ -120,8 +120,8 @@ func (s *Server) handleUpdateEvalSuite(w http.ResponseWriter, r *http.Request) {
 	}
 	id := r.PathValue("id")
 	var body struct {
-		Name        string     `json:"name"`
-		Description string     `json:"description"`
+		Name        string             `json:"name"`
+		Description string             `json:"description"`
 		Cases       []drivers.EvalCase `json:"cases"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {

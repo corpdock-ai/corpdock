@@ -83,11 +83,11 @@ func (c *RAGFlowClient) Retrieve(ctx context.Context, query string, datasetIDs [
 		threshold = 0.2
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"question":             query,
-		"dataset_ids":          datasetIDs,
-		"top_k":                topK * 3,
-		"page_size":            topK,
-		"similarity_threshold": threshold,
+		"question":                 query,
+		"dataset_ids":              datasetIDs,
+		"top_k":                    topK * 3,
+		"page_size":                topK,
+		"similarity_threshold":     threshold,
 		"vector_similarity_weight": 0.65,
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/v1/retrieval", bytes.NewReader(payload))

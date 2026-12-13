@@ -9,9 +9,9 @@ import (
 
 type stubChannel struct{ name string }
 
-func (s *stubChannel) Name() string                                          { return s.name }
-func (s *stubChannel) Start(context.Context) error                           { return nil }
-func (s *stubChannel) SendText(context.Context, string, string) error        { return nil }
+func (s *stubChannel) Name() string                                              { return s.name }
+func (s *stubChannel) Start(context.Context) error                               { return nil }
+func (s *stubChannel) SendText(context.Context, string, string) error            { return nil }
 func (s *stubChannel) SendFile(context.Context, string, string, io.Reader) error { return nil }
 func (s *stubChannel) SendApprovalCard(context.Context, string, ApprovalCard) error {
 	return nil

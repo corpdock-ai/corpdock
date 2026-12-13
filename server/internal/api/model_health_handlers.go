@@ -63,7 +63,7 @@ func (s *Server) handleModelHealthSummary(w http.ResponseWriter, r *http.Request
 
 	var chatCnt, embedCnt, vlmCnt, rerankCnt int
 	type traceAgg struct {
-		calls, errors int
+		calls, errors   int
 		avgDur, avgTTFT float64
 	}
 	aggByModel := make(map[string]traceAgg)
@@ -147,12 +147,12 @@ func (s *Server) handleModelHealthSummary(w http.ResponseWriter, r *http.Request
 
 	readiness := evaluateModelPoolReadiness(chatCnt, embedCnt, vlmCnt, rerankCnt)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"readiness":            readiness,
-		"readiness_score":      readiness.ReadinessScore,
-		"has_failover_backup":  readiness.HasFailoverBackup,
-		"total_calls_7d":       totalCalls7d,
-		"total_errors_7d":      totalErrors7d,
-		"success_rate_7d_pct":  computePercent(totalCalls7d-totalErrors7d, totalCalls7d),
-		"items":                items,
+		"readiness":           readiness,
+		"readiness_score":     readiness.ReadinessScore,
+		"has_failover_backup": readiness.HasFailoverBackup,
+		"total_calls_7d":      totalCalls7d,
+		"total_errors_7d":     totalErrors7d,
+		"success_rate_7d_pct": computePercent(totalCalls7d-totalErrors7d, totalCalls7d),
+		"items":               items,
 	})
 }

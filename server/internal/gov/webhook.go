@@ -17,10 +17,10 @@ import (
 
 // WebhookTarget aligns with WorkBuddy Enterprise's Automation Webhook spec.
 type WebhookTarget struct {
-	Type    string            `json:"type"`              // webhook
+	Type    string            `json:"type"` // webhook
 	URL     string            `json:"url"`
-	Secret  string            `json:"secret,omitempty"`  // plaintext when sending, encrypted in DB
-	Events  []string          `json:"events,omitempty"`  // success | failed | timeout (empty = all)
+	Secret  string            `json:"secret,omitempty"` // plaintext when sending, encrypted in DB
+	Events  []string          `json:"events,omitempty"` // success | failed | timeout (empty = all)
 	Headers map[string]string `json:"headers,omitempty"`
 }
 

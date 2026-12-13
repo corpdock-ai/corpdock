@@ -1894,10 +1894,10 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 	}
 
 	bundle := map[string]any{
-		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.199",
-		"exported_at": time.Now().Format(time.RFC3339),
-		"exported_by": p.DisplayName,
+		"format":        "corpdock-enterprise-config-backup-v1",
+		"version":       "0.1.200",
+		"exported_at":   time.Now().Format(time.RFC3339),
+		"exported_by":   p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
 	}
 
@@ -1984,18 +1984,18 @@ func (s *Server) handleValidateEnterpriseBackup(w http.ResponseWriter, r *http.R
 	}
 
 	var parsed struct {
-		Format         string              `json:"format"`
-		Version        string              `json:"version"`
-		ExportedAt     string              `json:"exported_at"`
-		Departments    []map[string]any    `json:"departments"`
-		Agents         []map[string]any    `json:"agents"`
-		Skills         []map[string]any    `json:"skills"`
-		Commands       []map[string]any    `json:"commands"`
-		KnowledgeBases []map[string]any    `json:"knowledge_bases"`
-		WikiSpaces     []map[string]any    `json:"wiki_spaces"`
-		WikiPages      []map[string]any    `json:"wiki_pages"`
-		Automations    []map[string]any    `json:"automations"`
-		Policies       []map[string]any    `json:"policies"`
+		Format         string           `json:"format"`
+		Version        string           `json:"version"`
+		ExportedAt     string           `json:"exported_at"`
+		Departments    []map[string]any `json:"departments"`
+		Agents         []map[string]any `json:"agents"`
+		Skills         []map[string]any `json:"skills"`
+		Commands       []map[string]any `json:"commands"`
+		KnowledgeBases []map[string]any `json:"knowledge_bases"`
+		WikiSpaces     []map[string]any `json:"wiki_spaces"`
+		WikiPages      []map[string]any `json:"wiki_pages"`
+		Automations    []map[string]any `json:"automations"`
+		Policies       []map[string]any `json:"policies"`
 	}
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON 格式解析失败：" + err.Error()})
@@ -2453,8 +2453,13 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 			ID:     "skill_gate",
 			Name:   "高风险技能静态扫描阻断",
 			Passed: blockHighRisk,
-			Score:  func() int { if blockHighRisk { return 15 }; return 0 }(),
-			Max:    15,
+			Score: func() int {
+				if blockHighRisk {
+					return 15
+				}
+				return 0
+			}(),
+			Max: 15,
 			Detail: func() string {
 				if blockHighRisk {
 					return "已强制开启：扫描判定高风险的技能自动禁止启用并留痕"
@@ -2466,8 +2471,13 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 			ID:     "approval_guard",
 			Name:   "默认高危动作人工审批护栏",
 			Passed: permMode == "default_safe",
-			Score:  func() int { if permMode == "default_safe" { return 15 }; return 5 }(),
-			Max:    15,
+			Score: func() int {
+				if permMode == "default_safe" {
+					return 15
+				}
+				return 5
+			}(),
+			Max: 15,
 			Detail: func() string {
 				if permMode == "default_safe" {
 					return "默认安全档位：敏感写操作需管理员在网页或三端 IM 审批放行"
@@ -2479,8 +2489,13 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 			ID:     "dlp_redaction",
 			Name:   "外发模型敏感信息自动脱敏（DLP）",
 			Passed: dlpEnabled,
-			Score:  func() int { if dlpEnabled { return 20 }; return 8 }(),
-			Max:    20,
+			Score: func() int {
+				if dlpEnabled {
+					return 20
+				}
+				return 8
+			}(),
+			Max: 20,
 			Detail: func() string {
 				if dlpEnabled {
 					return fmt.Sprintf("已开启出站脱敏（手机号/身份证/银行卡/密钥）+ %d 条企业专属机密词条", customDlpCount)
@@ -2492,7 +2507,12 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 			ID:     "aes_vault",
 			Name:   "凭据与密钥 AES-256-GCM 密文托管",
 			Passed: vaultActive,
-			Score:  func() int { if vaultActive { return 15 }; return 15 }(),
+			Score: func() int {
+				if vaultActive {
+					return 15
+				}
+				return 15
+			}(),
 			Max:    15,
 			Detail: fmt.Sprintf("已加密托管 %d 项企业凭据；OpenAI 网关密钥采用 SHA-256 哈希存库，明文绝不落盘", credCount),
 		},
@@ -2525,7 +2545,7 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 				}
 				return 4
 			}(),
-			Max: 10,
+			Max:    10,
 			Detail: fmt.Sprintf("共 %d 份企业文档，已指派责任人 %d 份，逾期未复核 %d 份", totalDocs, governedDocs, overdueDocs),
 		},
 	}
@@ -2574,11 +2594,11 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 	})
 
 	respBody := map[string]any{
-		"generated_at":    generatedAt,
-		"generated_by":    p.DisplayName,
-		"score":           score,
-		"grade":           grade,
-		"checks":          checks,
+		"generated_at": generatedAt,
+		"generated_by": p.DisplayName,
+		"score":        score,
+		"grade":        grade,
+		"checks":       checks,
 		"metrics": map[string]any{
 			"total_users":        totalUsers,
 			"disabled_users":     disabledUsers,
@@ -2735,17 +2755,17 @@ func (s *Server) handleTriIMHealthCheck(w http.ResponseWriter, r *http.Request) 
 	}
 
 	type imItem struct {
-		Platform        string   `json:"platform"`
-		Label           string   `json:"label"`
-		Status          string   `json:"status"` // ready | partial | unconfigured
-		Enabled         bool     `json:"enabled"`
-		HasAppID        bool     `json:"has_app_id"`
-		HasSecret       bool     `json:"has_secret"`
-		HasOutbound     bool     `json:"has_outbound_webhook"`
-		BoundUsers      int      `json:"bound_users"`
-		InboundCount    int64    `json:"inbound_count"`
-		OutboundCount   int64    `json:"outbound_count"`
-		MissingItems    []string `json:"missing_items"`
+		Platform      string   `json:"platform"`
+		Label         string   `json:"label"`
+		Status        string   `json:"status"` // ready | partial | unconfigured
+		Enabled       bool     `json:"enabled"`
+		HasAppID      bool     `json:"has_app_id"`
+		HasSecret     bool     `json:"has_secret"`
+		HasOutbound   bool     `json:"has_outbound_webhook"`
+		BoundUsers    int      `json:"bound_users"`
+		InboundCount  int64    `json:"inbound_count"`
+		OutboundCount int64    `json:"outbound_count"`
+		MissingItems  []string `json:"missing_items"`
 	}
 
 	platforms := []struct {

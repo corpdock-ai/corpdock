@@ -1,4 +1,4 @@
-# CorpDock 可插拔驱动开发指南（10 Pluggable Interfaces）
+# CorpDock 可插拔驱动开发指南（v0.1.200 · 10 Pluggable Interfaces）
 
 CorpDock 的核心设计理念是 **「企业治理、安全隔离与三端融合自研做透；10 大底层 AI 与基建能力全部面向 Go Interface 开放可插拔」**。当开源社区出现更强的 Agent 框架、文档解析器、向量/图谱引擎或对象存储时，无需改写任何业务控制面与前端代码即可热替换。
 
@@ -14,8 +14,8 @@ CorpDock 的核心设计理念是 **「企业治理、安全隔离与三端融�
 | 2 | `SandboxRuntime` | `drivers.DockerSandbox` | OpenSandbox / E2B / Firecracker | 实现 `Create / Exec / UploadFile / DownloadFile / ListOutputs / Destroy` |
 | 3 | `KnowledgeEngine` | `drivers.PGKnowledgeEngine` | **RAGFlow / HKUDS LightRAG** | Web 设置页「检索与图谱引擎」一键配置外部端点即可生效 |
 | 4 | `DocParser` | `docreader-grpc`（内置多格式文档解析服务） | **MinerU / PaddleOCR-VL / Docling** | Web 设置页「解析引擎」8 卡矩阵直接配置自部署或云 API |
-| 5 | `EmbeddingProvider` | `drivers.OpenAICompatEmbedding`（内置 512 条 15m TTL Singleflight 缓存） | Ollama / vLLM / SiliconFlow / 百炼 | Web 设置页「模型管理 → Embedding」动态添加并绑定知识库（80 并发综合压测实测 `4,419 – 7,036 req/s`） |
-| 6 | `ChannelAdapter` | `drivers.IMManager` + Webhook Bridge | 飞书 / 钉钉 / 企微 / Slack / Telegram | 实现 `Start / SendText / SendFile / SendApprovalCard` 或使用内置三端桥 |
+| 5 | `EmbeddingProvider` | `drivers.OpenAICompatEmbedding`（内置 512 条 15m TTL Singleflight 缓存） | Ollama / vLLM / SiliconFlow / 百炼 | Web 设置页「模型管理 → Embedding」动态添加并绑定知识库（80 并发 4,000 混合压测实测 `3,364 req/s` · 零误差） |
+| 6 | `ChannelAdapter` | `drivers.IMManager` + 飞书 WS / 钉钉 Stream 原生长连接 + Webhook Bridge | 飞书 / 钉钉 / 企微 / Slack / Telegram | 实现 `Start / SendText / SendFile / SendApprovalCard` 或使用内置免公网 IP 长连接与三端桥 |
 | 7 | `ObjectStore` | `drivers.DynamicObjectStore` (RustFS，128 MiB 单对象保护 + SSRF/LocalRoot 边界 + Stored-XSS 沙盒 CSP) | **阿里云 OSS / 腾讯云 COS / AWS S3 / R2** | Web 设置页「存储引擎」9 大预设一键热切换 + 跨云全量迁移 |
 | 8 | `ChunkingStrategy` | `drivers.AdaptiveChunker` | 自定义语义/版面分块器 | 实现 `Split(markdown, ChunkingOptions) []ChunkUnit` |
 | 9 | `Reranker` | `drivers.CompositeReranker` | BGE-Reranker / Jina / Cohere / 百炼 | Web 知识库「Rerank 插件」填入端点即可启用 `Remote → LLM → Local` 级联 |

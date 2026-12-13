@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyCanaryPreset, computeTrafficSum, summarizeSpanBreakdown } from '../src/lib/traceAnalytics.ts'
+import {
+  applyCanaryPreset,
+  buildTracesExportCSV,
+  computeTrafficSum,
+  isSlowTrace,
+  neutralizeCSVFormulaCell,
+  summarizeSpanBreakdown,
+} from '../src/lib/traceAnalytics.ts'
 
 test('applyCanaryPreset distributes traffic cleanly between latest and previous versions', () => {
   const weights = applyCanaryPreset(['v3', 'v2', 'v1'], 10)
@@ -32,4 +39,43 @@ test('summarizeSpanBreakdown handles empty span list cleanly', () => {
   assert.equal(summary.toolMs, 0)
   assert.equal(summary.otherPct, 100)
   assert.equal(summary.slowestSpan, null)
+})
+
+test('isSlowTrace flags traces at or above the 5000ms threshold cleanly', () => {
+  assert.equal(isSlowTrace(4999), false)
+  assert.equal(isSlowTrace(5000), true)
+  assert.equal(isSlowTrace(12500), true)
+  assert.equal(isSlowTrace(NaN), false)
+})
+
+test('neutralizeCSVFormulaCell prefixes dangerous spreadsheet triggers while preserving normal text', () => {
+  assert.equal(neutralizeCSVFormulaCell('=CMD|\'calc\'!A0'), `"'=CMD|'calc'!A0"`)
+  assert.equal(neutralizeCSVFormulaCell('+1+1'), `"'` + `+1+1"`)
+  assert.equal(neutralizeCSVFormulaCell('@SUM(A1:A2)'), `"'@SUM(A1:A2)"`)
+  assert.equal(neutralizeCSVFormulaCell('正常中文 "引号"'), `"正常中文 ""引号"""`)
+})
+
+test('buildTracesExportCSV emits UTF-8 BOM and neutralizes malicious prompt/output formulas', () => {
+  const csv = buildTracesExportCSV([
+    {
+      id: 'trc-1',
+      session_id: 'sess-1',
+      created_at: '2026-12-13T23:00:00Z',
+      user_id: 'user-sales1',
+      channel: 'feishu',
+      agent_name: '差旅助手',
+      model_id: 'deepseek-v4.1-flash',
+      status: 'success',
+      duration_ms: 6200,
+      first_token_ms: 480,
+      tokens_used: 950,
+      cost_credits: 0.1234,
+      feedback_rating: 'up',
+      input_text: '=HYPERLINK("http://evil")',
+      output_text: '-2+3',
+    },
+  ])
+  assert.ok(csv.startsWith('\uFEFF"TraceID",'))
+  assert.match(csv, /"'=HYPERLINK/)
+  assert.match(csv, /"'-2\+3"/)
 })

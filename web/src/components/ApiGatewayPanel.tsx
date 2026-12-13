@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Code2,
   Copy,
+  Download,
   KeyRound,
   Play,
   Plus,
@@ -12,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { AgentItem, UserItem, apiJSON } from '../lib/api'
+import { buildAPIKeysLedgerCSV } from '../lib/apiKeysExport'
 
 interface APIKeyRecord {
   id: string
@@ -419,8 +421,30 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
 
       {/* Existing Keys Table */}
       <div className="overflow-hidden rounded-xl border border-[#EAECEF] bg-white">
-        <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-3">
-          <div className="text-xs font-semibold text-[#1D2129]">已签发密钥列表（{keys.length}）</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] px-5 py-3">
+          <div className="flex items-center gap-2.5">
+            <div className="text-xs font-semibold text-[#1D2129]">已签发密钥列表（{keys.length}）</div>
+            {keys.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const csv = buildAPIKeysLedgerCSV(keys)
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  a.download = `corpdock-api-keys-${new Date().toISOString().slice(0, 10)}.csv`
+                  a.click()
+                  URL.revokeObjectURL(url)
+                  notify(`已导出 ${keys.length} 条脱敏密钥台账 CSV`)
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+              >
+                <Download className="h-3 w-3" />
+                导出台账 CSV
+              </button>
+            )}
+          </div>
           <div className="flex items-center gap-1.5 text-[11px] text-[#86909C]">
             <span>支持</span>
             <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10.5px] text-[#4E5969]">/v1/models</code>

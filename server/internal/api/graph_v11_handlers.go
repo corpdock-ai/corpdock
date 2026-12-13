@@ -268,12 +268,12 @@ func (s *Server) handleGetGraphPlugins(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := pgk.LoadGraphPluginSettings(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"default_mode":       cfg.DefaultMode,
-		"graphrag_auto_fuse": cfg.GraphRAGAutoFuse,
-		"max_hops":           cfg.MaxHops,
-		"lightrag_enabled":   cfg.LightRAGEnabled,
-		"lightrag_base_url":  cfg.LightRAGBaseURL,
-		"has_lightrag_key":   cfg.LightRAGAPIKeyEnc != "",
+		"default_mode":        cfg.DefaultMode,
+		"graphrag_auto_fuse":  cfg.GraphRAGAutoFuse,
+		"max_hops":            cfg.MaxHops,
+		"lightrag_enabled":    cfg.LightRAGEnabled,
+		"lightrag_base_url":   cfg.LightRAGBaseURL,
+		"has_lightrag_key":    cfg.LightRAGAPIKeyEnc != "",
 		"lightrag_query_mode": cfg.LightRAGQueryMode,
 	})
 }

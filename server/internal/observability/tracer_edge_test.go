@@ -51,7 +51,7 @@ func TestExporterNilStoreAndEinoCallbackLifecycle(t *testing.T) {
 	ctx2 := h.OnStart(context.Background(), info, "plain-input")
 	sr, sw := schema.Pipe[callbacks.CallbackOutput](2)
 	sw.Send(&model.CallbackOutput{
-		Message: &schema.Message{Role: schema.Assistant, Content: "最终答复", ReasoningContent: "推理片段"},
+		Message:    &schema.Message{Role: schema.Assistant, Content: "最终答复", ReasoningContent: "推理片段"},
 		TokenUsage: &model.TokenUsage{PromptTokens: 10, CompletionTokens: 5, TotalTokens: 15},
 	}, nil)
 	sw.Send(nil, io.EOF)

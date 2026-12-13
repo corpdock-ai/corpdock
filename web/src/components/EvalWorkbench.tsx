@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { ModelItem, apiJSON } from '../lib/api'
 import { computeEvalRunDiff } from '../lib/evalDiff'
+import { neutralizeCSVFormulaCell } from '../lib/traceAnalytics'
 
 interface EvalCase {
   id: string
@@ -301,7 +302,7 @@ export default function EvalWorkbench() {
   }
 
   function exportRunCSV(run: EvalRun) {
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const esc = neutralizeCSVFormulaCell
     const rows = [
       ['RunID', 'Model', 'CaseID', 'CaseName', 'Persona', 'Passed', 'Score', 'LatencyMs', 'Tokens', 'Credits', 'Tools', 'Reasons', 'ReplyPreview'].map(esc).join(','),
       ...(run.results || []).map((r) =>

@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.150）
+# CorpDock REST & SSE API 参考（v0.1.200）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -218,7 +218,7 @@
 - **部门主管跨部门硬隔离**：`dept_admin` 调用 `GET /api/v1/audit/logs`、`/audit/export`、`GET /api/v1/billing/summary`、`/billing/export` 严格锁定本部门数据；新建/编辑 Agent、KB、MCP Connector 或发布范围时通过 `resolveManagedDeptScope` 禁止跨部门授权或越权广播至 `dept-root` / `publish_scope: "all"`
 - **对话与嵌入渠道防劫持**：`POST /api/v1/chat/stream` 强制校验 `canAccessSession` / `canAccessAgent` / `canAccessKB`；普通 `member` 无法通过 `PATCH /api/v1/sessions/{id}` 或 `/chat/stream` 私自切入 `full_access` 免审批模式；公开 `POST /api/v1/embed/{id}/chat` 锁定渠道专属 `sess-emb-<id>-` 会话前缀并限制单次输入 8,000 字；`POST /api/v1/memories/import` 限制单次 128 KiB / 200 条
 - **对象存储与沙箱资源边界**：存储配置保存/探测/迁移拦截云元数据 SSRF（`169.254.169.254` / `100.100.100.200` / `metadata.google.internal`）、平台内网容器与越界 `local_root`（如 `/etc`），上传/删除校验 `SanitizeObjectKey` 且单对象上限 128 MiB；KB ZIP 导入防跨平台反斜杠 Zip-Slip 并设 32 MiB 解压上限；Docker 沙箱单流输出 2 MiB 截断防 OOM + 50 MiB 上传上限
-- **查询向量 Singleflight 缓存与 125 项自动化烟测**：`drivers/embedding_cache.go` 提供 512 条 15m TTL LRU + Singleflight 合并；`make smoke` 0.30s 一键覆盖 125 项活体权限、SSRF、CSV、防篡改举证包、跨部门隔离与企业治理验收
+- **查询向量 Singleflight 缓存与 215 项自动化烟测**：`drivers/embedding_cache.go` 提供 512 条 15m TTL LRU + Singleflight 合并；`make smoke` 一键覆盖 215 项活体权限、SSRF、CSV、防篡改举证包、跨部门隔离与企业治理验收
 
 ## 22. 中小企业专属企业治理、合规举证与效率飞轮（`v0.1.91`–`v0.1.150`）
 
@@ -249,4 +249,29 @@
   - `GET /api/v1/portal/starter-packs` & `POST /api/v1/portal/starter-packs/{id}/install`（`dept_admin`+）：4 套中小企业部门开箱包（人事行政 / 财务报销 / 销售拓客 / 研发效能）幂等一键安装
   - `POST /api/v1/agents/{id}/dispatch`（`dept_admin`+）：一键向飞书/钉钉/企业微信群广播新上线助手通知卡片
   - `POST /api/v1/channels/health-check`（`dept_admin`+）：一次性巡检飞书、钉钉、企业微信配置就绪度、密文密钥与已绑定员工数
-  - `GET /api/v1/notifications` & `GET / PUT /api/v1/workspace/announcement`：统一待办与制度到期提醒铃铛、全员工作台公告横幅
+  - `GET /api/v1/notifications` & `GET / PUT /api/v1/workspace/announcement`：统一 7 信号优先级待办铃铛（审批/额度/密钥到期/制度复核/失败定时任务/单点对话模型容灾）与全员工作台公告横幅
+
+## 23. 企业级治理深化、零信任与全栈遥测（`v0.1.151`–`v0.1.200`）
+
+- **零信任鉴权、合规雷达与审厂导出**：
+  - `POST /api/v1/users/{id}/revoke-sessions`（`super_admin`）：递增 `token_version` 瞬时吊销指定员工全端已签发 JWT
+  - `GET /api/v1/audit/anomalies` & `GET /api/v1/audit/retention-summary`（`dept_admin`+）：近 7 天异常行为雷达、审计日志留存跨度与完整性核验摘要
+  - `GET /api/v1/approvals/policy` / `PUT /api/v1/approvals/policy` / `POST /api/v1/approvals/batch-decide` / `GET /api/v1/approvals/export?format=csv|json`：高危操作审批策略矩阵、批量同意/拒绝与带 SLA 逾期统计的服务端合规导出
+  - `GET /api/v1/knowledge-bases/permission-matrix?format=json|csv`（`dept_admin`+）：全公司知识库 × 部门 RBAC 只读/读写权限审计矩阵及 CSV 导出
+- **零 Grafana 运行态遥测、6 维生产就绪度与车队巡检**：
+  - `GET /api/v1/system/telemetry` & `GET /api/v1/system/config-snapshot`（`super_admin`）：实时 Go 运行态/PG17 连接池遥测与递归脱敏的零密钥企业工作区配置快照
+  - `GET /api/v1/enterprise/readiness-brief`（`dept_admin`+）：6 维企业生产就绪度打分（安全/模型容灾/知识库/审批/审计/备份），同步接入 `make doctor`
+  - `GET /api/v1/models/health-summary`：模型池对话主备容灾状态（自动排除音频/ASR 模型）与近 7 天可靠性汇总
+  - `POST /api/v1/connectors/health-sweep`（`dept_admin`+）：有界并发（concurrency=4 + SSRF 防护 + 4s 超时）全量 MCP 连接器连通巡检
+  - `POST /api/v1/skills/rescan-all`（`super_admin`）：企业技能库全量 10 规则静态安全复扫
+  - `GET /api/v1/automations/health`：定时任务调度器健康统计与下次触发预览
+- **知识治理、Wiki 质检与三端原生连接**：
+  - `GET /api/v1/knowledge-bases/{id}/documents/{docId}/revisions` & `POST .../rollback`：制度文档历史版本快照、LCS 差异对比与一键回滚
+  - `POST /api/v1/knowledge-bases/{id}/documents/{docId}/refresh-url`：URL 导入文档一键拉取更新重索引
+  - `GET /api/v1/knowledge-bases/review-radar` & `GET /api/v1/knowledge-bases/analytics`：跨库制度到期复核雷达与近 30 天知识引用分析
+  - `GET /api/v1/wikis/{id}/lint?format=json|csv`：Wiki 空间断链/孤岛质量巡检及 UTF-8 BOM CSV 导出（已中和公式注入）
+  - `GET/PUT /api/v1/channels/longconn` & `POST /api/v1/channels/broadcast`：飞书 WebSocket / 钉钉 Stream 原生长连接状态管控与三端办公群统一广播
+- **全员自助与智能体深度监控**：
+  - `GET /api/v1/me/usage-summary` & `POST /api/v1/me/quota-request`：个人月度额度进度条与自助申请加额（审批同意后自动叠加 PG17 额度）
+  - `GET /api/v1/agents/{id}/metrics?range=24h|7d|30d`：单智能体 4 维趋势（流量/成本/延迟/质量）与人民币估算
+  - `GET/POST/DELETE /api/v1/prompt-presets`、`POST /api/v1/sessions/{id}/archive-to-kb`、`POST /api/v1/sessions/batch-delete`、`POST /api/v1/artifacts/batch-delete`、`GET/DELETE /api/v1/sandbox/files`、`POST /api/v1/users/batch-transfer`、`GET/PUT /api/v1/workspace/branding`、`GET /api/v1/search/global`（7 维全资产检索）

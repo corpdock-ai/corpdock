@@ -9,12 +9,12 @@ import (
 
 func TestSanitizeSnapshotValueRedactsNestedSecrets(t *testing.T) {
 	input := map[string]any{
-		"provider":      "rustfs",
-		"endpoint":      "http://rustfs:9000",
-		"access_key":    "rustfsadmin",
-		"secret_key":    "super-secret-value-123",
-		"webhook_url":   "https://open.feishu.cn/open-apis/bot/v2/hook/abc",
-		"empty_token":   "",
+		"provider":    "rustfs",
+		"endpoint":    "http://rustfs:9000",
+		"access_key":  "rustfsadmin",
+		"secret_key":  "super-secret-value-123",
+		"webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/abc",
+		"empty_token": "",
 		"nested_config": map[string]any{
 			"api_key":   "sk-live-secret",
 			"safe_mode": true,

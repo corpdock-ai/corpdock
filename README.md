@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.150-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.200-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="./LICENSE"><img alt="开源协议" src="https://img.shields.io/badge/license-Apache%202.0-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/corpdock-ai/corpdock/ci.yml?style=flat-square&label=CI&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/corpdock-ai/corpdock?style=flat-square&labelColor=18181b&color=0d9468"></a>
@@ -99,7 +99,7 @@ make up
 启动完成后打开 **[http://localhost:3000](http://localhost:3000)**，在右上角「设置 → 模型管理」填入你的大模型 API Key（或本地 Ollama 地址）即可立即开始对话。
 
 > [!TIP]
-> 运行 `make doctor` 可查看中文可视化服务健康、Go 运行态、10 驱动、7 维合规评级与 6 容器状态；运行 `make smoke` 可在 0.3 秒内完成 **125 项** 零残留全栈与安全自检。
+> 运行 `make doctor` 可查看中文可视化服务健康、Go 运行态、10 驱动、7 维合规评级、6 维生产就绪度体检与 6 容器状态；运行 `make smoke` 可一键完成 **215 项** 零残留全栈与安全自检。
 
 | 服务 | 默认地址 | 说明 |
 | --- | --- | --- |
@@ -129,19 +129,20 @@ make doctor                   # 核验升级后健康状态
 
 ## 最新更新
 
-### v0.1.150 <sub>· 2026-12-13 · [版本说明](./CHANGELOG.md#01150---2026-12-13)</sub>
+### v0.1.200 <sub>· 2026-12-13 · [版本说明](./CHANGELOG.md#01200---2026-12-13)</sub>
 
-- **中小企业专属企业治理与效率飞轮全面落地（v0.1.91 – v0.1.150，60 轮完整迭代）**：
-  - **企业 AI 经营驾驶舱与省钱不断工**：实时核算 API 实耗 vs 商业版席位省钱 ROI（含 10～100 人互动省钱模拟器）、5 步上线进度与「全员上手一页纸」生成器、4 张可下钻 KPI 卡片、**个人月度额度 80% 自动平滑降级经济模型**、按部门一键批量调额、**A4 月度费用对账报表 (PDF)** 与部门对账单 CSV 导出、知识盲区雷达。
-  - **7 维 AI 安全合规自检与防篡改举证包**：实时量化评级（0–100 / A+～C）、一键打印 A4 PDF 合规证明、**一键打包 6 文件合规举证 ZIP（含防篡改 `SHA256SUMS.txt`）**、企业自定义机密词库 DLP 脱敏，以及**企业外链分享管控台（含超管一键作废全公司外链熔断）**。
-  - **全员自助与组织全生命周期治理**：新员工入职一键配齐（自动建号 + 12 位强密码 + 三端 IM 绑定 + 欢迎指南）、离职原子秒停与 AI 资产一键交接、普通员工自助「我的 AI 工作简报与月度额度」卡、应用广场星标常用助手置顶，以及零密钥配置备份导出/干跑校验/幂等合并导入。
-  - **知识资产飞轮与日常极致体验**：**生产对话追踪一键「固化为标准 FAQ」（自动向量化 + 1.25x 召回加权）**、多模型同题擂台（支持导出评估报告 `.md`）、部门开箱包（4 套一键启用）、沙箱文件一键归档入企业知识库、制度文档在线编辑/到期复核与台账 CSV 导出、团队文档离线单文件 HTML 手册导出、6 套中小企业常用 `/` 指令模板、多行自适应聊天框（中文输入法防误触 + 拖拽上传）、长对话内检索、全局 `⌘/` 快捷键卡与三端 IM 一键巡检。
-- **极致轻量化与压测表现**：前端主入口体积瘦身 **68%**（`504 KB → 160 KB`）；80 并发 4,000 请求持续混合耐力压测稳定达到 **`4,419 – 7,036 req/s`**（P50 `8.9–16.0ms` · 零协程/连接池/堆内存泄漏）；`corpdock-server` 仅占 **`19.5 MiB`**、全栈 6 容器总内存仅 **`677 MiB`**；端到端零残留冒烟扩充至 **125 项**（`make smoke` 0.3s 全绿）+ **23 项**前端原生单元测试。
+- **企业级治理深化、零信任鉴权与全栈可观测全面收官（v0.1.151 – v0.1.200，50 轮连续迭代）**：
+  - **零信任安全与合规治理闭环**：上线 JWT `token_version` 强制全端吊销（离职或密钥泄露秒级失效）、**知识库 × 部门 RBAC 权限审计矩阵**（支持一键 CSV 导出）、7 天安全异常雷达、审批流 SLA 逾期升级横幅与服务端审计导出（CSV/JSON）、审批策略矩阵与批量审批、审计日志保留期与完整性核验、90 天凭据轮换雷达、API 密钥 14 天到期预警、中小企业财务/人事/研发 DLP 快捷预设包，以及覆盖 **41 条关键接口 × 三级角色 = 123 项**的自动化 RBAC 矩阵单测。
+  - **零 Grafana 实时遥测与 6 维企业生产就绪度体检**：内置实时运行态监控面板（Go 协程、堆内存、PG17 连接池、吞吐延迟与一键导出零密钥配置快照）、**6 维企业生产就绪度评分**（同步接入 `make doctor`）、**统一 7 信号优先级通知中心**（审批/额度/密钥/制度复核/定时任务/单点模型容灾）、模型池主备容灾雷达 + 5～100 人团队成本计算器、MCP 连接器全量并发健康巡检、技能库全量安全复扫与定时任务调度健康预览。
+  - **旗舰办公体验与飞书/钉钉原生长连接**：新增飞书 WebSocket 与钉钉 Stream 免公网 IP 原生长连接管理器、三端群统一广播台、对话分屏产物画布（Split-Screen Artifact Canvas）、消息原地编辑重发与换模型重生成、会话内多词检索引擎、个人月度额度自助申请（审批通过自动叠加 PG17 预算）、制度文档历史版本对比与回滚、URL 文档一键刷新、沙箱工作区文件在线巡检清理、Wiki 空间质量巡检 CSV 与月度费用预测 Markdown 简报导出。
+- **压测与质量基线（全在线真机实测）**：80 并发 4,000 混合请求（含混合 RAG、权限矩阵、就绪度与合规接口）稳定达到 **`2,740 – 3,364 req/s`** · **`0 / 4,000` 错误（100% 成功）** · `P50 14.1–17.1ms` · `P95 49.7–60.6ms` · Go 协程 `13 → 13` 零泄漏 · PG17 连接池 `0 → 0`；6 容器常驻内存仅 **`707–855 MiB`**；全栈自动化验证升级至 **215 项** 端到端零残留冒烟（`0.87s`）+ **86 项**前端原生单元测试 + Go 全包 `-race` 竞态单测，三角色桌面/移动端浏览器实测 **0 报错、0 警告**。
 
 <details>
-<summary><b>更早版本（v0.1.1 – v0.1.90）</b></summary>
+<summary><b>更早版本（v0.1.1 – v0.1.150）</b></summary>
 
 <br/>
+
+- **v0.1.91 – v0.1.150**：上线企业 AI 经营驾驶舱与 10～100 人省钱模拟器、7 维 AI 合规评级与防篡改 6 文件举证 ZIP（`SHA256SUMS.txt`）、企业外链管控与全员熔断、个人月度额度 80% 自动降级经济模型、新员工一键配齐与离职资产交接、生产追踪一键固化标准 FAQ、多模型同题擂台、文件中心批量 ZIP 与零密钥助手蓝图导入导出；前端主入口体积瘦身 68%。
 
 - **v0.1.89 – v0.1.90**：亮色代码高亮、KaTeX 公式、交互式图片灯箱、Word/PDF/Excel 多表预览；纯白清爽办公视觉与去技术化文案；60 项零残留安全冒烟与零依赖 Prometheus `/metrics`。
 
@@ -190,6 +191,22 @@ make doctor                   # 核验升级后健康状态
 
 <a href="./docs/images/readme/spotlight-compliance.webp">
   <img src="./docs/images/readme/spotlight-compliance.webp" alt="CorpDock 企业 AI 7 维安全合规自检证明" width="100%">
+</a>
+
+### 权限审计矩阵、模型容灾成本估算与零 Grafana 运行态遥测
+
+管理员无需外接重型监控套件即可在一套界面内全局掌控：一屏核验全部知识库 × 部门的只读/读写权限矩阵并导出审计 CSV、实时查看模型池主备容灾状态与 5～100 人团队成本模拟器，以及查看 Go 协程、内存、数据库池水位并一键导出零密钥配置快照。
+
+<a href="./docs/images/readme/spotlight-kb-matrix.webp">
+  <img src="./docs/images/readme/spotlight-kb-matrix.webp" alt="CorpDock 知识库与部门 RBAC 权限审计矩阵" width="100%">
+</a>
+
+<a href="./docs/images/readme/spotlight-models.webp">
+  <img src="./docs/images/readme/spotlight-models.webp" alt="CorpDock 模型池容灾雷达与中小企业团队成本估算器" width="100%">
+</a>
+
+<a href="./docs/images/readme/spotlight-telemetry.webp">
+  <img src="./docs/images/readme/spotlight-telemetry.webp" alt="CorpDock 零 Grafana 实时系统遥测与零密钥配置快照" width="100%">
 </a>
 
 ### 团队文档与企业治理
@@ -300,8 +317,8 @@ cd web && npm install && npm run dev
 ```bash
 make test       # 运行后端 go vet + 全量竞态单测 + 前端单元测试
 make build-web  # 执行 TypeScript 类型校验与前端生产构建
-make doctor     # 输出中文可视化生产就绪度、7 维合规评分与 6 容器体检
-make smoke      # 执行 125 项零残留端到端与安全冒烟回归（~0.30s）
+make doctor     # 输出中文可视化 6 维生产就绪度、7 维合规评分与 6 容器体检
+make smoke      # 执行 215 项零残留端到端与安全冒烟回归
 make backup     # 一键备份数据库并生成 SHA-256 校验文件
 ```
 

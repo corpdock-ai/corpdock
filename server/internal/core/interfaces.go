@@ -177,11 +177,11 @@ type ChunkingStrategy interface {
 
 // RerankCandidate is a retrieval passage passed to a pluggable Reranker.
 type RerankCandidate struct {
-	ID            string  `json:"id"`
-	Text          string  `json:"text"`
+	ID             string  `json:"id"`
+	Text           string  `json:"text"`
 	RetrievalScore float64 `json:"retrieval_score"`
-	ChunkType     string  `json:"chunk_type,omitempty"`
-	IsFAQ         bool    `json:"is_faq,omitempty"`
+	ChunkType      string  `json:"chunk_type,omitempty"`
+	IsFAQ          bool    `json:"is_faq,omitempty"`
 }
 
 // RerankScore represents a single scored candidate returned by a pluggable Reranker.

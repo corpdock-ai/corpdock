@@ -9,7 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Planned
-- Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
+- External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
+
+## [0.1.200] - 2026-12-13
+
+### Added
+- **第 2 轮 4 小时持续打磨里程碑收官（`v0.1.151` → `v0.1.200`，50 轮连续迭代）**：
+  - **零信任安全与合规治理体系**：JWT `token_version` 强制全端吊销、**知识库 × 部门 RBAC 权限审计矩阵**（支持 CSV 导出）、7 天安全异常雷达、审计日志保留期与完整性核验、审批策略矩阵 + 批量审批 + SLA 逾期升级横幅 + 服务端合规导出（CSV/JSON）、API 密钥 14 天到期预警、90 天凭据轮换雷达、中小企业 DLP 预设包（财务/人事/研发）、**41 路由 × 三角色 = 123 项**自动化 RBAC 矩阵单测。
+  - **零 Grafana 实时遥测与 6 维企业生产就绪度体检**：实时运行态监控面板 + 一键导出递归脱敏零密钥配置快照（`GET /api/v1/system/config-snapshot`）、**6 维企业生产就绪度评分**（`GET /api/v1/enterprise/readiness-brief`，同步接入 `make doctor`）、**统一 7 信号优先级通知中心**、模型池对话主备容灾与 7 日可靠性雷达（自动排除音频/ASR 模型）+ 5～100 人团队成本计算器、MCP 连接器并发全量巡检、技能库全量安全复扫、定时任务调度健康预览。
+  - **原生 IM 长连接与全员旗舰办公体验**：飞书 WebSocket 与钉钉 Stream 免公网 IP 原生长连接管理器、三端办公群统一广播台、对话分屏产物画布（Split-Screen Canvas）、消息原地编辑重发与换模型重生成、会话内多词检索引擎、个人月度额度自助申请（审批通过自动叠加 PG17 预算）、制度文档历史版本 Diff 与一键回滚、URL 文档一键刷新、跨库制度复核雷达与 30 天知识引用统计、沙箱工作区在线巡检清理、智能体 4 维时间窗监控大盘（流量/成本/延迟/质量 + CSV）、Wiki 质量巡检 CSV 与月度费用预测 Markdown 简报导出。
+- **全栈验证与性能基线**：80 并发 4,000 混合请求实测 **`2,740 – 3,364 req/s`**（`0/4,000` 错误、`P50 14.1ms`、Go 协程 `13→13` 零泄漏、6 容器常驻内存 `707–855 MiB`）；全栈自动化验收扩充至 **215 项**零残留 E2E 冒烟（`0.87s`）+ **86 项**前端原生单测（含 Web 端 6 维就绪度可视化体检卡、API 密钥脱敏台账 CSV、《企业 AI 安全与合规管理制度》一键生成入库及 Trace 慢查询筛选与 CSV 公式注入加固）；更新 4 张旗舰 WebP 截图并全量同步 8 份 100% 品牌纯净公开文档。
 
 ## [0.1.150] - 2026-12-13
 

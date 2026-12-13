@@ -31,15 +31,15 @@ type ScanFinding struct {
 }
 
 type ScanReport struct {
-	Status     string        `json:"status"`     // passed | blocked
-	RiskLevel  string        `json:"risk_level"` // low | medium | high
-	ScannedAt  string        `json:"scanned_at"`
-	FileCount  int           `json:"file_count"`
-	HighCount  int           `json:"high_count"`
-	MedCount   int           `json:"medium_count"`
-	LowCount   int           `json:"low_count"`
-	Findings   []ScanFinding `json:"findings"`
-	Summary    string        `json:"summary"`
+	Status    string        `json:"status"`     // passed | blocked
+	RiskLevel string        `json:"risk_level"` // low | medium | high
+	ScannedAt string        `json:"scanned_at"`
+	FileCount int           `json:"file_count"`
+	HighCount int           `json:"high_count"`
+	MedCount  int           `json:"medium_count"`
+	LowCount  int           `json:"low_count"`
+	Findings  []ScanFinding `json:"findings"`
+	Summary   string        `json:"summary"`
 }
 
 type scanRule struct {
