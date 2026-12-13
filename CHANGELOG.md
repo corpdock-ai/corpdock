@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.97] - 2026-12-13
+### Enterprise Employee Offboarding & AI Asset Handover Wizard
+- **Atomic Offboarding & Handover API (`GET /api/v1/users/{id}/offboard-preview`, `POST /api/v1/users/{id}/offboard`)**: Inventories departing employee's sessions, generated artifacts, active share links, API keys, and IM bindings, then atomically locks out Web + 3-IM access, revokes share links & API keys, transfers session/artifact ownership to a chosen active successor with `[交接]` prefix, and writes an immutable `user_offboard_handover` audit record (with self/super-admin lockout guard).
+- **Interactive Offboarding Wizard UI (`EnterprisePage.tsx`)**: Added 「离职交接」 action button & guided handover modal with live asset counts, successor picker, revocation toggles, and structured handover receipt.
+- **Expanded Smoke Suite (`72/72`)**: Added live RBAC & self-lockout assertions for the employee offboarding endpoint.
+
 ## [0.1.96] - 2026-12-13
 ### Knowledge Capture & Compliance Sharing — 1-Click Promote Answer to Team Wiki & Watermarked Share Snapshots
 - **1-Click Promote Answer → Team Wiki (`AgentChatPanel.tsx`)**: Added 「存团队文档」 action on every assistant message bubble so employees can promote high-value AI outputs directly into any authorized Team Wiki space with category tagging and automatic revision tracking.

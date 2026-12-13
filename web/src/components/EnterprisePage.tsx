@@ -116,6 +116,26 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [editRole, setEditRole] = useState('member')
   const [editBudget, setEditBudget] = useState(30)
   const [showImportCSV, setShowImportCSV] = useState(false)
+  const [offboardUser, setOffboardUser] = useState<UserItem | null>(null)
+  const [offboardPreview, setOffboardPreview] = useState<{
+    sessions_count: number
+    artifacts_count: number
+    active_shares_count: number
+    active_keys_count: number
+    im_bindings_count: number
+  } | null>(null)
+  const [offboardSuccessorId, setOffboardSuccessorId] = useState('')
+  const [offboardRevokeShares, setOffboardRevokeShares] = useState(true)
+  const [offboardRevokeKeys, setOffboardRevokeKeys] = useState(true)
+  const [offboardReason, setOffboardReason] = useState('')
+  const [offboardBusy, setOffboardBusy] = useState(false)
+  const [offboardReceipt, setOffboardReceipt] = useState<{
+    user_name: string
+    handover_name?: string
+    sessions_transferred: number
+    shares_revoked: number
+    keys_revoked: number
+  } | null>(null)
   const [csvText, setCsvText] = useState('')
   const [csvImporting, setCsvImporting] = useState(false)
   const [csvResult, setCsvResult] = useState<{
@@ -1892,6 +1912,30 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   {(u as any).has_password ? '已设密码 · 重置' : '设密码'}
                                 </button>
                               )}
+                              {u.status === 'active' && u.id !== 'user-admin' && (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    setOffboardUser(u)
+                                    setOffboardReceipt(null)
+                                    setOffboardSuccessorId(
+                                      users.find((x) => x.id !== u.id && x.status === 'active')?.id || '',
+                                    )
+                                    setOffboardRevokeShares(true)
+                                    setOffboardRevokeKeys(true)
+                                    setOffboardReason('')
+                                    setOffboardPreview(null)
+                                    try {
+                                      const pv = await apiJSON<any>(`/api/v1/users/${u.id}/offboard-preview`)
+                                      setOffboardPreview(pv)
+                                    } catch {}
+                                  }}
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                                  title="三端停权并交接历史会话与文件给同事"
+                                >
+                                  离职交接
+                                </button>
+                              )}
                               <button
                                 onClick={() => toggleUserStatus(u)}
                                 className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium ${
@@ -1923,6 +1967,167 @@ export default function EnterprisePage({ section, agents, models, departments, o
               </table>
             </div>
           </div>
+
+          {/* Employee Offboarding & AI Asset Handover Wizard */}
+          {offboardUser && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+              <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
+                <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+                    <UserX className="h-4 w-4 text-rose-600" />
+                    员工离职停权与 AI 资产交接
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="关闭离职交接弹窗"
+                    onClick={() => setOffboardUser(null)}
+                    className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {offboardReceipt ? (
+                  <div className="space-y-4 p-6 text-xs">
+                    <div className="rounded-xl border border-[#C5E6D8] bg-[#EEF7F3] p-4 text-[#0B7A56]">
+                      <div className="text-sm font-semibold">已完成「{offboardReceipt.user_name}」的离职停权与资产交接</div>
+                      <ul className="mt-2 space-y-1 text-xs">
+                        <li>• Web 与飞书/钉钉/企业微信访问权限已瞬时锁定</li>
+                        <li>
+                          • 历史对话与生成文件交接：{offboardReceipt.sessions_transferred} 组会话
+                          {offboardReceipt.handover_name ? ` → 已移交至 ${offboardReceipt.handover_name}` : '（未选择移交）'}
+                        </li>
+                        <li>• 已自动吊销外部分享链接 {offboardReceipt.shares_revoked} 条、API 密钥 {offboardReceipt.keys_revoked} 把</li>
+                        <li>• 全过程已记入不可篡改企业安全审计日志</li>
+                      </ul>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setOffboardUser(null)}
+                        className="rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
+                      >
+                        完成关闭
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4 p-5 text-xs">
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 text-amber-900">
+                      <div className="font-semibold">
+                        即将离职停权：{offboardUser.display_name}（{offboardUser.department_name || '默认部门'}）
+                      </div>
+                      <div className="mt-1 text-[11px] text-amber-800">
+                        {offboardPreview
+                          ? `名下待处理资产：${offboardPreview.sessions_count} 组历史对话 · ${offboardPreview.artifacts_count} 份生成文件 · ${offboardPreview.active_shares_count} 条有效分享 · ${offboardPreview.active_keys_count} 把 API 密钥 · ${offboardPreview.im_bindings_count} 个办公群绑定`
+                          : '正在盘点该员工名下的对话、文件与分享资产...'}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="offboard-successor" className="mb-1 block font-medium text-[#3F3F46]">
+                        历史对话与生成文件交接给哪位在职同事（推荐）
+                      </label>
+                      <select
+                        id="offboard-successor"
+                        name="offboard_successor"
+                        value={offboardSuccessorId}
+                        onChange={(e) => setOffboardSuccessorId(e.target.value)}
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#18181B]"
+                      >
+                        <option value="">暂不移交（仅锁定离职员工访问权限）</option>
+                        {users
+                          .filter((x) => x.id !== offboardUser.id && x.status === 'active')
+                          .map((x) => (
+                            <option key={x.id} value={x.id}>
+                              {x.display_name}（{x.department_name || '总公司'}）
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-2 rounded-xl border border-[#EAECEF] bg-[#F8F9FA] p-3">
+                      <label className="flex cursor-pointer items-center gap-2 text-[#27272A]">
+                        <input
+                          id="offboard-revoke-shares"
+                          name="offboard_revoke_shares"
+                          type="checkbox"
+                          checked={offboardRevokeShares}
+                          onChange={(e) => setOffboardRevokeShares(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-[#0D9468]"
+                        />
+                        <span>自动作废该员工创建的所有外部分享链接（防离职后资料外泄）</span>
+                      </label>
+                      <label className="flex cursor-pointer items-center gap-2 text-[#27272A]">
+                        <input
+                          id="offboard-revoke-keys"
+                          name="offboard_revoke_keys"
+                          type="checkbox"
+                          checked={offboardRevokeKeys}
+                          onChange={(e) => setOffboardRevokeKeys(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-[#0D9468]"
+                        />
+                        <span>自动吊销该员工名下的所有 API 访问密钥</span>
+                      </label>
+                    </div>
+
+                    <div>
+                      <label htmlFor="offboard-reason" className="mb-1 block font-medium text-[#3F3F46]">
+                        离职交接备注（写入安全审计日志，选填）
+                      </label>
+                      <input
+                        id="offboard-reason"
+                        name="offboard_reason"
+                        value={offboardReason}
+                        onChange={(e) => setOffboardReason(e.target.value)}
+                        placeholder="如：员工正常离职，客户方案与合同分析记录交接给部门主管"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#18181B]"
+                      />
+                    </div>
+
+                    <div className="flex justify-end gap-2 border-t border-[#F2F3F5] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setOffboardUser(null)}
+                        className="rounded-lg border border-[#E5E7EB] px-4 py-2 text-xs text-[#4E5969] hover:bg-[#F4F5F7]"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={offboardBusy}
+                        onClick={async () => {
+                          setOffboardBusy(true)
+                          try {
+                            const res = await apiJSON<any>(`/api/v1/users/${offboardUser.id}/offboard`, {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                handover_user_id: offboardSuccessorId,
+                                revoke_shares: offboardRevokeShares,
+                                revoke_api_keys: offboardRevokeKeys,
+                                reason: offboardReason,
+                              }),
+                            })
+                            setOffboardReceipt(res)
+                            notify(`已完成 ${offboardUser.display_name} 离职停权与资产交接`)
+                            loadEnterpriseData()
+                            onReloadGlobal()
+                          } catch (e: any) {
+                            notify('离职交接失败：' + (e?.message || '请稍后重试'))
+                          } finally {
+                            setOffboardBusy(false)
+                          }
+                        }}
+                        className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                      >
+                        {offboardBusy ? '执行中...' : '确认停权并完成交接'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Add Single Employee Modal */}
           {showAddUser && (

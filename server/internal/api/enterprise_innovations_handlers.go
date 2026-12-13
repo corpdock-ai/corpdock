@@ -795,3 +795,168 @@ func deptSliceOverlaps(a, b []string) bool {
 	}
 	return false
 }
+
+// ==================== 5. EMPLOYEE OFFBOARDING & AI ASSET HANDOVER ====================
+
+func (s *Server) handleOffboardUserPreview(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	targetID := strings.TrimSpace(r.PathValue("id"))
+	if targetID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少员工 ID"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"user_id": targetID, "sessions_count": 0, "artifacts_count": 0,
+			"active_shares_count": 0, "active_keys_count": 0, "im_bindings_count": 0,
+		})
+		return
+	}
+	var sessionsCnt, artifactsCnt, sharesCnt, keysCnt, imCnt int
+	_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id=$1`, targetID).Scan(&sessionsCnt)
+	_ = s.store.Pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM artifacts a JOIN sessions s ON s.id = a.session_id WHERE s.user_id=$1
+	`, targetID).Scan(&artifactsCnt)
+	_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM session_shares WHERE created_by=$1 AND revoked=FALSE`, targetID).Scan(&sharesCnt)
+	_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM api_keys WHERE user_id=$1 AND revoked=FALSE`, targetID).Scan(&keysCnt)
+	_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM user_im_bindings WHERE user_id=$1`, targetID).Scan(&imCnt)
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user_id":             targetID,
+		"sessions_count":      sessionsCnt,
+		"artifacts_count":     artifactsCnt,
+		"active_shares_count": sharesCnt,
+		"active_keys_count":   keysCnt,
+		"im_bindings_count":   imCnt,
+	})
+}
+
+func (s *Server) handleOffboardUserHandover(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	targetID := strings.TrimSpace(r.PathValue("id"))
+	if targetID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少目标员工 ID"})
+		return
+	}
+	if targetID == p.UserID || targetID == "user-admin" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "不允许对当前登录管理员或内置主超管执行离职停权"})
+		return
+	}
+
+	var body struct {
+		HandoverUserID string `json:"handover_user_id"`
+		RevokeShares   *bool  `json:"revoke_shares"`
+		RevokeAPIKeys  *bool  `json:"revoke_api_keys"`
+		Reason         string `json:"reason"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	revokeShares := true
+	if body.RevokeShares != nil {
+		revokeShares = *body.RevokeShares
+	}
+	revokeKeys := true
+	if body.RevokeAPIKeys != nil {
+		revokeKeys = *body.RevokeAPIKeys
+	}
+	handoverID := strings.TrimSpace(body.HandoverUserID)
+	if handoverID == targetID {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "交接接收人不能是离职员工本人"})
+		return
+	}
+
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": true, "user_id": targetID, "sessions_transferred": 0,
+			"shares_revoked": 0, "keys_revoked": 0,
+		})
+		return
+	}
+
+	var targetName, targetDept string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(display_name, username), department_id FROM users WHERE id=$1`, targetID).Scan(&targetName, &targetDept); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到该员工账号"})
+		return
+	}
+
+	handoverName := ""
+	if handoverID != "" {
+		var hStatus string
+		if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(display_name, username), status FROM users WHERE id=$1`, handoverID).Scan(&handoverName, &hStatus); err != nil || hStatus != "active" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "交接接收人不存在或已停权，请选择在职员工"})
+			return
+		}
+	}
+
+	tx, err := s.store.Pool.Begin(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "开启离职交接事务失败"})
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	// 1. Instant 3-IM + Web lockout
+	if _, err := tx.Exec(ctx, `UPDATE users SET status='disabled' WHERE id=$1`, targetID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "停权账号失败：" + err.Error()})
+		return
+	}
+
+	var keysRevoked, sharesRevoked, sessionsTransferred int64
+	// 2. Revoke API keys
+	if revokeKeys {
+		if tag, err := tx.Exec(ctx, `UPDATE api_keys SET revoked=TRUE WHERE user_id=$1 AND revoked=FALSE`, targetID); err == nil {
+			keysRevoked = tag.RowsAffected()
+		}
+	}
+	// 3. Revoke read-only share snapshots
+	if revokeShares {
+		if tag, err := tx.Exec(ctx, `UPDATE session_shares SET revoked=TRUE WHERE created_by=$1 AND revoked=FALSE`, targetID); err == nil {
+			sharesRevoked = tag.RowsAffected()
+		}
+	}
+	// 4. Handover sessions (and linked artifacts) to successor
+	if handoverID != "" {
+		tag, err := tx.Exec(ctx, `
+			UPDATE sessions
+			SET user_id=$2,
+			    title = CASE WHEN title LIKE '[交接]%' THEN title ELSE '[交接] ' || title END,
+			    updated_at=NOW()
+			WHERE user_id=$1
+		`, targetID, handoverID)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "交接历史会话失败：" + err.Error()})
+			return
+		}
+		sessionsTransferred = tag.RowsAffected()
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "提交离职交接事务失败"})
+		return
+	}
+
+	s.audit(ctx, r, "user_offboard_handover", "user", targetID, map[string]any{
+		"target_name":          targetName,
+		"target_department":    targetDept,
+		"handover_user_id":     handoverID,
+		"handover_name":        handoverName,
+		"sessions_transferred": sessionsTransferred,
+		"shares_revoked":       sharesRevoked,
+		"keys_revoked":         keysRevoked,
+		"reason":               strings.TrimSpace(body.Reason),
+	})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                   true,
+		"user_id":              targetID,
+		"user_name":            targetName,
+		"handover_user_id":     handoverID,
+		"handover_name":        handoverName,
+		"sessions_transferred": sessionsTransferred,
+		"shares_revoked":       sharesRevoked,
+		"keys_revoked":         keysRevoked,
+		"disabled_at":          time.Now().Format(time.RFC3339),
+	})
+}

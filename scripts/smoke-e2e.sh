@@ -446,6 +446,12 @@ check("member blocked installing starter pack -> 403", c == 403, f"got {c}")
 c, b, _ = http_req("POST", "/api/v1/agents/agent-nonexistent/dispatch", token=t_fin, body={"channels": ["feishu"], "dry_run": True})
 check("member blocked on multi-IM agent dispatch -> 403", c == 403, f"got {c}")
 
+c, b, _ = http_req("POST", "/api/v1/users/user-sales1/offboard", token=t_fin, body={})
+check("member blocked on employee offboarding handover -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/users/user-admin/offboard", token=t_admin, body={})
+check("admin self-offboard lockout guard -> 400", c == 400, f"got {c} body={b[:120]}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

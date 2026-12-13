@@ -82,3 +82,25 @@ func TestDispatchAgentAnnouncementDryRunAndRBAC(t *testing.T) {
 		t.Fatalf("unexpected dispatch payload: %s", body)
 	}
 }
+
+func TestOffboardUserGuards(t *testing.T) {
+	srv := &Server{}
+	// Member & dept_admin blocked on POST /api/v1/users/{id}/offboard (super_admin only)
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/users/u-1/offboard", RequestPrincipal{Role: "member"}); allowed {
+		t.Fatalf("expected member blocked on offboard")
+	}
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/users/u-1/offboard", RequestPrincipal{Role: "dept_admin"}); allowed {
+		t.Fatalf("expected dept_admin blocked on offboard")
+	}
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/users/u-1/offboard", RequestPrincipal{Role: "super_admin"}); !allowed {
+		t.Fatalf("expected super_admin allowed on offboard")
+	}
+	// Self/user-admin offboard must return 400
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/users/user-admin/offboard", strings.NewReader(`{}`))
+	req.SetPathValue("id", "user-admin")
+	w := httptest.NewRecorder()
+	srv.handleOffboardUserHandover(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for user-admin self-offboard, got %d", w.Code)
+	}
+}
