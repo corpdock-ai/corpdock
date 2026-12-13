@@ -42,6 +42,12 @@
 - **Verified Quality Baseline**: **233 / 233** zero-residue E2E smoke checks, **104 / 104** native frontend unit tests, full Go `-race` test suite, and live LLM-verified Skill HITL, arg-editing, sub-agent delegation, `/compact ↔ /uncompact`, and 5-way concurrent CAS approval tests.
 
 <p align="center">
+  <a href="./docs/images/readme/spotlight-runtime.webp"><img src="./docs/images/readme/spotlight-runtime.webp" alt="CorpDock Agent Runtime & Context Guardrails with SMB Scenario Presets and KV-Cache Prefix Budget" width="100%"></a>
+</p>
+<p align="center">
+  <a href="./docs/images/readme/spotlight-runtime-metrics.webp"><img src="./docs/images/readme/spotlight-runtime-metrics.webp" alt="CorpDock Per-Agent Loop Depth, HITL Confirmation, and 83% KV-Cache Hit Rate Telemetry" width="100%"></a>
+</p>
+<p align="center">
   <a href="./docs/images/readme/spotlight-kb-matrix.webp"><img src="./docs/images/readme/spotlight-kb-matrix.webp" alt="CorpDock Knowledge Base x Department RBAC Permission Matrix" width="100%"></a>
 </p>
 <p align="center">

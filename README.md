@@ -184,6 +184,18 @@ make doctor                   # 核验升级后健康状态
   <img src="./docs/images/readme/spotlight-files.webp" alt="CorpDock 文件中心与一键入知识库" width="100%">
 </a>
 
+### 智能体运行守卫、人工确认 (HITL) 与 KV 缓存监控
+
+在「助手管理 → 运行与上下文」中，管理员可一键套用中小企业场景预设（合规审慎型 / 日常办公均衡型 / 深度攻坚分析型），可视化调节最大自主循环轮数、技能与写入级人工确认门控、上下文自动压缩阈值与静态前缀预算；并在「数据监控」中实时查看单助手的平均循环深度、HITL 放行率、上下文压缩节流与高达 **80%+ 的跨轮 KV 缓存命中率**。
+
+<a href="./docs/images/readme/spotlight-runtime.webp">
+  <img src="./docs/images/readme/spotlight-runtime.webp" alt="CorpDock 智能体运行与上下文策略配置及静态前缀预算预估" width="100%">
+</a>
+
+<a href="./docs/images/readme/spotlight-runtime-metrics.webp">
+  <img src="./docs/images/readme/spotlight-runtime-metrics.webp" alt="CorpDock 单智能体循环深度、HITL 与 KV 缓存命中率监控大盘" width="100%">
+</a>
+
 ### 企业 AI 经营驾驶舱与 7 维安全合规证明
 
 专为中小企业老板与管理者打造：实时核算 API 实耗与商业席位省钱 ROI、追踪 5 步上线落地进度与部门活跃度，并可一键导出部门对账单 CSV、推送管理群日报，或在安全中心实时出具 7 维 AI 合规评级与 A4 可打印 PDF 合规证明。
