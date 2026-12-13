@@ -1,4 +1,4 @@
-# CorpDock（企坞）架构设计文档（v0.1.95）
+# CorpDock（企坞）架构设计文档（v0.1.143）
 
 ## 1. 核心设计原则
 
@@ -63,7 +63,7 @@ flowchart LR
 | 1 | `AgentEngine` | `drivers.EinoAgentEngine` | Google ADK-Go / ACP | 多轮自主规划、只读多工具并发、两阶段上下文压缩、HITL 审批中断恢复 |
 | 2 | `SandboxRuntime` | `drivers.DockerSandbox` | OpenSandbox / E2B | 断网持久化工作区容器、2 MiB 防 OOM 输出截断、50 MiB 上传上限、软链接逃逸阻断、空闲自动回收 |
 | 3 | `KnowledgeEngine` | `drivers.PGKnowledgeEngine` | LightRAG / RAGFlow | 部门 SQL 硬隔离混合检索、SQL 通配符转义、2-Hop GraphRAG 跨库隔离、HyDE、FAQ 反例问过滤 |
-| 4 | `DocParser` | `drivers.WeKnoraDocReaderParser` | MinerU / PaddleOCR-VL | 8 引擎解析矩阵，提取 Markdown + 内嵌插图自动归档 S3 |
+| 4 | `DocParser` | `docreader-grpc`（内置独立文档解析驱动） | MinerU / PaddleOCR-VL | 8 引擎解析矩阵，提取 Markdown + 内嵌插图自动归档 S3 |
 | 5 | `EmbeddingProvider` | `drivers.OpenAICompatEmbedding` | Ollama / vLLM / 百炼 | 1024d 向量化 + 512 条 15m TTL 缓存与 Singleflight 并发合并 + 池化 HTTP 客户端 |
 | 6 | `ChannelAdapter` | `drivers.IMManager` + Webhook Bridge | 飞书 / 钉钉 / 企微 / Slack | 统一身份映射、有界幂等去重、强制防重放验签、审批人 RBAC 校验与原平台异步回推 |
 | 7 | `ObjectStore` | `drivers.DynamicObjectStore` (RustFS) | 阿里云 OSS / 腾讯云 COS / AWS S3 / R2 | S3 兼容原件归档、端点 SSRF/LocalRoot 边界校验、SVG/HTML 内联 Stored-XSS 降级与一键迁移 |
@@ -84,5 +84,5 @@ flowchart LR
 
 ## 5. 数据层与性能基准（实测数据）
 
-- **自动迁移与健康检查**：`server/internal/db/db.go` 通过 `//go:embed migrations/*.sql` 按序自动执行全部 14 份幂等 SQL 迁移，共 43 张表、**118 个活跃索引**（含 PG17 HNSW 向量索引、GIN 权限数组索引、`pg_trgm` 全文索引与热点复合 B-Tree 索引）；6 个 Docker 容器全部配置原生 `healthcheck` 与 `no-new-privileges` 加固。
-- **80 并发混合耐力压测实测（`v0.1.76`，2,400 请求含 300 次真实 PG17 混合 RAG 搜索）**：接入 Query Embedding TTL 缓存与 Singleflight 并发合并后，吞吐从 `116 req/s` 跃升至 **1,728.4 req/s（`14.9×`）**、**`0/2,400` 错误**、**P50 18.3ms / P95 79.1ms（`-95.5%`）**、**Go 协程 `12 → 13`（零泄漏）**、`corpdock-server` RSS **55.65 MiB**，6 容器总内存 ~621 MiB；前端按需代码分割后冷启动 **`LCP = 224ms` / `CLS = 0.00`**。
+- **自动迁移与健康检查**：`server/internal/db/db.go` 通过 `//go:embed migrations/*.sql` 按序自动执行全部 14 份幂等 SQL 迁移，共 43 张表、**119 个活跃索引**（含 PG17 HNSW 向量索引、GIN 权限数组索引、`pg_trgm` 全文索引与热点复合 B-Tree 索引）；6 个 Docker 容器全部配置原生 `healthcheck` 与 `no-new-privileges` 加固。
+- **80 并发 4,000 请求持续混合耐力压测实测（`v0.1.132` – `v0.1.139`）**：接入 Query Embedding TTL Singleflight 缓存与经营驾驶舱/合规报告微缓存后，80 并发 4,000 请求混合压测稳定达到 **`4,419 – 7,036 req/s`**、**`0/4,000` 错误（100% 成功）**、**P50 8.9–16.0ms / P95 21.7–33.1ms**、**Go 协程 `8 → 8`（零泄漏）**、连接池 `0 → 0`、`corpdock-server` RSS 仅 **`19.5 MiB`**，6 容器常驻总内存 **`677 MiB`**；前端主入口按需拆分瘦身 68%（`160 KB`）。

@@ -70,6 +70,25 @@ export default function EmployeePortalPage({
   const [starterPacks, setStarterPacks] = useState<StarterPack[]>([])
   const [installingId, setInstallingId] = useState('')
   const [packToast, setPackToast] = useState('')
+  const [favAgentIds, setFavAgentIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('corpdock_portal_fav_agents')
+      return raw ? JSON.parse(raw) : []
+    } catch {
+      return []
+    }
+  })
+  const [onlyFavAgents, setOnlyFavAgents] = useState(false)
+
+  function toggleFavAgent(id: string) {
+    setFavAgentIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      try {
+        localStorage.setItem('corpdock_portal_fav_agents', JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }
 
   const isAdmin =
     !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
@@ -126,22 +145,29 @@ export default function EmployeePortalPage({
       .catch(() => {})
   }, [deptFilter])
 
-  const visibleAgents = agents.filter((a) => {
-    if (!a.enabled) return false
-    const allowed = a.allowed_dept_ids || ['dept-root']
-    const deptOk =
-      deptFilter === 'dept-root' ||
-      allowed.includes('dept-root') ||
-      allowed.includes(deptFilter)
-    if (!deptOk) return false
-    if (!keyword.trim()) return true
-    const kw = keyword.toLowerCase()
-    return (
-      a.name.toLowerCase().includes(kw) ||
-      a.description.toLowerCase().includes(kw) ||
-      a.slug.toLowerCase().includes(kw)
-    )
-  })
+  const visibleAgents = agents
+    .filter((a) => {
+      if (!a.enabled) return false
+      if (onlyFavAgents && !favAgentIds.includes(a.id)) return false
+      const allowed = a.allowed_dept_ids || ['dept-root']
+      const deptOk =
+        deptFilter === 'dept-root' ||
+        allowed.includes('dept-root') ||
+        allowed.includes(deptFilter)
+      if (!deptOk) return false
+      if (!keyword.trim()) return true
+      const kw = keyword.toLowerCase()
+      return (
+        a.name.toLowerCase().includes(kw) ||
+        a.description.toLowerCase().includes(kw) ||
+        a.slug.toLowerCase().includes(kw)
+      )
+    })
+    .sort((a, b) => {
+      const fa = favAgentIds.includes(a.id) ? 1 : 0
+      const fb = favAgentIds.includes(b.id) ? 1 : 0
+      return fb - fa
+    })
 
   const explicitFeatured =
     featuredSkills.length > 0
@@ -205,12 +231,28 @@ export default function EmployeePortalPage({
 
       {/* Published Agents Marketplace */}
       <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
-            <Bot className="h-4 w-4 text-[#0D9468]" />
-            可用助手 ({visibleAgents.length})
-          </h2>
-          <span className="text-xs text-[#8E95A2]">点击卡片即可发起对话</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+              <Bot className="h-4 w-4 text-[#0D9468]" />
+              可用助手 ({visibleAgents.length})
+            </h2>
+            {favAgentIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setOnlyFavAgents((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition ${
+                  onlyFavAgents
+                    ? 'border-[#0D9468] bg-[#0D9468] text-white'
+                    : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                }`}
+              >
+                <Star className={`h-3 w-3 ${onlyFavAgents ? 'fill-white' : 'fill-amber-400 text-amber-500'}`} />
+                已收藏 ({favAgentIds.length})
+              </button>
+            )}
+          </div>
+          <span className="text-xs text-[#8E95A2]">点击星标置顶常用助手，点击卡片立即对话</span>
         </div>
 
         {visibleAgents.length === 0 ? (
@@ -279,6 +321,15 @@ export default function EmployeePortalPage({
                       </div>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleFavAgent(a.id)}
+                    aria-label={favAgentIds.includes(a.id) ? `取消收藏 ${a.name}` : `收藏并置顶 ${a.name}`}
+                    title={favAgentIds.includes(a.id) ? '取消置顶收藏' : '星标置顶常用助手'}
+                    className="rounded-lg p-1.5 text-[#A1A1AA] transition hover:bg-[#F7F8FA] hover:text-amber-500"
+                  >
+                    <Star className={`h-4 w-4 ${favAgentIds.includes(a.id) ? 'fill-amber-400 text-amber-500' : ''}`} />
+                  </button>
                 </div>
 
                 <p className="line-clamp-2 text-xs leading-relaxed text-[#4E5969]">{a.description}</p>

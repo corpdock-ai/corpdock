@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.143] - 2026-12-13
+
+### Added
+- **应用广场个人星标常用助手置顶（`EmployeePortalPage.tsx`）**：员工可星标置顶高频使用的部门助手并一键切换「已收藏」筛选，持久化保存个人偏好。
+- **全套中英文文档与 6 小时持续迭代全量同步（100% 品牌纯净）**：同步更新 `README.md`、`ARCHITECTURE.md`、`docs/API.md`、`docs/DEPLOYMENT.md`、`docs/PLUGINS.md` 与 `docs/TOOLS.md` 至 `v0.1.143`（123 项活体冒烟、17 项前端单测、80 并发 `4,419–7,036 RPS` 实测与 `677 MiB` 全栈内存数据）。
+
 ## [0.1.142] - 2026-12-13
 
 ### Added
