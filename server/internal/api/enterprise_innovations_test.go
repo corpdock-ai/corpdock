@@ -120,3 +120,20 @@ func TestExecutiveReportPushRBACAndDryRun(t *testing.T) {
 		t.Fatalf("expected 200 with report markdown, got %d: %s", w.Code, w.Body.String())
 	}
 }
+
+func TestNormalizeDocStemAndKBHealth(t *testing.T) {
+	if got := normalizeDocStem("2026差旅报销制度_v2_终版.pdf"); got != "2026差旅报销制度" {
+		t.Fatalf("unexpected normalized stem: %q", got)
+	}
+	if got := normalizeDocStem("采购规范 (1).docx"); got != "采购规范" {
+		t.Fatalf("unexpected normalized stem: %q", got)
+	}
+	srv := &Server{}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/knowledge-bases/kb-demo/health", nil)
+	req.SetPathValue("id", "kb-demo")
+	w := httptest.NewRecorder()
+	srv.handleKBHealthDiagnostics(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "health_score") {
+		t.Fatalf("expected 200 health JSON, got %d: %s", w.Code, w.Body.String())
+	}
+}

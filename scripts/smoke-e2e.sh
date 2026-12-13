@@ -467,6 +467,13 @@ check(
     f"status={c} body={b[:160]}",
 )
 
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-company/health", token=t_admin)
+hj = json.loads(b) if c == 200 else {}
+check("KB health diagnostics returns 0-100 score & recommendations -> 200", c == 200 and isinstance(hj.get("health_score"), int) and isinstance(hj.get("recommendations"), list), f"status={c}")
+
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-finance/health", token=t_sales)
+check("sales blocked on kb-finance health diagnostics -> 403", c == 403, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

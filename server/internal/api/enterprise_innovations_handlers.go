@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -1093,5 +1095,146 @@ func (s *Server) handlePushExecutiveReport(w http.ResponseWriter, r *http.Reques
 		"report_markdown": reportMD,
 		"sent_count":      sentCount,
 		"results":         results,
+	})
+}
+
+// ==================== 7. KNOWLEDGE BASE HEALTH & DUPLICATE GOVERNANCE ====================
+
+var reVersionSuffix = regexp.MustCompile(`(?i)([_\-\s]+(v\d+(\.\d+)*|终版|最终版|定稿|副本|copy|\(\d+\)|\d{6,8}))+$`)
+
+func normalizeDocStem(filename string) string {
+	ext := filepath.Ext(filename)
+	stem := strings.TrimSpace(strings.TrimSuffix(filename, ext))
+	stem = reVersionSuffix.ReplaceAllString(stem, "")
+	stem = strings.ToLower(strings.TrimSpace(stem))
+	if stem == "" {
+		return strings.ToLower(strings.TrimSpace(filename))
+	}
+	return stem
+}
+
+func (s *Server) handleKBHealthDiagnostics(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	if kbID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少知识库 ID"})
+		return
+	}
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库体检报告"})
+		return
+	}
+
+	type simpleDoc struct {
+		ID       string `json:"id"`
+		Filename string `json:"filename"`
+		Status   string `json:"status,omitempty"`
+		AgeDays  int    `json:"age_days,omitempty"`
+		Created  string `json:"created_at,omitempty"`
+	}
+	type dupGroup struct {
+		NormalizedName string      `json:"normalized_name"`
+		Docs           []simpleDoc `json:"docs"`
+	}
+
+	emptyDocs := make([]simpleDoc, 0)
+	staleDocs := make([]simpleDoc, 0)
+	dupGroups := make([]dupGroup, 0)
+	totalDocs, totalChunks, embeddedChunks := 0, 0, 0
+
+	if s.store != nil && s.store.Pool != nil {
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COUNT(*), COUNT(*) FILTER (WHERE embedding IS NOT NULL)
+			FROM kb_chunks WHERE kb_id=$1
+		`, kbID).Scan(&totalChunks, &embeddedChunks)
+
+		stemBuckets := map[string][]simpleDoc{}
+		rows, err := s.store.Pool.Query(ctx, `
+			SELECT id, filename, status, chunk_count, created_at
+			FROM kb_documents WHERE kb_id=$1 ORDER BY created_at DESC LIMIT 500
+		`, kbID)
+		if err == nil {
+			now := time.Now()
+			for rows.Next() {
+				var id, fn, st string
+				var cc int
+				var ts time.Time
+				if rows.Scan(&id, &fn, &st, &cc, &ts) == nil {
+					totalDocs++
+					if cc == 0 || (st != "indexed" && st != "ready") {
+						emptyDocs = append(emptyDocs, simpleDoc{ID: id, Filename: fn, Status: st})
+					}
+					ageDays := int(now.Sub(ts).Hours() / 24)
+					if ageDays > 90 {
+						staleDocs = append(staleDocs, simpleDoc{ID: id, Filename: fn, AgeDays: ageDays})
+					}
+					stem := normalizeDocStem(fn)
+					stemBuckets[stem] = append(stemBuckets[stem], simpleDoc{ID: id, Filename: fn, Created: ts.Format("2006-01-02")})
+				}
+			}
+			rows.Close()
+		}
+		for stem, list := range stemBuckets {
+			if len(list) >= 2 {
+				dupGroups = append(dupGroups, dupGroup{NormalizedName: stem, Docs: list})
+			}
+		}
+	}
+
+	covPct := 100
+	if totalChunks > 0 {
+		covPct = int(math.Round(float64(embeddedChunks) / float64(totalChunks) * 100))
+	}
+	score := 100
+	if totalChunks > 0 && covPct < 100 {
+		score -= int(math.Round(float64(100-covPct) * 0.35))
+	}
+	score -= len(emptyDocs) * 12
+	score -= len(dupGroups) * 10
+	score -= len(staleDocs) * 3
+	if score < 10 {
+		score = 10
+	}
+
+	grade := "健康"
+	if score < 60 {
+		grade = "需修复"
+	} else if score < 85 {
+		grade = "建议整理"
+	}
+
+	recs := make([]string, 0, 4)
+	if totalDocs == 0 {
+		recs = append(recs, "当前知识库为空，请上传 PDF / Word / Markdown 制度文档或批量导入常见问答。")
+	} else {
+		if covPct < 100 {
+			recs = append(recs, fmt.Sprintf("当前向量覆盖率为 %d%%，点击下方「一键补齐向量索引」可显著提升语义召回精准度。", covPct))
+		}
+		if len(dupGroups) > 0 {
+			recs = append(recs, fmt.Sprintf("发现 %d 组同名多版本文档，建议删除历史旧版，避免员工问到已作废条款。", len(dupGroups)))
+		}
+		if len(emptyDocs) > 0 {
+			recs = append(recs, fmt.Sprintf("存在 %d 篇空切片/异常文档，建议切换高精度解析引擎后点「重解析」。", len(emptyDocs)))
+		}
+		if len(staleDocs) > 0 {
+			recs = append(recs, fmt.Sprintf("有 %d 篇文档超过 90 天未更新，建议行政/业务负责人定期核对有效性。", len(staleDocs)))
+		}
+		if len(recs) == 0 {
+			recs = append(recs, "文档结构清晰、无重复版本冲突且向量覆盖完整，保持良好！")
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"kb_id":                  kbID,
+		"health_score":           score,
+		"grade":                  grade,
+		"total_docs":             totalDocs,
+		"total_chunks":           totalChunks,
+		"embedded_chunks":        embeddedChunks,
+		"embedding_coverage_pct": covPct,
+		"empty_docs":             emptyDocs,
+		"stale_docs":             staleDocs,
+		"duplicate_groups":       dupGroups,
+		"recommendations":        recs,
 	})
 }

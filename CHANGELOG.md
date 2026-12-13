@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.102] - 2026-12-13
+### Knowledge Base Health & Duplicate-Version Governance Diagnostics
+- **KB Health Diagnostics API (`GET /api/v1/knowledge-bases/{id}/health`, RBAC-enforced)**: Computes a 0–100 health score, vector embedding coverage rate, duplicate multi-version document clusters (stripping `_v1/_v2/终版/(1)/副本`), empty/failed parses, stale (>90d) docs, and actionable recommendations.
+- **Interactive KB Health Modal (`KBHealthModal.tsx`, `KnowledgePage.tsx`)**: Accessible via the 「知识体检」 button inside every Knowledge Base with 1-click 「一键补齐向量索引」 remediation.
+- **Expanded Smoke Suite (`77/77`)**: Added live KB health scoring and cross-department `403` isolation checks.
+
 ## [0.1.101] - 2026-12-13
 ### Enterprise Custom Confidential DLP Dictionary (`custom_dlp_terms`)
 - **Thread-Safe Custom Confidential Terms Engine (`server/internal/gov/policy_engine.go`, `policy_security_handlers.go`, `router.go`)**: Admins can now register company-specific confidential terms (project codenames, VIP client lists, executive payroll keywords) in `security_center` settings; longest-first case-insensitive redaction (`[企业保密词已脱敏]`) automatically protects chat outputs, read-only share snapshots, and live Security Self-Test dry runs.

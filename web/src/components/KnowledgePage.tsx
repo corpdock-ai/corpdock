@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   BookOpen,
@@ -48,6 +49,7 @@ const DocumentPreviewDrawer = lazy(() => import('./DocumentPreviewDrawer'))
 const KBFAQWorkbench = lazy(() => import('./KBFAQWorkbench'))
 const KBGapRadarDrawer = lazy(() => import('./KBGapRadarDrawer'))
 const KBGraphPanel = lazy(() => import('./KBGraphPanel'))
+const KBHealthModal = lazy(() => import('./KBHealthModal'))
 const KBImageGalleryPanel = lazy(() => import('./KBImageGalleryPanel'))
 const KnowledgeBaseWizardModal = lazy(() => import('./KnowledgeBaseWizardModal'))
 
@@ -89,6 +91,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
   const [toast, setToast] = useState('')
   const [reindexing, setReindexing] = useState(false)
   const [gapDrawerOpen, setGapDrawerOpen] = useState(false)
+  const [healthModalOpen, setHealthModalOpen] = useState(false)
   const [gapCount, setGapCount] = useState(0)
   const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
 
@@ -897,6 +900,15 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                 {toast}
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => setHealthModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+              title="检测重复版本、向量覆盖率与过期文档"
+            >
+              <Activity className="h-3.5 w-3.5 text-[#0D9468]" />
+              知识体检
+            </button>
             <input
               id="kbp-zip-import"
               name="kb_zip_import"
@@ -2643,6 +2655,17 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
         )}
 
         {/* 10-Tab Knowledge Base Edit Wizard Modal */}
+        {healthModalOpen && (
+          <Suspense fallback={null}>
+            <KBHealthModal
+              kbId={selectedKB.id}
+              kbName={selectedKB.name}
+              open={healthModalOpen}
+              onClose={() => setHealthModalOpen(false)}
+              onReindex={() => reindexVectors(selectedKB.id)}
+            />
+          </Suspense>
+        )}
         {wizardOpen && (
           <Suspense fallback={null}>
             <KnowledgeBaseWizardModal
