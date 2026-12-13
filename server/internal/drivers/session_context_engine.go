@@ -583,9 +583,9 @@ func (e *EinoAgentEngine) UncompactSessionLast(ctx context.Context, sessionID st
 			UPDATE sessions SET compacted_until_seq=0, context_summary='', updated_at=NOW() WHERE id=$1
 		`, sessionID)
 		return map[string]any{
-			"uncompacted":                false,
+			"uncompacted":                  false,
 			"restored_compacted_until_seq": 0,
-			"message":                    "当前会话没有可撤销的压缩记录",
+			"message":                      "当前会话没有可撤销的压缩记录",
 		}, nil
 	}
 

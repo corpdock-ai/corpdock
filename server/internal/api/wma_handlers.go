@@ -189,7 +189,7 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 				"compaction_threshold_pct": compactPct, "keep_recent_turns": keepTurns,
 				"tool_output_max_chars": toolMaxChars, "tool_timeout_sec": toolTimeout,
 				"enable_loop_guard": enableLoopGuard,
-				"temperature": float64(int(float64(temperature)*100+0.5)) / 100,
+				"temperature":       float64(int(float64(temperature)*100+0.5)) / 100,
 				"max_output_tokens": maxOutTokens,
 			})
 		}

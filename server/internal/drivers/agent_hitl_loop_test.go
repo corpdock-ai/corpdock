@@ -232,7 +232,7 @@ func TestInferModelContextWindow(t *testing.T) {
 
 func TestPruneStaleToolMessagesProtectsSubagentAndTodo(t *testing.T) {
 	subBrief := "子专家精炼调研结论：" + strings.Repeat("一线城市住宿上限550元，餐补100元。", 80) // ~1500 runes
-	noisyKB := "冗长原文切片：" + strings.Repeat("历史制度附录明细内容。", 120)          // ~1300 runes
+	noisyKB := "冗长原文切片：" + strings.Repeat("历史制度附录明细内容。", 120)             // ~1300 runes
 	msgs := []*schema.Message{
 		schema.SystemMessage("sys"),
 		schema.ToolMessage(subBrief, "c1", schema.WithToolName("delegate_subagent")),
