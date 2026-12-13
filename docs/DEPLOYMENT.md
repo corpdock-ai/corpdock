@@ -30,7 +30,7 @@ openssl rand -hex 32
 # 3. 构建离线数据分析沙箱镜像（预装 DuckDB + pandas + 文泉驿中文字体 + Semble）
 docker build -t corpdock/sandbox:latest ./sandbox
 
-# 4. 启动全部 6 容器（自动执行全部 20 份 embed.FS 幂等迁移，含运行守卫/HITL/固定规则表字段与 118+ PG17 索引）
+# 4. 启动全部 6 容器（自动执行全部 21 份 embed.FS 幂等迁移，含运行守卫/HITL/固定规则/热路径索引与 123+ PG17 索引）
 make up
 # 等价于：docker compose up -d --build
 

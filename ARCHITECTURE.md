@@ -7,7 +7,7 @@
    - **受信任控制面（Go 1.26 Server）**：托管大模型 API Key、MCP 凭据（AES-256-GCM）、用户 PBKDF2-SHA256 密码、部门树 RBAC 防火墙、预算计费、RunHub 实时流式会话、HITL 审批状态机与审计日志。
    - **断网隔离执行面（Docker Sandbox）**：每会话独立挂载 `/workspace`（`uploads/` 进附件，`outputs/` 交付 Excel/PNG/PDF/HTML），预装 DuckDB + pandas + 文泉驿中文字体 + 离线 Semble 代码检索引擎，**容器内零密钥**，15 分钟空闲自动回收。
 3. **10 大全链路可插拔 Go 接口**：所有重型 AI 与存储能力通过 `server/internal/core/interfaces.go` 抽象解耦，单机 6 容器常驻内存约 460 MB（2C4G～4C16G 均可流畅运行），任何一环均可按需热切换到进阶开源或云服务。
-4. **单机零运维 + 生产级可观测**：PostgreSQL 17 单库承载业务数据、pgvector HNSW 1024 维向量、`pg_trgm` 全文索引与 2-Hop 知识图谱（**20 份** `embed.FS` 自动幂等迁移、118+ 活跃索引），自带零依赖 Prometheus `/metrics`、静态前缀 KV 缓存命中遥测（`cached_tokens`）、上下文压缩 Span 瀑布图追踪与 SHA-256 校验一键灾备脚本。
+4. **单机零运维 + 生产级可观测**：PostgreSQL 17 单库承载业务数据、pgvector HNSW 1024 维向量、`pg_trgm` 全文索引与 2-Hop 知识图谱（**21 份** `embed.FS` 自动幂等迁移、123+ 活跃索引），自带零依赖 Prometheus `/metrics`、静态前缀 KV 缓存命中遥测（`cached_tokens`）、上下文压缩 Span 瀑布图追踪与 SHA-256 校验一键灾备脚本。
 
 ---
 
