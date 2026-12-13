@@ -14,14 +14,14 @@ func TestEmbeddedMigrationsOrdered(t *testing.T) {
 		t.Fatalf("glob migrations failed: %v", err)
 	}
 	sort.Strings(entries)
-	if len(entries) < 18 {
-		t.Fatalf("expected at least 18 embedded SQL migrations, got %d (%v)", len(entries), entries)
+	if len(entries) < 19 {
+		t.Fatalf("expected at least 19 embedded SQL migrations, got %d (%v)", len(entries), entries)
 	}
 	if !strings.HasSuffix(entries[0], "001_init.sql") {
 		t.Fatalf("first migration must be 001_init.sql, got %s", entries[0])
 	}
-	if !strings.HasSuffix(entries[len(entries)-1], "018_agent_runtime_hitl_context.sql") {
-		t.Fatalf("latest migration must be 018_agent_runtime_hitl_context.sql, got %s", entries[len(entries)-1])
+	if !strings.HasSuffix(entries[len(entries)-1], "019_agent_generation_params.sql") {
+		t.Fatalf("latest migration must be 019_agent_generation_params.sql, got %s", entries[len(entries)-1])
 	}
 }
 

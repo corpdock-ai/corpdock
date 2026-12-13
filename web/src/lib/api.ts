@@ -62,6 +62,8 @@ export interface AgentItem {
   tool_output_max_chars?: number
   tool_timeout_sec?: number
   enable_loop_guard?: boolean
+  temperature?: number
+  max_output_tokens?: number
 }
 
 export interface RightPathToolSpec {

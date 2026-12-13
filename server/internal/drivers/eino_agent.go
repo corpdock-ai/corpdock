@@ -131,6 +131,8 @@ type loadedAgent struct {
 	ToolOutputMaxChars     int
 	ToolTimeoutSec         int
 	EnableLoopGuard        bool
+	Temperature            float32
+	MaxOutputTokens        int
 }
 
 // dbID returns a nullable foreign-key pointer so sessions/traces/artifacts/runtimes never violate FK constraints
@@ -176,18 +178,22 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 		ToolOutputMaxChars:     DefaultToolOutputMaxRunes,
 		ToolTimeoutSec:         60,
 		EnableLoopGuard:        true,
+		Temperature:            0.3,
+		MaxOutputTokens:        4096,
 	}
 
 	var dbModelID *string
 	var skillIDs, connIDs, kbIDs, enabledTools, reqApprTools []string
 	var baseVer, rerankMode, apprPolicy string
-	var maxIter, ragTopK, compactPct, keepTurns, toolMaxChars, toolTimeout int
+	var maxIter, ragTopK, compactPct, keepTurns, toolMaxChars, toolTimeout, maxOutTokens int
+	var temperature float32
 	var enableHyDE, enableLoopGuard bool
 	scanAgent := func(row interface{ Scan(...any) error }) error {
 		return row.Scan(
 			&ag.ID, &ag.Name, &baseVer, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &ag.NetworkPolicy,
 			&skillIDs, &connIDs, &kbIDs, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE,
 			&apprPolicy, &reqApprTools, &compactPct, &keepTurns, &toolMaxChars, &toolTimeout, &enableLoopGuard,
+			&temperature, &maxOutTokens,
 		)
 	}
 	const agentSelectCols = `
@@ -198,7 +204,8 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 			       COALESCE(approval_policy, 'auto_safe'), COALESCE(require_approval_tools, ARRAY[]::TEXT[]),
 			       COALESCE(compaction_threshold_pct, 75), COALESCE(keep_recent_turns, 4),
 			       COALESCE(tool_output_max_chars, 6000), COALESCE(tool_timeout_sec, 60),
-			       COALESCE(enable_loop_guard, TRUE)
+			       COALESCE(enable_loop_guard, TRUE),
+			       COALESCE(temperature, 0.3), COALESCE(max_output_tokens, 4096)
 			FROM agents`
 	var err error
 	if strings.TrimSpace(agentID) != "" {
@@ -243,6 +250,12 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 			ag.ToolTimeoutSec = toolTimeout
 		}
 		ag.EnableLoopGuard = enableLoopGuard
+		if temperature >= 0 && temperature <= 1.5 {
+			ag.Temperature = temperature
+		}
+		if maxOutTokens >= 512 && maxOutTokens <= 32768 {
+			ag.MaxOutputTokens = maxOutTokens
+		}
 
 		// Weighted Traffic Version Routing across agent_versions (if traffic_weight > 0)
 		type verCand struct {
@@ -370,6 +383,37 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 	}
 
 	return ag, lm
+}
+
+// loadBackupChatModel finds the next healthy enabled chat model in model_providers for automatic failover.
+func (e *EinoAgentEngine) loadBackupChatModel(ctx context.Context, excludeID string) (loadedModel, bool) {
+	if e.store == nil || e.store.Pool == nil {
+		return loadedModel{}, false
+	}
+	var lm loadedModel
+	var encKey string
+	err := e.store.Pool.QueryRow(ctx, `
+		SELECT id, name, base_url, api_key_encrypted, model_id,
+		       COALESCE((capabilities->>'supports_vision')::boolean, FALSE),
+		       COALESCE((capabilities->>'max_context_tokens')::int, 96000)
+		FROM model_providers
+		WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat'
+		  AND id <> $1 AND api_key_encrypted <> ''
+		ORDER BY is_default DESC, sort_order ASC, updated_at DESC
+		LIMIT 1
+	`, excludeID).Scan(&lm.ID, &lm.Name, &lm.BaseURL, &encKey, &lm.ModelID, &lm.SupportsVision, &lm.MaxContextTokens)
+	if err != nil || encKey == "" {
+		return loadedModel{}, false
+	}
+	dec, err := e.vault.Decrypt(encKey)
+	if err != nil || strings.TrimSpace(dec) == "" {
+		return loadedModel{}, false
+	}
+	lm.APIKey = dec
+	if lm.MaxContextTokens <= 0 {
+		lm.MaxContextTokens = 96000
+	}
+	return lm, true
 }
 
 func (e *EinoAgentEngine) loadConnectors(ctx context.Context, connIDs []string) []loadedConnector {
@@ -1072,23 +1116,35 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		"engine": "eino", "version": ag.VersionTag, "model": lm.ModelID, "departments": userDepts, "tools_count": len(tools),
 	})
 
-	chatModel, err := openai.NewChatModel(ctx, &openai.ChatModelConfig{
-		BaseURL:    lm.BaseURL,
-		APIKey:     lm.APIKey,
-		Model:      lm.ModelID,
-		HTTPClient: NewStreamingHTTPClient(),
-	})
+	tempVal := ag.Temperature
+	maxOutVal := ag.MaxOutputTokens
+	newBoundChatModel := func(m loadedModel) (*openai.ChatModel, error) {
+		cfg := &openai.ChatModelConfig{
+			BaseURL:     m.BaseURL,
+			APIKey:      m.APIKey,
+			Model:       m.ModelID,
+			Temperature: &tempVal,
+			HTTPClient:  NewStreamingHTTPClient(),
+		}
+		if maxOutVal >= 512 && maxOutVal <= 32768 {
+			cfg.MaxTokens = &maxOutVal
+		}
+		cm, cErr := openai.NewChatModel(ctx, cfg)
+		if cErr != nil {
+			return nil, cErr
+		}
+		if bErr := cm.BindTools(tools); bErr != nil {
+			return nil, bErr
+		}
+		return cm, nil
+	}
+	chatModel, err := newBoundChatModel(lm)
 	if err != nil {
 		emit(core.EventError, "初始化 Eino ChatModel 失败: "+err.Error(), nil)
 		emit(core.EventDone, "", nil)
 		return
 	}
-
-	if err := chatModel.BindTools(tools); err != nil {
-		emit(core.EventError, "绑定 Eino 工具失败: "+err.Error(), nil)
-		emit(core.EventDone, "", nil)
-		return
-	}
+	failoverUsed := false
 
 	sysPrompt := ag.SystemPrompt
 	// Inject dynamic grounding & anti-prompt-injection guardrails tailored strictly to registered tools
@@ -1276,6 +1332,23 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				streamReader, err = RetryWithBackoff(cbCtx, 2, 800*time.Millisecond, func(_ int) (*schema.StreamReader[*schema.Message], error) {
 					return chatModel.Stream(cbCtx, messages)
 				}, nil)
+			}
+		}
+		// Automatic Multi-Model Pool Failover when primary model is rate-limited / unavailable
+		if err != nil && ctx.Err() == nil && !failoverUsed {
+			if backupLM, ok := e.loadBackupChatModel(ctx, lm.ID); ok {
+				if backupCM, bErr := newBoundChatModel(backupLM); bErr == nil {
+					failoverUsed = true
+					oldName := lm.Name
+					lm = backupLM
+					chatModel = backupCM
+					emit(core.EventThinking, fmt.Sprintf("主模型「%s」临时不可用，已自动无缝故障转移至备用模型「%s (%s)」继续本轮推理", oldName, backupLM.Name, backupLM.ModelID), map[string]any{
+						"model_failover": true, "from_model": oldName, "to_model": backupLM.ModelID,
+					})
+					streamReader, err = RetryWithBackoff(cbCtx, 2, 800*time.Millisecond, func(_ int) (*schema.StreamReader[*schema.Message], error) {
+						return chatModel.Stream(cbCtx, messages)
+					}, nil)
+				}
 			}
 		}
 		if err != nil {

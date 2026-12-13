@@ -235,6 +235,8 @@ export default function AgentsWorkbench({
   const [editToolOutputMaxChars, setEditToolOutputMaxChars] = useState(6000)
   const [editToolTimeoutSec, setEditToolTimeoutSec] = useState(60)
   const [editEnableLoopGuard, setEditEnableLoopGuard] = useState(true)
+  const [editTemperature, setEditTemperature] = useState(0.3)
+  const [editMaxOutputTokens, setEditMaxOutputTokens] = useState(4096)
   const [editRAGTopK, setEditRAGTopK] = useState(6)
   const [editRerankMode, setEditRerankMode] = useState('auto')
   const [editEnableHyDE, setEditEnableHyDE] = useState(false)
@@ -299,6 +301,8 @@ export default function AgentsWorkbench({
     setEditToolOutputMaxChars(selectedAgent.tool_output_max_chars || 6000)
     setEditToolTimeoutSec(selectedAgent.tool_timeout_sec || 60)
     setEditEnableLoopGuard(selectedAgent.enable_loop_guard !== false)
+    setEditTemperature(typeof selectedAgent.temperature === 'number' ? selectedAgent.temperature : 0.3)
+    setEditMaxOutputTokens(selectedAgent.max_output_tokens || 4096)
     setEditRAGTopK(selectedAgent.rag_top_k || 6)
     setEditRerankMode(selectedAgent.rerank_mode || 'auto')
     setEditEnableHyDE(!!selectedAgent.enable_hyde)
@@ -395,6 +399,8 @@ export default function AgentsWorkbench({
         tool_output_max_chars: editToolOutputMaxChars,
         tool_timeout_sec: editToolTimeoutSec,
         enable_loop_guard: editEnableLoopGuard,
+        temperature: editTemperature,
+        max_output_tokens: editMaxOutputTokens,
         rag_top_k: editRAGTopK,
         rerank_mode: editRerankMode,
         enable_hyde: editEnableHyDE,
@@ -1941,6 +1947,78 @@ export default function AgentsWorkbench({
                           </button>
                         ))}
                       </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 5. LLM Generation Style & Automatic Model Failover */}
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                      <Sparkles className="h-4 w-4 text-[#0D9468]" />
+                      <span>回答严谨度与自动容灾</span>
+                    </div>
+                    <span className="rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56]">
+                      多模型池故障转移已就绪
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#86909C]">
+                    调节模型生成温度（越低越严谨、越少自由发挥）与单次最大输出长度；当主模型临时限流或超时失败时，系统自动切换至模型池中下一个可用对话模型续跑。
+                  </p>
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[#4E5969]">
+                        <label htmlFor="ag-temperature">温度 Temperature</label>
+                        <span className="font-mono font-semibold text-[#0B7A56]">{editTemperature.toFixed(1)}</span>
+                      </div>
+                      <div className="mb-2 flex gap-1.5">
+                        {[
+                          { v: 0.1, label: '严谨合规 0.1' },
+                          { v: 0.3, label: '均衡办公 0.3' },
+                          { v: 0.7, label: '创意策划 0.7' },
+                        ].map((tp) => (
+                          <button
+                            key={tp.v}
+                            type="button"
+                            onClick={() => setEditTemperature(tp.v)}
+                            className={`rounded-md border px-2 py-0.5 text-[10.5px] transition ${
+                              Math.abs(editTemperature - tp.v) < 0.05
+                                ? 'border-[#0D9468] bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                                : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#0D9468]/50'
+                            }`}
+                          >
+                            {tp.label}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        id="ag-temperature"
+                        name="agent_temperature"
+                        type="range"
+                        min={0}
+                        max={1.2}
+                        step={0.1}
+                        value={editTemperature}
+                        onChange={(e) => setEditTemperature(Number(e.target.value))}
+                        className="h-1.5 w-full cursor-pointer accent-[#0D9468]"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="ag-max-output-tokens" className="mb-1.5 block text-[11px] font-medium text-[#4E5969]">
+                        单次回复最大输出长度 (Max Tokens)
+                      </label>
+                      <select
+                        id="ag-max-output-tokens"
+                        name="agent_max_output_tokens"
+                        value={editMaxOutputTokens}
+                        onChange={(e) => setEditMaxOutputTokens(Number(e.target.value))}
+                        className="h-8 w-full rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#1D2129]"
+                      >
+                        <option value={2048}>2,048 tokens（精简问答）</option>
+                        <option value={4096}>4,096 tokens（标准办公推荐）</option>
+                        <option value={8192}>8,192 tokens（长报告与方案起草）</option>
+                        <option value={16384}>16,384 tokens（超长 HTML/代码生成）</option>
+                      </select>
                     </div>
                   </div>
                 </div>

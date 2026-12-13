@@ -1053,6 +1053,8 @@ export default function AgentChatPanel({
   const [inChatQuery, setInChatQuery] = useState('')
   const [inChatHitCursor, setInChatHitCursor] = useState(0)
   const [htmlPreviewTab, setHtmlPreviewTab] = useState<'render' | 'source'>('render')
+  const [canvasRefineDraft, setCanvasRefineDraft] = useState('')
+  const [canvasCopied, setCanvasCopied] = useState(false)
 
   useEffect(() => {
     const el = promptTextareaRef.current
@@ -1749,6 +1751,21 @@ export default function AgentChatPanel({
       : defaultStarters
 
   function renderPreviewHeader(p: PreviewPayload, isSplit: boolean) {
+    // Deduplicate latest version of each artifact produced in this session for quick switching
+    const sessionArtifacts: Array<{ fn: string; artId: string; downloadUrl: string }> = []
+    const seenFn = new Set<string>()
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const blk = blocks[i]
+      if (blk.kind === 'artifact') {
+        const fn = String(blk.artifact.filename || '')
+        const dl = String(blk.artifact.download_url || '')
+        if (fn && dl && !seenFn.has(fn)) {
+          seenFn.add(fn)
+          sessionArtifacts.unshift({ fn, artId: String(blk.artifact.id || ''), downloadUrl: dl })
+        }
+      }
+    }
+
     return (
       <div className="border-b border-black/[0.07] bg-white">
         <div className="flex items-center justify-between gap-2 px-4 py-3">
@@ -1785,6 +1802,21 @@ export default function AgentChatPanel({
                   源码
                 </button>
               </div>
+            )}
+            {p.text !== undefined && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(p.text || '')
+                  setCanvasCopied(true)
+                  setTimeout(() => setCanvasCopied(false), 1600)
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2 py-1.5 text-xs font-medium text-[#52525B] transition hover:bg-[#F4F5F7]"
+                title="复制完整文本/源码"
+              >
+                {canvasCopied ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
+                <span className="hidden xl:inline">{canvasCopied ? '已复制' : '复制'}</span>
+              </button>
             )}
             {p.artId && allKBs.length > 0 && (
               <button
@@ -1833,6 +1865,28 @@ export default function AgentChatPanel({
             </button>
           </div>
         </div>
+        {sessionArtifacts.length >= 2 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto border-t border-black/[0.05] bg-[#FAFAFB] px-4 py-1.5 text-[11px]">
+            <span className="shrink-0 text-[#8E95A2]">本对话产物：</span>
+            {sessionArtifacts.map((a) => {
+              const active = a.fn === p.title
+              return (
+                <button
+                  key={a.fn}
+                  type="button"
+                  onClick={() => !active && openArtifactPreview(a.fn, a.artId, a.downloadUrl)}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 transition ${
+                    active
+                      ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                      : 'text-[#52525B] hover:bg-white hover:text-[#18181B]'
+                  }`}
+                >
+                  <span className="max-w-[160px] truncate">{a.fn}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
         {canvasArchiveOpen && p.artId && allKBs.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#C5E6D8] bg-[#F6FBF9] px-4 py-2 text-xs">
             <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -3952,6 +4006,74 @@ export default function AgentChatPanel({
         <aside className="hidden min-h-0 w-[48%] min-w-[420px] max-w-[760px] shrink-0 flex-col overflow-hidden border-l border-black/[0.08] bg-white shadow-sm lg:flex">
           {renderPreviewHeader(previewUrl, true)}
           {renderPreviewBody(previewUrl)}
+          {!compact && (
+            <div className="border-t border-black/[0.07] bg-[#FAFAFB] px-3.5 py-2.5 text-xs">
+              <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#71717A]">
+                  <Sparkles className="h-3 w-3 text-[#0D9468]" />
+                  边看边改：
+                </span>
+                {(previewUrl.kind === 'html'
+                  ? ['美化企业配色与卡片排版', '顶部增加关键指标汇总卡', '精简为管理层一页汇报版']
+                  : previewUrl.kind === 'xlsx'
+                    ? ['补充同比环比分析列', '另存一份带图表的 HTML 报告']
+                    : ['提炼 3 条可直接发群的核心结论', '补充执行风险与下周排期表']
+                ).map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    disabled={running}
+                    onClick={() =>
+                      handleSend(
+                        `请基于已生成的产物文件 /workspace/outputs/${previewUrl.title} 进行增量优化（优先使用局部编辑并重新产出最新文件）：${chip}`,
+                      )
+                    }
+                    className="rounded-full border border-black/[0.08] bg-white px-2.5 py-0.5 text-[10.5px] text-[#52525B] transition hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <input
+                  id="canvas-refine-input"
+                  name="canvas_refine"
+                  aria-label="对当前预览文件提出修改意见"
+                  disabled={running}
+                  value={canvasRefineDraft}
+                  onChange={(e) => setCanvasRefineDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && canvasRefineDraft.trim()) {
+                      e.preventDefault()
+                      const inst = canvasRefineDraft.trim()
+                      setCanvasRefineDraft('')
+                      handleSend(
+                        `请基于已生成的产物文件 /workspace/outputs/${previewUrl.title} 进行增量修订并输出新版文件：${inst}`,
+                      )
+                    }
+                  }}
+                  placeholder={`对「${previewUrl.title}」提修改意见，回车让助手增量修订...`}
+                  className="h-8 flex-1 rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  disabled={running || !canvasRefineDraft.trim()}
+                  onClick={() => {
+                    const inst = canvasRefineDraft.trim()
+                    if (!inst) return
+                    setCanvasRefineDraft('')
+                    handleSend(
+                      `请基于已生成的产物文件 /workspace/outputs/${previewUrl.title} 进行增量修订并输出新版文件：${inst}`,
+                    )
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white transition hover:bg-[#0A7C57] disabled:bg-black/[0.08] disabled:text-[#A1A1AA]"
+                >
+                  <Send className="h-3 w-3" />
+                  修订
+                </button>
+              </div>
+            </div>
+          )}
         </aside>
       )}
 
