@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   Slash,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -27,6 +28,45 @@ const MEM_CATEGORIES: Record<string, { label: string; color: string }> = {
   todo: { label: '长期目标/待办', color: 'bg-amber-50 text-amber-700 border-amber-200' },
   interest: { label: '关注主题', color: 'bg-purple-50 text-purple-700 border-purple-200' },
 }
+
+const SMB_COMMAND_PRESETS = [
+  {
+    name: 'meeting-notes',
+    description: '将零散会议记录整理成结论、待办责任人与截止日期表',
+    prompt_template:
+      '请将我提供的会议记录或录音转写内容，按「核心结论 / 待办行动项（含责任人与截止时间）/ 遗留风险」三个模块整理成清晰表格，语言精炼可直接发群同步：',
+  },
+  {
+    name: 'jd-draft',
+    description: '按岗位需求一键起草专业招聘 JD 与面试考察重点',
+    prompt_template:
+      '请根据以下岗位信息，起草一份有吸引力的招聘职位描述（含岗位职责、任职要求、加分项）并附带 5 道针对性面试提问建议：',
+  },
+  {
+    name: 'customer-reply',
+    description: '高情商起草客户投诉安抚与售后解决方案回复',
+    prompt_template:
+      '请站在专业、诚恳、不推诿的立场，针对以下客户反馈起草一封高情商回复（含致歉共情、原因说明、明确补偿/处理时间表）：',
+  },
+  {
+    name: 'bid-check',
+    description: '快速核对招投标文件的废标红线、资质要求与评分项',
+    prompt_template:
+      '请仔细审查我上传或粘贴的招标文件，按「实质性废标红线 / 必备资质清单 / 高分评分项建议 / 时间节点提醒」输出核查清单：',
+  },
+  {
+    name: 'kpi-review',
+    description: '把零散工作流水润色为数据化、结果导向的季度/年度述职总结',
+    prompt_template:
+      '请将以下工作内容改写为结构化述职总结（突出量化产出、业务影响、复盘改进与下阶段目标），避免空话套话：',
+  },
+  {
+    name: 'announce',
+    description: '起草公司行政、人事或制度更新正式全员通知',
+    prompt_template:
+      '请以规范、友好、重点突出的企业内部公文口吻，根据以下要点起草一份适合发在飞书/钉钉/企微全员群的正式通知：',
+  },
+]
 
 const IMPORT_PROMPT_TEMPLATE = `请把你目前对我（岗位、常用工作流、输出格式偏好、负责项目与禁忌事项）的长期记忆整理为一个标准 JSON 数组，格式如下，不要输出多余解释：
 [
@@ -62,6 +102,8 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
   // Import from other AI Modal
   const [importModal, setImportModal] = useState(false)
   const [importRaw, setImportRaw] = useState('')
+  const [showPresets, setShowPresets] = useState(false)
+  const [installingPreset, setInstallingPreset] = useState('')
 
   function notify(msg: string) {
     setToast(msg)
@@ -122,7 +164,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
       notify('自定义指令已更新')
     } else {
       await apiJSON('/api/v1/commands', { method: 'POST', body: JSON.stringify(payload) })
-      notify('自定义 `/` 指令已创建，对话工作台输入 `/` 即可唤起')
+      notify('自定义 / 指令已创建，对话工作台输入 / 即可唤起')
     }
     setCmdModal(false)
     loadAll()
@@ -277,13 +319,52 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
 
         <div className="mb-1.5 flex items-center gap-2">
           {tab === 'commands' ? (
-            <button
-              onClick={openCreateCmd}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              新建 / 指令
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setShowPresets((v) => !v)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+                  showPresets
+                    ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                    : 'border-[#E5E7EB] bg-white text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
+                场景模板库 ({SMB_COMMAND_PRESETS.length})
+              </button>
+              <button
+                type="button"
+                disabled={commands.length === 0}
+                onClick={() => {
+                  const payload = commands.map((c) => ({
+                    name: c.name,
+                    description: c.description,
+                    prompt_template: c.prompt_template,
+                    kb_ids: c.kb_ids || [],
+                    include_files: c.include_files,
+                  }))
+                  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  a.download = `corpdock-team-commands-${new Date().toISOString().slice(0, 10)}.json`
+                  a.click()
+                  URL.revokeObjectURL(url)
+                  notify(`已导出 ${commands.length} 条团队指令 JSON`)
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+              >
+                <Download className="h-3.5 w-3.5" />
+                导出 JSON
+              </button>
+              <button
+                onClick={openCreateCmd}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white hover:bg-[#0B7A56]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                新建 / 指令
+              </button>
+            </>
           ) : (
             <>
               <button
@@ -320,7 +401,84 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
 
       {/* TAB 1: CUSTOM SLASH COMMANDS */}
       {tab === 'commands' && (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="space-y-4">
+          {showPresets && (
+            <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-[#0B7A56]">中小企业高频办公 / 指令模板库（一键装入）</div>
+                  <div className="mt-0.5 text-[11px] text-[#4E5969]">
+                    装入后全员即可在聊天框输入 / 或点击「模板 → 团队指令」直接调用
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="收起场景模板库"
+                  onClick={() => setShowPresets(false)}
+                  className="rounded-lg p-1 text-[#4E5969] hover:bg-white"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {SMB_COMMAND_PRESETS.map((pr) => {
+                  const exists = commands.some((c) => c.name.toLowerCase() === pr.name.toLowerCase())
+                  return (
+                    <div
+                      key={pr.name}
+                      className="flex flex-col justify-between gap-2 rounded-xl border border-black/[0.06] bg-white p-3.5 text-xs"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="rounded bg-[#EEF7F3] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#0B7A56]">
+                            /{pr.name}
+                          </span>
+                          {exists ? (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#0D9468]">
+                              <Check className="h-3 w-3" />
+                              已装入
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={installingPreset === pr.name}
+                              onClick={async () => {
+                                setInstallingPreset(pr.name)
+                                try {
+                                  await apiJSON('/api/v1/commands', {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                      name: pr.name,
+                                      description: pr.description,
+                                      prompt_template: pr.prompt_template,
+                                      kb_ids: [],
+                                      include_files: true,
+                                      enabled: true,
+                                    }),
+                                  })
+                                  notify(`已一键装入团队指令 /${pr.name}`)
+                                  loadAll()
+                                } catch (e: any) {
+                                  notify('装入失败：' + (e?.message || '请确认管理权限'))
+                                } finally {
+                                  setInstallingPreset('')
+                                }
+                              }}
+                              className="rounded-md bg-[#0D9468] px-2.5 py-0.5 text-[10.5px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                            >
+                              {installingPreset === pr.name ? '装入中...' : '+ 一键装入'}
+                            </button>
+                          )}
+                        </div>
+                        <p className="mt-2 text-[11.5px] leading-relaxed text-[#4E5969]">{pr.description}</p>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          <div className="grid gap-4 md:grid-cols-2">
           {commands.map((cmd) => (
             <div
               key={cmd.id}
@@ -383,6 +541,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
               </div>
             </div>
           ))}
+          </div>
         </div>
       )}
 

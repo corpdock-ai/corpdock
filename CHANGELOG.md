@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.132] - 2026-12-13
+
+### Added
+- **团队 `/指令` 6 大中小企业场景模板库与 JSON 导出**：在「工具箱 → 常用指令」新增可展开预设模板库（`/meeting-notes`、`/jd-draft`、`/customer-reply`、`/bid-check`、`/kpi-review`、`/announce`），支持 1 键幂等装入与团队指令一键 JSON 导出共享。
+- **合规自检报告 10s 微缓存加速**：`GET /api/v1/security/compliance-report` 新增按用户/角色隔离的 10 秒微缓存，消除高并发安全审计访问下的数据库重复聚合压力。
+
 ## [0.1.131] - 2026-12-13
 
 ### Docs & Polish

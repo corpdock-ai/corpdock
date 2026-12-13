@@ -1881,7 +1881,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.131",
+		"version":     "0.1.132",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -2314,6 +2314,16 @@ func (s *Server) handleImportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 // ==================== 12. ENTERPRISE AI SECURITY COMPLIANCE SELF-ASSESSMENT REPORT ====================
 
+type complianceCacheEntry struct {
+	payload   []byte
+	expiresAt time.Time
+}
+
+var (
+	complianceCacheMu sync.RWMutex
+	complianceCache   = map[string]complianceCacheEntry{}
+)
+
 // handleSecurityComplianceReport computes a real-time 0-100 enterprise AI compliance score across
 // 7 governance dimensions (DLP, SSRF, RBAC, AES-256-GCM vault, high-risk skill gate, audit log,
 // and KB policy review freshness) and builds a printable/archivable Markdown compliance report
@@ -2324,6 +2334,20 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 	if !p.IsDeptOrSuperAdmin() {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅限部门主管或企业超级管理员查看合规自检报告"})
 		return
+	}
+
+	cacheKey := p.UserID + "|" + p.Role
+	if s.store != nil && s.store.Pool != nil {
+		complianceCacheMu.RLock()
+		ent, ok := complianceCache[cacheKey]
+		complianceCacheMu.RUnlock()
+		if ok && time.Now().Before(ent.expiresAt) {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("X-Cache", "HIT")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(ent.payload)
+			return
+		}
 	}
 
 	secCfg := map[string]any{
@@ -2535,28 +2559,44 @@ func (s *Server) handleSecurityComplianceReport(w http.ResponseWriter, r *http.R
 		"score": score, "grade": grade,
 	})
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	respBody := map[string]any{
 		"generated_at":    generatedAt,
 		"generated_by":    p.DisplayName,
 		"score":           score,
 		"grade":           grade,
 		"checks":          checks,
 		"metrics": map[string]any{
-			"total_users":       totalUsers,
-			"disabled_users":    disabledUsers,
-			"active_api_keys":   activeKeys,
-			"revoked_api_keys":  revokedKeys,
-			"audit_logs_30d":    auditLogs30d,
-			"rbac_blocks_30d":   rbacBlocks30d,
+			"total_users":        totalUsers,
+			"disabled_users":     disabledUsers,
+			"active_api_keys":    activeKeys,
+			"revoked_api_keys":   revokedKeys,
+			"audit_logs_30d":     auditLogs30d,
+			"rbac_blocks_30d":    rbacBlocks30d,
 			"dlp_redactions_30d": dlpRedactions30d,
-			"pending_approvals": pendingAppr,
-			"total_docs":        totalDocs,
-			"governed_docs":     governedDocs,
-			"overdue_docs":      overdueDocs,
-			"credentials_count": credCount,
+			"pending_approvals":  pendingAppr,
+			"total_docs":         totalDocs,
+			"governed_docs":      governedDocs,
+			"overdue_docs":       overdueDocs,
+			"credentials_count":  credCount,
 		},
 		"report_markdown": md.String(),
-	})
+	}
+	if s.store != nil && s.store.Pool != nil {
+		if raw, err := json.Marshal(respBody); err == nil {
+			complianceCacheMu.Lock()
+			if len(complianceCache) > 64 {
+				clear(complianceCache)
+			}
+			complianceCache[cacheKey] = complianceCacheEntry{payload: raw, expiresAt: time.Now().Add(10 * time.Second)}
+			complianceCacheMu.Unlock()
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("X-Cache", "MISS")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(raw)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, respBody)
 }
 
 // ==================== 13. ONE-CLICK ARTIFACT -> ENTERPRISE KB ARCHIVAL FLYWHEEL ====================
