@@ -67,6 +67,18 @@ export default function EmployeePortalPage({
   const [keyword, setKeyword] = useState('')
   const [commands, setCommands] = useState<CustomCommandItem[]>([])
   const [featuredSkills, setFeaturedSkills] = useState<any[]>([])
+  const [teamPresets, setTeamPresets] = useState<
+    Array<{
+      id: string
+      title: string
+      category: string
+      prompt: string
+      scope: string
+      department_id?: string
+      creator_name?: string
+      usage_count: number
+    }>
+  >([])
   const [starterPacks, setStarterPacks] = useState<StarterPack[]>([])
   const [installingId, setInstallingId] = useState('')
   const [packToast, setPackToast] = useState('')
@@ -101,6 +113,9 @@ export default function EmployeePortalPage({
 
   useEffect(() => {
     loadPacks()
+    apiJSON<{ items: any[] }>('/api/v1/prompt-presets')
+      .then((res) => setTeamPresets(res.items || []))
+      .catch(() => {})
   }, [agents.length])
 
   async function installPack(pack: StarterPack) {
@@ -472,6 +487,73 @@ export default function EmployeePortalPage({
           </div>
         </section>
       )}
+
+      {/* Team Shared Prompt Presets Section (Sprint 82) */}
+      {(() => {
+        const kw = keyword.trim().toLowerCase()
+        const visiblePresets = teamPresets.filter((tp) => {
+          const deptMatch =
+            deptFilter === 'dept-root' ||
+            tp.scope === 'all' ||
+            tp.department_id === deptFilter
+          if (!deptMatch) return false
+          if (!kw) return true
+          return (
+            tp.title.toLowerCase().includes(kw) ||
+            tp.prompt.toLowerCase().includes(kw) ||
+            (tp.category || '').toLowerCase().includes(kw)
+          )
+        })
+        if (visiblePresets.length === 0) return null
+        return (
+          <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                <Sparkles className="h-4 w-4 shrink-0 text-[#0D9468]" />
+                团队共享提问模板（部门精选）
+              </h2>
+              <span className="text-[11px] text-[#86909C]">{visiblePresets.length} 套模板 · 点击即用</span>
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {visiblePresets.slice(0, 6).map((tp) => (
+                <button
+                  key={tp.id}
+                  type="button"
+                  onClick={() => {
+                    apiJSON(`/api/v1/prompt-presets/${encodeURIComponent(tp.id)}/use`, { method: 'POST' }).catch(() => {})
+                    onLaunchChat({
+                      agentId: agents[0]?.id,
+                      prompt: tp.prompt,
+                    })
+                  }}
+                  className="group flex flex-col justify-between rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-3.5 text-left transition hover:border-[#0D9468]/50 hover:bg-[#F6FBF9]"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-[#18181B] group-hover:text-[#0B7A56]">
+                        {tp.title}
+                      </span>
+                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#0B7A56] shadow-2xs">
+                        {tp.category || '常用'}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-[#52525B]">{tp.prompt}</p>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between text-[10.5px] text-[#86909C]">
+                    <span>
+                      {tp.scope === 'all' ? '全员共享' : '部门专属'}
+                      {tp.creator_name ? ` · ${tp.creator_name}` : ''}
+                    </span>
+                    <span className="font-medium text-[#0B7A56]">
+                      已用 {tp.usage_count || 0} 次 →
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )
+      })()}
 
       {/* Featured Skills & Slash Commands 2-Column Strip */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

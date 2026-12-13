@@ -539,20 +539,35 @@ func (s *Server) handleListCredentials(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	items := make([]map[string]any, 0)
+	now := time.Now()
+	staleCount := 0
 	for rows.Next() {
 		var id, name, ctype, enc, desc, status string
 		var depts []string
 		var rotated, ts time.Time
 		if rows.Scan(&id, &name, &ctype, &enc, &desc, &depts, &status, &rotated, &ts) == nil {
 			dec, _ := s.vault.Decrypt(enc)
+			refTime := rotated
+			if refTime.IsZero() {
+				refTime = ts
+			}
+			ageDays := int(now.Sub(refTime).Hours() / 24)
+			if ageDays < 0 {
+				ageDays = 0
+			}
+			needsRotation := ageDays >= 90
+			if needsRotation {
+				staleCount++
+			}
 			items = append(items, map[string]any{
 				"id": id, "name": name, "cred_type": ctype, "masked_secret": crypto.Mask(dec),
 				"description": desc, "allowed_dept_ids": depts, "status": status,
 				"rotated_at": rotated, "created_at": ts,
+				"age_days": ageDays, "needs_rotation": needsRotation,
 			})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "stale_count": staleCount})
 }
 
 func (s *Server) handleCreateCredential(w http.ResponseWriter, r *http.Request) {

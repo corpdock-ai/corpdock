@@ -877,6 +877,11 @@ c, b, _ = http_req("POST", "/api/v1/artifacts/batch-delete", token=t_admin, body
 bd81 = json.loads(b) if c == 200 else {}
 check("artifacts batch-delete handles non-existent IDs idempotently -> 200", c == 200 and bd81.get("deleted_count") == 0, f"status={c}")
 
+# 16s. Sprint 82: Credential Vault Rotation Age Radar (stale_count & age_days)
+c, b, _ = http_req("GET", "/api/v1/credentials", token=t_admin)
+cr82 = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/credentials exposes stale_count & rotation age -> 200", c == 200 and isinstance(cr82.get("stale_count"), int) and isinstance(cr82.get("items"), list), f"status={c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

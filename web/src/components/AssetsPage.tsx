@@ -696,10 +696,21 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                     </td>
                     <td className="px-4 py-3.5 font-mono text-xs text-emerald-700">{cr.masked_secret}</td>
                     <td className="px-4 py-3.5">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                        {cr.status || 'active'}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                          {cr.status || 'active'}
+                        </span>
+                        {(cr as any).needs_rotation ? (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
+                            已用 {(cr as any).age_days} 天 · 建议轮换
+                          </span>
+                        ) : typeof (cr as any).age_days === 'number' ? (
+                          <span className="rounded-full bg-[#F4F5F7] px-2 py-0.5 text-[10.5px] text-[#71717A]">
+                            已用 {(cr as any).age_days} 天
+                          </span>
+                        ) : null}
+                      </div>
                       {cr.rotated_at && (
                         <div className="mt-1 font-mono text-[10px] text-[#86909C]">
                           轮换于 {new Date(cr.rotated_at).toLocaleString()}
