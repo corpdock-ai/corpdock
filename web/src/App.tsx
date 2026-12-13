@@ -165,6 +165,7 @@ export default function App() {
   const [personaNonce, setPersonaNonce] = useState(0)
   const [renamingSid, setRenamingSid] = useState('')
   const [renameDraft, setRenameDraft] = useState('')
+  const [sidebarSessionQuery, setSidebarSessionQuery] = useState('')
   const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
   const [switchableUsers, setSwitchableUsers] = useState<AuthPrincipal[]>([])
   const [personaOpen, setPersonaOpen] = useState(false)
@@ -502,11 +503,46 @@ export default function App() {
               <span>最近对话</span>
               <span className="text-[10.5px]">{sessions.length}</span>
             </div>
+            {sessions.length > 5 && (
+              <div className="relative mb-2 px-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 text-[#A1A1AA]" />
+                <input
+                  id="sidebar-session-filter"
+                  name="sidebar_session_filter"
+                  aria-label="筛选最近对话"
+                  value={sidebarSessionQuery}
+                  onChange={(e) => setSidebarSessionQuery(e.target.value)}
+                  placeholder="筛选历史对话..."
+                  className="h-7 w-full rounded-lg border border-black/[0.07] bg-white pl-7 pr-6 text-[11.5px] text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none"
+                />
+                {sidebarSessionQuery && (
+                  <button
+                    type="button"
+                    aria-label="清空对话筛选"
+                    onClick={() => setSidebarSessionQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A1A1AA] hover:text-[#18181B]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )}
             <div className="flex-1 space-y-2 overflow-y-auto pr-0.5 pb-2">
               {sessions.length === 0 ? (
                 <div className="px-2 py-6 text-center text-[11px] text-[#A1A1AA]">暂无对话</div>
               ) : (
                 (() => {
+                  const kw = sidebarSessionQuery.trim().toLowerCase()
+                  const matched = kw
+                    ? sessions.filter(
+                        (s) =>
+                          (s.title || '').toLowerCase().includes(kw) ||
+                          (s.agent_name || '').toLowerCase().includes(kw),
+                      )
+                    : sessions
+                  if (matched.length === 0) {
+                    return <div className="px-2 py-6 text-center text-[11px] text-[#A1A1AA]">没有匹配的对话</div>
+                  }
                   const now = Date.now()
                   const startOfToday = new Date()
                   startOfToday.setHours(0, 0, 0, 0)
@@ -518,7 +554,7 @@ export default function App() {
                     { label: '近 7 天', items: [] },
                     { label: '更早', items: [] },
                   ]
-                  for (const s of sessions.slice(0, 30)) {
+                  for (const s of matched.slice(0, 40)) {
                     if (s.pinned) {
                       groups[0].items.push(s)
                       continue

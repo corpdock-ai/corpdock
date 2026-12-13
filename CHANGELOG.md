@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.104] - 2026-12-13
+### Sidebar Instant Conversation Filter & Printable HTML/PDF Report Export
+- **Sidebar Recent Chats Filter (`App.tsx`)**: Added an inline quick-filter search box above Recent Conversations (auto-shown when >5 chats exist) for instant filtering across pinned and time-grouped history.
+- **Multi-Format Chat Export Popover (`ChatWorkbench.tsx`)**: Upgraded header 「导出」 into a 3-format menu supporting styled self-contained Printable Reports (`HTML/PDF`), Markdown (`.md`), and structured JSON archives (`.json`).
+
 ## [0.1.103] - 2026-12-13
 ### Humanized Enterprise Audit Trail & 3-IM Quick Setup Guide
 - **Chinese Compliance Action Badges & Quick Filters (`EnterprisePage.tsx`)**: Mapped 22 internal audit action codes (`rbac_denied`, `user_offboard_handover`, `agent_dispatch`, `executive_report_push`, `update_security_center`, etc.) to crisp Chinese compliance badges with 1-click quick filter pills (`越权拦截 / 离职交接 / 三端下发与推送 / 密钥与安全变更`).
