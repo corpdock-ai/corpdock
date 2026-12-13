@@ -35,6 +35,7 @@ type Server struct {
 	scheduler *gov.AutomationScheduler
 	runHub        *drivers.RunHub
 	imManager     *drivers.IMManager
+	longConn      *drivers.IMLongConnManager
 	imAsyncSem    chan struct{}
 	apiKeyLimiter *apiKeyRateLimiter
 	loginLimiter  *loginRateLimiter
@@ -60,6 +61,7 @@ func NewServer(
 		scheduler: scheduler,
 		runHub:        drivers.NewRunHub(),
 		imManager:     drivers.NewIMManager(),
+		longConn:      drivers.NewIMLongConnManager(),
 		imAsyncSem:    make(chan struct{}, 16),
 		apiKeyLimiter: newAPIKeyRateLimiter(),
 		loginLimiter:  newLoginRateLimiter(),
@@ -333,6 +335,9 @@ func NewServer(
 
 	mux.HandleFunc("GET /api/v1/channels", s.handleListChannels)
 	mux.HandleFunc("GET /api/v1/channels/bridge-status", s.handleChannelBridgeStatus)
+	mux.HandleFunc("GET /api/v1/channels/longconn/status", s.handleLongConnStatus)
+	mux.HandleFunc("POST /api/v1/channels/{platform}/longconn/start", s.handleLongConnStart)
+	mux.HandleFunc("POST /api/v1/channels/{platform}/longconn/stop", s.handleLongConnStop)
 	mux.HandleFunc("POST /api/v1/channels/health-check", s.handleTriIMHealthCheck)
 	mux.HandleFunc("PUT /api/v1/channels/{platform}", s.handleUpdateChannel)
 	mux.HandleFunc("GET /api/v1/channels/{platform}/webhook", s.handleChannelWebhookGet)
@@ -459,7 +464,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.154",
+		"version":        "0.1.155",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

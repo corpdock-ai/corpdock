@@ -102,6 +102,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
     }>
   } | null>(null)
   const [channelTesting, setChannelTesting] = useState<string>('')
+  const [longConnBusy, setLongConnBusy] = useState<string>('')
   const [channelSending, setChannelSending] = useState<string>('')
   const [bridgePlatforms, setBridgePlatforms] = useState<any[]>([])
   const [simPlat, setSimPlat] = useState<'feishu' | 'dingtalk' | 'wecom'>('feishu')
@@ -1097,6 +1098,94 @@ export default function EnterprisePage({ section, agents, models, departments, o
                             {rt.blocked_messages > 0 && <span className="text-amber-700">· 拦截 {rt.blocked_messages}</span>}
                             {rt.signature_rejected > 0 && (
                               <span className="text-rose-700">· 验签拒 {rt.signature_rejected}</span>
+                            )}
+                          </div>
+                        )
+                      })()}
+                      {(ch.platform === 'feishu' || ch.platform === 'dingtalk') && (() => {
+                        const info = bridgePlatforms.find((p) => p.platform === ch.platform)
+                        const lc = info?.longconn
+                        const state = lc?.state || 'stopped'
+                        const runningLC = state === 'connected' || state === 'connecting' || state === 'backoff'
+                        const stateLabel =
+                          state === 'connected'
+                            ? '长连接已建立'
+                            : state === 'connecting'
+                              ? '正在握手...'
+                              : state === 'backoff'
+                                ? `断线重试中 (${lc?.reconnect_count || 0})`
+                                : state === 'error'
+                                  ? '凭证异常'
+                                  : '长连接未启动'
+                        const badgeCls =
+                          state === 'connected'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : state === 'error'
+                              ? 'bg-rose-50 text-rose-700'
+                              : runningLC
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-[#F2F3F5] text-[#4E5969]'
+                        return (
+                          <div className="mt-2 rounded-lg border border-black/[0.06] bg-white p-2 text-[10.5px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${badgeCls}`}>
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    state === 'connected'
+                                      ? 'bg-emerald-500'
+                                      : state === 'error'
+                                        ? 'bg-rose-500'
+                                        : runningLC
+                                          ? 'animate-pulse bg-amber-500'
+                                          : 'bg-[#A1A1AA]'
+                                  }`}
+                                />
+                                {stateLabel}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={longConnBusy === ch.platform}
+                                onClick={async () => {
+                                  setLongConnBusy(ch.platform)
+                                  try {
+                                    if (runningLC) {
+                                      await apiJSON(`/api/v1/channels/${ch.platform}/longconn/stop`, { method: 'POST' })
+                                      notify(`${ch.name} 免公网长连接已停止`)
+                                    } else {
+                                      await apiJSON(`/api/v1/channels/${ch.platform}/longconn/start`, {
+                                        method: 'POST',
+                                        body: JSON.stringify({
+                                          app_id: ch.app_id,
+                                          app_secret: (channelSecrets[ch.platform] || '').trim(),
+                                        }),
+                                      })
+                                      notify(`${ch.name} 免公网长连接已启动，正在与官方网关握手`)
+                                    }
+                                    loadEnterpriseData()
+                                  } catch (e: any) {
+                                    notify(`${ch.name} 长连接操作失败：` + (e?.message || e))
+                                  } finally {
+                                    setLongConnBusy('')
+                                  }
+                                }}
+                                className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition disabled:opacity-50 ${
+                                  runningLC
+                                    ? 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
+                                    : 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56] hover:bg-[#EEF7F3]'
+                                }`}
+                              >
+                                {longConnBusy === ch.platform ? '处理中...' : runningLC ? '停止长连接' : '启动长连接'}
+                              </button>
+                            </div>
+                            {lc?.endpoint_host && (
+                              <div className="mt-1 truncate font-mono text-[10px] text-[#0B7A56]" title={lc.endpoint_host}>
+                                网关：{lc.endpoint_host}
+                              </div>
+                            )}
+                            {lc?.last_error && (
+                              <div className="mt-1 line-clamp-2 text-[10px] text-rose-600" title={lc.last_error}>
+                                {lc.last_error}
+                              </div>
                             )}
                           </div>
                         )

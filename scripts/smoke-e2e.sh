@@ -684,6 +684,24 @@ check("KB doc online-edit -> snapshot revision -> 1-click rollback restores v1 c
 c, b, _ = http_req("POST", "/api/v1/sessions/sess-smoke-nonexistent/rewind", token=t_admin, body={"up_to_seq": -1})
 check("session rewind rejects negative up_to_seq -> 400", c == 400, f"got {c}")
 
+# 16d. Sprint 65: Zero-Public-IP Feishu & DingTalk Long-Connection Lifecycle Controller
+c, b, _ = http_req("GET", "/api/v1/channels/longconn/status", token=t_fin)
+check("member blocked viewing IM long-connection runtime status -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/channels/feishu/longconn/start", token=t_sales, body={})
+check("dept_admin blocked starting IM long-connection -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/channels/longconn/status", token=t_admin)
+lc_items = (json.loads(b).get("items") or []) if c == 200 else []
+check(
+    "admin GET /api/v1/channels/longconn/status exposes feishu_ws & dingtalk_stream -> 200",
+    c == 200 and len(lc_items) == 2 and {x.get("platform") for x in lc_items} == {"feishu", "dingtalk"},
+    f"status={c} count={len(lc_items)}",
+)
+
+c, b, _ = http_req("POST", "/api/v1/channels/wecom/longconn/start", token=t_admin, body={})
+check("long-connection controller rejects unsupported wecom platform cleanly -> 400", c == 400, f"got {c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

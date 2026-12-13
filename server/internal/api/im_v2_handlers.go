@@ -259,7 +259,7 @@ func (s *Server) handleChannelBridgeStatus(w http.ResponseWriter, r *http.Reques
 			}
 			_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM sessions WHERE channel=$1`, plat).Scan(&sessCnt)
 		}
-		byPlat = append(byPlat, map[string]any{
+		item := map[string]any{
 			"platform":      plat,
 			"display_name":  platDisplayName(plat),
 			"webhook_path":  fmt.Sprintf("/api/v1/channels/%s/webhook", plat),
@@ -268,7 +268,11 @@ func (s *Server) handleChannelBridgeStatus(w http.ResponseWriter, r *http.Reques
 			"bindings":      bindings,
 			"session_count": sessCnt,
 			"runtime":       s.imManager.Snapshot(plat),
-		})
+		}
+		if s.longConn != nil && drivers.SupportsLongConn(plat) {
+			item["longconn"] = s.longConn.Snapshot(plat)
+		}
+		byPlat = append(byPlat, item)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -691,6 +695,74 @@ func (s *Server) handleChannelTestConnection(w http.ResponseWriter, r *http.Requ
 		"configured": res.Configured, "ok": res.OK, "latency_ms": res.LatencyMs, "error_code": res.ErrorCode,
 	})
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleLongConnStatus(w http.ResponseWriter, r *http.Request) {
+	if s.longConn == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"items": []any{}})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": s.longConn.SnapshotAll()})
+}
+
+func (s *Server) handleLongConnStart(w http.ResponseWriter, r *http.Request) {
+	plat := strings.ToLower(strings.TrimSpace(r.PathValue("platform")))
+	if !drivers.SupportsLongConn(plat) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "仅飞书（WebSocket）与钉钉（Stream）支持免公网 IP 长连接；企业微信请配置自建应用回调或轻量中继",
+		})
+		return
+	}
+	var body struct {
+		AppID     string `json:"app_id"`
+		AppSecret string `json:"app_secret"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	appID := strings.TrimSpace(body.AppID)
+	appSecret := strings.TrimSpace(body.AppSecret)
+	if s.store != nil && (appID == "" || appSecret == "") {
+		var dbAppID, encSecret string
+		if s.store.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(app_id,''), COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1
+		`, plat).Scan(&dbAppID, &encSecret) == nil {
+			if appID == "" {
+				appID = strings.TrimSpace(dbAppID)
+			}
+			if appSecret == "" && encSecret != "" && s.vault != nil {
+				if dec, err := s.vault.Decrypt(encSecret); err == nil {
+					appSecret = strings.TrimSpace(dec)
+				}
+			}
+		}
+	}
+	if s.longConn == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "long-connection manager unavailable"})
+		return
+	}
+	snap, err := s.longConn.Start(plat, appID, appSecret)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "status": snap})
+		return
+	}
+	s.audit(r.Context(), r, "start_im_longconn", "channel", plat, map[string]any{"protocol": snap.Protocol})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": snap})
+}
+
+func (s *Server) handleLongConnStop(w http.ResponseWriter, r *http.Request) {
+	plat := strings.ToLower(strings.TrimSpace(r.PathValue("platform")))
+	if !drivers.SupportsLongConn(plat) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "不支持该平台的长连接控制"})
+		return
+	}
+	if s.longConn == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	snap := s.longConn.Stop(plat)
+	s.audit(r.Context(), r, "stop_im_longconn", "channel", plat, map[string]any{"protocol": snap.Protocol})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "status": snap})
 }
 
 func (s *Server) handleChannelSendTest(w http.ResponseWriter, r *http.Request) {

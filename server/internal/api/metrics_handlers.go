@@ -101,7 +101,7 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 
 	b.WriteString("# HELP corpdock_build_info Static build metadata for CorpDock server.\n")
 	b.WriteString("# TYPE corpdock_build_info gauge\n")
-	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.154", runtime.Version())
+	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.155", runtime.Version())
 
 	b.WriteString("# HELP corpdock_uptime_seconds Server uptime in seconds.\n")
 	b.WriteString("# TYPE corpdock_uptime_seconds gauge\n")
@@ -184,6 +184,20 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"dedup_dropped\"} %d\n", plat, snap.DedupDropped)
 			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"signature_rejected\"} %d\n", plat, snap.SignatureRejected)
 			fmt.Fprintf(&b, "corpdock_im_events_total{platform=%q,kind=\"card_callbacks\"} %d\n", plat, snap.CardCallbacks)
+		}
+	}
+	if s.longConn != nil {
+		b.WriteString("# HELP corpdock_im_longconn_connected Whether zero-public-IP IM long-connection is connected (1) or not (0).\n")
+		b.WriteString("# TYPE corpdock_im_longconn_connected gauge\n")
+		b.WriteString("# HELP corpdock_im_longconn_reconnects_total Total outbound IM long-connection reconnect attempts.\n")
+		b.WriteString("# TYPE corpdock_im_longconn_reconnects_total counter\n")
+		for _, lc := range s.longConn.SnapshotAll() {
+			connVal := 0
+			if lc.State == drivers.LongConnConnected {
+				connVal = 1
+			}
+			fmt.Fprintf(&b, "corpdock_im_longconn_connected{platform=%q,protocol=%q} %d\n", lc.Platform, lc.Protocol, connVal)
+			fmt.Fprintf(&b, "corpdock_im_longconn_reconnects_total{platform=%q,protocol=%q} %d\n", lc.Platform, lc.Protocol, lc.ReconnectCount)
 		}
 	}
 
