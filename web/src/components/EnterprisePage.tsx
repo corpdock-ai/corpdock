@@ -889,7 +889,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     </div>
                     <div>
                       <label htmlFor={`ch-${ch.platform}-secret`} className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-                        App Secret / 验签密钥（AES-256-GCM 托管）
+                        应用密钥 / 验签密钥（加密托管）
                       </label>
                       <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
                         <input
@@ -1056,8 +1056,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         }}
                         className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
                       >
-                        <option value="follow_latest">跟随最新正式版本 (follow_latest)</option>
-                        <option value="pinned">锁定固定版本 (pinned)</option>
+                        <option value="follow_latest">跟随最新正式版</option>
+                        <option value="pinned">锁定固定版本</option>
                       </select>
                     </div>
                     <label

@@ -94,9 +94,15 @@ interface GapItem {
 
 interface Props {
   kbs: KBItem[]
+  modelsCount?: number
+  onJumpSection?: (sec: string) => void
 }
 
-export default function ExecutiveDashboardPage({ kbs }: Props) {
+export default function ExecutiveDashboardPage({
+  kbs,
+  modelsCount = 0,
+  onJumpSection,
+}: Props) {
   const [data, setData] = useState<ExecSummary | null>(null)
   const [gaps, setGaps] = useState<GapItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -115,6 +121,48 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
   } | null>(null)
   const [reportCopied, setReportCopied] = useState(false)
   const [simSeats, setSimSeats] = useState(50)
+  const [checklistExpanded, setChecklistExpanded] = useState(true)
+  const [channelsConfigured, setChannelsConfigured] = useState(0)
+
+  const setupMilestones = [
+    {
+      id: 'models',
+      label: '配置 AI 对话模型',
+      done: modelsCount > 0,
+      section: 'models',
+      action: '去配置模型',
+    },
+    {
+      id: 'kbs',
+      label: '建立企业知识库',
+      done: kbs.length > 0,
+      section: '',
+      action: '已建库',
+    },
+    {
+      id: 'org',
+      label: '开通部门与员工账号',
+      done: (data?.adoption.total_employees ?? 0) >= 2,
+      section: 'org',
+      action: '去开通成员',
+    },
+    {
+      id: 'im',
+      label: '三端 IM 接入',
+      done: channelsConfigured > 0,
+      section: 'channels',
+      action: '配置',
+    },
+    {
+      id: 'security',
+      label: '启用防泄密与合规防线',
+      done: true,
+      section: 'security',
+      action: '查看防线',
+    },
+  ]
+  const doneMilestones = setupMilestones.filter((m) => m.done).length
+  const setupPct = Math.round((doneMilestones / setupMilestones.length) * 100)
 
   async function runExecutiveReport(dryRun: boolean, autoDownload = false) {
     setReportBusy(true)
@@ -155,12 +203,16 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
   async function loadAll() {
     setLoading(true)
     try {
-      const [sumRes, gapRes] = await Promise.all([
+      const [sumRes, gapRes, chRes] = await Promise.all([
         apiJSON<ExecSummary>('/api/v1/enterprise/executive-summary'),
         apiJSON<{ items: GapItem[] }>('/api/v1/knowledge-bases/gaps').catch(() => ({ items: [] })),
+        apiJSON<{ items: any[] }>('/api/v1/channels').catch(() => ({ items: [] })),
       ])
       setData(sumRes)
       setGaps(gapRes.items || [])
+      setChannelsConfigured(
+        (chRes.items || []).filter((c: any) => c.enabled || c.configured || c.outbound_webhook_configured).length,
+      )
     } catch (e: any) {
       notify('加载经营数据失败：' + (e?.message || '请检查管理员权限'))
     } finally {
@@ -295,6 +347,65 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
           </pre>
         </div>
       )}
+
+      {/* Enterprise Deployment Readiness Strip */}
+      <div className="rounded-2xl border border-black/[0.08] bg-white px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs font-semibold text-[#18181B]">企业上线落地进度</span>
+            <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[11px] font-semibold text-[#0B7A56]">
+              {doneMilestones} / {setupMilestones.length} 项就绪（{setupPct}%）
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-[#F4F5F7] sm:block">
+              <div
+                className="h-full rounded-full bg-[#0D9468] transition-all"
+                style={{ width: `${setupPct}%` }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setChecklistExpanded((v) => !v)}
+              className="text-[11px] font-medium text-[#71717A] hover:text-[#18181B]"
+            >
+              {checklistExpanded ? '收起' : '展开详情'}
+            </button>
+          </div>
+        </div>
+        {checklistExpanded && (
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            {setupMilestones.map((m) => (
+              <div
+                key={m.id}
+                className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11.5px] ${
+                  m.done
+                    ? 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56]'
+                    : 'border-amber-200 bg-amber-50/50 text-amber-900'
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-1.5 truncate font-medium">
+                  {m.done ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+                  ) : (
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  )}
+                  <span className="truncate">{m.label}</span>
+                </span>
+                {!m.done && m.section && onJumpSection && (
+                  <button
+                    type="button"
+                    onClick={() => onJumpSection(m.section)}
+                    className="shrink-0 rounded-md bg-white px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 shadow-xs transition hover:bg-amber-100"
+                  >
+                    {m.action} →
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* 4 Core KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

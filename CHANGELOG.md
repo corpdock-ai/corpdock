@@ -11,6 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.122] - 2026-12-13
+
+### Added
+- **统一办公模板与团队指令中心**：聊天框底部「模板」浮层全面升级，融合内置 15 个中小企业高频办公模板与企业自定义 `/指令`（带翡翠绿「团队指令」徽章），点击团队指令时自动填入模板并绑定其关联知识库，支持跨分类统一关键词搜索。
+- **企业上线 5 步就绪进度条**：经营驾驶舱顶部新增可折叠「企业上线落地进度」看板，实时核验 AI 对话模型、企业知识库、员工账号、三端 IM 接入与安全合规防线 5 项指标，未完成项支持一键直达对应配置页。
+- **企业备份校验与 RBAC 竞态单测**：在 `enterprise_innovations_test.go` 新增备份校验/导入/自动标签路由权限与零密钥防泄露（`password_hash` 侦测）并发单测。
+
+### Fixed
+- **沙箱文件回复「继续追问」显示边界**：将最新助手回复判定由 `idx === blocks.length - 1` 修正为 `lastAssistantIdx`，确保沙箱生成图表或表格附件后依然正常展示上下文追问建议芯片。
+- **指令浮层大小写检索**：修正 `/` 快捷指令浮层筛选时未统一小写的问题。
+
 ## [0.1.121] - 2026-12-13
 
 ### 性能优化与企业容灾闭环

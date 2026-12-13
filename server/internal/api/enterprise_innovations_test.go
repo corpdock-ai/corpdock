@@ -1,7 +1,10 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +35,17 @@ func TestEvaluateRouteRBAC_NewEnterpriseRoutes(t *testing.T) {
 		{"member blocked enterprise backup export", http.MethodGet, "/api/v1/enterprise/backup/export", member, false},
 		{"dept_admin blocked enterprise backup export", http.MethodGet, "/api/v1/enterprise/backup/export", deptAdmin, false},
 		{"super_admin allowed enterprise backup export", http.MethodGet, "/api/v1/enterprise/backup/export", superAdmin, true},
+
+		{"member blocked enterprise backup validate", http.MethodPost, "/api/v1/enterprise/backup/validate", member, false},
+		{"dept_admin blocked enterprise backup validate", http.MethodPost, "/api/v1/enterprise/backup/validate", deptAdmin, false},
+		{"super_admin allowed enterprise backup validate", http.MethodPost, "/api/v1/enterprise/backup/validate", superAdmin, true},
+
+		{"member blocked enterprise backup import", http.MethodPost, "/api/v1/enterprise/backup/import", member, false},
+		{"dept_admin blocked enterprise backup import", http.MethodPost, "/api/v1/enterprise/backup/import", deptAdmin, false},
+		{"super_admin allowed enterprise backup import", http.MethodPost, "/api/v1/enterprise/backup/import", superAdmin, true},
+
+		{"member blocked KB auto-tag", http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/doc-1/auto-tag", member, false},
+		{"dept_admin allowed KB auto-tag route", http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/doc-1/auto-tag", deptAdmin, true},
 
 		{"member blocked cross-KB doc move", http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/move", member, false},
 		{"dept_admin allowed cross-KB doc move route", http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/move", deptAdmin, true},
@@ -95,4 +109,55 @@ func TestCustomDLPConfidentialTermsConcurrent(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestValidateEnterpriseBackup_SecretDetectionAndFormat(t *testing.T) {
+	srv := &Server{}
+	adminCtx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{
+		UserID: "u-admin", Role: "super_admin", DisplayName: "Leo",
+	})
+	memberCtx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{
+		UserID: "u-member", Role: "member", DisplayName: "小李",
+	})
+
+	// 1. Member blocked -> 403
+	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/enterprise/backup/validate", strings.NewReader(`{}`)).WithContext(memberCtx)
+	rec1 := httptest.NewRecorder()
+	srv.handleValidateEnterpriseBackup(rec1, req1)
+	if rec1.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for member, got %d", rec1.Code)
+	}
+
+	// 2. Wrong format -> 400
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/enterprise/backup/validate", strings.NewReader(`{"format":"other-v1"}`)).WithContext(adminCtx)
+	rec2 := httptest.NewRecorder()
+	srv.handleValidateEnterpriseBackup(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for bad format, got %d", rec2.Code)
+	}
+
+	// 3. Valid zero-secret bundle -> 200 with zero_secret_ok=true
+	goodJSON := `{"format":"corpdock-enterprise-config-backup-v1","version":"0.1.122","agents":[{"id":"a1","slug":"s1","name":"测试"}]}`
+	req3 := httptest.NewRequest(http.MethodPost, "/api/v1/enterprise/backup/validate", strings.NewReader(goodJSON)).WithContext(adminCtx)
+	rec3 := httptest.NewRecorder()
+	srv.handleValidateEnterpriseBackup(rec3, req3)
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("expected 200 for valid backup, got %d: %s", rec3.Code, rec3.Body.String())
+	}
+	var out3 map[string]any
+	_ = json.Unmarshal(rec3.Body.Bytes(), &out3)
+	if ok, _ := out3["zero_secret_ok"].(bool); !ok {
+		t.Fatalf("expected zero_secret_ok=true, got %v", out3)
+	}
+
+	// 4. Bundle containing password_hash -> zero_secret_ok=false
+	leakyJSON := `{"format":"corpdock-enterprise-config-backup-v1","version":"0.1.122","agents":[{"id":"a1","password_hash":"$2a$10$abc"}]}`
+	req4 := httptest.NewRequest(http.MethodPost, "/api/v1/enterprise/backup/validate", strings.NewReader(leakyJSON)).WithContext(adminCtx)
+	rec4 := httptest.NewRecorder()
+	srv.handleValidateEnterpriseBackup(rec4, req4)
+	var out4 map[string]any
+	_ = json.Unmarshal(rec4.Body.Bytes(), &out4)
+	if ok, _ := out4["zero_secret_ok"].(bool); ok {
+		t.Fatalf("expected zero_secret_ok=false when password_hash present, got %v", out4)
+	}
 }

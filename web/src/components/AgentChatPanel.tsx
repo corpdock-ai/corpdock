@@ -1287,7 +1287,15 @@ export default function AgentChatPanel({
                 </div>
               )
             ) : (
-              blocks.map((b, idx) => {
+              (() => {
+                let lastAssistantIdx = -1
+                for (let i = blocks.length - 1; i >= 0; i--) {
+                  if (blocks[i].kind === 'message') {
+                    lastAssistantIdx = i
+                    break
+                  }
+                }
+                return blocks.map((b, idx) => {
                 if (b.kind === 'user') {
                   const parsed = parseUserAttachments(b.content)
                   return (
@@ -1685,7 +1693,7 @@ export default function AgentChatPanel({
                         </div>
                       )}
                       {/* Contextual Smart Follow-Up Chips on Latest Assistant Reply */}
-                      {!compact && !running && idx === blocks.length - 1 && b.content.trim().length > 12 && (
+                      {!compact && !running && idx === lastAssistantIdx && b.content.trim().length > 12 && (
                         <div className="mt-3 flex flex-wrap items-center gap-1.5">
                           <span className="mr-0.5 text-[11px] text-[#A1A1AA]">继续追问：</span>
                           {buildContextualFollowups(
@@ -1708,6 +1716,7 @@ export default function AgentChatPanel({
                   </div>
                 )
               })
+              })()
             )}
 
             {/* Live Streaming Thinking & Reply */}
@@ -1766,7 +1775,7 @@ export default function AgentChatPanel({
                     {pickerMode === 'command'
                       ? '选择常用指令'
                       : pickerMode === 'template'
-                        ? '常用办公提示词模板（点击直接填入）'
+                        ? '办公模板与团队指令（点击直接填入）'
                         : '选择参考资料或技能'}
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -1791,63 +1800,121 @@ export default function AgentChatPanel({
                 </div>
 
                 {pickerMode === 'template' ? (
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap gap-1">
-                      {OFFICE_PROMPT_CATEGORIES.map((cat) => (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => setTemplateCat(cat)}
-                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
-                            templateCat === cat
-                              ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                              : 'bg-[#F4F5F7] text-[#52525B] hover:text-[#18181B]'
-                          }`}
-                        >
-                          {cat}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="grid gap-1.5 sm:grid-cols-2">
-                      {OFFICE_PROMPT_TEMPLATES.filter((t) => {
-                        if (templateCat !== '全部' && t.category !== templateCat) return false
-                        if (!pickerFilter.trim()) return true
-                        const kw = pickerFilter.toLowerCase()
-                        return (
-                          t.title.toLowerCase().includes(kw) ||
-                          t.desc.toLowerCase().includes(kw) ||
-                          t.category.toLowerCase().includes(kw)
-                        )
-                      }).map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => {
-                            setPrompt(t.prompt)
-                            setPickerMode('none')
-                          }}
-                          className="flex flex-col items-start rounded-xl border border-black/[0.06] bg-[#FAFAFB] px-3 py-2 text-left transition hover:border-[#0D9468]/45 hover:bg-[#EEF7F3]/50"
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span className="font-medium text-[#18181B]">{t.title}</span>
-                            <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] text-[#71717A]">
-                              {t.category}
-                            </span>
+                  (() => {
+                    const kw = pickerFilter.trim().toLowerCase()
+                    const categories = [
+                      '全部',
+                      ...(allCommands.length > 0 ? ['团队指令'] : []),
+                      ...OFFICE_PROMPT_CATEGORIES.filter((c) => c !== '全部'),
+                    ]
+                    const matchedCommands =
+                      templateCat === '全部' || templateCat === '团队指令'
+                        ? allCommands.filter(
+                            (c) =>
+                              !kw ||
+                              c.name.toLowerCase().includes(kw) ||
+                              (c.description || '').toLowerCase().includes(kw),
+                          )
+                        : []
+                    const matchedTemplates =
+                      templateCat === '团队指令'
+                        ? []
+                        : OFFICE_PROMPT_TEMPLATES.filter((t) => {
+                            if (templateCat !== '全部' && t.category !== templateCat) return false
+                            if (!kw) return true
+                            return (
+                              t.title.toLowerCase().includes(kw) ||
+                              t.desc.toLowerCase().includes(kw) ||
+                              t.category.toLowerCase().includes(kw)
+                            )
+                          })
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap gap-1">
+                          {categories.map((cat) => (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => setTemplateCat(cat)}
+                              className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                                templateCat === cat
+                                  ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                                  : 'bg-[#F4F5F7] text-[#52525B] hover:text-[#18181B]'
+                              }`}
+                            >
+                              {cat}
+                              {cat === '团队指令' ? ` (${allCommands.length})` : ''}
+                            </button>
+                          ))}
+                        </div>
+                        {matchedCommands.length === 0 && matchedTemplates.length === 0 ? (
+                          <div className="rounded-xl border border-dashed border-black/[0.08] py-5 text-center text-[11.5px] text-[#8E95A2]">
+                            未找到匹配「{pickerFilter}」的模板或团队指令
                           </div>
-                          <span className="mt-0.5 line-clamp-1 text-[11px] text-[#71717A]">{t.desc}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                        ) : (
+                          <div className="grid gap-1.5 sm:grid-cols-2">
+                            {matchedCommands.map((c) => (
+                              <button
+                                key={`team-cmd-${c.id}`}
+                                type="button"
+                                onClick={() => {
+                                  setPrompt(c.prompt_template)
+                                  if (c.kb_ids?.length) {
+                                    setScopedKBs(
+                                      c.kb_ids.map((id) => ({
+                                        id,
+                                        name: allKBs.find((k) => k.id === id)?.name || id,
+                                      })),
+                                    )
+                                  }
+                                  setPickerMode('none')
+                                  setPickerFilter('')
+                                }}
+                                className="flex flex-col items-start rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-2 text-left transition hover:border-[#0D9468] hover:bg-[#EEF7F3]"
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <span className="font-mono font-semibold text-[#0B7A56]">/{c.name}</span>
+                                  <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                                    团队指令
+                                  </span>
+                                </div>
+                                <span className="mt-0.5 line-clamp-1 text-[11px] text-[#52525B]">
+                                  {c.description || '点击快速填入团队标准提示词'}
+                                </span>
+                              </button>
+                            ))}
+                            {matchedTemplates.map((t) => (
+                              <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => {
+                                  setPrompt(t.prompt)
+                                  setPickerMode('none')
+                                  setPickerFilter('')
+                                }}
+                                className="flex flex-col items-start rounded-xl border border-black/[0.06] bg-[#FAFAFB] px-3 py-2 text-left transition hover:border-[#0D9468]/45 hover:bg-[#EEF7F3]/50"
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <span className="font-medium text-[#18181B]">{t.title}</span>
+                                  <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] text-[#71717A]">
+                                    {t.category}
+                                  </span>
+                                </div>
+                                <span className="mt-0.5 line-clamp-1 text-[11px] text-[#71717A]">{t.desc}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()
                 ) : pickerMode === 'command' ? (
                   <div className="space-y-1">
                     {allCommands
-                      .filter(
-                        (c) =>
-                          !pickerFilter ||
-                          c.name.toLowerCase().includes(pickerFilter) ||
-                          c.description.toLowerCase().includes(pickerFilter),
-                      )
+                      .filter((c) => {
+                        const kw = pickerFilter.trim().toLowerCase()
+                        return !kw || c.name.toLowerCase().includes(kw) || c.description.toLowerCase().includes(kw)
+                      })
                       .map((c) => (
                         <button
                           key={c.id}

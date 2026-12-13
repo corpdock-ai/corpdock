@@ -658,7 +658,13 @@ export default function SettingsModal({
             )}
 
             {/* 3. ENTERPRISE GOVERNANCE */}
-            {section === 'executive' && <ExecutiveDashboardPage kbs={kbs} />}
+            {section === 'executive' && (
+              <ExecutiveDashboardPage
+                kbs={kbs}
+                modelsCount={models.length}
+                onJumpSection={(sec) => onChangeSection(sec as SettingsSectionId)}
+              />
+            )}
             {section === 'org' && (
               <EnterprisePage section="org" agents={agents} models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
             )}

@@ -248,7 +248,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
             API 集成与 OpenAI 兼容网关
           </h2>
           <p className="mt-1 text-xs text-[#86909C]">
-            签发绑定企业员工身份的 `cd_sk_...` 密钥，让 Cursor、Dify、n8n、Python 脚本或企业 ERP 通过标准 OpenAI SDK 直接调用企坞 Agent、部门隔离知识库与 33 项工具，并自动执行离职秒停、RPM 限流与积分计费。
+            签发绑定企业员工身份的 <code className="rounded bg-[#F4F5F7] px-1 py-0.5 font-mono text-[11px] text-[#1D2129]">cd_sk_...</code> 密钥，让 Cursor、Dify、n8n、Python 脚本或企业 ERP 通过标准 OpenAI SDK 直接调用企坞助手、部门隔离知识库与 33 项工具，并自动执行离职秒停、频率限流与积分计费。
           </p>
         </div>
         <div className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-1.5 text-right">
@@ -421,7 +421,13 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
       <div className="overflow-hidden rounded-xl border border-[#EAECEF] bg-white">
         <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-3">
           <div className="text-xs font-semibold text-[#1D2129]">已签发密钥列表（{keys.length}）</div>
-          <div className="text-[11px] text-[#86909C]">支持 `/v1/models` · `/v1/chat/completions`（含 SSE 流式）</div>
+          <div className="flex items-center gap-1.5 text-[11px] text-[#86909C]">
+            <span>支持</span>
+            <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10.5px] text-[#4E5969]">/v1/models</code>
+            <span>·</span>
+            <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10.5px] text-[#4E5969]">/v1/chat/completions</code>
+            <span>（含 SSE 流式）</span>
+          </div>
         </div>
         {loading ? (
           <div className="p-6 text-center text-xs text-[#86909C]">加载中...</div>

@@ -168,6 +168,9 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 	savingsPct := 0
 	if saasMonthly > 0 {
 		savingsPct = int(math.Round((savedMonthly / saasMonthly) * 100))
+		if actualMonthly > 0 && savingsPct >= 100 {
+			savingsPct = 99
+		}
 	}
 
 	adoptPct := 0
@@ -1878,7 +1881,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.121",
+		"version":     "0.1.122",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
