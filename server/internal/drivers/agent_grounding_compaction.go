@@ -114,14 +114,18 @@ func CompactInLoopMessages(msgs []*schema.Message, triggerBudget int) ([]*schema
 		protectTailStart = 1
 	}
 
-	// Stage 1: Micro-prune large historical Tool results (> 600 runes)
+	// Stage 1: Micro-prune large historical Tool results (> 600 runes; > 2400 for high-density subagent/plan tools)
 	for i := 1; i < protectTailStart; i++ {
 		m := out[i]
 		if m == nil || m.Role != schema.Tool {
 			continue
 		}
 		runes := []rune(m.Content)
-		if len(runes) <= 600 {
+		threshold := 600
+		if isHighDensityProtectedTool(m.ToolName) {
+			threshold = 2400
+		}
+		if len(runes) <= threshold {
 			continue
 		}
 		head := string(runes[:320])

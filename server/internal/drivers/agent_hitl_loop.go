@@ -261,8 +261,20 @@ func (g *ToolLoopGuard) Record(toolName, argsJSON string, ok bool) LoopGuardResu
 	return LoopGuardResult{}
 }
 
+// isHighDensityProtectedTool returns true for synthesis/plan tools whose outputs are already dense
+// and should not be prematurely folded by Stage 1 anti-context-rot pruning.
+func isHighDensityProtectedTool(name string) bool {
+	switch strings.TrimSpace(name) {
+	case "delegate_subagent", "todo_write", "ask_user":
+		return true
+	default:
+		return false
+	}
+}
+
 // PruneStaleToolMessages proactively folds oversized tool outputs older than the most recent
 // keepRecentToolMsgs tool messages (Cline/Claude-Code style anti-context-rot pruning).
+// High-density synthesis & plan tools (delegate_subagent, todo_write, ask_user) receive a higher ceiling.
 // It returns a shallow copy of the slice without mutating the original messages.
 func PruneStaleToolMessages(msgs []*schema.Message, keepRecentToolMsgs int) ([]*schema.Message, int) {
 	if keepRecentToolMsgs < 2 {
@@ -288,7 +300,17 @@ func PruneStaleToolMessages(msgs []*schema.Message, keepRecentToolMsgs int) ([]*
 	for i, m := range msgs {
 		if m != nil && pruneSet[i] {
 			runes := []rune(m.Content)
-			if len(runes) > 950 {
+			if isHighDensityProtectedTool(m.ToolName) {
+				if len(runes) > 4000 {
+					cp := *m
+					head := strings.TrimSpace(string(runes[:1200]))
+					tail := strings.TrimSpace(string(runes[len(runes)-400:]))
+					cp.Content = fmt.Sprintf("%s\n\n…[上下文裁剪已适度压缩较早 %s 摘要，原长 %d 字符]…\n\n%s", head, m.ToolName, len(runes), tail)
+					out[i] = &cp
+					pruned++
+					continue
+				}
+			} else if len(runes) > 950 {
 				cp := *m
 				head := strings.TrimSpace(string(runes[:340]))
 				cp.Content = fmt.Sprintf("%s\n\n…[上下文裁剪已折叠较早工具输出，原长 %d 字符；关键信息已在后续推理中消化，如需复核请重新调用]", head, len(runes))

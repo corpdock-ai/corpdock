@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Archive,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Download,
   Gauge,
   Loader2,
@@ -52,6 +54,7 @@ export default function ContextInspectorPopover({
   const [clearingTrust, setClearingTrust] = useState(false)
   const [focus, setFocus] = useState('')
   const [summaryOpen, setSummaryOpen] = useState(false)
+  const [copiedSummary, setCopiedSummary] = useState(false)
   const [pinOpen, setPinOpen] = useState(false)
   const [pinDraft, setPinDraft] = useState('')
   const [savingPin, setSavingPin] = useState(false)
@@ -542,6 +545,19 @@ export default function ContextInspectorPopover({
                     查看当前压缩记忆摘要
                   </span>
                   {summaryOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(stats.latest_summary || '').catch(() => {})
+                    setCopiedSummary(true)
+                    setTimeout(() => setCopiedSummary(false), 1800)
+                  }}
+                  title="复制当前结构化压缩摘要"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-200/80 bg-white px-2 py-0.5 text-[10px] font-medium text-indigo-700 hover:bg-indigo-50"
+                >
+                  {copiedSummary ? <Check className="h-2.5 w-2.5 text-emerald-600" /> : <Copy className="h-2.5 w-2.5" />}
+                  {copiedSummary ? '已复制' : '复制'}
                 </button>
                 <button
                   type="button"

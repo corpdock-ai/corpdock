@@ -229,3 +229,25 @@ func TestInferModelContextWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestPruneStaleToolMessagesProtectsSubagentAndTodo(t *testing.T) {
+	subBrief := "子专家精炼调研结论：" + strings.Repeat("一线城市住宿上限550元，餐补100元。", 80) // ~1500 runes
+	noisyKB := "冗长原文切片：" + strings.Repeat("历史制度附录明细内容。", 120)          // ~1300 runes
+	msgs := []*schema.Message{
+		schema.SystemMessage("sys"),
+		schema.ToolMessage(subBrief, "c1", schema.WithToolName("delegate_subagent")),
+		schema.ToolMessage(noisyKB, "c2", schema.WithToolName("kb_search")),
+		schema.ToolMessage("recent-1", "c3", schema.WithToolName("kb_search")),
+		schema.ToolMessage("recent-2", "c4", schema.WithToolName("kb_search")),
+	}
+	out, pruned := PruneStaleToolMessages(msgs, 2)
+	if pruned != 1 {
+		t.Fatalf("expected exactly 1 pruned message (kb_search only), got %d", pruned)
+	}
+	if out[1].Content != subBrief {
+		t.Fatalf("delegate_subagent 1500-rune synthesis must NOT be prematurely pruned")
+	}
+	if !strings.Contains(out[2].Content, "上下文裁剪已折叠") {
+		t.Fatalf("stale noisy kb_search output should be pruned, got %q", out[2].Content)
+	}
+}
