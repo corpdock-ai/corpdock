@@ -109,7 +109,7 @@ export default function CommandPaletteModal({
 
   const entries = useMemo<CommandEntry[]>(() => {
     const list: CommandEntry[] = [
-      { id: 'nav-chat', group: '常用功能', label: '新对话', hint: '分屏预览与边看边改、人工确认卡改参放行、/compact 压缩、/pin 固定规则、/plan 与 /ask 模式', icon: MessageSquare, action: () => onNavigateDaily('chat') },
+      { id: 'nav-chat', group: '常用功能', label: '新对话', hint: '分屏预览与边看边改、人工确认卡改参放行、/compact 压缩、/uncompact 撤销、/pin 固定规则、/plan 与 /ask 模式', icon: MessageSquare, action: () => onNavigateDaily('chat') },
       { id: 'nav-portal', group: '常用功能', label: '应用广场', hint: '常用助手与团队快捷模板', icon: LayoutGrid, action: () => onNavigateDaily('portal') },
       { id: 'nav-kb', group: '常用功能', label: '知识库与权限矩阵', hint: '公司资料、知识库×部门 RBAC 权限矩阵 CSV、历史版本回滚与网页一键同步', icon: Database, action: () => onNavigateDaily('knowledge') },
       { id: 'nav-wiki', group: '常用功能', label: '团队文档', hint: '团队协作文档、双链图谱与质量巡检 CSV 导出', icon: BookOpen, action: () => onNavigateDaily('wiki') },
@@ -135,7 +135,7 @@ export default function CommandPaletteModal({
       { id: 'set-org', group: '系统设置', label: '成员、部门水位与批量调岗', hint: '部门额度水位卡、花名册 CSV、批量调岗、强制踢下线与入离职一键包', icon: Users, action: () => onOpenSettings('org') },
       { id: 'set-billing', group: '系统设置', label: '用量、降级与月度预测简报', hint: '按部门调额、80% 自动切经济模型、A4 费用报表 PDF 与月度预测简报', icon: Coins, action: () => onOpenSettings('billing') },
       { id: 'set-security', group: '系统设置', label: '安全合规、DLP 预设与外链管控', hint: '合规证明 PDF、举证 ZIP、审批导出、行业 DLP 预设包与外链熔断', icon: ShieldCheck, action: () => onOpenSettings('security') },
-      { id: 'set-traces', group: '系统设置', label: '使用记录、安全风控雷达与审计', hint: '近 7 日安全风控雷达、审计留存核验、调用追踪与一键固化 FAQ', icon: Activity, action: () => onOpenSettings('traces_audit') },
+      { id: 'set-traces', group: '系统设置', label: '使用记录、安全风控雷达与审计', hint: '调用追踪（人工确认 / 子专家 / 上下文压缩 / KV 缓存筛选）、7 日安全雷达、审计留存与固化 FAQ', icon: Activity, action: () => onOpenSettings('traces_audit') },
       { id: 'set-memory', group: '系统设置', label: '个人偏好记忆', hint: '搜索并导出个人长期记忆 Markdown', icon: Brain, action: () => onOpenSettings('memory') },
       { id: 'set-creds', group: '系统设置', label: '密钥管理与 90 天轮换雷达', hint: '安全托管外部系统访问密钥与 90 天密钥轮换提醒', icon: KeyRound, action: () => onOpenSettings('credentials') },
       { id: 'set-about', group: '系统设置', label: '实时遥测、6 维就绪度与配置快照', hint: '6 维企业生产就绪度评分、零 Grafana 性能遥测、排障快照与零密钥配置备份', icon: Info, action: () => onOpenSettings('about') },
