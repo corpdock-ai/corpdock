@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.146] - 2026-12-13
+
+### Changed
+- **全站文档阅读抽屉与 FAQ 列表去技术化收口**：将 `DocumentPreviewDrawer.tsx`、`KBFAQWorkbench.tsx` 与 `KnowledgePage.tsx` 残余的解析器原始标识与 `1024d 向量`/`pgvector` 提示全面替换为员工友好的中文办公文案；同步收官 6 份核心公开文档与 6 小时持续迭代验收日志至 `v0.1.146`（56 轮交付、123 项冒烟、20 项前端单测全绿）。
+
 ## [0.1.145] - 2026-12-13
 
 ### Changed

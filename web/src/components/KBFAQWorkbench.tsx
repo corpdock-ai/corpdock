@@ -290,7 +290,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
                 {e.has_vector && (
                   <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">
                     <CheckCircle2 className="h-2.5 w-2.5" />
-                    1024d 向量
+                    语义已索引
                   </span>
                 )}
                 {e.is_recommended && (

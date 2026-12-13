@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { KBDocDetailItem, apiJSON } from '../lib/api'
+import { humanizeParserLabel } from '../lib/parserLabel'
 import RichMarkdown from './RichMarkdown'
 
 interface Props {
@@ -137,8 +138,11 @@ export default function DocumentPreviewDrawer({
                   {doc?.filename || '加载文档中...'}
                 </h3>
                 {doc?.parser_used && (
-                  <span className="shrink-0 rounded bg-[#F5F6F8] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                    {doc.parser_used}
+                  <span
+                    className="shrink-0 rounded bg-[#F5F6F8] px-2 py-0.5 text-[10px] text-[#4E5969]"
+                    title={doc.parser_used}
+                  >
+                    {humanizeParserLabel(doc.parser_used)}
                   </span>
                 )}
               </div>
@@ -158,7 +162,7 @@ export default function DocumentPreviewDrawer({
                   {doc.object_key && (
                     <>
                       <span>·</span>
-                      <span className="font-mono text-[10px]">RustFS 原件已归档</span>
+                      <span className="text-[10px]">原件已安全归档</span>
                     </>
                   )}
                   {doc.owner_name && (

@@ -400,7 +400,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
     setDocFilename('')
     setDocContent('')
     setShowPasteDoc(false)
-    notify('文档已完成标题重叠切片与 pgvector 向量化入库')
+    notify('文档已完成智能切片与语义索引入库')
     loadDocs(selectedKB.id)
     refreshKBs()
   }
@@ -568,7 +568,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
     try {
       const url = kbId ? `/api/v1/knowledge-bases/reindex?kb_id=${kbId}` : '/api/v1/knowledge-bases/reindex'
       const res = await apiJSON<{ ok: boolean; message?: string; error?: string }>(url, { method: 'POST' })
-      notify(res.ok ? res.message || 'pgvector 向量重索引完成' : `失败：${res.error}`)
+      notify(res.ok ? res.message || '本库语义重索引完成' : `失败：${res.error}`)
       refreshKBs()
       if (selectedKB) loadDocs(selectedKB.id)
     } finally {
@@ -1802,7 +1802,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                     </span>
                     {searchResult.rerank_driver && (
                       <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-violet-700">
-                        Rerank: {searchResult.rerank_driver}
+                        精排引擎：{searchResult.rerank_driver}
                       </span>
                     )}
                     {searchResult.hyde_used && (
