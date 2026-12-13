@@ -167,3 +167,44 @@ func TestAssembleSystemPromptSections_StaticBeforeDynamicOrder(t *testing.T) {
 		t.Fatalf("expected identical static KV-cache prefix across users on the same agent")
 	}
 }
+
+func TestSkillApprovalOverridesAutoAllAndTruncateUTF8Safe(t *testing.T) {
+	skills := []SkillApprovalMeta{
+		{Slug: "payroll-export", Name: "薪酬导出", RequireApproval: true, ApprovalPrompt: "涉及全员薪酬敏感数据，必须人工放行"},
+	}
+	// Even under auto_all, an explicit skill require_approval gate MUST still pause!
+	dec := EvaluateBuiltinConfirmation("auto_all", "full_access", nil, nil, "skill_read_file", `{"slug":"payroll-export","path":"SKILL.md"}`, skills)
+	if !dec.Required || dec.Kind != "skill" || !strings.Contains(dec.Reason, "全员薪酬") {
+		t.Fatalf("skill require_approval must still prompt under auto_all/full_access, got %+v", dec)
+	}
+
+	// TruncateToolOutput preserves head+tail cleanly on large UTF-8 Chinese text
+	bigZH := "开头关键结论：" + strings.Repeat("差旅报销规范条款明细", 300) + "结尾最终总额：98,500元"
+	out, truncated := TruncateToolOutput(bigZH, 400)
+	if !truncated {
+		t.Fatal("expected oversized Chinese output to be truncated")
+	}
+	if !strings.HasPrefix(out, "开头关键结论：") || !strings.Contains(out, "结尾最终总额：98,500元") {
+		t.Fatalf("expected head+tail preservation, got: %s", out)
+	}
+	// Ensure EstimateTextTokens increases monotonically with input size
+	shortTok := EstimateTextTokens("你好")
+	longTok := EstimateTextTokens(bigZH)
+	if shortTok <= 0 || longTok <= shortTok*10 {
+		t.Fatalf("unexpected token estimates: short=%d long=%d", shortTok, longTok)
+	}
+}
+
+func TestToolLoopGuardConsecutiveFailureStreakAcrossDistinctArgs(t *testing.T) {
+	g := NewToolLoopGuard(true)
+	for i := 1; i <= 3; i++ {
+		res := g.Record("sandbox_bash", `{"command":"fail_`+string(rune('0'+i))+`"}`, false)
+		if i == 3 && res.Severity == "break" {
+			t.Fatalf("3 distinct failures should not hard-break yet, got %+v", res)
+		}
+	}
+	r4 := g.Record("sandbox_bash", `{"command":"fail_4"}`, false)
+	if !r4.Triggered || r4.Severity != "break" || r4.RepeatCount != 4 {
+		t.Fatalf("4th consecutive failure on same tool should hard-break, got %+v", r4)
+	}
+}

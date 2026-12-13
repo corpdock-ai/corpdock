@@ -797,6 +797,17 @@ export default function AgentsWorkbench({
                         >
                           {ag.sandbox_enabled ? '● Docker 沙箱' : '○ 纯 RAG'}
                         </span>
+                        <span
+                          className="rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]"
+                          title={`单次最大自主循环 ${ag.max_iterations || 12} 轮 · 自动压缩阈值 ${ag.compaction_threshold_pct || 75}%`}
+                        >
+                          {ag.max_iterations || 12} 轮
+                        </span>
+                        {ag.approval_policy === 'confirm_writes' && (
+                          <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                            写入确认
+                          </span>
+                        )}
                         {(ag.channels || []).slice(0, 3).map((ch) => (
                           <span
                             key={ch}
