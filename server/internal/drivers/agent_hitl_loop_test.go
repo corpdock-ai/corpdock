@@ -251,3 +251,28 @@ func TestPruneStaleToolMessagesProtectsSubagentAndTodo(t *testing.T) {
 		t.Fatalf("stale noisy kb_search output should be pruned, got %q", out[2].Content)
 	}
 }
+
+func TestStepBudgetSoftLandingNotice(t *testing.T) {
+	noTools := []*schema.Message{schema.SystemMessage("sys"), schema.UserMessage("hi")}
+	withTool := []*schema.Message{
+		schema.SystemMessage("sys"),
+		schema.UserMessage("调研制度"),
+		schema.ToolMessage("北京住宿上限 550 元", "tc-1"),
+	}
+	if ShouldInjectStepBudgetNotice(1, 12, withTool) {
+		t.Fatalf("step 1 should not trigger budget notice")
+	}
+	if ShouldInjectStepBudgetNotice(3, 3, withTool) {
+		t.Fatalf("maxSteps < 4 should not trigger budget notice")
+	}
+	if ShouldInjectStepBudgetNotice(12, 12, noTools) {
+		t.Fatalf("history without tool outputs should not trigger budget notice")
+	}
+	if !ShouldInjectStepBudgetNotice(12, 12, withTool) {
+		t.Fatalf("final step with tool history should trigger soft-landing budget notice")
+	}
+	notice := BuildStepBudgetNotice(12, 12)
+	if !strings.Contains(notice, "12 / 12") || !strings.Contains(notice, "<runtime_budget>") {
+		t.Fatalf("unexpected budget notice: %q", notice)
+	}
+}

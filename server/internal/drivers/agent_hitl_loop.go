@@ -375,3 +375,26 @@ func InferModelContextWindow(modelID string) int {
 		return 128000
 	}
 }
+
+// ShouldInjectStepBudgetNotice returns true on the final autonomous loop turn of a multi-step
+// run (maxSteps >= 4) when at least one tool output already exists in the message history,
+// allowing the model to gracefully synthesize its final answer instead of wasting the last step.
+func ShouldInjectStepBudgetNotice(step, maxSteps int, msgs []*schema.Message) bool {
+	if maxSteps < 4 || step != maxSteps {
+		return false
+	}
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i] != nil && msgs[i].Role == schema.Tool {
+			return true
+		}
+	}
+	return false
+}
+
+// BuildStepBudgetNotice produces a concise, KV-cache-safe tail reminder for the final loop step.
+func BuildStepBudgetNotice(step, maxSteps int) string {
+	return fmt.Sprintf(
+		"<runtime_budget>\n当前已进入本轮任务的最后 1 个自主步骤（第 %d / %d 步）。请优先基于已掌握的工具证据直接给出清晰、结构化、实事求是的最终答复；除非极度必要，请勿再发起低价值重复查询。\n</runtime_budget>",
+		step, maxSteps,
+	)
+}

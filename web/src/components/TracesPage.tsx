@@ -492,6 +492,30 @@ export default function TracesPage({
                 在工作台打开会话
               </button>
             )}
+            {detail.session_id && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const bundle = await apiJSON<Record<string, any>>(
+                      `/api/v1/sessions/${encodeURIComponent(detail.session_id)}/debug-bundle`,
+                    )
+                    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8;' })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `corpdock-debug-${detail.session_id}.json`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                  } catch {}
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                title="一键下载该会话完整零密钥运行诊断包（含上下文快照、审批流与轨迹，自动脱敏）"
+              >
+                <Download className="h-3 w-3" />
+                会话诊断包
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

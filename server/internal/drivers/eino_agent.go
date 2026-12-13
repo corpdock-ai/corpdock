@@ -1331,6 +1331,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		if step >= 2 {
 			injectSteers(step)
 		}
+		if ShouldInjectStepBudgetNotice(step, maxSteps, messages) {
+			messages = append(messages, schema.UserMessage(BuildStepBudgetNotice(step, maxSteps)))
+		}
 		// Proactive Cline-style anti-context-rot pruning of stale oversized tool outputs
 		// (keeps latest 4 tool outputs 100% verbatim while folding older huge payloads)
 		callMsgs, prunedStale := PruneStaleToolMessages(messages, 4)
