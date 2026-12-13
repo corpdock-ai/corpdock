@@ -66,11 +66,14 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 		BudgetPct   int     `json:"budget_pct"`
 	}
 	type agentRank struct {
-		ID         string `json:"id"`
-		Name       string `json:"name"`
-		Queries30d int    `json:"queries_30d"`
-		AvgMs      int    `json:"avg_ms"`
-		Tokens     int64  `json:"tokens"`
+		ID              string  `json:"id"`
+		Name            string  `json:"name"`
+		Queries30d      int     `json:"queries_30d"`
+		AvgMs           int     `json:"avg_ms"`
+		Tokens          int64   `json:"tokens"`
+		Credits30d      float64 `json:"credits_30d"`
+		EstCNY          float64 `json:"est_cny"`
+		SatisfactionPct int     `json:"satisfaction_pct"`
 	}
 	type trendPoint struct {
 		Date    string  `json:"date"`
@@ -281,14 +284,17 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 	}
 	resp["departments"] = depts
 
-	// Top Agents in last 30 days
+	// Top Agents in last 30 days (with credits, est CNY cost, and thumbs-up satisfaction rate)
 	topAgents := make([]agentRank, 0)
 	if rows, err := s.store.Pool.Query(ctx, fmt.Sprintf(`
 		SELECT COALESCE(t.agent_id, 'default'),
 		       COALESCE(a.name, '通用办公助手'),
 		       COUNT(*) AS qcnt,
 		       COALESCE(AVG(t.duration_ms)::INT, 0),
-		       COALESCE(SUM(t.tokens_used), 0)
+		       COALESCE(SUM(t.tokens_used), 0),
+		       COALESCE(SUM(t.cost_credits), 0),
+		       COUNT(*) FILTER (WHERE t.feedback_rating > 0),
+		       COUNT(*) FILTER (WHERE t.feedback_rating <> 0)
 		FROM traces t
 		LEFT JOIN agents a ON a.id = t.agent_id
 		LEFT JOIN users u ON u.id = t.user_id
@@ -296,11 +302,18 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 		  AND t.channel <> 'eval'
 		  AND (%s)
 		GROUP BY COALESCE(t.agent_id, 'default'), COALESCE(a.name, '通用办公助手')
-		ORDER BY qcnt DESC LIMIT 6
+		ORDER BY qcnt DESC LIMIT 8
 	`, userWhere), userArgs...); err == nil {
 		for rows.Next() {
 			var ar agentRank
-			if rows.Scan(&ar.ID, &ar.Name, &ar.Queries30d, &ar.AvgMs, &ar.Tokens) == nil {
+			var upCntAgent, ratedCntAgent int
+			if rows.Scan(&ar.ID, &ar.Name, &ar.Queries30d, &ar.AvgMs, &ar.Tokens, &ar.Credits30d, &upCntAgent, &ratedCntAgent) == nil {
+				ar.Credits30d = math.Round(ar.Credits30d*1000) / 1000
+				ar.EstCNY = math.Round(ar.Credits30d*0.10*100) / 100
+				ar.SatisfactionPct = 100
+				if ratedCntAgent > 0 {
+					ar.SatisfactionPct = int(math.Round(float64(upCntAgent) * 100 / float64(ratedCntAgent)))
+				}
 				topAgents = append(topAgents, ar)
 			}
 		}
@@ -1882,7 +1895,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.165",
+		"version":     "0.1.166",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",

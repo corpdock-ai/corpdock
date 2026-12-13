@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   ExternalLink,
   History,
   Pause,
@@ -23,6 +24,7 @@ import {
   formatMs,
 } from '../lib/api'
 import { describeCronCN, parseCronPreview } from '../lib/cronPreview'
+import { buildAutomationRunsCSV, summarizeAutomationRuns } from '../lib/automationAnalytics'
 
 function channelLabelCN(c: string): string {
   switch ((c || '').toLowerCase()) {
@@ -165,6 +167,33 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
     setFWebhooks(a.webhook_targets || [])
     setFEnabled(a.enabled)
     setModalOpen(true)
+  }
+
+  function openClone(a: AutomationItem) {
+    setEditingId('')
+    setFName(`${a.name}（副本）`)
+    setFAgentId(a.agent_id || agents[0]?.id || '')
+    setFPreset(a.schedule_preset || 'custom')
+    setFCron(a.cron_expr || '0 9 * * *')
+    setFPrompt(a.prompt)
+    setFChannels([...(a.push_channels || ['web'])])
+    setFWebhooks((a.webhook_targets || []).map((w) => ({ ...w })))
+    setFEnabled(true)
+    setModalOpen(true)
+    notify('已复制任务配置，修改部门或群推送后即可保存为新任务')
+  }
+
+  function exportRunsCSV() {
+    if (!runsTarget || runs.length === 0) return
+    const csv = buildAutomationRunsCSV(runsTarget.name, runs)
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-automation-${runsTarget.id}-runs.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify('已导出定时任务运行日志 CSV（UTF-8 BOM）')
   }
 
   async function saveAutomation() {
@@ -390,6 +419,15 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                 )}
               </div>
               <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => openClone(a)}
+                  title="一键克隆此定时任务配置给其他部门使用"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                >
+                  <Copy className="h-3 w-3" />
+                  克隆
+                </button>
                 <button
                   onClick={() => openEdit(a)}
                   className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
@@ -708,15 +746,54 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                 <h2 className="text-sm font-semibold text-[#1D2129]">运行日志 · {runsTarget.name}</h2>
                 <p className="text-[11px] text-[#86909C]">Cron: {runsTarget.cron_expr} · 每次触发全链路可溯源</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setRunsTarget(null)}
-                aria-label="关闭运行日志抽屉"
-                className="text-[#86909C] hover:text-[#1D2129]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                {runs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={exportRunsCSV}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  >
+                    <Download className="h-3 w-3" />
+                    导出 CSV
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRunsTarget(null)}
+                  aria-label="关闭运行日志抽屉"
+                  className="text-[#86909C] hover:text-[#1D2129]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
+            {!loadingRuns && runs.length > 0 && (() => {
+              const health = summarizeAutomationRuns(runs)
+              return (
+                <div className="grid grid-cols-4 gap-2 border-b border-[#F2F3F5] bg-[#FAFAFB] px-5 py-3 text-xs">
+                  <div className="rounded-lg border border-black/[0.05] bg-white px-2.5 py-2">
+                    <div className="text-[10px] text-[#86909C]">累计运行</div>
+                    <div className="mt-0.5 font-semibold text-[#1D2129]">{health.total} 次</div>
+                  </div>
+                  <div className="rounded-lg border border-black/[0.05] bg-white px-2.5 py-2">
+                    <div className="text-[10px] text-[#86909C]">执行成功率</div>
+                    <div className={`mt-0.5 font-semibold ${health.successRatePct >= 90 ? 'text-[#0B7A56]' : 'text-amber-600'}`}>
+                      {health.successRatePct}% ({health.successCount}/{health.total})
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-black/[0.05] bg-white px-2.5 py-2">
+                    <div className="text-[10px] text-[#86909C]">平均 / P95 耗时</div>
+                    <div className="mt-0.5 font-semibold text-[#1D2129]">
+                      {formatMs(health.avgDurationMs)} / {formatMs(health.p95DurationMs)}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-black/[0.05] bg-white px-2.5 py-2">
+                    <div className="text-[10px] text-[#86909C]">办公群送达</div>
+                    <div className="mt-0.5 font-semibold text-indigo-700">{health.webhookDeliveredCount} 次</div>
+                  </div>
+                </div>
+              )
+            })()}
             <div className="flex-1 space-y-3 overflow-y-auto p-5">
               {loadingRuns && <div className="text-center text-xs text-[#86909C]">加载中...</div>}
               {!loadingRuns && runs.length === 0 && (

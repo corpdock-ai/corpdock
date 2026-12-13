@@ -819,6 +819,20 @@ check("member blocked batch-reviewing KB documents -> 403", c == 403, f"got {c}"
 c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-finance/documents/batch-review", token=t_sales, body={"doc_ids": ["doc-1"]})
 check("sales blocked batch-reviewing cross-dept kb-finance documents -> 403", c == 403, f"got {c}")
 
+# 16n. Sprint 76: Executive Agent ROI Leaderboard (credits & satisfaction) & Automations API
+c, b, _ = http_req("GET", "/api/v1/enterprise/executive-summary?refresh=1", token=t_admin)
+ex76 = json.loads(b) if c == 200 else {}
+ta76 = ex76.get("top_agents", [])
+check(
+    "executive-summary returns enriched top_agents ROI fields (credits_30d/est_cny/satisfaction_pct) -> 200",
+    c == 200 and isinstance(ta76, list) and (len(ta76) == 0 or ("credits_30d" in ta76[0] and "satisfaction_pct" in ta76[0])),
+    f"status={c} count={len(ta76)}",
+)
+
+c, b, _ = http_req("GET", "/api/v1/automations", token=t_admin)
+auto76 = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/automations returns scheduled tasks list -> 200", c == 200 and isinstance(auto76.get("items"), list), f"status={c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

@@ -74,6 +74,9 @@ interface ExecSummary {
     queries_30d: number
     avg_ms: number
     tokens: number
+    credits_30d?: number
+    est_cny?: number
+    satisfaction_pct?: number
   }>
   daily_trend: Array<{
     date: string
@@ -593,9 +596,48 @@ export default function ExecutiveDashboardPage({
         </div>
 
         <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
-          <div className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-[#18181B]">
-            <Bot className="h-4 w-4 text-[#0D9468]" />
-            热门助手排行（30 天）
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-sm font-semibold text-[#18181B]">
+              <Bot className="h-4 w-4 text-[#0D9468]" />
+              助手活跃与性价比排行（30 天）
+            </div>
+            {(data?.top_agents || []).length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const list = data?.top_agents || []
+                  const esc = (v: any) => {
+                    const s = String(v ?? '')
+                    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+                    return `"${safe.replace(/"/g, '""')}"`
+                  }
+                  const headers = ['排名', '助手名称', '30日提问量', '平均耗时(s)', 'Token消耗', '30日积分', '估算费用(元)', '好评率(%)']
+                  const rows = list.map((ag, idx) => [
+                    idx + 1,
+                    ag.name,
+                    ag.queries_30d,
+                    (ag.avg_ms / 1000).toFixed(2),
+                    ag.tokens,
+                    (ag.credits_30d ?? 0).toFixed(3),
+                    (ag.est_cny ?? 0).toFixed(2),
+                    ag.satisfaction_pct ?? 100,
+                  ])
+                  const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\r\n')
+                  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  a.download = `corpdock-agent-leaderboard-${new Date().toISOString().slice(0, 10)}.csv`
+                  a.click()
+                  URL.revokeObjectURL(url)
+                  notify('已导出 30 日助手性价比排行榜 CSV')
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-black/[0.08] bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
+              >
+                <Download className="h-3 w-3" />
+                CSV
+              </button>
+            )}
           </div>
           <div className="space-y-2.5">
             {(data?.top_agents || []).length === 0 ? (
@@ -606,15 +648,24 @@ export default function ExecutiveDashboardPage({
                   key={ag.id + idx}
                   className="flex items-center justify-between gap-2 rounded-xl bg-[#F8F9FA] px-3 py-2.5 text-xs"
                 >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white font-mono text-[10.5px] font-semibold text-[#52525B]">
-                      {idx + 1}
-                    </span>
-                    <span className="truncate font-medium text-[#18181B]">{ag.name}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white font-mono text-[10.5px] font-semibold text-[#52525B]">
+                        {idx + 1}
+                      </span>
+                      <span className="truncate font-medium text-[#18181B]">{ag.name}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-7 text-[10px] text-[#71717A]">
+                      <span>{(ag.avg_ms / 1000).toFixed(1)}s</span>
+                      <span>·</span>
+                      <span>¥{(ag.est_cny ?? 0).toFixed(2)}</span>
+                      <span>·</span>
+                      <span className="text-[#0B7A56]">好评 {ag.satisfaction_pct ?? 100}%</span>
+                    </div>
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="font-semibold text-[#0B7A56]">{ag.queries_30d} 次</div>
-                    <div className="text-[10px] text-[#8E95A2]">{(ag.avg_ms / 1000).toFixed(1)}s</div>
+                    <div className="text-[10px] text-[#8E95A2]">{(ag.credits_30d ?? 0).toFixed(1)} 积分</div>
                   </div>
                 </div>
               ))
