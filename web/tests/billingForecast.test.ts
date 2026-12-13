@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { forecastMonthEndBilling } from '../src/lib/billingForecast.ts'
+import { buildBillingForecastMarkdown, forecastMonthEndBilling } from '../src/lib/billingForecast.ts'
 
 test('forecastMonthEndBilling extrapolates monthly burn rate and flags overspend departments', () => {
   const res = forecastMonthEndBilling(
@@ -31,4 +31,26 @@ test('forecastMonthEndBilling clamps out-of-range dayOfMonth safely', () => {
   const res = forecastMonthEndBilling([{ id: 'd1', name: '研发部', budget_usd: 50, used_usd: 45 }], 0, 30)
   assert.equal(res.dayOfMonth, 1)
   assert.ok(res.atRiskDepts.length === 1)
+})
+
+test('buildBillingForecastMarkdown lists at-risk departments with projected percentages', () => {
+  const fc = forecastMonthEndBilling([{ id: 's1', name: '销售一部', budget_usd: 100, used_usd: 60 }], 15, 30)
+  const md = buildBillingForecastMarkdown(fc, '2026-12-13')
+  assert.ok(md.includes('# 企业 AI 月度费用预测简报（CorpDock 企坞）'))
+  assert.ok(md.includes('高消耗预警部门（1 个）'))
+  assert.ok(md.includes('销售一部'))
+  assert.ok(md.includes('120%'))
+})
+
+test('buildBillingForecastMarkdown outputs clean healthy verdict when no departments are at risk', () => {
+  const fc = forecastMonthEndBilling([{ id: 'f1', name: '财务部', budget_usd: 200, used_usd: 20 }], 15, 30)
+  const md = buildBillingForecastMarkdown(fc, '2026-12-13')
+  assert.ok(md.includes('安全水位以内'))
+  assert.ok(!md.includes('高消耗预警部门'))
+})
+
+test('buildBillingForecastMarkdown includes estimated CNY conversion', () => {
+  const fc = forecastMonthEndBilling([{ id: 'r1', name: '研发部', budget_usd: 100, used_usd: 10 }], 15, 30)
+  const md = buildBillingForecastMarkdown(fc, '2026-12-13')
+  assert.ok(md.includes('¥144.00'))
 })

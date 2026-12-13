@@ -75,3 +75,38 @@ export function forecastMonthEndBilling(
     atRiskDepts,
   }
 }
+
+/**
+ * Render a clean Chinese Markdown monthly AI cost forecast brief suitable for
+ * pasting directly into Feishu / DingTalk / WeCom finance or leadership groups.
+ */
+export function buildBillingForecastMarkdown(fc: MonthEndBillingForecast, reportDate?: string): string {
+  const dateStr = reportDate || new Date().toISOString().slice(0, 10)
+  const estCNY = Math.round(fc.projectedTotalUsd * 7.2 * 100) / 100
+  const lines: string[] = [
+    '# 企业 AI 月度费用预测简报（CorpDock 企坞）',
+    '',
+    `- 统计日期：${dateStr}（本月第 ${fc.dayOfMonth} / ${fc.daysInMonth} 天）`,
+    `- 累计已用：$${fc.totalUsedUsd.toFixed(2)}（日均 $${fc.dailyBurnUsd.toFixed(3)}/天）`,
+    `- 预计月末总计：$${fc.projectedTotalUsd.toFixed(2)}（约 ¥${estCNY.toFixed(2)}）`,
+    `- 总月度预算：$${fc.totalBudgetUsd.toFixed(0)}（预计达成率 ${fc.projectedPct}%）`,
+    '',
+  ]
+
+  if (fc.atRiskDepts.length === 0) {
+    lines.push('## 部门预算风险评估')
+    lines.push('')
+    lines.push('- ✅ 各部门月末预计消耗均处于 85% 安全水位以内，无需紧急干预。')
+  } else {
+    lines.push(`## ⚠️ 高消耗预警部门（${fc.atRiskDepts.length} 个）`)
+    lines.push('')
+    for (const d of fc.atRiskDepts) {
+      lines.push(
+        `- **${d.name}**：当前已用 $${d.usedUsd.toFixed(2)} / 预算 $${d.budgetUsd.toFixed(0)}，预计月末 $${d.projectedUsd.toFixed(2)}（**${d.projectedPct}%**）`,
+      )
+    }
+    lines.push('')
+    lines.push('> 建议在「计费与配额 → 预算软降级策略」中启用超额自动切换轻量模型，防止月底账单失控。')
+  }
+  return lines.join('\n') + '\n'
+}

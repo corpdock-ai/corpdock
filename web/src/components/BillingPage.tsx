@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { BillingSummaryResp, ModelItem, apiJSON, downloadWithAuth } from '../lib/api'
 import { buildBillingStatementHTML } from '../lib/billingStatement'
-import { forecastMonthEndBilling } from '../lib/billingForecast'
+import { buildBillingForecastMarkdown, forecastMonthEndBilling } from '../lib/billingForecast'
 
 export default function BillingPage() {
   const [data, setData] = useState<BillingSummaryResp | null>(null)
@@ -353,6 +353,24 @@ export default function BillingPage() {
                   </span>
                 ))
               )}
+              <button
+                type="button"
+                onClick={() => {
+                  const md = buildBillingForecastMarkdown(fc)
+                  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  a.href = url
+                  a.download = `corpdock-billing-forecast-${new Date().toISOString().slice(0, 10)}.md`
+                  a.click()
+                  URL.revokeObjectURL(url)
+                  notify('已导出《企业 AI 月度费用预测简报》Markdown')
+                }}
+                className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#FAFAFB] px-2 py-0.5 text-[10.5px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+              >
+                <Download className="h-3 w-3" />
+                导出预测简报
+              </button>
             </div>
           </div>
         )

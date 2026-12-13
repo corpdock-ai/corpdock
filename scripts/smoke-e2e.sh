@@ -1099,6 +1099,22 @@ if wk108_list:
 else:
     check("wiki lint csv export skipped (no wiki spaces)", True)
 
+# 16ak. Sprint 109: Billing Summary & UTF-8 BOM Ledger CSV Export Verification
+c_bs109, b_bs109, _ = http_req("GET", "/api/v1/billing/summary", token=t_admin)
+bs109 = json.loads(b_bs109) if c_bs109 == 200 else {}
+check(
+    "admin GET /api/v1/billing/summary returns wallet & department breakdown -> 200",
+    c_bs109 == 200 and isinstance(bs109.get("wallet"), dict) and isinstance(bs109.get("by_department"), list),
+    f"status={c_bs109}",
+)
+
+c_be109, b_be109, _ = http_req("GET", "/api/v1/billing/export?format=csv", token=t_admin)
+check(
+    "admin GET /api/v1/billing/export?format=csv returns UTF-8 BOM financial ledger -> 200",
+    c_be109 == 200 and "流水ID" in b_be109,
+    f"status={c_be109}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
