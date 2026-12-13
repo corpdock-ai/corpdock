@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -11,7 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
+	"github.com/google/uuid"
 )
 
 // ==================== 1. EXECUTIVE AI ROI & ADOPTION COCKPIT ====================
@@ -1348,4 +1351,271 @@ func (s *Server) handleUpdateWorkspaceAnnouncement(w http.ResponseWriter, r *htt
 		"enabled": body.Enabled, "level": body.Level,
 	})
 	writeJSON(w, http.StatusOK, body)
+}
+
+// ==================== 9. NEW-HIRE 1-CLICK AI ONBOARDING PACK ====================
+
+func generateStrongTempPassword(length int) string {
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$"
+	if length < 10 {
+		length = 12
+	}
+	buf := make([]byte, length)
+	_, _ = rand.Read(buf)
+	out := make([]byte, length)
+	for i, b := range buf {
+		out[i] = alphabet[int(b)%len(alphabet)]
+	}
+	return string(out)
+}
+
+func (s *Server) handleOnboardUser(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var body struct {
+		Username             string   `json:"username"`
+		DisplayName          string   `json:"display_name"`
+		Email                string   `json:"email"`
+		DepartmentID         string   `json:"department_id"`
+		Role                 string   `json:"role"`
+		MonthlyBudgetUSD     float64  `json:"monthly_budget_usd"`
+		AutoGeneratePassword bool     `json:"auto_generate_password"`
+		Password             string   `json:"password"`
+		FeishuOpenID         string   `json:"feishu_open_id"`
+		DingTalkUserID       string   `json:"dingtalk_user_id"`
+		WeComUserID          string   `json:"wecom_user_id"`
+		WorkspaceURL         string   `json:"workspace_url"`
+		PushWelcomeChannels  []string `json:"push_welcome_channels"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的入职请求数据"})
+		return
+	}
+	displayName := strings.TrimSpace(body.DisplayName)
+	username := strings.TrimSpace(body.Username)
+	email := strings.TrimSpace(body.Email)
+	if displayName == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "新员工姓名不能为空"})
+		return
+	}
+	if username == "" {
+		if email != "" && strings.Contains(email, "@") {
+			username = strings.SplitN(email, "@", 2)[0]
+		} else {
+			username = "emp-" + uuid.NewString()[:6]
+		}
+	}
+	deptID := strings.TrimSpace(body.DepartmentID)
+	if deptID == "" {
+		deptID = "dept-root"
+	}
+	role := normalizeEnterpriseRole(body.Role)
+	budget := body.MonthlyBudgetUSD
+	if budget <= 0 {
+		budget = 20.0
+	}
+
+	tempPassword := strings.TrimSpace(body.Password)
+	if tempPassword == "" && body.AutoGeneratePassword {
+		tempPassword = generateStrongTempPassword(12)
+	}
+	var pwHash string
+	if tempPassword != "" {
+		if len(tempPassword) < 8 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "初始密码长度至少 8 位"})
+			return
+		}
+		h, err := crypto.HashPassword(tempPassword)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		pwHash = h
+	}
+
+	tx, err := s.store.Pool.Begin(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	userID := "user-" + uuid.NewString()[:8]
+	_, err = tx.Exec(ctx, `
+		INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd, password_hash)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+	`, userID, username, displayName, email, deptID, role, budget, pwHash)
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(err.Error(), "23505") {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": fmt.Sprintf("登录账号 %q 已存在", username)})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	boundPlatforms := make([]string, 0, 3)
+	for _, item := range []struct {
+		platform string
+		extID    string
+	}{
+		{"feishu", strings.TrimSpace(body.FeishuOpenID)},
+		{"dingtalk", strings.TrimSpace(body.DingTalkUserID)},
+		{"wecom", strings.TrimSpace(body.WeComUserID)},
+	} {
+		if item.extID == "" {
+			continue
+		}
+		bindID := "bind-" + uuid.NewString()[:8]
+		if _, bErr := tx.Exec(ctx, `
+			INSERT INTO user_im_bindings (id, user_id, platform, external_user_id)
+			VALUES ($1,$2,$3,$4)
+			ON CONFLICT (platform, external_user_id) DO UPDATE SET user_id=$2
+		`, bindID, userID, item.platform, item.extID); bErr == nil {
+			boundPlatforms = append(boundPlatforms, item.platform)
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	// Resolve department name, authorized KBs & Agents for the Welcome Pack
+	deptName := deptID
+	_ = s.store.Pool.QueryRow(ctx, `SELECT name FROM departments WHERE id=$1`, deptID).Scan(&deptName)
+	deptScope := []string{deptID, "dept-root"}
+	if deptID == "dept-root" {
+		deptScope = []string{"dept-root"}
+	}
+
+	kbNames := make([]string, 0, 8)
+	if rows, err := s.store.Pool.Query(ctx, `
+		SELECT name FROM knowledge_bases WHERE allowed_dept_ids && $1::text[] ORDER BY created_at ASC LIMIT 12
+	`, deptScope); err == nil {
+		for rows.Next() {
+			var n string
+			if rows.Scan(&n) == nil && n != "" {
+				kbNames = append(kbNames, n)
+			}
+		}
+		rows.Close()
+	}
+
+	agentNames := make([]string, 0, 8)
+	if rows, err := s.store.Pool.Query(ctx, `
+		SELECT name FROM agents WHERE enabled=TRUE AND (publish_scope='all' OR allowed_dept_ids && $1::text[]) ORDER BY created_at ASC LIMIT 12
+	`, deptScope); err == nil {
+		for rows.Next() {
+			var n string
+			if rows.Scan(&n) == nil && n != "" {
+				agentNames = append(agentNames, n)
+			}
+		}
+		rows.Close()
+	}
+
+	wsURL := strings.TrimSpace(body.WorkspaceURL)
+	if wsURL == "" {
+		wsURL = "http://localhost:3000"
+	}
+
+	var md strings.Builder
+	fmt.Fprintf(&md, "### 🎉 欢迎 %s 加入团队！你的企坞 AI 工作台已配齐\n\n", displayName)
+	fmt.Fprintf(&md, "- **工作台地址**：%s\n", wsURL)
+	fmt.Fprintf(&md, "- **登录账号**：`%s`%s\n", username, func() string {
+		if email != "" {
+			return fmt.Sprintf("（%s）", email)
+		}
+		return ""
+	}())
+	if tempPassword != "" {
+		fmt.Fprintf(&md, "- **一次性初始密码**：`%s`（首次登录后建议尽快修改）\n", tempPassword)
+	}
+	fmt.Fprintf(&md, "- **所属部门与额度**：%s · 每月 AI 额度 `$%.0f`\n", deptName, budget)
+	if len(boundPlatforms) > 0 {
+		fmt.Fprintf(&md, "- **三端办公群免登**：已绑定 `%s`，在群里 @AI 助手即可直接提问\n", strings.Join(boundPlatforms, " / "))
+	}
+	if len(kbNames) > 0 {
+		fmt.Fprintf(&md, "\n**📚 你已自动拥有以下知识库权限**：\n")
+		for _, k := range kbNames {
+			fmt.Fprintf(&md, "- %s\n", k)
+		}
+	}
+	if len(agentNames) > 0 {
+		fmt.Fprintf(&md, "\n**🤖 推荐优先使用的企业助手**：\n")
+		for _, a := range agentNames {
+			fmt.Fprintf(&md, "- %s\n", a)
+		}
+	}
+	md.WriteString("\n**💡 上手必试 3 句话**：\n")
+	md.WriteString("1. 「查一下公司差旅报销和年假申请标准」\n")
+	md.WriteString("2. 「帮我把这份会议录音纪要整理成带责任人和截止日期的待办表」\n")
+	md.WriteString("3. 「分析我上传的 Excel 数据表，生成核心指标汇总和柱状图」\n")
+
+	// Optional group welcome push (STRICTLY excludes tempPassword!)
+	pushResults := make([]map[string]any, 0)
+	if len(body.PushWelcomeChannels) > 0 {
+		safeCard := fmt.Sprintf("🎉 欢迎新同事 **%s** 加入 **%s**！\n\n企坞 AI 工作台与部门知识库权限已自动配齐，随时可在办公群里 @AI 助手查制度、做表、写周报。", displayName, deptName)
+		for _, plat := range body.PushWelcomeChannels {
+			plat = strings.ToLower(strings.TrimSpace(plat))
+			if plat != "feishu" && plat != "dingtalk" && plat != "wecom" {
+				continue
+			}
+			var encURL, encSign string
+			_ = s.store.Pool.QueryRow(ctx, `
+				SELECT COALESCE(outbound_webhook_enc,''), COALESCE(outbound_sign_enc,'')
+				FROM channels WHERE platform=$1
+			`, plat).Scan(&encURL, &encSign)
+			outURL, outSign := "", ""
+			if encURL != "" && s.vault != nil {
+				if dec, err := s.vault.Decrypt(encURL); err == nil {
+					outURL = strings.TrimSpace(dec)
+				}
+			}
+			if encSign != "" && s.vault != nil {
+				if dec, err := s.vault.Decrypt(encSign); err == nil {
+					outSign = strings.TrimSpace(dec)
+				}
+			}
+			if outURL == "" {
+				pushResults = append(pushResults, map[string]any{
+					"platform": plat, "ok": false, "message": "尚未配置群机器人 Webhook",
+				})
+				continue
+			}
+			res := gov.DeliverIMWebhook(ctx, plat, outURL, outSign, gov.IMOutboundMessage{
+				Title:        "🎉 欢迎新同事入职",
+				MarkdownBody: safeCard,
+				Status:       "success",
+				Source:       "user_onboard",
+				MetaLines:    []string{displayName, deptName},
+			}, false)
+			if s.imManager != nil {
+				s.imManager.RecordOutbound(plat, res.OK)
+			}
+			pushResults = append(pushResults, map[string]any{
+				"platform": plat, "ok": res.OK, "message": res.Message,
+			})
+		}
+	}
+
+	s.audit(ctx, r, "user_onboard_pack", "user", userID, map[string]any{
+		"username": username, "display_name": displayName, "department_id": deptID,
+		"role": role, "bound_platforms": boundPlatforms, "kb_count": len(kbNames),
+	})
+
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"user_id":           userID,
+		"username":          username,
+		"display_name":      displayName,
+		"department_name":   deptName,
+		"role":              role,
+		"monthly_budget":    budget,
+		"temp_password":     tempPassword,
+		"bound_platforms":   boundPlatforms,
+		"authorized_kbs":    kbNames,
+		"authorized_agents": agentNames,
+		"welcome_markdown":  md.String(),
+		"push_results":      pushResults,
+	})
 }

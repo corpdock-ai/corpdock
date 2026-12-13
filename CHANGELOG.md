@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.112] - 2026-12-13
+
+### 新增功能
+- **新员工入职一键配齐（`POST /api/v1/users/onboard`）**：与「员工离职停权交接」形成中小企业全生命周期闭环；HR/管理员填一次表单即可原子完成建账号、生成 12 位强密码、继承部门知识库/助手权限、设置月度 AI 额度、绑定飞书/钉钉/企微 ID，并即时输出可一键复制发送的《新员工 AI 入职欢迎包》（可选向办公群推送脱敏欢迎卡片，绝不含明文密码）。
+
 ## [0.1.111] - 2026-12-13
 
 ### 新增功能

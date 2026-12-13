@@ -17,6 +17,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   UserPlus,
@@ -104,6 +105,28 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [newDeptName, setNewDeptName] = useState('')
   const [showAddDept, setShowAddDept] = useState(false)
   const [showAddUser, setShowAddUser] = useState(false)
+  const [showOnboardPack, setShowOnboardPack] = useState(false)
+  const [obDisplay, setObDisplay] = useState('')
+  const [obUsername, setObUsername] = useState('')
+  const [obEmail, setObEmail] = useState('')
+  const [obDept, setObDept] = useState('dept-root')
+  const [obRole, setObRole] = useState<'member' | 'dept_admin'>('member')
+  const [obBudget, setObBudget] = useState(20)
+  const [obAutoPw, setObAutoPw] = useState(true)
+  const [obFeishuId, setObFeishuId] = useState('')
+  const [obDingtalkId, setObDingtalkId] = useState('')
+  const [obWecomId, setObWecomId] = useState('')
+  const [obBusy, setObBusy] = useState(false)
+  const [obResult, setObResult] = useState<{
+    display_name: string
+    username: string
+    department_name: string
+    temp_password: string
+    authorized_kbs: string[]
+    authorized_agents: string[]
+    bound_platforms: string[]
+    welcome_markdown: string
+  } | null>(null)
   const [nuUsername, setNuUsername] = useState('')
   const [nuDisplay, setNuDisplay] = useState('')
   const [nuEmail, setNuEmail] = useState('')
@@ -1730,6 +1753,27 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 <button
                   type="button"
                   onClick={() => {
+                    setObDept(departments[0]?.id || 'dept-root')
+                    setObDisplay('')
+                    setObUsername('')
+                    setObEmail('')
+                    setObRole('member')
+                    setObBudget(20)
+                    setObAutoPw(true)
+                    setObFeishuId('')
+                    setObDingtalkId('')
+                    setObWecomId('')
+                    setObResult(null)
+                    setShowOnboardPack(true)
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#0D9468]/35 bg-[#EEF7F3] px-3 text-xs font-medium text-[#0B7A56] hover:bg-[#DCF1E8]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  入职一键配齐
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     setNuDept(departments[0]?.id || 'dept-root')
                     setShowAddUser(true)
                   }}
@@ -2168,6 +2212,261 @@ export default function EnterprisePage({ section, agents, models, departments, o
             </div>
           )}
 
+          {/* New-Hire 1-Click AI Onboarding Pack Modal */}
+          {showOnboardPack && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+              <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl">
+                <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                    <Sparkles className="h-4 w-4 text-[#0D9468]" />
+                    新员工入职一键配齐
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowOnboardPack(false)}
+                    aria-label="关闭入职配齐弹窗"
+                    className="text-[#86909C] hover:text-[#1D2129]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {!obResult ? (
+                  <div className="space-y-3.5 p-5 text-xs">
+                    <div className="rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/60 px-3.5 py-2.5 text-[11px] text-[#0B7A56]">
+                      一次表单同时完成：建账号 + 自动生成 12 位初始密码 + 绑部门权限/月度额度 + 绑三端 IM + 自动生成可发给新同事的《AI 入职欢迎包》。
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="ob-display" className="mb-1 block font-medium text-[#4E5969]">
+                          员工姓名 *
+                        </label>
+                        <input
+                          id="ob-display"
+                          name="ob_display_name"
+                          value={obDisplay}
+                          onChange={(e) => setObDisplay(e.target.value)}
+                          placeholder="例如：林晓明"
+                          className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="ob-username" className="mb-1 block font-medium text-[#4E5969]">
+                          登录账号（留空自动生成）
+                        </label>
+                        <input
+                          id="ob-username"
+                          name="ob_username"
+                          value={obUsername}
+                          onChange={(e) => setObUsername(e.target.value)}
+                          placeholder="例如：linxm"
+                          className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="ob-email" className="mb-1 block font-medium text-[#4E5969]">
+                          企业邮箱
+                        </label>
+                        <input
+                          id="ob-email"
+                          name="ob_email"
+                          value={obEmail}
+                          onChange={(e) => setObEmail(e.target.value)}
+                          placeholder="linxm@company.com"
+                          className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="ob-dept" className="mb-1 block font-medium text-[#4E5969]">
+                          所属部门（自动继承对应知识库权限）
+                        </label>
+                        <select
+                          id="ob-dept"
+                          name="ob_dept"
+                          value={obDept}
+                          onChange={(e) => setObDept(e.target.value)}
+                          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+                        >
+                          {departments.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="ob-role" className="mb-1 block font-medium text-[#4E5969]">
+                          账号角色
+                        </label>
+                        <select
+                          id="ob-role"
+                          name="ob_role"
+                          value={obRole}
+                          onChange={(e) => setObRole(e.target.value as 'member' | 'dept_admin')}
+                          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
+                        >
+                          <option value="member">普通员工</option>
+                          <option value="dept_admin">部门主管</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="ob-budget" className="mb-1 block font-medium text-[#4E5969]">
+                          月度 AI 额度上限（USD）
+                        </label>
+                        <input
+                          id="ob-budget"
+                          name="ob_budget"
+                          type="number"
+                          min={1}
+                          max={5000}
+                          value={obBudget}
+                          onChange={(e) => setObBudget(Number(e.target.value) || 20)}
+                          className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                        />
+                      </div>
+                    </div>
+                    <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8F9FA] px-3 py-2 text-[#1D2129]">
+                      <input
+                        id="ob-auto-pw"
+                        name="ob_auto_pw"
+                        type="checkbox"
+                        checked={obAutoPw}
+                        onChange={(e) => setObAutoPw(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-[#0D9468]"
+                      />
+                      自动生成 12 位随机初始强密码（展示一次并写入入职欢迎包）
+                    </label>
+                    <details className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] px-3.5 py-2.5">
+                      <summary className="cursor-pointer font-medium text-[#4E5969]">
+                        选填：同步绑定飞书 / 钉钉 / 企微员工 ID（开通群聊免登）
+                      </summary>
+                      <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
+                        <input
+                          id="ob-feishu-id"
+                          name="ob_feishu_id"
+                          aria-label="飞书 open_id"
+                          value={obFeishuId}
+                          onChange={(e) => setObFeishuId(e.target.value)}
+                          placeholder="飞书 open_id"
+                          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-[11px]"
+                        />
+                        <input
+                          id="ob-dingtalk-id"
+                          name="ob_dingtalk_id"
+                          aria-label="钉钉 staffId"
+                          value={obDingtalkId}
+                          onChange={(e) => setObDingtalkId(e.target.value)}
+                          placeholder="钉钉 staffId"
+                          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-[11px]"
+                        />
+                        <input
+                          id="ob-wecom-id"
+                          name="ob_wecom_id"
+                          aria-label="企微 userid"
+                          value={obWecomId}
+                          onChange={(e) => setObWecomId(e.target.value)}
+                          placeholder="企微 userid"
+                          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-[11px]"
+                        />
+                      </div>
+                    </details>
+                    <div className="flex justify-end gap-2 border-t border-[#F2F3F5] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowOnboardPack(false)}
+                        className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={obBusy || !obDisplay.trim()}
+                        onClick={async () => {
+                          setObBusy(true)
+                          try {
+                            const res = await apiJSON<any>('/api/v1/users/onboard', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                display_name: obDisplay.trim(),
+                                username: obUsername.trim(),
+                                email: obEmail.trim(),
+                                department_id: obDept,
+                                role: obRole,
+                                monthly_budget_usd: obBudget,
+                                auto_generate_password: obAutoPw,
+                                feishu_open_id: obFeishuId.trim(),
+                                dingtalk_user_id: obDingtalkId.trim(),
+                                wecom_user_id: obWecomId.trim(),
+                                workspace_url: window.location.origin,
+                              }),
+                            })
+                            setObResult(res)
+                            loadEnterpriseData()
+                            onReloadGlobal()
+                          } catch (e: any) {
+                            notify('入职配齐失败：' + (e?.message || '请检查账号是否重复'))
+                          } finally {
+                            setObBusy(false)
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {obBusy ? '配齐中...' : '一键建号并生成欢迎包'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3.5 p-5 text-xs">
+                    <div className="rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/70 p-3.5">
+                      <div className="font-semibold text-[#0B7A56]">
+                        已为「{obResult.display_name}」(@{obResult.username}) 完成入职配齐！
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-[#4E5969]">
+                        <span>部门：{obResult.department_name}</span>
+                        <span>· 已开通知识库：{obResult.authorized_kbs?.length || 0} 个</span>
+                        <span>· 可用助手：{obResult.authorized_agents?.length || 0} 个</span>
+                        {obResult.temp_password && (
+                          <span className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-[#0B7A56]">
+                            初始密码：{obResult.temp_password}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <span className="font-medium text-[#1D2129]">《新员工 AI 入职欢迎包》（可直接粘贴发给对方）</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(obResult.welcome_markdown || '')
+                            notify('已复制《新员工 AI 入职欢迎包》，可直接发送给新同事')
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
+                        >
+                          <Copy className="h-3 w-3" />
+                          一键复制欢迎包
+                        </button>
+                      </div>
+                      <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl border border-[#E5E7EB] bg-[#F8F9FA] p-3 font-mono text-[11px] leading-relaxed text-[#1D2129]">
+                        {obResult.welcome_markdown}
+                      </pre>
+                    </div>
+                    <div className="flex justify-end border-t border-[#F2F3F5] pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setShowOnboardPack(false)}
+                        className="rounded-lg bg-[#18181B] px-4 py-1.5 text-xs font-medium text-white"
+                      >
+                        完成关闭
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Add Single Employee Modal */}
           {showAddUser && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -2449,6 +2748,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           set_user_password: '重置员工密码',
           reset_monthly_budgets: '重置月度预算',
           user_offboard_handover: '员工离职停权交接',
+          user_onboard_pack: '新员工入职一键配齐',
           update_security_center: '安全策略调整',
           agent_dispatch: '三端办公群下发',
           executive_report_push: '经营简报推送',

@@ -492,6 +492,15 @@ check("member blocked moving KB documents across KBs -> 403", c == 403, f"got {c
 c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-company/documents/move", token=t_sales, body={"doc_ids": ["doc-1"], "target_kb_id": "kb-finance", "mode": "move"})
 check("sales blocked moving KB documents into kb-finance -> 403", c == 403, f"got {c}")
 
+c, b, _ = http_req("POST", "/api/v1/users/onboard", token=t_fin, body={"display_name": "spoof"})
+check("member blocked on new-hire onboarding pack -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/users/onboard", token=t_sales, body={"display_name": "spoof"})
+check("dept_admin blocked on new-hire onboarding pack -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/users/onboard", token=t_admin, body={"display_name": ""})
+check("admin onboarding pack rejects empty display_name -> 400", c == 400, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:
