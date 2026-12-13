@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.131] - 2026-12-13
+
+### Docs & Polish
+- **旗舰级 WebP README 截图全面焕新**：实采 5 张最新 `1440×900` 高清 WebP 配图（`spotlight-home`、`spotlight-chat`、`spotlight-files`、`spotlight-executive`、`spotlight-compliance`，单张 63–88 KB、PSNR >50 dB），直观呈现 6 小时攻坚全部企业创新能力。
+- **全套开源文档零外厂词净度同步**：全面更新 `README.md`、`docs/API.md` 与 `docs/PLUGINS.md`，同步至 `v0.1.131`、108 项冒烟回归、80 并发 `3,943 req/s` 压测成绩与 14 项中小企业企业级治理新接口。
+
 ## [0.1.130] - 2026-12-13
 
 ### Added

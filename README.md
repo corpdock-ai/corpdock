@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.90-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.131-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="./LICENSE"><img alt="开源协议" src="https://img.shields.io/badge/license-Apache%202.0-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/corpdock-ai/corpdock/ci.yml?style=flat-square&label=CI&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/corpdock-ai/corpdock?style=flat-square&labelColor=18181b&color=0d9468"></a>
@@ -93,7 +93,7 @@ make up
 启动完成后打开 **[http://localhost:3000](http://localhost:3000)**，在右上角「设置 → 模型管理」填入你的大模型 API Key（或本地 Ollama 地址）即可立即开始对话。
 
 > [!TIP]
-> 运行 `make doctor` 可查看后端服务与数据库索引状态；运行 `make smoke` 可在 1 秒内完成 60 项零残留全栈与安全自检。
+> 运行 `make doctor` 可查看中文可视化服务健康、Go 运行态、10 驱动、7 维合规评级与 6 容器状态；运行 `make smoke` 可在 0.3 秒内完成 **108 项** 零残留全栈与安全自检。
 
 | 服务 | 默认地址 | 说明 |
 | --- | --- | --- |
@@ -123,20 +123,21 @@ make doctor                   # 核验升级后健康状态
 
 ## 最新更新
 
-### v0.1.90 <sub>· 2026-12-10 · [版本说明](./CHANGELOG.md#0190---2026-12-10)</sub>
+### v0.1.131 <sub>· 2026-12-13 · [版本说明](./CHANGELOG.md#01131---2026-12-13)</sub>
 
-- **会话阅读与文件预览全面升级**：接入亮色代码语法高亮、KaTeX 数学公式、全屏交互式图片灯箱（滚轮缩放 / 90° 旋转 / 一键下载）、彩色折角文档图标，以及 Word（`.docx`）、PDF、Excel 多工作表、HTML 与代码在线预览。
-- **纯白清爽办公视觉与去技术化文案**：重构全站配色为克制通透的纯白暖灰与清翠绿焦点色；对话采用无框正文排版、无描边浅灰引用标签与静默步骤轨迹，全面清理日常界面的研发黑话与运维徽章。
-
-### v0.1.89 <sub>· 2026-12-10 · [版本说明](./CHANGELOG.md#0189---2026-12-10)</sub>
-
-- **60 项零残留在线安全冒烟套件（`make smoke`）**：覆盖权限隔离、跨部门防探测、SSRF 拦截、SVG 附件安全降级、10 大可插拔驱动、33 项内置工具、飞书握手与 OpenAI 网关密钥全生命周期验证。
-- **生产级可观测与质量回归闭环**：内置零依赖 Prometheus `/metrics` 指标采集、对话调用链追踪、一键将线上对话沉淀为回归评测用例，以及带 SHA-256 校验的一键备份与灾备演练脚本。
+- **中小企业专属企业治理套件全面落地（v0.1.91 – v0.1.131）**：
+  - **企业 AI 经营驾驶舱**：实时核算 API 实耗 vs 商业版席位省钱 ROI（含 10～100 人互动省钱模拟器）、5 步上线落地进度条、14 天团队活跃曲线、部门对账单 CSV 导出、管理群一键推送与知识盲区雷达。
+  - **7 维 AI 安全合规自检证明**：实时量化评级（0–100 / A+～C）、企业自定义机密词库 DLP 脱敏、一键导出 Markdown 合规报告与 A4 可打印 PDF 盖章证明（方便招投标与客户审厂）。
+  - **全生命周期组织与零密钥容灾**：新员工入职一键配齐（自动建号 + 12 位强密码 + 三端 IM 绑定 + 欢迎指南）、离职原子秒停与 AI 资产一键交接给同事、企业配置零密钥备份导出/干跑校验/安全合并导入。
+  - **知识资产与日常效率飞轮**：多模型同题擂台、部门开箱包（人事/财务/销售/研发 1 键配齐）、沙箱文件一键归档入企业知识库、制度文档在线编辑与到期复核提醒、切片多维搜索、多行自适应聊天框（中文输入法防误触 + 拖拽上传）、长对话内检索、全局 `⌘/` 快捷键卡与三端 IM 一键连通巡检。
+- **极致轻量化与压测表现**：前端主入口体积瘦身 **68%**（`504 KB → 160 KB`，Mermaid/高亮/公式全按需懒加载）；80 并发 3,200 请求全栈压测稳定达到 **`3,943 req/s`**（P50 `15.3ms` · 零协程/连接池/堆内存泄漏）；端到端零残留冒烟扩充至 **108 项**（`make smoke` 0.24s 全绿）。
 
 <details>
-<summary><b>更早版本（v0.1.1 – v0.1.88）</b></summary>
+<summary><b>更早版本（v0.1.1 – v0.1.90）</b></summary>
 
 <br/>
+
+- **v0.1.89 – v0.1.90**：亮色代码高亮、KaTeX 公式、交互式图片灯箱、Word/PDF/Excel 多表预览；纯白清爽办公视觉与去技术化文案；60 项零残留安全冒烟与零依赖 Prometheus `/metrics`。
 
 - **v0.1.85 – v0.1.88**：核心安全与鉴权测试覆盖率大幅提升；新增原生前端单元测试与 CI 流水线；OpenAI 兼容网关支持流式用量尾包与限流头；全站 CSV 导出防公式注入与内联下载 XSS 降级加固。
 - **v0.1.70 – v0.1.84**：上线只读企业 SQL 数据库查询、Excel 纯 Go 多表在线预览、运行中实时补充纠偏、同轮只读工具并发执行、长对话两阶段无损压缩与移动端响应式抽屉布局。
@@ -149,28 +150,40 @@ make doctor                   # 核验升级后健康状态
 
 ## 功能展示
 
-### 极简办公工作台
+### 极简办公工作台与统一模板中心
 
-打开即进入干净的无干扰对话工作台，支持按需切换专属部门助手与大模型；底部悬浮输入框整合附件上传、剪贴板粘贴截图识图、`@` 引用公司知识库或文档、`/` 呼出团队常用指令与深度思考模式。
+打开即进入干净的无干扰对话工作台，支持多行自适应输入（`Shift+Enter` 换行 + 中文输入法防误触）、全屏拖拽上传文档/截图、`@` 引用知识库、`/` 呼出团队指令、统一「办公模板与团队指令」浮层，以及一键切换联网搜索与三档深度思考。
 
 <a href="./docs/images/readme/spotlight-home.webp">
-  <img src="./docs/images/readme/spotlight-home.webp" alt="CorpDock 极简办公工作台首屏" width="100%">
+  <img src="./docs/images/readme/spotlight-home.webp" alt="CorpDock 极简办公工作台与统一模板中心" width="100%">
 </a>
 
-### 知识问答与原文溯源
+### 知识问答、原文溯源与上下文追问
 
-针对规章制度、项目资料与常见问题，助手自动检索本部门有权限的知识库，以清晰表格与结构化结论作答；回答下方附带轻量可点击的「参考来源」标签，点开即可侧边核对原文片段与所属章节，避免幻觉。
+针对规章制度、项目资料与常见问题，助手自动检索本部门有权限的知识库，以清晰表格与结构化结论作答；回答下方附带可悬停预览的「参考来源」标签、「复制带出处」一键群发落款、「存入团队文档」沉淀按钮，以及 3 条零成本上下文追问建议。
 
 <a href="./docs/images/readme/spotlight-chat.webp">
   <img src="./docs/images/readme/spotlight-chat.webp" alt="CorpDock 知识问答与原文溯源引用" width="100%">
 </a>
 
-### 文件中心与多格式在线预览
+### 文件中心、多格式预览与一键入知识库
 
-助手在隔离环境中生成的 Excel 报表、HTML 可视化报告、Word 文档、PDF 与图表统一归档在文件中心，自动按类型呈现彩色折角图标，支持多工作表表格预览、Word 原版翻页阅读、图片灯箱缩放与一键下载。
+助手在断网沙箱中生成的 Excel 报表、CSV 明细、HTML 可视化报告、Word 文档、PDF 与图表统一归档在文件中心，支持交互式表格筛选预览、图片灯箱缩放、一键「带此文件问数分析」与 **一键「入知识库」**，形成「对话产出 → 沉淀入库 → 全员溯源复用」完整知识飞轮。
 
 <a href="./docs/images/readme/spotlight-files.webp">
-  <img src="./docs/images/readme/spotlight-files.webp" alt="CorpDock 文件中心与在线预览" width="100%">
+  <img src="./docs/images/readme/spotlight-files.webp" alt="CorpDock 文件中心与一键入知识库" width="100%">
+</a>
+
+### 企业 AI 经营驾驶舱与 7 维安全合规证明
+
+专为中小企业老板与管理者打造：实时核算 API 实耗与商业席位省钱 ROI、追踪 5 步上线落地进度与部门活跃度，并可一键导出部门对账单 CSV、推送管理群日报，或在安全中心实时出具 7 维 AI 合规评级与 A4 可打印 PDF 合规证明。
+
+<a href="./docs/images/readme/spotlight-executive.webp">
+  <img src="./docs/images/readme/spotlight-executive.webp" alt="CorpDock 企业 AI 经营驾驶舱" width="100%">
+</a>
+
+<a href="./docs/images/readme/spotlight-compliance.webp">
+  <img src="./docs/images/readme/spotlight-compliance.webp" alt="CorpDock 企业 AI 7 维安全合规自检证明" width="100%">
 </a>
 
 ### 团队文档与企业治理
@@ -281,8 +294,8 @@ cd web && npm install && npm run dev
 ```bash
 make test       # 运行后端 go vet + 全量竞态单测 + 前端单元测试
 make build-web  # 执行 TypeScript 类型校验与前端生产构建
-make doctor     # 查看服务健康状态与数据库索引诊断
-make smoke      # 执行 60 项端到端与安全冒烟回归
+make doctor     # 输出中文可视化生产就绪度、7 维合规评分与 6 容器体检
+make smoke      # 执行 108 项零残留端到端与安全冒烟回归（~0.25s）
 make backup     # 一键备份数据库并生成 SHA-256 校验文件
 ```
 

@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.57）
+# CorpDock REST & SSE API 参考（v0.1.131）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -54,7 +54,7 @@
 - `GET / POST /api/v1/knowledge-bases`、`PUT / DELETE /api/v1/knowledge-bases/{id}`：知识库全生命周期管理（含类型 `document/faq`、部门 SQL 硬隔离、切片大小/重叠窗口、混合权重、MMR、Rerank、FAQ 加权与外接 `external_dataset_id`）
 - `GET /api/v1/knowledge-bases/{id}/documents`、`DELETE /api/v1/knowledge-bases/{id}/documents/{docId}`：查询文档列表（含自动目录 TOC、摘要与向量覆盖）或删除文档
 - `POST /api/v1/knowledge-bases/{id}/documents`：写入纯文本/Markdown，按标题层级重叠切块并 1024 维向量化入库
-- `POST /api/v1/knowledge-bases/{id}/upload`：上传真实 `.pdf`/`.doc`/`.docx`/`.xls`/`.xlsx`/`.ppt`/`.pptx`/`.xmind`/`.epub`/`.png`/`.jpg`/`.md` 文件，通过独立官方 **WeKnora DocReader (MIT gRPC :50051)** 流式解析（图片自动归档至 RustFS/OSS/S3）并 1024 维 `pgvector` 入库
+- `POST /api/v1/knowledge-bases/{id}/upload`：上传真实 `.pdf`/`.doc`/`.docx`/`.xls`/`.xlsx`/`.ppt`/`.pptx`/`.xmind`/`.epub`/`.png`/`.jpg`/`.md` 文件，通过独立多格式文档解析服务（`docreader-grpc :50051`）流式解析（图片自动归档至 RustFS/OSS/S3）并 1024 维 `pgvector` 入库
 - `GET /api/v1/knowledge-bases/{id}/export`：按部门 RBAC 校验一键导出便携知识库 ZIP 备份（含 `manifest.json` + Markdown 原文 + FAQ JSON + 2-Hop 图谱三元组）
 - `POST /api/v1/knowledge-bases/{id}/import-zip`：带 Zip-Slip 防护批量导入 Markdown/TXT ZIP 文档包（单次上限 40 篇 / 16 MB，适配 Obsidian / Notion / 企坞迁移）
 - `POST /api/v1/knowledge-bases/{id}/faq/import`：批量导入标准 FAQ 问答对（支持 `Q:/A:` Markdown 与 CSV），自动享有 `1.25x` 精准优先加权
@@ -107,7 +107,7 @@
 - `GET/POST/PUT/DELETE /api/v1/embed-channels`、`POST /api/v1/embed-channels/{id}/rotate-token`
 - `GET /api/v1/embed/{id}/config`、`POST /api/v1/embed/{id}/chat`（需 `Authorization: Embed em_...`，服务端锁定 Agent 并限流）
 
-### WeKnora 级精装 RAG 与轻量 PG17 知识图谱
+### 企业级精装 RAG 与轻量 PG17 知识图谱
 - `GET/POST/PUT/DELETE /api/v1/knowledge-bases/{id}/faq/entries`：结构化 FAQ（相似问 + 反例问隔离 + SHA-256 去重）
 - `POST /api/v1/knowledge-bases/{id}/faq/batch`（支持 `append|replace` + `dry_run`）、`GET /api/v1/knowledge-bases/{id}/faq/export?format=csv|json`
 - `POST /api/v1/knowledge-bases/{id}/import-url`：SSRF 安全校验网页抓取转 Markdown 入库
@@ -132,7 +132,7 @@
 
 ## 11. 知识图谱、2-Hop GraphRAG 与可插拔 HKUDS/LightRAG
 
-- `POST /api/v1/knowledge-bases/{id}/graph/extract`：支持 `mode: "llm" | "rule" | "lightrag"` 与 `custom_instructions`，执行 WeKnora 15 类实体/别名消歧抽取或 LightRAG 同步
+- `POST /api/v1/knowledge-bases/{id}/graph/extract`：支持 `mode: "llm" | "rule" | "lightrag"` 与 `custom_instructions`，执行 15 类企业实体/别名消歧抽取或 LightRAG 同步
 - `GET /api/v1/knowledge-bases/{id}/graph`：返回含 `aliases`、`weight`、`degree`、`extraction_mode`、`type_counts` 的完整实体与关系图谱
 - `POST/PUT/DELETE /api/v1/knowledge-bases/{id}/graph/entities[/{entId}]`、`POST/DELETE .../graph/relations[/{relId}]`：图谱实体与三元组手动增删改
 - `POST /api/v1/knowledge-bases/{id}/graph/query`：PG17 `WITH RECURSIVE` 2-Hop 多跳推理与关联原文切片召回（也支持 `POST /api/v1/knowledge-bases/search` 中传 `use_graph: true` 融合 RRF）
@@ -144,15 +144,15 @@
 - `POST /api/v1/wikis/{id}/upload-code`：上传私有代码仓 `.zip` 并自动归档到 RustFS/S3（`wiki/code-repos/...`）
 - `POST /api/v1/wikis/{id}/generate`：3 并发合成知识库活文档 Wiki 或基于离线 Semble 的私有代码仓 DeepWiki（自动生成 Mermaid 架构图、`[[双向链接]]` 与 `[1][2]`/`file:line` 溯源，默认跳过人工编辑锁保护页）
 - `GET/POST /api/v1/wikis/{id}/pages`、`GET/PUT/DELETE .../pages/{pageId}`：页面树（含自动计算的 `backlinks`）、在线修订（自动快照历史并加人工锁）
-- `GET /api/v1/wikis/{id}/pages/{pageId}/revisions` & `POST .../restore`：WeKnora 规范历史版本列表与一键回滚
+- `GET /api/v1/wikis/{id}/pages/{pageId}/revisions` & `POST .../restore`：团队文档历史版本快照列表与一键回滚
 - `GET /api/v1/wikis/{id}/lint`：Wiki 健康体检（评分 0–100、断链、孤立页、缺图与源知识库过期告警）
 - `POST /api/v1/wikis/{id}/sync-to-kb`：一键将 Wiki 全部页面同步写入知识库 RAG
 - `GET /api/v1/wikis/{id}/export`：导出完整 Markdown ZIP 并自动归档快照至 RustFS/S3（`wiki/exports/...`）
 - `GET/PUT /api/v1/wiki/plugins`：Wiki 引擎与外部 DeepWiki 插件配置
 
-## 13. 独立官方 WeKnora DocReader 文档解析与 8 引擎矩阵
+## 13. 独立多格式文档解析服务（DocReader gRPC）与 8 引擎矩阵
 
-- `GET /api/v1/parser/info`：调用 WeKnora DocReader gRPC `GetInfo` + `ListEngines`，返回实时在线状态、版本、延迟及全部可用引擎与支持的文件后缀列表
+- `GET /api/v1/parser/info`：调用 DocReader gRPC `GetInfo` + `ListEngines`，返回实时在线状态、版本、延迟及全部可用引擎与支持的文件后缀列表
 - `POST /api/v1/parser/test`：支持传入自定义 `endpoint` 与 `auth_token`，实时探测目标 DocReader gRPC 节点连通性与能力
 - `GET /api/v1/parser/engines`：返回 8 大解析引擎状态矩阵（`内置 / Simple / MarkItDown / OpenDataLoader / MinerU / MinerU Cloud / PaddleOCR-VL / PaddleOCR-VL Cloud`）与当前脱敏覆盖配置
 - `PUT /api/v1/parser/engines`：持久化解析引擎端点与云 API Key（AES-256-GCM 加密 + SSRF 校验），在解析调用时优先透传给 DocReader
@@ -218,4 +218,28 @@
 - **部门主管跨部门硬隔离**：`dept_admin` 调用 `GET /api/v1/audit/logs`、`/audit/export`、`GET /api/v1/billing/summary`、`/billing/export` 严格锁定本部门数据；新建/编辑 Agent、KB、MCP Connector 或发布范围时通过 `resolveManagedDeptScope` 禁止跨部门授权或越权广播至 `dept-root` / `publish_scope: "all"`
 - **对话与嵌入渠道防劫持**：`POST /api/v1/chat/stream` 强制校验 `canAccessSession` / `canAccessAgent` / `canAccessKB`；普通 `member` 无法通过 `PATCH /api/v1/sessions/{id}` 或 `/chat/stream` 私自切入 `full_access` 免审批模式；公开 `POST /api/v1/embed/{id}/chat` 锁定渠道专属 `sess-emb-<id>-` 会话前缀并限制单次输入 8,000 字；`POST /api/v1/memories/import` 限制单次 128 KiB / 200 条
 - **对象存储与沙箱资源边界**：存储配置保存/探测/迁移拦截云元数据 SSRF（`169.254.169.254` / `100.100.100.200` / `metadata.google.internal`）、平台内网容器与越界 `local_root`（如 `/etc`），上传/删除校验 `SanitizeObjectKey` 且单对象上限 128 MiB；KB ZIP 导入防跨平台反斜杠 Zip-Slip 并设 32 MiB 解压上限；Docker 沙箱单流输出 2 MiB 截断防 OOM + 50 MiB 上传上限
-- **查询向量 Singleflight 缓存与 53 项自动化烟测**：`drivers/embedding_cache.go` 提供 512 条 15m TTL LRU + Singleflight 合并（80 并发 2,400 请求混合压测达 **`1,728.4 req/s` / `p95=79.1ms` / 0 错**）；`make smoke` 0.15s 一键覆盖 53 项活体权限、SSRF、CSV、跨部门隔离与 API 网关验收
+- **查询向量 Singleflight 缓存与 108 项自动化烟测**：`drivers/embedding_cache.go` 提供 512 条 15m TTL LRU + Singleflight 合并；`make smoke` 0.24s 一键覆盖 108 项活体权限、SSRF、CSV、跨部门隔离与企业治理验收
+
+## 22. 中小企业专属企业治理、合规自检与知识飞轮（`v0.1.91`–`v0.1.131`）
+
+- **经营驾驶舱与管理群推送**：
+  - `GET /api/v1/enterprise/executive-summary`（`dept_admin`+）：单 CTE 聚合 + 10s 部门隔离微缓存，返回 API 实耗 vs 商业席位省钱 ROI、近 30 天团队采用率、满意度、越权拦截数、部门活跃度与 14 天使用曲线
+  - `POST /api/v1/enterprise/executive-report/push`（`dept_admin`+）：一键生成 Markdown 经营简报（`dry_run: true`）或推送至飞书/钉钉/企业微信管理群
+- **组织全生命周期与零密钥容灾**：
+  - `POST /api/v1/users/onboard`（`super_admin`）：新员工一键入职包（事务建号 + 12 位随机强密码 + 部门/额度 + 三端 IM 绑定 + 自动生成《入职欢迎包》Markdown，推送群欢迎卡片时严格剥离密码）
+  - `GET /api/v1/users/{id}/offboard-preview` & `POST /api/v1/users/{id}/offboard`（`super_admin`）：离职原子秒停与 AI 资产交接（含防自我锁死守卫，自动停权账号、吊销 API 密钥与分享链接、移交历史会话与沙箱产物给指定同事）
+  - `GET /api/v1/enterprise/backup/export`、`POST /api/v1/enterprise/backup/validate`、`POST /api/v1/enterprise/backup/import`（`super_admin`）：导出严格不含密码与密钥的企坞配置备份 JSON，支持上传干跑差异预览、零密钥安全检查与事务级幂等合并导入（`ON CONFLICT DO NOTHING`）
+- **AI 安全合规自检与企业机密词库**：
+  - `GET /api/v1/security/compliance-report`（`dept_admin`+）：7 维量化合规打分（0–100 / A+～C）+ 近 30 天审计与拦截汇总 + Markdown/A4 可打印 PDF 合规证明
+  - `PUT /api/v1/security/settings`（`custom_dlp_terms`）：配置企业专属机密词库，外发大模型前自动执行敏感词脱敏
+- **知识资产飞轮与多模型擂台**：
+  - `GET /api/v1/knowledge-bases/gaps`（`dept_admin`+）：知识盲区雷达（自动聚合同事点踩、报错与未命中问题，支持 1 键沉淀为 FAQ）
+  - `GET /api/v1/knowledge-bases/{id}/health` & `GET /api/v1/knowledge-bases/{id}/images`：知识库健康体检（重复版本与空洞检测）与多模态归档图集
+  - `PUT /api/v1/knowledge-bases/{id}/documents/{docId}/content`、`PUT .../governance`、`POST .../auto-tag`、`POST /api/v1/knowledge-bases/{id}/documents/move`：制度文档在线编辑重索引、制度责任人与到期复核提醒、零成本智能打标摘要、零重嵌入跨库事务移动/复制
+  - `POST /api/v1/artifacts/{id}/archive-to-kb`：双重 RBAC 校验，将沙箱生成的报告/表格/文档一键归档至企业知识库并自动切片向量化
+  - `POST /api/v1/models/compare`（`super_admin`）：多模型同题并发横向对比（可选实时注入知识库 RAG 与 DLP 脱敏，自动标出最快 ⚡ 与最省 💰 模型）
+- **三端 IM、部门开箱包与全员协作**：
+  - `GET /api/v1/portal/starter-packs` & `POST /api/v1/portal/starter-packs/{id}/install`（`dept_admin`+）：4 套中小企业部门开箱包（人事行政 / 财务报销 / 销售拓客 / 研发效能）幂等一键安装
+  - `POST /api/v1/agents/{id}/dispatch`（`dept_admin`+）：一键向飞书/钉钉/企业微信群广播新上线助手通知卡片
+  - `POST /api/v1/channels/health-check`（`dept_admin`+）：一次性巡检飞书、钉钉、企业微信配置就绪度、密文密钥与已绑定员工数
+  - `GET /api/v1/notifications` & `GET / PUT /api/v1/workspace/announcement`：统一待办与制度到期提醒铃铛、全员工作台公告横幅
