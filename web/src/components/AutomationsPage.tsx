@@ -48,6 +48,10 @@ function statusLabelCN(s?: string): string {
       return '执行成功'
     case 'failed':
       return '执行失败'
+    case 'awaiting_approval':
+      return '待人工确认'
+    case 'timeout':
+      return '执行超时'
     case 'running':
       return '执行中'
     default:
@@ -443,9 +447,11 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                       className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                         a.last_status === 'success'
                           ? 'bg-emerald-50 text-emerald-700'
-                          : a.last_status === 'failed'
-                            ? 'bg-rose-50 text-rose-700'
-                            : 'bg-slate-100 text-slate-600'
+                          : a.last_status === 'awaiting_approval'
+                            ? 'bg-amber-50 text-amber-800'
+                            : a.last_status === 'failed' || a.last_status === 'timeout'
+                              ? 'bg-rose-50 text-rose-700'
+                              : 'bg-slate-100 text-slate-600'
                       }`}
                     >
                       最近：{statusLabelCN(a.last_status)}

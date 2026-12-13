@@ -139,6 +139,14 @@ func (s *AutomationScheduler) RunTaskBackgroundWithTrigger(taskID, agentID, prom
 				switch ev.Type {
 				case core.EventMessage:
 					finalMsg = ev.Content
+				case core.EventApprovalRequired:
+					status = "awaiting_approval"
+					aid, _ := ev.Metadata["approval_id"].(string)
+					if aid != "" {
+						finalMsg = fmt.Sprintf("定时任务触发了人工确认门控（审批单 %s）：%s — 请管理员在「待审批队列」或三端群审批卡片中批准后继续。", aid, ev.Content)
+					} else {
+						finalMsg = fmt.Sprintf("定时任务触发了人工确认门控：%s — 请管理员在「待审批队列」中处理。", ev.Content)
+					}
 				case core.EventError:
 					status = "failed"
 					errMsg = ev.Content
