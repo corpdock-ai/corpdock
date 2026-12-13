@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.116] - 2026-12-13
+
+### 新增功能与测试加固
+- **企业配置一键容灾备份（零密钥脱敏包 · `GET /api/v1/enterprise/backup/export`）**：超管可在「设置 → 版本与系统状态」一键导出全量企业治理配置 JSON（含部门、助手、技能、快捷指令、知识库元数据、团队文档 Wiki、定时任务与权限策略），严格剔除所有密码哈希、API Key 与凭据密文，并写入审计日志。
+- **Go 竞态单元测试覆盖扩充**：新增 `enterprise_innovations_test.go`，覆盖全部新增企业治理接口的三角色 RBAC 矩阵、随机强密码生成与并发企业自定义保密词 DLP 脱敏；端到端冒烟回归增至 **94 项**。
+
 ## [0.1.115] - 2026-12-13
 
 ### 体验打磨与跨页联动

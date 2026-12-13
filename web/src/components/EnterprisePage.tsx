@@ -2750,6 +2750,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           user_offboard_handover: '员工离职停权交接',
           user_onboard_pack: '新员工入职一键配齐',
           compare_models_arena: '多模型并排实测对比',
+          export_enterprise_backup: '导出企业配置容灾备份',
           update_security_center: '安全策略调整',
           agent_dispatch: '三端办公群下发',
           executive_report_push: '经营简报推送',

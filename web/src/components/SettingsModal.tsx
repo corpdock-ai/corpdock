@@ -9,6 +9,7 @@ import {
   Coins,
   Cpu,
   Database,
+  Download,
   FileSearch,
   Globe,
   HardDrive,
@@ -31,6 +32,7 @@ import {
   KBItem,
   ModelItem,
   apiJSON,
+  downloadWithAuth,
 } from '../lib/api'
 const ApiGatewayPanel = lazy(() => import('./ApiGatewayPanel'))
 const AssetsPage = lazy(() => import('./AssetsPage'))
@@ -1010,7 +1012,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.115'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.116'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>
@@ -1152,6 +1154,30 @@ export default function SettingsModal({
                         className="shrink-0 rounded-lg border border-[#0D9468]/40 bg-[#EEF7F3] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#D1FAE5]"
                       >
                         复制 Prometheus YAML
+                      </button>
+                    </div>
+                    {/* Enterprise Zero-Secret Disaster Recovery Backup Export */}
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAECEF] bg-white px-3.5 py-2.5 text-[11px]">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#1D2129]">企业配置一键容灾备份（零密钥脱敏包）</div>
+                        <div className="mt-0.5 text-[10px] text-[#4E5969]">
+                          一键导出组织架构、助手、技能包、团队文档 Wiki、定时任务与审批策略 JSON（严格不含任何密码与 API Key）
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadWithAuth(
+                            '/api/v1/enterprise/backup/export',
+                            `corpdock-config-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                          )
+                            .then(() => notify('已开始下载企业配置脱敏备份包 (.json)'))
+                            .catch((e) => notify('导出失败：' + (e?.message || '仅限企业超级管理员操作')))
+                        }
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
+                      >
+                        <Download className="h-3 w-3" />
+                        导出配置备份 (.json)
                       </button>
                     </div>
                   </div>

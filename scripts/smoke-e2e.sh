@@ -516,6 +516,16 @@ check("member blocked updating KB doc governance -> 403", c == 403, f"got {c}")
 c, b, _ = http_req("PUT", "/api/v1/knowledge-bases/kb-finance/documents/doc-nonexistent/governance", token=t_sales, body={"owner_name": "spoof", "mark_reviewed": True})
 check("sales blocked updating kb-finance doc governance -> 403", c == 403, f"got {c}")
 
+c, b, _ = http_req("GET", "/api/v1/enterprise/backup/export", token=t_fin)
+check("member blocked exporting enterprise config backup -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/enterprise/backup/export", token=t_sales)
+check("dept_admin blocked exporting enterprise config backup -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/enterprise/backup/export", token=t_admin)
+bk = json.loads(b) if c == 200 else {}
+check("admin zero-secret enterprise backup export returns clean bundle -> 200", c == 200 and bk.get("format") == "corpdock-enterprise-config-backup-v1" and "password_hash" not in b and "api_key_encrypted" not in b, f"status={c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

@@ -1861,3 +1861,87 @@ func (s *Server) handleCompareModels(w http.ResponseWriter, r *http.Request) {
 		"results":           results,
 	})
 }
+
+// ==================== 11. ZERO-SECRET ENTERPRISE CONFIG BACKUP BUNDLE ====================
+
+// handleExportEnterpriseBackup exports a portable, zero-secret JSON snapshot of all enterprise
+// governance configurations (org structure, agents, skills, commands, KBs, wiki spaces/pages,
+// automations, RBAC policies, announcement) for SMB disaster recovery and server migration.
+// Credentials, API keys, password hashes, and IM webhook secrets are strictly NEVER exported.
+func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅限企业超级管理员导出企业配置备份包"})
+		return
+	}
+
+	bundle := map[string]any{
+		"format":      "corpdock-enterprise-config-backup-v1",
+		"version":     "0.1.116",
+		"exported_at": time.Now().Format(time.RFC3339),
+		"exported_by": p.DisplayName,
+		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
+	}
+
+	queryJSONRows := func(sqlStr string) []json.RawMessage {
+		out := make([]json.RawMessage, 0)
+		if s.store == nil || s.store.Pool == nil {
+			return out
+		}
+		rows, err := s.store.Pool.Query(ctx, sqlStr)
+		if err != nil {
+			return out
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var raw json.RawMessage
+			if rows.Scan(&raw) == nil && len(raw) > 0 {
+				out = append(out, raw)
+			}
+		}
+		return out
+	}
+
+	depts := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'parent_id', COALESCE(parent_id,'')) FROM departments ORDER BY created_at ASC`)
+	agents := queryJSONRows(`SELECT json_build_object('id', id, 'slug', slug, 'name', name, 'description', COALESCE(description,''), 'system_prompt', COALESCE(system_prompt,''), 'version', version, 'publish_scope', publish_scope, 'allowed_dept_ids', allowed_dept_ids, 'enabled', enabled, 'sandbox_enabled', sandbox_enabled, 'channels', channels) FROM agents ORDER BY created_at ASC`)
+	skills := queryJSONRows(`SELECT json_build_object('id', id, 'slug', slug, 'name', name, 'category', COALESCE(category,''), 'description', COALESCE(description,''), 'content_md', COALESCE(content_md,''), 'version', version, 'enabled', enabled) FROM skills ORDER BY created_at ASC`)
+	commands := queryJSONRows(`SELECT json_build_object('id', id, 'trigger', trigger, 'name', name, 'description', COALESCE(description,''), 'prompt_template', COALESCE(prompt_template,''), 'allowed_dept_ids', allowed_dept_ids) FROM custom_commands ORDER BY created_at ASC`)
+	kbs := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'description', COALESCE(description,''), 'kb_type', COALESCE(kb_type,'document'), 'allowed_dept_ids', allowed_dept_ids, 'parser_driver', parser_driver, 'chunking_config', chunking_config) FROM knowledge_bases ORDER BY created_at ASC`)
+	wikiSpaces := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'description', COALESCE(description,''), 'allowed_dept_ids', allowed_dept_ids) FROM wiki_spaces ORDER BY created_at ASC`)
+	wikiPages := queryJSONRows(`SELECT json_build_object('id', id, 'space_id', space_id, 'slug', slug, 'title', title, 'page_type', page_type, 'content_md', content_md, 'revision', revision, 'is_human_edited', is_human_edited) FROM wiki_pages ORDER BY space_id ASC, sort_order ASC`)
+	automations := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'agent_id', agent_id, 'cron_expr', cron_expr, 'prompt', prompt, 'push_channels', push_channels, 'enabled', enabled) FROM automation_tasks ORDER BY created_at ASC`)
+	policies := queryJSONRows(`SELECT json_build_object('id', id, 'resource_type', resource_type, 'name', name, 'policy_type', policy_type, 'target_resource_ids', target_resource_ids, 'scope_dept_ids', scope_dept_ids, 'enabled', enabled) FROM resource_policies ORDER BY updated_at DESC`)
+
+	bundle["counts"] = map[string]int{
+		"departments":     len(depts),
+		"agents":          len(agents),
+		"skills":          len(skills),
+		"commands":        len(commands),
+		"knowledge_bases": len(kbs),
+		"wiki_spaces":     len(wikiSpaces),
+		"wiki_pages":      len(wikiPages),
+		"automations":     len(automations),
+		"policies":        len(policies),
+	}
+	bundle["departments"] = depts
+	bundle["agents"] = agents
+	bundle["skills"] = skills
+	bundle["commands"] = commands
+	bundle["knowledge_bases"] = kbs
+	bundle["wiki_spaces"] = wikiSpaces
+	bundle["wiki_pages"] = wikiPages
+	bundle["automations"] = automations
+	bundle["policies"] = policies
+
+	s.audit(ctx, r, "export_enterprise_backup", "system", "enterprise_backup", map[string]any{
+		"agents": len(agents), "kbs": len(kbs), "wiki_pages": len(wikiPages), "skills": len(skills),
+	})
+
+	fname := fmt.Sprintf("corpdock-config-backup-%s.json", time.Now().Format("20060102-150405"))
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fname))
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	_ = enc.Encode(bundle)
+}
