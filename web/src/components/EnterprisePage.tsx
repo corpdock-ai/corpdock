@@ -3137,6 +3137,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           update_workspace_branding: '更新企业专属品牌与主题色',
           batch_transfer_users: '员工批量调岗与批量额度调整',
           clean_session_sandbox: '清理会话沙箱文件',
+          batch_review_kb_docs: '批量复核知识库制度文档',
         }
         const QUICK_FILTERS = [
           { label: '全部记录', kw: '', sec: false },

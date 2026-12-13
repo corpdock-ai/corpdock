@@ -808,6 +808,17 @@ c, b, _ = http_req("GET", f"/api/v1/search/global?q={urllib.parse.quote('财务�
 gs7s = json.loads(b) if c == 200 else {}
 check("sales global search stays strictly dept-isolated (zero kb-finance leakage) -> 200", c == 200 and all(it.get("meta", {}).get("kb_id") != "kb-finance" for it in gs7s.get("items", [])), f"status={c}")
 
+# 16m. Sprint 75: Enterprise KB Policy Review Expiry Radar & Batch Mark-Reviewed
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/review-radar", token=t_admin)
+rr = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/knowledge-bases/review-radar returns overdue/due_soon counts -> 200", c == 200 and isinstance(rr.get("overdue_count"), int) and isinstance(rr.get("items"), list), f"status={c}")
+
+c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-company/documents/batch-review", token=t_fin, body={"doc_ids": ["doc-1"]})
+check("member blocked batch-reviewing KB documents -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-finance/documents/batch-review", token=t_sales, body={"doc_ids": ["doc-1"]})
+check("sales blocked batch-reviewing cross-dept kb-finance documents -> 403", c == 403, f"got {c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

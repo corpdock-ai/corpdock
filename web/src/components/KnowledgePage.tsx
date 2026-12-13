@@ -159,6 +159,81 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
   const [moveTargetKBId, setMoveTargetKBId] = useState('')
   const [moveMode, setMoveMode] = useState<'move' | 'copy'>('move')
   const [batchBusy, setBatchBusy] = useState(false)
+  const [reviewRadar, setReviewRadar] = useState<{
+    overdue_count: number
+    due_soon_count: number
+    unassigned_count: number
+    items: Array<{
+      doc_id: string
+      kb_id: string
+      kb_name: string
+      filename: string
+      owner_name: string
+      review_due_at: string
+      days_left: number
+      status: 'overdue' | 'due_soon'
+    }>
+  } | null>(null)
+
+  const loadReviewRadar = () => {
+    apiJSON<{
+      overdue_count: number
+      due_soon_count: number
+      unassigned_count: number
+      items: Array<{
+        doc_id: string
+        kb_id: string
+        kb_name: string
+        filename: string
+        owner_name: string
+        review_due_at: string
+        days_left: number
+        status: 'overdue' | 'due_soon'
+      }>
+    }>('/api/v1/knowledge-bases/review-radar')
+      .then((res) => setReviewRadar(res))
+      .catch(() => {})
+  }
+
+  useEffect(() => {
+    loadReviewRadar()
+  }, [])
+
+  async function batchMarkSelectedDocsReviewed(days = 180) {
+    if (!selectedKB || selectedDocIds.length === 0) return
+    setBatchBusy(true)
+    try {
+      const res = await apiJSON<{ updated_count: number }>(
+        `/api/v1/knowledge-bases/${selectedKB.id}/documents/batch-review`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ doc_ids: selectedDocIds, review_cycle_days: days }),
+        },
+      )
+      notify(`已批量复核 ${res.updated_count} 篇制度文档，复核有效期延长 ${days} 天`)
+      setSelectedDocIds([])
+      loadDocs(selectedKB.id)
+      loadReviewRadar()
+    } catch (err: any) {
+      notify('批量复核失败：' + (err?.message || '未知错误'))
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  async function quickRenewRadarDoc(kbId: string, docId: string, filename: string) {
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${kbId}/documents/batch-review`, {
+        method: 'POST',
+        body: JSON.stringify({ doc_ids: [docId], review_cycle_days: 180 }),
+      })
+      notify(`已将《${filename}》标记为已复核（+180天）`)
+      loadReviewRadar()
+      if (selectedKB?.id === kbId) loadDocs(kbId)
+    } catch (err: any) {
+      notify('复核更新失败：' + (err?.message || '未知错误'))
+    }
+  }
   const [uploadQueue, setUploadQueue] = useState<
     Array<{ name: string; status: 'pending' | 'uploading' | 'done' | 'error'; detail?: string }>
   >([])
@@ -1324,6 +1399,15 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                     </button>
                     {isAdmin && (
                       <>
+                        <button
+                          type="button"
+                          disabled={batchBusy}
+                          onClick={() => batchMarkSelectedDocsReviewed(180)}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#0D9468]/30 bg-white px-2 py-0.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          批量复核 (+180天)
+                        </button>
                         <button
                           type="button"
                           disabled={batchBusy}
@@ -3061,6 +3145,68 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
 
         return (
           <>
+            {reviewRadar && (reviewRadar.overdue_count > 0 || reviewRadar.due_soon_count > 0) && (
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-semibold text-amber-900">
+                    <AlertTriangle className="h-4 w-4 text-amber-600" />
+                    <span>企业制度复核提醒</span>
+                    {reviewRadar.overdue_count > 0 && (
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10.5px] font-medium text-rose-700">
+                        已超期 {reviewRadar.overdue_count} 篇
+                      </span>
+                    )}
+                    {reviewRadar.due_soon_count > 0 && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
+                        30 日内到期 {reviewRadar.due_soon_count} 篇
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-amber-800/80">
+                    及时复核可防止旧报销/人事制度误导员工问答
+                  </span>
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {reviewRadar.items.slice(0, 6).map((item) => (
+                    <div
+                      key={`${item.kb_id}-${item.doc_id}`}
+                      className="inline-flex items-center gap-2 rounded-lg border border-amber-200/70 bg-white px-2.5 py-1.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedKbId(item.kb_id)
+                          setDetailTab('docs')
+                        }}
+                        className="max-w-[200px] truncate font-medium text-[#18181B] hover:text-[#0B7A56]"
+                        title={`${item.kb_name} · ${item.filename}`}
+                      >
+                        {item.filename}
+                      </button>
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                          item.status === 'overdue'
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {item.status === 'overdue' ? `超期 ${Math.abs(item.days_left)} 天` : `${item.days_left} 天后到期`}
+                      </span>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => quickRenewRadarDoc(item.kb_id, item.doc_id, item.filename)}
+                          className="rounded-md bg-[#EEF7F3] px-1.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-[#D9EFE5]"
+                        >
+                          已复核
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-black/[0.07] bg-[#F8F9FA] p-1 text-xs">
                 {[

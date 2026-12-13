@@ -1563,3 +1563,162 @@ func strSliceFromMap(m map[string]any, key string) []string {
 	}
 	return out
 }
+
+// handleKBReviewRadar aggregates overdue and upcoming-expiry (<=30d) enterprise policy documents
+// across all knowledge bases visible to the current principal (strict department RBAC).
+func (s *Server) handleKBReviewRadar(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"overdue_count":    0,
+			"due_soon_count":   0,
+			"unassigned_count": 0,
+			"items":            []any{},
+		})
+		return
+	}
+	baseWhere := `1=1`
+	var args []any
+	if !p.IsSuperAdmin() {
+		baseWhere = `kb.allowed_dept_ids && $1::text[]`
+		args = append(args, p.DeptChain)
+	}
+
+	var overdueCnt, dueSoonCnt, unassignedCnt int
+	_ = s.store.Pool.QueryRow(ctx, `
+		SELECT
+			COUNT(*) FILTER (WHERE d.review_due_at IS NOT NULL AND d.review_due_at < NOW()),
+			COUNT(*) FILTER (WHERE d.review_due_at IS NOT NULL AND d.review_due_at >= NOW() AND d.review_due_at <= NOW() + INTERVAL '30 days'),
+			COUNT(*) FILTER (WHERE COALESCE(d.owner_name, '') = '')
+		FROM kb_documents d
+		JOIN knowledge_bases kb ON kb.id = d.kb_id
+		WHERE `+baseWhere, args...).Scan(&overdueCnt, &dueSoonCnt, &unassignedCnt)
+
+	rows, err := s.store.Pool.Query(ctx, `
+		SELECT d.id, d.kb_id, kb.name, d.filename, COALESCE(d.owner_name,''), d.review_due_at, d.last_reviewed_at
+		FROM kb_documents d
+		JOIN knowledge_bases kb ON kb.id = d.kb_id
+		WHERE `+baseWhere+`
+		  AND d.review_due_at IS NOT NULL
+		  AND d.review_due_at <= NOW() + INTERVAL '30 days'
+		ORDER BY d.review_due_at ASC
+		LIMIT 50
+	`, args...)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	now := time.Now()
+	items := make([]map[string]any, 0, 16)
+	for rows.Next() {
+		var did, kbid, kbname, fn, owner string
+		var dueAt, lastRev *time.Time
+		if rows.Scan(&did, &kbid, &kbname, &fn, &owner, &dueAt, &lastRev) == nil && dueAt != nil {
+			daysLeft := int(dueAt.Sub(now).Hours() / 24)
+			status := "due_soon"
+			if dueAt.Before(now) {
+				status = "overdue"
+			}
+			item := map[string]any{
+				"doc_id":        did,
+				"kb_id":         kbid,
+				"kb_name":       kbname,
+				"filename":      fn,
+				"owner_name":    owner,
+				"review_due_at": dueAt.UTC(),
+				"days_left":     daysLeft,
+				"status":        status,
+			}
+			if lastRev != nil {
+				item["last_reviewed_at"] = lastRev.UTC()
+			}
+			items = append(items, item)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"overdue_count":    overdueCnt,
+		"due_soon_count":   dueSoonCnt,
+		"unassigned_count": unassignedCnt,
+		"items":            items,
+	})
+}
+
+// handleBatchReviewKBDocs marks 1..100 documents inside a single KB as reviewed and extends review_due_at.
+func (s *Server) handleBatchReviewKBDocs(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权批量复核该知识库文档"})
+		return
+	}
+	var body struct {
+		DocIDs          []string `json:"doc_ids"`
+		ReviewCycleDays int      `json:"review_cycle_days"`
+		OwnerName       string   `json:"owner_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的批量复核参数"})
+		return
+	}
+	if len(body.DocIDs) == 0 || len(body.DocIDs) > 100 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "每次批量复核需选择 1～100 篇文档"})
+		return
+	}
+	days := body.ReviewCycleDays
+	if days <= 0 {
+		days = 180
+	}
+	if days > 1095 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "复核周期不能超过 1095 天（3 年）"})
+		return
+	}
+	due := time.Now().AddDate(0, 0, days)
+	owner := strings.TrimSpace(body.OwnerName)
+	if len([]rune(owner)) > 64 {
+		owner = string([]rune(owner)[:64])
+	}
+
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		return
+	}
+	var updated int64
+	if owner != "" {
+		tag, err := s.store.Pool.Exec(ctx, `
+			UPDATE kb_documents
+			SET last_reviewed_at = NOW(), review_due_at = $3, owner_name = $4
+			WHERE kb_id = $1 AND id = ANY($2::text[])
+		`, kbID, body.DocIDs, due, owner)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		updated = tag.RowsAffected()
+	} else {
+		tag, err := s.store.Pool.Exec(ctx, `
+			UPDATE kb_documents
+			SET last_reviewed_at = NOW(), review_due_at = $3
+			WHERE kb_id = $1 AND id = ANY($2::text[])
+		`, kbID, body.DocIDs, due)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		updated = tag.RowsAffected()
+	}
+
+	s.audit(ctx, r, "batch_review_kb_docs", "knowledge_base", kbID, map[string]any{
+		"doc_count":         updated,
+		"review_cycle_days": days,
+		"owner_name":        owner,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                true,
+		"updated_count":     updated,
+		"review_cycle_days": days,
+		"review_due_at":     due.UTC(),
+	})
+}

@@ -207,6 +207,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/workspace/branding", s.handleGetWorkspaceBranding)
 	mux.HandleFunc("PUT /api/v1/workspace/branding", s.handleUpdateWorkspaceBranding)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/gaps", s.handleKnowledgeGaps)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/review-radar", s.handleKBReviewRadar)
 	mux.HandleFunc("GET /api/v1/portal/starter-packs", s.handleListStarterPacks)
 	mux.HandleFunc("POST /api/v1/portal/starter-packs/{id}/install", s.handleInstallStarterPack)
 	mux.HandleFunc("GET /api/v1/notifications", s.handleListNotifications)
@@ -229,6 +230,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/health", s.handleKBHealthDiagnostics)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents", s.handleListKBDocs)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents/export-csv", s.handleExportKBGovernanceCSV)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/batch-review", s.handleBatchReviewKBDocs)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents/{docId}", s.handleGetKBDocument)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents", s.handleUploadKBDoc)
 	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}/documents/{docId}", s.handleDeleteKBDoc)
@@ -481,7 +483,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.164",
+		"version":        "0.1.165",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
