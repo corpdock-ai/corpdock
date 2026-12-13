@@ -32,6 +32,7 @@ import ArtifactFileIcon, {
 import DocxPreviewPane from './DocxPreviewPane'
 import ImageLightbox from './ImageLightbox'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
+import { buildArtifactAnalysisPrompt, parseDelimitedTable } from '../lib/csvPreview'
 import {
   AgentItem,
   ArtifactItem,
@@ -55,10 +56,11 @@ interface Props {
   agents: AgentItem[]
   onJumpToSessionTrace?: (sessionId: string) => void
   onOpenSession?: (sessionId: string) => void
+  onAnalyzeArtifact?: (artifact: ArtifactItem, prompt: string) => void
   onReloadGlobal?: () => void
 }
 
-export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOpenSession, onReloadGlobal }: Props) {
+export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOpenSession, onAnalyzeArtifact, onReloadGlobal }: Props) {
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [connectors, setConnectors] = useState<ConnectorItem[]>([])
   const [credentials, setCredentials] = useState<CredentialItem[]>([])
@@ -84,6 +86,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
     sheets?: XLSXSheetPreview[]
   } | null>(null)
   const [previewSheetIdx, setPreviewSheetIdx] = useState(0)
+  const [previewTableSearch, setPreviewTableSearch] = useState('')
   const [previewBlobUrl, setPreviewBlobUrl] = useState('')
   const [previewDocxBlob, setPreviewDocxBlob] = useState<Blob | null>(null)
   const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string; downloadUrl: string; filename: string } | null>(null)
@@ -1473,6 +1476,21 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                {onAnalyzeArtifact && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = previewArtifact
+                      const prompt = buildArtifactAnalysisPrompt(target.filename)
+                      closePreviewArtifact()
+                      onAnalyzeArtifact(target, prompt)
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#0D9468]/30 bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#DCF1E8]"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    带此文件问数分析
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -1487,7 +1505,11 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 </button>
                 <button
                   type="button"
-                  onClick={closePreviewArtifact}
+                  aria-label="关闭文件预览"
+                  onClick={() => {
+                    setPreviewTableSearch('')
+                    closePreviewArtifact()
+                  }}
                   className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F7F8FA]"
                 >
                   <X className="h-4 w-4" />
@@ -1500,69 +1522,108 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               </div>
             ) : isPdfFile(previewArtifact.filename) && previewBlobUrl ? (
               <iframe src={previewBlobUrl} title={previewArtifact.filename} className="flex-1 w-full bg-[#F4F5F7]" />
-            ) : previewTextData?.language === 'xlsx_table' && previewTextData.sheets ? (
-              <div className="flex flex-1 flex-col overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] bg-[#F8F9FA] px-4 py-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {previewTextData.sheets.map((sh, i) => (
-                      <button
-                        key={sh.name + i}
-                        type="button"
-                        onClick={() => setPreviewSheetIdx(i)}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                          previewSheetIdx === i
-                            ? 'bg-[#18181B] text-white'
-                            : 'border border-black/[0.08] bg-white text-[#52525B] hover:bg-[#F4F5F7]'
-                        }`}
-                      >
-                        {sh.name} ({sh.total_rows} 行)
-                      </button>
-                    ))}
-                  </div>
-                  {previewTextData.sheets[previewSheetIdx]?.truncated && (
-                    <span className="text-[11px] text-[#71717A]">当前预览前 120 行，完整数据请下载查看</span>
-                  )}
-                </div>
-                <div className="flex-1 overflow-auto bg-white p-4">
-                  {(() => {
-                    const sheet = previewTextData.sheets?.[previewSheetIdx]
-                    if (!sheet || sheet.rows.length === 0) {
-                      return <div className="py-12 text-center text-xs text-[#8E95A2]">该工作表暂无数据</div>
-                    }
-                    const [header, ...bodyRows] = sheet.rows
-                    return (
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="bg-[#F8F9FA] text-[#18181B]">
-                            <th className="w-10 border border-black/[0.08] px-2 py-2 text-center font-mono text-[10px] text-[#8E95A2]">
-                              #
-                            </th>
-                            {header.map((cell, ci) => (
-                              <th key={ci} className="whitespace-nowrap border border-black/[0.08] px-3 py-2 font-semibold">
-                                {cell || `列 ${ci + 1}`}
+            ) : (previewTextData?.language === 'xlsx_table' && previewTextData.sheets) ||
+              (previewTextData && ['csv', 'tsv'].includes(getFileExtension(previewArtifact.filename))) ? (
+              (() => {
+                const sheets =
+                  previewTextData?.language === 'xlsx_table' && previewTextData.sheets
+                    ? previewTextData.sheets
+                    : [parseDelimitedTable(previewTextData?.content || '', previewArtifact.filename)]
+                const safeIdx = Math.min(previewSheetIdx, Math.max(0, sheets.length - 1))
+                const sheet = sheets[safeIdx]
+                const q = previewTableSearch.trim().toLowerCase()
+                const header = sheet?.rows?.[0] || []
+                const allBody = sheet?.rows?.slice(1) || []
+                const filteredBody = q
+                  ? allBody.filter((r) => r.some((cell) => String(cell ?? '').toLowerCase().includes(q)))
+                  : allBody
+                return (
+                  <div className="flex flex-1 flex-col overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] bg-[#F8F9FA] px-4 py-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {sheets.map((sh, i) => (
+                          <button
+                            key={sh.name + i}
+                            type="button"
+                            onClick={() => setPreviewSheetIdx(i)}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                              safeIdx === i
+                                ? 'bg-[#18181B] text-white'
+                                : 'border border-black/[0.08] bg-white text-[#52525B] hover:bg-[#F4F5F7]'
+                            }`}
+                          >
+                            {sh.name} ({sh.total_rows} 行 · {header.length} 列)
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-[#8E95A2]" />
+                          <input
+                            id="artifact-table-filter"
+                            name="artifact_table_filter"
+                            aria-label="筛选表格行"
+                            value={previewTableSearch}
+                            onChange={(e) => setPreviewTableSearch(e.target.value)}
+                            placeholder="筛选行内容..."
+                            className="h-7 w-40 rounded-lg border border-black/[0.08] bg-white pl-6 pr-2 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                          />
+                        </div>
+                        {q && (
+                          <span className="text-[11px] font-medium text-[#0B7A56]">
+                            匹配 {filteredBody.length}/{allBody.length} 行
+                          </span>
+                        )}
+                        {sheet?.truncated && (
+                          <span className="text-[11px] text-[#71717A]">当前预览前 {sheet.rows.length} 行</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex-1 overflow-auto bg-white p-4">
+                      {!sheet || sheet.rows.length === 0 ? (
+                        <div className="py-12 text-center text-xs text-[#8E95A2]">该工作表暂无数据</div>
+                      ) : (
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="bg-[#F8F9FA] text-[#18181B]">
+                              <th className="w-10 border border-black/[0.08] px-2 py-2 text-center font-mono text-[10px] text-[#8E95A2]">
+                                #
                               </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {bodyRows.map((row, ri) => (
-                            <tr key={ri} className={ri % 2 === 1 ? 'bg-[#FAFAFA]' : 'bg-white'}>
-                              <td className="border border-black/[0.06] px-2 py-1.5 text-center font-mono text-[10px] text-[#A1A1AA]">
-                                {ri + 2}
-                              </td>
-                              {header.map((_, ci) => (
-                                <td key={ci} className="whitespace-nowrap border border-black/[0.06] px-3 py-1.5 text-[#27272A]">
-                                  {row[ci] ?? ''}
-                                </td>
+                              {header.map((cell, ci) => (
+                                <th key={ci} className="whitespace-nowrap border border-black/[0.08] px-3 py-2 font-semibold">
+                                  {cell || `列 ${ci + 1}`}
+                                </th>
                               ))}
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )
-                  })()}
-                </div>
-              </div>
+                          </thead>
+                          <tbody>
+                            {filteredBody.length === 0 ? (
+                              <tr>
+                                <td colSpan={header.length + 1} className="py-8 text-center text-xs text-[#8E95A2]">
+                                  未匹配到包含「{previewTableSearch}」的数据行
+                                </td>
+                              </tr>
+                            ) : (
+                              filteredBody.map((row, ri) => (
+                                <tr key={ri} className={ri % 2 === 1 ? 'bg-[#FAFAFA]' : 'bg-white'}>
+                                  <td className="border border-black/[0.06] px-2 py-1.5 text-center font-mono text-[10px] text-[#A1A1AA]">
+                                    {ri + 2}
+                                  </td>
+                                  {header.map((_, ci) => (
+                                    <td key={ci} className="whitespace-nowrap border border-black/[0.06] px-3 py-1.5 text-[#27272A]">
+                                      {row[ci] ?? ''}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      )}
+                    </div>
+                  </div>
+                )
+              })()
             ) : previewTextData ? (
               <div className="flex-1 overflow-auto bg-white p-5">
                 {getFileExtension(previewArtifact.filename) === 'md' ? (

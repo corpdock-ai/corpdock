@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.111] - 2026-12-13
+
+### 新增功能
+- **文件中心 CSV/TSV 交互电子表格预览 + 实时行搜索**：新增 RFC-4180 兼容表格解析器（附前端单测，支持 UTF-8 BOM、带引号逗号与转义字符），`.csv`/`.tsv`/`.xlsx` 文件在文件中心统一以电子表格视图展示行列统计，并支持顶部即时筛选数据行。
+- **一键「带此文件问数分析」直达工作台**：在文件预览弹窗顶栏新增「带此文件问数分析」按钮，按文件类型（表格 / 图表 / 文档）自动预填高价值分析指令并回跳关联对话工作台。
+
 ## [0.1.110] - 2026-12-13
 
 ### 性能调优与压测加固

@@ -151,6 +151,9 @@ export default function ChatWorkbench({
   useEffect(() => {
     if (initialSessionId) {
       openSession(initialSessionId, initialAgentId)
+      if (initialPrompt || initialSkillSlug || initialKbIds?.length) {
+        setPrefill({ prompt: initialPrompt, skillSlug: initialSkillSlug, kbIds: initialKbIds })
+      }
       onClearInitial?.()
     } else if (initialAgentId || initialPrompt || initialSkillSlug || initialKbIds?.length) {
       if (initialAgentId) setSelectedAgentId(initialAgentId)

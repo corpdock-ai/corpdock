@@ -1078,6 +1078,11 @@ export default function App() {
                 setJumpChatCtx({ sessionId: sid })
                 setNav('chat')
               }}
+              onAnalyzeArtifact={(art, prompt) => {
+                if (art.session_id) setActiveSidebarSessionId(art.session_id)
+                setJumpChatCtx({ sessionId: art.session_id || undefined, prompt })
+                setNav('chat')
+              }}
             />
           )}
 
