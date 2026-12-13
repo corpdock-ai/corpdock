@@ -15,6 +15,7 @@ import {
   formatTodoPlanMarkdown,
   formatTokenCount,
   getComposerPlaceholder,
+  inferModelContextWindow,
   parseSlashCompactCommand,
   parseSlashMaxCommand,
   parseSlashPinCommand,
@@ -290,4 +291,13 @@ test('extractLatestTodoPlan and formatTodoPlanMarkdown handle empty and invalid 
   assert.equal(extractLatestTodoPlan([{ kind: 'tool', tool: 'todo_write', args: '{bad' }]), null)
   assert.equal(extractLatestTodoPlan([{ kind: 'tool', tool: 'kb_search', args: '{}' }]), null)
   assert.equal(formatTodoPlanMarkdown([]), '')
+})
+
+test('inferModelContextWindow mirrors backend 200K/1M/32K/128K model families', () => {
+  assert.equal(inferModelContextWindow('deepseek-v4.1-flash'), 200000)
+  assert.equal(inferModelContextWindow('claude-sonnet-4'), 200000)
+  assert.equal(inferModelContextWindow('gemini-2.5-pro'), 1000000)
+  assert.equal(inferModelContextWindow('llama3.3-70b'), 32768)
+  assert.equal(inferModelContextWindow('qwen3-max'), 128000)
+  assert.equal(inferModelContextWindow(''), 128000)
 })

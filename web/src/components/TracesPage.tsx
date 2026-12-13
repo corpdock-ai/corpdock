@@ -661,6 +661,14 @@ export default function TracesPage({
                         {style.label}
                       </span>
                       <span className="truncate text-xs text-[#1D2129]">{sp.name}</span>
+                      {Number(sp.cached_tokens || 0) > 0 && Number(sp.prompt_tokens || 0) > 0 && (
+                        <span
+                          className="shrink-0 rounded bg-[#EEF7F3] px-1 py-0.5 font-mono text-[9.5px] font-medium text-[#0B7A56]"
+                          title={`本步 KV 缓存命中 ${Number(sp.cached_tokens).toLocaleString()} / ${Number(sp.prompt_tokens).toLocaleString()} prompt tokens`}
+                        >
+                          ⚡{Math.min(100, Math.round((Number(sp.cached_tokens) / Number(sp.prompt_tokens)) * 100))}%
+                        </span>
+                      )}
                     </div>
                     <div className="col-span-6 flex items-center gap-2">
                       <div className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-[#F2F3F5]">
@@ -712,20 +720,20 @@ export default function TracesPage({
                   </>
                 )}
               </div>
-              <div className="flex gap-1 text-xs">
+              <div className="flex shrink-0 gap-1 text-xs">
                 <button
                   onClick={() => setInspectorTab('io')}
-                  className={`rounded-md px-2.5 py-1 font-medium ${
+                  className={`whitespace-nowrap rounded-md px-2.5 py-1 font-medium ${
                     inspectorTab === 'io'
                       ? 'bg-[#EEF7F3] text-[#0B7A56]'
                       : 'text-[#4E5969] hover:bg-[#F7F8FA]'
                   }`}
                 >
-                  输入 / 输出
+                  输入/输出
                 </button>
                 <button
                   onClick={() => setInspectorTab('attrs')}
-                  className={`rounded-md px-2.5 py-1 font-medium ${
+                  className={`whitespace-nowrap rounded-md px-2.5 py-1 font-medium ${
                     inspectorTab === 'attrs'
                       ? 'bg-[#EEF7F3] text-[#0B7A56]'
                       : 'text-[#4E5969] hover:bg-[#F7F8FA]'

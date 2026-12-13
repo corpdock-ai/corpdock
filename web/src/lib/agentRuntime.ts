@@ -596,3 +596,14 @@ export const RUNTIME_SCENARIO_PRESETS: RuntimeScenarioPreset[] = [
     maxOutputTokens: 8192,
   },
 ]
+
+/** Mirrors backend InferModelContextWindow so static prefix estimates match runtime windows. */
+export function inferModelContextWindow(modelId?: string): number {
+  const m = String(modelId || '').trim().toLowerCase()
+  if (/gemini-2\.5|gemini-2\.0|gemini-1\.5|gpt-4\.1/.test(m)) return 1000000
+  if (/deepseek-v4|claude-4|claude-sonnet-4|claude-opus-4|claude-3[.-][57]|gpt-5|\bo3\b|\bo4\b|kimi-k2|moonshot-v1-128k/.test(m)) {
+    return 200000
+  }
+  if (/llama3|mistral|gemma|phi/.test(m)) return 32768
+  return 128000
+}

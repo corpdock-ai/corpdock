@@ -59,6 +59,7 @@ import {
   estimateAgentStaticContextBudget,
   estimateApproxTokens,
   formatTokenCount,
+  inferModelContextWindow,
 } from '../lib/agentRuntime'
 import { applyCanaryPreset, computeTrafficSum } from '../lib/traceAnalytics'
 import { ENTERPRISE_PROMPT_SNIPPETS, appendGuardrailSnippet } from '../lib/promptGuardrails'
@@ -1736,7 +1737,8 @@ export default function AgentsWorkbench({
                   const budget = estimateAgentStaticContextBudget({
                     systemPrompt: editPrompt,
                     mountedSkillContents: mountedSkillMDs,
-                    maxContextTokens: activeModel?.capabilities?.max_context_tokens || 128000,
+                    maxContextTokens:
+                      activeModel?.capabilities?.max_context_tokens || inferModelContextWindow(activeModel?.model_id),
                     compactionThresholdPct: editCompactionThreshold,
                   })
                   const badgeCls =
