@@ -826,6 +826,7 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 			meta["cost_usd"] = costUSD
 			meta["cost_credits"] = costCredits
 			meta["duration_ms"] = totalDur
+			meta["first_token_ms"] = ttftMs
 			ev.Metadata = meta
 
 			if e.exporter != nil {

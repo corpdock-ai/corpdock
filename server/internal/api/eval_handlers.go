@@ -274,60 +274,33 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 			Channel:         "eval",
 			Prompt:          c.Prompt,
 		})
-		reply := ""
-		errStr := ""
-		toolsUsed := make([]string, 0)
-		seenTools := map[string]bool{}
-		citCount := 0
-		caseTokens := 0
-		caseCredits := 0.0
+		var collected evalEventCollection
 		if runErr != nil {
-			errStr = runErr.Error()
+			collected.ErrStr = runErr.Error()
 		} else {
-			for ev := range evCh {
-				switch ev.Type {
-				case core.EventToolCall:
-					if ev.Content != "" && !seenTools[ev.Content] {
-						seenTools[ev.Content] = true
-						toolsUsed = append(toolsUsed, ev.Content)
-					}
-				case core.EventMessage:
-					reply = ev.Content
-					if m, ok := ev.Metadata["model"].(string); ok && m != "" {
-						resolvedModel = m
-					}
-					if cits, ok := ev.Metadata["citations"].([]map[string]any); ok {
-						citCount = len(cits)
-					} else if citsAny, ok := ev.Metadata["citations"].([]any); ok {
-						citCount = len(citsAny)
-					}
-				case core.EventDone:
-					if m, ok := ev.Metadata["model"].(string); ok && m != "" {
-						resolvedModel = m
-					}
-					if t, ok := ev.Metadata["total_tokens"].(int); ok {
-						caseTokens = t
-					} else if t, ok := ev.Metadata["total_tokens"].(float64); ok {
-						caseTokens = int(t)
-					}
-					if cr, ok := ev.Metadata["cost_credits"].(float64); ok {
-						caseCredits = cr
-					}
-				case core.EventError:
-					if errStr == "" {
-						errStr = ev.Content
-					}
-				}
-			}
+			collected = collectEvalEvents(evCh)
 		}
 		cancel()
+		if collected.ResolvedModel != "" {
+			resolvedModel = collected.ResolvedModel
+		}
+		// Auto-archive synthetic approval cards created during offline evals so the live inbox stays spotless.
+		for _, apID := range collected.ApprovalIDs {
+			_, _ = s.store.Pool.Exec(context.Background(), `
+				UPDATE approval_requests
+				   SET status = 'expired',
+				       decision_note = '离线评测用例触发人工确认暂停后自动归档',
+				       decided_at = NOW()
+				 WHERE id = $1 AND status = 'pending'
+			`, apID)
+		}
 		durMs := time.Since(start).Milliseconds()
 		sumLatency += durMs
-		graded := drivers.ScoreEvalCase(c, reply, toolsUsed, citCount, durMs, errStr)
+		graded := drivers.ScoreEvalCase(c, collected.Reply, collected.ToolsUsed, collected.CitationsCount, durMs, collected.ErrStr)
 		graded.TestUserID = uid
 		graded.SessionID = sid
-		graded.TotalTokens = caseTokens
-		graded.CreditsUsed = caseCredits
+		graded.TotalTokens = collected.TotalTokens
+		graded.CreditsUsed = collected.CreditsUsed
 		if graded.Passed {
 			passedCnt++
 		}
@@ -363,4 +336,83 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 		"results":        results,
 		"finished_at":    now,
 	})
+}
+
+type evalEventCollection struct {
+	Reply          string
+	ErrStr         string
+	ResolvedModel  string
+	ToolsUsed      []string
+	CitationsCount int
+	TotalTokens    int
+	CreditsUsed    float64
+	ApprovalIDs    []string
+}
+
+func collectEvalEvents(evCh <-chan core.AgentEvent) evalEventCollection {
+	out := evalEventCollection{
+		ToolsUsed: make([]string, 0),
+	}
+	seenTools := map[string]bool{}
+	seenApprovals := map[string]bool{}
+
+	for ev := range evCh {
+		switch ev.Type {
+		case core.EventToolCall:
+			if ev.Content != "" && !seenTools[ev.Content] {
+				seenTools[ev.Content] = true
+				out.ToolsUsed = append(out.ToolsUsed, ev.Content)
+			}
+		case core.EventApprovalRequired:
+			toolName, _ := ev.Metadata["tool_name"].(string)
+			kind, _ := ev.Metadata["approval_kind"].(string)
+			apID, _ := ev.Metadata["approval_id"].(string)
+			if toolName != "" && !seenTools[toolName] {
+				seenTools[toolName] = true
+				out.ToolsUsed = append(out.ToolsUsed, toolName)
+			}
+			if apID != "" && !seenApprovals[apID] {
+				seenApprovals[apID] = true
+				out.ApprovalIDs = append(out.ApprovalIDs, apID)
+			}
+			if strings.TrimSpace(out.Reply) == "" {
+				label := strings.TrimSpace(kind)
+				if label == "" {
+					label = "hitl"
+				}
+				target := strings.TrimSpace(toolName)
+				if target == "" {
+					target = "action"
+				}
+				out.Reply = fmt.Sprintf("[AWAITING_APPROVAL:%s:%s] 触发人工确认暂停：%s", label, target, strings.TrimSpace(ev.Content))
+			}
+		case core.EventMessage:
+			out.Reply = ev.Content
+			if m, ok := ev.Metadata["model"].(string); ok && m != "" {
+				out.ResolvedModel = m
+			}
+			if cits, ok := ev.Metadata["citations"].([]map[string]any); ok {
+				out.CitationsCount = len(cits)
+			} else if citsAny, ok := ev.Metadata["citations"].([]any); ok {
+				out.CitationsCount = len(citsAny)
+			}
+		case core.EventDone:
+			if m, ok := ev.Metadata["model"].(string); ok && m != "" {
+				out.ResolvedModel = m
+			}
+			if t, ok := ev.Metadata["total_tokens"].(int); ok {
+				out.TotalTokens = t
+			} else if t, ok := ev.Metadata["total_tokens"].(float64); ok {
+				out.TotalTokens = int(t)
+			}
+			if cr, ok := ev.Metadata["cost_credits"].(float64); ok {
+				out.CreditsUsed = cr
+			}
+		case core.EventError:
+			if out.ErrStr == "" {
+				out.ErrStr = ev.Content
+			}
+		}
+	}
+	return out
 }

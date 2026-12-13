@@ -3392,6 +3392,36 @@ export default function AgentChatPanel({
                                         </span>
                                       </div>
                                     )}
+                                    {Number(b.doneMeta.duration_ms || 0) > 0 && (
+                                      <div className="flex justify-between gap-2">
+                                        <span className="text-[#8E95A2]">响应耗时</span>
+                                        <span className="font-mono">
+                                          {Number(b.doneMeta.duration_ms) >= 1000
+                                            ? `${(Number(b.doneMeta.duration_ms) / 1000).toFixed(1)}s`
+                                            : `${Number(b.doneMeta.duration_ms)}ms`}
+                                          {Number(b.doneMeta.first_token_ms || 0) > 0
+                                            ? ` · 首字 ${Number(b.doneMeta.first_token_ms) >= 1000 ? `${(Number(b.doneMeta.first_token_ms) / 1000).toFixed(1)}s` : `${Number(b.doneMeta.first_token_ms)}ms`}`
+                                            : ''}
+                                        </span>
+                                      </div>
+                                    )}
+                                    {b.doneMeta.trace_id && (
+                                      <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-1.5">
+                                        <span className="truncate font-mono text-[10.5px] text-[#8E95A2]" title={String(b.doneMeta.trace_id)}>
+                                          {String(b.doneMeta.trace_id)}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            navigator.clipboard?.writeText(String(b.doneMeta?.trace_id || ''))
+                                            showToast('已复制 Trace ID，可在「对话追踪」中定位排查')
+                                          }}
+                                          className="shrink-0 rounded-md border border-black/[0.08] bg-[#FAFAFA] px-1.5 py-0.5 text-[10.5px] font-medium text-[#52525B] transition hover:border-[#0D9468]/40 hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
+                                        >
+                                          复制追踪号
+                                        </button>
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
                               )}
