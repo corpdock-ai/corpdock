@@ -164,6 +164,11 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 				`
 				bArgs = []any{p.DeptChain}
 			}
+			creditsPerUSD := 1000.0
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&creditsPerUSD)
+			if creditsPerUSD <= 0 {
+				creditsPerUSD = 1000.0
+			}
 			if rows, err := s.store.Pool.Query(ctx, bQ, bArgs...); err == nil {
 				for rows.Next() {
 					var did, dname string
@@ -175,8 +180,8 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 							ID:        "notif-budget-" + did,
 							Kind:      "approval",
 							Level:     "warning",
-							Title:     fmt.Sprintf("部门预算预警 · %s（已用 %d%%）", dname, pct),
-							Summary:   fmt.Sprintf("本月已消耗 $%.2f / $%.0f，请前往经营驾驶舱查看或调整额度", used, bud),
+							Title:     fmt.Sprintf("部门积分额度预警 · %s（已用 %d%%）", dname, pct),
+							Summary:   fmt.Sprintf("本月已消耗 %.0f / %.0f 积分，请前往经营驾驶舱查看或调整额度", used*creditsPerUSD, bud*creditsPerUSD),
 							CreatedAt: time.Now(),
 							TargetNav: "executive",
 							TargetID:  did,

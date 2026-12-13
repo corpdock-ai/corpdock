@@ -205,18 +205,26 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 		cacheHitPct = int(math.Min(100, math.Round(float64(cachedTok30d)*100/float64(promptTok30d))))
 	}
 
+	execWalletBalance, execCreditsPerUSD := 0.0, 1000.0
+	_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(balance_credits, 0), COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&execWalletBalance, &execCreditsPerUSD)
+	if execCreditsPerUSD <= 0 {
+		execCreditsPerUSD = 1000.0
+	}
+
 	resp["savings"] = map[string]any{
-		"seat_benchmark_cny": 198.0,
-		"active_seats":       billableSeats,
-		"saas_monthly_cny":   saasMonthly,
-		"actual_monthly_cny": actualMonthly,
-		"saved_monthly_cny":  savedMonthly,
-		"saved_annual_cny":   math.Round(savedMonthly*12*100) / 100,
-		"savings_pct":        savingsPct,
-		"total_credits_30d":  math.Round(totalCredits30d*1000) / 1000,
-		"total_tokens_30d":   totalTokens30d,
-		"cached_tokens_30d":  cachedTok30d,
-		"cache_hit_pct":      cacheHitPct,
+		"seat_benchmark_cny":     198.0,
+		"active_seats":           billableSeats,
+		"saas_monthly_cny":       saasMonthly,
+		"actual_monthly_cny":     actualMonthly,
+		"saved_monthly_cny":      savedMonthly,
+		"saved_annual_cny":       math.Round(savedMonthly*12*100) / 100,
+		"savings_pct":            savingsPct,
+		"total_credits_30d":      math.Round(totalCredits30d*1000) / 1000,
+		"wallet_balance_credits": math.Round(execWalletBalance*100) / 100,
+		"credits_per_usd":        execCreditsPerUSD,
+		"total_tokens_30d":       totalTokens30d,
+		"cached_tokens_30d":      cachedTok30d,
+		"cache_hit_pct":          cacheHitPct,
 	}
 	resp["adoption"] = map[string]any{
 		"total_employees":      totalEmp,
@@ -1094,10 +1102,25 @@ func (s *Server) handlePushExecutiveReport(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	saasMonthly := float64(totalEmp) * 198.0
-	actualMonthly := math.Round(totalCredits*0.1*100) / 100
-	savedMonthly := math.Max(0, math.Round((saasMonthly-actualMonthly)*100)/100)
-	savedAnnual := math.Round(savedMonthly*12*100) / 100
+	var totalBudgetUSD, usedBudgetUSD, walletBalance, creditsPerUSD float64
+	creditsPerUSD = 1000.0
+	if s.store != nil && s.store.Pool != nil {
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(balance_credits,0), COALESCE(NULLIF(credits_per_usd,0),1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&walletBalance, &creditsPerUSD)
+		if creditsPerUSD <= 0 {
+			creditsPerUSD = 1000.0
+		}
+		if p.IsSuperAdmin() {
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(SUM(monthly_budget_usd),0), COALESCE(SUM(used_budget_usd),0) FROM users WHERE status='active'`).Scan(&totalBudgetUSD, &usedBudgetUSD)
+		} else {
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(SUM(monthly_budget_usd),0), COALESCE(SUM(used_budget_usd),0) FROM users WHERE status='active' AND department_id = ANY($1::text[])`, p.DeptChain).Scan(&totalBudgetUSD, &usedBudgetUSD)
+		}
+	}
+	totalBudgetCredits := math.Round(totalBudgetUSD * creditsPerUSD)
+	usedBudgetCredits := math.Round(usedBudgetUSD*creditsPerUSD*100) / 100
+	avgCreditsPerEmp := 0.0
+	if activeEmp > 0 {
+		avgCreditsPerEmp = math.Round((totalCredits/float64(activeEmp))*100) / 100
+	}
 	adoptPct := 0
 	if totalEmp > 0 {
 		adoptPct = int(math.Round(float64(activeEmp) / float64(totalEmp) * 100))
@@ -1112,10 +1135,10 @@ func (s *Server) handlePushExecutiveReport(w http.ResponseWriter, r *http.Reques
 		}
 		return p.DepartmentName
 	}(), p.DisplayName))
-	md.WriteString("## 1. 降本增效核心账单\n")
-	md.WriteString(fmt.Sprintf("- **本月实耗 API 成本**：¥%.2f（按量直连模型）\n", actualMonthly))
-	md.WriteString(fmt.Sprintf("- **对比商用席位费（¥198/人/月）**：¥%.2f/月（%d 名在职员工）\n", saasMonthly, totalEmp))
-	md.WriteString(fmt.Sprintf("- **本月预计立省**：**¥%.2f**（预计年省 **¥%.2f**）\n\n", savedMonthly, savedAnnual))
+	md.WriteString("## 1. 企业积分消耗与额度水位\n")
+	md.WriteString(fmt.Sprintf("- **近 30 天累计消耗**：**%.2f 积分**（活跃人均 %.2f 积分）\n", totalCredits, avgCreditsPerEmp))
+	md.WriteString(fmt.Sprintf("- **全员月度额度使用**：%.2f / %.0f 积分（%d 名在职员工）\n", usedBudgetCredits, totalBudgetCredits, totalEmp))
+	md.WriteString(fmt.Sprintf("- **企业主积分池余额**：**%.2f 积分**\n\n", walletBalance))
 	md.WriteString("## 2. 团队活跃度与安全治理\n")
 	md.WriteString(fmt.Sprintf("- **近 30 天团队采用率**：%d%%（%d / %d 人活跃，累计处理 %d 次任务）\n", adoptPct, activeEmp, totalEmp, queries30d))
 	md.WriteString(fmt.Sprintf("- **企业安全防护**：近 30 天拦截越权访问 %d 次 · 当前待审批 %d 项\n", rbacBlocks, pendingApp))
@@ -1168,7 +1191,7 @@ func (s *Server) handlePushExecutiveReport(w http.ResponseWriter, r *http.Reques
 			MarkdownBody: reportMD,
 			Status:       "success",
 			Source:       "executive_report",
-			MetaLines:    []string{fmt.Sprintf("预计月省 ¥%.2f", savedMonthly), fmt.Sprintf("活跃率 %d%%", adoptPct)},
+			MetaLines:    []string{fmt.Sprintf("近 30 天消耗 %.2f 积分", totalCredits), fmt.Sprintf("活跃率 %d%%", adoptPct)},
 		}, false)
 		s.imManager.RecordOutbound(plat, res.OK)
 		if res.OK {
@@ -1571,7 +1594,14 @@ func (s *Server) handleOnboardUser(w http.ResponseWriter, r *http.Request) {
 	if tempPassword != "" {
 		fmt.Fprintf(&md, "- **一次性初始密码**：`%s`（首次登录后建议尽快修改）\n", tempPassword)
 	}
-	fmt.Fprintf(&md, "- **所属部门与额度**：%s · 每月 AI 额度 `$%.0f`\n", deptName, budget)
+	creditsPerUSD := 1000.0
+	if s.store != nil && s.store.Pool != nil {
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&creditsPerUSD)
+		if creditsPerUSD <= 0 {
+			creditsPerUSD = 1000.0
+		}
+	}
+	fmt.Fprintf(&md, "- **所属部门与额度**：%s · 每月 AI 额度 `%.0f 积分`\n", deptName, budget*creditsPerUSD)
 	if len(boundPlatforms) > 0 {
 		fmt.Fprintf(&md, "- **三端办公群免登**：已绑定 `%s`，在群里 @AI 助手即可直接提问\n", strings.Join(boundPlatforms, " / "))
 	}
@@ -1765,8 +1795,15 @@ func (s *Server) handleCompareModels(w http.ResponseWriter, r *http.Request) {
 		CompletionTokens int     `json:"completion_tokens"`
 		TotalTokens      int     `json:"total_tokens"`
 		EstimatedCostCNY float64 `json:"estimated_cost_cny"`
+		EstimatedCredits float64 `json:"estimated_credits"`
 		Answer           string  `json:"answer"`
 		Error            string  `json:"error,omitempty"`
+	}
+
+	arenaCreditsPerUSD := 1000.0
+	_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&arenaCreditsPerUSD)
+	if arenaCreditsPerUSD <= 0 {
+		arenaCreditsPerUSD = 1000.0
 	}
 
 	results := make([]compareResult, len(specs))
@@ -1862,6 +1899,7 @@ func (s *Server) handleCompareModels(w http.ResponseWriter, r *http.Request) {
 			}
 			costUSD := (float64(res.PromptTokens)*m.InPrice1M + float64(res.CompletionTokens)*m.OutPrice1M) / 1_000_000.0
 			res.EstimatedCostCNY = math.Round(costUSD*7.2*100000) / 100000
+			res.EstimatedCredits = math.Round(costUSD*arenaCreditsPerUSD*10000) / 10000
 			results[i] = res
 		}(idx, sp)
 	}

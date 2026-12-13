@@ -300,7 +300,7 @@ export default function DocumentPreviewDrawer({
                   }
                 }}
                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
-                title="自动提取文档业务领域标签与摘要（零 Token 费用）"
+                title="自动提取文档业务领域标签与摘要（零积分消耗）"
               >
                 <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
                 {autoTagging ? '打标中...' : '智能打标'}

@@ -21,15 +21,29 @@ func (s *Server) handleCreateQuotaRequest(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var body struct {
-		AddUSD float64 `json:"add_usd"`
-		Reason string  `json:"reason"`
+		AddUSD     float64 `json:"add_usd"`
+		AddCredits float64 `json:"add_credits"`
+		Reason     string  `json:"reason"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的提额申请参数"})
 		return
 	}
-	if math.IsNaN(body.AddUSD) || math.IsInf(body.AddUSD, 0) || body.AddUSD < 1 || body.AddUSD > 500 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单次申请临时提额范围需在 $1 ～ $500 之间"})
+	creditsPerUSD := 1000.0
+	if s.store != nil && s.store.Pool != nil {
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&creditsPerUSD)
+		if creditsPerUSD <= 0 {
+			creditsPerUSD = 1000.0
+		}
+	}
+	rawAddUSD := body.AddUSD
+	if rawAddUSD <= 0 && body.AddCredits > 0 {
+		rawAddUSD = body.AddCredits / creditsPerUSD
+	}
+	if math.IsNaN(rawAddUSD) || math.IsInf(rawAddUSD, 0) || rawAddUSD < 1 || rawAddUSD > 500 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": fmt.Sprintf("单次申请临时提额范围需在 %.0f ～ %.0f 积分之间", 1*creditsPerUSD, 500*creditsPerUSD),
+		})
 		return
 	}
 	reason := strings.TrimSpace(body.Reason)
@@ -37,7 +51,7 @@ func (s *Server) handleCreateQuotaRequest(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请填写 2～200 字的提额申请说明（如：本周大客户标书冲刺）"})
 		return
 	}
-	addUSD := math.Round(body.AddUSD*100) / 100
+	addUSD := math.Round(rawAddUSD*100) / 100
 
 	if s.store == nil || s.store.Pool == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
@@ -83,11 +97,15 @@ func (s *Server) handleCreateQuotaRequest(w http.ResponseWriter, r *http.Request
 		"reason":             reason,
 	})
 
+	addCredits := math.Round(addUSD * creditsPerUSD)
+	curCredits := math.Round(curBudget * creditsPerUSD)
+	targetCredits := math.Round((curBudget + addUSD) * creditsPerUSD)
+
 	// Notify admins via configured IM outbound webhook (async, non-blocking)
-	mdBody := fmt.Sprintf("**申请人**：%s（%s）\n**申请提额**：`+$%.2f`（当前上限 $%.2f → 预计 $%.2f）\n**申请理由**：%s\n**审批单号**：`%s`",
-		p.DisplayName, p.DepartmentName, addUSD, curBudget, curBudget+addUSD, reason, reqID)
+	mdBody := fmt.Sprintf("**申请人**：%s（%s）\n**申请提额**：`+%.0f 积分`（当前上限 %.0f 积分 → 预计 %.0f 积分）\n**申请理由**：%s\n**审批单号**：`%s`",
+		p.DisplayName, p.DepartmentName, addCredits, curCredits, targetCredits, reason, reqID)
 	go gov.BroadcastIMNotification(context.Background(), s.store, s.vault, gov.IMOutboundMessage{
-		Title:        fmt.Sprintf("员工临时提额申请 · +$%.0f", addUSD),
+		Title:        fmt.Sprintf("员工临时提额申请 · +%.0f 积分", addCredits),
 		Status:       "pending",
 		Source:       "approval",
 		MarkdownBody: mdBody,
@@ -95,11 +113,13 @@ func (s *Server) handleCreateQuotaRequest(w http.ResponseWriter, r *http.Request
 	})
 
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"id":                 reqID,
-		"status":             "pending",
-		"requested_add_usd":  addUSD,
-		"current_budget_usd": curBudget,
-		"reason":             reason,
+		"id":                     reqID,
+		"status":                 "pending",
+		"requested_add_usd":      addUSD,
+		"requested_add_credits":  addCredits,
+		"current_budget_usd":     curBudget,
+		"current_budget_credits": curCredits,
+		"reason":                 reason,
 	})
 }
 
@@ -185,8 +205,13 @@ func (s *Server) handleMyUsageSummary(w http.ResponseWriter, r *http.Request) {
 	var budgetUSD, usedUSD float64
 	var sessions30d, queries30d, pendingQuota int
 	var tokens30d int64
+	creditsPerUSD := 1000.0
 
 	if s.store != nil && s.store.Pool != nil {
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&creditsPerUSD)
+		if creditsPerUSD <= 0 {
+			creditsPerUSD = 1000.0
+		}
 		_ = s.store.Pool.QueryRow(ctx, `
 			SELECT COALESCE(monthly_budget_usd, 10), COALESCE(used_budget_usd, 0)
 			FROM users WHERE id = $1
@@ -210,9 +235,13 @@ func (s *Server) handleMyUsageSummary(w http.ResponseWriter, r *http.Request) {
 		"display_name":           p.DisplayName,
 		"department_name":        p.DepartmentName,
 		"role":                   p.Role,
+		"credits_per_usd":        creditsPerUSD,
 		"monthly_budget_usd":     math.Round(budgetUSD*100) / 100,
 		"used_budget_usd":        math.Round(usedUSD*10000) / 10000,
 		"remaining_usd":          remUSD,
+		"monthly_budget_credits": math.Round(budgetUSD * creditsPerUSD),
+		"used_budget_credits":    math.Round(usedUSD*creditsPerUSD*100) / 100,
+		"remaining_credits":      math.Round(remUSD*creditsPerUSD*100) / 100,
 		"usage_pct":              usagePct,
 		"sessions_30d":           sessions30d,
 		"queries_30d":            queries30d,

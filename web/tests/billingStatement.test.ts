@@ -23,7 +23,9 @@ test('buildBillingStatementHTML renders KPIs, department budgets, and model cost
   assert.match(html, /销售与增长部/)
   assert.match(html, /25%/)
   assert.match(html, /deepseek-v4\.1-flash/)
-  assert.match(html, /¥1\.80/)
+  assert.match(html, /250\.00 积分/)
+  assert.match(html, /25,000 \/ 100,000 积分/)
+  assert.doesNotMatch(html, /¥|\$/)
 })
 
 test('buildBillingStatementHTML escapes malicious department/model names cleanly', () => {

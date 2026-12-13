@@ -17,8 +17,8 @@ import (
 
 var (
 	ErrUserDisabled       = errors.New("账号已被企业管理员停权（离职秒停生效），禁止调用智能体")
-	ErrUserBudgetExceeded = errors.New("本月个人 API 预算额度已用尽，已触发防刷爆熔断，请联系管理员提额")
-	ErrWalletDepleted     = errors.New("企业主积分池余额不足（<= 0），请联系管理员在「计费与积分中心」充值")
+	ErrUserBudgetExceeded = errors.New("本月个人积分额度已用尽，已触发防刷爆熔断，请联系管理员提额")
+	ErrWalletDepleted     = errors.New("企业主积分池余额不足（<= 0），请联系管理员在「计费与企业积分」充值")
 )
 
 type BillingEngine struct {
@@ -85,18 +85,22 @@ func (b *BillingEngine) CheckAllowed(ctx context.Context, userID string) (*Quota
 		if status != "active" {
 			return nil, ErrUserDisabled
 		}
-		if monthly > 0 && used >= monthly {
-			return nil, fmt.Errorf("%w (已用 $%.4f / 上限 $%.2f)", ErrUserBudgetExceeded, used, monthly)
-		}
 	} else {
 		deptID = "dept-root"
 	}
 
-	var balance float64
-	if err := b.store.Pool.QueryRow(ctx, `SELECT balance_credits FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&balance); err == nil {
+	var balance, creditsPerUSD float64
+	creditsPerUSD = 1000.0
+	if err := b.store.Pool.QueryRow(ctx, `SELECT balance_credits, COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&balance, &creditsPerUSD); err == nil {
+		if creditsPerUSD <= 0 {
+			creditsPerUSD = 1000.0
+		}
 		if balance <= 0 {
 			return nil, ErrWalletDepleted
 		}
+	}
+	if monthly > 0 && used >= monthly {
+		return nil, fmt.Errorf("%w (已用 %.2f / 上限 %.0f 积分)", ErrUserBudgetExceeded, used*creditsPerUSD, monthly*creditsPerUSD)
 	}
 	return &QuotaCheckResult{
 		UserID:           userID,
@@ -290,8 +294,8 @@ func (b *BillingEngine) SettleUsage(ctx context.Context, u UsageSettlement) (Set
 				Status: "warning",
 				Source: "billing",
 				MarkdownBody: fmt.Sprintf(
-					"**员工**：%s (`%s`)\n**本月消耗**：`$%.4f / $%.2f`（阈值：%s）\n\n如需调整个人月度预算上限，可在「系统设置 → 计费与企业积分」一键调额。",
-					userName, u.UserID, userNewUsed, userMonthly, level,
+					"**员工**：%s (`%s`)\n**本月消耗**：`%.2f / %.0f 积分`（阈值：%s）\n\n如需调整个人月度积分额度，可在「系统设置 → 计费与企业积分」一键调额。",
+					userName, u.UserID, userNewUsed*creditsPerUSD, userMonthly*creditsPerUSD, level,
 				),
 				MetaLines: []string{"CorpDock 防刷爆省钱大盘"},
 			})

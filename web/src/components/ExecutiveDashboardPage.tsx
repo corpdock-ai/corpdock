@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import { KBItem, apiJSON } from '../lib/api'
 import { buildCompanyRolloutHTML, buildCompanyRolloutMarkdown } from '../lib/rolloutKit'
+import { DEFAULT_CREDITS_PER_USD, formatCredits, usdToCredits } from '../lib/credits'
 
 interface ExecSummary {
   scope: string
@@ -39,6 +40,8 @@ interface ExecSummary {
     saved_annual_cny: number
     savings_pct: number
     total_credits_30d: number
+    wallet_balance_credits?: number
+    credits_per_usd?: number
     total_tokens_30d: number
     cached_tokens_30d?: number
     cache_hit_pct?: number
@@ -257,6 +260,7 @@ export default function ExecutiveDashboardPage({
   const sav = data?.savings
   const adp = data?.adoption
   const sec = data?.security
+  const creditsRate = sav?.credits_per_usd && sav.credits_per_usd > 0 ? sav.credits_per_usd : DEFAULT_CREDITS_PER_USD
 
   return (
     <div className="space-y-6 p-6">
@@ -265,7 +269,7 @@ export default function ExecutiveDashboardPage({
         <div>
           <h2 className="text-lg font-semibold text-[#18181B]">企业 AI 经营驾驶舱</h2>
           <p className="mt-0.5 text-xs text-[#71717A]">
-            实时核算 API 成本与大厂席位费对比、各部门活跃度、安全拦截与知识盲区修复。
+            实时核算全员积分消耗与额度健康、各部门活跃度、安全拦截与知识盲区修复。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -481,16 +485,14 @@ export default function ExecutiveDashboardPage({
           className="group rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-left transition hover:border-[#0D9468] hover:shadow-xs"
         >
           <div className="flex items-center justify-between text-xs text-[#0B7A56]">
-            <span className="font-medium">本月预计立省费用</span>
+            <span className="font-medium">近 30 天累计消耗积分</span>
             <Coins className="h-4 w-4 text-[#0D9468]" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-[#18181B]">
-              ¥{(sav?.saved_monthly_cny ?? 0).toLocaleString()}
+              {formatCredits(sav?.total_credits_30d ?? 0, { decimals: 2 })}
             </span>
-            <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[11px] font-semibold text-[#0B7A56]">
-              省 {sav?.savings_pct ?? 0}%
-            </span>
+            <span className="text-xs font-medium text-[#52525B]">积分</span>
             {Number(sav?.cache_hit_pct || 0) > 0 && (
               <span
                 className="rounded-full bg-white px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B7A56] shadow-2xs"
@@ -502,9 +504,9 @@ export default function ExecutiveDashboardPage({
           </div>
           <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[#52525B]">
             <span className="truncate">
-              实耗 ¥{(sav?.actual_monthly_cny ?? 0).toFixed(2)} vs 商业版 ¥{(sav?.saas_monthly_cny ?? 0).toLocaleString()}/月
+              主积分池余额 {formatCredits(sav?.wallet_balance_credits ?? 0, { withUnit: true })}
             </span>
-            <span className="shrink-0 font-medium text-[#0B7A56] opacity-70 transition group-hover:opacity-100">计费 →</span>
+            <span className="shrink-0 font-medium text-[#0B7A56] opacity-70 transition group-hover:opacity-100">积分中心 →</span>
           </div>
         </button>
 
@@ -609,7 +611,7 @@ export default function ExecutiveDashboardPage({
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-sm font-semibold text-[#18181B]">
               <Bot className="h-4 w-4 text-[#0D9468]" />
-              助手活跃与性价比排行（30 天）
+              助手活跃与积分排行（30 天）
             </div>
             {(data?.top_agents || []).length > 0 && (
               <button
@@ -621,7 +623,7 @@ export default function ExecutiveDashboardPage({
                     const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
                     return `"${safe.replace(/"/g, '""')}"`
                   }
-                  const headers = ['排名', '助手名称', '30日提问量', '平均耗时(s)', 'Token消耗', '30日积分', '估算费用(元)', '好评率(%)']
+                  const headers = ['排名', '助手名称', '30日提问量', '平均耗时(s)', 'Token消耗', '30日消耗积分', '好评率(%)']
                   const rows = list.map((ag, idx) => [
                     idx + 1,
                     ag.name,
@@ -629,7 +631,6 @@ export default function ExecutiveDashboardPage({
                     (ag.avg_ms / 1000).toFixed(2),
                     ag.tokens,
                     (ag.credits_30d ?? 0).toFixed(3),
-                    (ag.est_cny ?? 0).toFixed(2),
                     ag.satisfaction_pct ?? 100,
                   ])
                   const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\r\n')
@@ -640,7 +641,7 @@ export default function ExecutiveDashboardPage({
                   a.download = `corpdock-agent-leaderboard-${new Date().toISOString().slice(0, 10)}.csv`
                   a.click()
                   URL.revokeObjectURL(url)
-                  notify('已导出 30 日助手性价比排行榜 CSV')
+                  notify('已导出 30 日助手活跃与积分排行 CSV')
                 }}
                 className="inline-flex items-center gap-1 rounded-md border border-black/[0.08] bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
               >
@@ -668,8 +669,6 @@ export default function ExecutiveDashboardPage({
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-7 text-[10px] text-[#71717A]">
                       <span>{(ag.avg_ms / 1000).toFixed(1)}s</span>
                       <span>·</span>
-                      <span>¥{(ag.est_cny ?? 0).toFixed(2)}</span>
-                      <span>·</span>
                       <span className="text-[#0B7A56]">好评 {ag.satisfaction_pct ?? 100}%</span>
                     </div>
                   </div>
@@ -687,7 +686,7 @@ export default function ExecutiveDashboardPage({
       {/* Department Adoption & Budget Health Table */}
       <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.06] px-5 py-3.5">
-          <div className="text-sm font-semibold text-[#18181B]">各部门活跃度与月度预算健康</div>
+          <div className="text-sm font-semibold text-[#18181B]">各部门活跃度与月度积分健康</div>
           <button
             type="button"
             onClick={() => {
@@ -698,20 +697,18 @@ export default function ExecutiveDashboardPage({
                 const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
                 return `"${safe.replace(/"/g, '""')}"`
               }
-              const headers = ['部门名称', '在职人数', '30日活跃人数', '活跃率(%)', '30日提问量', '月度预算(USD)', '本月已用(USD)', '预算使用率(%)', '对比大厂月省估算(元)']
+              const headers = ['部门名称', '在职人数', '30日活跃人数', '活跃率(%)', '30日提问量', '月度额度(积分)', '本月已用(积分)', '额度使用率(%)']
               const rows = depts.map((d) => {
                 const rate = d.member_count > 0 ? Math.round((d.active_count / d.member_count) * 100) : 0
-                const estSave = Math.max(0, Math.round(d.member_count * 198 - d.used_usd * 7.2))
                 return [
                   d.name,
                   d.member_count,
                   d.active_count,
                   rate,
                   d.queries_30d,
-                  d.budget_usd.toFixed(2),
-                  d.used_usd.toFixed(2),
+                  Math.round(usdToCredits(d.budget_usd, creditsRate)),
+                  usdToCredits(d.used_usd, creditsRate).toFixed(2),
                   d.budget_pct,
-                  estSave,
                 ]
                   .map(esc)
                   .join(',')
@@ -728,7 +725,7 @@ export default function ExecutiveDashboardPage({
             className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
           >
             <Download className="h-3 w-3" />
-            导出部门对账单 CSV
+            导出部门积分对账 CSV
           </button>
         </div>
         <div className="overflow-x-auto">
@@ -738,7 +735,7 @@ export default function ExecutiveDashboardPage({
                 <th className="px-5 py-2.5 font-medium">部门</th>
                 <th className="px-5 py-2.5 font-medium">活跃 / 成员</th>
                 <th className="px-5 py-2.5 font-medium">30 天提问</th>
-                <th className="px-5 py-2.5 font-medium">预算进度</th>
+                <th className="px-5 py-2.5 font-medium">月度积分进度</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-black/[0.05]">
@@ -761,12 +758,12 @@ export default function ExecutiveDashboardPage({
                           />
                         </div>
                         <span className="text-[11px] text-[#71717A]">
-                          ${d.used_usd.toFixed(2)} / ${d.budget_usd.toFixed(0)} ({d.budget_pct}%)
+                          {formatCredits(usdToCredits(d.used_usd, creditsRate))} / {formatCredits(usdToCredits(d.budget_usd, creditsRate))} 积分 ({d.budget_pct}%)
                         </span>
                         {d.budget_pct >= 80 && (
                           <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                             <AlertTriangle className="h-2.5 w-2.5" />
-                            预算预警
+                            额度预警
                           </span>
                         )}
                       </div>
@@ -779,15 +776,15 @@ export default function ExecutiveDashboardPage({
         </div>
       </div>
 
-      {/* Interactive SMB Savings Simulator (10 ~ 100 Seats) */}
+      {/* Interactive Team Credits Capacity Planner (10 ~ 100 Seats) */}
       <div className="rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="text-sm font-semibold text-[#18181B]">
-              中小企业省钱测算器（当前按 {simSeats} 人团队估算）
+              企业月度积分池规划器（当前按 {simSeats} 人团队估算）
             </div>
             <p className="mt-0.5 text-[11.5px] text-[#52525B]">
-              对比商业版企业智能体 ¥198/人/月席位费，与企坞开源自部署 + 按量直连模型 API（约 ¥25/人/月均值）
+              按标准办公人均月配额 30,000 积分估算总积分池水位、低余额预警线与智能降级缓冲空间（模型单价统一在「模型管理」维护）
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -810,21 +807,21 @@ export default function ExecutiveDashboardPage({
         </div>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-black/[0.06] bg-white p-3.5">
-            <div className="text-[11px] text-[#71717A]">大厂商业席位年成本</div>
-            <div className="mt-1 text-lg font-bold text-[#71717A] line-through">
-              ¥{(simSeats * 198 * 12).toLocaleString()} / 年
+            <div className="text-[11px] text-[#71717A]">建议月度总积分额度</div>
+            <div className="mt-1 font-mono text-lg font-bold text-[#18181B]">
+              {formatCredits(simSeats * 30000, { withUnit: true })}
             </div>
           </div>
           <div className="rounded-xl border border-black/[0.06] bg-white p-3.5">
-            <div className="text-[11px] text-[#71717A]">企坞开源自部署 + 按量 API</div>
-            <div className="mt-1 text-lg font-bold text-[#18181B]">
-              约 ¥{(simSeats * 25 * 12).toLocaleString()} / 年
+            <div className="text-[11px] text-[#71717A]">建议低水位预警线（20%）</div>
+            <div className="mt-1 font-mono text-lg font-bold text-[#18181B]">
+              {formatCredits(simSeats * 6000, { withUnit: true })}
             </div>
           </div>
           <div className="rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3] p-3.5">
-            <div className="text-[11px] font-medium text-[#0B7A56]">预计每年净省预算</div>
-            <div className="mt-1 text-lg font-bold text-[#0B7A56]">
-              ¥{(simSeats * (198 - 25) * 12).toLocaleString()} / 年（省 87%）
+            <div className="text-[11px] font-medium text-[#0B7A56]">80% 软降级保护缓冲</div>
+            <div className="mt-1 font-mono text-lg font-bold text-[#0B7A56]">
+              人均 24,000 积分触发切经济模型
             </div>
           </div>
         </div>

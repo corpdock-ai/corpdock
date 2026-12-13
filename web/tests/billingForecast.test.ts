@@ -36,7 +36,7 @@ test('forecastMonthEndBilling clamps out-of-range dayOfMonth safely', () => {
 test('buildBillingForecastMarkdown lists at-risk departments with projected percentages', () => {
   const fc = forecastMonthEndBilling([{ id: 's1', name: '销售一部', budget_usd: 100, used_usd: 60 }], 15, 30)
   const md = buildBillingForecastMarkdown(fc, '2026-12-13')
-  assert.ok(md.includes('# 企业 AI 月度费用预测简报（CorpDock 企坞）'))
+  assert.ok(md.includes('# 企业 AI 月度积分预测简报（CorpDock 企坞）'))
   assert.ok(md.includes('高消耗预警部门（1 个）'))
   assert.ok(md.includes('销售一部'))
   assert.ok(md.includes('120%'))
@@ -49,8 +49,10 @@ test('buildBillingForecastMarkdown outputs clean healthy verdict when no departm
   assert.ok(!md.includes('高消耗预警部门'))
 })
 
-test('buildBillingForecastMarkdown includes estimated CNY conversion', () => {
+test('buildBillingForecastMarkdown renders unified credits without currency symbols', () => {
   const fc = forecastMonthEndBilling([{ id: 'r1', name: '研发部', budget_usd: 100, used_usd: 10 }], 15, 30)
   const md = buildBillingForecastMarkdown(fc, '2026-12-13')
-  assert.ok(md.includes('¥144.00'))
+  assert.ok(md.includes('20,000 积分'))
+  assert.ok(md.includes('100,000 积分'))
+  assert.doesNotMatch(md, /¥|\$/)
 })

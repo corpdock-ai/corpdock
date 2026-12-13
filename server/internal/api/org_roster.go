@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -66,6 +67,8 @@ func parseRosterCSV(src string) ([]rosterImportRow, []string) {
 			colIdx["role"] = i
 		case "monthly_budget_usd", "budget", "月度预算", "月度额度", "月度预算(usd)":
 			colIdx["budget"] = i
+		case "monthly_budget_credits", "月度额度(积分)", "月度积分", "月度积分额度":
+			colIdx["budget_credits"] = i
 		case "feishu_id", "feishu", "飞书id", "飞书open_id", "飞书":
 			colIdx["feishu"] = i
 		case "dingtalk_id", "dingtalk", "钉钉id", "钉钉staff_id", "钉钉":
@@ -112,7 +115,11 @@ func parseRosterCSV(src string) ([]rosterImportRow, []string) {
 			continue
 		}
 		budget := 30.0
-		if bStr := cell(rec, "budget"); bStr != "" {
+		if bcStr := cell(rec, "budget_credits"); bcStr != "" {
+			if v, pErr := strconv.ParseFloat(bcStr, 64); pErr == nil && v >= 0 {
+				budget = math.Round((v/1000.0)*10000) / 10000
+			}
+		} else if bStr := cell(rec, "budget"); bStr != "" {
 			if v, pErr := strconv.ParseFloat(bStr, 64); pErr == nil && v >= 0 {
 				budget = v
 			}

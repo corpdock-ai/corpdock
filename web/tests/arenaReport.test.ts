@@ -36,7 +36,7 @@ test('formatArenaMarkdownReport renders fastest/cheapest badges and unique RAG c
   assert.match(md, /# 企业大模型同题横评报告/)
   assert.match(md, /2026差旅制度\.md、采购细则\.md/)
   assert.match(md, /⚡ 最快/)
-  assert.match(md, /💰 最省/)
+  assert.match(md, /💰 最省积分/)
   assert.match(md, /北京一线城市住宿上限 550 元\/晚/)
 })
 
@@ -104,6 +104,7 @@ test('formatArenaMarkdownReport omits RAG section when no citations provided and
   })
 
   assert.doesNotMatch(md, /同步注入知识库参考/)
-  assert.match(md, /¥0\.00000/)
+  assert.match(md, /0 积分/)
+  assert.doesNotMatch(md, /¥/)
   assert.match(md, /（模型未返回正文）/)
 })

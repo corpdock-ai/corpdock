@@ -1,3 +1,5 @@
+import { DEFAULT_CREDITS_PER_USD, formatCredits, usdToCredits } from './credits.ts'
+
 export interface DeptBudgetForecastInput {
   id: string
   name: string
@@ -77,24 +79,32 @@ export function forecastMonthEndBilling(
 }
 
 /**
- * Render a clean Chinese Markdown monthly AI cost forecast brief suitable for
- * pasting directly into Feishu / DingTalk / WeCom finance or leadership groups.
+ * Render a clean Chinese Markdown monthly AI credits forecast brief suitable for
+ * pasting directly into Feishu / DingTalk / WeCom management groups.
  */
-export function buildBillingForecastMarkdown(fc: MonthEndBillingForecast, reportDate?: string): string {
+export function buildBillingForecastMarkdown(
+  fc: MonthEndBillingForecast,
+  reportDate?: string,
+  creditsPerUsd = DEFAULT_CREDITS_PER_USD,
+): string {
   const dateStr = reportDate || new Date().toISOString().slice(0, 10)
-  const estCNY = Math.round(fc.projectedTotalUsd * 7.2 * 100) / 100
+  const usedCr = usdToCredits(fc.totalUsedUsd, creditsPerUsd)
+  const dailyCr = usdToCredits(fc.dailyBurnUsd, creditsPerUsd)
+  const projCr = usdToCredits(fc.projectedTotalUsd, creditsPerUsd)
+  const budgetCr = usdToCredits(fc.totalBudgetUsd, creditsPerUsd)
+
   const lines: string[] = [
-    '# 企业 AI 月度费用预测简报（CorpDock 企坞）',
+    '# 企业 AI 月度积分预测简报（CorpDock 企坞）',
     '',
     `- 统计日期：${dateStr}（本月第 ${fc.dayOfMonth} / ${fc.daysInMonth} 天）`,
-    `- 累计已用：$${fc.totalUsedUsd.toFixed(2)}（日均 $${fc.dailyBurnUsd.toFixed(3)}/天）`,
-    `- 预计月末总计：$${fc.projectedTotalUsd.toFixed(2)}（约 ¥${estCNY.toFixed(2)}）`,
-    `- 总月度预算：$${fc.totalBudgetUsd.toFixed(0)}（预计达成率 ${fc.projectedPct}%）`,
+    `- 累计已用：${formatCredits(usedCr, { withUnit: true })}（日均 ${formatCredits(dailyCr, { withUnit: true })}/天）`,
+    `- 预计月末总计：${formatCredits(projCr, { withUnit: true })}`,
+    `- 总月度额度：${formatCredits(budgetCr, { withUnit: true })}（预计达成率 ${fc.projectedPct}%）`,
     '',
   ]
 
   if (fc.atRiskDepts.length === 0) {
-    lines.push('## 部门预算风险评估')
+    lines.push('## 部门积分额度风险评估')
     lines.push('')
     lines.push('- ✅ 各部门月末预计消耗均处于 85% 安全水位以内，无需紧急干预。')
   } else {
@@ -102,11 +112,11 @@ export function buildBillingForecastMarkdown(fc: MonthEndBillingForecast, report
     lines.push('')
     for (const d of fc.atRiskDepts) {
       lines.push(
-        `- **${d.name}**：当前已用 $${d.usedUsd.toFixed(2)} / 预算 $${d.budgetUsd.toFixed(0)}，预计月末 $${d.projectedUsd.toFixed(2)}（**${d.projectedPct}%**）`,
+        `- **${d.name}**：当前已用 ${formatCredits(usdToCredits(d.usedUsd, creditsPerUsd), { withUnit: true })} / 额度 ${formatCredits(usdToCredits(d.budgetUsd, creditsPerUsd), { withUnit: true })}，预计月末 ${formatCredits(usdToCredits(d.projectedUsd, creditsPerUsd), { withUnit: true })}（**${d.projectedPct}%**）`,
       )
     }
     lines.push('')
-    lines.push('> 建议在「计费与配额 → 预算软降级策略」中启用超额自动切换轻量模型，防止月底账单失控。')
+    lines.push('> 建议在「计费与企业积分 → 额度软降级策略」中启用超额自动切换轻量模型，防止月底积分触顶。')
   }
   return lines.join('\n') + '\n'
 }

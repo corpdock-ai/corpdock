@@ -39,6 +39,7 @@ import {
 } from '../lib/api'
 import { buildSecurityRadarMarkdown } from '../lib/securityRadarReport'
 import { buildOrgRosterCSV } from '../lib/orgRosterExport'
+import { creditsToUsd, formatCredits, usdToCredits } from '../lib/credits'
 
 export type EnterpriseSection = 'models' | 'modules' | 'channels' | 'org' | 'audit'
 
@@ -145,7 +146,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [obEmail, setObEmail] = useState('')
   const [obDept, setObDept] = useState('dept-root')
   const [obRole, setObRole] = useState<'member' | 'dept_admin'>('member')
-  const [obBudget, setObBudget] = useState(20)
+  const [obBudget, setObBudget] = useState(20000)
   const [obAutoPw, setObAutoPw] = useState(true)
   const [obFeishuId, setObFeishuId] = useState('')
   const [obDingtalkId, setObDingtalkId] = useState('')
@@ -166,12 +167,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [nuEmail, setNuEmail] = useState('')
   const [nuDept, setNuDept] = useState('dept-root')
   const [nuRole, setNuRole] = useState<'member' | 'dept_admin' | 'super_admin'>('member')
-  const [nuBudget, setNuBudget] = useState(30)
+  const [nuBudget, setNuBudget] = useState(30000)
   const [nuPassword, setNuPassword] = useState('')
   const [editUserId, setEditUserId] = useState('')
   const [editDeptId, setEditDeptId] = useState('')
   const [editRole, setEditRole] = useState('member')
-  const [editBudget, setEditBudget] = useState(30)
+  const [editBudget, setEditBudget] = useState(30000)
   const [orgDeptFilter, setOrgDeptFilter] = useState('')
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
   const [batchDeptId, setBatchDeptId] = useState('')
@@ -424,7 +425,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           email: nuEmail.trim(),
           department_id: nuDept || 'dept-root',
           role: nuRole,
-          monthly_budget_usd: nuBudget,
+          monthly_budget_usd: creditsToUsd(nuBudget),
           password: nuPassword.trim(),
         }),
       })
@@ -434,7 +435,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
       setNuEmail('')
       setNuPassword('')
       setNuRole('member')
-      setNuBudget(30)
+      setNuBudget(30000)
       notify('新员工账号已创建并生效')
       loadEnterpriseData()
       onReloadGlobal()
@@ -450,11 +451,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
         body: JSON.stringify({
           department_id: editDeptId,
           role: editRole,
-          monthly_budget_usd: editBudget,
+          monthly_budget_usd: creditsToUsd(editBudget),
         }),
       })
       setEditUserId('')
-      notify('员工部门、角色与月度预算已更新')
+      notify('员工部门、角色与月度积分额度已更新')
       loadEnterpriseData()
       onReloadGlobal()
     } catch (e: any) {
@@ -2082,9 +2083,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </span>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#86909C]">
-                      <span>月度额度水位</span>
+                      <span>月度积分水位</span>
                       <span className="font-mono text-[#1D2129]">
-                        ${usedBudget.toFixed(1)} / ${totalBudget.toFixed(0)} ({usedPct}%)
+                        {formatCredits(usdToCredits(usedBudget))} / {formatCredits(usdToCredits(totalBudget))} 积分 ({usedPct}%)
                       </span>
                     </div>
                     <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#F2F3F5]">
@@ -2308,14 +2309,14 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </select>
                   <input
                     id="org-batch-budget"
-                    name="batch_budget_usd"
-                    aria-label="批量调整月度额度美元"
+                    name="batch_budget_credits"
+                    aria-label="批量调整月度积分额度"
                     type="number"
                     min={0}
-                    step={5}
+                    step={1000}
                     value={batchBudgetStr}
                     onChange={(e) => setBatchBudgetStr(e.target.value)}
-                    placeholder="统一月度额度($，留空不变)"
+                    placeholder="统一月度积分(留空不变)"
                     className="h-7 w-44 rounded-lg border border-[#C5E6D8] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
                   />
                 </div>
@@ -2328,7 +2329,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       try {
                         const payload: any = { user_ids: selectedUserIds }
                         if (batchDeptId) payload.department_id = batchDeptId
-                        if (batchBudgetStr.trim() !== '') payload.monthly_budget_usd = Number(batchBudgetStr)
+                        if (batchBudgetStr.trim() !== '') payload.monthly_budget_usd = creditsToUsd(Number(batchBudgetStr))
                         const res = await apiJSON<{ updated_count: number }>('/api/v1/users/batch-transfer', {
                           method: 'POST',
                           body: JSON.stringify(payload),
@@ -2455,23 +2456,23 @@ export default function EnterprisePage({ section, agents, models, departments, o
                           <td className="whitespace-nowrap px-3 py-3">
                             {isEditingRow ? (
                               <div className="inline-flex items-center gap-1">
-                                <span className="font-mono text-[11px] text-[#86909C]">$</span>
                                 <input
                                   id={`org-edit-budget-${u.id}`}
                                   name="edit_monthly_budget"
-                                  aria-label={`编辑 ${u.display_name} 月度预算`}
+                                  aria-label={`编辑 ${u.display_name} 月度积分上限`}
                                   type="number"
                                   min={0}
-                                  step={5}
+                                  step={1000}
                                   value={editBudget}
                                   onChange={(e) => setEditBudget(Number(e.target.value) || 0)}
-                                  className="h-7 w-20 rounded border border-[#0D9468] px-2 font-mono text-[11px]"
+                                  className="h-7 w-24 rounded border border-[#0D9468] px-2 font-mono text-[11px]"
                                 />
+                                <span className="text-[11px] text-[#86909C]">积分</span>
                               </div>
                             ) : (
                               <>
                                 <div className="font-mono text-[11px] text-[#1D2129]">
-                                  ${u.used_budget_usd.toFixed(2)} / ${u.monthly_budget_usd.toFixed(0)}
+                                  {formatCredits(usdToCredits(u.used_budget_usd))} / {formatCredits(usdToCredits(u.monthly_budget_usd))} 积分
                                 </div>
                                 <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-[#F2F3F5]">
                                   <div
@@ -2537,7 +2538,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                     setEditUserId(u.id)
                                     setEditDeptId(u.department_id || 'dept-root')
                                     setEditRole(u.role)
-                                    setEditBudget(u.monthly_budget_usd)
+                                    setEditBudget(Math.round(usdToCredits(u.monthly_budget_usd)))
                                   }}
                                   className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                                   title="调整部门、角色与月度预算"
@@ -2925,17 +2926,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </div>
                       <div>
                         <label htmlFor="ob-budget" className="mb-1 block font-medium text-[#4E5969]">
-                          月度 AI 额度上限（USD）
+                          月度 AI 积分额度上限
                         </label>
                         <input
                           id="ob-budget"
                           name="ob_budget"
                           type="number"
-                          min={1}
-                          max={5000}
+                          min={1000}
+                          max={5000000}
+                          step={1000}
                           value={obBudget}
-                          onChange={(e) => setObBudget(Number(e.target.value) || 20)}
-                          className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                          onChange={(e) => setObBudget(Number(e.target.value) || 20000)}
+                          className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
                         />
                       </div>
                     </div>
@@ -3006,7 +3008,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                 email: obEmail.trim(),
                                 department_id: obDept,
                                 role: obRole,
-                                monthly_budget_usd: obBudget,
+                                monthly_budget_usd: creditsToUsd(obBudget),
                                 auto_generate_password: obAutoPw,
                                 feishu_open_id: obFeishuId.trim(),
                                 dingtalk_user_id: obDingtalkId.trim(),
@@ -3175,13 +3177,14 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </div>
                   <div>
                     <label htmlFor="org-add-budget" className="mb-1 block font-medium text-[#4E5969]">
-                      月度消费熔断 (USD)
+                      月度积分熔断上限
                     </label>
                     <input
                       id="org-add-budget"
                       name="new_user_budget"
                       type="number"
                       min={0}
+                      step={1000}
                       value={nuBudget}
                       onChange={(e) => setNuBudget(Number(e.target.value) || 0)}
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"

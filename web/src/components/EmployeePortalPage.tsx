@@ -21,6 +21,7 @@ import {
   SkillItem,
   apiJSON,
 } from '../lib/api'
+import { DEFAULT_CREDITS_PER_USD, formatCredits, usdToCredits } from '../lib/credits'
 
 interface StarterPack {
   id: string
@@ -261,13 +262,18 @@ export default function EmployeePortalPage({
             </div>
           </div>
         </div>
-        {myUsage && (
+        {myUsage && (() => {
+          const rate = (myUsage as any).credits_per_usd || DEFAULT_CREDITS_PER_USD
+          const usedCr = usdToCredits(myUsage.used_budget_usd, rate)
+          const budgetCr = usdToCredits(myUsage.monthly_budget_usd, rate)
+          const remCr = usdToCredits(myUsage.remaining_usd, rate)
+          return (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-white px-4 py-2.5 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-medium text-[#18181B]">
                 本月个人额度：
                 <span className="ml-1 font-mono font-semibold text-[#0B7A56]">
-                  ${myUsage.used_budget_usd.toFixed(2)} / ${myUsage.monthly_budget_usd.toFixed(0)}
+                  {formatCredits(usedCr)} / {formatCredits(budgetCr)} 积分
                 </span>
               </span>
               <div className="h-1.5 w-24 overflow-hidden rounded-full bg-black/[0.07]">
@@ -279,7 +285,7 @@ export default function EmployeePortalPage({
                 />
               </div>
               <span className="text-[11px] text-[#71717A]">
-                剩余 ${myUsage.remaining_usd.toFixed(2)} · 近 30 天 {myUsage.queries_30d} 次提问（{myUsage.sessions_30d} 会话）
+                剩余 {formatCredits(remCr, { withUnit: true })} · 近 30 天 {myUsage.queries_30d} 次提问（{myUsage.sessions_30d} 会话）
               </span>
               {myUsage.pending_quota_requests > 0 && (
                 <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
@@ -298,7 +304,8 @@ export default function EmployeePortalPage({
               </button>
             )}
           </div>
-        )}
+          )
+        })()}
       </div>
 
       {/* Published Agents Marketplace */}

@@ -22,7 +22,8 @@ import {
   XCircle,
 } from 'lucide-react'
 import { DepartmentItem, KBItem, ModelItem, UserItem, apiJSON } from '../lib/api'
-import { formatArenaMarkdownReport } from '../lib/arenaReport'
+import { formatArenaMarkdownReport, resolveArenaCredits } from '../lib/arenaReport'
+import { formatCredits } from '../lib/credits'
 import { estimateSMBMonthlyCost } from '../lib/teamCostEstimator'
 import PolicyManagerPanel from './PolicyManagerPanel'
 import RichMarkdown from './RichMarkdown'
@@ -130,6 +131,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
       completion_tokens: number
       total_tokens: number
       estimated_cost_cny: number
+      estimated_credits?: number
       answer: string
       error?: string
     }>
@@ -1288,8 +1290,10 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                             <div className="font-mono text-xs font-semibold text-[#1D2129]">{r.total_tokens || '-'}</div>
                           </div>
                           <div>
-                            <div className="text-[10px] text-[#86909C]">预估费用</div>
-                            <div className="font-mono text-xs font-semibold text-[#0B7A56]">¥{r.estimated_cost_cny.toFixed(5)}</div>
+                            <div className="text-[10px] text-[#86909C]">预估消耗积分</div>
+                            <div className="font-mono text-xs font-semibold text-[#0B7A56]">
+                              {formatCredits(resolveArenaCredits(r), { withUnit: true })}
+                            </div>
                           </div>
                         </div>
 

@@ -2673,7 +2673,7 @@ export default function AgentsWorkbench({
               <div className="flex flex-wrap gap-2">
                 {[
                   { id: 'traffic', label: '用户流量', dot: 'bg-[#0D9468]' },
-                  { id: 'cost', label: '成本消耗', dot: 'bg-[#0B7A56]' },
+                  { id: 'cost', label: '积分消耗', dot: 'bg-[#0B7A56]' },
                   { id: 'latency', label: '性能耗时', dot: 'bg-[#7C3AED]' },
                   { id: 'quality', label: '质量状态', dot: 'bg-[#F59E0B]' },
                 ].map((p) => (
@@ -2783,10 +2783,10 @@ export default function AgentsWorkbench({
                 </div>
               </div>
               <div className={`rounded-xl border bg-white p-4 transition ${monitorCategory === 'cost' ? 'border-[#0B7A56] ring-1 ring-[#0D9468]/25' : 'border-[#E5E7EB]'}`}>
-                <div className="text-xs text-[#86909C]">积分 / 估算成本</div>
-                <div className="mt-2 flex items-baseline gap-2">
+                <div className="text-xs text-[#86909C]">累计消耗积分</div>
+                <div className="mt-2 flex items-baseline gap-1.5">
                   <span className="text-2xl font-bold text-[#0B7A56]">{(kpi?.credits_used ?? 0).toFixed(2)}</span>
-                  <span className="font-mono text-xs text-[#86909C]">≈ ¥{(kpi?.est_cny ?? 0).toFixed(2)}</span>
+                  <span className="text-xs text-[#86909C]">积分</span>
                 </div>
                 <div className="mt-0.5 font-mono text-[10px] text-[#86909C]">
                   {(kpi?.tokens_used ?? 0).toLocaleString()} tokens

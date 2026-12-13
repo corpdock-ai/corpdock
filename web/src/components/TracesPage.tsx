@@ -807,7 +807,7 @@ export default function TracesPage({
                     ['耗时', formatMs(selectedSpan ? selectedSpan.duration_ms : detail.duration_ms)],
                     ['首字延迟 TTFT', formatMs(detail.first_token_ms)],
                     ['Token 消耗', `${detail.tokens_used}`],
-                    ['积分成本', detail.cost_credits.toFixed(4)],
+                    ['积分消耗', `${detail.cost_credits.toFixed(4)} 积分`],
                     ['记录时间', new Date(detail.created_at).toLocaleString()],
                   ].map(([k, v]) => (
                     <div key={k} className="flex items-center justify-between px-3.5 py-2">

@@ -1,3 +1,5 @@
+import { DEFAULT_CREDITS_PER_USD, usdToCredits } from './credits.ts'
+
 export interface OrgRosterRow {
   display_name?: string
   username?: string
@@ -41,9 +43,9 @@ function escapeCSVCell(raw: string): string {
 
 /**
  * Build an Excel-ready UTF-8 BOM CSV of the enterprise employee roster, tri-IM bindings,
- * and monthly quota utilization with OWASP CSV formula-injection neutralization.
+ * and monthly Credits quota utilization with OWASP CSV formula-injection neutralization.
  */
-export function buildOrgRosterCSV(users: OrgRosterRow[]): string {
+export function buildOrgRosterCSV(users: OrgRosterRow[], creditsPerUsd = DEFAULT_CREDITS_PER_USD): string {
   const header = [
     '姓名',
     '用户名',
@@ -51,8 +53,8 @@ export function buildOrgRosterCSV(users: OrgRosterRow[]): string {
     '所属部门',
     '企业角色',
     '账号状态',
-    '月度额度($)',
-    '本月已用($)',
+    '月度额度(积分)',
+    '本月已用(积分)',
     '额度使用率(%)',
     '飞书OpenID',
     '钉钉UserID',
@@ -60,9 +62,11 @@ export function buildOrgRosterCSV(users: OrgRosterRow[]): string {
   ]
   const lines = [header.map(escapeCSVCell).join(',')]
   for (const u of users) {
-    const budget = Number(u.monthly_budget_usd || 0)
-    const spent = Number(u.used_budget_usd ?? u.month_spent_usd ?? 0)
-    const pct = budget > 0 ? ((spent / budget) * 100).toFixed(1) : '0.0'
+    const budgetUsd = Number(u.monthly_budget_usd || 0)
+    const spentUsd = Number(u.used_budget_usd ?? u.month_spent_usd ?? 0)
+    const budgetCredits = usdToCredits(budgetUsd, creditsPerUsd)
+    const spentCredits = usdToCredits(spentUsd, creditsPerUsd)
+    const pct = budgetUsd > 0 ? ((spentUsd / budgetUsd) * 100).toFixed(1) : '0.0'
     const findBinding = (plat: string) =>
       (u.im_bindings || []).find((b) => b.platform === plat)?.external_user_id || ''
     const row = [
@@ -72,8 +76,8 @@ export function buildOrgRosterCSV(users: OrgRosterRow[]): string {
       u.department_name || '未分配部门',
       ROLE_LABELS[u.role || ''] || u.role || '普通员工',
       u.status === 'disabled' ? '已离职停权' : '正常在职',
-      budget.toFixed(2),
-      spent.toFixed(4),
+      budgetCredits.toFixed(0),
+      spentCredits.toFixed(2),
       pct,
       u.feishu_open_id || findBinding('feishu'),
       u.dingtalk_user_id || findBinding('dingtalk'),

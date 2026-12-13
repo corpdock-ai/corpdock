@@ -35,6 +35,7 @@ import ContextInspectorPopover from './ContextInspectorPopover'
 import SessionShareModal from './SessionShareModal'
 import { filterSessionEventsByQuery } from '../lib/sessionEventFilter'
 import { formatTokenCount } from '../lib/agentRuntime'
+import { formatCredits } from '../lib/credits'
 
 interface Props {
   agents: AgentItem[]
@@ -175,7 +176,7 @@ export default function ChatWorkbench({
     return {
       totalTokens,
       cachedTokens,
-      estCNY: totalCredits * 0.1,
+      totalCredits,
     }
   })()
   const activeAgentTools = toolCatalog.filter((t) => {
@@ -586,7 +587,7 @@ export default function ChatWorkbench({
             {sessionUsage.totalTokens > 0 && (
               <span
                 className="hidden items-center gap-1 rounded-lg bg-[#F8F9FA] px-2 py-1 font-mono text-[10.5px] text-[#52525B] md:inline-flex"
-                title={`本会话累计消耗 ${sessionUsage.totalTokens.toLocaleString()} Tokens${sessionUsage.cachedTokens > 0 ? `（含 KV 缓存命中 ${sessionUsage.cachedTokens.toLocaleString()} tok）` : ''}，约合人民币 ¥${sessionUsage.estCNY.toFixed(4)}`}
+                title={`本会话累计消耗 ${sessionUsage.totalTokens.toLocaleString()} Tokens${sessionUsage.cachedTokens > 0 ? `（含 KV 缓存命中 ${sessionUsage.cachedTokens.toLocaleString()} tok）` : ''} · ${formatCredits(sessionUsage.totalCredits, { withUnit: true })}`}
               >
                 <span>
                   {sessionUsage.totalTokens >= 1000
@@ -595,7 +596,7 @@ export default function ChatWorkbench({
                   tok
                 </span>
                 <span className="text-[#A1A1AA]">·</span>
-                <span className="text-[#0B7A56]">¥{sessionUsage.estCNY.toFixed(3)}</span>
+                <span className="text-[#0B7A56]">{formatCredits(sessionUsage.totalCredits, { withUnit: true })}</span>
               </span>
             )}
             {activeSessionId && (

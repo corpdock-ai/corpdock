@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { apiJSON, downloadWithAuth } from '../lib/api'
 import { formatApprovalIntent } from '../lib/agentRuntime'
+import { formatCredits, usdToCredits } from '../lib/credits'
 
 interface ApprovalPolicyState {
   auto_approve_read_only: boolean
@@ -676,11 +677,11 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                         <div className="space-y-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] p-3 text-[11.5px] text-[#1D2129]">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-[#0B7A56]">
-                              申请提额 +${Number(parsed.requested_add_usd || 0).toFixed(2)}
+                              申请提额 +{formatCredits(usdToCredits(Number(parsed.requested_add_usd || 0)), { withUnit: true })}
                             </span>
                             <span className="text-[#52525B]">
-                              （当前月限 ${Number(parsed.current_budget_usd || 0).toFixed(2)} → 批准后 $
-                              {Number(parsed.target_budget_usd || 0).toFixed(2)}）
+                              （当前月限 {formatCredits(usdToCredits(Number(parsed.current_budget_usd || 0)))} → 批准后{' '}
+                              {formatCredits(usdToCredits(Number(parsed.target_budget_usd || 0)), { withUnit: true })}）
                             </span>
                           </div>
                           {parsed.reason && (

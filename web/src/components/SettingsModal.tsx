@@ -36,6 +36,7 @@ import {
   downloadWithAuth,
   setAuthToken,
 } from '../lib/api'
+import { creditsToUsd, formatCredits, usdToCredits } from '../lib/credits'
 const ApiGatewayPanel = lazy(() => import('./ApiGatewayPanel'))
 const AssetsPage = lazy(() => import('./AssetsPage'))
 const BillingPage = lazy(() => import('./BillingPage'))
@@ -212,7 +213,7 @@ export default function SettingsModal({
     bound_channels: Record<string, boolean>
   } | null>(null)
   const [quotaReqOpen, setQuotaReqOpen] = useState(false)
-  const [quotaAddUsd, setQuotaAddUsd] = useState(20)
+  const [quotaAddCredits, setQuotaAddCredits] = useState(20000)
   const [quotaReason, setQuotaReason] = useState('')
   const [quotaSubmitting, setQuotaSubmitting] = useState(false)
   const [myQuotaReqs, setMyQuotaReqs] = useState<
@@ -238,11 +239,16 @@ export default function SettingsModal({
     }
     setQuotaSubmitting(true)
     try {
+      const credits = Number(quotaAddCredits) || 20000
       await apiJSON('/api/v1/me/quota-request', {
         method: 'POST',
-        body: JSON.stringify({ add_usd: Number(quotaAddUsd) || 20, reason: quotaReason.trim() }),
+        body: JSON.stringify({
+          add_usd: creditsToUsd(credits),
+          add_credits: credits,
+          reason: quotaReason.trim(),
+        }),
       })
-      notify(`已提交 +$${quotaAddUsd} 临时提额申请，管理员批准后自动生效`)
+      notify(`已提交 +${formatCredits(credits, { withUnit: true })} 临时提额申请，管理员批准后自动生效`)
       setQuotaReqOpen(false)
       setQuotaReason('')
       loadMyQuotaReqs()
@@ -576,7 +582,7 @@ export default function SettingsModal({
                         <span className="text-[#4E5969]">本月个人 AI 额度使用进度</span>
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-semibold text-[#18181B]">
-                            ${meSummary.used_budget_usd.toFixed(3)} / ${meSummary.monthly_budget_usd.toFixed(0)}（{meSummary.budget_pct}%）
+                            {formatCredits(usdToCredits(meSummary.used_budget_usd))} / {formatCredits(usdToCredits(meSummary.monthly_budget_usd))} 积分（{meSummary.budget_pct}%）
                           </span>
                           <button
                             type="button"
@@ -598,32 +604,34 @@ export default function SettingsModal({
                       {quotaReqOpen && (
                         <div className="mt-2.5 space-y-2 rounded-lg border border-[#C5E6D8] bg-white p-3 text-xs">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-medium text-[#4E5969]">申请增加额度：</span>
-                            {[10, 20, 50, 100].map((amt) => (
+                            <span className="text-[11px] font-medium text-[#4E5969]">申请增加积分：</span>
+                            {[10000, 20000, 50000, 100000].map((amt) => (
                               <button
                                 key={amt}
                                 type="button"
-                                onClick={() => setQuotaAddUsd(amt)}
+                                onClick={() => setQuotaAddCredits(amt)}
                                 className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
-                                  quotaAddUsd === amt
+                                  quotaAddCredits === amt
                                     ? 'bg-[#0D9468] text-white'
                                     : 'border border-black/[0.08] bg-[#F8F9FA] text-[#3F3F46] hover:border-[#0D9468]/50'
                                 }`}
                               >
-                                +${amt}
+                                +{formatCredits(amt)}
                               </button>
                             ))}
                             <input
-                              id="me-quota-add-usd"
-                              name="quota_add_usd"
-                              aria-label="自定义提额金额(USD)"
+                              id="me-quota-add-credits"
+                              name="quota_add_credits"
+                              aria-label="自定义提额积分"
                               type="number"
-                              min={1}
-                              max={500}
-                              value={quotaAddUsd}
-                              onChange={(e) => setQuotaAddUsd(Number(e.target.value) || 1)}
-                              className="h-6 w-16 rounded border border-black/[0.1] px-1.5 font-mono text-[11px] text-[#18181B]"
+                              min={1000}
+                              max={500000}
+                              step={1000}
+                              value={quotaAddCredits}
+                              onChange={(e) => setQuotaAddCredits(Number(e.target.value) || 1000)}
+                              className="h-6 w-24 rounded border border-black/[0.1] px-1.5 font-mono text-[11px] text-[#18181B]"
                             />
+                            <span className="text-[10.5px] text-[#71717A]">积分</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <input
@@ -660,7 +668,7 @@ export default function SettingsModal({
                                   : 'bg-amber-100/80 text-amber-800'
                               }`}
                             >
-                              +${qr.requested_add_usd ?? '?'} ·{' '}
+                              +{qr.requested_add_usd != null ? formatCredits(usdToCredits(qr.requested_add_usd), { withUnit: true }) : '?'} ·{' '}
                               {qr.status === 'approved' ? '已批准生效' : qr.status === 'rejected' ? '已驳回' : '待管理员审批'}
                             </span>
                           ))}

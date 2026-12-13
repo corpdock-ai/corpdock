@@ -1,4 +1,5 @@
 import type { BillingSummaryResp } from './api'
+import { DEFAULT_CREDITS_PER_USD, formatCredits, usdToCredits } from './credits.ts'
 
 function esc(s: string): string {
   return String(s || '')
@@ -10,20 +11,21 @@ function esc(s: string): string {
 
 export function buildBillingStatementHTML(data: BillingSummaryResp, generatedDate?: string): string {
   const date = esc(generatedDate || new Date().toISOString().slice(0, 10))
-  const w = data.wallet || { balance_credits: 0, credits_per_usd: 1000, low_balance_alert: 500 }
+  const w = data.wallet || { balance_credits: 0, credits_per_usd: DEFAULT_CREDITS_PER_USD, low_balance_alert: 500 }
+  const rate = w.credits_per_usd && w.credits_per_usd > 0 ? w.credits_per_usd : DEFAULT_CREDITS_PER_USD
   const t = data.totals || { total_tokens: 0, prompt_tokens: 0, completion_tokens: 0, cost_usd: 0, credits_consumed: 0 }
-  const usdToCny = 7.2
-  const estCny = (t.cost_usd || 0) * usdToCny
 
   const deptRows = (data.by_department || [])
     .map((d) => {
       const pct = d.monthly_budget_usd > 0 ? Math.min(100, Math.round((d.used_budget_usd / d.monthly_budget_usd) * 100)) : 0
+      const usedCr = usdToCredits(d.used_budget_usd, rate)
+      const budgetCr = usdToCredits(d.monthly_budget_usd, rate)
       return `<tr>
         <td><strong>${esc(d.department_name)}</strong></td>
         <td style="text-align:center">${d.member_count} 人</td>
-        <td style="text-align:right">$${d.used_budget_usd.toFixed(4)} / $${d.monthly_budget_usd.toFixed(0)}</td>
+        <td style="text-align:right">${formatCredits(usedCr)} / ${formatCredits(budgetCr)} 积分</td>
         <td style="text-align:center">${pct}%</td>
-        <td style="text-align:right">${(d.credits_used || 0).toFixed(2)}</td>
+        <td style="text-align:right">${formatCredits(d.credits_used || 0, { decimals: 2 })} 积分</td>
       </tr>`
     })
     .join('')
@@ -34,8 +36,7 @@ export function buildBillingStatementHTML(data: BillingSummaryResp, generatedDat
         <td class="mono">${esc(m.model_id)}</td>
         <td style="text-align:center">${m.calls} 次</td>
         <td style="text-align:right">${(m.prompt_tokens || 0).toLocaleString()} / ${(m.completion_tokens || 0).toLocaleString()}</td>
-        <td style="text-align:right">$${(m.cost_usd || 0).toFixed(5)}</td>
-        <td style="text-align:right">${(m.credits_used || 0).toFixed(3)}</td>
+        <td style="text-align:right">${formatCredits(m.credits_used || 0, { decimals: 3 })} 积分</td>
       </tr>`,
     )
     .join('')
@@ -44,7 +45,7 @@ export function buildBillingStatementHTML(data: BillingSummaryResp, generatedDat
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<title>企坞 CorpDock · 企业 AI 费用与额度对账报表 (${date})</title>
+<title>企坞 CorpDock · 企业 AI 积分与额度对账报表 (${date})</title>
 <style>
   body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#18181B;background:#fff;margin:28px auto;max-width:860px;line-height:1.6;padding:0 18px}
   .hdr{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #0D9468;padding-bottom:14px;margin-bottom:20px}
@@ -67,29 +68,29 @@ export function buildBillingStatementHTML(data: BillingSummaryResp, generatedDat
 <body>
   <div class="hdr">
     <div>
-      <h1>企坞 CorpDock · 企业 AI 费用与额度月度对账报表</h1>
-      <div class="sub">供企业管理层、财务与 IT 管理员月度核销及预算复核使用</div>
+      <h1>企坞 CorpDock · 企业 AI 积分与额度月度对账报表</h1>
+      <div class="sub">供企业管理层、财务与 IT 管理员月度积分核销及额度复核使用</div>
     </div>
     <div class="badge">对账日期：${date}</div>
   </div>
   <div class="grid">
-    <div class="kpi"><small>主积分池余额</small><b>${(w.balance_credits || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</b></div>
+    <div class="kpi"><small>主积分池余额</small><b>${formatCredits(w.balance_credits || 0, { withUnit: true })}</b></div>
+    <div class="kpi"><small>累计消耗积分</small><b>${formatCredits(t.credits_consumed || 0, { decimals: 2, withUnit: true })}</b></div>
     <div class="kpi"><small>累计真实 Tokens</small><b>${(t.total_tokens || 0).toLocaleString()}</b></div>
-    <div class="kpi"><small>实付 API 成本</small><b>$${(t.cost_usd || 0).toFixed(4)}</b></div>
-    <div class="kpi"><small>约合人民币（7.2 汇率）</small><b>¥${estCny.toFixed(2)}</b></div>
+    <div class="kpi"><small>低余额预警线</small><b>${formatCredits(w.low_balance_alert || 500, { withUnit: true })}</b></div>
   </div>
-  <h2>一、 各部门月度预算与实耗明细</h2>
+  <h2>一、 各部门月度积分额度与实耗明细</h2>
   <table>
-    <thead><tr><th>部门名称</th><th style="text-align:center">人数</th><th style="text-align:right">已用 / 月度上限 (USD)</th><th style="text-align:center">使用率</th><th style="text-align:right">消耗积分</th></tr></thead>
+    <thead><tr><th>部门名称</th><th style="text-align:center">人数</th><th style="text-align:right">已用 / 月度上限 (积分)</th><th style="text-align:center">使用率</th><th style="text-align:right">累计消耗积分</th></tr></thead>
     <tbody>${deptRows || '<tr><td colspan="5" style="text-align:center;color:#71717A">暂无部门消费明细</td></tr>'}</tbody>
   </table>
-  <h2>二、 各大模型调用成本拆分</h2>
+  <h2>二、 各大模型调用积分拆分</h2>
   <table>
-    <thead><tr><th>模型 ID</th><th style="text-align:center">调用次数</th><th style="text-align:right">输入 / 输出 Tokens</th><th style="text-align:right">成本 (USD)</th><th style="text-align:right">扣除积分</th></tr></thead>
-    <tbody>${modelRows || '<tr><td colspan="5" style="text-align:center;color:#71717A">暂无模型调用记录</td></tr>'}</tbody>
+    <thead><tr><th>模型 ID</th><th style="text-align:center">调用次数</th><th style="text-align:right">输入 / 输出 Tokens</th><th style="text-align:right">扣除积分</th></tr></thead>
+    <tbody>${modelRows || '<tr><td colspan="4" style="text-align:center;color:#71717A">暂无模型调用记录</td></tr>'}</tbody>
   </table>
   <div class="foot">
-    <span>计费规则：${w.credits_per_usd || 1000} 企业积分 = $1 USD · 余额预警线 ${w.low_balance_alert || 500} 积分</span>
+    <span>核算口径：模型内部单价由「模型管理」统一维护，全站统一按积分结算 · 预警线 ${formatCredits(w.low_balance_alert || 500)} 积分</span>
     <span>由企坞 CorpDock 自动生成</span>
   </div>
 </body>

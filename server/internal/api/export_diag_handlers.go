@@ -216,7 +216,7 @@ func (s *Server) handleExportBillingLedger(w http.ResponseWriter, r *http.Reques
 	cw := csv.NewWriter(&buf)
 	_ = cw.Write([]string{
 		"流水ID", "时间", "类型", "员工ID", "部门ID", "模型ID", "会话ID", "TraceID",
-		"输入Token", "输出Token", "缓存命中Token", "总Token", "美元成本($)", "积分变动", "变动后余额", "备注",
+		"输入Token", "输出Token", "缓存命中Token", "总Token", "积分变动", "变动后余额(积分)", "备注",
 	})
 	for _, it := range list {
 		_ = cw.Write(sanitizeCSVRow([]string{
@@ -224,7 +224,7 @@ func (s *Server) handleExportBillingLedger(w http.ResponseWriter, r *http.Reques
 			it.UserID, it.DepartmentID, it.ModelID, it.SessionID, it.TraceID,
 			fmt.Sprintf("%d", it.PromptTokens), fmt.Sprintf("%d", it.CompletionTokens),
 			fmt.Sprintf("%d", it.CachedTokens), fmt.Sprintf("%d", it.TotalTokens),
-			fmt.Sprintf("%.6f", it.CostUSD), fmt.Sprintf("%.4f", it.CreditsDelta),
+			fmt.Sprintf("%.4f", it.CreditsDelta),
 			fmt.Sprintf("%.4f", it.BalanceAfter), it.Note,
 		}))
 	}

@@ -150,7 +150,12 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 			_, _ = e.store.Pool.Exec(ctx, `UPDATE approval_requests SET status='pending' WHERE id=$1 AND status='processing'`, approvalID)
 			return nil, fmt.Errorf("apply quota top-up failed: %w", updErr)
 		}
-		output := fmt.Sprintf("已批准临时提额 +$%.2f，当前月度额度上限已自动提升至 $%.2f", addUSD, newBudget)
+		creditsPerUSD := 1000.0
+		_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&creditsPerUSD)
+		if creditsPerUSD <= 0 {
+			creditsPerUSD = 1000.0
+		}
+		output := fmt.Sprintf("已批准临时提额 +%.0f 积分，当前月度额度上限已自动提升至 %.0f 积分", addUSD*creditsPerUSD, newBudget*creditsPerUSD)
 		_, _ = e.store.Pool.Exec(ctx, `
 			UPDATE approval_requests SET status='approved', reviewer_id=$2, tool_output=$3, resolved_at=NOW() WHERE id=$1
 		`, approvalID, opts.ReviewerID, output)

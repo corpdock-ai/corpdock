@@ -3,12 +3,12 @@ import {
   CheckCircle2,
   Coins,
   Cpu,
-  DollarSign,
   Download,
   PlusCircle,
   Printer,
   RefreshCw,
   Settings2,
+  Sparkles,
   TrendingUp,
   Users,
   X,
@@ -17,6 +17,7 @@ import { BillingSummaryResp, ModelItem, apiJSON, downloadWithAuth } from '../lib
 import { buildBillingStatementHTML } from '../lib/billingStatement'
 import { buildBillingForecastMarkdown, forecastMonthEndBilling } from '../lib/billingForecast'
 import { formatTokenCount } from '../lib/agentRuntime'
+import { DEFAULT_CREDITS_PER_USD, creditsToUsd, formatCredits, usdToCredits } from '../lib/credits'
 
 export default function BillingPage() {
   const [data, setData] = useState<BillingSummaryResp | null>(null)
@@ -113,23 +114,24 @@ export default function BillingPage() {
       body: JSON.stringify({ credits_per_usd: rate, low_balance_alert: alertVal || 0 }),
     })
     setShowSettings(false)
-    notify('积分兑换汇率与预警阈值已更新')
+    notify('企业积分换算规则与预警阈值已更新')
     load()
   }
 
   async function handleSaveDeptBudget(deptId: string, deptName: string) {
-    const val = parseFloat(editingDeptBudget)
-    if (isNaN(val) || val < 0 || val > 10000) {
-      notify('单人月度额度须在 $0 ～ $10,000 之间')
+    const valCredits = parseFloat(editingDeptBudget)
+    const rate = data?.wallet?.credits_per_usd && data.wallet.credits_per_usd > 0 ? data.wallet.credits_per_usd : DEFAULT_CREDITS_PER_USD
+    if (isNaN(valCredits) || valCredits < 0 || valCredits > 10_000_000) {
+      notify('单人月度额度须在 0 ～ 10,000,000 积分之间')
       return
     }
     try {
       const res = await apiJSON<any>(`/api/v1/billing/departments/${deptId}/budget`, {
         method: 'POST',
-        body: JSON.stringify({ per_member_budget_usd: val }),
+        body: JSON.stringify({ per_member_budget_usd: creditsToUsd(valCredits, rate) }),
       })
       setEditingDeptId('')
-      notify(`已将「${deptName}」${res.updated_members ?? 0} 位在职成员月度额度统一调为 $${val}`)
+      notify(`已将「${deptName}」${res.updated_members ?? 0} 位在职成员月度额度统一调为 ${formatCredits(valCredits, { withUnit: true })}`)
       load()
     } catch (e: any) {
       notify('批量调额失败：' + (e?.message || '仅限企业超级管理员'))
@@ -137,30 +139,32 @@ export default function BillingPage() {
   }
 
   async function handleSaveUserBudget(uid: string) {
-    const val = parseFloat(editingBudgetVal)
-    if (isNaN(val) || val < 0) return
+    const valCredits = parseFloat(editingBudgetVal)
+    const rate = data?.wallet?.credits_per_usd && data.wallet.credits_per_usd > 0 ? data.wallet.credits_per_usd : DEFAULT_CREDITS_PER_USD
+    if (isNaN(valCredits) || valCredits < 0) return
     await apiJSON(`/api/v1/users/${uid}`, {
       method: 'PATCH',
-      body: JSON.stringify({ monthly_budget_usd: val }),
+      body: JSON.stringify({ monthly_budget_usd: creditsToUsd(valCredits, rate) }),
     })
     setEditingBudgetUid('')
-    notify(`员工月度预算上限已调整为 $${val.toFixed(2)} USD`)
+    notify(`员工月度积分上限已调整为 ${formatCredits(valCredits, { withUnit: true })}`)
     load()
   }
 
   async function handleResetMonthlyBudgets(uid?: string) {
-    const label = uid ? '重置该员工本月已用额度为 $0' : '重置全员本月已用额度为 $0（新账期结算）'
+    const label = uid ? '重置该员工本月已用积分为 0' : '重置全员本月已用积分为 0（新账期结算）'
     if (!confirm(`确认${label}？历史消费流水将完整保留。`)) return
     await apiJSON('/api/v1/billing/reset-monthly-budgets', {
       method: 'POST',
       body: JSON.stringify(uid ? { user_id: uid } : {}),
     })
-    notify(uid ? '该员工月度已用额度已清零' : '全员新账期月度已用额度已清零')
+    notify(uid ? '该员工月度已用积分已清零' : '全员新账期月度已用积分已清零')
     load()
   }
 
   const wallet = data?.wallet
   const totals = data?.totals
+  const creditsRate = wallet?.credits_per_usd && wallet.credits_per_usd > 0 ? wallet.credits_per_usd : DEFAULT_CREDITS_PER_USD
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
@@ -168,7 +172,7 @@ export default function BillingPage() {
         <div>
           <h1 className="text-lg font-semibold text-[#1D2129]">计费与企业积分中心</h1>
           <p className="mt-0.5 text-xs text-[#86909C]">
-            基于每次真实对话与工具调用的字数消耗自动精算费用与积分，实时扣减企业主积分池并触发员工月度超额保护。
+            基于每次真实对话与工具调用的字数消耗自动核算企业积分，实时扣减主积分池并触发员工月度超额保护。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -200,7 +204,7 @@ export default function BillingPage() {
                 win.document.write(html)
                 win.document.close()
                 setTimeout(() => win.print(), 200)
-                notify('月度费用对账报表已打开，可直接打印或存为 PDF')
+                notify('月度积分对账报表已打开，可直接打印或存为 PDF')
               } else {
                 const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
                 const url = URL.createObjectURL(blob)
@@ -209,7 +213,7 @@ export default function BillingPage() {
                 a.download = `corpdock-billing-statement-${new Date().toISOString().slice(0, 10)}.html`
                 a.click()
                 URL.revokeObjectURL(url)
-                notify('月度费用对账报表 (.html) 已下载')
+                notify('月度积分对账报表 (.html) 已下载')
               }
             }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-2 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
@@ -229,7 +233,7 @@ export default function BillingPage() {
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
           >
             <Settings2 className="h-3.5 w-3.5" />
-            汇率配置
+            积分规则
           </button>
           <button
             onClick={() => setShowRecharge(true)}
@@ -249,10 +253,10 @@ export default function BillingPage() {
             <Coins className="h-4 w-4 text-[#0B7A56]" />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#0B7A56]">
-            {(wallet?.balance_credits ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            {formatCredits(wallet?.balance_credits ?? 0)}
           </div>
           <div className="mt-1 text-[11px] text-[#86909C]">
-            约合 ${((wallet?.balance_credits ?? 0) / Math.max(wallet?.credits_per_usd || 1000, 1)).toFixed(2)} USD · 预警线 {wallet?.low_balance_alert ?? 500}
+            低水位预警线 {formatCredits(wallet?.low_balance_alert ?? 500, { withUnit: true })}
           </div>
         </div>
 
@@ -279,27 +283,27 @@ export default function BillingPage() {
 
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex items-center justify-between text-xs text-[#86909C]">
-            <span>累计模型实付成本 (USD)</span>
-            <DollarSign className="h-4 w-4 text-amber-500" />
+            <span>累计消耗企业积分</span>
+            <Sparkles className="h-4 w-4 text-amber-500" />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1D2129]">
-            ${(totals?.cost_usd ?? 0).toFixed(5)}
+            {formatCredits(totals?.credits_consumed ?? 0, { decimals: 2 })}
           </div>
           <div className="mt-1 text-[11px] text-[#86909C]">
-            已扣减 {(totals?.credits_consumed ?? 0).toFixed(3)} 企业积分
+            按「模型管理」内部单价自动折算扣减
           </div>
         </div>
 
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
           <div className="flex items-center justify-between text-xs text-[#86909C]">
-            <span>积分折算规则</span>
+            <span>积分折算系数</span>
             <Cpu className="h-4 w-4 text-violet-600" />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1D2129]">
-            {wallet?.credits_per_usd ?? 1000} / $1
+            {formatCredits(creditsRate)} <span className="text-xs font-normal text-[#86909C]">积分 / 基准单位</span>
           </div>
           <div className="mt-1 text-[11px] text-[#86909C]">
-            单价在「模型管理」按 $/1M tokens 独立设定
+            模型内部单价仅在「模型管理」统一维护
           </div>
         </div>
       </div>
@@ -322,10 +326,10 @@ export default function BillingPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
             <div className="flex flex-wrap items-center gap-3">
               <span className="font-semibold text-[#1D2129]">
-                本月费用预测（第 {fc.dayOfMonth}/{fc.daysInMonth} 天）
+                本月积分预测（第 {fc.dayOfMonth}/{fc.daysInMonth} 天）
               </span>
               <span className="text-[#52525B]">
-                日均消耗 <strong className="font-mono text-[#1D2129]">${fc.dailyBurnUsd.toFixed(3)}/天</strong>
+                日均消耗 <strong className="font-mono text-[#1D2129]">{formatCredits(usdToCredits(fc.dailyBurnUsd, creditsRate), { withUnit: true })}/天</strong>
               </span>
               <span className="text-[#52525B]">
                 预计月末总计{' '}
@@ -338,11 +342,11 @@ export default function BillingPage() {
                         : 'text-[#0B7A56]'
                   }`}
                 >
-                  ${fc.projectedTotalUsd.toFixed(2)}
+                  {formatCredits(usdToCredits(fc.projectedTotalUsd, creditsRate), { withUnit: true })}
                 </strong>
                 {fc.totalBudgetUsd > 0 && (
                   <span className="ml-1 text-[#86909C]">
-                    / 预算 ${fc.totalBudgetUsd.toFixed(0)}（{fc.projectedPct}%）
+                    / 额度 {formatCredits(usdToCredits(fc.totalBudgetUsd, creditsRate), { withUnit: true })}（{fc.projectedPct}%）
                   </span>
                 )}
               </span>
@@ -350,7 +354,7 @@ export default function BillingPage() {
             <div className="flex flex-wrap items-center gap-1.5">
               {fc.atRiskDepts.length === 0 ? (
                 <span className="rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56]">
-                  ✓ 各部门月末预算均在安全水位内
+                  ✓ 各部门月末积分均在安全水位内
                 </span>
               ) : (
                 fc.atRiskDepts.slice(0, 3).map((d) => (
@@ -358,14 +362,14 @@ export default function BillingPage() {
                     key={d.id}
                     className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-medium text-amber-800"
                   >
-                    ⚠ {d.name} 预计达 {d.projectedPct}%（${d.projectedUsd.toFixed(1)}）
+                    ⚠ {d.name} 预计达 {d.projectedPct}%（{formatCredits(usdToCredits(d.projectedUsd, creditsRate), { withUnit: true })}）
                   </span>
                 ))
               )}
               <button
                 type="button"
                 onClick={() => {
-                  const md = buildBillingForecastMarkdown(fc)
+                  const md = buildBillingForecastMarkdown(fc, undefined, creditsRate)
                   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
                   const url = URL.createObjectURL(blob)
                   const a = document.createElement('a')
@@ -373,7 +377,7 @@ export default function BillingPage() {
                   a.download = `corpdock-billing-forecast-${new Date().toISOString().slice(0, 10)}.md`
                   a.click()
                   URL.revokeObjectURL(url)
-                  notify('已导出《企业 AI 月度费用预测简报》Markdown')
+                  notify('已导出《企业 AI 月度积分预测简报》Markdown')
                 }}
                 className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-[#FAFAFB] px-2 py-0.5 text-[10.5px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
               >
@@ -434,7 +438,7 @@ export default function BillingPage() {
               <option value="">选择降级经济模型...</option>
               {chatModels.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name} (${m.input_price_per_1m}/1M)
+                  {m.name} ({m.model_id})
                 </option>
               ))}
             </select>
@@ -455,7 +459,7 @@ export default function BillingPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
             <div className="mb-3 flex items-center justify-between text-xs font-semibold text-[#1D2129]">
-              <span>按部门预算与积分消耗分布</span>
+              <span>按部门积分额度与消耗分布</span>
               <span className="text-[11px] font-normal text-[#86909C]">80% 自动推三端群告警</span>
             </div>
             <div className="space-y-2.5">
@@ -470,18 +474,20 @@ export default function BillingPage() {
                       </span>
                       {editingDeptId === d.department_id ? (
                         <div className="inline-flex items-center gap-1">
-                          <span className="text-[10.5px] text-[#86909C]">人均 $</span>
+                          <span className="text-[10.5px] text-[#86909C]">人均</span>
                           <input
                             id={`dept-budget-${d.department_id}`}
                             name="dept_per_member_budget"
-                            aria-label={`设置 ${d.department_name} 人均月度额度`}
+                            aria-label={`设置 ${d.department_name} 人均月度积分额度`}
                             type="number"
                             min={0}
-                            max={10000}
+                            max={10000000}
+                            step={1000}
                             value={editingDeptBudget}
                             onChange={(e) => setEditingDeptBudget(e.target.value)}
-                            className="h-6 w-16 rounded border border-[#0D9468] px-1.5 font-mono text-[11px] focus:outline-none"
+                            className="h-6 w-20 rounded border border-[#0D9468] px-1.5 font-mono text-[11px] focus:outline-none"
                           />
+                          <span className="text-[10.5px] text-[#86909C]">积分</span>
                           <button
                             type="button"
                             onClick={() => handleSaveDeptBudget(d.department_id, d.department_name)}
@@ -500,7 +506,7 @@ export default function BillingPage() {
                       ) : (
                         <div className="inline-flex items-center gap-1.5">
                           <span className="font-mono text-[11px] text-[#4E5969]">
-                            {d.credits_used.toFixed(2)} 积分 · ${d.used_budget_usd.toFixed(4)} / ${d.monthly_budget_usd.toFixed(0)}
+                            {formatCredits(usdToCredits(d.used_budget_usd, creditsRate))} / {formatCredits(usdToCredits(d.monthly_budget_usd, creditsRate))} 积分
                           </span>
                           {d.member_count > 0 && (
                             <button
@@ -508,10 +514,10 @@ export default function BillingPage() {
                               onClick={() => {
                                 setEditingDeptId(d.department_id)
                                 setEditingDeptBudget(
-                                  String(Math.round(d.monthly_budget_usd / Math.max(d.member_count, 1))),
+                                  String(Math.round(usdToCredits(d.monthly_budget_usd / Math.max(d.member_count, 1), creditsRate))),
                                 )
                               }}
-                              title="一键统一调整该部门全员人均月度额度"
+                              title="一键统一调整该部门全员人均月度积分额度"
                               className="rounded border border-[#E5E7EB] px-1.5 py-0 text-[10px] font-medium text-[#0B7A56] hover:border-[#0D9468] hover:bg-[#F6FBF9]"
                             >
                               批量调额
@@ -557,7 +563,7 @@ export default function BillingPage() {
                           <div
                             className="w-full max-w-[40px] rounded-t-md bg-[#0D9468]/85 transition hover:bg-[#0B7A56]"
                             style={{ height: `${barPx}px` }}
-                            title={`${t.day}: ${t.calls} 次调用 · ${t.total_tokens.toLocaleString()} Tokens · $${t.cost_usd.toFixed(5)}`}
+                            title={`${t.day}: ${t.calls} 次调用 · ${t.total_tokens.toLocaleString()} Tokens · ${formatCredits(usdToCredits(t.cost_usd, creditsRate), { withUnit: true })}`}
                           />
                           <span className="font-mono text-[9.5px] text-[#86909C]">{t.day.slice(5)}</span>
                         </div>
@@ -578,7 +584,7 @@ export default function BillingPage() {
           <div className="flex items-center justify-between gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[#0B7A56]" />
-              按员工 / 部门预算使用明细（超额自动熔断）
+              按员工 / 部门积分额度使用明细（超额自动熔断）
             </div>
             <button
               type="button"
@@ -614,15 +620,16 @@ export default function BillingPage() {
                         <div className="inline-flex items-center gap-1">
                           <input
                             id={`billing-edit-budget-${u.user_id}`}
-                            name="user_monthly_budget_usd"
-                            aria-label={`编辑 ${u.display_name} 月度消费额度上限`}
+                            name="user_monthly_budget_credits"
+                            aria-label={`编辑 ${u.display_name} 月度积分上限`}
                             type="number"
                             min={0}
-                            step={5}
+                            step={1000}
                             value={editingBudgetVal}
                             onChange={(e) => setEditingBudgetVal(e.target.value)}
-                            className="h-6 w-16 rounded border border-[#0D9468] px-1.5 text-right font-mono text-[11px]"
+                            className="h-6 w-20 rounded border border-[#0D9468] px-1.5 text-right font-mono text-[11px]"
                           />
+                          <span className="text-[10px] text-[#86909C]">积分</span>
                           <button
                             type="button"
                             onClick={() => handleSaveUserBudget(u.user_id)}
@@ -642,13 +649,13 @@ export default function BillingPage() {
                         <>
                           <div className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#1D2129]">
                             <span>
-                              ${u.used_budget_usd.toFixed(4)} / ${u.monthly_budget_usd.toFixed(0)}
+                              {formatCredits(usdToCredits(u.used_budget_usd, creditsRate))} / {formatCredits(usdToCredits(u.monthly_budget_usd, creditsRate))} 积分
                             </span>
                             <button
                               type="button"
                               onClick={() => {
                                 setEditingBudgetUid(u.user_id)
-                                setEditingBudgetVal(String(u.monthly_budget_usd))
+                                setEditingBudgetVal(String(Math.round(usdToCredits(u.monthly_budget_usd, creditsRate))))
                               }}
                               className="rounded border border-[#E5E7EB] px-1.5 py-0 text-[10px] font-sans text-[#0B7A56] hover:border-[#0D9468] hover:bg-[#F6FBF9]"
                             >
@@ -675,7 +682,7 @@ export default function BillingPage() {
         <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
           <div className="flex items-center gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
             <Cpu className="h-4 w-4 text-violet-600" />
-            按模型真实调用成本统计
+            按模型真实调用积分统计
           </div>
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
@@ -683,14 +690,14 @@ export default function BillingPage() {
                 <th className="whitespace-nowrap px-4 py-2.5 font-medium">模型名称</th>
                 <th className="whitespace-nowrap px-3 py-2.5 font-medium">调用次数</th>
                 <th className="whitespace-nowrap px-3 py-2.5 font-medium">输入 / 输出 Tokens</th>
-                <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">成本 (USD / 积分)</th>
+                <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">消耗积分</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F2F3F5]">
               {(data?.by_model || []).length === 0 ? (
                 <tr>
                   <td colSpan={4} className="py-10 text-center text-xs text-[#86909C]">
-                    暂无真实模型调用记录；发起任意对话后将自动按精确 Token 记账。
+                    暂无真实模型调用记录；发起任意对话后将自动按精确 Token 核算积分。
                   </td>
                 </tr>
               ) : (
@@ -701,9 +708,8 @@ export default function BillingPage() {
                     <td className="px-4 py-3 font-mono text-[#4E5969]">
                       {m.prompt_tokens.toLocaleString()} / {m.completion_tokens.toLocaleString()}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono">
-                      <span className="text-[#1D2129]">${m.cost_usd.toFixed(5)}</span>
-                      <span className="ml-1.5 text-[#0B7A56]">({m.credits_used.toFixed(3)})</span>
+                    <td className="px-4 py-3 text-right font-mono font-semibold text-[#0B7A56]">
+                      {formatCredits(m.credits_used, { decimals: 3, withUnit: true })}
                     </td>
                   </tr>
                 ))
@@ -829,14 +835,16 @@ export default function BillingPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
           <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
-              <h3 className="text-sm font-semibold text-[#1D2129]">配置企业积分汇率与预警线</h3>
-              <button type="button" aria-label="关闭汇率设置弹窗" onClick={() => setShowSettings(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <h3 className="text-sm font-semibold text-[#1D2129]">配置企业积分规则与预警线</h3>
+              <button type="button" aria-label="关闭积分规则弹窗" onClick={() => setShowSettings(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="space-y-3 p-5 text-xs">
               <div>
-                <label htmlFor="billing-rate-input" className="mb-1 block font-medium text-[#1D2129]">1 USD 折合多少企业积分 (credits_per_usd)</label>
+                <label htmlFor="billing-rate-input" className="mb-1 block font-medium text-[#1D2129]">
+                  积分折算系数（每基准计费单位折合积分）
+                </label>
                 <input
                   id="billing-rate-input"
                   name="billing_rate_input"
@@ -845,6 +853,9 @@ export default function BillingPage() {
                   onChange={(e) => setRateInput(e.target.value)}
                   className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
                 />
+                <p className="mt-1 text-[11px] text-[#86909C]">
+                  各模型内部单价仅在「模型管理」中配置，系统会自动按此系数统一核算为企业积分。
+                </p>
               </div>
               <div>
                 <label htmlFor="billing-alert-input" className="mb-1 block font-medium text-[#1D2129]">余额低水位告警阈值（积分）</label>
