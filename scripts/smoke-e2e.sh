@@ -1227,6 +1227,19 @@ if s111_id:
         c_ca_bad == 404,
         f"got {c_ca_bad}",
     )
+    c_db111, b_db111, _ = http_req("GET", f"/api/v1/sessions/{s111_id}/debug-bundle", token=t_admin)
+    db111 = json.loads(b_db111) if c_db111 == 200 else {}
+    check(
+        "GET /api/v1/sessions/{id}/debug-bundle exports zero-secret runtime bundle -> 200",
+        c_db111 == 200 and db111.get("zero_secret") is True and isinstance(db111.get("summary"), dict),
+        f"status={c_db111}",
+    )
+    c_db_forb, _, _ = http_req("GET", f"/api/v1/sessions/{s111_id}/debug-bundle", token=t_fin)
+    check(
+        "cross-user GET /api/v1/sessions/{id}/debug-bundle is blocked -> 403",
+        c_db_forb == 403,
+        f"got {c_db_forb}",
+    )
 else:
     check("context-stats smoke skipped (no admin sessions)", True)
 

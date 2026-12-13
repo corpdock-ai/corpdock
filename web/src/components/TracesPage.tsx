@@ -58,7 +58,9 @@ const SPAN_BADGE: Record<string, { label: string; bg: string; text: string; bar:
   LLM: { label: 'LLM', bg: 'bg-violet-50', text: 'text-violet-700', bar: '#7C3AED' },
   TOOL: { label: 'TOOL', bg: 'bg-amber-50', text: 'text-amber-700', bar: '#F59E0B' },
   MCP: { label: 'MCP', bg: 'bg-cyan-50', text: 'text-cyan-700', bar: '#0891B2' },
-  APPROVAL: { label: '审批', bg: 'bg-rose-50', text: 'text-rose-700', bar: '#E11D48' },
+  APPROVAL: { label: '确认/审批', bg: 'bg-rose-50', text: 'text-rose-700', bar: '#E11D48' },
+  SUBAGENT: { label: '子专家', bg: 'bg-indigo-50', text: 'text-indigo-700', bar: '#6366F1' },
+  COMPACTION: { label: '压缩', bg: 'bg-sky-50', text: 'text-sky-700', bar: '#0284C7' },
 }
 
 export default function TracesPage({

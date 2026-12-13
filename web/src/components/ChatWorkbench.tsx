@@ -1009,11 +1009,13 @@ export default function ChatWorkbench({
                 { key: '⌘ K / Ctrl K', desc: '快速搜索和切换页面' },
                 { key: '⌘ , / Ctrl ,', desc: '打开系统设置' },
                 { key: '@', desc: '引用公司知识库、具体文档或技能' },
-                { key: '/', desc: '选择团队常用指令模板' },
+                { key: '/compact [重点]', desc: '手动四段式压缩较早对话历史，释放上下文窗口' },
+                { key: '/clear', desc: '开启全新空白上下文会话，切换话题不串味' },
+                { key: '/max 20 [任务]', desc: '单轮临时放宽自主循环上限（2–30 轮）' },
+                { key: '/plan · /ask · /auto', desc: '一键切换只读规划 / 写入确认 / 智能安全模式' },
                 { key: '⌘ V / Ctrl V', desc: '直接粘贴截图并让助手解读' },
                 { key: 'Enter / Shift+Enter', desc: '发送消息 / 换行' },
-                { key: '双击对话标题', desc: '直接修改历史对话名称' },
-                { key: 'Esc', desc: '关闭预览窗口或侧边栏' },
+                { key: 'Esc', desc: '关闭浮层，或在助手生成中即时停止' },
               ].map((row) => (
                 <div key={row.key} className="flex items-center justify-between gap-3 py-2.5">
                   <span className="text-[#52525B]">{row.desc}</span>

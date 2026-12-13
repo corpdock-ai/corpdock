@@ -119,6 +119,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/sessions/{id}/compact", s.handleCompactSession)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/confirm-action", s.handleConfirmSessionAction)
 	mux.HandleFunc("DELETE /api/v1/sessions/{id}/trusted-tools", s.handleResetSessionTrustedTools)
+	mux.HandleFunc("GET /api/v1/sessions/{id}/debug-bundle", s.handleSessionDebugBundle)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/export", s.handleExportSession)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/archive-to-kb", s.handleArchiveSessionToKB)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/share", s.handleCreateSessionShare)

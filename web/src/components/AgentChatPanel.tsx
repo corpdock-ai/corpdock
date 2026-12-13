@@ -1768,25 +1768,20 @@ export default function AgentChatPanel({
 
     return (
       <div className="border-b border-black/[0.07] bg-white">
-        <div className="flex items-center justify-between gap-2 px-4 py-3">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex items-center justify-between gap-2 px-4 py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <ArtifactFileIcon filename={p.title} size="sm" />
-            <span className="truncate text-[13.5px] font-semibold text-[#18181B]" title={p.title}>
+            <span className="truncate text-[13px] font-semibold text-[#18181B]" title={p.title}>
               {p.title}
             </span>
-            {isSplit && (
-              <span className="hidden shrink-0 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56] xl:inline-flex">
-                分屏画布
-              </span>
-            )}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {p.kind === 'html' && (
               <div className="inline-flex rounded-lg border border-black/[0.08] bg-[#F4F5F7] p-0.5 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setHtmlPreviewTab('render')}
-                  className={`rounded-md px-2 py-1 font-medium transition ${
+                  className={`rounded-md px-2 py-0.5 font-medium transition ${
                     htmlPreviewTab === 'render' ? 'bg-white text-[#18181B] shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
                   }`}
                 >
@@ -1795,7 +1790,7 @@ export default function AgentChatPanel({
                 <button
                   type="button"
                   onClick={() => setHtmlPreviewTab('source')}
-                  className={`rounded-md px-2 py-1 font-medium transition ${
+                  className={`rounded-md px-2 py-0.5 font-medium transition ${
                     htmlPreviewTab === 'source' ? 'bg-white text-[#18181B] shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
                   }`}
                 >
@@ -1815,7 +1810,7 @@ export default function AgentChatPanel({
                 title="复制完整文本/源码"
               >
                 {canvasCopied ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
-                <span className="hidden xl:inline">{canvasCopied ? '已复制' : '复制'}</span>
+                {!isSplit && <span>{canvasCopied ? '已复制' : '复制'}</span>}
               </button>
             )}
             {p.artId && allKBs.length > 0 && (
@@ -1825,7 +1820,7 @@ export default function AgentChatPanel({
                   if (!canvasArchiveKbId && allKBs[0]) setCanvasArchiveKbId(allKBs[0].id)
                   setCanvasArchiveOpen((v) => !v)
                 }}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-medium transition ${
                   canvasArchiveOpen
                     ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
                     : 'border-black/[0.08] bg-white text-[#52525B] hover:bg-[#F4F5F7]'
@@ -1833,24 +1828,24 @@ export default function AgentChatPanel({
                 title="将此生成文件直接归档到企业知识库并建向量索引"
               >
                 <BookMarked className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">入知识库</span>
+                {!isSplit && <span>入知识库</span>}
               </button>
             )}
             <button
               type="button"
               onClick={() => setPreviewMode(isSplit ? 'modal' : 'split')}
-              className="hidden items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-xs font-medium text-[#52525B] transition hover:bg-[#F4F5F7] lg:inline-flex"
+              className="hidden items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2 py-1.5 text-xs font-medium text-[#52525B] transition hover:bg-[#F4F5F7] lg:inline-flex"
               title={isSplit ? '展开为宽屏居中弹窗' : '切回右侧分屏画布（边看边聊）'}
             >
               {isSplit ? <Maximize2 className="h-3.5 w-3.5" /> : <PanelRight className="h-3.5 w-3.5" />}
-              <span>{isSplit ? '宽屏' : '分屏'}</span>
+              {!isSplit && <span>分屏</span>}
             </button>
             <button
               type="button"
               onClick={() =>
                 downloadWithAuth(p.downloadUrl, p.title).catch(() => showToast('文件下载失败'))
               }
-              className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
             >
               <Download className="h-3.5 w-3.5" />
               下载

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 )
@@ -150,4 +151,105 @@ func (s *Server) handleResetSessionTrustedTools(w http.ResponseWriter, r *http.R
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"session_id": sid, "trusted_tools": []string{}, "status": "cleared"})
+}
+
+// handleSessionDebugBundle exports a zero-secret forensic runtime diagnostic snapshot of a session
+// (context window stats, tool call timeline with latencies, HITL decisions, loop guard interventions,
+// and compaction checkpoints) for rapid Agent troubleshooting without exposing credentials.
+func (s *Server) handleSessionDebugBundle(w http.ResponseWriter, r *http.Request) {
+	sid := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权导出其他员工会话的运行诊断包"})
+		return
+	}
+	p := PrincipalFromContext(r.Context())
+	var ctxStats any
+	if eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine); ok {
+		if st, err := eino.GetSessionContextStats(r.Context(), sid, r.URL.Query().Get("agent_id"), r.URL.Query().Get("model_provider_id"), p.UserID); err == nil {
+			ctxStats = st
+		}
+	}
+
+	toolTimeline := make([]map[string]any, 0)
+	compactions := make([]map[string]any, 0)
+	totalEvents, toolCalls, loopGuardHits, subagentCalls := 0, 0, 0, 0
+
+	if rows, err := s.store.Pool.Query(r.Context(), `
+		SELECT seq, event_type, content, metadata, created_at
+		FROM session_events WHERE session_id=$1 ORDER BY seq ASC
+	`, sid); err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var seq int
+			var et, content string
+			var rawMeta json.RawMessage
+			var ts time.Time
+			if rows.Scan(&seq, &et, &content, &rawMeta, &ts) != nil {
+				continue
+			}
+			totalEvents++
+			var meta map[string]any
+			_ = json.Unmarshal(rawMeta, &meta)
+			switch et {
+			case "tool_call":
+				toolCalls++
+				if content == "delegate_subagent" {
+					subagentCalls++
+				}
+				toolTimeline = append(toolTimeline, map[string]any{
+					"seq": seq, "event": "tool_call", "tool": content, "step": meta["step"], "parallel": meta["parallel"], "timestamp": ts,
+				})
+			case "tool_result":
+				toolTimeline = append(toolTimeline, map[string]any{
+					"seq": seq, "event": "tool_result", "tool": meta["tool"], "duration_ms": meta["duration_ms"], "result_chars": len([]rune(content)), "timestamp": ts,
+				})
+			case "thinking":
+				if lg, _ := meta["loop_guard"].(bool); lg {
+					loopGuardHits++
+				}
+			case "compaction":
+				compactions = append(compactions, map[string]any{
+					"seq": seq, "mode": meta["mode"], "compacted_turns": meta["compacted_turns"], "saved_tokens": meta["saved_tokens"], "timestamp": ts,
+				})
+			}
+		}
+	}
+
+	approvals := make([]map[string]any, 0)
+	if aRows, err := s.store.Pool.Query(r.Context(), `
+		SELECT id, tool_name, COALESCE(approval_kind,'mcp'), COALESCE(skill_slug,''), status, COALESCE(trust_session,FALSE), created_at, resolved_at
+		FROM approval_requests WHERE session_id=$1 ORDER BY created_at ASC
+	`, sid); err == nil {
+		defer aRows.Close()
+		for aRows.Next() {
+			var id, tn, kind, slug, st string
+			var trust bool
+			var created time.Time
+			var resolved *time.Time
+			if aRows.Scan(&id, &tn, &kind, &slug, &st, &trust, &created, &resolved) == nil {
+				approvals = append(approvals, map[string]any{
+					"id": id, "tool_name": tn, "approval_kind": kind, "skill_slug": slug,
+					"status": st, "trust_session": trust, "created_at": created, "resolved_at": resolved,
+				})
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id":    sid,
+		"exported_at":   time.Now().UTC().Format(time.RFC3339),
+		"zero_secret":   true,
+		"context_stats": ctxStats,
+		"summary": map[string]any{
+			"total_events":             totalEvents,
+			"tool_calls":               toolCalls,
+			"compactions":              len(compactions),
+			"approvals":                len(approvals),
+			"loop_guard_interventions": loopGuardHits,
+			"subagent_delegations":     subagentCalls,
+		},
+		"tool_timeline": toolTimeline,
+		"approvals":     approvals,
+		"compactions":   compactions,
+	})
 }

@@ -3,6 +3,7 @@ import {
   Archive,
   ChevronDown,
   ChevronRight,
+  Download,
   Gauge,
   Loader2,
   RefreshCw,
@@ -230,6 +231,33 @@ export default function ContextInspectorPopover({
               </div>
             </div>
             <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const qs = new URLSearchParams()
+                    if (agentId) qs.set('agent_id', agentId)
+                    if (modelProviderId) qs.set('model_provider_id', modelProviderId)
+                    const q = qs.toString() ? `?${qs.toString()}` : ''
+                    const bundle = await apiJSON<any>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/debug-bundle${q}`)
+                    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json;charset=utf-8' })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `corpdock-debug-${sessionId}.json`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                    setNotice({ tone: 'ok', text: '已导出零密钥会话运行诊断包 (.json)' })
+                  } catch (e: any) {
+                    setNotice({ tone: 'err', text: e?.message || '导出诊断包失败' })
+                  }
+                }}
+                title="导出零密钥会话运行诊断包（含上下文分布、工具耗时与确认轨迹）"
+                aria-label="导出运行诊断包"
+                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#0B7A56]"
+              >
+                <Download className="h-3.5 w-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={fetchStats}

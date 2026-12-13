@@ -1652,6 +1652,8 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			spanKind := "TOOL"
 			if _, isMCP := mcpTools[toolName]; isMCP {
 				spanKind = "MCP"
+			} else if toolName == "delegate_subagent" {
+				spanKind = "SUBAGENT"
 			}
 			tSpanIdx := recorder.BeginSpan(spanKind, toolName, argsJSON)
 			tCtx, tCancel := context.WithTimeout(ctx, toolTimeout)
