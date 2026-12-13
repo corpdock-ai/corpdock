@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.127] - 2026-12-13
+
+### Fixed
+- **设置中心 3 大核心表格裁剪与折行清零**：
+  - **对话追踪与审计**：收紧摘要列宽（`max-w-[290px]`）并将操作按钮精简为翡翠绿「详情」胶囊，彻底消除模态框右侧裁切，同时将 KPI 卡片中文化（对话总记录数 / 首字响应耗时 / 累计积分消耗）。
+  - **组织架构与三端账号**：将角色标签中文化（超管 / 主管 / 成员）、三端绑定前缀中文化（飞书 / 钉钉 / 企微）并限制最大宽度，精简操作列间距，使编辑、设密码、离职交接、停权与删除 5 项按钮在 `1440px` 弹窗内 100% 完整可见、无横向滚动条。
+  - **计费与企业积分**：右侧模型成本表头加上 `whitespace-nowrap` 并改为「模型名称」，消除「调用次数」两行折行并简化顶部业务说明。
+
 ## [0.1.126] - 2026-12-13
 
 ### Added

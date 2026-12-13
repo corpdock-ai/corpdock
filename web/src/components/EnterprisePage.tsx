@@ -1788,11 +1788,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                   <tr>
-                    <th className="px-4 py-3 font-medium">员工姓名</th>
-                    <th className="px-4 py-3 font-medium">所属部门 / 角色</th>
-                    <th className="px-4 py-3 font-medium">月度额度熔断</th>
-                    <th className="px-4 py-3 font-medium">飞书 / 钉钉 / 企微绑定</th>
-                    <th className="px-4 py-3 text-right font-medium">状态与离职秒停</th>
+                    <th className="whitespace-nowrap px-3 py-3 font-medium">员工姓名</th>
+                    <th className="whitespace-nowrap px-3 py-3 font-medium">部门 / 角色</th>
+                    <th className="whitespace-nowrap px-3 py-3 font-medium">月度额度</th>
+                    <th className="whitespace-nowrap px-3 py-3 font-medium">飞书 / 钉钉 / 企微</th>
+                    <th className="whitespace-nowrap px-3 py-3 text-right font-medium">操作与状态</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2F3F5]">
@@ -1810,13 +1810,13 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       const isEditingRow = editUserId === u.id
                       return (
                         <tr key={u.id} className="hover:bg-[#F7F8FA]/80">
-                          <td className="px-4 py-3">
+                          <td className="px-3 py-3">
                             <div className="font-semibold text-[#1D2129]">{u.display_name}</div>
-                            <div className="text-[11px] text-[#86909C]">
-                              @{u.username} {u.email ? `· ${u.email}` : ''}
+                            <div className="max-w-[165px] truncate text-[11px] text-[#86909C]" title={`@${u.username} ${u.email || ''}`}>
+                              @{u.username}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-[#4E5969]">
+                          <td className="px-3 py-3 text-[#4E5969]">
                             {isEditingRow ? (
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <select
@@ -1841,21 +1841,21 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   onChange={(e) => setEditRole(e.target.value)}
                                   className="h-7 rounded border border-[#0D9468] bg-white px-1.5 text-[11px]"
                                 >
-                                  <option value="member">member</option>
-                                  <option value="dept_admin">dept_admin</option>
-                                  <option value="super_admin">super_admin</option>
+                                  <option value="member">成员</option>
+                                  <option value="dept_admin">部门主管</option>
+                                  <option value="super_admin">企业超管</option>
                                 </select>
                               </div>
                             ) : (
-                              <>
-                                {u.department_name} ·{' '}
-                                <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] text-[#0B7A56]">
-                                  {u.role}
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="whitespace-nowrap">{u.department_name}</span>
+                                <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                                  {u.role === 'super_admin' ? '超管' : u.role === 'dept_admin' ? '主管' : '成员'}
                                 </span>
-                              </>
+                              </div>
                             )}
                           </td>
-                          <td className="px-4 py-3">
+                          <td className="whitespace-nowrap px-3 py-3">
                             {isEditingRow ? (
                               <div className="inline-flex items-center gap-1">
                                 <span className="font-mono text-[11px] text-[#86909C]">$</span>
@@ -1885,17 +1885,21 @@ export default function EnterprisePage({ section, agents, models, departments, o
                               </>
                             )}
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-1">
+                          <td className="px-3 py-3">
+                            <div className="flex max-w-[180px] flex-wrap gap-1">
                               {(u.im_bindings || []).length === 0 ? (
                                 <span className="text-[#86909C]">未绑定</span>
                               ) : (
                                 u.im_bindings.map((b) => (
                                   <span
                                     key={b.id}
-                                    className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] text-emerald-700"
+                                    title={`${b.platform}:${b.external_user_id}`}
+                                    className="inline-flex max-w-[172px] items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700"
                                   >
-                                    {b.platform}:{b.external_user_id}
+                                    <span className="truncate">
+                                      {b.platform === 'feishu' ? '飞书' : b.platform === 'dingtalk' ? '钉钉' : b.platform === 'wecom' ? '企微' : b.platform}
+                                      ·{b.external_user_id}
+                                    </span>
                                     <button
                                       type="button"
                                       onClick={() => removeIMBinding(u.id, b.id)}
@@ -1910,8 +1914,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
                               )}
                             </div>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right">
-                            <div className="inline-flex items-center gap-1.5">
+                          <td className="whitespace-nowrap px-3 py-3 text-right">
+                            <div className="inline-flex items-center gap-1">
                               {isEditingRow ? (
                                 <>
                                   <button
@@ -1992,7 +1996,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   }`}
                                   title="为该员工设置或重置登录密码"
                                 >
-                                  {(u as any).has_password ? '已设密码 · 重置' : '设密码'}
+                                  {(u as any).has_password ? '重置密码' : '设密码'}
                                 </button>
                               )}
                               {u.status === 'active' && u.id !== 'user-admin' && (
@@ -2013,22 +2017,24 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                       setOffboardPreview(pv)
                                     } catch {}
                                   }}
-                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
                                   title="三端停权并交接历史会话与文件给同事"
                                 >
                                   离职交接
                                 </button>
                               )}
                               <button
+                                type="button"
                                 onClick={() => toggleUserStatus(u)}
-                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-medium ${
+                                title={u.status === 'active' ? '点击立即停用该员工三端与网页权限' : '点击恢复该员工权限'}
+                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium ${
                                   u.status === 'active'
                                     ? 'border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
                                     : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
                                 }`}
                               >
                                 <UserX className="h-3 w-3" />
-                                {u.status === 'active' ? '正常 · 一键停权' : '已停权 · 点击恢复'}
+                                {u.status === 'active' ? '停权' : '恢复'}
                               </button>
                               {u.id !== 'user-admin' && (
                                 <button

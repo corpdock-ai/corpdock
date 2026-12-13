@@ -856,7 +856,7 @@ export default function TracesPage({
           onChange={(e) => setAgentId(e.target.value)}
           className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
         >
-          <option value="">全部智能体</option>
+          <option value="">全部助手</option>
           {agents.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name}
@@ -971,7 +971,7 @@ export default function TracesPage({
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
           <div className="flex items-center justify-between text-xs text-[#86909C]">
-            <span>Trace 总记录数</span>
+            <span>对话总记录数</span>
             <Activity className="h-4 w-4 text-[#0B7A56]" />
           </div>
           <div className="mt-2 text-2xl font-semibold text-[#1D2129]">{summary.count}</div>
@@ -980,7 +980,7 @@ export default function TracesPage({
 
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
           <div className="flex items-center justify-between text-xs text-[#86909C]">
-            <span>首字延迟 TTFT (P50 / P90)</span>
+            <span>首字响应耗时 (P50 / P90)</span>
             <Clock className="h-4 w-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -1008,7 +1008,7 @@ export default function TracesPage({
 
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
           <div className="flex items-center justify-between text-xs text-[#86909C]">
-            <span>累计积分消耗 (Credits)</span>
+            <span>累计积分消耗</span>
             <Sparkles className="h-4 w-4 text-amber-500" />
           </div>
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1D2129]">
@@ -1025,13 +1025,13 @@ export default function TracesPage({
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                 <tr>
-                  <th className="px-4 py-3 font-medium">输入 / 输出摘要</th>
-                  <th className="px-4 py-3 font-medium">智能体</th>
-                  <th className="px-4 py-3 font-medium">状态</th>
-                  <th className="px-4 py-3 font-medium">耗时 / TTFT</th>
-                  <th className="px-4 py-3 font-medium">用户 / 渠道</th>
-                  <th className="px-4 py-3 font-medium">时间</th>
-                  <th className="px-4 py-3 text-right font-medium">操作</th>
+                  <th className="px-3.5 py-3 font-medium">输入 / 输出摘要</th>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium">助手</th>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium">状态</th>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium">耗时</th>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium">成员 / 渠道</th>
+                  <th className="whitespace-nowrap px-3 py-3 font-medium">时间</th>
+                  <th className="whitespace-nowrap px-3.5 py-3 text-right font-medium">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F2F3F5]">
@@ -1044,7 +1044,7 @@ export default function TracesPage({
                 ) : (
                   filteredTraces.map((tr) => (
                     <tr key={tr.id} className="hover:bg-[#F7F8FA]/80">
-                      <td className="max-w-md px-4 py-3">
+                      <td className="max-w-[290px] px-3.5 py-3">
                         <div className="flex items-start gap-2">
                           <span className="mt-0.5 shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                             输入
@@ -1116,12 +1116,13 @@ export default function TracesPage({
                       <td className="px-4 py-3 font-mono text-[11px] text-[#86909C]">
                         {new Date(tr.created_at).toLocaleString()}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                      <td className="whitespace-nowrap px-3.5 py-3 text-right">
                         <button
+                          type="button"
                           onClick={() => openTraceDetail(tr.id)}
-                          className="whitespace-nowrap font-medium text-[#0B7A56] hover:underline"
+                          className="whitespace-nowrap rounded-md border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                         >
-                          查看瀑布图
+                          详情
                         </button>
                       </td>
                     </tr>

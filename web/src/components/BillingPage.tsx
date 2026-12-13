@@ -107,7 +107,7 @@ export default function BillingPage() {
         <div>
           <h1 className="text-lg font-semibold text-[#1D2129]">计费与企业积分中心</h1>
           <p className="mt-0.5 text-xs text-[#86909C]">
-            基于真实大模型返回的 Prompt / Completion Token 数量与模型单价自动精算 USD 与企业积分，实时扣减主积分池并驱动员工月度预算熔断。
+            基于每次真实对话与工具调用的字数消耗自动精算费用与积分，实时扣减企业主积分池并触发员工月度超额保护。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -389,10 +389,10 @@ export default function BillingPage() {
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
               <tr>
-                <th className="px-4 py-2.5 font-medium">Model ID</th>
-                <th className="px-4 py-2.5 font-medium">调用次数</th>
-                <th className="px-4 py-2.5 font-medium">输入 / 输出 Tokens</th>
-                <th className="px-4 py-2.5 text-right font-medium">成本 (USD / 积分)</th>
+                <th className="whitespace-nowrap px-4 py-2.5 font-medium">模型名称</th>
+                <th className="whitespace-nowrap px-3 py-2.5 font-medium">调用次数</th>
+                <th className="whitespace-nowrap px-3 py-2.5 font-medium">输入 / 输出 Tokens</th>
+                <th className="whitespace-nowrap px-4 py-2.5 text-right font-medium">成本 (USD / 积分)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F2F3F5]">
