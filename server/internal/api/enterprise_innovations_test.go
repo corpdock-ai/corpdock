@@ -277,3 +277,25 @@ func TestShareGovernanceRBAC(t *testing.T) {
 		t.Fatal("expected super_admin allowed on /api/v1/shares/revoke-all")
 	}
 }
+
+func TestMeSummarySelfScoped(t *testing.T) {
+	srv := &Server{}
+	p := RequestPrincipal{
+		UserID: "user-fin", DisplayName: "李四", DepartmentName: "财务与行政部", Role: "member",
+		MonthlyBudgetUSD: 25, UsedBudgetUSD: 5,
+	}
+	ok, _, _ := EvaluateRouteRBAC(http.MethodGet, "/api/v1/me/summary", p)
+	if !ok {
+		t.Fatal("expected regular member allowed on /api/v1/me/summary")
+	}
+	ctx := context.WithValue(context.Background(), principalCtxKey{}, p)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/me/summary", nil).WithContext(ctx)
+	rec := httptest.NewRecorder()
+	srv.handleMeSummary(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"budget_pct":20`) {
+		t.Fatalf("expected budget_pct:20 in response, got %s", rec.Body.String())
+	}
+}

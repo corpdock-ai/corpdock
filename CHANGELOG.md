@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.139] - 2026-12-13
+
+### Added
+- **员工自助「我的 AI 工作简报与月度额度」（`GET /api/v1/me/summary`）**：面向全体员工（含普通成员）在「设置 → 常规与工作台显示」顶部新增严格本人隔离的个人 AI 工作简报卡，直观展示月度个人额度进度条、近 30 天提问次数、历史会话/长期记忆/生效外链统计与飞书/钉钉/企业微信三端绑定状态。
+- **端到端零残留冒烟突破整 120 项**：`make smoke` 扩充至 **120/120** 全绿验收，同步补充 `TestMeSummarySelfScoped` Go 单测。
+
 ## [0.1.138] - 2026-12-13
 
 ### Added

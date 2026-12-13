@@ -187,6 +187,21 @@ export default function SettingsModal({
   })
   const [driversInfo, setDriversInfo] = useState<Record<string, any>>({})
   const [diagInfo, setDiagInfo] = useState<any>(null)
+  const [meSummary, setMeSummary] = useState<{
+    display_name: string
+    department_name: string
+    role: string
+    monthly_budget_usd: number
+    used_budget_usd: number
+    budget_pct: number
+    queries_30d: number
+    tokens_30d: number
+    credits_30d: number
+    sessions_count: number
+    memories_count: number
+    active_shares_count: number
+    bound_channels: Record<string, boolean>
+  } | null>(null)
   const [backupCheck, setBackupCheck] = useState<{
     source_version: string
     exported_at: string
@@ -283,6 +298,11 @@ export default function SettingsModal({
         onChangeSection('general')
       }
       loadPluggableStates()
+      apiJSON<any>('/api/v1/me/summary')
+        .then((res) => {
+          if (res && res.user_id) setMeSummary(res)
+        })
+        .catch(() => {})
     }
   }, [open, currentUserRole])
 
@@ -451,9 +471,73 @@ export default function SettingsModal({
                 <div>
                   <h2 className="text-lg font-semibold text-[#18181B]">常规与工作台显示</h2>
                   <p className="mt-1 text-xs text-[#71717A]">
-                    按需开启或隐藏左侧导航入口，保持团队日常界面简洁。
+                    查看个人 AI 月度额度与绑定状态，按需开启或隐藏左侧导航入口。
                   </p>
                 </div>
+
+                {/* Personal AI Self-Service Usage & Monthly Quota Card (visible to all roles) */}
+                {meSummary && (
+                  <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#18181B]">
+                          <span>我的 AI 工作简报与月度额度</span>
+                          <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56] shadow-2xs">
+                            {meSummary.department_name || '总公司（全员）'}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[#52525B]">
+                          近 30 天共提问 <strong>{meSummary.queries_30d}</strong> 次 · 历史会话 {meSummary.sessions_count} 组 · 长期记忆 {meSummary.memories_count} 条 · 生效外链 {meSummary.active_shares_count} 条
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onChangeSection('memory')}
+                        className="rounded-lg border border-[#C5E6D8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                      >
+                        管理我的记忆 →
+                      </button>
+                    </div>
+                    <div className="mt-3">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[#4E5969]">本月个人 AI 额度使用进度</span>
+                        <span className="font-mono font-semibold text-[#18181B]">
+                          ${meSummary.used_budget_usd.toFixed(3)} / ${meSummary.monthly_budget_usd.toFixed(0)}（{meSummary.budget_pct}%）
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            meSummary.budget_pct >= 80 ? 'bg-amber-500' : 'bg-[#0D9468]'
+                          }`}
+                          style={{ width: `${Math.max(meSummary.budget_pct, 2)}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
+                      <span className="text-[#71717A]">三端办公群绑定：</span>
+                      {[
+                        { id: 'feishu', label: '飞书' },
+                        { id: 'dingtalk', label: '钉钉' },
+                        { id: 'wecom', label: '企业微信' },
+                      ].map((ch) => {
+                        const ok = !!meSummary.bound_channels?.[ch.id]
+                        return (
+                          <span
+                            key={ch.id}
+                            className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium ${
+                              ok
+                                ? 'bg-emerald-100/80 text-emerald-800'
+                                : 'bg-white/90 text-[#86909C]'
+                            }`}
+                          >
+                            {ch.label} {ok ? '✓ 已绑定' : '未绑定'}
+                          </span>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Default Landing View */}
                 <div className="rounded-xl border border-black/[0.08] p-4">

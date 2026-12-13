@@ -1882,7 +1882,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.138",
+		"version":     "0.1.139",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -2937,5 +2937,78 @@ func (s *Server) handleUpdateDepartmentBudget(w http.ResponseWriter, r *http.Req
 		"department_id":         deptID,
 		"updated_members":       tag.RowsAffected(),
 		"per_member_budget_usd": body.PerMemberBudgetUSD,
+	})
+}
+
+// handleMeSummary returns a strictly self-scoped AI usage, monthly quota, asset count,
+// and tri-IM binding snapshot so every employee (including regular members) has clear visibility.
+func (s *Server) handleMeSummary(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if strings.TrimSpace(p.UserID) == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "请先登录"})
+		return
+	}
+
+	budgetUSD := p.MonthlyBudgetUSD
+	usedUSD := p.UsedBudgetUSD
+	var queries30d, tokens30d int64
+	var credits30d float64
+	var sessionsCnt, memoriesCnt, activeSharesCnt int
+	bound := map[string]bool{"feishu": false, "dingtalk": false, "wecom": false}
+
+	if s.store != nil && s.store.Pool != nil {
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COALESCE(monthly_budget_usd, 0), COALESCE(used_budget_usd, 0)
+			FROM users WHERE id=$1
+		`, p.UserID).Scan(&budgetUSD, &usedUSD)
+
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COUNT(*), COALESCE(SUM(tokens_used), 0), COALESCE(SUM(cost_credits), 0)
+			FROM traces
+			WHERE user_id=$1 AND created_at >= NOW() - INTERVAL '30 days' AND channel <> 'eval'
+		`, p.UserID).Scan(&queries30d, &tokens30d, &credits30d)
+
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id=$1`, p.UserID).Scan(&sessionsCnt)
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM user_memories WHERE user_id=$1 AND status='active'`, p.UserID).Scan(&memoriesCnt)
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COUNT(*) FROM session_shares
+			WHERE created_by=$1 AND revoked=FALSE AND (expires_at IS NULL OR expires_at > NOW())
+		`, p.UserID).Scan(&activeSharesCnt)
+
+		if rows, err := s.store.Pool.Query(ctx, `SELECT platform FROM user_im_bindings WHERE user_id=$1`, p.UserID); err == nil {
+			for rows.Next() {
+				var pl string
+				if rows.Scan(&pl) == nil {
+					bound[strings.ToLower(strings.TrimSpace(pl))] = true
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	budgetPct := 0
+	if budgetUSD > 0 {
+		budgetPct = int(math.Round((usedUSD / budgetUSD) * 100))
+		if budgetPct > 100 {
+			budgetPct = 100
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user_id":             p.UserID,
+		"display_name":        p.DisplayName,
+		"department_name":     p.DepartmentName,
+		"role":                p.Role,
+		"monthly_budget_usd":  budgetUSD,
+		"used_budget_usd":     usedUSD,
+		"budget_pct":          budgetPct,
+		"queries_30d":         queries30d,
+		"tokens_30d":          tokens30d,
+		"credits_30d":         credits30d,
+		"sessions_count":      sessionsCnt,
+		"memories_count":      memoriesCnt,
+		"active_shares_count": activeSharesCnt,
+		"bound_channels":      bound,
 	})
 }
