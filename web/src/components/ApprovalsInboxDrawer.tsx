@@ -299,27 +299,27 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => setPolicyOpen((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
+              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
                 policyOpen
                   ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
                   : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]'
               }`}
               title="配置企业高危操作审批规则与 SLA 超时预警"
             >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
               策略矩阵
             </button>
             <button
               type="button"
               onClick={exportApprovalsCSV}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#EAECEF] bg-white px-2 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
               title="导出全部审批台账 CSV（合规留痕）"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-3.5 w-3.5 shrink-0" />
               导出台账
             </button>
             <button
