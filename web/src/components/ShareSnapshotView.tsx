@@ -12,6 +12,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import RichMarkdown from './RichMarkdown'
+import { DEFAULT_WORKSPACE_BRANDING, WorkspaceBranding, buildWorkspacePageTitle, resolveBrandAccentHex } from '../lib/brandPresets'
 
 interface ShareItem {
   role: 'user' | 'assistant'
@@ -46,6 +47,7 @@ interface Props {
 
 export default function ShareSnapshotView({ token }: Props) {
   const [data, setData] = useState<PublicSharePayload | null>(null)
+  const [branding, setBranding] = useState<WorkspaceBranding>(DEFAULT_WORKSPACE_BRANDING)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [copied, setCopied] = useState(false)
@@ -53,6 +55,12 @@ export default function ShareSnapshotView({ token }: Props) {
   useEffect(() => {
     setLoading(true)
     setError('')
+    fetch('/api/v1/workspace/branding')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        if (b && b.company_name) setBranding({ ...DEFAULT_WORKSPACE_BRANDING, ...b })
+      })
+      .catch(() => {})
     fetch(`/api/v1/public/shares/${encodeURIComponent(token)}`)
       .then(async (res) => {
         const body = await res.json().catch(() => ({}))
@@ -64,6 +72,17 @@ export default function ShareSnapshotView({ token }: Props) {
       .catch((e: any) => setError(e?.message || '无法加载分享报告'))
       .finally(() => setLoading(false))
   }, [token])
+
+  const accentHex = resolveBrandAccentHex(branding.accent_preset)
+  const brandTitle = branding.company_name || '企坞 CorpDock'
+  const logoBadge = (branding.company_short || '').trim()
+
+  useEffect(() => {
+    document.title = buildWorkspacePageTitle({
+      company_name: brandTitle,
+      subtitle: data?.title || '只读脱敏分享报告',
+    })
+  }, [brandTitle, data?.title])
 
   function copyMarkdown() {
     if (!data) return
@@ -89,7 +108,7 @@ export default function ShareSnapshotView({ token }: Props) {
           className="pointer-events-none fixed inset-0 z-10 overflow-hidden select-none"
           style={{
             backgroundImage: `url("data:image/svg+xml;utf8,${encodeURIComponent(
-              `<svg xmlns='http://www.w3.org/2000/svg' width='320' height='200'><text x='20' y='110' transform='rotate(-22 160 100)' fill='rgba(24,24,27,0.045)' font-family='sans-serif' font-size='13' font-weight='600'>企坞内部只读 · ${data.author_name || '企业成员'}（${data.department_name || '内部'}）</text></svg>`,
+              `<svg xmlns='http://www.w3.org/2000/svg' width='340' height='200'><text x='20' y='110' transform='rotate(-22 170 100)' fill='rgba(24,24,27,0.045)' font-family='sans-serif' font-size='13' font-weight='600'>${brandTitle} 内部只读 · ${data.author_name || '企业成员'}（${data.department_name || '内部'}）</text></svg>`,
             )}")`,
           }}
         />
@@ -98,12 +117,15 @@ export default function ShareSnapshotView({ token }: Props) {
       <header className="sticky top-0 z-20 border-b border-[#EAECEF] bg-white/95 backdrop-blur-xs print:hidden">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0D9468] text-white">
-              <Bot className="h-4 w-4" />
+            <div
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-xs font-bold text-white"
+              style={{ backgroundColor: accentHex }}
+            >
+              {logoBadge ? logoBadge.slice(0, 2) : <Bot className="h-4 w-4" />}
             </div>
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-                <span>CorpDock 企坞</span>
+                <span>{brandTitle}</span>
                 <span className="rounded-full border border-[#C5E6D8] bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
                   只读脱敏分享快照
                 </span>
