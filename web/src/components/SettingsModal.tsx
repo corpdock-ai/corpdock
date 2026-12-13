@@ -66,6 +66,12 @@ import {
   SettingsSectionId,
   WorkspaceModulePrefs,
 } from '../lib/workspacePrefs'
+import {
+  BRAND_ACCENT_PRESETS,
+  DEFAULT_WORKSPACE_BRANDING,
+  WorkspaceBranding,
+  resolveBrandAccentHex,
+} from '../lib/brandPresets'
 export { DEFAULT_WORKSPACE_PREFS }
 export type { SettingsSectionId, WorkspaceModulePrefs }
 
@@ -233,6 +239,8 @@ export default function SettingsModal({
     link_target: '',
   })
   const [savingAnn, setSavingAnn] = useState(false)
+  const [brandingDraft, setBrandingDraft] = useState<WorkspaceBranding>(DEFAULT_WORKSPACE_BRANDING)
+  const [savingBrand, setSavingBrand] = useState(false)
 
   function notify(msg: string) {
     setToast(msg)
@@ -250,7 +258,7 @@ export default function SettingsModal({
 
   async function loadPluggableStates() {
     try {
-      const [mRes, gRes, wRes, dRes, diagRes, annRes] = await Promise.all([
+      const [mRes, gRes, wRes, dRes, diagRes, annRes, brRes] = await Promise.all([
         apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules').catch(() => ({ modules: {} })),
         apiJSON<any>('/api/v1/graph/plugins').catch(() => ({})),
         apiJSON<any>('/api/v1/wiki/plugins').catch(() => ({})),
@@ -259,7 +267,9 @@ export default function SettingsModal({
           ? apiJSON<any>('/api/v1/system/diagnostics').catch(() => null)
           : Promise.resolve(null),
         apiJSON<any>('/api/v1/workspace/announcement').catch(() => null),
+        apiJSON<WorkspaceBranding>('/api/v1/workspace/branding').catch(() => null),
       ])
+      if (brRes) setBrandingDraft({ ...DEFAULT_WORKSPACE_BRANDING, ...brRes })
       if (annRes) {
         setAnnouncement({
           enabled: !!annRes.enabled,
@@ -557,6 +567,136 @@ export default function SettingsModal({
                           </span>
                         )
                       })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Enterprise Custom Brand Identity (Super Admin) */}
+                {(!currentUserRole || currentUserRole === 'super_admin') && (
+                  <div className="space-y-3 rounded-xl border border-black/[0.08] bg-white p-4 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white shadow-2xs"
+                          style={{ backgroundColor: resolveBrandAccentHex(brandingDraft.accent_preset) }}
+                        >
+                          {brandingDraft.company_short || 'C'}
+                        </div>
+                        <div>
+                          <div className="font-semibold text-[#18181B]">企业专属品牌与外观定制</div>
+                          <div className="text-[11px] text-[#71717A]">
+                            定制自己公司的名称、Logo 简称、登录页欢迎语与品牌主题色（全员生效）
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setBrandingDraft(DEFAULT_WORKSPACE_BRANDING)}
+                        className="rounded-lg border border-black/[0.08] px-2.5 py-1 text-[11px] text-[#52525B] hover:bg-[#F4F5F7]"
+                      >
+                        恢复默认
+                      </button>
+                    </div>
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      <div>
+                        <label htmlFor="brand-company-name" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                          企业工作台名称
+                        </label>
+                        <input
+                          id="brand-company-name"
+                          name="brand_company_name"
+                          value={brandingDraft.company_name}
+                          onChange={(e) => setBrandingDraft((p) => ({ ...p, company_name: e.target.value }))}
+                          placeholder="如：星辰科技 AI 平台"
+                          className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="brand-company-short" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                          图标简称（1~2 字）
+                        </label>
+                        <input
+                          id="brand-company-short"
+                          name="brand_company_short"
+                          maxLength={2}
+                          value={brandingDraft.company_short}
+                          onChange={(e) => setBrandingDraft((p) => ({ ...p, company_short: e.target.value }))}
+                          placeholder="C"
+                          className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="brand-subtitle" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                          副标题 / 页签说明
+                        </label>
+                        <input
+                          id="brand-subtitle"
+                          name="brand_subtitle"
+                          value={brandingDraft.subtitle}
+                          onChange={(e) => setBrandingDraft((p) => ({ ...p, subtitle: e.target.value }))}
+                          placeholder="企业 AI 办公工作台"
+                          className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="brand-welcome-banner" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                        登录页欢迎语（可选）
+                      </label>
+                      <input
+                        id="brand-welcome-banner"
+                        name="brand_welcome_banner"
+                        value={brandingDraft.welcome_banner}
+                        onChange={(e) => setBrandingDraft((p) => ({ ...p, welcome_banner: e.target.value }))}
+                        placeholder="如：欢迎使用星辰科技内部 AI 助手，请使用公司企微/飞书邮箱登录"
+                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-[#4E5969]">品牌主题色：</span>
+                        {BRAND_ACCENT_PRESETS.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() =>
+                              setBrandingDraft((prev) => ({ ...prev, accent_preset: p.id, accent_hex: p.hex }))
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                              brandingDraft.accent_preset === p.id
+                                ? 'border-[#18181B] bg-[#F4F5F7] text-[#18181B]'
+                                : 'border-[#E5E7EB] bg-white text-[#52525B] hover:bg-[#FAFAFA]'
+                            }`}
+                          >
+                            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: p.hex }} />
+                            {p.label}
+                          </button>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingBrand}
+                        onClick={async () => {
+                          setSavingBrand(true)
+                          try {
+                            const saved = await apiJSON<WorkspaceBranding>('/api/v1/workspace/branding', {
+                              method: 'PUT',
+                              body: JSON.stringify(brandingDraft),
+                            })
+                            setBrandingDraft(saved)
+                            notify(`已保存企业品牌「${saved.company_name}」，全员页面即时生效`)
+                            onReloadGlobal()
+                          } catch (e: any) {
+                            notify('保存品牌失败：' + (e?.message || '仅超管可修改'))
+                          } finally {
+                            setSavingBrand(false)
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                      >
+                        <Save className="h-3 w-3" />
+                        {savingBrand ? '保存中...' : '保存品牌设置'}
+                      </button>
                     </div>
                   </div>
                 )}

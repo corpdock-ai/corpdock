@@ -1,5 +1,10 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
+  DEFAULT_WORKSPACE_BRANDING,
+  WorkspaceBranding,
+  buildWorkspacePageTitle,
+} from './lib/brandPresets'
+import {
   BookOpen,
   Bot,
   Check,
@@ -180,6 +185,7 @@ export default function App() {
     link_target?: string
     updated_at?: string
   } | null>(null)
+  const [branding, setBranding] = useState<WorkspaceBranding>(DEFAULT_WORKSPACE_BRANDING)
   const [dismissedAnnKey, setDismissedAnnKey] = useState(() => {
     try {
       return localStorage.getItem('corpdock_dismissed_ann_v1') || ''
@@ -246,7 +252,7 @@ export default function App() {
           return
         }
       }
-      const [h, ag, mo, sk, co, kb, ch, dp, ss, ap, ann] = await Promise.all([
+      const [h, ag, mo, sk, co, kb, ch, dp, ss, ap, ann, br] = await Promise.all([
         apiJSON<any>('/api/v1/health'),
         apiJSON<{ items: AgentItem[] }>('/api/v1/agents'),
         apiJSON<{ items: ModelItem[] }>('/api/v1/models'),
@@ -258,6 +264,7 @@ export default function App() {
         apiJSON<{ items: SessionItem[] }>('/api/v1/sessions'),
         apiJSON<{ items: any[]; pending_count?: number }>('/api/v1/approvals?status=pending').catch(() => ({ items: [], pending_count: 0 })),
         apiJSON<any>('/api/v1/workspace/announcement').catch(() => null),
+        apiJSON<WorkspaceBranding>('/api/v1/workspace/branding').catch(() => null),
       ])
       setHealth(h)
       setAgents(ag.items || [])
@@ -270,6 +277,10 @@ export default function App() {
       setSessions(ss.items || [])
       setPendingApprovalsCount(typeof ap.pending_count === 'number' ? ap.pending_count : (ap.items || []).length)
       if (ann) setAnnouncement(ann)
+      if (br) {
+        setBranding({ ...DEFAULT_WORKSPACE_BRANDING, ...br })
+        document.title = buildWorkspacePageTitle(br)
+      }
     } catch {
       setHealth({ status: 'offline' })
     }
@@ -412,11 +423,14 @@ export default function App() {
               onClick={startNewChat}
               className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-black/[0.04]"
             >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0D9468] text-xs font-bold text-white shadow-xs">
-                C
+              <div
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white shadow-xs"
+                style={{ backgroundColor: branding.accent_hex || '#0D9468' }}
+              >
+                {branding.company_short || 'C'}
               </div>
-              <span className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#18181B]">
-                企坞 CorpDock
+              <span className="truncate whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#18181B]">
+                {branding.company_name || '企坞 CorpDock'}
               </span>
             </button>
           )}
@@ -1138,6 +1152,7 @@ export default function App() {
           <LoginModal
             open={authRequired || loginModalOpen}
             requiredMode={authRequired}
+            branding={branding}
             onClose={() => setLoginModalOpen(false)}
             onLoggedIn={() => {
               setAuthRequired(false)

@@ -316,7 +316,8 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 
 func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodOptions || isPublicAuthExemptPath(r.URL.Path) || isPublicStorageDownloadRequest(r) {
+		if r.Method == http.MethodOptions || isPublicAuthExemptPath(r.URL.Path) || isPublicStorageDownloadRequest(r) ||
+			(r.Method == http.MethodGet && r.URL.Path == "/api/v1/workspace/branding") {
 			next.ServeHTTP(w, r)
 			return
 		}

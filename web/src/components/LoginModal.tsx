@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { KeyRound, Loader2, ShieldCheck, X } from 'lucide-react'
 import { ApiError, AuthPrincipal, apiJSON, setActiveUserId, setAuthToken } from '../lib/api'
+import { WorkspaceBranding } from '../lib/brandPresets'
 
 interface Props {
   open: boolean
   requiredMode?: boolean
+  branding?: WorkspaceBranding
   onClose?: () => void
   onLoggedIn: (user: AuthPrincipal) => void
 }
 
-export default function LoginModal({ open, requiredMode = false, onClose, onLoggedIn }: Props) {
+export default function LoginModal({ open, requiredMode = false, branding, onClose, onLoggedIn }: Props) {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,13 +58,18 @@ export default function LoginModal({ open, requiredMode = false, onClose, onLogg
       <div className="w-full max-w-md overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-black/[0.06] px-6 py-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0D9468] text-sm font-bold text-white">
-              C
+            <div
+              className="flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold text-white"
+              style={{ backgroundColor: branding?.accent_hex || '#0D9468' }}
+            >
+              {branding?.company_short || 'C'}
             </div>
             <div>
-              <h2 className="text-base font-semibold text-[#18181B]">登录企坞</h2>
+              <h2 className="text-base font-semibold text-[#18181B]">
+                登录 {branding?.company_name || '企坞'}
+              </h2>
               <p className="mt-0.5 text-xs text-[#71717A]">
-                {requiredMode ? '请登录你的企业账号以继续使用' : '使用企业账号登录工作台'}
+                {branding?.subtitle || (requiredMode ? '请登录你的企业账号以继续使用' : '使用企业账号登录工作台')}
               </p>
             </div>
           </div>
@@ -79,6 +86,11 @@ export default function LoginModal({ open, requiredMode = false, onClose, onLogg
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-6">
+          {branding?.welcome_banner && (
+            <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-3.5 py-2.5 text-xs leading-relaxed text-[#0B7A56]">
+              {branding.welcome_banner}
+            </div>
+          )}
           <div>
             <label htmlFor="login-identifier" className="mb-1.5 block text-xs font-medium text-[#3F3F46]">
               账号

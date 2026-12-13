@@ -767,6 +767,17 @@ c, b, _ = http_req("GET", "/api/v1/audit/anomalies", token=t_admin)
 anom = json.loads(b) if c == 200 else {}
 check("admin GET /api/v1/audit/anomalies returns risk_level & breakdown -> 200", c == 200 and "risk_level" in anom and isinstance(anom.get("breakdown"), list), f"status={c}")
 
+# 16i. Sprint 70: Enterprise Custom Workspace Branding (Public Read + Super-Admin Write)
+c, b, _ = http_req("GET", "/api/v1/workspace/branding")
+br_pub = json.loads(b) if c == 200 else {}
+check("unauthenticated GET /api/v1/workspace/branding serves login-screen branding -> 200", c == 200 and "company_name" in br_pub and "accent_hex" in br_pub, f"status={c}")
+
+c, b, _ = http_req("PUT", "/api/v1/workspace/branding", token=t_fin, body={"company_name": "hacked"})
+check("member blocked editing enterprise workspace branding -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("PUT", "/api/v1/workspace/branding", token=t_sales, body={"company_name": "hacked"})
+check("dept_admin blocked editing enterprise workspace branding -> 403", c == 403, f"got {c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

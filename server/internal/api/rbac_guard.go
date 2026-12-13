@@ -55,6 +55,9 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if path == "/api/v1/approvals/policy" {
 			return false, "super_admin", "修改全公司高危审批策略矩阵仅限企业超级管理员执行"
 		}
+		if path == "/api/v1/workspace/branding" {
+			return false, "super_admin", "自定义企业品牌名称、Logo 与外观主题仅限企业超级管理员执行"
+		}
 	}
 	if method == http.MethodGet {
 		if strings.HasPrefix(path, "/api/v1/credentials") ||
