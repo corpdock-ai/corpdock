@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.148-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="./CHANGELOG.md"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.150-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="./LICENSE"><img alt="开源协议" src="https://img.shields.io/badge/license-Apache%202.0-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/corpdock-ai/corpdock/ci.yml?style=flat-square&label=CI&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/corpdock-ai/corpdock?style=flat-square&labelColor=18181b&color=0d9468"></a>
@@ -123,9 +123,9 @@ make doctor                   # 核验升级后健康状态
 
 ## 最新更新
 
-### v0.1.148 <sub>· 2026-12-13 · [版本说明](./CHANGELOG.md#01148---2026-12-13)</sub>
+### v0.1.150 <sub>· 2026-12-13 · [版本说明](./CHANGELOG.md#01150---2026-12-13)</sub>
 
-- **中小企业专属企业治理与效率飞轮全面落地（v0.1.91 – v0.1.148）**：
+- **中小企业专属企业治理与效率飞轮全面落地（v0.1.91 – v0.1.150，60 轮完整迭代）**：
   - **企业 AI 经营驾驶舱与省钱不断工**：实时核算 API 实耗 vs 商业版席位省钱 ROI（含 10～100 人互动省钱模拟器）、5 步上线进度与「全员上手一页纸」生成器、4 张可下钻 KPI 卡片、**个人月度额度 80% 自动平滑降级经济模型**、按部门一键批量调额、**A4 月度费用对账报表 (PDF)** 与部门对账单 CSV 导出、知识盲区雷达。
   - **7 维 AI 安全合规自检与防篡改举证包**：实时量化评级（0–100 / A+～C）、一键打印 A4 PDF 合规证明、**一键打包 6 文件合规举证 ZIP（含防篡改 `SHA256SUMS.txt`）**、企业自定义机密词库 DLP 脱敏，以及**企业外链分享管控台（含超管一键作废全公司外链熔断）**。
   - **全员自助与组织全生命周期治理**：新员工入职一键配齐（自动建号 + 12 位强密码 + 三端 IM 绑定 + 欢迎指南）、离职原子秒停与 AI 资产一键交接、普通员工自助「我的 AI 工作简报与月度额度」卡、应用广场星标常用助手置顶，以及零密钥配置备份导出/干跑校验/幂等合并导入。

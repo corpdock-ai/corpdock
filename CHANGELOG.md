@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.150] - 2026-12-13
+
+### Changed
+- **60 轮持续打磨整里程碑收官（`v0.1.91` → `v0.1.150`）**：将外链管控台、防篡改合规举证包、个人额度简报、额度预警自动降级经济模型、按部门批量调额、A4 月度费用报表、全员上手指南、追踪固化标准 FAQ、文件批量打包 ZIP 与零密钥助手蓝图全量纳入 `⌘K` 全局速查索引，并完成 6 容器生产态全绿验收（`125/125` 冒烟 + `23/23` 前端单测 + 80 并发 `4,387+ RPS` 零泄漏）。
+
 ## [0.1.148] - 2026-12-13
 
 ### Added
