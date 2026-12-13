@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.101] - 2026-12-13
+### Enterprise Custom Confidential DLP Dictionary (`custom_dlp_terms`)
+- **Thread-Safe Custom Confidential Terms Engine (`server/internal/gov/policy_engine.go`, `policy_security_handlers.go`, `router.go`)**: Admins can now register company-specific confidential terms (project codenames, VIP client lists, executive payroll keywords) in `security_center` settings; longest-first case-insensitive redaction (`[企业保密词已脱敏]`) automatically protects chat outputs, read-only share snapshots, and live Security Self-Test dry runs.
+- **Security Center Custom Dictionary UI (`SecurityCenterPage.tsx`)**: Added chip editor with 1-click preset suggestions and live `保密词` counter inside the Security Self-Test Workbench.
+- **Expanded Smoke Suite (`75/75`)**: Added live self-test assertion verifying custom enterprise confidential term redaction.
+
 ## [0.1.100] - 2026-12-13
 ### Enterprise Office Prompt Templates Library (15 Ready-to-Use Templates) & Live LLM E2E Verification
 - **Inline Office Prompt Templates Popover (`promptTemplates.ts`, `AgentChatPanel.tsx`)**: Added a 「模板」 trigger inside the chat composer housing 15 fillable Chinese SMB office templates across 5 categories (`全员通用 / 行政人事 / 财务法务 / 销售运营 / 研发技术`) — covering meeting minutes, weekly reports, Excel analysis, contract risk checks, reimbursement self-audits, sales proposals, and postmortems.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, EyeOff, FlaskConical, Globe, Lock, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, EyeOff, FlaskConical, Globe, Lock, Plus, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { apiJSON } from '../lib/api'
 
 export default function SecurityCenterPage() {
@@ -12,7 +12,9 @@ export default function SecurityCenterPage() {
     new_builtin_model_default_enabled: true,
     memory_enabled: true,
     memory_write_mode: 'explicit_only',
+    custom_dlp_terms: [] as string[],
   })
+  const [newDlpTerm, setNewDlpTerm] = useState('')
   const [toast, setToast] = useState('')
   const [confirmCloseHighRisk, setConfirmCloseHighRisk] = useState(false)
 
@@ -240,6 +242,93 @@ export default function SecurityCenterPage() {
                 className="h-4 w-4 accent-[#0D9468]"
               />
             </label>
+
+            {/* Enterprise Custom Confidential Dictionary */}
+            <div className="space-y-2 rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-medium text-[#1D2129]">企业自定义保密词库（即时生效）</div>
+                  <div className="text-[11px] text-[#86909C]">命中后自动替换为 [企业保密词已脱敏]，覆盖对话输出与外部分享快照</div>
+                </div>
+                <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-medium text-[#52525B]">
+                  {(cfg.custom_dlp_terms || []).length} 个词条
+                </span>
+              </div>
+              <div className="flex gap-1.5">
+                <input
+                  id="security-custom-dlp-term"
+                  name="custom_dlp_term"
+                  aria-label="新增企业自定义保密词"
+                  value={newDlpTerm}
+                  onChange={(e) => setNewDlpTerm(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault()
+                      const val = newDlpTerm.trim()
+                      if (val.length < 2) return
+                      const cur: string[] = Array.isArray(cfg.custom_dlp_terms) ? cfg.custom_dlp_terms : []
+                      if (cur.includes(val)) return
+                      setNewDlpTerm('')
+                      save({ custom_dlp_terms: [...cur, val] }, `已将「${val}」加入企业保密词库`)
+                    }
+                  }}
+                  placeholder="输入机密项目代号、核心客户名或底价词，回车添加..."
+                  className="h-8 min-w-0 flex-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const val = newDlpTerm.trim()
+                    if (val.length < 2) {
+                      notify('保密词条至少需要 2 个字符')
+                      return
+                    }
+                    const cur: string[] = Array.isArray(cfg.custom_dlp_terms) ? cfg.custom_dlp_terms : []
+                    if (cur.includes(val)) return
+                    setNewDlpTerm('')
+                    save({ custom_dlp_terms: [...cur, val] }, `已将「${val}」加入企业保密词库`)
+                  }}
+                  className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
+                >
+                  <Plus className="h-3 w-3" />
+                  添加
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(Array.isArray(cfg.custom_dlp_terms) ? cfg.custom_dlp_terms : []).length === 0 ? (
+                  ['核心客户底价', '高管薪资明细', '未公开财报'].map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => save({ custom_dlp_terms: [preset] }, `已添加示例保密词「${preset}」`)}
+                      className="rounded-md border border-dashed border-black/[0.15] bg-white px-2 py-0.5 text-[10.5px] text-[#71717A] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                    >
+                      + 试加：{preset}
+                    </button>
+                  ))
+                ) : (
+                  (cfg.custom_dlp_terms as string[]).map((term) => (
+                    <span
+                      key={term}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#C5E6D8] bg-[#EEF7F3] px-2 py-0.5 text-[11px] font-medium text-[#0B7A56]"
+                    >
+                      {term}
+                      <button
+                        type="button"
+                        aria-label={`移除保密词 ${term}`}
+                        onClick={() => {
+                          const next = (cfg.custom_dlp_terms as string[]).filter((x) => x !== term)
+                          save({ custom_dlp_terms: next }, `已移除保密词「${term}」`)
+                        }}
+                        className="rounded p-0.5 hover:bg-white/70"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -295,6 +384,9 @@ export default function SecurityCenterPage() {
                   </span>
                   <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
                     私钥 {dlpResult.breakdown?.private_keys || 0}
+                  </span>
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#0B7A56]">
+                    保密词 {dlpResult.breakdown?.custom_terms || 0}
                   </span>
                 </div>
                 <div className="break-all rounded bg-white p-2 font-mono text-[11px] text-[#1D2129]">

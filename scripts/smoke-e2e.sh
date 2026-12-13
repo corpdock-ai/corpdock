@@ -459,6 +459,14 @@ c, b, _ = http_req("POST", "/api/v1/enterprise/executive-report/push", token=t_a
 rj = json.loads(b) if c == 200 else {}
 check("admin dry-run executive report generates Markdown digest -> 200", c == 200 and "企坞" in str(rj.get("report_markdown", "")), f"status={c}")
 
+c, b, _ = http_req("POST", "/api/v1/security/self-test", token=t_admin, body={"text": "内部项目代号 ProjectApollo 禁止外传", "custom_terms": ["ProjectApollo"]})
+cj = json.loads(b) if c == 200 else {}
+check(
+    "Custom enterprise confidential DLP dictionary masks custom terms -> 200",
+    c == 200 and "[企业保密词已脱敏]" in str((cj.get("dlp") or {}).get("redacted", "")) and (cj.get("dlp") or {}).get("breakdown", {}).get("custom_terms") == 1,
+    f"status={c} body={b[:160]}",
+)
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

@@ -318,15 +318,52 @@ func (s *Server) handleUpdateSecuritySettings(w http.ResponseWriter, r *http.Req
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	if rawTerms, ok := merged["custom_dlp_terms"]; ok {
+		gov.SetCustomDLPTerms(extractStringSlice(rawTerms))
+	}
 	s.audit(r.Context(), r, "update_security_center", "system_settings", "security_center", body)
 	writeJSON(w, http.StatusOK, merged)
+}
+
+func (s *Server) syncCustomDLPTermsFromDB(ctx context.Context) {
+	if s.store == nil || s.store.Pool == nil {
+		return
+	}
+	var raw json.RawMessage
+	if err := s.store.Pool.QueryRow(ctx, `SELECT value FROM system_settings WHERE key='security_center'`).Scan(&raw); err != nil {
+		return
+	}
+	var m map[string]any
+	if json.Unmarshal(raw, &m) == nil {
+		if rawTerms, ok := m["custom_dlp_terms"]; ok {
+			gov.SetCustomDLPTerms(extractStringSlice(rawTerms))
+		}
+	}
+}
+
+func extractStringSlice(v any) []string {
+	arr, ok := v.([]any)
+	if !ok {
+		if ss, ok2 := v.([]string); ok2 {
+			return ss
+		}
+		return nil
+	}
+	out := make([]string, 0, len(arr))
+	for _, it := range arr {
+		if s, ok := it.(string); ok && strings.TrimSpace(s) != "" {
+			out = append(out, strings.TrimSpace(s))
+		}
+	}
+	return out
 }
 
 // handleSecuritySelfTest lets super_admins dry-run DLP PII/secret redaction and dual-layer SSRF URL guards live.
 func (s *Server) handleSecuritySelfTest(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Text string `json:"text"`
-		URL  string `json:"url"`
+		Text        string   `json:"text"`
+		URL         string   `json:"url"`
+		CustomTerms []string `json:"custom_terms"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -334,7 +371,7 @@ func (s *Server) handleSecuritySelfTest(w http.ResponseWriter, r *http.Request) 
 	}
 	resp := map[string]any{}
 	if strings.TrimSpace(body.Text) != "" {
-		redacted, hits, breakdown := gov.RedactSensitiveTextDetailed(body.Text)
+		redacted, hits, breakdown := gov.RedactSensitiveTextWithTerms(body.Text, body.CustomTerms)
 		resp["dlp"] = map[string]any{
 			"redacted":  redacted,
 			"hits":      hits,

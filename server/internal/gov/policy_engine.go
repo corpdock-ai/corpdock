@@ -2,7 +2,9 @@ package gov
 
 import (
 	"regexp"
+	"sort"
 	"strings"
+	"sync"
 )
 
 // PolicyItem mirrors WorkBuddy Enterprise's restrict/block policy record.
@@ -211,7 +213,52 @@ var (
 	rePrivKey     = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]+PRIVATE KEY-----.*?-----END [A-Z ]+PRIVATE KEY-----`)
 )
 
-// RedactSensitiveText masks PII (Chinese phone/ID card) and leaked secrets/private keys.
+var (
+	customDLPMu    sync.RWMutex
+	customDLPTerms []string
+)
+
+// SetCustomDLPTerms updates the process-wide enterprise confidential dictionary used by DLP redaction.
+func SetCustomDLPTerms(terms []string) {
+	cleaned := normalizeCustomTerms(terms)
+	customDLPMu.Lock()
+	customDLPTerms = cleaned
+	customDLPMu.Unlock()
+}
+
+// GetCustomDLPTerms returns a copy of the active enterprise confidential dictionary.
+func GetCustomDLPTerms() []string {
+	customDLPMu.RLock()
+	defer customDLPMu.RUnlock()
+	out := make([]string, len(customDLPTerms))
+	copy(out, customDLPTerms)
+	return out
+}
+
+func normalizeCustomTerms(terms []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(terms))
+	for _, t := range terms {
+		trimmed := strings.TrimSpace(t)
+		if len([]rune(trimmed)) < 2 {
+			continue
+		}
+		key := strings.ToLower(trimmed)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, trimmed)
+	}
+	// Longest-first avoids partial masking collisions
+	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
+	if len(out) > 200 {
+		out = out[:200]
+	}
+	return out
+}
+
+// RedactSensitiveText masks PII (Chinese phone/ID card), secrets/private keys, and enterprise custom confidential terms.
 func RedactSensitiveText(s string) (string, int) {
 	out, count, _ := RedactSensitiveTextDetailed(s)
 	return out, count
@@ -219,11 +266,17 @@ func RedactSensitiveText(s string) (string, int) {
 
 // RedactSensitiveTextDetailed returns masked text, total match count, and per-category breakdown.
 func RedactSensitiveTextDetailed(s string) (string, int, map[string]int) {
+	return RedactSensitiveTextWithTerms(s, nil)
+}
+
+// RedactSensitiveTextWithTerms applies built-in PII/secret redaction plus active enterprise confidential terms (and optional extra dry-run terms).
+func RedactSensitiveTextWithTerms(s string, extraTerms []string) (string, int, map[string]int) {
 	breakdown := map[string]int{
 		"private_keys":  0,
 		"secret_tokens": 0,
 		"id_cards":      0,
 		"phones":        0,
+		"custom_terms":  0,
 	}
 	count := 0
 	out := rePrivKey.ReplaceAllStringFunc(s, func(string) string {
@@ -257,5 +310,21 @@ func RedactSensitiveTextDetailed(s string) (string, int, map[string]int) {
 		}
 		return "[REDACTED_PHONE]"
 	})
+
+	combinedTerms := GetCustomDLPTerms()
+	if len(extraTerms) > 0 {
+		combinedTerms = normalizeCustomTerms(append(combinedTerms, extraTerms...))
+	}
+	for _, term := range combinedTerms {
+		reTerm, err := regexp.Compile("(?i)" + regexp.QuoteMeta(term))
+		if err != nil {
+			continue
+		}
+		out = reTerm.ReplaceAllStringFunc(out, func(string) string {
+			count++
+			breakdown["custom_terms"]++
+			return "[企业保密词已脱敏]"
+		})
+	}
 	return out, count, breakdown
 }

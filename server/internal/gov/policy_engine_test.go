@@ -65,3 +65,16 @@ func TestRedactSensitiveText(t *testing.T) {
 		t.Fatalf("sensitive data leaked: %s", out)
 	}
 }
+
+func TestCustomDLPTermsRedaction(t *testing.T) {
+	defer SetCustomDLPTerms(nil)
+	SetCustomDLPTerms([]string{"ProjectTitan", "高管薪资明细"})
+	in := "机密：projecttitan 的预算与高管薪资明细严禁外传"
+	out, hits, bd := RedactSensitiveTextDetailed(in)
+	if hits != 2 || bd["custom_terms"] != 2 {
+		t.Fatalf("expected 2 custom term redactions, got hits=%d bd=%v out=%s", hits, bd, out)
+	}
+	if strings.Contains(strings.ToLower(out), "projecttitan") || strings.Contains(out, "高管薪资明细") {
+		t.Fatalf("custom confidential term leaked: %s", out)
+	}
+}

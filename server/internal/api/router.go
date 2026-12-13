@@ -70,6 +70,7 @@ func NewServer(
 			eino.WithRunHub(s.runHub)
 		}
 	}
+	s.syncCustomDLPTermsFromDB(context.Background())
 	mux := http.NewServeMux()
 
 	// Health, Metrics, Auth/Identity & Pluggable Module Space
@@ -430,7 +431,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.100",
+		"version":        "0.1.101",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
