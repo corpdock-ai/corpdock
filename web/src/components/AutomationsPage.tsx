@@ -365,8 +365,43 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
           </div>
         ))}
         {items.length === 0 && (
-          <div className="col-span-2 rounded-xl border border-dashed border-[#E5E7EB] bg-white py-12 text-center text-xs text-[#86909C]">
-            暂无自动化定时任务，点击右上角「新建定时任务」配置自动日报/巡检/Webhook 回调。
+          <div className="col-span-2 space-y-4 rounded-2xl border border-dashed border-black/[0.12] bg-[#FAFAFB] p-6">
+            <div className="text-center">
+              <div className="text-sm font-semibold text-[#18181B]">还没有定时任务？选一个常用办公模板 1 键创建</div>
+              <p className="mt-1 text-xs text-[#71717A]">
+                无需手写规则，选好模板即可自动按时生成日报、周报或巡检清单并推送到飞书、钉钉、企业微信群。
+              </p>
+            </div>
+            <div className="grid gap-3 md:grid-cols-3">
+              {OFFICE_AUTO_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.label}
+                  type="button"
+                  onClick={() => {
+                    setEditingId('')
+                    setFName(tpl.name)
+                    setFAgentId(agents[0]?.id || '')
+                    setFPreset(tpl.preset)
+                    setFCron(tpl.cron)
+                    setFPrompt(tpl.prompt)
+                    setFChannels(['web', 'feishu', 'dingtalk', 'wecom'])
+                    setFWebhooks([])
+                    setFEnabled(true)
+                    setModalOpen(true)
+                  }}
+                  className="flex flex-col items-start justify-between gap-2 rounded-xl border border-black/[0.08] bg-white p-4 text-left transition hover:border-[#0D9468]/50 hover:shadow-xs"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#18181B]">{tpl.label}</span>
+                    <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                      {describeCronCN(tpl.cron)}
+                    </span>
+                  </div>
+                  <p className="line-clamp-2 text-[11.5px] leading-relaxed text-[#71717A]">{tpl.prompt}</p>
+                  <span className="text-[11px] font-medium text-[#0B7A56]">使用此模板创建 →</span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>

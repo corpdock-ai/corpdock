@@ -468,9 +468,9 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-[#1D2129]">企业技能管理中心（Skills 2.0 · 沙箱挂载与策略管控）</h1>
-          <p className="mt-0.5 max-w-3xl text-xs text-[#86909C]">
-            支持标准多文件技能包（SKILL.md · manifest.yaml · scripts/ · references/）ZIP 导入导出、实时静态安全扫描与风险特批、二级分类、限定/屏蔽下发策略及 Docker 沙箱真实挂载执行。
+          <h1 className="text-lg font-semibold text-[#18181B]">企业业务技能</h1>
+          <p className="mt-0.5 max-w-3xl text-xs text-[#71717A]">
+            上传或管理团队常用业务技能包，支持自动安全检查、按部门下发权限与一键调用。
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">

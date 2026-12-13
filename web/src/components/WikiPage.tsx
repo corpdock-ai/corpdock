@@ -468,7 +468,7 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onRelo
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
             >
               <Sparkles className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
-              {generating ? 'AI 合成中...' : '一键生成 / 刷新 Wiki'}
+              {generating ? '整理生成中...' : '一键生成 / 更新文档'}
             </button>
             <button
               onClick={handleSyncToKB}
@@ -609,7 +609,7 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onRelo
               }`}
             >
               <CheckCircle2 className="h-3 w-3" />
-              Wiki 健康度 {lintReport.health_score}/100 · {lintReport.mermaid_diagrams} 张架构图
+              文档完整度 {lintReport.health_score}/100 · {lintReport.mermaid_diagrams} 张架构图
             </button>
           )}
         </div>
@@ -620,7 +620,7 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onRelo
         {/* LEFT PANE: Page Tree */}
         <div className="space-y-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-3.5 lg:col-span-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[#1D2129]">Wiki 目录树 ({pages.length})</span>
+            <span className="text-xs font-semibold text-[#1D2129]">文档目录 ({pages.length})</span>
             <button
               onClick={() => setShowCreatePage((v) => !v)}
               className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#0B7A56] hover:bg-[#EEF7F3]"
@@ -1070,7 +1070,7 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onRelo
                 rightTab === 'lint' ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#4E5969]'
               }`}
             >
-              Lint 诊断
+              质量体检
             </button>
           </div>
 
@@ -1079,7 +1079,7 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onRelo
               <div>
                 <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2129]">
                   <Link2 className="h-3.5 w-3.5 text-[#0B7A56]" />
-                  反向链接 Backlinks ({activePage.backlinks?.length || 0})
+                  谁引用了本页 ({activePage.backlinks?.length || 0})
                 </div>
                 {activePage.backlinks && activePage.backlinks.length > 0 ? (
                   <div className="space-y-1">
@@ -1102,7 +1102,7 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onRelo
               <div>
                 <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2129]">
                   <Code2 className="h-3.5 w-3.5 text-emerald-600" />
-                  引用出链 Outbound ({activePage.outbound_links?.length || 0})
+                  本页引用了 ({activePage.outbound_links?.length || 0})
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {(activePage.outbound_links || []).map((t) => (

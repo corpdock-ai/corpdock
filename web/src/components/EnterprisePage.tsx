@@ -805,12 +805,15 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </div>
                       <span className="truncate text-sm font-semibold text-[#1D2129]" title={ch.name}>{ch.name}</span>
                     </div>
-                    <span className="shrink-0 rounded-full bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                      {ch.mode}
+                    <span
+                      title={`协议模式：${ch.mode}`}
+                      className="shrink-0 rounded-full bg-[#F2F3F5] px-2 py-0.5 text-[10px] font-medium text-[#4E5969]"
+                    >
+                      {ch.platform === 'wecom' ? '智能机器人' : '免公网长连接'}
                     </span>
                   </div>
                   <p className="text-[11px] leading-relaxed text-[#86909C]">
-                    员工直接在 {ch.name} 群聊或私聊 @数字员工 即可无感调用企业知识库与隔离沙箱，零客户端安装成本。
+                    员工直接在 {ch.name} 群聊或私聊 @助手 即可查询公司资料与处理文档，免安装客户端。
                   </p>
 
                   <div className="space-y-2.5 text-xs">

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.99] - 2026-12-13
+### Full-Site Visual Craft & Humanized Office Copy Polish
+- **Automations Actionable Empty State (`AutomationsPage.tsx`)**: Replaced blank empty state with 3 clickable 1-click office scenario template cards (Daily Morning Digest, Friday Weekly Report, Monthly Policy Audit) that open the scheduler pre-filled.
+- **3-IM Channel Card Readability (`EnterprisePage.tsx`)**: Replaced raw English protocol badges (`stream_long_conn` / `larkws_long_conn` / `aibot_ws_long_conn`) with compact Chinese badges (`免公网长连接` / `智能机器人`) so platform titles no longer truncate awkwardly.
+- **Humanized Copy across Team Wiki, Business Skills & Seed Data (`WikiPage.tsx`, `SkillsPage.tsx`)**: Replaced remaining developer terminology (`Backlinks / Outbound / Lint / Skills 2.0`) with natural office language (`谁引用了本页 / 本页引用了 / 质量体检 / 企业业务技能`) and cleaned demo KB descriptions.
+
 ## [0.1.98] - 2026-12-13
 ### Executive Report Export & Boss-Group Push + Proactive Department Budget Soft-Alerts
 - **Executive Monthly Report Export & Management Group Push (`POST /api/v1/enterprise/executive-report/push`, `ExecutiveDashboardPage.tsx`)**: Generates board-ready Markdown ROI/adoption/security digests with 1-click `.md` download, clipboard copy, and simultaneous Feishu/DingTalk/WeCom webhook dispatch (with RBAC enforcement & audit logging).
