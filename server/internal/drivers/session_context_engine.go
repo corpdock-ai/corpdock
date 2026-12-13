@@ -66,6 +66,9 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 		normBytes, _ := json.Marshal(tmp)
 		normalizedEditedArgs = string(normBytes)
 	}
+	if e.store == nil || strings.TrimSpace(approvalID) == "" {
+		return nil, fmt.Errorf("approval_id is required")
+	}
 
 	// Atomic CAS claim (pending -> processing) prevents double-click / multi-admin race from executing a tool twice!
 	var sessID, agentID, userID, connID, toolName, toolArgs, apprKind, skillSlug string
@@ -322,7 +325,10 @@ type SessionContextStats struct {
 
 // GetSessionContextStats inspects the live token budget breakdown for a session without mutating state.
 func (e *EinoAgentEngine) GetSessionContextStats(ctx context.Context, sessionID, agentID, modelOverrideID, userID string) (SessionContextStats, error) {
-	if agentID == "" && e.store != nil && sessionID != "" {
+	if e.store == nil || strings.TrimSpace(sessionID) == "" {
+		return SessionContextStats{}, fmt.Errorf("session_id is required")
+	}
+	if agentID == "" {
 		_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(agent_id,'') FROM sessions WHERE id=$1`, sessionID).Scan(&agentID)
 	}
 	ag, lm := e.loadAgentAndModel(ctx, agentID, modelOverrideID, userID)
@@ -496,13 +502,7 @@ func (e *EinoAgentEngine) CompactSessionNow(ctx context.Context, sessionID, agen
 		}, nil
 	}
 
-	keepTail := 2
-	if len(turns) > 6 {
-		keepTail = min(ag.KeepRecentTurns, len(turns)-2)
-		if keepTail < 2 {
-			keepTail = 2
-		}
-	}
+	keepTail := ComputeCompactionKeepTail(len(turns), ag.KeepRecentTurns)
 	older := turns[:len(turns)-keepTail]
 	recent := turns[len(turns)-keepTail:]
 	newUntilSeq := older[len(older)-1].seq
@@ -613,4 +613,20 @@ func (e *EinoAgentEngine) UncompactSessionLast(ctx context.Context, sessionID st
 		"has_remaining_compaction":     prevSeq > 0,
 		"message":                      "已无损撤销最近一次上下文压缩，历史原文已恢复至模型上下文窗口",
 	}, nil
+}
+
+// ComputeCompactionKeepTail determines how many recent turns remain verbatim after compaction,
+// guaranteeing at least 2 recent turns are kept and at least 1 older turn is compacted.
+func ComputeCompactionKeepTail(totalTurns, configuredKeep int) int {
+	keepTail := 2
+	if totalTurns > 6 {
+		keepTail = min(configuredKeep, totalTurns-2)
+		if keepTail < 2 {
+			keepTail = 2
+		}
+	}
+	if keepTail >= totalTurns && totalTurns > 1 {
+		return totalTurns - 1
+	}
+	return keepTail
 }
