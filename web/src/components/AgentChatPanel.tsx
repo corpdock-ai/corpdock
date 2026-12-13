@@ -1532,6 +1532,28 @@ export default function AgentChatPanel({
         }
         return
       }
+      if (/^\/uncompact$/i.test(text)) {
+        setPrompt('')
+        setPickerMode('none')
+        if (!sessionId) {
+          showToast('当前尚无已压缩的会话记录')
+          return
+        }
+        setRunning(true)
+        try {
+          const res = await apiJSON<{ uncompacted: boolean; message?: string }>(
+            `/api/v1/sessions/${encodeURIComponent(sessionId)}/uncompact`,
+            { method: 'POST' },
+          )
+          showToast(res.message || (res.uncompacted ? '已无损撤销上次上下文压缩，原文已恢复' : '当前无需撤销压缩'))
+          onCompleted?.()
+        } catch (e: any) {
+          showToast('撤销压缩失败：' + (e?.message || '请稍后重试'))
+        } finally {
+          setRunning(false)
+        }
+        return
+      }
       if (/^\/plan$/i.test(text)) {
         setPrompt('')
         setPickerMode('none')
@@ -3882,6 +3904,7 @@ export default function AgentChatPanel({
                   <div className="space-y-1">
                     {[
                       { cmd: '/compact', desc: '手动四段式压缩较早对话历史，释放上下文窗口（可附保留重点）', tag: '上下文' },
+                      { cmd: '/uncompact', desc: '无损撤销最近一次上下文压缩，把较早对话原文重新恢复到模型窗口', tag: '上下文' },
                       { cmd: '/pin', desc: '固定本会话专属工作口径（如单位/格式/红线），触发压缩永不丢失', tag: '上下文' },
                       { cmd: '/clear', desc: '立即开启全新空白上下文会话，切换话题避免上下文串味', tag: '上下文' },
                       { cmd: '/max 20', desc: '单轮临时放宽自主循环上限（2–30 轮），适合复杂多步任务', tag: '循环' },
@@ -4024,9 +4047,15 @@ export default function AgentChatPanel({
                                 setPickerMode('none')
                               }}
                               className="flex w-full items-center gap-1.5 truncate rounded-lg px-2 py-1.5 text-left text-[#27272A] hover:bg-[#F4F5F7]"
+                              title={s.require_approval ? '此技能开启了人工确认门控，调用时将先暂停待确认' : s.name}
                             >
                               <Sparkles className="h-3 w-3 shrink-0 text-[#71717A]" />
                               <span className="truncate">{s.name}</span>
+                              {s.require_approval && (
+                                <span className="ml-auto shrink-0 rounded bg-rose-50 px-1 py-0.5 text-[9.5px] font-medium text-rose-600">
+                                  需确认
+                                </span>
+                              )}
                             </button>
                           ))}
                       </div>

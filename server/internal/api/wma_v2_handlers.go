@@ -679,6 +679,7 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(t.feedback_rating,''), COALESCE(t.feedback_note,''),
 		       CASE WHEN jsonb_typeof(t.spans)='array' THEN EXISTS (SELECT 1 FROM jsonb_array_elements(t.spans) sp WHERE sp->>'kind'='APPROVAL') ELSE FALSE END,
 		       CASE WHEN jsonb_typeof(t.spans)='array' THEN EXISTS (SELECT 1 FROM jsonb_array_elements(t.spans) sp WHERE sp->>'kind'='SUBAGENT') ELSE FALSE END,
+		       CASE WHEN jsonb_typeof(t.spans)='array' THEN EXISTS (SELECT 1 FROM jsonb_array_elements(t.spans) sp WHERE sp->>'kind'='COMPACTION') ELSE FALSE END,
 		       CASE WHEN jsonb_typeof(t.spans)='array' THEN COALESCE((SELECT SUM(COALESCE((sp->>'cached_tokens')::int, 0)) FROM jsonb_array_elements(t.spans) sp), 0) ELSE 0 END,
 		       t.created_at
 		FROM traces t
@@ -726,10 +727,10 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var id, sID, aID, aName, aColor, vTag, mID, uID, ch, inp, out, st, fbRate, fbNote string
 		var durMs, ftMs, pTok, cTok, toks, cachedTok int
-		var hasApproval, hasSubagent bool
+		var hasApproval, hasSubagent, hasCompaction bool
 		var costUSD, cred float64
 		var ts time.Time
-		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &fbRate, &fbNote, &hasApproval, &hasSubagent, &cachedTok, &ts) == nil {
+		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &fbRate, &fbNote, &hasApproval, &hasSubagent, &hasCompaction, &cachedTok, &ts) == nil {
 			ttft = append(ttft, ftMs)
 			dur = append(dur, durMs)
 			totalCredits += cred
@@ -739,7 +740,7 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 				"user_id": uID, "channel": ch, "input_text": inp, "output_text": out, "status": st,
 				"duration_ms": durMs, "first_token_ms": ftMs,
 				"prompt_tokens": pTok, "completion_tokens": cTok, "cached_tokens": cachedTok, "tokens_used": toks,
-				"has_approval": hasApproval, "has_subagent": hasSubagent,
+				"has_approval": hasApproval, "has_subagent": hasSubagent, "has_compaction": hasCompaction,
 				"cost_usd": costUSD, "cost_credits": cred,
 				"feedback_rating": fbRate, "feedback_note": fbNote, "created_at": ts,
 			})

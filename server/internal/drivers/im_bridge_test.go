@@ -120,6 +120,10 @@ func TestParseIMRuntimeCommand(t *testing.T) {
 	if cmd != "compact" || arg != "" {
 		t.Fatalf("unexpected bare compact parse: %q %q", cmd, arg)
 	}
+	cmd, arg = ParseIMRuntimeCommand("/uncompact")
+	if cmd != "uncompact" || arg != "" {
+		t.Fatalf("unexpected uncompact parse: %q %q", cmd, arg)
+	}
 	cmd, arg = ParseIMRuntimeCommand("/pin 金额保留两位小数，单位万元")
 	if cmd != "pin_set" || arg != "金额保留两位小数，单位万元" {
 		t.Fatalf("unexpected pin_set parse: %q %q", cmd, arg)

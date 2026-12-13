@@ -375,12 +375,15 @@ func IsResetSessionCommand(text string) bool {
 }
 
 // ParseIMRuntimeCommand parses lightweight context-management slash commands sent from Feishu / DingTalk / WeCom.
-// Supported commands: "/compact [focus]", "/pin <rule>", "/pin clear".
+// Supported commands: "/compact [focus]", "/uncompact", "/pin <rule>", "/pin clear".
 func ParseIMRuntimeCommand(text string) (cmd string, arg string) {
 	s := strings.TrimSpace(text)
 	lower := strings.ToLower(s)
 	if lower == "/compact" || strings.HasPrefix(lower, "/compact ") {
 		return "compact", strings.TrimSpace(s[len("/compact"):])
+	}
+	if lower == "/uncompact" {
+		return "uncompact", ""
 	}
 	if lower == "/pin" || strings.HasPrefix(lower, "/pin ") {
 		rest := strings.TrimSpace(s[len("/pin"):])

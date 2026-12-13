@@ -227,6 +227,7 @@ export interface TraceItem {
   tokens_used: number
   has_approval?: boolean
   has_subagent?: boolean
+  has_compaction?: boolean
   cost_usd?: number
   cost_credits: number
   feedback_rating?: 'up' | 'down' | '' | string

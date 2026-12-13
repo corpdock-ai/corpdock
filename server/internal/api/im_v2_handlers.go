@@ -159,6 +159,30 @@ func (s *Server) executeIMBridgeMessage(
 				"artifacts":           []map[string]any{},
 				"native_card_payload": drivers.BuildPlatformReplyCard(plat, "上下文整理完成", msg, nil, nil, resolved.DepartmentName),
 			}
+		case "uncompact":
+			msg := "当前会话尚未执行过上下文压缩，无需撤销。"
+			if eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine); ok {
+				if uRes, uErr := eino.UncompactSessionLast(ctx, sessionID); uErr == nil {
+					if m, _ := uRes["message"].(string); strings.TrimSpace(m) != "" {
+						msg = m
+					}
+				} else {
+					msg = "撤销上下文压缩失败：" + uErr.Error()
+				}
+			}
+			return map[string]any{
+				"ok":                  true,
+				"blocked":             false,
+				"runtime_command":     "uncompact",
+				"platform":            plat,
+				"session_id":          sessionID,
+				"resolved_user":       resolved,
+				"reply_text":          msg,
+				"tools_used":          []string{},
+				"citations":           []any{},
+				"artifacts":           []map[string]any{},
+				"native_card_payload": drivers.BuildPlatformReplyCard(plat, "上下文恢复原文", msg, nil, nil, resolved.DepartmentName),
+			}
 		case "pin_set", "pin_clear":
 			pinVal := rtArg
 			if rtCmd == "pin_clear" {

@@ -95,6 +95,7 @@ export default function TracesPage({
   const [slowOnly, setSlowOnly] = useState(false)
   const [hitlOnly, setHitlOnly] = useState(false)
   const [subagentOnly, setSubagentOnly] = useState(false)
+  const [compactionOnly, setCompactionOnly] = useState(false)
   const [keyword, setKeyword] = useState('')
 
   // Promote Trace -> Eval Suite Case modal (Trace -> Regression Flywheel)
@@ -263,6 +264,7 @@ export default function TracesPage({
     setSlowOnly(false)
     setHitlOnly(false)
     setSubagentOnly(false)
+    setCompactionOnly(false)
     setKeyword('')
     fetchTraces({ agent_id: '', user_id: '', session_id: '', trace_id: '' })
   }
@@ -331,6 +333,7 @@ export default function TracesPage({
     if (slowOnly && !isSlowTrace(tr.duration_ms)) return false
     if (hitlOnly && !tr.has_approval) return false
     if (subagentOnly && !tr.has_subagent) return false
+    if (compactionOnly && !tr.has_compaction) return false
     if (keyword.trim()) {
       const q = keyword.trim().toLowerCase()
       const hay = `${tr.input_text || ''} ${tr.output_text || ''} ${tr.id || ''} ${tr.model_id || ''} ${tr.agent_name || ''}`.toLowerCase()
@@ -1173,6 +1176,18 @@ export default function TracesPage({
         >
           含子专家委派
         </button>
+        <button
+          type="button"
+          onClick={() => setCompactionOnly((v) => !v)}
+          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+            compactionOnly
+              ? 'border-sky-300 bg-sky-50 text-sky-700'
+              : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-sky-300 hover:text-sky-700'
+          }`}
+          title="筛选触发了上下文自动剪枝压缩或溢出自愈的调用记录"
+        >
+          含上下文压缩
+        </button>
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
@@ -1302,6 +1317,11 @@ export default function TracesPage({
                           {tr.has_subagent && (
                             <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-sans font-medium text-indigo-700">
                               子专家
+                            </span>
+                          )}
+                          {tr.has_compaction && (
+                            <span className="rounded bg-sky-50 px-1.5 py-0.5 font-sans font-medium text-sky-700">
+                              上下文压缩
                             </span>
                           )}
                           {Number(tr.cached_tokens || 0) > 0 && (
