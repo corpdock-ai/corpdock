@@ -1076,6 +1076,15 @@ check(
     f"status={c_rb105}",
 )
 
+# 16ai. Sprint 106: Unified 7-Signal Workspace Notification Center
+c_nt106, b_nt106, _ = http_req("GET", "/api/v1/notifications", token=t_admin)
+nt106 = json.loads(b_nt106) if c_nt106 == 200 else {}
+check(
+    "admin GET /api/v1/notifications returns prioritized items & unread_count -> 200",
+    c_nt106 == 200 and isinstance(nt106.get("items"), list) and isinstance(nt106.get("unread_count"), int),
+    f"status={c_nt106}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

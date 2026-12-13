@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 )
@@ -302,6 +303,51 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 				}
 				rows.Close()
 			}
+
+			// 2f. Failing enabled automation tasks alert
+			if rows, err := s.store.Pool.Query(ctx, `
+				SELECT id, name, COALESCE(last_run_at, created_at)
+				FROM automation_tasks
+				WHERE enabled = TRUE AND last_status = 'failed'
+				ORDER BY last_run_at DESC NULLS LAST
+				LIMIT 3
+			`); err == nil {
+				for rows.Next() {
+					var tid, tname string
+					var ts time.Time
+					if rows.Scan(&tid, &tname, &ts) == nil {
+						items = append(items, NotificationItem{
+							ID:        "notif-autofail-" + tid,
+							Kind:      "automation",
+							Level:     "error",
+							Title:     fmt.Sprintf("定时任务最近执行失败 · %s", tname),
+							Summary:   "该启用中的定时任务上次运行异常，请点击查看执行日志或重新试跑",
+							CreatedAt: ts,
+							TargetNav: "automations",
+							TargetID:  tid,
+						})
+					}
+				}
+				rows.Close()
+			}
+
+			// 2g. Single-point chat model failover readiness hint (super_admin)
+			var enabledChatModels int
+			_ = s.store.Pool.QueryRow(ctx, `
+				SELECT COUNT(*) FROM model_providers
+				WHERE enabled = TRUE AND COALESCE(LOWER(model_type),'chat') NOT IN ('embedding','rerank','vlm','vision')
+			`).Scan(&enabledChatModels)
+			if enabledChatModels == 1 {
+				items = append(items, NotificationItem{
+					ID:        "notif-model-single-point",
+					Kind:      "system",
+					Level:     "warning",
+					Title:     "模型池当前仅配置 1 个对话模型",
+					Summary:   "建议在「模型管理」增配 1 个备用模型，避免上游限流或故障影响全员办公",
+					CreatedAt: time.Now(),
+					TargetNav: "models",
+				})
+			}
 		}
 
 		// 3. Recently indexed documents visible to this employee
@@ -346,11 +392,38 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
+	sortNotificationItems(items)
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"pending_approvals": pendingApprovals,
 		"unread_count":      pendingApprovals,
 		"total":             len(items),
 		"items":             items,
+	})
+}
+
+func notificationPriorityRank(level, kind string) int {
+	if kind == "approval" {
+		return 0
+	}
+	switch level {
+	case "error":
+		return 1
+	case "warning":
+		return 2
+	default:
+		return 3
+	}
+}
+
+func sortNotificationItems(items []NotificationItem) {
+	sort.SliceStable(items, func(i, j int) bool {
+		ri := notificationPriorityRank(items[i].Level, items[i].Kind)
+		rj := notificationPriorityRank(items[j].Level, items[j].Kind)
+		if ri != rj {
+			return ri < rj
+		}
+		return items[i].CreatedAt.After(items[j].CreatedAt)
 	})
 }
 

@@ -1000,6 +1000,8 @@ export default function App() {
                   openSettings('credentials')
                 } else if (targetNav === 'api_gateway') {
                   openSettings('api_gateway')
+                } else if (targetNav === 'models') {
+                  openSettings('models')
                 } else if (targetNav === 'automations' || targetNav === 'knowledge') {
                   setActiveSidebarSessionId('')
                   setNav(targetNav as DailyNavId)
