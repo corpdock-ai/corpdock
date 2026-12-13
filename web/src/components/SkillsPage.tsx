@@ -128,6 +128,8 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
   const [newDesc, setNewDesc] = useState('')
   const [newMD, setNewMD] = useState('# Skill: 企业专属技能\n\n## 适用场景\n描述何时由 Agent 自动调用。\n\n## 执行步骤\n1. 先读取 references/ 规范。\n2. 将最终产物输出到 /workspace/outputs/。\n')
   const [newSaveEnable, setNewSaveEnable] = useState(true)
+  const [newRequireApproval, setNewRequireApproval] = useState(false)
+  const [newApprovalPrompt, setNewApprovalPrompt] = useState('')
   const [zipUploading, setZipUploading] = useState(false)
   const zipRef = useRef<HTMLInputElement | null>(null)
 
@@ -316,12 +318,16 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
         description: newDesc.trim(),
         content_md: newMD,
         save_and_enable: newSaveEnable,
+        require_approval: newRequireApproval,
+        approval_prompt: newApprovalPrompt.trim(),
       }),
     })
     setShowCreate(false)
     setNewName('')
     setNewSlug('')
     setNewDesc('')
+    setNewRequireApproval(false)
+    setNewApprovalPrompt('')
     notify(
       res.scan_report.status === 'blocked'
         ? `技能已创建，但命中 ${res.scan_report.high_count} 项高危扫描规则，已自动阻断启用`
@@ -1739,17 +1745,45 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
                 </>
               )}
 
-              <label className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
-                <input
-                  id="skills-new-save-enable"
-                  name="skill_new_save_enable"
-                  type="checkbox"
-                  checked={newSaveEnable}
-                  onChange={(e) => setNewSaveEnable(e.target.checked)}
-                  className="accent-[#0D9468]"
-                />
-                扫描通过后自动启用并下发
-              </label>
+              <div className="space-y-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-3">
+                <div className="flex flex-wrap items-center gap-4">
+                  <label className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
+                    <input
+                      id="skills-new-save-enable"
+                      name="skill_new_save_enable"
+                      type="checkbox"
+                      checked={newSaveEnable}
+                      onChange={(e) => setNewSaveEnable(e.target.checked)}
+                      className="accent-[#0D9468]"
+                    />
+                    扫描通过后自动启用并下发
+                  </label>
+                  {createMode === 'manual' && (
+                    <label className="inline-flex items-center gap-1.5 font-medium text-rose-700">
+                      <input
+                        id="skills-new-require-approval"
+                        name="skill_new_require_approval"
+                        type="checkbox"
+                        checked={newRequireApproval}
+                        onChange={(e) => setNewRequireApproval(e.target.checked)}
+                        className="accent-rose-600"
+                      />
+                      执行前需人工确认 (HITL)
+                    </label>
+                  )}
+                </div>
+                {createMode === 'manual' && newRequireApproval && (
+                  <input
+                    id="skills-new-approval-prompt"
+                    name="skill_new_approval_prompt"
+                    aria-label="人工确认提示词"
+                    value={newApprovalPrompt}
+                    onChange={(e) => setNewApprovalPrompt(e.target.value)}
+                    placeholder="可选：暂停等待确认时展示给员工/主管的说明（如：即将执行财务核验，请确认范围后放行）"
+                    className="h-8 w-full rounded-lg border border-rose-200 bg-white px-2.5 text-[11.5px] text-[#1D2129] placeholder:text-[#A1A1AA] focus:border-rose-400 focus:outline-none"
+                  />
+                )}
+              </div>
             </div>
             {createMode === 'manual' && (
               <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
