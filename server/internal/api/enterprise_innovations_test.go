@@ -198,3 +198,27 @@ func TestSecurityComplianceReportHandler(t *testing.T) {
 		t.Fatalf("missing markdown report title: %q", md)
 	}
 }
+
+func TestArchiveArtifactToKBValidation(t *testing.T) {
+	srv := &Server{}
+	adminCtx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{
+		UserID: "u-admin", Role: "super_admin", DisplayName: "Leo",
+	})
+
+	// Missing artifact ID -> 400
+	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/artifacts//archive-to-kb", strings.NewReader(`{"kb_id":"kb-company"}`)).WithContext(adminCtx)
+	rec1 := httptest.NewRecorder()
+	srv.handleArchiveArtifactToKB(rec1, req1)
+	if rec1.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty artifact id, got %d", rec1.Code)
+	}
+
+	// Empty kb_id -> 400
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/artifacts/art-1/archive-to-kb", strings.NewReader(`{"kb_id":""}`)).WithContext(adminCtx)
+	req2.SetPathValue("id", "art-1")
+	rec2 := httptest.NewRecorder()
+	srv.handleArchiveArtifactToKB(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty kb_id, got %d", rec2.Code)
+	}
+}

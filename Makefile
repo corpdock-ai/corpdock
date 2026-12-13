@@ -29,10 +29,7 @@ backup:
 	bash scripts/backup.sh
 
 doctor:
-	@echo "=== CorpDock Health ==="
-	@curl -sf http://localhost:8080/api/v1/health | python3 -m json.tool
-	@echo "=== CorpDock Diagnostics ==="
-	@curl -sf -H "X-CorpDock-User-ID: user-admin" http://localhost:8080/api/v1/system/diagnostics | python3 -m json.tool
+	bash scripts/doctor.sh
 
 smoke:
 	bash scripts/smoke-e2e.sh

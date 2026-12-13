@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE_URL="${CORPDOCK_URL:-http://localhost:8080}"
+
+python3 - "$BASE_URL" <<'PY'
+import json
+import subprocess
+import sys
+import urllib.request
+
+base = sys.argv[1].rstrip("/")
+
+def get_json(path, admin=False):
+    req = urllib.request.Request(f"{base}{path}")
+    if admin:
+        req.add_header("X-CorpDock-User-ID", "user-admin")
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+print("============================================================")
+print("  CorpDock 企坞 · 企业级生产就绪度与健康体检 (make doctor)")
+print("============================================================")
+
+try:
+    h = get_json("/api/v1/health")
+    print(f"[✓] 服务版本      : v{h.get('version', '?')} ({h.get('service', 'corpdock-server')})")
+    print(f"[✓] 数据库 / 存储 : database={h.get('database')} | storage={h.get('storage_driver')}")
+    print(f"[✓] 文档解析引擎  : {h.get('parser_driver')}")
+except Exception as e:
+    print(f"[✗] 无法连接 {base}/api/v1/health: {e}")
+    sys.exit(1)
+
+try:
+    d = get_json("/api/v1/system/diagnostics", admin=True)
+    pg = d.get("postgres", {})
+    print(f"[✓] Go 运行态     : {d.get('go_version')} | Goroutines={d.get('goroutines')} | Heap={d.get('heap_alloc_mb', 0):.2f} MiB")
+    print(f"[✓] PostgreSQL 17 : size={pg.get('database_size')} | indexes={pg.get('total_indexes')} | HNSW={pg.get('hnsw_vector_idx')} | pool={pg.get('pool_acquired')}/{pg.get('pool_total')}")
+    print(f"\n--- 生产就绪检查 ({d.get('readiness_passed')}/{d.get('readiness_total')} 项达标) ---")
+    for ck in d.get("readiness_checks", []):
+        icon = "✓" if ck.get("status") == "pass" else "!"
+        print(f"  [{icon}] {ck.get('label')}: {ck.get('detail')}")
+except Exception as e:
+    print(f"[!] 获取系统诊断失败: {e}")
+
+try:
+    dr = get_json("/api/v1/system/drivers", admin=True)
+    drivers = dr.get("drivers") or dr.get("items") or []
+    print(f"\n[✓] 可插拔架构    : {len(drivers)} 个 Go 核心接口驱动在线")
+except Exception as e:
+    print(f"[!] 获取驱动列表失败: {e}")
+
+try:
+    c = get_json("/api/v1/security/compliance-report", admin=True)
+    print(f"[✓] AI 安全合规   : {c.get('score')}/100 ({c.get('grade')} 级) · 7 维实时审计就绪")
+except Exception as e:
+    print(f"[!] 获取合规自检报告失败: {e}")
+
+print("\n--- Docker 容器状态 ---")
+try:
+    out = subprocess.check_output(
+        ["docker", "compose", "ps", "--format", "table {{.Name}}\t{{.Status}}\t{{.Ports}}"],
+        text=True,
+        stderr=subprocess.DEVNULL,
+    )
+    print(out.strip())
+except Exception:
+    print("  (跳过 docker compose ps，当前环境未运行在 compose 目录)")
+
+print("============================================================")
+PY

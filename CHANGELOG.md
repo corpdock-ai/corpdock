@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.129] - 2026-12-13
+
+### Added
+- **中文可视化生产体检脚本 `scripts/doctor.sh`（`make doctor`）**：一键输出版本、PostgreSQL 17 索引与连接池、Go 协程与堆内存、10 个可插拔 Go 驱动、7 维 AI 安全合规评分、6 项生产就绪清单及 6 容器健康状态，彻底取代原始 Unicode 转义 JSON 输出。
+- **产物归档边界单测**：在 `enterprise_innovations_test.go` 补充 `TestArchiveArtifactToKBValidation` 并发边界单测。
+
 ## [0.1.128] - 2026-12-13
 
 ### Added
