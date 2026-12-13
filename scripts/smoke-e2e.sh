@@ -702,6 +702,20 @@ check(
 c, b, _ = http_req("POST", "/api/v1/channels/wecom/longconn/start", token=t_admin, body={})
 check("long-connection controller rejects unsupported wecom platform cleanly -> 400", c == 400, f"got {c}")
 
+# 16e. Sprint 66: Enterprise Approval Policy Matrix & Batch Approve/Reject
+c, b, _ = http_req("GET", "/api/v1/approvals/policy", token=t_fin)
+check("member blocked viewing approval policy matrix -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("PUT", "/api/v1/approvals/policy", token=t_sales, body={"auto_approve_read_only": True, "sla_warning_minutes": 30})
+check("dept_admin blocked editing approval policy matrix -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/approvals/policy", token=t_admin)
+apol = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/approvals/policy returns SLA & write-approval flags -> 200", c == 200 and "sla_warning_minutes" in apol and "require_approval_mcp_write" in apol, f"status={c}")
+
+c, b, _ = http_req("POST", "/api/v1/approvals/batch-decide", token=t_admin, body={"ids": [], "approved": True})
+check("batch approval rejects empty selection cleanly -> 400", c == 400, f"got {c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

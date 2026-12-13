@@ -576,6 +576,164 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, res)
 }
 
+// ApprovalPolicyConfig defines enterprise-wide HITL approval thresholds & SLA rules persisted in system_settings.
+type ApprovalPolicyConfig struct {
+	AutoApproveReadOnly        bool `json:"auto_approve_read_only"`
+	RequireApprovalMCPWrite    bool `json:"require_approval_mcp_write"`
+	RequireApprovalSandboxExec bool `json:"require_approval_sandbox_exec"`
+	RequireApprovalWikiWrite   bool `json:"require_approval_wiki_write"`
+	SLAWarningMinutes          int  `json:"sla_warning_minutes"`
+	NotifyIMOnDecision         bool `json:"notify_im_on_decision"`
+}
+
+func defaultApprovalPolicy() ApprovalPolicyConfig {
+	return ApprovalPolicyConfig{
+		AutoApproveReadOnly:        true,
+		RequireApprovalMCPWrite:    true,
+		RequireApprovalSandboxExec: false,
+		RequireApprovalWikiWrite:   false,
+		SLAWarningMinutes:          30,
+		NotifyIMOnDecision:         true,
+	}
+}
+
+func normalizeApprovalPolicy(cfg ApprovalPolicyConfig) ApprovalPolicyConfig {
+	if cfg.SLAWarningMinutes < 5 {
+		cfg.SLAWarningMinutes = 5
+	}
+	if cfg.SLAWarningMinutes > 1440 {
+		cfg.SLAWarningMinutes = 1440
+	}
+	return cfg
+}
+
+func (s *Server) loadApprovalPolicy(ctx context.Context) ApprovalPolicyConfig {
+	cfg := defaultApprovalPolicy()
+	if s.store == nil || s.store.Pool == nil {
+		return cfg
+	}
+	var raw []byte
+	if err := s.store.Pool.QueryRow(ctx, `SELECT value FROM system_settings WHERE key='approval_policy'`).Scan(&raw); err == nil && len(raw) > 0 {
+		_ = json.Unmarshal(raw, &cfg)
+	}
+	return normalizeApprovalPolicy(cfg)
+}
+
+func (s *Server) handleGetApprovalPolicy(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.loadApprovalPolicy(r.Context()))
+}
+
+func (s *Server) handleUpdateApprovalPolicy(w http.ResponseWriter, r *http.Request) {
+	var body ApprovalPolicyConfig
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的策略配置 JSON"})
+		return
+	}
+	cfg := normalizeApprovalPolicy(body)
+	raw, _ := json.Marshal(cfg)
+	if s.store != nil && s.store.Pool != nil {
+		if _, err := s.store.Pool.Exec(r.Context(), `
+			INSERT INTO system_settings (key, value, updated_at)
+			VALUES ('approval_policy', $1::jsonb, NOW())
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+		`, string(raw)); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "保存审批策略失败：" + err.Error()})
+			return
+		}
+	}
+	s.audit(r.Context(), r, "update_approval_policy", "system_settings", "approval_policy", map[string]any{
+		"sla_warning_minutes":           cfg.SLAWarningMinutes,
+		"require_approval_mcp_write":    cfg.RequireApprovalMCPWrite,
+		"require_approval_sandbox_exec": cfg.RequireApprovalSandboxExec,
+		"require_approval_wiki_write":   cfg.RequireApprovalWikiWrite,
+	})
+	writeJSON(w, http.StatusOK, cfg)
+}
+
+func (s *Server) handleBatchApprovalDecision(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs        []string `json:"ids"`
+		Approved   bool     `json:"approved"`
+		ReviewNote string   `json:"review_note"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的批量审批参数"})
+		return
+	}
+	seen := make(map[string]bool)
+	ids := make([]string, 0, len(body.IDs))
+	for _, raw := range body.IDs {
+		id := strings.TrimSpace(raw)
+		if id != "" && !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请至少选择 1 条待审批操作"})
+		return
+	}
+	if len(ids) > 50 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单次批量审批最多支持 50 条记录"})
+		return
+	}
+	p := PrincipalFromContext(r.Context())
+	reviewer := strings.TrimSpace(p.DisplayName)
+	if reviewer == "" {
+		reviewer = p.UserID
+	}
+	if s.registry == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "agent engine unavailable"})
+		return
+	}
+	eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "agent engine does not support approvals"})
+		return
+	}
+
+	succeeded := make([]string, 0, len(ids))
+	failed := make([]map[string]string, 0)
+	for _, id := range ids {
+		if _, err := eino.ResolveApproval(r.Context(), id, body.Approved, reviewer); err != nil {
+			failed = append(failed, map[string]string{"id": id, "error": err.Error()})
+		} else {
+			succeeded = append(succeeded, id)
+		}
+	}
+	action := "batch_reject_approvals"
+	stLabel := "批量拒绝"
+	imStatus := "failed"
+	if body.Approved {
+		action = "batch_approve_approvals"
+		stLabel = "批量批准"
+		imStatus = "success"
+	}
+	note := strings.TrimSpace(body.ReviewNote)
+	s.audit(r.Context(), r, action, "approval", strings.Join(succeeded, ","), map[string]any{
+		"requested": len(ids), "succeeded": len(succeeded), "failed": len(failed), "review_note": note,
+	})
+	if len(succeeded) > 0 && s.loadApprovalPolicy(r.Context()).NotifyIMOnDecision {
+		mdBody := fmt.Sprintf("**批量审批**：%s（成功 %d / 共 %d 条）\n**审批管理员**：%s（%s）", stLabel, len(succeeded), len(ids), reviewer, p.DepartmentName)
+		if note != "" {
+			mdBody += "\n**审批备注**：" + note
+		}
+		go gov.BroadcastIMNotification(context.Background(), s.store, s.vault, gov.IMOutboundMessage{
+			Title:        fmt.Sprintf("HITL %s %d 条操作", stLabel, len(succeeded)),
+			Status:       imStatus,
+			Source:       "approval",
+			MarkdownBody: mdBody,
+			MetaLines:    []string{"CorpDock Web 批量审批"},
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":        true,
+		"approved":  body.Approved,
+		"succeeded": succeeded,
+		"failed":    failed,
+	})
+}
+
 // ==================== 4. OBSERVABILITY (OTLP / LANGFUSE) ====================
 
 func (s *Server) handleGetObservability(w http.ResponseWriter, r *http.Request) {

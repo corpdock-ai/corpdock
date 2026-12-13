@@ -52,6 +52,9 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if path == "/api/v1/shares/revoke-all" {
 			return false, "super_admin", "一键作废全公司外链分享仅限企业超级管理员执行"
 		}
+		if path == "/api/v1/approvals/policy" {
+			return false, "super_admin", "修改全公司高危审批策略矩阵仅限企业超级管理员执行"
+		}
 	}
 	if method == http.MethodGet {
 		if strings.HasPrefix(path, "/api/v1/credentials") ||
@@ -106,6 +109,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				path == "/api/v1/connectors/stats" ||
 				path == "/api/v1/channels/bridge-status" ||
 				path == "/api/v1/channels/longconn/status" ||
+				path == "/api/v1/approvals/policy" ||
 				path == "/api/v1/runtimes" ||
 				path == "/api/v1/system/diagnostics" ||
 				path == "/api/v1/system/metrics" ||

@@ -204,6 +204,9 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/portal/starter-packs/{id}/install", s.handleInstallStarterPack)
 	mux.HandleFunc("GET /api/v1/notifications", s.handleListNotifications)
 	mux.HandleFunc("GET /api/v1/approvals", s.handleListApprovals)
+	mux.HandleFunc("GET /api/v1/approvals/policy", s.handleGetApprovalPolicy)
+	mux.HandleFunc("PUT /api/v1/approvals/policy", s.handleUpdateApprovalPolicy)
+	mux.HandleFunc("POST /api/v1/approvals/batch-decide", s.handleBatchApprovalDecision)
 	mux.HandleFunc("POST /api/v1/approvals/{id}/decision", s.handleApprovalDecision)
 
 	mux.HandleFunc("GET /api/v1/credentials", s.handleListCredentials)
@@ -464,7 +467,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.155",
+		"version":        "0.1.156",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,
