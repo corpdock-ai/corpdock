@@ -53,6 +53,7 @@ interface Props {
   onNavigateDaily: (id: string) => void
   onOpenSettings: (section: string) => void
   onOpenSession: (session: SessionItem) => void
+  onJumpResource?: (hit: { kind: string; id: string; meta?: Record<string, any> }) => void
 }
 
 export default function CommandPaletteModal({
@@ -62,6 +63,7 @@ export default function CommandPaletteModal({
   onNavigateDaily,
   onOpenSettings,
   onOpenSession,
+  onJumpResource,
 }: Props) {
   const [q, setQ] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
@@ -183,6 +185,8 @@ export default function CommandPaletteModal({
               created_at: '',
               updated_at: '',
             })
+          } else if (onJumpResource) {
+            onJumpResource({ kind: h.kind, id: h.id, meta: h.meta })
           } else if (h.kind === 'kb_doc') {
             onNavigateDaily('knowledge')
           } else if (h.kind === 'wiki_page') {
@@ -198,7 +202,7 @@ export default function CommandPaletteModal({
       }
     })
     return [...dynamicHits, ...staticHits]
-  }, [entries, liveHits, q, onNavigateDaily, onOpenSession])
+  }, [entries, liveHits, q, onNavigateDaily, onOpenSession, onJumpResource])
 
   useEffect(() => {
     if (open) {

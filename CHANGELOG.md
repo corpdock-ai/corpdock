@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.94] - 2026-12-13
+### Multi-IM One-Click Dispatch Center, Inline KB Gap Radar, Deep ⌘K Resource Jump & Office Automation Templates
+- **Multi-IM One-Click Dispatch Center (`POST /api/v1/agents/{id}/dispatch`, `AgentsWorkbench.tsx`)**: Added unified launch announcement generator & simultaneous Feishu / DingTalk / WeCom group webhook dispatcher inside Agent Channels tab, with live Markdown preview, 1-click copy, per-platform status badges, RBAC enforcement, and `agent_dispatch` audit logging.
+- **Knowledge Base Inline Gap Radar Drawer (`KBGapRadarDrawer.tsx`, `KnowledgePage.tsx`)**: Surfaced unanswered/negative-feedback employee questions directly in the Knowledge Base header with a live badge and 1-click 「补录为标准问答」 workflow into any target KB.
+- **Global Search (`⌘K`) Deep Resource Navigation (`CommandPaletteModal.tsx`, `App.tsx`, `KnowledgePage.tsx`, `AgentsWorkbench.tsx`, `WikiPage.tsx`)**: Clicking live search hits for KBs/documents, Agents, or Wiki pages now opens the exact target resource immediately instead of only switching top-level tabs.
+- **Office Automation Scenario Templates (`AutomationsPage.tsx`)**: Added Friday weekly report (`0 17 * * 5`) & monthly 1st (`0 9 1 * *`) Cron presets plus 1-click SMB office templates (daily standup digest, weekly report summary, monthly policy audit).
+
 ## [0.1.93] - 2026-12-13
 ### SMB Enterprise Innovations — Executive ROI Cockpit, Knowledge Gap Radar, 1-Click Department Starter Packs & Page-Aware Copilot
 - **Executive ROI & Savings Cockpit (`GET /api/v1/enterprise/executive-summary`, `ExecutiveDashboardPage.tsx`)**: Role-scoped (`super_admin` / `dept_admin`) enterprise governance cockpit tracking real SaaS-vs-API monthly & annual savings (vs 198 CNY/seat benchmark), 30-day team adoption rate, satisfaction & latency, security blocks/DLP redactions/disabled accounts, department budget health bars, top agents, and a 14-day daily trend chart.

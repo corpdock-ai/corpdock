@@ -148,6 +148,7 @@ export default function App() {
   const [approvalsOpen, setApprovalsOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [copilotOpen, setCopilotOpen] = useState(false)
+  const [jumpTarget, setJumpTarget] = useState<{ kbId?: string; agentId?: string; wikiPageId?: string } | null>(null)
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0)
 
   // Shared enterprise state
@@ -934,11 +935,20 @@ export default function App() {
               models={models}
               departments={departments}
               currentUserRole={currentUser?.role}
+              initialKbId={jumpTarget?.kbId}
+              onConsumedInitial={() => setJumpTarget(null)}
               onReloadGlobal={loadGlobal}
             />
           )}
 
-          {nav === 'wiki' && <WikiPage kbs={kbs} onReloadGlobal={loadGlobal} />}
+          {nav === 'wiki' && (
+            <WikiPage
+              kbs={kbs}
+              initialPageId={jumpTarget?.wikiPageId}
+              onConsumedInitial={() => setJumpTarget(null)}
+              onReloadGlobal={loadGlobal}
+            />
+          )}
 
           {nav === 'agents' && (
             <AgentsWorkbench
@@ -948,6 +958,8 @@ export default function App() {
               connectors={connectors}
               kbs={kbs}
               channels={channels}
+              initialAgentId={jumpTarget?.agentId}
+              onConsumedInitial={() => setJumpTarget(null)}
               onReload={loadGlobal}
             />
           )}
@@ -1085,6 +1097,24 @@ export default function App() {
             }}
             onOpenSettings={(sec) => openSettings(sec as SettingsSectionId)}
             onOpenSession={openRecentSession}
+            onJumpResource={(hit) => {
+              setActiveSidebarSessionId('')
+              if (hit.kind === 'kb_doc') {
+                const kbId = String(hit.meta?.kb_id || '')
+                setJumpTarget(kbId ? { kbId } : null)
+                setNav('knowledge')
+              } else if (hit.kind === 'agent') {
+                setJumpTarget({ agentId: hit.id })
+                setNav('agents')
+              } else if (hit.kind === 'wiki_page') {
+                setJumpTarget({ wikiPageId: hit.id })
+                setNav('wiki')
+              } else if (hit.kind === 'skill') {
+                setNav('toolbox')
+              } else if (hit.kind === 'artifact') {
+                setNav('artifacts')
+              }
+            }}
           />
         </Suspense>
       )}

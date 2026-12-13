@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -57,5 +58,27 @@ func TestHandleStarterPacksListAndExecutiveSummaryNoStore(t *testing.T) {
 	s.handleKnowledgeGaps(rec3, req3)
 	if rec3.Code != http.StatusOK {
 		t.Fatalf("expected 200 for knowledge gaps, got %d", rec3.Code)
+	}
+}
+
+func TestDispatchAgentAnnouncementDryRunAndRBAC(t *testing.T) {
+	srv := &Server{}
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/agents/agent-1/dispatch", RequestPrincipal{Role: "member"}); allowed {
+		t.Fatalf("expected member blocked on POST /api/v1/agents/{id}/dispatch")
+	}
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/agents/agent-1/dispatch", RequestPrincipal{Role: "dept_admin"}); !allowed {
+		t.Fatalf("expected dept_admin allowed on POST /api/v1/agents/{id}/dispatch")
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/agents/agent-demo/dispatch",
+		strings.NewReader(`{"channels":["feishu","dingtalk","wecom"],"custom_note":"欢迎全员试用","dry_run":true}`))
+	req.SetPathValue("id", "agent-demo")
+	w := httptest.NewRecorder()
+	srv.handleDispatchAgentAnnouncement(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, "飞书") || !strings.Contains(body, "钉钉") || !strings.Contains(body, "企业微信") || !strings.Contains(body, "欢迎全员试用") {
+		t.Fatalf("unexpected dispatch payload: %s", body)
 	}
 }

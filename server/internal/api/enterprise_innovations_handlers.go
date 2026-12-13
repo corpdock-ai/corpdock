@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
 )
 
 // ==================== 1. EXECUTIVE AI ROI & ADOPTION COCKPIT ====================
@@ -599,4 +601,197 @@ func (s *Server) handleInstallStarterPack(w http.ResponseWriter, r *http.Request
 		"command_created": cmdCreated,
 		"pack":            chosen,
 	})
+}
+
+// ==================== 4. MULTI-IM ONE-CLICK AGENT DISPATCH & ANNOUNCEMENT ====================
+
+func (s *Server) handleDispatchAgentAnnouncement(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	agentID := strings.TrimSpace(r.PathValue("id"))
+	if agentID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少助手 ID"})
+		return
+	}
+
+	var body struct {
+		Channels   []string `json:"channels"`    // e.g. ["feishu","dingtalk","wecom"]
+		CustomNote string   `json:"custom_note"` // Optional admin intro sentence
+		BaseURL    string   `json:"base_url"`    // Optional origin for clickable web link
+		DryRun     bool     `json:"dry_run"`     // True -> build card preview without hitting webhooks
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+
+	// Fetch agent metadata (with dept visibility check for dept_admin)
+	agentName := "企业专属助手"
+	agentDesc := "企业内部智能办公助手，结合公司知识库随时答疑与处理文档。"
+	agentVersion := "v1.0.0"
+	pubScope := "all"
+	var starters []string
+	var savedChannels []string
+
+	if s.store != nil && s.store.Pool != nil {
+		var startersRaw, channelsRaw []byte
+		var allowedDepts []string
+		err := s.store.Pool.QueryRow(ctx, `
+			SELECT name, COALESCE(description,''), COALESCE(version,'v1.0.0'),
+			       COALESCE(publish_scope,'all'), COALESCE(starter_prompts,'[]'::jsonb),
+			       COALESCE(channels,'["web"]'::jsonb), COALESCE(allowed_dept_ids, ARRAY['dept-root'])
+			FROM agents WHERE id=$1
+		`, agentID).Scan(&agentName, &agentDesc, &agentVersion, &pubScope, &startersRaw, &channelsRaw, &allowedDepts)
+		if err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到目标助手"})
+			return
+		}
+		if !p.IsSuperAdmin() && !deptSliceOverlaps(allowedDepts, p.DeptChain) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权下发其他部门专属助手"})
+			return
+		}
+		_ = json.Unmarshal(startersRaw, &starters)
+		_ = json.Unmarshal(channelsRaw, &savedChannels)
+	}
+
+	targetPlatforms := body.Channels
+	if len(targetPlatforms) == 0 {
+		for _, ch := range savedChannels {
+			if ch == "feishu" || ch == "dingtalk" || ch == "wecom" {
+				targetPlatforms = append(targetPlatforms, ch)
+			}
+		}
+	}
+	if len(targetPlatforms) == 0 {
+		targetPlatforms = []string{"feishu", "dingtalk", "wecom"}
+	}
+
+	scopeCN := "全公司成员"
+	if pubScope == "dept" {
+		scopeCN = "指定部门成员"
+	} else if pubScope == "none" {
+		scopeCN = "仅管理员试用"
+	}
+
+	var md strings.Builder
+	md.WriteString(fmt.Sprintf("### 🚀 企业新助手已上线：%s（%s）\n\n", agentName, agentVersion))
+	if note := strings.TrimSpace(body.CustomNote); note != "" {
+		md.WriteString(note + "\n\n")
+	}
+	md.WriteString(fmt.Sprintf("- **适用范围**：%s\n", scopeCN))
+	md.WriteString(fmt.Sprintf("- **助手简介**：%s\n", strings.TrimSpace(agentDesc)))
+	if len(starters) > 0 {
+		md.WriteString("\n**你可以直接这样问它：**\n")
+		for i, sp := range starters {
+			if i >= 3 {
+				break
+			}
+			md.WriteString(fmt.Sprintf("%d. %s\n", i+1, strings.TrimSpace(sp)))
+		}
+	}
+	if u := strings.TrimSpace(body.BaseURL); u != "" {
+		md.WriteString(fmt.Sprintf("\n👉 在线工作台直达：%s\n", strings.TrimRight(u, "/")))
+	}
+	md.WriteString("\n_由企坞（CorpDock）三端办公群统一推送_")
+	announcementMD := md.String()
+
+	type channelDispatchResult struct {
+		Platform      string `json:"platform"`
+		PlatformLabel string `json:"platform_label"`
+		Status        string `json:"status"` // sent | preview_only | unconfigured | failed
+		Detail        string `json:"detail"`
+		LatencyMs     int64  `json:"latency_ms,omitempty"`
+	}
+
+	results := make([]channelDispatchResult, 0, len(targetPlatforms))
+	sentCount := 0
+
+	for _, rawPlat := range targetPlatforms {
+		plat := strings.ToLower(strings.TrimSpace(rawPlat))
+		if plat != "feishu" && plat != "dingtalk" && plat != "wecom" {
+			continue
+		}
+		item := channelDispatchResult{
+			Platform:      plat,
+			PlatformLabel: platDisplayName(plat),
+		}
+		if body.DryRun || s.store == nil || s.store.Pool == nil {
+			item.Status = "preview_only"
+			item.Detail = "已生成通知卡片预览，可一键复制或点击立即推送"
+			results = append(results, item)
+			continue
+		}
+
+		var encURL, encSign string
+		_ = s.store.Pool.QueryRow(ctx, `
+			SELECT COALESCE(outbound_webhook_enc,''), COALESCE(outbound_sign_enc,'')
+			FROM channel_configs WHERE platform=$1
+		`, plat).Scan(&encURL, &encSign)
+		var outURL, outSign string
+		if encURL != "" && s.vault != nil {
+			if dec, err := s.vault.Decrypt(encURL); err == nil {
+				outURL = strings.TrimSpace(dec)
+			}
+		}
+		if encSign != "" && s.vault != nil {
+			if dec, err := s.vault.Decrypt(encSign); err == nil {
+				outSign = strings.TrimSpace(dec)
+			}
+		}
+
+		if outURL == "" {
+			item.Status = "unconfigured"
+			item.Detail = fmt.Sprintf("尚未配置%s群机器人 Webhook，可先复制上方通知卡片发群", item.PlatformLabel)
+			results = append(results, item)
+			continue
+		}
+
+		res := gov.DeliverIMWebhook(ctx, plat, outURL, outSign, gov.IMOutboundMessage{
+			Title:        fmt.Sprintf("企坞新助手上线：%s", agentName),
+			MarkdownBody: announcementMD,
+			Status:       "success",
+			Source:       "dispatch",
+			MetaLines:    []string{"适用范围：" + scopeCN, "发布人：" + p.DisplayName},
+		}, false)
+		s.imManager.RecordOutbound(plat, res.OK)
+		item.LatencyMs = res.LatencyMs
+		if res.OK {
+			item.Status = "sent"
+			item.Detail = fmt.Sprintf("已成功推送到%s群", item.PlatformLabel)
+			sentCount++
+		} else {
+			item.Status = "failed"
+			item.Detail = fmt.Sprintf("推送失败（%s）", res.Message)
+		}
+		results = append(results, item)
+	}
+
+	s.audit(ctx, r, "agent_dispatch", "agent", agentID, map[string]any{
+		"agent_name": agentName,
+		"platforms":  targetPlatforms,
+		"dry_run":    body.DryRun,
+		"sent_count": sentCount,
+	})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                    true,
+		"agent_id":              agentID,
+		"agent_name":            agentName,
+		"sent_count":            sentCount,
+		"announcement_markdown": announcementMD,
+		"results":               results,
+	})
+}
+
+func deptSliceOverlaps(a, b []string) bool {
+	for _, x := range a {
+		if x == "dept-root" {
+			return true
+		}
+		for _, y := range b {
+			if x == y {
+				return true
+			}
+		}
+	}
+	return false
 }

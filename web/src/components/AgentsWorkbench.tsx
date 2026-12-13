@@ -22,6 +22,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Send,
   Sliders,
   Sparkles,
   Star,
@@ -52,6 +53,8 @@ interface Props {
   connectors: ConnectorItem[]
   kbs: KBItem[]
   channels: ChannelConfigItem[]
+  initialAgentId?: string
+  onConsumedInitial?: () => void
   onReload: () => void
 }
 
@@ -64,9 +67,27 @@ export default function AgentsWorkbench({
   connectors,
   kbs,
   channels,
+  initialAgentId,
+  onConsumedInitial,
   onReload,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [dispatchChannels, setDispatchChannels] = useState<string[]>(['feishu', 'dingtalk', 'wecom'])
+  const [dispatchNote, setDispatchNote] = useState('')
+  const [dispatchBusy, setDispatchBusy] = useState(false)
+  const [dispatchResult, setDispatchResult] = useState<{
+    sent_count: number
+    announcement_markdown: string
+    results: Array<{ platform: string; platform_label: string; status: string; detail: string }>
+  } | null>(null)
+  const [dispatchCopied, setDispatchCopied] = useState(false)
+
+  useEffect(() => {
+    if (initialAgentId && agents.some((a) => a.id === initialAgentId)) {
+      setSelectedId(initialAgentId)
+      onConsumedInitial?.()
+    }
+  }, [initialAgentId, agents])
   const [search, setSearch] = useState('')
   const [agentScopeTab, setAgentScopeTab] = useState<'all' | 'fav' | 'company' | 'dept'>('all')
   const [agentSortBy, setAgentSortBy] = useState<'recent' | 'sessions' | 'name'>('recent')
@@ -1687,16 +1708,16 @@ export default function AgentsWorkbench({
         </div>
       )}
 
-      {/* TAB 3: 渠道配置 */}
+      {/* TAB 3: 渠道配置与一键下发 */}
       {detailTab === 'channels' && (
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-5xl space-y-4">
+          <div className="mx-auto max-w-5xl space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
               {[
-                { key: 'web', title: '独立 Web 工作台', desc: '员工可直接脱离 IM 在浏览器访问此智能体' },
-                { key: 'feishu', title: '飞书自建应用 (larkws 长连接)', desc: '在飞书群聊/私聊 @此智能体 无感调用' },
-                { key: 'dingtalk', title: '钉钉自建应用 (Stream 长连接)', desc: '在钉钉群聊/工作台免公网 IP 触发' },
-                { key: 'wecom', title: '企业微信智能机器人 (AIBot WS)', desc: '企微流式输出与模板审批卡片' },
+                { key: 'web', title: '独立网页工作台', desc: '员工可直接脱离办公软件，在浏览器随时访问此助手' },
+                { key: 'feishu', title: '飞书群与私聊', desc: '在飞书群聊或私聊中 @此助手 即可直接处理工作' },
+                { key: 'dingtalk', title: '钉钉群与工作台', desc: '在钉钉群聊与工作台免公网配置直接触发' },
+                { key: 'wecom', title: '企业微信机器人', desc: '支持企业微信流式回复与审批卡片确认' },
               ].map((ch) => {
                 const enabled = editChannels.includes(ch.key)
                 const chCfg = channels.find((c) => c.platform === ch.key)
@@ -1721,8 +1742,8 @@ export default function AgentsWorkbench({
                       />
                     </div>
                     <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3 text-[11px] text-[#4E5969]">
-                      <span>版本策略：{chCfg?.version_policy === 'pinned' ? '指定版本' : '跟随最新主流版本'}</span>
-                      <span className={enabled ? 'text-[#0D9468] font-medium' : 'text-[#86909C]'}>
+                      <span>版本策略：{chCfg?.version_policy === 'pinned' ? '指定版本' : '跟随最新版本'}</span>
+                      <span className={enabled ? 'font-medium text-[#0D9468]' : 'text-[#86909C]'}>
                         {enabled ? '● 已绑定渠道' : '○ 未启用'}
                       </span>
                     </div>
@@ -1731,11 +1752,171 @@ export default function AgentsWorkbench({
               })}
             </div>
             <button
+              type="button"
               onClick={handleSaveConfig}
               className="rounded-lg bg-[#0D9468] px-5 py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
             >
               保存渠道绑定
             </button>
+
+            {/* Multi-IM One-Click Dispatch & Launch Announcement Center */}
+            <div className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+                    <Send className="h-4 w-4 text-[#0D9468]" />
+                    三端办公群一键下发通知
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#71717A]">
+                    助手配置好后，一键生成上线通知卡片并同步推送到飞书、钉钉、企业微信群，或直接复制发群。
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'feishu', label: '飞书群' },
+                    { id: 'dingtalk', label: '钉钉群' },
+                    { id: 'wecom', label: '企微群' },
+                  ].map((im) => {
+                    const active = dispatchChannels.includes(im.id)
+                    return (
+                      <button
+                        key={im.id}
+                        type="button"
+                        onClick={() =>
+                          setDispatchChannels((prev) =>
+                            prev.includes(im.id) ? prev.filter((x) => x !== im.id) : [...prev, im.id],
+                          )
+                        }
+                        className={`rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition ${
+                          active
+                            ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                            : 'border-[#E5E7EB] bg-white text-[#52525B] hover:bg-[#F8F9FA]'
+                        }`}
+                      >
+                        {active ? '✓ ' : ''}
+                        {im.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="ag-dispatch-note" className="mb-1 block text-xs font-medium text-[#4E5969]">
+                  附加通知说明（选填）
+                </label>
+                <input
+                  id="ag-dispatch-note"
+                  name="agent_dispatch_note"
+                  value={dispatchNote}
+                  onChange={(e) => setDispatchNote(e.target.value)}
+                  placeholder="例如：即日起差旅报销和审批问题可直接 @此助手 查询，支持自动附制度原文。"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={dispatchBusy || dispatchChannels.length === 0}
+                  onClick={async () => {
+                    setDispatchBusy(true)
+                    try {
+                      const res = await apiJSON<any>(`/api/v1/agents/${selectedAgent.id}/dispatch`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          channels: dispatchChannels,
+                          custom_note: dispatchNote,
+                          base_url: window.location.origin,
+                          dry_run: true,
+                        }),
+                      })
+                      setDispatchResult(res)
+                      flash('已生成三端上线通知卡片预览')
+                    } catch (e: any) {
+                      flash('生成失败：' + (e?.message || '请稍后重试'))
+                    } finally {
+                      setDispatchBusy(false)
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#0D9468]/40 bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56] hover:bg-[#DFF2E9] disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  生成通知卡片预览
+                </button>
+                <button
+                  type="button"
+                  disabled={dispatchBusy || dispatchChannels.length === 0}
+                  onClick={async () => {
+                    setDispatchBusy(true)
+                    try {
+                      const res = await apiJSON<any>(`/api/v1/agents/${selectedAgent.id}/dispatch`, {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          channels: dispatchChannels,
+                          custom_note: dispatchNote,
+                          base_url: window.location.origin,
+                          dry_run: false,
+                        }),
+                      })
+                      setDispatchResult(res)
+                      flash(
+                        res.sent_count > 0
+                          ? `已成功推送到 ${res.sent_count} 个办公群`
+                          : '已完成推送检测，未配置群机器人的渠道可直接复制下方卡片发群',
+                      )
+                    } catch (e: any) {
+                      flash('下发失败：' + (e?.message || '请检查权限'))
+                    } finally {
+                      setDispatchBusy(false)
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                >
+                  {dispatchBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                  一键推送到已配群
+                </button>
+              </div>
+
+              {dispatchResult && (
+                <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-[#F8F9FA] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(dispatchResult.results || []).map((r) => (
+                        <span
+                          key={r.platform}
+                          title={r.detail}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                            r.status === 'sent'
+                              ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                              : r.status === 'failed'
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-white text-[#52525B] border border-black/[0.08]'
+                          }`}
+                        >
+                          {r.platform_label}：{r.status === 'sent' ? '已推送' : r.status === 'unconfigured' ? '待配群机器人' : r.status === 'failed' ? '推送失败' : '卡片就绪'}
+                        </span>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(dispatchResult.announcement_markdown)
+                        setDispatchCopied(true)
+                        setTimeout(() => setDispatchCopied(false), 2000)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 py-1 text-[11px] font-medium text-[#27272A] hover:bg-[#F4F5F7]"
+                    >
+                      {dispatchCopied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
+                      {dispatchCopied ? '已复制' : '复制通知文案'}
+                    </button>
+                  </div>
+                  <pre className="whitespace-pre-wrap rounded-lg border border-black/[0.06] bg-white p-3 font-sans text-xs leading-relaxed text-[#27272A]">
+                    {dispatchResult.announcement_markdown}
+                  </pre>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

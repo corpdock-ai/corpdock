@@ -29,12 +29,37 @@ interface Props {
 }
 
 const CRON_PRESETS = [
-  { id: 'daily_9am', label: '每日早 09:00', cron: '0 9 * * *' },
   { id: 'weekday_9am', label: '工作日早 09:00', cron: '0 9 * * 1-5' },
-  { id: 'weekly_mon', label: '每周一早 09:00', cron: '0 9 * * 1' },
+  { id: 'daily_9am', label: '每日早 09:00', cron: '0 9 * * *' },
+  { id: 'weekly_mon', label: '每周一 09:00', cron: '0 9 * * 1' },
+  { id: 'weekly_fri', label: '每周五 17:00', cron: '0 17 * * 5' },
+  { id: 'monthly_1st', label: '每月 1 号 09:00', cron: '0 9 1 * *' },
   { id: 'hourly', label: '每小时整点', cron: '0 * * * *' },
-  { id: 'every_15m', label: '每 15 分钟', cron: '*/15 * * * *' },
-  { id: 'custom', label: '自定义 Cron', cron: '' },
+  { id: 'custom', label: '自定义周期', cron: '' },
+]
+
+const OFFICE_AUTO_TEMPLATES = [
+  {
+    label: '每日早报',
+    name: '工作日早 09:00 部门工作简报',
+    preset: 'weekday_9am',
+    cron: '0 9 * * 1-5',
+    prompt: '请汇总昨日知识库新增更新、待办事项与今日重点提醒，输出 5 条以内简明早报。',
+  },
+  {
+    label: '周五周报汇总',
+    name: '每周五 17:00 团队周报汇总',
+    preset: 'weekly_fri',
+    cron: '0 17 * * 5',
+    prompt: '请按「本周完成 / 风险阻塞 / 下周计划」三段式整理本周团队工作周报要点并推送到办公群。',
+  },
+  {
+    label: '月度制度巡检',
+    name: '每月 1 号知识库与费用巡检',
+    preset: 'monthly_1st',
+    cron: '0 9 1 * *',
+    prompt: '请检查本月公司最新制度变更与常见问答盲区，列出需要行政/财务补充更新的 3 项清单。',
+  },
 ]
 
 export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props) {
@@ -359,6 +384,26 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               </button>
             </div>
             <div className="space-y-4 p-6 text-xs">
+              {!editingId && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-black/[0.06] bg-[#F8F9FA] px-3 py-2">
+                  <span className="text-[11px] font-medium text-[#71717A]">一键套用场景模板：</span>
+                  {OFFICE_AUTO_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.label}
+                      type="button"
+                      onClick={() => {
+                        setFName(tpl.name)
+                        setFPreset(tpl.preset)
+                        setFCron(tpl.cron)
+                        setFPrompt(tpl.prompt)
+                      }}
+                      className="rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-[11px] font-medium text-[#27272A] transition hover:border-[#0D9468]/50 hover:text-[#0B7A56]"
+                    >
+                      {tpl.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="auto-task-name" className="mb-1 block font-medium text-[#4E5969]">任务名称 *</label>

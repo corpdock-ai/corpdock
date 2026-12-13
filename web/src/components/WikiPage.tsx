@@ -46,6 +46,8 @@ import WikiRevisionDiffModal from './WikiRevisionDiffModal'
 
 interface Props {
   kbs: KBItem[]
+  initialPageId?: string
+  onConsumedInitial?: () => void
   onReloadGlobal: () => void
 }
 
@@ -68,7 +70,7 @@ function preprocessWikiLinks(md: string): string {
   })
 }
 
-export default function WikiPage({ kbs, onReloadGlobal }: Props) {
+export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onReloadGlobal }: Props) {
   const [spaces, setSpaces] = useState<WikiSpaceItem[]>([])
   const [activeSpaceId, setActiveSpaceId] = useState('')
   const [pages, setPages] = useState<WikiPageItem[]>([])
@@ -194,6 +196,13 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
     loadPages(activeSpaceId).catch(() => {})
     runLint(activeSpaceId).catch(() => {})
   }, [activeSpaceId])
+
+  useEffect(() => {
+    if (initialPageId && pages.some((p) => p.id === initialPageId)) {
+      setActivePageId(initialPageId)
+      onConsumedInitial?.()
+    }
+  }, [initialPageId, pages])
 
   useEffect(() => {
     if (activeSpaceId && activePageId) {

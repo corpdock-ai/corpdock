@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
@@ -45,6 +46,7 @@ import {
 } from '../lib/api'
 const DocumentPreviewDrawer = lazy(() => import('./DocumentPreviewDrawer'))
 const KBFAQWorkbench = lazy(() => import('./KBFAQWorkbench'))
+const KBGapRadarDrawer = lazy(() => import('./KBGapRadarDrawer'))
 const KBGraphPanel = lazy(() => import('./KBGraphPanel'))
 const KBImageGalleryPanel = lazy(() => import('./KBImageGalleryPanel'))
 const KnowledgeBaseWizardModal = lazy(() => import('./KnowledgeBaseWizardModal'))
@@ -64,6 +66,8 @@ interface Props {
   models: ModelItem[]
   departments: DepartmentItem[]
   currentUserRole?: string
+  initialKbId?: string
+  onConsumedInitial?: () => void
   onReloadGlobal?: () => void
 }
 
@@ -78,12 +82,29 @@ const SAMPLE_CHUNK_MD = `# 2026 差旅与采购报销规范
 ## 3. 分层审批权限
 单笔 2000 元以下由直属部门主管审批；2000 元及以上须财务主管复核并提交总经理审批。`
 
-export default function KnowledgePage({ models, departments, currentUserRole, onReloadGlobal }: Props) {
+export default function KnowledgePage({ models, departments, currentUserRole, initialKbId, onConsumedInitial, onReloadGlobal }: Props) {
   const [kbs, setKbs] = useState<KBItem[]>([])
   const [selectedKbId, setSelectedKbId] = useState<string | null>(null)
   const [detailTab, setDetailTab] = useState<'docs' | 'images' | 'faq' | 'graph' | 'search' | 'settings' | 'plugins'>('docs')
   const [toast, setToast] = useState('')
   const [reindexing, setReindexing] = useState(false)
+  const [gapDrawerOpen, setGapDrawerOpen] = useState(false)
+  const [gapCount, setGapCount] = useState(0)
+  const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
+
+  useEffect(() => {
+    if (initialKbId && kbs.some((k) => k.id === initialKbId)) {
+      setSelectedKbId(initialKbId)
+      onConsumedInitial?.()
+    }
+  }, [initialKbId, kbs])
+
+  useEffect(() => {
+    if (!isAdmin) return
+    apiJSON<{ total: number }>('/api/v1/knowledge-bases/gaps')
+      .then((res) => setGapCount(res.total || 0))
+      .catch(() => {})
+  }, [isAdmin])
 
   // Global plugins view shortcut
   const [showGlobalPlugins, setShowGlobalPlugins] = useState(false)
@@ -2661,6 +2682,21 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               {toast}
             </span>
           )}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setGapDrawerOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 py-2 text-xs font-medium text-[#27272A] transition hover:border-amber-300 hover:bg-amber-50/60"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+              知识盲区
+              {gapCount > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 py-0 text-[10px] font-semibold text-white">
+                  {gapCount}
+                </span>
+              )}
+            </button>
+          )}
           <button
             onClick={() => setShowGlobalPlugins((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
@@ -2891,7 +2927,21 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
         )
       })()}
 
-      {/* 10-Tab Knowledge Base Create / Edit Wizard Modal (Screenshot 3 Parity) */}
+      {gapDrawerOpen && (
+        <Suspense fallback={null}>
+          <KBGapRadarDrawer
+            open={gapDrawerOpen}
+            kbs={kbs}
+            onClose={() => setGapDrawerOpen(false)}
+            onFixed={() => {
+              refreshKBs()
+              onReloadGlobal?.()
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* 10-Tab Knowledge Base Create / Edit Wizard Modal */}
       {wizardOpen && (
         <Suspense fallback={null}>
           <KnowledgeBaseWizardModal
