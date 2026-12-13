@@ -487,9 +487,19 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                       )}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-semibold text-[#1D2129]">{ap.tool_name}</span>
-                          <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] text-[#4E5969]">
-                            {ap.connector_name || ap.connector_id || '企业连接器'}
+                          <span className="font-mono text-xs font-semibold text-[#1D2129]">
+                            {ap.tool_name === 'quota_topup_request' ? '员工临时提额申请' : ap.tool_name}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              ap.tool_name === 'quota_topup_request'
+                                ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                                : 'bg-[#F2F3F5] text-[#4E5969]'
+                            }`}
+                          >
+                            {ap.tool_name === 'quota_topup_request'
+                              ? '批准后自动增加月度额度'
+                              : ap.connector_name || ap.connector_id || '企业连接器'}
                           </span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]">
@@ -531,9 +541,34 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                     </div>
                   </div>
 
-                  <pre className="max-h-32 overflow-auto rounded-lg border border-[#EAECEF] bg-[#FAFAFB] p-2.5 font-mono text-[11px] text-[#1D2129]">
-                    {formatArgs(ap.tool_args)}
-                  </pre>
+                  {ap.tool_name === 'quota_topup_request' ? (
+                    (() => {
+                      let parsed: any = {}
+                      try {
+                        parsed = JSON.parse(ap.tool_args || '{}')
+                      } catch {}
+                      return (
+                        <div className="space-y-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] p-3 text-[11.5px] text-[#1D2129]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-semibold text-[#0B7A56]">
+                              申请提额 +${Number(parsed.requested_add_usd || 0).toFixed(2)}
+                            </span>
+                            <span className="text-[#52525B]">
+                              （当前月限 ${Number(parsed.current_budget_usd || 0).toFixed(2)} → 批准后 $
+                              {Number(parsed.target_budget_usd || 0).toFixed(2)}）
+                            </span>
+                          </div>
+                          {parsed.reason && (
+                            <div className="text-[#4E5969]">申请理由：{parsed.reason}</div>
+                          )}
+                        </div>
+                      )
+                    })()
+                  ) : (
+                    <pre className="max-h-32 overflow-auto rounded-lg border border-[#EAECEF] bg-[#FAFAFB] p-2.5 font-mono text-[11px] text-[#1D2129]">
+                      {formatArgs(ap.tool_args)}
+                    </pre>
+                  )}
 
                   {isPending ? (
                     <div className="space-y-2 pt-0.5">

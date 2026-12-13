@@ -833,6 +833,23 @@ c, b, _ = http_req("GET", "/api/v1/automations", token=t_admin)
 auto76 = json.loads(b) if c == 200 else {}
 check("admin GET /api/v1/automations returns scheduled tasks list -> 200", c == 200 and isinstance(auto76.get("items"), list), f"status={c}")
 
+# 16o. Sprint 77: Employee Self-Service Quota Top-Up Request -> Approval Resolution Loop (zero-residue)
+c, b, _ = http_req("POST", "/api/v1/me/quota-request", token=t_fin, body={"add_usd": 0, "reason": "invalid"})
+check("quota top-up request rejects non-positive add_usd -> 400", c == 400, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/me/quota-requests", token=t_fin)
+check("member GET /api/v1/me/quota-requests returns personal history -> 200", c == 200 and "items" in b, f"status={c}")
+
+c_qr, b_qr, _ = http_req("POST", "/api/v1/me/quota-request", token=t_fin, body={"add_usd": 5, "reason": "冒烟测试临时提额"})
+qr_id = json.loads(b_qr).get("id", "") if c_qr == 201 else ""
+c_dup, _, _ = http_req("POST", "/api/v1/me/quota-request", token=t_fin, body={"add_usd": 5, "reason": "重复提交拦截测试"}) if qr_id else (0, "", {})
+c_rej, _, _ = http_req("POST", f"/api/v1/approvals/{qr_id}/decision", token=t_admin, body={"approved": False, "review_note": "smoke cleanup"}) if qr_id else (0, "", {})
+check(
+    "member quota request -> duplicate blocked (409) -> admin resolves cleanly (200, zero-residue)",
+    c_qr == 201 and c_dup == 409 and c_rej == 200,
+    f"create={c_qr} dup={c_dup} rej={c_rej}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

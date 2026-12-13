@@ -211,6 +211,47 @@ export default function SettingsModal({
     active_shares_count: number
     bound_channels: Record<string, boolean>
   } | null>(null)
+  const [quotaReqOpen, setQuotaReqOpen] = useState(false)
+  const [quotaAddUsd, setQuotaAddUsd] = useState(20)
+  const [quotaReason, setQuotaReason] = useState('')
+  const [quotaSubmitting, setQuotaSubmitting] = useState(false)
+  const [myQuotaReqs, setMyQuotaReqs] = useState<
+    Array<{ id: string; status: string; requested_add_usd?: number; reason?: string; output?: string; created_at: string }>
+  >([])
+
+  const loadMyQuotaReqs = () => {
+    apiJSON<{ items: Array<{ id: string; status: string; requested_add_usd?: number; reason?: string; output?: string; created_at: string }> }>('/api/v1/me/quota-requests')
+      .then((res) => setMyQuotaReqs(res.items || []))
+      .catch(() => {})
+  }
+
+  useEffect(() => {
+    if (open && section === 'general') {
+      loadMyQuotaReqs()
+    }
+  }, [open, section])
+
+  const submitQuotaRequest = async () => {
+    if (!quotaReason.trim() || quotaReason.trim().length < 2) {
+      notify('请填写至少 2 字的临时提额理由')
+      return
+    }
+    setQuotaSubmitting(true)
+    try {
+      await apiJSON('/api/v1/me/quota-request', {
+        method: 'POST',
+        body: JSON.stringify({ add_usd: Number(quotaAddUsd) || 20, reason: quotaReason.trim() }),
+      })
+      notify(`已提交 +$${quotaAddUsd} 临时提额申请，管理员批准后自动生效`)
+      setQuotaReqOpen(false)
+      setQuotaReason('')
+      loadMyQuotaReqs()
+    } catch (e: any) {
+      notify('提交失败：' + (e?.message || '未知错误'))
+    } finally {
+      setQuotaSubmitting(false)
+    }
+  }
   const [backupCheck, setBackupCheck] = useState<{
     source_version: string
     exported_at: string
@@ -531,11 +572,20 @@ export default function SettingsModal({
                       </div>
                     </div>
                     <div className="mt-3">
-                      <div className="flex items-center justify-between text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                         <span className="text-[#4E5969]">本月个人 AI 额度使用进度</span>
-                        <span className="font-mono font-semibold text-[#18181B]">
-                          ${meSummary.used_budget_usd.toFixed(3)} / ${meSummary.monthly_budget_usd.toFixed(0)}（{meSummary.budget_pct}%）
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold text-[#18181B]">
+                            ${meSummary.used_budget_usd.toFixed(3)} / ${meSummary.monthly_budget_usd.toFixed(0)}（{meSummary.budget_pct}%）
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setQuotaReqOpen((v) => !v)}
+                            className="rounded-md border border-[#0D9468]/35 bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3]"
+                          >
+                            {quotaReqOpen ? '收起申请' : '+ 申请临时提额'}
+                          </button>
+                        </div>
                       </div>
                       <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white">
                         <div
@@ -545,6 +595,77 @@ export default function SettingsModal({
                           style={{ width: `${Math.max(meSummary.budget_pct, 2)}%` }}
                         />
                       </div>
+                      {quotaReqOpen && (
+                        <div className="mt-2.5 space-y-2 rounded-lg border border-[#C5E6D8] bg-white p-3 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-medium text-[#4E5969]">申请增加额度：</span>
+                            {[10, 20, 50, 100].map((amt) => (
+                              <button
+                                key={amt}
+                                type="button"
+                                onClick={() => setQuotaAddUsd(amt)}
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                                  quotaAddUsd === amt
+                                    ? 'bg-[#0D9468] text-white'
+                                    : 'border border-black/[0.08] bg-[#F8F9FA] text-[#3F3F46] hover:border-[#0D9468]/50'
+                                }`}
+                              >
+                                +${amt}
+                              </button>
+                            ))}
+                            <input
+                              id="me-quota-add-usd"
+                              name="quota_add_usd"
+                              aria-label="自定义提额金额(USD)"
+                              type="number"
+                              min={1}
+                              max={500}
+                              value={quotaAddUsd}
+                              onChange={(e) => setQuotaAddUsd(Number(e.target.value) || 1)}
+                              className="h-6 w-16 rounded border border-black/[0.1] px-1.5 font-mono text-[11px] text-[#18181B]"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              id="me-quota-reason"
+                              name="quota_reason"
+                              aria-label="临时提额理由"
+                              value={quotaReason}
+                              onChange={(e) => setQuotaReason(e.target.value)}
+                              placeholder="填写申请理由（如：本周大客户标书分析与文档整理冲刺）"
+                              className="h-8 flex-1 rounded-lg border border-black/[0.1] px-2.5 text-[11.5px] text-[#18181B] outline-none focus:border-[#0D9468]"
+                            />
+                            <button
+                              type="button"
+                              disabled={quotaSubmitting}
+                              onClick={submitQuotaRequest}
+                              className="h-8 shrink-0 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                            >
+                              {quotaSubmitting ? '提交中...' : '提交审批'}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      {myQuotaReqs.length > 0 && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                          <span className="text-[#71717A]">最近提额申请：</span>
+                          {myQuotaReqs.slice(0, 2).map((qr) => (
+                            <span
+                              key={qr.id}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium ${
+                                qr.status === 'approved'
+                                  ? 'bg-emerald-100/80 text-emerald-800'
+                                  : qr.status === 'rejected'
+                                  ? 'bg-rose-100/80 text-rose-700'
+                                  : 'bg-amber-100/80 text-amber-800'
+                              }`}
+                            >
+                              +${qr.requested_add_usd ?? '?'} ·{' '}
+                              {qr.status === 'approved' ? '已批准生效' : qr.status === 'rejected' ? '已驳回' : '待管理员审批'}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px]">
                       <span className="text-[#71717A]">三端办公群绑定：</span>

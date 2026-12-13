@@ -2328,13 +2328,13 @@ func (e *EinoAgentEngine) executeTool(
 	return "未知工具: " + toolName, map[string]any{"ok": false}
 }
 
-// ResolveApproval executes or rejects a pending HITL high-risk tool approval request.
+// ResolveApproval executes or rejects a pending HITL high-risk tool approval request (or self-service quota top-up).
 func (e *EinoAgentEngine) ResolveApproval(ctx context.Context, approvalID string, approved bool, reviewerID string) (map[string]any, error) {
-	var sessID, connID, toolName, toolArgs, curStatus string
+	var sessID, userID, connID, toolName, toolArgs, curStatus string
 	err := e.store.Pool.QueryRow(ctx, `
-		SELECT session_id, connector_id, tool_name, tool_args, status
+		SELECT session_id, COALESCE(user_id,''), connector_id, tool_name, tool_args, status
 		FROM approval_requests WHERE id=$1
-	`, approvalID).Scan(&sessID, &connID, &toolName, &toolArgs, &curStatus)
+	`, approvalID).Scan(&sessID, &userID, &connID, &toolName, &toolArgs, &curStatus)
 	if err != nil {
 		return nil, fmt.Errorf("approval request not found")
 	}
@@ -2343,10 +2343,48 @@ func (e *EinoAgentEngine) ResolveApproval(ctx context.Context, approvalID string
 	}
 
 	if !approved {
+		rejectMsg := "审批人已拒绝执行高危工具 " + toolName
+		if toolName == "quota_topup_request" {
+			rejectMsg = "审批人已拒绝临时提额申请"
+		}
 		_, _ = e.store.Pool.Exec(ctx, `
-			UPDATE approval_requests SET status='rejected', reviewer_id=$2, tool_output='审批人拒绝执行', resolved_at=NOW() WHERE id=$1
-		`, approvalID, reviewerID)
-		return map[string]any{"id": approvalID, "status": "rejected", "output": "审批人已拒绝执行高危工具 " + toolName}, nil
+			UPDATE approval_requests SET status='rejected', reviewer_id=$2, tool_output=$3, resolved_at=NOW() WHERE id=$1
+		`, approvalID, reviewerID, rejectMsg)
+		return map[string]any{"id": approvalID, "status": "rejected", "output": rejectMsg}, nil
+	}
+
+	// Self-service employee quota top-up approval: automatically increment users.monthly_budget_usd in PG17!
+	if toolName == "quota_topup_request" {
+		var payload struct {
+			RequestedAddUSD float64 `json:"requested_add_usd"`
+		}
+		_ = json.Unmarshal([]byte(toolArgs), &payload)
+		addUSD := payload.RequestedAddUSD
+		if addUSD < 1 {
+			addUSD = 1
+		}
+		if addUSD > 500 {
+			addUSD = 500
+		}
+		var newBudget float64
+		if updErr := e.store.Pool.QueryRow(ctx, `
+			UPDATE users SET monthly_budget_usd = COALESCE(monthly_budget_usd, 10) + $2
+			WHERE id = $1
+			RETURNING monthly_budget_usd
+		`, userID, addUSD).Scan(&newBudget); updErr != nil {
+			return nil, fmt.Errorf("apply quota top-up failed: %w", updErr)
+		}
+		output := fmt.Sprintf("已批准临时提额 +$%.2f，当前月度额度上限已自动提升至 $%.2f", addUSD, newBudget)
+		_, _ = e.store.Pool.Exec(ctx, `
+			UPDATE approval_requests SET status='approved', reviewer_id=$2, tool_output=$3, resolved_at=NOW() WHERE id=$1
+		`, approvalID, reviewerID, output)
+		return map[string]any{
+			"id":                     approvalID,
+			"status":                 "approved",
+			"output":                 output,
+			"applied_add_usd":        addUSD,
+			"new_monthly_budget_usd": newBudget,
+		}, nil
 	}
 
 	// Approved -> execute the real MCP tool!

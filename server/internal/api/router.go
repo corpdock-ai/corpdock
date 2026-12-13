@@ -82,6 +82,8 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/system/telemetry", s.handleSystemTelemetry)
 	mux.HandleFunc("GET /api/v1/auth/me", s.handleAuthMe)
 	mux.HandleFunc("GET /api/v1/me/summary", s.handleMeSummary)
+	mux.HandleFunc("POST /api/v1/me/quota-request", s.handleCreateQuotaRequest)
+	mux.HandleFunc("GET /api/v1/me/quota-requests", s.handleListMyQuotaRequests)
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleAuthLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
 	mux.HandleFunc("POST /api/v1/auth/password", s.handleAuthSetPassword)
@@ -483,7 +485,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.166",
+		"version":        "0.1.167",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

@@ -3138,6 +3138,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           batch_transfer_users: '员工批量调岗与批量额度调整',
           clean_session_sandbox: '清理会话沙箱文件',
           batch_review_kb_docs: '批量复核知识库制度文档',
+          request_quota_topup: '员工提交临时提额申请',
         }
         const QUICK_FILTERS = [
           { label: '全部记录', kw: '', sec: false },
