@@ -285,6 +285,7 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/models/{id}", s.handleUpdateModel)
 	mux.HandleFunc("DELETE /api/v1/models/{id}", s.handleDeleteModel)
 	mux.HandleFunc("POST /api/v1/models/{id}/test", s.handleTestModel)
+	mux.HandleFunc("POST /api/v1/models/compare", s.handleCompareModels)
 
 	// Unified WorkBuddy Enterprise Policy Engine (Restrict / Block + Permission Lookup) & Security Center
 	mux.HandleFunc("GET /api/v1/policies", s.handleListPolicies)
@@ -437,7 +438,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.112",
+		"version":        "0.1.113",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

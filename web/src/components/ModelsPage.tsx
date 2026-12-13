@@ -11,6 +11,7 @@ import {
   PlayCircle,
   Plus,
   Save,
+  Scale,
   Search,
   Shield,
   Sparkles,
@@ -19,8 +20,9 @@ import {
   X,
   XCircle,
 } from 'lucide-react'
-import { DepartmentItem, ModelItem, UserItem, apiJSON } from '../lib/api'
+import { DepartmentItem, KBItem, ModelItem, UserItem, apiJSON } from '../lib/api'
 import PolicyManagerPanel from './PolicyManagerPanel'
+import RichMarkdown from './RichMarkdown'
 
 interface Props {
   models: ModelItem[]
@@ -80,6 +82,32 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   const [testResults, setTestResults] = useState<
     Record<string, { ok: boolean; latency_ms?: number; error?: string }>
   >({})
+
+  // Multi-Model Side-by-Side Arena Modal
+  const [showArenaModal, setShowArenaModal] = useState(false)
+  const [arenaModelIds, setArenaModelIds] = useState<string[]>([])
+  const [arenaPrompt, setArenaPrompt] = useState('请用 3 条要点简明总结：北京一线城市出差住宿上限、日常餐补标准与超标审批流程。')
+  const [arenaKbId, setArenaKbId] = useState('')
+  const [arenaKbs, setArenaKbs] = useState<KBItem[]>([])
+  const [arenaBusy, setArenaBusy] = useState(false)
+  const [arenaData, setArenaData] = useState<{
+    fastest_model_id: string
+    cheapest_model_id: string
+    rag_citations?: string[]
+    results: Array<{
+      id: string
+      name: string
+      model_id: string
+      ok: boolean
+      latency_ms: number
+      prompt_tokens: number
+      completion_tokens: number
+      total_tokens: number
+      estimated_cost_cny: number
+      answer: string
+      error?: string
+    }>
+  } | null>(null)
 
   // Pre-save connectivity probe inside Add/Edit modal
   const [probingModal, setProbingModal] = useState(false)
@@ -377,6 +405,22 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
           >
             <Shield className="h-3.5 w-3.5" />
             {viewMode === 'policies' ? '返回模型列表' : '部门策略'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const chatIds = models.filter((m) => (m.model_type || 'chat') === 'chat').slice(0, 2).map((m) => m.id)
+              setArenaModelIds(chatIds)
+              setArenaData(null)
+              setShowArenaModal(true)
+              apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases')
+                .then((r) => setArenaKbs(r.items || []))
+                .catch(() => {})
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0D9468]/35 bg-[#EEF7F3] px-3 text-xs font-medium text-[#0B7A56] transition hover:bg-[#DCF1E8]"
+          >
+            <Scale className="h-3.5 w-3.5" />
+            并排对比
           </button>
           <button
             type="button"
@@ -881,6 +925,211 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                 {saving ? '保存中...' : editingModel ? '保存修改' : '确认添加'}
               </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* ==================== MULTI-MODEL SIDE-BY-SIDE ARENA MODAL ==================== */}
+      {showArenaModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
+          <div className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#EAECEF] px-6 py-4">
+              <div>
+                <div className="flex items-center gap-2 text-base font-semibold text-[#1D2129]">
+                  <Scale className="h-4 w-4 text-[#0D9468]" />
+                  多模型并排实测对比台（Arena）
+                </div>
+                <p className="mt-0.5 text-xs text-[#86909C]">
+                  同时向 1～3 个对话模型发起并发提问，直观对比速度、Token 消耗、单次费用与企业制度问答质量
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭模型对比弹窗"
+                onClick={() => setShowArenaModal(false)}
+                className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto p-6 text-xs">
+              {/* Model Picker + Optional KB Context */}
+              <div className="grid gap-4 md:grid-cols-12">
+                <div className="md:col-span-8">
+                  <div className="mb-1.5 font-medium text-[#4E5969]">选择参与对比的对话模型（最多 3 个）</div>
+                  <div className="flex flex-wrap gap-2">
+                    {models
+                      .filter((m) => (m.model_type || 'chat') === 'chat')
+                      .map((m) => {
+                        const checked = arenaModelIds.includes(m.id)
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => {
+                              if (checked) {
+                                setArenaModelIds((prev) => prev.filter((id) => id !== m.id))
+                              } else if (arenaModelIds.length < 3) {
+                                setArenaModelIds((prev) => [...prev, m.id])
+                              } else {
+                                notify('最多同时对比 3 个模型')
+                              }
+                            }}
+                            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                              checked
+                                ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                                : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:bg-[#F7F8FA]'
+                            }`}
+                          >
+                            <span className={`h-2 w-2 rounded-full ${checked ? 'bg-[#0D9468]' : 'bg-[#D1D5DB]'}`} />
+                            {m.name}
+                          </button>
+                        )
+                      })}
+                  </div>
+                </div>
+                <div className="md:col-span-4">
+                  <label htmlFor="arena-kb-select" className="mb-1.5 block font-medium text-[#4E5969]">
+                    叠加企业知识库实测（可选）
+                  </label>
+                  <select
+                    id="arena-kb-select"
+                    name="arena_kb_id"
+                    value={arenaKbId}
+                    onChange={(e) => setArenaKbId(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
+                  >
+                    <option value="">不挂载知识库（纯模型裸测）</option>
+                    {arenaKbs.map((kb) => (
+                      <option key={kb.id} value={kb.id}>
+                        {kb.name}（{kb.doc_count} 篇）
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Prompt Input + Quick SMB Presets */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-[#4E5969]">实测业务问题</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: '差旅制度问答', text: '请用 3 条要点简明总结：北京一线城市出差住宿上限、日常餐补标准与超标审批流程。' },
+                      { label: '周报风险提炼', text: '请帮我把“本周完成了华东 3 家客户签约，但财务对账延迟 2 天，需要研发下周补齐发票导出功能”整理成高管周报。' },
+                      { label: '合同违约审查', text: '如果供应商延迟交付超过 15 天且违约金仅约定为合同总额的 1%，请指出对采购方的 3 个核心风险及修改建议。' },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setArenaPrompt(preset.text)}
+                        className="rounded-md border border-[#E5E7EB] bg-[#F8F9FA] px-2 py-0.5 text-[11px] text-[#4E5969] hover:border-[#0D9468]/50 hover:text-[#0B7A56]"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <textarea
+                  id="arena-prompt-input"
+                  name="arena_prompt"
+                  rows={2}
+                  value={arenaPrompt}
+                  onChange={(e) => setArenaPrompt(e.target.value)}
+                  placeholder="输入想让多个模型同时作答的问题..."
+                  className="w-full rounded-xl border border-[#E5E7EB] p-3 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
+                />
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] text-[#86909C]">
+                    所有回答均自动经过企业 DLP 脱敏引擎与单次费用核算（按模型配置单价 × 7.2 汇率）
+                  </span>
+                  <button
+                    type="button"
+                    disabled={arenaBusy || arenaModelIds.length === 0 || !arenaPrompt.trim()}
+                    onClick={async () => {
+                      setArenaBusy(true)
+                      try {
+                        const res = await apiJSON<any>('/api/v1/models/compare', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            model_ids: arenaModelIds,
+                            prompt: arenaPrompt.trim(),
+                            kb_id: arenaKbId,
+                          }),
+                        })
+                        setArenaData(res)
+                      } catch (e: any) {
+                        notify('对比实测失败：' + (e?.message || '未知错误'))
+                      } finally {
+                        setArenaBusy(false)
+                      }
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                  >
+                    <PlayCircle className="h-3.5 w-3.5" />
+                    {arenaBusy ? '并发实测中...' : `开始并发实测（${arenaModelIds.length} 个模型）`}
+                  </button>
+                </div>
+              </div>
+
+              {/* Side-by-Side Comparison Cards */}
+              {arenaData && (
+                <div className="space-y-3 pt-1">
+                  {arenaData.rag_citations && arenaData.rag_citations.length > 0 && (
+                    <div className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3]/60 px-3 py-2 text-[11px] text-[#0B7A56]">
+                      已为所有模型注入相同企业知识库参考片段（命中：{Array.from(new Set(arenaData.rag_citations)).join('、')}）
+                    </div>
+                  )}
+                  <div className={`grid gap-4 ${arenaData.results.length === 1 ? 'grid-cols-1' : arenaData.results.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+                    {arenaData.results.map((r) => (
+                      <div key={r.id} className="flex flex-col rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] pb-2.5">
+                          <div>
+                            <div className="text-sm font-semibold text-[#1D2129]">{r.name}</div>
+                            <div className="font-mono text-[10px] text-[#86909C]">{r.model_id}</div>
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {r.ok && arenaData.results.length > 1 && r.id === arenaData.fastest_model_id && (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                ⚡ 最快
+                              </span>
+                            )}
+                            {r.ok && arenaData.results.length > 1 && r.id === arenaData.cheapest_model_id && (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                                💰 最省
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="my-2.5 grid grid-cols-3 gap-2 rounded-lg border border-[#EAECEF] bg-white p-2 text-center">
+                          <div>
+                            <div className="text-[10px] text-[#86909C]">总耗时</div>
+                            <div className="font-mono text-xs font-semibold text-[#1D2129]">{r.latency_ms} ms</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-[#86909C]">Token 消耗</div>
+                            <div className="font-mono text-xs font-semibold text-[#1D2129]">{r.total_tokens || '-'}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] text-[#86909C]">预估费用</div>
+                            <div className="font-mono text-xs font-semibold text-[#0B7A56]">¥{r.estimated_cost_cny.toFixed(5)}</div>
+                          </div>
+                        </div>
+
+                        <div className="flex-1 overflow-auto rounded-lg border border-[#EAECEF] bg-white p-3 text-xs leading-relaxed text-[#1D2129]">
+                          {r.ok ? (
+                            <RichMarkdown content={r.answer || '（模型未返回正文）'} />
+                          ) : (
+                            <div className="text-rose-600">调用失败：{r.error}</div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

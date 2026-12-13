@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -13,7 +16,9 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -1617,5 +1622,242 @@ func (s *Server) handleOnboardUser(w http.ResponseWriter, r *http.Request) {
 		"authorized_agents": agentNames,
 		"welcome_markdown":  md.String(),
 		"push_results":      pushResults,
+	})
+}
+
+// ==================== 10. MULTI-MODEL SIDE-BY-SIDE ENTERPRISE ARENA ====================
+
+func (s *Server) handleCompareModels(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	var body struct {
+		ModelIDs  []string `json:"model_ids"`
+		Prompt    string   `json:"prompt"`
+		KBID      string   `json:"kb_id"`
+		MaxTokens int      `json:"max_tokens"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的对比请求"})
+		return
+	}
+	prompt := strings.TrimSpace(body.Prompt)
+	if prompt == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请输入要对比测试的业务问题"})
+		return
+	}
+	if len([]rune(prompt)) > 4000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "测试问题不能超过 4000 字"})
+		return
+	}
+	if len(body.ModelIDs) == 0 || len(body.ModelIDs) > 3 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请选择 1 至 3 个对话模型进行并排对比"})
+		return
+	}
+	maxTok := body.MaxTokens
+	if maxTok <= 0 || maxTok > 2048 {
+		maxTok = 800
+	}
+
+	// Optional RAG context injection from a selected authorized KB
+	kbID := strings.TrimSpace(body.KBID)
+	var ragContext string
+	var ragCitations []string
+	if kbID != "" {
+		if !s.canAccessKB(ctx, kbID) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权引用所选知识库进行对比实测"})
+			return
+		}
+		if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
+			if sr, err := pgk.AdvancedSearch(ctx, drivers.AdvancedSearchRequest{
+				Query:         prompt,
+				KBIDs:         []string{kbID},
+				UserDeptIDs:   p.DeptChain,
+				TopK:          4,
+				RetrievalMode: "hybrid",
+			}); err == nil && sr != nil && len(sr.Items) > 0 {
+				var sb strings.Builder
+				sb.WriteString("以下是从企业知识库检索到的参考资料，请严格依据这些资料作答并标明出处：\n\n")
+				for i, h := range sr.Items {
+					fmt.Fprintf(&sb, "[%d] %s (%s)\n%s\n\n", i+1, h.Title, h.HeadingPath, h.Content)
+					ragCitations = append(ragCitations, h.Title)
+				}
+				ragContext = sb.String()
+			}
+		}
+	}
+
+	type modelSpec struct {
+		ID         string
+		Name       string
+		BaseURL    string
+		APIKey     string
+		ModelID    string
+		InPrice1M  float64
+		OutPrice1M float64
+	}
+	specs := make([]modelSpec, 0, len(body.ModelIDs))
+	for _, mid := range body.ModelIDs {
+		mid = strings.TrimSpace(mid)
+		if mid == "" {
+			continue
+		}
+		var sp modelSpec
+		var encKey string
+		if err := s.store.Pool.QueryRow(ctx, `
+			SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE(input_price_per_1m,0.28), COALESCE(output_price_per_1m,0.42)
+			FROM model_providers WHERE id=$1
+		`, mid).Scan(&sp.ID, &sp.Name, &sp.BaseURL, &encKey, &sp.ModelID, &sp.InPrice1M, &sp.OutPrice1M); err == nil {
+			if encKey != "" && s.vault != nil {
+				if dec, dErr := s.vault.Decrypt(encKey); dErr == nil {
+					sp.APIKey = strings.TrimSpace(dec)
+				}
+			}
+			specs = append(specs, sp)
+		}
+	}
+	if len(specs) == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到所选模型配置"})
+		return
+	}
+
+	type compareResult struct {
+		ID               string  `json:"id"`
+		Name             string  `json:"name"`
+		ModelID          string  `json:"model_id"`
+		OK               bool    `json:"ok"`
+		LatencyMs        int64   `json:"latency_ms"`
+		PromptTokens     int     `json:"prompt_tokens"`
+		CompletionTokens int     `json:"completion_tokens"`
+		TotalTokens      int     `json:"total_tokens"`
+		EstimatedCostCNY float64 `json:"estimated_cost_cny"`
+		Answer           string  `json:"answer"`
+		Error            string  `json:"error,omitempty"`
+	}
+
+	results := make([]compareResult, len(specs))
+	httpClient := &http.Client{Timeout: 45 * time.Second}
+	var wg sync.WaitGroup
+
+	for idx, sp := range specs {
+		wg.Add(1)
+		go func(i int, m modelSpec) {
+			defer wg.Done()
+			res := compareResult{ID: m.ID, Name: m.Name, ModelID: m.ModelID}
+			if err := security.ValidateServiceEndpointURL(m.BaseURL); err != nil {
+				res.Error = "端点被安全策略拦截: " + err.Error()
+				results[i] = res
+				return
+			}
+			msgs := []map[string]string{
+				{"role": "system", "content": "你是企坞（CorpDock）企业级办公智能助手。请用清晰、准确、简洁的中文回答员工问题。"},
+			}
+			if ragContext != "" {
+				msgs = append(msgs, map[string]string{"role": "system", "content": ragContext})
+			}
+			msgs = append(msgs, map[string]string{"role": "user", "content": prompt})
+
+			reqPayload, _ := json.Marshal(map[string]any{
+				"model":       m.ModelID,
+				"messages":    msgs,
+				"max_tokens":  maxTok,
+				"temperature": 0.3,
+			})
+			endpoint := strings.TrimRight(m.BaseURL, "/") + "/chat/completions"
+			cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+			defer cancel()
+
+			req, err := http.NewRequestWithContext(cctx, http.MethodPost, endpoint, bytes.NewReader(reqPayload))
+			if err != nil {
+				res.Error = err.Error()
+				results[i] = res
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			if m.APIKey != "" {
+				req.Header.Set("Authorization", "Bearer "+m.APIKey)
+			}
+
+			t0 := time.Now()
+			resp, err := httpClient.Do(req)
+			res.LatencyMs = time.Since(t0).Milliseconds()
+			if err != nil {
+				res.Error = err.Error()
+				results[i] = res
+				return
+			}
+			defer resp.Body.Close()
+			rawBody, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+			if resp.StatusCode >= 300 {
+				res.Error = fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rawBody[:min(len(rawBody), 240)])))
+				results[i] = res
+				return
+			}
+
+			var parsed struct {
+				Choices []struct {
+					Message struct {
+						Content string `json:"content"`
+					} `json:"message"`
+				} `json:"choices"`
+				Usage struct {
+					PromptTokens     int `json:"prompt_tokens"`
+					CompletionTokens int `json:"completion_tokens"`
+					TotalTokens      int `json:"total_tokens"`
+				} `json:"usage"`
+			}
+			if err := json.Unmarshal(rawBody, &parsed); err != nil {
+				res.Error = "解析模型响应失败: " + err.Error()
+				results[i] = res
+				return
+			}
+			ans := ""
+			if len(parsed.Choices) > 0 {
+				ans = strings.TrimSpace(parsed.Choices[0].Message.Content)
+			}
+			if ans != "" {
+				ans, _ = gov.RedactSensitiveText(ans)
+			}
+			res.OK = true
+			res.Answer = ans
+			res.PromptTokens = parsed.Usage.PromptTokens
+			res.CompletionTokens = parsed.Usage.CompletionTokens
+			res.TotalTokens = parsed.Usage.TotalTokens
+			if res.TotalTokens == 0 {
+				res.TotalTokens = res.PromptTokens + res.CompletionTokens
+			}
+			costUSD := (float64(res.PromptTokens)*m.InPrice1M + float64(res.CompletionTokens)*m.OutPrice1M) / 1_000_000.0
+			res.EstimatedCostCNY = math.Round(costUSD*7.2*100000) / 100000
+			results[i] = res
+		}(idx, sp)
+	}
+	wg.Wait()
+
+	fastestID, cheapestID := "", ""
+	var minLat int64 = math.MaxInt64
+	minCost := math.MaxFloat64
+	for _, r := range results {
+		if !r.OK {
+			continue
+		}
+		if r.LatencyMs < minLat {
+			minLat = r.LatencyMs
+			fastestID = r.ID
+		}
+		if r.EstimatedCostCNY < minCost {
+			minCost = r.EstimatedCostCNY
+			cheapestID = r.ID
+		}
+	}
+
+	s.audit(ctx, r, "compare_models_arena", "model_provider", strings.Join(body.ModelIDs, ","), map[string]any{
+		"model_count": len(specs), "kb_id": kbID, "fastest_id": fastestID, "cheapest_id": cheapestID,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"prompt":            prompt,
+		"kb_id":             kbID,
+		"rag_citations":     ragCitations,
+		"fastest_model_id":  fastestID,
+		"cheapest_model_id": cheapestID,
+		"results":           results,
 	})
 }

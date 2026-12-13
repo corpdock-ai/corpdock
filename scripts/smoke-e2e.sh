@@ -501,6 +501,15 @@ check("dept_admin blocked on new-hire onboarding pack -> 403", c == 403, f"got {
 c, b, _ = http_req("POST", "/api/v1/users/onboard", token=t_admin, body={"display_name": ""})
 check("admin onboarding pack rejects empty display_name -> 400", c == 400, f"got {c}")
 
+c, b, _ = http_req("POST", "/api/v1/models/compare", token=t_fin, body={"model_ids": ["m1"], "prompt": "hi"})
+check("member blocked on multi-model arena compare -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/models/compare", token=t_sales, body={"model_ids": ["m1"], "prompt": "hi"})
+check("dept_admin blocked on multi-model arena compare -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/models/compare", token=t_admin, body={"model_ids": ["m1"], "prompt": ""})
+check("admin model arena rejects empty prompt -> 400", c == 400, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

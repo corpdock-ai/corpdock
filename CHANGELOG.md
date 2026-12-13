@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.113] - 2026-12-13
+
+### 新增功能
+- **多模型并排实测对比台（Arena · `POST /api/v1/models/compare`）**：在「设置 → 模型配置」顶栏上线「并排对比」工作台，支持管理员选择 1～3 个对话模型并发回答同一业务问题（可选挂载真实企业知识库进行 RAG 实测），自动核算响应耗时、Token 消耗与单次费用（元），高亮「⚡ 最快」「💰 最省」胜出模型并全程经过企业 DLP 脱敏。
+
 ## [0.1.112] - 2026-12-13
 
 ### 新增功能
