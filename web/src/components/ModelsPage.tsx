@@ -83,6 +83,26 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   const [showCostCalc, setShowCostCalc] = useState(false)
   const [calcHeadcount, setCalcHeadcount] = useState(50)
   const [calcDailyQ, setCalcDailyQ] = useState(15)
+  const [poolHealth, setPoolHealth] = useState<{
+    readiness_score: number
+    has_failover_backup: boolean
+    total_calls_7d: number
+    success_rate_7d_pct: number
+    readiness?: {
+      chat_enabled: number
+      embedding_enabled: number
+      vision_enabled: number
+      rerank_enabled: number
+    }
+  } | null>(null)
+
+  useEffect(() => {
+    apiJSON<any>('/api/v1/models/health-summary')
+      .then((res) => {
+        if (res && typeof res.readiness_score === 'number') setPoolHealth(res)
+      })
+      .catch(() => {})
+  }, [models.length])
   const [testingId, setTestingId] = useState('')
   const [testingAll, setTestingAll] = useState(false)
   const [testResults, setTestResults] = useState<
@@ -536,6 +556,34 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
           </div>
         )
       })()}
+
+      {poolHealth && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[#1D2129]">
+              模型池灾备就绪度：<span className="font-mono text-[#0B7A56]">{poolHealth.readiness_score}/100</span>
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                poolHealth.has_failover_backup
+                  ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                  : 'bg-amber-50 text-amber-800'
+              }`}
+            >
+              {poolHealth.has_failover_backup
+                ? `已配置双模型灾备 (${poolHealth.readiness?.chat_enabled ?? 2} 个对话模型)`
+                : '单对话模型运行（建议增配 1 个兜底模型）'}
+            </span>
+            <span className="text-[11px] text-[#71717A]">
+              向量 {poolHealth.readiness?.embedding_enabled ?? 0} · 视觉 {poolHealth.readiness?.vision_enabled ?? 0} · 精排{' '}
+              {poolHealth.readiness?.rerank_enabled ?? 0}
+            </span>
+          </div>
+          <span className="font-mono text-[11px] text-[#4E5969]">
+            近 7 天调用 {poolHealth.total_calls_7d} 次 · 成功率 {poolHealth.success_rate_7d_pct.toFixed(1)}%
+          </span>
+        </div>
+      )}
 
       {viewMode === 'policies' ? (
         <div className="mt-5">

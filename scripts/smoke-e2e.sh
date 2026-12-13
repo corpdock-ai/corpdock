@@ -1021,6 +1021,18 @@ check(
     f"status={c_rs101}",
 )
 
+# 16ae. Sprint 102: Model Pool Failover Readiness & 7-Day Reliability Radar (200th Smoke Test!)
+c_mh102_m, _, _ = http_req("GET", "/api/v1/models/health-summary", token=t_fin)
+check("member blocked viewing model pool health summary -> 403", c_mh102_m == 403, f"got {c_mh102_m}")
+
+c_mh102, b_mh102, _ = http_req("GET", "/api/v1/models/health-summary", token=t_admin)
+mh102 = json.loads(b_mh102) if c_mh102 == 200 else {}
+check(
+    "admin GET /api/v1/models/health-summary returns readiness_score & failover status -> 200",
+    c_mh102 == 200 and isinstance(mh102.get("readiness_score"), int) and isinstance(mh102.get("has_failover_backup"), bool),
+    f"status={c_mh102}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
