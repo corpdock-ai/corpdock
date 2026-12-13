@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.145] - 2026-12-13
+
+### Changed
+- **定时任务页办公文案中文化与快捷复制汇报（`AutomationsPage.tsx`）**：全面中文化推送渠道（`飞书群 / 钉钉群 / 企微群 / 工作台通知`）、执行状态与触发方式标签，运行日志抽屉新增一键「复制汇报」按钮，并补齐删除与关闭图标的 `aria-label`。
+
 ## [0.1.144] - 2026-12-13
 
 ### Added

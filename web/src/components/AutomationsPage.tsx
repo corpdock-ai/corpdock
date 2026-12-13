@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   History,
   Pause,
@@ -22,6 +23,34 @@ import {
   formatMs,
 } from '../lib/api'
 import { describeCronCN, parseCronPreview } from '../lib/cronPreview'
+
+function channelLabelCN(c: string): string {
+  switch ((c || '').toLowerCase()) {
+    case 'feishu':
+      return '飞书群'
+    case 'dingtalk':
+      return '钉钉群'
+    case 'wecom':
+      return '企微群'
+    case 'web':
+      return '工作台通知'
+    default:
+      return c
+  }
+}
+
+function statusLabelCN(s?: string): string {
+  switch ((s || '').toLowerCase()) {
+    case 'success':
+      return '执行成功'
+    case 'failed':
+      return '执行失败'
+    case 'running':
+      return '执行中'
+    default:
+      return '待触发'
+  }
+}
 
 interface Props {
   agents: AgentItem[]
@@ -292,7 +321,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                             : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      最近：{a.last_status || '待触发'}
+                      最近：{statusLabelCN(a.last_status)}
                     </span>
                   </div>
                   <div className="mt-1 text-[11px] text-[#86909C]">
@@ -318,7 +347,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                 {(a.push_channels || []).map((c) => (
                   <span key={c} className="rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[#4E5969]">
-                    推送：{c}
+                    推送：{channelLabelCN(c)}
                   </span>
                 ))}
                 {(a.webhook_targets || []).map((w, i) => (
@@ -369,7 +398,10 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                   编辑
                 </button>
                 <button
+                  type="button"
                   onClick={() => removeAutomation(a)}
+                  aria-label={`删除定时任务 ${a.name}`}
+                  title="删除该定时任务"
                   className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50"
                 >
                   <Trash2 className="h-3 w-3" />
@@ -676,7 +708,12 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                 <h2 className="text-sm font-semibold text-[#1D2129]">运行日志 · {runsTarget.name}</h2>
                 <p className="text-[11px] text-[#86909C]">Cron: {runsTarget.cron_expr} · 每次触发全链路可溯源</p>
               </div>
-              <button onClick={() => setRunsTarget(null)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button
+                type="button"
+                onClick={() => setRunsTarget(null)}
+                aria-label="关闭运行日志抽屉"
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -700,27 +737,41 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                               : 'bg-amber-50 text-amber-700'
                         }`}
                       >
-                        {r.status}
+                        {statusLabelCN(r.status)}
                       </span>
-                      <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                        {r.trigger_type}
+                      <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] text-[#4E5969]">
+                        {r.trigger_type === 'manual' ? '手动试跑' : r.trigger_type === 'cron' ? '定时触发' : r.trigger_type}
                       </span>
                       <span className="text-[11px] text-[#86909C]">{formatMs(r.duration_ms)}</span>
                       <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] text-indigo-700">
-                        Webhook: {r.webhook_status}
+                        群推送：{r.webhook_status === 'sent' ? '已送达' : r.webhook_status === 'skipped' ? '未配群' : r.webhook_status || '无'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-[11px] text-[#86909C]">
                       <span>{new Date(r.created_at).toLocaleString()}</span>
+                      {r.result_summary && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(r.result_summary)
+                            notify('已复制本次自动汇报正文')
+                          }}
+                          className="inline-flex items-center gap-1 text-[#4E5969] hover:text-[#0B7A56]"
+                        >
+                          <Copy className="h-3 w-3" />
+                          复制汇报
+                        </button>
+                      )}
                       {r.session_id && (
                         <button
+                          type="button"
                           onClick={() => {
                             setRunsTarget(null)
                             onJumpToSessionTrace(r.session_id)
                           }}
                           className="inline-flex items-center gap-1 font-medium text-[#0B7A56] hover:underline"
                         >
-                          查看 Trace <ExternalLink className="h-3 w-3" />
+                          查看追踪 <ExternalLink className="h-3 w-3" />
                         </button>
                       )}
                     </div>
