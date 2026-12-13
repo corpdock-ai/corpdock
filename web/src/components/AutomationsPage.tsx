@@ -114,6 +114,14 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
   const [runningId, setRunningId] = useState('')
   const [autoSearch, setAutoSearch] = useState('')
   const [autoStatusFilter, setAutoStatusFilter] = useState<'all' | 'enabled' | 'paused' | 'failed'>('all')
+  const [schedHealth, setSchedHealth] = useState<{
+    scheduler_status: string
+    enabled_tasks: number
+    failed_tasks: number
+    runs_7d: number
+    success_rate_7d_pct: number
+    avg_duration_ms_7d: number
+  } | null>(null)
 
   // Modal create/edit
   const [modalOpen, setModalOpen] = useState(false)
@@ -138,8 +146,14 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
   }
 
   async function loadAll() {
-    const res = await apiJSON<{ items: AutomationItem[] }>('/api/v1/automations')
+    const [res, health] = await Promise.all([
+      apiJSON<{ items: AutomationItem[] }>('/api/v1/automations'),
+      apiJSON<any>('/api/v1/automations/health').catch(() => null),
+    ])
     setItems(res.items || [])
+    if (health && typeof health.success_rate_7d_pct === 'number') {
+      setSchedHealth(health)
+    }
   }
 
   useEffect(() => {
@@ -330,6 +344,41 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
         </div>
       </div>
 
+      {schedHealth && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
+            schedHealth.scheduler_status === 'healthy'
+              ? 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56]'
+              : 'border-amber-200 bg-amber-50 text-amber-900'
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  schedHealth.scheduler_status === 'healthy' ? 'bg-[#0D9468]' : 'bg-amber-500'
+                }`}
+              />
+              {schedHealth.scheduler_status === 'healthy' ? '后台调度引擎运行正常' : '调度引擎发现异常任务'}
+            </span>
+            <span className="text-[11px] opacity-85">
+              调度中 {schedHealth.enabled_tasks} 项 · 近 7 天执行 {schedHealth.runs_7d} 次 · 成功率{' '}
+              <strong>{schedHealth.success_rate_7d_pct.toFixed(1)}%</strong>
+              {schedHealth.avg_duration_ms_7d > 0 ? ` · 均耗 ${formatMs(schedHealth.avg_duration_ms_7d)}` : ''}
+            </span>
+          </div>
+          {schedHealth.failed_tasks > 0 && (
+            <button
+              type="button"
+              onClick={() => setAutoStatusFilter('failed')}
+              className="rounded-md bg-white px-2.5 py-0.5 text-[11px] font-medium text-amber-800 shadow-2xs hover:bg-amber-100"
+            >
+              查看 {schedHealth.failed_tasks} 项异常任务 →
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         {items.length > 0 && (
           <div className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-white px-4 py-2.5 text-xs">
@@ -406,6 +455,21 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                     执行智能体：<span className="font-medium text-[#1D2129]">{agentName(a.agent_id)}</span> · 已运行{' '}
                     {a.run_count ?? 0} 次 · Webhook {(a.webhook_targets || []).length} 个
                   </div>
+                  {a.enabled && (() => {
+                    const nextRuns = parseCronPreview(a.cron_expr, 2)
+                    if (!nextRuns.valid || nextRuns.nextRuns.length === 0) return null
+                    return (
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#0B7A56]">
+                        <Clock className="h-3 w-3 shrink-0 text-[#0D9468]" />
+                        <span>下次触发：</span>
+                        {nextRuns.nextRuns.map((ts, idx) => (
+                          <span key={idx} className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px]">
+                            {ts}
+                          </span>
+                        ))}
+                      </div>
+                    )
+                  })()}
                 </div>
                 <button
                   onClick={() => toggleEnable(a)}

@@ -380,6 +380,7 @@ func NewServer(
 
 	// Automations 2.0 (Visual Schedule + Run Logs + Signed Webhooks)
 	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomationsV7)
+	mux.HandleFunc("GET /api/v1/automations/health", s.handleAutomationHealth)
 	mux.HandleFunc("POST /api/v1/automations", s.handleCreateAutomationV7)
 	mux.HandleFunc("PUT /api/v1/automations/{id}", s.handleUpdateAutomationV7)
 	mux.HandleFunc("DELETE /api/v1/automations/{id}", s.handleDeleteAutomationV7)
@@ -492,7 +493,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.188",
+		"version":        "0.1.189",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

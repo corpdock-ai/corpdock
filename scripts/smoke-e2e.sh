@@ -985,6 +985,15 @@ check(
     f"status={c_ap98_c}",
 )
 
+# 16ab. Sprint 99: Automation Scheduler Health Telemetry
+c_ah99, b_ah99, _ = http_req("GET", "/api/v1/automations/health", token=t_admin)
+ah99 = json.loads(b_ah99) if c_ah99 == 200 else {}
+check(
+    "admin GET /api/v1/automations/health returns scheduler_status & 7d success rate -> 200",
+    c_ah99 == 200 and ah99.get("scheduler_status") in ("healthy", "degraded") and isinstance(ah99.get("enabled_tasks"), int),
+    f"status={c_ah99}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
