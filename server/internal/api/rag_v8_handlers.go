@@ -828,6 +828,176 @@ func (s *Server) handleBatchDeleteKBDocs(w http.ResponseWriter, r *http.Request)
 	})
 }
 
+// handleMoveKBDocs atomically moves or copies documents between two Knowledge Bases while preserving
+// existing pgvector embeddings, multimodal image refs, and parent/child chunk pointers (zero re-embedding cost).
+func (s *Server) handleMoveKBDocs(w http.ResponseWriter, r *http.Request) {
+	srcKBID := strings.TrimSpace(r.PathValue("id"))
+	if !s.canAccessKB(r.Context(), srcKBID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权操作来源知识库文档"})
+		return
+	}
+	var body struct {
+		DocIDs     []string `json:"doc_ids"`
+		TargetKBID string   `json:"target_kb_id"`
+		Mode       string   `json:"mode"` // move (default) | copy
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.DocIDs) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "doc_ids 不能为空"})
+		return
+	}
+	if len(body.DocIDs) > 200 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单次最多操作 200 篇文档"})
+		return
+	}
+	targetKBID := strings.TrimSpace(body.TargetKBID)
+	if targetKBID == "" || targetKBID == srcKBID {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请选择与当前库不同的目标知识库"})
+		return
+	}
+	if !s.canAccessKB(r.Context(), targetKBID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向目标知识库写入或移动文档"})
+		return
+	}
+	var targetName string
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT name FROM knowledge_bases WHERE id=$1`, targetKBID).Scan(&targetName); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "目标知识库不存在"})
+		return
+	}
+	mode := strings.ToLower(strings.TrimSpace(body.Mode))
+	if mode != "copy" {
+		mode = "move"
+	}
+
+	tx, err := s.store.Pool.Begin(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer tx.Rollback(r.Context())
+
+	processedIDs := make([]string, 0, len(body.DocIDs))
+	chunksTransferred := int64(0)
+
+	for _, rawID := range body.DocIDs {
+		docID := strings.TrimSpace(rawID)
+		if docID == "" {
+			continue
+		}
+		if mode == "move" {
+			tag, err := tx.Exec(r.Context(), `UPDATE kb_documents SET kb_id=$1 WHERE id=$2 AND kb_id=$3`, targetKBID, docID, srcKBID)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "移动文档失败: " + err.Error()})
+				return
+			}
+			if tag.RowsAffected() == 0 {
+				continue
+			}
+			cTag, err := tx.Exec(r.Context(), `UPDATE kb_chunks SET kb_id=$1 WHERE doc_id=$2 AND kb_id=$3`, targetKBID, docID, srcKBID)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "同步切片归属失败: " + err.Error()})
+				return
+			}
+			chunksTransferred += cTag.RowsAffected()
+			_, _ = tx.Exec(r.Context(), `UPDATE kb_entities SET kb_id=$1 WHERE doc_id=$2 AND kb_id=$3`, targetKBID, docID, srcKBID)
+			_, _ = tx.Exec(r.Context(), `UPDATE kb_relations SET kb_id=$1 WHERE doc_id=$2 AND kb_id=$3`, targetKBID, docID, srcKBID)
+			processedIDs = append(processedIDs, docID)
+		} else {
+			// Copy mode: clone document & chunks with intact pgvector embeddings and remapped parent_chunk_id
+			newDocID := "doc-" + uuid.NewString()[:8]
+			tag, err := tx.Exec(r.Context(), `
+				INSERT INTO kb_documents (
+					id, kb_id, filename, raw_markdown, parser_used, chunk_count, status,
+					summary, headings, doc_type, char_count, tags, source_url, custom_separator,
+					object_key, object_size, storage_provider
+				)
+				SELECT
+					$1, $2, filename, raw_markdown, parser_used, chunk_count, status,
+					summary, headings, doc_type, char_count, tags, source_url, custom_separator,
+					object_key, object_size, storage_provider
+				FROM kb_documents
+				WHERE id=$3 AND kb_id=$4
+			`, newDocID, targetKBID, docID, srcKBID)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "复制文档失败: " + err.Error()})
+				return
+			}
+			if tag.RowsAffected() == 0 {
+				continue
+			}
+			// Read old chunk IDs to build deterministic old->new parent mapping
+			rows, err := tx.Query(r.Context(), `SELECT id FROM kb_chunks WHERE doc_id=$1 AND kb_id=$2 ORDER BY chunk_index ASC`, docID, srcKBID)
+			if err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "读取文档切片失败: " + err.Error()})
+				return
+			}
+			idMap := make(map[string]string)
+			oldOrder := make([]string, 0)
+			for rows.Next() {
+				var oldCID string
+				if rows.Scan(&oldCID) == nil {
+					oldOrder = append(oldOrder, oldCID)
+					idMap[oldCID] = "chk-" + uuid.NewString()[:8]
+				}
+			}
+			rows.Close()
+
+			for _, oldCID := range oldOrder {
+				newCID := idMap[oldCID]
+				var oldParent string
+				_ = tx.QueryRow(r.Context(), `SELECT COALESCE(parent_chunk_id,'') FROM kb_chunks WHERE id=$1`, oldCID).Scan(&oldParent)
+				newParent := ""
+				if oldParent != "" {
+					if mapped, ok := idMap[oldParent]; ok {
+						newParent = mapped
+					}
+				}
+				cTag, err := tx.Exec(r.Context(), `
+					INSERT INTO kb_chunks (
+						id, kb_id, doc_id, chunk_index, content, embedding, heading_path, metadata,
+						enabled, content_hash, is_recommended, tag_name, chunk_type, parent_chunk_id,
+						image_object_key, image_url, context_header
+					)
+					SELECT
+						$1, $2, $3, chunk_index, content, embedding, heading_path, metadata,
+						enabled, content_hash, is_recommended, tag_name, chunk_type, $4,
+						image_object_key, image_url, context_header
+					FROM kb_chunks
+					WHERE id=$5
+				`, newCID, targetKBID, newDocID, newParent, oldCID)
+				if err != nil {
+					writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "复制切片失败: " + err.Error()})
+					return
+				}
+				chunksTransferred += cTag.RowsAffected()
+			}
+			processedIDs = append(processedIDs, newDocID)
+		}
+	}
+
+	if err := tx.Commit(r.Context()); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "提交事务失败: " + err.Error()})
+		return
+	}
+
+	actionName := "move_kb_documents"
+	if mode == "copy" {
+		actionName = "copy_kb_documents"
+	}
+	s.audit(r.Context(), r, actionName, "knowledge_base", srcKBID, map[string]any{
+		"target_kb_id": targetKBID, "target_kb_name": targetName,
+		"mode": mode, "processed_count": len(processedIDs), "chunks_transferred": chunksTransferred,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mode":               mode,
+		"source_kb_id":       srcKBID,
+		"target_kb_id":       targetKBID,
+		"target_kb_name":     targetName,
+		"processed_count":    len(processedIDs),
+		"processed_ids":      processedIDs,
+		"chunks_transferred": chunksTransferred,
+	})
+}
+
 func (s *Server) handleBatchTagKBDocs(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
 	if !s.canAccessKB(r.Context(), kbID) {

@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  ArrowRightLeft,
   BookOpen,
   CheckCircle2,
   Database,
@@ -152,6 +153,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
   const [showBatchTagModal, setShowBatchTagModal] = useState(false)
   const [batchTagInput, setBatchTagInput] = useState('')
   const [batchTagMode, setBatchTagMode] = useState<'append' | 'replace'>('append')
+  const [showMoveDocsModal, setShowMoveDocsModal] = useState(false)
+  const [moveTargetKBId, setMoveTargetKBId] = useState('')
+  const [moveMode, setMoveMode] = useState<'move' | 'copy'>('move')
   const [batchBusy, setBatchBusy] = useState(false)
   const [uploadQueue, setUploadQueue] = useState<
     Array<{ name: string; status: 'pending' | 'uploading' | 'done' | 'error'; detail?: string }>
@@ -487,6 +491,41 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
       loadDocs(selectedKB.id)
     } catch (e: any) {
       notify(`批量打标失败：${e?.message || '未知错误'}`)
+    } finally {
+      setBatchBusy(false)
+    }
+  }
+
+  async function applyMoveOrCopyDocs() {
+    if (!selectedKB || selectedDocIds.length === 0) return
+    if (!moveTargetKBId || moveTargetKBId === selectedKB.id) {
+      notify('请选择一个不同的目标知识库')
+      return
+    }
+    setBatchBusy(true)
+    try {
+      const res = await apiJSON<{
+        processed_count: number
+        chunks_transferred: number
+        target_kb_name: string
+      }>(`/api/v1/knowledge-bases/${selectedKB.id}/documents/move`, {
+        method: 'POST',
+        body: JSON.stringify({
+          doc_ids: selectedDocIds,
+          target_kb_id: moveTargetKBId,
+          mode: moveMode,
+        }),
+      })
+      setShowMoveDocsModal(false)
+      setSelectedDocIds([])
+      notify(
+        `已${moveMode === 'move' ? '移动' : '复制'} ${res.processed_count} 篇文档至「${res.target_kb_name}」（完整保留 ${res.chunks_transferred} 段向量索引，零重算开销）`,
+      )
+      loadDocs(selectedKB.id)
+      refreshKBs()
+      onReloadGlobal?.()
+    } catch (e: any) {
+      notify(`跨库${moveMode === 'move' ? '移动' : '复制'}失败：${e?.message || '权限不足或网络异常'}`)
     } finally {
       setBatchBusy(false)
     }
@@ -1255,6 +1294,20 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                     >
                       <Tag className="h-3 w-3" />
                       批量打标
+                    </button>
+                    <button
+                      type="button"
+                      disabled={batchBusy}
+                      onClick={() => {
+                        const firstOther = kbs.find((k) => k.id !== selectedKB.id)
+                        setMoveTargetKBId(firstOther?.id || '')
+                        setMoveMode('move')
+                        setShowMoveDocsModal(true)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-md border border-[#0D9468]/30 bg-white px-2 py-0.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                    >
+                      <ArrowRightLeft className="h-3 w-3" />
+                      移动/复制
                     </button>
                     <button
                       type="button"
@@ -2517,6 +2570,89 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                   className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                 >
                   {rechunking ? '重切向量化中...' : '立即重切'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ==================== MOVE / COPY DOCS ACROSS KBS MODAL ==================== */}
+        {showMoveDocsModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
+            <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#1D2129]">跨知识库移动 / 复制（已选 {selectedDocIds.length} 篇）</h3>
+                  <p className="text-[11px] text-[#86909C]">事务级迁移文档与已有向量索引，零重解析、零模型 Token 费用</p>
+                </div>
+                <button type="button" aria-label="关闭跨库移动弹窗" onClick={() => setShowMoveDocsModal(false)} className="text-[#86909C] hover:text-[#1D2129]">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-4 p-5 text-xs">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMoveMode('move')}
+                    className={`flex-1 rounded-lg border px-3 py-2 text-left transition ${
+                      moveMode === 'move'
+                        ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                        : 'border-[#E5E7EB] text-[#4E5969]'
+                    }`}
+                  >
+                    <div className="font-semibold">无损移动</div>
+                    <div className="mt-0.5 text-[10px] opacity-80">从当前库迁出，适合纠正传错部门库</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMoveMode('copy')}
+                    className={`flex-1 rounded-lg border px-3 py-2 text-left transition ${
+                      moveMode === 'copy'
+                        ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                        : 'border-[#E5E7EB] text-[#4E5969]'
+                    }`}
+                  >
+                    <div className="font-semibold">跨库复制</div>
+                    <div className="mt-0.5 text-[10px] opacity-80">保留原库副本，在另一部门库同步复用</div>
+                  </button>
+                </div>
+                <div>
+                  <label htmlFor="kbp-move-target-select" className="mb-1.5 block font-medium text-[#4E5969]">
+                    选择目标知识库
+                  </label>
+                  <select
+                    id="kbp-move-target-select"
+                    name="move_target_kb_id"
+                    value={moveTargetKBId}
+                    onChange={(e) => setMoveTargetKBId(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
+                  >
+                    <option value="">-- 请选择目标知识库 --</option>
+                    {kbs
+                      .filter((k) => k.id !== selectedKB.id)
+                      .map((k) => (
+                        <option key={k.id} value={k.id}>
+                          {k.name}（{k.doc_count} 篇文档）
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => setShowMoveDocsModal(false)}
+                  className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969] hover:bg-[#F7F8FA]"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={batchBusy || !moveTargetKBId}
+                  onClick={applyMoveOrCopyDocs}
+                  className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                >
+                  {batchBusy ? '处理中...' : moveMode === 'move' ? '确认无损移动' : '确认跨库复制'}
                 </button>
               </div>
             </div>

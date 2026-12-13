@@ -486,6 +486,12 @@ check("member blocked online-editing KB doc content -> 403", c == 403, f"got {c}
 c, b, _ = http_req("PUT", "/api/v1/knowledge-bases/kb-finance/documents/doc-nonexistent/content", token=t_sales, body={"content": "hack"})
 check("sales blocked online-editing kb-finance doc content -> 403", c == 403, f"got {c}")
 
+c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-company/documents/move", token=t_fin, body={"doc_ids": ["doc-1"], "target_kb_id": "kb-finance", "mode": "move"})
+check("member blocked moving KB documents across KBs -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-company/documents/move", token=t_sales, body={"doc_ids": ["doc-1"], "target_kb_id": "kb-finance", "mode": "move"})
+check("sales blocked moving KB documents into kb-finance -> 403", c == 403, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

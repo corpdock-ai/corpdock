@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.109] - 2026-12-13
+
+### 新增功能
+- **跨知识库无损移动 / 复制文档（零重算向量治理）**：新增 `POST /api/v1/knowledge-bases/{id}/documents/move` 与知识库批量操作「移动/复制」弹窗；管理员可一键将放错部门库的制度文档无损迁移或跨库复用至另一知识库，PostgreSQL 事务级完整保留已有 pgvector 向量、多模态图引用与父子切片指针（零重新解析与 Embedding 费用），严格双向校验来源库与目标库部门权限，并记录中文审计日志。
+
 ## [0.1.108] - 2026-12-13
 
 ### 验证与工程洁净度

@@ -2456,6 +2456,10 @@ export default function EnterprisePage({ section, agents, models, departments, o
           test_im_outbound: 'IM 群推送连通测试',
           approve_request: '审批放行敏感操作',
           reject_request: '驳回敏感操作申请',
+          edit_kb_doc_content: '在线编辑知识库正文',
+          move_kb_documents: '跨知识库移动文档',
+          copy_kb_documents: '跨知识库复制文档',
+          batch_delete_kb_docs: '批量删除知识库文档',
         }
         const QUICK_FILTERS = [
           { label: '全部记录', kw: '', sec: false },
