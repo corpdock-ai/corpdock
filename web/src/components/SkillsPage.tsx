@@ -4,11 +4,15 @@ import {
   ArrowDown,
   ArrowUp,
   BarChart3,
+  BookOpen,
   CheckCircle2,
+  Code2,
   Download,
   FileCode2,
+  FileSpreadsheet,
   FolderOpen,
   Hand,
+  Layers,
   Lock,
   Plus,
   RefreshCw,
@@ -27,6 +31,7 @@ import { DepartmentItem, SkillItem, UserItem, apiHeaders, apiJSON, downloadWithA
 import { ENTERPRISE_SKILL_TEMPLATES, EnterpriseSkillTemplate } from '../lib/skillTemplates'
 import { buildSkillsHandbookMarkdown } from '../lib/skillsHandbook'
 import PolicyManagerPanel from './PolicyManagerPanel'
+import { Pagination, Switch, usePagination } from './ui'
 
 interface SkillFile {
   path: string
@@ -514,6 +519,37 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
   })
 
   const featuredSkills = skills.filter((s) => s.is_featured && s.enabled)
+  const skillsPager = usePagination(filteredSkills, 10)
+
+  function renderSkillGlyph(cat: string, slug: string) {
+    const hay = `${cat} ${slug}`.toLowerCase()
+    if (hay.includes('数据') || hay.includes('excel') || hay.includes('报表') || hay.includes('财务')) {
+      return (
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+          <FileSpreadsheet className="h-4 w-4" />
+        </div>
+      )
+    }
+    if (hay.includes('制度') || hay.includes('合规') || hay.includes('知识') || hay.includes('policy')) {
+      return (
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-700 border border-sky-200/70">
+          <BookOpen className="h-4 w-4" />
+        </div>
+      )
+    }
+    if (hay.includes('开发') || hay.includes('代码') || hay.includes('sql') || hay.includes('dev')) {
+      return (
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-700 border border-violet-200/70">
+          <Code2 className="h-4 w-4" />
+        </div>
+      )
+    }
+    return (
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 border border-amber-200/70">
+        <Layers className="h-4 w-4" />
+      </div>
+    )
+  }
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
@@ -735,7 +771,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F2F3F5]">
-                {filteredSkills.map((sk) => {
+                {skillsPager.items.map((sk) => {
                   const isBlocked = sk.scan_status === 'blocked' && !sk.scan_override_by
                   return (
                     <tr key={sk.id} className="hover:bg-[#FAFBFC]">
@@ -756,9 +792,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                       </td>
                       <td className="max-w-sm px-3 py-3">
                         <div className="flex items-start gap-2.5">
-                          <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
-                            <Sparkles className="h-4 w-4" />
-                          </div>
+                          {renderSkillGlyph(sk.category || '', sk.slug || '')}
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
                               <button onClick={() => openSkillIDE(sk)} className="truncate hover:text-[#0B7A56]">
@@ -835,16 +869,13 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                         {sk.bound_agent_count ?? 0} 个助手 · {sk.invoke_count ?? 0} 次调用
                       </td>
                       <td className="px-3 py-3">
-                        <input
+                        <Switch
                           id={`skill-toggle-${sk.id}`}
-                          name={`skill_toggle_${sk.id}`}
-                          aria-label={isBlocked ? `技能 ${sk.name} 命中高危扫描不可启用` : `启用或停用技能 ${sk.name}`}
-                          type="checkbox"
+                          size="sm"
                           disabled={isBlocked}
                           checked={sk.enabled}
-                          title={isBlocked ? '命中高危扫描阻断，不可直接启用' : '启用或停用技能'}
+                          ariaLabel={isBlocked ? `技能 ${sk.name} 命中高危扫描不可启用` : `启用或停用技能 ${sk.name}`}
                           onChange={() => toggleSkillEnabled(sk)}
-                          className="h-4 w-4 accent-[#0D9468] disabled:cursor-not-allowed disabled:opacity-40"
                         />
                       </td>
                       <td className="px-3 py-3 text-right">
@@ -876,6 +907,13 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                 })}
               </tbody>
             </table>
+            <Pagination
+              total={skillsPager.total}
+              page={skillsPager.page}
+              pageSize={skillsPager.pageSize}
+              onPageChange={skillsPager.setPage}
+              onPageSizeChange={skillsPager.setPageSize}
+            />
           </div>
         </div>
       )}
@@ -890,17 +928,16 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                 <div className="text-[11px] text-[#86909C]">配置员工工作台技能市场顶部置顶推荐的精选技能（上限 20 个）</div>
               </div>
               <div className="flex items-center gap-4 text-xs">
-                <label className="inline-flex items-center gap-1.5 font-medium text-[#1D2129]">
-                  <input
+                <div className="inline-flex items-center gap-2 font-medium text-[#1D2129]">
+                  <Switch
                     id="skills-featured-enabled"
-                    name="featured_skills_enabled"
-                    type="checkbox"
+                    size="sm"
                     checked={secCfg.featured_skills_enabled !== false}
-                    onChange={(e) => saveSecPatch({ featured_skills_enabled: e.target.checked })}
-                    className="accent-[#0D9468]"
+                    onChange={(next) => saveSecPatch({ featured_skills_enabled: next })}
+                    ariaLabel="精选技能显示在客户端"
                   />
-                  显示在客户端
-                </label>
+                  <span>显示在客户端</span>
+                </div>
                 <span className="rounded-full bg-[#EEF7F3] px-2.5 py-0.5 font-medium text-[#0B7A56]">
                   当前精选 {featuredSkills.length} / {secCfg.featured_skills_limit || 20}
                 </span>
@@ -1204,6 +1241,13 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                 ))}
               </tbody>
             </table>
+            <Pagination
+              total={skillsPager.total}
+              page={skillsPager.page}
+              pageSize={skillsPager.pageSize}
+              onPageChange={skillsPager.setPage}
+              onPageSizeChange={skillsPager.setPageSize}
+            />
           </div>
         </div>
       )}

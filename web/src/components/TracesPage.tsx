@@ -32,6 +32,8 @@ import {
   formatMs,
 } from '../lib/api'
 import { buildTracesExportCSV, computeCacheHitSummary, isSlowTrace, summarizeSpanBreakdown } from '../lib/traceAnalytics'
+import { paginateItems } from '../lib/pagination'
+import { BrandIcon, Pagination, SearchableSelect, detectChannelBrand } from './ui'
 
 interface Props {
   agents: AgentItem[]
@@ -97,6 +99,11 @@ export default function TracesPage({
   const [subagentOnly, setSubagentOnly] = useState(false)
   const [compactionOnly, setCompactionOnly] = useState(false)
   const [keyword, setKeyword] = useState('')
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
+  const [tracePage, setTracePage] = useState(1)
+  const [tracePageSize, setTracePageSize] = useState(15)
+  const [sessionPage, setSessionPage] = useState(1)
+  const [sessionPageSize, setSessionPageSize] = useState(15)
 
   // Promote Trace -> Eval Suite Case modal (Trace -> Regression Flywheel)
   const [showPromoteModal, setShowPromoteModal] = useState(false)
@@ -1077,174 +1084,197 @@ export default function TracesPage({
         </div>
       </div>
 
-      {/* Multi-Filter Bar */}
-      <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-3.5">
-        <select
-          id="traces-filter-agent"
-          name="agent_id"
-          aria-label="按智能体筛选"
-          value={agentId}
-          onChange={(e) => setAgentId(e.target.value)}
-          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
-        >
-          <option value="">全部助手</option>
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <input
-          id="traces-filter-user"
-          name="user_id"
-          aria-label="按用户 ID 筛选"
-          value={userId}
-          onChange={(e) => setUserId(e.target.value)}
-          placeholder="用户 ID (如 user-admin)"
-          className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
-        />
-        <input
-          id="traces-filter-session"
-          name="session_id"
-          aria-label="按 Session ID 筛选"
-          value={sessionId}
-          onChange={(e) => setSessionId(e.target.value)}
-          placeholder="Session ID"
-          className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
-        />
-        <input
-          id="traces-filter-trace"
-          name="trace_id"
-          aria-label="按 Trace ID 筛选"
-          value={traceId}
-          onChange={(e) => setTraceId(e.target.value)}
-          placeholder="Trace ID"
-          className="h-8 w-48 rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
-        />
-        <select
-          id="traces-filter-channel"
-          name="channel"
-          aria-label="按来源渠道筛选"
-          value={channelFilter}
-          onChange={(e) => setChannelFilter(e.target.value)}
-          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
-        >
-          <option value="">全部渠道</option>
-          <option value="web">Web 工作台</option>
-          <option value="feishu">飞书</option>
-          <option value="dingtalk">钉钉</option>
-          <option value="wecom">企业微信</option>
-          <option value="openai_api">OpenAI API 网关</option>
-          <option value="cron">定时自动化</option>
-          <option value="eval">回归评测</option>
-        </select>
-        <select
-          id="traces-filter-status"
-          name="status"
-          aria-label="按执行状态筛选"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as any)}
-          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
-        >
-          <option value="">全部状态</option>
-          <option value="success">仅看成功</option>
-          <option value="error">仅看异常</option>
-        </select>
-        <select
-          id="traces-filter-feedback"
-          name="feedback"
-          aria-label="按员工反馈筛选"
-          value={feedbackFilter}
-          onChange={(e) => setFeedbackFilter(e.target.value as any)}
-          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
-        >
-          <option value="">全部反馈</option>
-          <option value="up">仅看 👍 点赞</option>
-          <option value="down">仅看 👎 待改进</option>
-        </select>
-        <input
-          id="traces-filter-keyword"
-          name="keyword"
-          aria-label="搜索问答关键词或模型"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-          placeholder="搜索问答关键词 / 模型..."
-          className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
-        />
-        <button
-          type="button"
-          onClick={() => setSlowOnly((v) => !v)}
-          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
-            slowOnly
-              ? 'border-amber-300 bg-amber-50 text-amber-800'
-              : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-amber-300 hover:text-amber-700'
-          }`}
-          title="筛选端到端耗时 ≥ 5 秒的慢调用记录"
-        >
-          <Clock className="h-3 w-3" />
-          慢响应 (&gt;5s)
-        </button>
-        <button
-          type="button"
-          onClick={() => setHitlOnly((v) => !v)}
-          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
-            hitlOnly
-              ? 'border-rose-300 bg-rose-50 text-rose-700'
-              : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-rose-300 hover:text-rose-700'
-          }`}
-          title="筛选触发了人工确认或高危审批的调用记录"
-        >
-          含人工确认
-        </button>
-        <button
-          type="button"
-          onClick={() => setSubagentOnly((v) => !v)}
-          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
-            subagentOnly
-              ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-              : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-indigo-300 hover:text-indigo-700'
-          }`}
-          title="筛选触发了隔离只读子专家委派的调用记录"
-        >
-          含子专家委派
-        </button>
-        <button
-          type="button"
-          onClick={() => setCompactionOnly((v) => !v)}
-          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
-            compactionOnly
-              ? 'border-sky-300 bg-sky-50 text-sky-700'
-              : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-sky-300 hover:text-sky-700'
-          }`}
-          title="筛选触发了上下文自动剪枝压缩或溢出自愈的调用记录"
-        >
-          含上下文压缩
-        </button>
-        <div className="ml-auto flex items-center gap-2">
+      {/* Clean Single-Row Primary Filter Bar + Collapsible Advanced Filters */}
+      <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-3.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[200px] flex-1 max-w-xs">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#8E95A2]" />
+            <input
+              id="traces-filter-keyword"
+              name="keyword"
+              aria-label="搜索问答关键词或模型"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="搜索问答关键词 / 模型..."
+              className="h-8 w-full rounded-lg border border-black/[0.11] bg-white pl-8 pr-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
+            />
+          </div>
+          <SearchableSelect
+            id="traces-filter-agent"
+            ariaLabel="按智能体筛选"
+            size="sm"
+            allowClear
+            clearLabel="全部助手"
+            placeholder="全部助手"
+            searchPlaceholder="搜索助手..."
+            className="w-40"
+            value={agentId}
+            onChange={(val) => setAgentId(val)}
+            options={agents.map((a) => ({ value: a.id, label: a.name, sublabel: a.slug }))}
+          />
+          <SearchableSelect
+            id="traces-filter-channel"
+            ariaLabel="按来源渠道筛选"
+            size="sm"
+            searchable={false}
+            className="w-36"
+            value={channelFilter}
+            onChange={(val) => setChannelFilter(val)}
+            options={[
+              { value: '', label: '全部渠道' },
+              { value: 'web', label: 'Web 工作台', icon: <BrandIcon brand="web" size={14} /> },
+              { value: 'feishu', label: '飞书', icon: <BrandIcon brand="feishu" size={14} /> },
+              { value: 'dingtalk', label: '钉钉', icon: <BrandIcon brand="dingtalk" size={14} /> },
+              { value: 'wecom', label: '企业微信', icon: <BrandIcon brand="wecom" size={14} /> },
+              { value: 'openai_api', label: 'OpenAI API', icon: <BrandIcon brand="openai" size={14} /> },
+              { value: 'cron', label: '定时自动化' },
+              { value: 'eval', label: '回归评测' },
+            ]}
+          />
+          <SearchableSelect
+            id="traces-filter-status"
+            ariaLabel="按执行状态筛选"
+            size="sm"
+            searchable={false}
+            className="w-28"
+            value={statusFilter}
+            onChange={(val) => setStatusFilter(val as any)}
+            options={[
+              { value: '', label: '全部状态' },
+              { value: 'success', label: '仅看成功' },
+              { value: 'error', label: '仅看异常' },
+            ]}
+          />
           <button
             type="button"
-            disabled={filteredTraces.length === 0}
-            onClick={exportFilteredTracesCSV}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+            onClick={() => setShowAdvancedFilters((v) => !v)}
+            className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+              showAdvancedFilters || userId || sessionId || traceId || feedbackFilter || slowOnly || hitlOnly || subagentOnly || compactionOnly
+                ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                : 'border-black/[0.11] bg-white text-[#52525B] hover:border-black/[0.22]'
+            }`}
           >
-            <Download className="h-3 w-3" />
-            导出 CSV ({filteredTraces.length})
+            高级筛选
+            {(userId || sessionId || traceId || feedbackFilter || slowOnly || hitlOnly || subagentOnly || compactionOnly) && (
+              <span className="h-1.5 w-1.5 rounded-full bg-[#0D9468]" />
+            )}
           </button>
-          <button
-            onClick={resetFilters}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
-          >
-            <RotateCcw className="h-3 w-3" />
-            重置
-          </button>
-          <button
-            onClick={() => fetchTraces()}
-            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56]"
-          >
-            <Search className="h-3.5 w-3.5" />
-            搜索
-          </button>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              type="button"
+              disabled={filteredTraces.length === 0}
+              onClick={exportFilteredTracesCSV}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-40"
+            >
+              <Download className="h-3 w-3" />
+              导出 CSV ({filteredTraces.length})
+            </button>
+            <button
+              onClick={resetFilters}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
+            >
+              <RotateCcw className="h-3 w-3" />
+              重置
+            </button>
+            <button
+              onClick={() => fetchTraces()}
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56]"
+            >
+              <Search className="h-3.5 w-3.5" />
+              搜索
+            </button>
+          </div>
         </div>
+
+        {showAdvancedFilters && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#F0F1F3] pt-3">
+            <input
+              id="traces-filter-user"
+              name="user_id"
+              aria-label="按用户 ID 筛选"
+              value={userId}
+              onChange={(e) => setUserId(e.target.value)}
+              placeholder="用户 ID (如 user-admin)"
+              className="h-8 w-40 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] px-2.5 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+            />
+            <input
+              id="traces-filter-session"
+              name="session_id"
+              aria-label="按 Session ID 筛选"
+              value={sessionId}
+              onChange={(e) => setSessionId(e.target.value)}
+              placeholder="Session ID"
+              className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] px-2.5 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+            />
+            <input
+              id="traces-filter-trace"
+              name="trace_id"
+              aria-label="按 Trace ID 筛选"
+              value={traceId}
+              onChange={(e) => setTraceId(e.target.value)}
+              placeholder="Trace ID"
+              className="h-8 w-44 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] px-2.5 font-mono text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+            />
+            <select
+              id="traces-filter-feedback"
+              name="feedback"
+              aria-label="按员工反馈筛选"
+              value={feedbackFilter}
+              onChange={(e) => setFeedbackFilter(e.target.value as any)}
+              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
+            >
+              <option value="">全部反馈</option>
+              <option value="up">仅看 👍 点赞</option>
+              <option value="down">仅看 👎 待改进</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => setSlowOnly((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+                slowOnly
+                  ? 'border-amber-300 bg-amber-50 text-amber-800'
+                  : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-amber-300 hover:text-amber-700'
+              }`}
+              title="筛选端到端耗时 ≥ 5 秒的慢调用记录"
+            >
+              <Clock className="h-3 w-3" />
+              慢响应 (&gt;5s)
+            </button>
+            <button
+              type="button"
+              onClick={() => setHitlOnly((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+                hitlOnly
+                  ? 'border-rose-300 bg-rose-50 text-rose-700'
+                  : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-rose-300 hover:text-rose-700'
+              }`}
+            >
+              含人工确认
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubagentOnly((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+                subagentOnly
+                  ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                  : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-indigo-300 hover:text-indigo-700'
+              }`}
+            >
+              含子专家委派
+            </button>
+            <button
+              type="button"
+              onClick={() => setCompactionOnly((v) => !v)}
+              className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+                compactionOnly
+                  ? 'border-sky-300 bg-sky-50 text-sky-700'
+                  : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-sky-300 hover:text-sky-700'
+              }`}
+            >
+              含上下文压缩
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 4 KPI Summary Cards */}
@@ -1322,7 +1352,7 @@ export default function TracesPage({
                     </td>
                   </tr>
                 ) : (
-                  filteredTraces.map((tr) => (
+                  paginateItems(filteredTraces, tracePage, tracePageSize).items.map((tr) => (
                     <tr key={tr.id} className="hover:bg-[#F7F8FA]/80">
                       <td className="max-w-[290px] px-3.5 py-3">
                         <div className="flex items-start gap-2">
@@ -1409,7 +1439,8 @@ export default function TracesPage({
                           <User className="h-3 w-3 text-[#86909C]" />
                           {tr.user_id}
                         </div>
-                        <span className="mt-0.5 inline-block rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] uppercase text-[#4E5969]">
+                        <span className="mt-0.5 inline-flex items-center gap-1 rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] uppercase text-[#4E5969]">
+                          <BrandIcon brand={detectChannelBrand(tr.channel)} size={11} />
                           {tr.channel}
                         </span>
                       </td>
@@ -1431,6 +1462,17 @@ export default function TracesPage({
               </tbody>
             </table>
           </div>
+          <Pagination
+            total={filteredTraces.length}
+            page={paginateItems(filteredTraces, tracePage, tracePageSize).page}
+            pageSize={tracePageSize}
+            onPageChange={setTracePage}
+            onPageSizeChange={(sz) => {
+              setTracePageSize(sz)
+              setTracePage(1)
+            }}
+            pageSizeOptions={[15, 30, 50]}
+          />
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
@@ -1447,7 +1489,7 @@ export default function TracesPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F2F3F5]">
-                {sessions.map((s) => (
+                {paginateItems(sessions, sessionPage, sessionPageSize).items.map((s) => (
                   <tr key={s.id} className="hover:bg-[#F7F8FA]/80">
                     <td className="px-4 py-3">
                       <div className="font-medium text-[#1D2129]">{s.title || '未命名任务会话'}</div>
@@ -1455,7 +1497,8 @@ export default function TracesPage({
                     </td>
                     <td className="px-4 py-3 text-[#1D2129]">{s.agent_name || s.agent_id}</td>
                     <td className="px-4 py-3">
-                      <span className="rounded bg-[#F2F3F5] px-2 py-0.5 text-[10px] font-medium uppercase text-[#4E5969]">
+                      <span className="inline-flex items-center gap-1 rounded bg-[#F2F3F5] px-2 py-0.5 text-[10px] font-medium uppercase text-[#4E5969]">
+                        <BrandIcon brand={detectChannelBrand(s.channel)} size={11} />
                         {s.channel}
                       </span>
                     </td>
@@ -1495,6 +1538,17 @@ export default function TracesPage({
               </tbody>
             </table>
           </div>
+          <Pagination
+            total={sessions.length}
+            page={paginateItems(sessions, sessionPage, sessionPageSize).page}
+            pageSize={sessionPageSize}
+            onPageChange={setSessionPage}
+            onPageSizeChange={(sz) => {
+              setSessionPageSize(sz)
+              setSessionPage(1)
+            }}
+            pageSizeOptions={[15, 30, 50]}
+          />
         </div>
       )}
 

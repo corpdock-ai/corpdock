@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Globe, PlayCircle, Save } from 'lucide-react'
 import { apiJSON } from '../lib/api'
+import { BrandIcon, Switch } from './ui'
 
 const PROVIDERS = [
   { id: 'searxng', badge: 'S', name: 'SearXNG（内网自部署 · 推荐）', desc: 'docker-compose 已内置 corpdock-searxng，免 API Key，零第三方数据出境' },
@@ -107,25 +108,20 @@ export default function WebSearchSettingsPanel() {
         </p>
       </div>
 
-      <label
-        htmlFor="web-search-enabled"
-        className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-4 py-3.5"
-      >
+      <div className="flex items-center justify-between gap-4 rounded-xl border border-[#EAECEF] bg-white px-4 py-3.5">
         <div>
           <div className="text-xs font-semibold text-[#1D2129]">启用企业联网搜索工具（web_search / web_fetch）</div>
           <div className="mt-0.5 text-[11px] text-[#86909C]">
-            关闭后智能体将严格仅检索企业内部知识库与 团队文档，完全不访问公网
+            关闭后智能体将严格仅检索企业内部知识库与团队文档，完全不访问公网
           </div>
         </div>
-        <input
+        <Switch
           id="web-search-enabled"
-          name="web_search_enabled"
-          type="checkbox"
-          className="h-4 w-4 accent-[#0D9468]"
+          ariaLabel="启用企业联网搜索工具"
           checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
+          onChange={(next) => setEnabled(next)}
         />
-      </label>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         {PROVIDERS.map((p) => {
@@ -141,13 +137,17 @@ export default function WebSearchSettingsPanel() {
                   : 'border-[#EAECEF] bg-white hover:border-[#0D9468]/50'
               }`}
             >
-              <div
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${
-                  active ? 'bg-[#0D9468] text-white' : 'bg-[#F2F3F5] text-[#4E5969]'
-                }`}
-              >
-                {p.badge}
-              </div>
+              {p.id === 'searxng' ? (
+                <BrandIcon brand="searxng" size={32} />
+              ) : (
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${
+                    active ? 'bg-[#0D9468] text-white' : 'bg-[#F2F3F5] text-[#4E5969]'
+                  }`}
+                >
+                  {p.badge}
+                </div>
+              )}
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-[#1D2129]">{p.name}</div>
                 <div className="mt-0.5 text-[11px] text-[#64748B]">{p.desc}</div>

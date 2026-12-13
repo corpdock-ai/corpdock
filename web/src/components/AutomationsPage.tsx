@@ -6,7 +6,6 @@ import {
   Download,
   ExternalLink,
   History,
-  Pause,
   Pencil,
   Play,
   Plus,
@@ -26,6 +25,7 @@ import {
 } from '../lib/api'
 import { describeCronCN, parseCronPreview } from '../lib/cronPreview'
 import { buildAutomationRunsCSV, summarizeAutomationRuns } from '../lib/automationAnalytics'
+import { BrandIcon, Pagination, SearchableSelect, Switch, detectChannelBrand, usePagination } from './ui'
 
 function channelLabelCN(c: string): string {
   switch ((c || '').toLowerCase()) {
@@ -324,6 +324,16 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
 
   const agentName = (id: string) => (!id ? '通用全能企业助手' : agents.find((a) => a.id === id)?.name || id)
 
+  const filteredAutos = items.filter((a) => {
+    if (autoStatusFilter === 'enabled' && !a.enabled) return false
+    if (autoStatusFilter === 'paused' && a.enabled) return false
+    if (autoStatusFilter === 'failed' && a.last_status !== 'failed') return false
+    const kw = autoSearch.trim().toLowerCase()
+    if (kw && !a.name.toLowerCase().includes(kw) && !a.prompt.toLowerCase().includes(kw)) return false
+    return true
+  })
+  const autosPager = usePagination(filteredAutos, 8)
+
   return (
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -425,16 +435,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
             </div>
           </div>
         )}
-        {items
-          .filter((a) => {
-            if (autoStatusFilter === 'enabled' && !a.enabled) return false
-            if (autoStatusFilter === 'paused' && a.enabled) return false
-            if (autoStatusFilter === 'failed' && a.last_status !== 'failed') return false
-            const kw = autoSearch.trim().toLowerCase()
-            if (kw && !a.name.toLowerCase().includes(kw) && !a.prompt.toLowerCase().includes(kw)) return false
-            return true
-          })
-          .map((a) => (
+        {autosPager.items.map((a) => (
           <div
             key={a.id}
             className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5"
@@ -481,15 +482,17 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                     )
                   })()}
                 </div>
-                <button
-                  onClick={() => toggleEnable(a)}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                    a.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
-                  }`}
-                >
-                  {a.enabled ? <Clock className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
-                  {a.enabled ? '调度中' : '已暂停'}
-                </button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className={`text-[11px] font-medium ${a.enabled ? 'text-[#0B7A56]' : 'text-[#8E95A2]'}`}>
+                    {a.enabled ? '调度中' : '已暂停'}
+                  </span>
+                  <Switch
+                    size="sm"
+                    checked={a.enabled}
+                    onChange={() => toggleEnable(a)}
+                    ariaLabel={`切换定时任务 ${a.name} 启用状态`}
+                  />
+                </div>
               </div>
 
               <div className="rounded-lg bg-[#F7F8FA] p-3 text-xs leading-relaxed text-[#4E5969] line-clamp-3">
@@ -498,8 +501,12 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
 
               <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
                 {(a.push_channels || []).map((c) => (
-                  <span key={c} className="rounded border border-[#E5E7EB] bg-white px-2 py-0.5 text-[#4E5969]">
-                    推送：{channelLabelCN(c)}
+                  <span
+                    key={c}
+                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[#4E5969]"
+                  >
+                    <BrandIcon brand={detectChannelBrand(c)} size={12} />
+                    {channelLabelCN(c)}
                   </span>
                 ))}
                 {(a.webhook_targets || []).map((w, i) => (
@@ -575,6 +582,18 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
             </div>
           </div>
         ))}
+        {autosPager.total > autosPager.pageSize && (
+          <div className="col-span-full overflow-hidden rounded-xl border border-black/[0.07] bg-white">
+            <Pagination
+              total={autosPager.total}
+              page={autosPager.page}
+              pageSize={autosPager.pageSize}
+              onPageChange={autosPager.setPage}
+              onPageSizeChange={autosPager.setPageSize}
+              pageSizeOptions={[8, 16, 32]}
+            />
+          </div>
+        )}
         {items.length === 0 && (
           <div className="col-span-2 space-y-4 rounded-2xl border border-dashed border-black/[0.12] bg-[#FAFAFB] p-6">
             <div className="text-center">
@@ -664,20 +683,21 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                 </div>
                 <div>
                   <label htmlFor="auto-task-agent" className="mb-1 block font-medium text-[#4E5969]">执行智能体</label>
-                  <select
+                  <SearchableSelect
                     id="auto-task-agent"
-                    name="agent_id"
+                    ariaLabel="选择执行智能体"
+                    allowClear
+                    clearLabel="通用全能企业助手（默认）"
+                    placeholder="通用全能企业助手（默认）"
+                    searchPlaceholder="搜索智能体..."
                     value={fAgentId}
-                    onChange={(e) => setFAgentId(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
-                  >
-                    <option value="">通用全能企业助手（默认）</option>
-                    {agents.map((ag) => (
-                      <option key={ag.id} value={ag.id}>
-                        {ag.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setFAgentId(val)}
+                    options={agents.map((ag) => ({
+                      value: ag.id,
+                      label: ag.name,
+                      sublabel: ag.slug,
+                    }))}
+                  />
                 </div>
               </div>
 

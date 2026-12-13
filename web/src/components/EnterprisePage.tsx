@@ -40,6 +40,15 @@ import {
 import { buildSecurityRadarMarkdown } from '../lib/securityRadarReport'
 import { buildOrgRosterCSV } from '../lib/orgRosterExport'
 import { creditsToUsd, formatCredits, usdToCredits } from '../lib/credits'
+import { paginateItems } from '../lib/pagination'
+import {
+  ActionMenu,
+  BrandIcon,
+  Pagination,
+  SearchableSelect,
+  Switch,
+  detectChannelBrand,
+} from './ui'
 
 export type EnterpriseSection = 'models' | 'modules' | 'channels' | 'org' | 'audit'
 
@@ -175,6 +184,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [editBudget, setEditBudget] = useState(30000)
   const [orgDeptFilter, setOrgDeptFilter] = useState('')
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
+  const [orgPage, setOrgPage] = useState(1)
+  const [orgPageSize, setOrgPageSize] = useState(10)
+  const [auditPage, setAuditPage] = useState(1)
+  const [auditPageSize, setAuditPageSize] = useState(15)
+  const [activeChannelPlat, setActiveChannelPlat] = useState<string>('')
+  const [showImGuide, setShowImGuide] = useState(false)
   const [batchDeptId, setBatchDeptId] = useState('')
   const [batchBudgetStr, setBatchBudgetStr] = useState('')
   const [batchTransferBusy, setBatchTransferBusy] = useState(false)
@@ -888,41 +903,99 @@ export default function EnterprisePage({ section, agents, models, departments, o
         </div>
       )}
 
-      {/* ==================== CHANNELS ==================== */}
-      {section === 'channels' && (
+      {/* ==================== CHANNELS (Spacious Master-Detail Studio) ==================== */}
+      {section === 'channels' && (() => {
+        const selectedPlat =
+          channels.find((c) => c.platform === activeChannelPlat)?.platform ||
+          channels[0]?.platform ||
+          'feishu'
+        const activeIdx = Math.max(
+          0,
+          channels.findIndex((c) => c.platform === selectedPlat),
+        )
+        const ch = channels[activeIdx]
+        return (
         <div className="space-y-5">
-          {/* Quick 3-IM Setup Guide Strip */}
-          <div className="rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="font-semibold text-[#0B7A56]">三端办公群 3 分钟快速接入说明（飞书 / 钉钉免公网 IP）</div>
-              <div className="flex items-center gap-2">
-                <span className="hidden text-[11px] text-[#52525B] md:inline">填好 App ID 与 Secret 点击「保存配置」→「连通真测」即可上线</span>
-                <button
-                  type="button"
-                  disabled={triHealthBusy}
-                  onClick={async () => {
-                    setTriHealthBusy(true)
-                    try {
-                      const res = await apiJSON<any>('/api/v1/channels/health-check', { method: 'POST' })
-                      setTriHealthRes(res)
-                      notify(`三端 IM 巡检完成：${res.ready_count}/${res.total_count} 端已就绪`)
-                    } catch (e: any) {
-                      notify('三端巡检失败：' + (e?.message || '请稍后重试'))
-                    } finally {
-                      setTriHealthBusy(false)
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  {triHealthBusy ? '巡检中...' : '一键巡检三端状态'}
-                </button>
+          {/* Top Action Strip + Collapsible 3-Min Setup Guide */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.07] bg-[#F8FAFC] px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-[#18181B]">三端办公群融合接入</span>
+              <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56]">
+                飞书 / 钉钉免公网 IP
+              </span>
+              <span className="hidden text-[11px] text-[#71717A] md:inline">
+                点击下方任意平台卡片即可展开清爽双栏配置，无需在窄列里翻找
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowImGuide((v) => !v)}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-3 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+              >
+                {showImGuide ? '收起接入指引' : '查看 3 分钟接入指引'}
+              </button>
+              <button
+                type="button"
+                disabled={triHealthBusy}
+                onClick={async () => {
+                  setTriHealthBusy(true)
+                  try {
+                    const res = await apiJSON<any>('/api/v1/channels/health-check', { method: 'POST' })
+                    setTriHealthRes(res)
+                    notify(`三端 IM 巡检完成：${res.ready_count}/${res.total_count} 端已就绪`)
+                  } catch (e: any) {
+                    notify('三端巡检失败：' + (e?.message || '请稍后重试'))
+                  } finally {
+                    setTriHealthBusy(false)
+                  }
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" />
+                {triHealthBusy ? '巡检中...' : '一键巡检三端状态'}
+              </button>
+            </div>
+          </div>
+
+          {showImGuide && (
+            <div className="grid gap-3 rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-[11.5px] text-[#3F3F46] md:grid-cols-3">
+              <div className="rounded-xl border border-black/[0.06] bg-white p-3.5">
+                <div className="flex items-center gap-2 font-semibold text-[#18181B]">
+                  <BrandIcon brand="feishu" size={16} />
+                  1. 飞书自建应用
+                </div>
+                <p className="mt-1.5 leading-relaxed text-[#71717A]">
+                  飞书开放平台创建企业自建应用 → 开启机器人能力 → 事件订阅选「使用长连接接收事件」→ 填入 App ID / Secret。
+                </p>
+              </div>
+              <div className="rounded-xl border border-black/[0.06] bg-white p-3.5">
+                <div className="flex items-center gap-2 font-semibold text-[#18181B]">
+                  <BrandIcon brand="dingtalk" size={16} />
+                  2. 钉钉企业应用
+                </div>
+                <p className="mt-1.5 leading-relaxed text-[#71717A]">
+                  钉钉开放平台新建内部应用 → 消息接收模式选「Stream 模式」→ 复制 Client ID / Secret 填入即可免公网接入。
+                </p>
+              </div>
+              <div className="rounded-xl border border-black/[0.06] bg-white p-3.5">
+                <div className="flex items-center gap-2 font-semibold text-[#18181B]">
+                  <BrandIcon brand="wecom" size={16} />
+                  3. 企业微信机器人
+                </div>
+                <p className="mt-1.5 leading-relaxed text-[#71717A]">
+                  企微管理后台新建自建应用或群机器人 → 粘贴 Webhook 地址做主动推送与审批卡片，或在下方绑定回调接收群聊提问。
+                </p>
               </div>
             </div>
-            {triHealthRes && (
-              <div className="mt-2.5 grid gap-2 rounded-xl border border-[#C5E6D8] bg-white p-3 md:grid-cols-3">
-                {triHealthRes.items.map((it) => (
-                  <div key={it.platform} className="space-y-1 text-[11px]">
+          )}
+
+          {triHealthRes && (
+            <div className="grid gap-3 rounded-2xl border border-[#C5E6D8] bg-white p-4 md:grid-cols-3">
+              {triHealthRes.items.map((it) => (
+                <div key={it.platform} className="flex items-start gap-2.5 rounded-xl bg-[#FAFAFB] p-3 text-[11px]">
+                  <BrandIcon brand={detectChannelBrand(it.platform)} size={18} withBadge />
+                  <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center justify-between gap-1">
                       <span className="font-semibold text-[#18181B]">{it.label}</span>
                       <span
@@ -941,383 +1014,372 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       已绑定 {it.bound_users} 人 · {it.missing_items.length > 0 ? it.missing_items.slice(0, 2).join(' / ') : '核心参数齐全'}
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-            <div className="mt-2.5 grid gap-2.5 text-[11px] text-[#3F3F46] md:grid-cols-3">
-              <div className="rounded-xl border border-black/[0.06] bg-white p-3">
-                <div className="font-semibold text-[#18181B]">1. 飞书自建应用</div>
-                <p className="mt-1 leading-relaxed text-[#71717A]">
-                  飞书开放平台创建企业自建应用 → 开启机器人能力 → 事件订阅选「使用长连接接收事件」→ 填入 App ID / Secret。
-                </p>
-              </div>
-              <div className="rounded-xl border border-black/[0.06] bg-white p-3">
-                <div className="font-semibold text-[#18181B]">2. 钉钉企业应用</div>
-                <p className="mt-1 leading-relaxed text-[#71717A]">
-                  钉钉开放平台新建内部应用 → 消息接收模式选「Stream 模式」→ 复制 Client ID / Secret 填入下方即可免公网接入。
-                </p>
-              </div>
-              <div className="rounded-xl border border-black/[0.06] bg-white p-3">
-                <div className="font-semibold text-[#18181B]">3. 企业微信机器人</div>
-                <p className="mt-1 leading-relaxed text-[#71717A]">
-                  企微管理后台新建自建应用或群机器人 → 粘贴 Webhook 地址做主动推送与审批卡片，或在下方绑定回调接收群聊提问。
-                </p>
-              </div>
+                </div>
+              ))}
             </div>
-          </div>
+          )}
 
-          <div className="grid gap-4 md:grid-cols-3">
-            {channels.map((ch, idx) => (
-              <div key={ch.id} className="flex flex-col justify-between space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
-                        <MessageSquare className="h-4 w-4" />
+          {/* 3 Clean Platform Selector Cards with Real Brand Icons */}
+          <div className="grid gap-3 md:grid-cols-3">
+            {channels.map((item) => {
+              const isSelected = item.platform === selectedPlat
+              const info = bridgePlatforms.find((b) => b.platform === item.platform)
+              const lcState = info?.longconn?.state || 'stopped'
+              const isConnected = lcState === 'connected'
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveChannelPlat(item.platform)}
+                  className={`flex items-start justify-between gap-3 rounded-2xl border p-4 text-left transition ${
+                    isSelected
+                      ? 'border-[#0D9468] bg-[#F6FBF9] ring-2 ring-[#0D9468]/15'
+                      : 'border-black/[0.08] bg-white hover:border-black/[0.18]'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <BrandIcon brand={detectChannelBrand(item.platform)} size={22} withBadge />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-semibold text-[#18181B]">{item.name}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#71717A]">
+                        <span>绑定 {info?.bound_count ?? 0} 人</span>
+                        <span>·</span>
+                        <span>会话 {info?.session_count ?? 0} 次</span>
                       </div>
-                      <span className="truncate text-sm font-semibold text-[#1D2129]" title={ch.name}>{ch.name}</span>
                     </div>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
                     <span
-                      title={`协议模式：${ch.mode}`}
-                      className="shrink-0 rounded-full bg-[#F2F3F5] px-2 py-0.5 text-[10px] font-medium text-[#4E5969]"
+                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                        isConnected
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : item.enabled
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                            : 'bg-[#F2F3F5] text-[#64748B]'
+                      }`}
                     >
-                      {ch.platform === 'wecom' ? '智能机器人' : '免公网长连接'}
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isConnected ? 'bg-emerald-500' : item.enabled ? 'bg-[#0D9468]' : 'bg-[#A1A1AA]'
+                        }`}
+                      />
+                      {isConnected ? '长连接在线' : item.enabled ? '已启用' : '未启用'}
+                    </span>
+                    <span className="text-[10px] text-[#8E95A2]">
+                      {item.platform === 'wecom' ? '智能机器人' : '免公网长连接'}
                     </span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-[#86909C]">
-                    员工直接在 {ch.name} 群聊或私聊 @助手 即可查询公司资料与处理文档，免安装客户端。
-                  </p>
+                </button>
+              )
+            })}
+          </div>
 
-                  <div className="space-y-2.5 text-xs">
-                    <div>
-                      <label htmlFor={`ch-${ch.platform}-app-id`} className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-                        App ID / Bot ID
-                      </label>
+          {/* Spacious 2-Column Single-Platform Configuration Studio */}
+          {ch && (
+            <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-[0_1px_3px_rgba(16,24,40,0.03)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F0F1F3] bg-[#FAFAFB] px-6 py-4">
+                <div className="flex items-center gap-3">
+                  <BrandIcon brand={detectChannelBrand(ch.platform)} size={22} withBadge />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-semibold text-[#18181B]">{ch.name} 接入配置</h3>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#52525B] border border-black/[0.06]">
+                        {ch.platform === 'wecom' ? 'Webhook / 回调模式' : '免公网 IP 长连接'}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#71717A]">
+                      员工直接在 {ch.name} 群聊或私聊 @助手 即可查知识库、跑表格并审批高危动作。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2.5 text-xs">
+                  <span className="font-medium text-[#52525B]">启用该渠道</span>
+                  <Switch
+                    id={`ch-${ch.platform}-enabled`}
+                    ariaLabel={`启用 ${ch.name} 渠道接入`}
+                    checked={ch.enabled}
+                    onChange={(nextVal) => {
+                      const next = [...channels]
+                      next[activeIdx] = { ...ch, enabled: nextVal }
+                      setChannels(next)
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-6 p-6 text-xs lg:grid-cols-2">
+                {/* Left Column: Core App Credentials & Agent Routing */}
+                <div className="space-y-4">
+                  <div className="text-xs font-semibold text-[#18181B]">一、应用凭证与默认智能体</div>
+                  <div>
+                    <label htmlFor={`ch-${ch.platform}-app-id`} className="mb-1.5 block font-medium text-[#4E5969]">
+                      App ID / Bot ID
+                    </label>
+                    <input
+                      id={`ch-${ch.platform}-app-id`}
+                      name={`ch_${ch.platform}_app_id`}
+                      value={ch.app_id}
+                      onChange={(e) => {
+                        const next = [...channels]
+                        next[activeIdx] = { ...ch, app_id: e.target.value }
+                        setChannels(next)
+                      }}
+                      placeholder="cli_a1b2c3... / dingxxxx"
+                      className="h-9 w-full rounded-lg border border-black/[0.11] px-3 font-mono text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`ch-${ch.platform}-secret`} className="mb-1.5 block font-medium text-[#4E5969]">
+                      应用密钥 / 验签密钥（AES-256 加密托管）
+                    </label>
+                    <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                      <input type="text" name="hidden_username" autoComplete="username" value={ch.platform} readOnly hidden aria-hidden="true" tabIndex={-1} />
                       <input
-                        id={`ch-${ch.platform}-app-id`}
-                        name={`ch_${ch.platform}_app_id`}
-                        value={ch.app_id}
-                        onChange={(e) => {
-                          const next = [...channels]
-                          next[idx] = { ...ch, app_id: e.target.value }
-                          setChannels(next)
-                        }}
-                        placeholder="cli_a1b2c3... / dingxxxx"
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+                        id={`ch-${ch.platform}-secret`}
+                        name={`ch_${ch.platform}_secret`}
+                        type="password"
+                        autoComplete="new-password"
+                        value={channelSecrets[ch.platform] || ''}
+                        onChange={(e) => setChannelSecrets((p) => ({ ...p, [ch.platform]: e.target.value }))}
+                        placeholder={ch.has_secret ? `已加密托管 (${ch.masked_secret || '••••'})，留空不修改` : '填入平台 App Secret 或签名密钥'}
+                        className="h-9 w-full rounded-lg border border-black/[0.11] px-3 font-mono text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
                       />
-                    </div>
+                    </form>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label htmlFor={`ch-${ch.platform}-secret`} className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-                        应用密钥 / 验签密钥（加密托管）
-                      </label>
-                      <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-                        <input type="text" name="hidden_username" autoComplete="username" value={ch.platform} readOnly hidden aria-hidden="true" tabIndex={-1} />
-                        <input
-                          id={`ch-${ch.platform}-secret`}
-                          name={`ch_${ch.platform}_secret`}
-                          type="password"
-                          autoComplete="new-password"
-                          value={channelSecrets[ch.platform] || ''}
-                          onChange={(e) => setChannelSecrets((p) => ({ ...p, [ch.platform]: e.target.value }))}
-                          placeholder={ch.has_secret ? `已加密托管 (${ch.masked_secret || '••••'})，留空不修改` : '填入平台 App Secret 或签名密钥'}
-                          className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
-                        />
-                      </form>
-                    </div>
-                    <div>
-                      <label
-                        htmlFor={`ch-${ch.platform}-outbound-url`}
-                        className="mb-1 block text-[11px] font-medium text-[#4E5969]"
-                      >
-                        群机器人主动推送 Webhook（自动化日报 / 告警卡片）
-                      </label>
-                      <input
-                        id={`ch-${ch.platform}-outbound-url`}
-                        name={`ch_${ch.platform}_outbound_url`}
-                        type="text"
-                        autoComplete="off"
-                        value={channelOutboundURLs[ch.platform] || ''}
-                        onChange={(e) => setChannelOutboundURLs((p) => ({ ...p, [ch.platform]: e.target.value }))}
-                        placeholder={
-                          ch.has_outbound_webhook
-                            ? `已加密托管 (${ch.masked_outbound_webhook || 'https://...'})，留空不修改`
-                            : ch.platform === 'feishu'
-                              ? 'https://open.feishu.cn/open-apis/bot/v2/hook/...'
-                              : ch.platform === 'dingtalk'
-                                ? 'https://oapi.dingtalk.com/robot/send?access_token=...'
-                                : 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...'
-                        }
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
-                      />
-                    </div>
-                    {ch.platform !== 'wecom' && (
-                      <div>
-                        <label
-                          htmlFor={`ch-${ch.platform}-outbound-sign`}
-                          className="mb-1 block text-[11px] font-medium text-[#4E5969]"
-                        >
-                          群机器人加签密钥 Sign Secret（可选 · HMAC-SHA256）
-                        </label>
-                        <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-                          <input type="text" name="hidden_username" autoComplete="username" value={`${ch.platform}-sign`} readOnly hidden aria-hidden="true" tabIndex={-1} />
-                          <input
-                            id={`ch-${ch.platform}-outbound-sign`}
-                            name={`ch_${ch.platform}_outbound_sign`}
-                            type="password"
-                            autoComplete="new-password"
-                            value={channelOutboundSigns[ch.platform] || ''}
-                            onChange={(e) => setChannelOutboundSigns((p) => ({ ...p, [ch.platform]: e.target.value }))}
-                            placeholder={ch.has_outbound_sign ? '已加密托管签名密钥，留空不修改' : '若群机器人开启加签安全设置，填入密钥'}
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
-                          />
-                        </form>
-                      </div>
-                    )}
-                    <div>
-                      <label
-                        htmlFor={`ch-${ch.platform}-default-agent`}
-                        className="mb-1 block text-[11px] font-medium text-[#4E5969]"
-                      >
+                      <label htmlFor={`ch-${ch.platform}-default-agent`} className="mb-1.5 block font-medium text-[#4E5969]">
                         默认响应智能体
                       </label>
-                      <select
+                      <SearchableSelect
                         id={`ch-${ch.platform}-default-agent`}
-                        name={`ch_${ch.platform}_default_agent`}
+                        ariaLabel="默认响应智能体"
+                        allowClear
+                        clearLabel="通用企业智能体 (默认全工具)"
+                        placeholder="通用企业智能体 (默认全工具)"
+                        searchPlaceholder="搜索智能体..."
                         value={ch.default_agent_id || ''}
-                        onChange={(e) => {
+                        onChange={(val) => {
                           const next = [...channels]
-                          next[idx] = { ...ch, default_agent_id: e.target.value }
+                          next[activeIdx] = { ...ch, default_agent_id: val }
                           setChannels(next)
                         }}
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
-                      >
-                        <option value="">通用企业智能体 (默认全工具)</option>
-                        {agents.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] px-2.5 py-1.5">
-                      <div className="flex items-center justify-between text-[10px] text-[#86909C]">
-                        <span>
-                          已绑定 {bridgePlatforms.find((b) => b.platform === ch.platform)?.bound_count ?? 0} 人 ·
-                          会话 {bridgePlatforms.find((b) => b.platform === ch.platform)?.session_count ?? 0} 次
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const u = `${window.location.origin}/api/v1/channels/${ch.platform}/webhook`
-                            navigator.clipboard?.writeText(u)
-                            notify(`已复制 ${ch.name} Webhook 回调地址`)
-                          }}
-                          className="inline-flex items-center gap-0.5 font-medium text-[#0B7A56] hover:underline"
-                        >
-                          <Copy className="h-2.5 w-2.5" />
-                          复制 Webhook
-                        </button>
-                      </div>
-                      <div className="mt-0.5 truncate font-mono text-[10px] text-[#4E5969]">
-                        /api/v1/channels/{ch.platform}/webhook
-                      </div>
-                      {(() => {
-                        const rt = bridgePlatforms.find((b) => b.platform === ch.platform)?.runtime
-                        if (
-                          !rt ||
-                          (!rt.inbound_messages &&
-                            !rt.card_callbacks &&
-                            !rt.outbound_messages &&
-                            !rt.dedup_dropped &&
-                            !rt.signature_rejected)
-                        )
-                          return null
-                        return (
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-[#0B7A56]">
-                            <span>入站 {rt.inbound_messages || 0}</span>
-                            <span>·</span>
-                            <span>推送 {rt.outbound_messages || 0}</span>
-                            <span>·</span>
-                            <span>回调 {rt.card_callbacks || 0}</span>
-                            {rt.dedup_dropped > 0 && <span className="text-indigo-700">· 防重 {rt.dedup_dropped}</span>}
-                            {rt.blocked_messages > 0 && <span className="text-amber-700">· 拦截 {rt.blocked_messages}</span>}
-                            {rt.signature_rejected > 0 && (
-                              <span className="text-rose-700">· 验签拒 {rt.signature_rejected}</span>
-                            )}
-                          </div>
-                        )
-                      })()}
-                      {(ch.platform === 'feishu' || ch.platform === 'dingtalk') && (() => {
-                        const info = bridgePlatforms.find((p) => p.platform === ch.platform)
-                        const lc = info?.longconn
-                        const state = lc?.state || 'stopped'
-                        const runningLC = state === 'connected' || state === 'connecting' || state === 'backoff'
-                        const stateLabel =
-                          state === 'connected'
-                            ? '长连接已建立'
-                            : state === 'connecting'
-                              ? '正在握手...'
-                              : state === 'backoff'
-                                ? `断线重试中 (${lc?.reconnect_count || 0})`
-                                : state === 'error'
-                                  ? '凭证异常'
-                                  : '长连接未启动'
-                        const badgeCls =
-                          state === 'connected'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : state === 'error'
-                              ? 'bg-rose-50 text-rose-700'
-                              : runningLC
-                                ? 'bg-amber-50 text-amber-700'
-                                : 'bg-[#F2F3F5] text-[#4E5969]'
-                        return (
-                          <div className="mt-2 rounded-lg border border-black/[0.06] bg-white p-2 text-[10.5px]">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${badgeCls}`}>
-                                <span
-                                  className={`h-1.5 w-1.5 rounded-full ${
-                                    state === 'connected'
-                                      ? 'bg-emerald-500'
-                                      : state === 'error'
-                                        ? 'bg-rose-500'
-                                        : runningLC
-                                          ? 'animate-pulse bg-amber-500'
-                                          : 'bg-[#A1A1AA]'
-                                  }`}
-                                />
-                                {stateLabel}
-                              </span>
-                              <button
-                                type="button"
-                                disabled={longConnBusy === ch.platform}
-                                onClick={async () => {
-                                  setLongConnBusy(ch.platform)
-                                  try {
-                                    if (runningLC) {
-                                      await apiJSON(`/api/v1/channels/${ch.platform}/longconn/stop`, { method: 'POST' })
-                                      notify(`${ch.name} 免公网长连接已停止`)
-                                    } else {
-                                      await apiJSON(`/api/v1/channels/${ch.platform}/longconn/start`, {
-                                        method: 'POST',
-                                        body: JSON.stringify({
-                                          app_id: ch.app_id,
-                                          app_secret: (channelSecrets[ch.platform] || '').trim(),
-                                        }),
-                                      })
-                                      notify(`${ch.name} 免公网长连接已启动，正在与官方网关握手`)
-                                    }
-                                    loadEnterpriseData()
-                                  } catch (e: any) {
-                                    notify(`${ch.name} 长连接操作失败：` + (e?.message || e))
-                                  } finally {
-                                    setLongConnBusy('')
-                                  }
-                                }}
-                                className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition disabled:opacity-50 ${
-                                  runningLC
-                                    ? 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
-                                    : 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56] hover:bg-[#EEF7F3]'
-                                }`}
-                              >
-                                {longConnBusy === ch.platform ? '处理中...' : runningLC ? '停止长连接' : '启动长连接'}
-                              </button>
-                            </div>
-                            {lc?.endpoint_host && (
-                              <div className="mt-1 truncate font-mono text-[10px] text-[#0B7A56]" title={lc.endpoint_host}>
-                                网关：{lc.endpoint_host}
-                              </div>
-                            )}
-                            {lc?.last_error && (
-                              <div className="mt-1 line-clamp-2 text-[10px] text-rose-600" title={lc.last_error}>
-                                {lc.last_error}
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })()}
-                    </div>
-                    {channelTestRes[ch.platform] && (
-                      <div
-                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] leading-snug ${
-                          channelTestRes[ch.platform].ok
-                            ? 'border-[#C5E6D8] bg-[#EEF7F3] text-[#0B7A56]'
-                            : 'border-amber-200 bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        {channelTestRes[ch.platform].message}
-                      </div>
-                    )}
-                    <div>
-                      <label
-                        htmlFor={`ch-${ch.platform}-version-policy`}
-                        className="mb-1 block text-[11px] font-medium text-[#4E5969]"
-                      >
-                        版本路由策略
-                      </label>
-                      <select
-                        id={`ch-${ch.platform}-version-policy`}
-                        name={`ch_${ch.platform}_version_policy`}
-                        value={ch.version_policy || 'follow_latest'}
-                        onChange={(e) => {
-                          const next = [...channels]
-                          next[idx] = { ...ch, version_policy: e.target.value }
-                          setChannels(next)
-                        }}
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
-                      >
-                        <option value="follow_latest">跟随最新正式版</option>
-                        <option value="pinned">锁定固定版本</option>
-                      </select>
-                    </div>
-                    <label
-                      htmlFor={`ch-${ch.platform}-enabled`}
-                      className="flex items-center gap-2 pt-1 text-xs font-medium text-[#1D2129]"
-                    >
-                      <input
-                        id={`ch-${ch.platform}-enabled`}
-                        name={`ch_${ch.platform}_enabled`}
-                        type="checkbox"
-                        checked={ch.enabled}
-                        onChange={(e) => {
-                          const next = [...channels]
-                          next[idx] = { ...ch, enabled: e.target.checked }
-                          setChannels(next)
-                        }}
-                        className="h-4 w-4 rounded accent-[#0D9468]"
+                        options={agents.map((a) => ({
+                          value: a.id,
+                          label: a.name,
+                          sublabel: a.slug,
+                        }))}
                       />
-                      启用该 IM 渠道接入
-                    </label>
+                    </div>
+                    <div>
+                      <div className="mb-1.5 block font-medium text-[#4E5969]">
+                        版本路由策略
+                      </div>
+                      <SearchableSelect
+                        id={`ch-${ch.platform}-version-policy`}
+                        ariaLabel="版本路由策略"
+                        searchable={false}
+                        value={ch.version_policy || 'follow_latest'}
+                        onChange={(val) => {
+                          const next = [...channels]
+                          next[activeIdx] = { ...ch, version_policy: val }
+                          setChannels(next)
+                        }}
+                        options={[
+                          { value: 'follow_latest', label: '跟随最新正式版' },
+                          { value: 'pinned', label: '锁定固定版本' },
+                        ]}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex gap-1.5">
+                {/* Right Column: Group Push Webhook + Long Connection + Telemetry */}
+                <div className="space-y-4">
+                  <div className="text-xs font-semibold text-[#18181B]">二、群机器人推送与实时运行态</div>
+                  <div>
+                    <label htmlFor={`ch-${ch.platform}-outbound-url`} className="mb-1.5 block font-medium text-[#4E5969]">
+                      群机器人主动推送 Webhook（自动化日报 / 审批与告警卡片）
+                    </label>
+                    <input
+                      id={`ch-${ch.platform}-outbound-url`}
+                      name={`ch_${ch.platform}_outbound_url`}
+                      type="text"
+                      autoComplete="off"
+                      value={channelOutboundURLs[ch.platform] || ''}
+                      onChange={(e) => setChannelOutboundURLs((p) => ({ ...p, [ch.platform]: e.target.value }))}
+                      placeholder={
+                        ch.has_outbound_webhook
+                          ? `已加密托管 (${ch.masked_outbound_webhook || 'https://...'})，留空不修改`
+                          : ch.platform === 'feishu'
+                            ? 'https://open.feishu.cn/open-apis/bot/v2/hook/...'
+                            : ch.platform === 'dingtalk'
+                              ? 'https://oapi.dingtalk.com/robot/send?access_token=...'
+                              : 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...'
+                      }
+                      className="h-9 w-full rounded-lg border border-black/[0.11] px-3 font-mono text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                    />
+                  </div>
+                  {ch.platform !== 'wecom' && (
+                    <div>
+                      <label htmlFor={`ch-${ch.platform}-outbound-sign`} className="mb-1.5 block font-medium text-[#4E5969]">
+                        群机器人加签密钥 Sign Secret（可选 · HMAC-SHA256）
+                      </label>
+                      <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                        <input type="text" name="hidden_username" autoComplete="username" value={`${ch.platform}-sign`} readOnly hidden aria-hidden="true" tabIndex={-1} />
+                        <input
+                          id={`ch-${ch.platform}-outbound-sign`}
+                          name={`ch_${ch.platform}_outbound_sign`}
+                          type="password"
+                          autoComplete="new-password"
+                          value={channelOutboundSigns[ch.platform] || ''}
+                          onChange={(e) => setChannelOutboundSigns((p) => ({ ...p, [ch.platform]: e.target.value }))}
+                          placeholder={ch.has_outbound_sign ? '已加密托管签名密钥，留空不修改' : '若群机器人开启加签安全设置，填入密钥'}
+                          className="h-9 w-full rounded-lg border border-black/[0.11] px-3 font-mono text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                        />
+                      </form>
+                    </div>
+                  )}
+
+                  {/* Callback URL & LongConn Live Panel */}
+                  <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-3.5">
+                    <div className="flex items-center justify-between text-[11px] text-[#71717A]">
+                      <span>回调地址（Webhook Endpoint）</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const u = `${window.location.origin}/api/v1/channels/${ch.platform}/webhook`
+                          navigator.clipboard?.writeText(u)
+                          notify(`已复制 ${ch.name} Webhook 回调地址`)
+                        }}
+                        className="inline-flex items-center gap-1 font-medium text-[#0B7A56] hover:underline"
+                      >
+                        <Copy className="h-3 w-3" />
+                        复制地址
+                      </button>
+                    </div>
+                    <div className="truncate rounded-lg border border-black/[0.06] bg-white px-2.5 py-1.5 font-mono text-[11px] text-[#3F3F46]">
+                      /api/v1/channels/{ch.platform}/webhook
+                    </div>
+
+                    {(ch.platform === 'feishu' || ch.platform === 'dingtalk') && (() => {
+                      const info = bridgePlatforms.find((p) => p.platform === ch.platform)
+                      const lc = info?.longconn
+                      const state = lc?.state || 'stopped'
+                      const runningLC = state === 'connected' || state === 'connecting' || state === 'backoff'
+                      const stateLabel =
+                        state === 'connected'
+                          ? '长连接已建立'
+                          : state === 'connecting'
+                            ? '正在握手...'
+                            : state === 'backoff'
+                              ? `断线重试中 (${lc?.reconnect_count || 0})`
+                              : state === 'error'
+                                ? '凭证异常'
+                                : '长连接未启动'
+                      return (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-black/[0.06] bg-white px-3 py-2 text-[11px]">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                state === 'connected'
+                                  ? 'bg-emerald-500'
+                                  : state === 'error'
+                                    ? 'bg-rose-500'
+                                    : runningLC
+                                      ? 'animate-pulse bg-amber-500'
+                                      : 'bg-[#A1A1AA]'
+                              }`}
+                            />
+                            <span className="font-medium text-[#18181B]">{stateLabel}</span>
+                            {lc?.endpoint_host && (
+                              <span className="font-mono text-[10px] text-[#0B7A56]">{lc.endpoint_host}</span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={longConnBusy === ch.platform}
+                            onClick={async () => {
+                              setLongConnBusy(ch.platform)
+                              try {
+                                if (runningLC) {
+                                  await apiJSON(`/api/v1/channels/${ch.platform}/longconn/stop`, { method: 'POST' })
+                                  notify(`${ch.name} 免公网长连接已停止`)
+                                } else {
+                                  await apiJSON(`/api/v1/channels/${ch.platform}/longconn/start`, {
+                                    method: 'POST',
+                                    body: JSON.stringify({
+                                      app_id: ch.app_id,
+                                      app_secret: (channelSecrets[ch.platform] || '').trim(),
+                                    }),
+                                  })
+                                  notify(`${ch.name} 免公网长连接已启动，正在与官方网关握手`)
+                                }
+                                loadEnterpriseData()
+                              } catch (e: any) {
+                                notify(`${ch.name} 长连接操作失败：` + (e?.message || e))
+                              } finally {
+                                setLongConnBusy('')
+                              }
+                            }}
+                            className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+                              runningLC
+                                ? 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
+                                : 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56] hover:bg-[#EEF7F3]'
+                            }`}
+                          >
+                            {longConnBusy === ch.platform ? '处理中...' : runningLC ? '停止长连接' : '启动长连接'}
+                          </button>
+                        </div>
+                      )
+                    })()}
+                  </div>
+
+                  {channelTestRes[ch.platform] && (
+                    <div
+                      className={`rounded-xl border px-3 py-2 text-[11.5px] leading-snug ${
+                        channelTestRes[ch.platform].ok
+                          ? 'border-[#C5E6D8] bg-[#EEF7F3] text-[#0B7A56]'
+                          : 'border-amber-200 bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {channelTestRes[ch.platform].message}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0F1F3] bg-[#FAFAFB] px-6 py-3.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     disabled={channelTesting === ch.platform}
                     onClick={() => testChannelConnection(ch)}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] py-2 text-[11px] font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3] disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3.5 text-xs font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3] disabled:opacity-50"
                   >
-                    <Zap className="h-3 w-3" />
+                    <Zap className="h-3.5 w-3.5" />
                     {channelTesting === ch.platform ? '检测中...' : '连通真测'}
                   </button>
                   <button
                     type="button"
                     disabled={channelSending === ch.platform}
                     onClick={() => sendChannelTestCard(ch)}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-[#D1D5DB] bg-white py-2 text-[11px] font-medium text-[#1D2129] transition hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3.5 text-xs font-medium text-[#18181B] transition hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
                   >
-                    {channelSending === ch.platform ? '推送中...' : '推送测试'}
-                  </button>
-                  <button
-                    onClick={() => saveChannel(ch)}
-                    className="flex-1 rounded-lg bg-[#0D9468] py-2 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
-                  >
-                    保存配置
+                    <Send className="h-3.5 w-3.5" />
+                    {channelSending === ch.platform ? '推送中...' : '推送测试卡片'}
                   </button>
                 </div>
+                <button
+                  onClick={() => saveChannel(ch)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-5 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56]"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  保存 {ch.name} 配置
+                </button>
               </div>
-            ))}
-          </div>
+            </div>
+          )}
 
           {/* Tri-IM Live Fusion Simulator & Interactive Approval Card Debugger (v0.1.6) */}
           <div className="space-y-4 rounded-xl border border-[#C5E6D8] bg-white p-5">
@@ -2050,7 +2112,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
             )}
           </div>
         </div>
-      )}
+        )
+      })()}
 
       {/* ==================== ORG & 3-IM ==================== */}
       {section === 'org' && (
@@ -2082,13 +2145,14 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         {activeCnt}/{members.length} 人
                       </span>
                     </div>
-                    <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#86909C]">
-                      <span>月度积分水位</span>
-                      <span className="font-mono text-[#1D2129]">
-                        {formatCredits(usdToCredits(usedBudget))} / {formatCredits(usdToCredits(totalBudget))} 积分 ({usedPct}%)
-                      </span>
+                    <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#86909C]">
+                      <span className="whitespace-nowrap">月度积分水位</span>
+                      <span className="shrink-0 font-mono font-semibold text-[#0B7A56]">{usedPct}%</span>
                     </div>
-                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#F2F3F5]">
+                    <div className="mt-1 truncate font-mono text-[11px] text-[#1D2129]">
+                      {formatCredits(usdToCredits(usedBudget))} / {formatCredits(usdToCredits(totalBudget))} 积分
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#F2F3F5]">
                       <div
                         className={`h-full rounded-full ${usedPct >= 80 ? 'bg-amber-500' : 'bg-[#0D9468]'}`}
                         style={{ width: `${Math.max(usedPct, members.length > 0 ? 3 : 0)}%` }}
@@ -2100,33 +2164,43 @@ export default function EnterprisePage({ section, agents, models, departments, o
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-4">
-            <span className="text-xs font-medium text-[#4E5969]">绑定三端 IM 身份：</span>
-            <select
+            <span className="whitespace-nowrap text-xs font-medium text-[#4E5969]">绑定三端 IM 身份：</span>
+            <SearchableSelect
               id="org-bind-user"
-              name="bind_user_id"
-              aria-label="选择要绑定的企业员工"
+              ariaLabel="选择要绑定的企业员工"
+              size="sm"
+              className="w-56"
               value={bindUser}
-              onChange={(e) => setBindUser(e.target.value)}
-              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
-            >
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.display_name} ({u.department_name})
-                </option>
+              onChange={(val) => setBindUser(val)}
+              placeholder="搜索并选择员工..."
+              searchPlaceholder="搜索姓名、账号或部门..."
+              options={users.map((u) => ({
+                value: u.id,
+                label: u.display_name,
+                sublabel: `${u.department_name || '总公司'} · @${u.username}`,
+              }))}
+            />
+            <div className="inline-flex rounded-lg border border-black/[0.09] bg-[#F7F8FA] p-0.5 text-xs">
+              {(
+                [
+                  { id: 'feishu', label: '飞书' },
+                  { id: 'dingtalk', label: '钉钉' },
+                  { id: 'wecom', label: '企微' },
+                ] as const
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setBindPlat(p.id)}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition ${
+                    bindPlat === p.id ? 'bg-white text-[#18181B] shadow-2xs' : 'text-[#52525B] hover:text-[#18181B]'
+                  }`}
+                >
+                  <BrandIcon brand={p.id} size={13} />
+                  {p.label}
+                </button>
               ))}
-            </select>
-            <select
-              id="org-bind-platform"
-              name="bind_platform"
-              aria-label="选择 IM 平台"
-              value={bindPlat}
-              onChange={(e) => setBindPlat(e.target.value as any)}
-              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129]"
-            >
-              <option value="feishu">飞书 (Feishu)</option>
-              <option value="dingtalk">钉钉 (DingTalk)</option>
-              <option value="wecom">企业微信 (WeCom)</option>
-            </select>
+            </div>
             <input
               id="org-bind-ext-id"
               name="bind_external_user_id"
@@ -2388,7 +2462,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2F3F5]">
-                  {filteredOrgUsers.map((u) => {
+                  {paginateItems(filteredOrgUsers, orgPage, orgPageSize).items.map((u) => {
                       const pct = Math.min(100, (u.used_budget_usd / Math.max(u.monthly_budget_usd, 1)) * 100)
                       const isEditingRow = editUserId === u.id
                       return (
@@ -2492,18 +2566,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   <span
                                     key={b.id}
                                     title={`${b.platform}:${b.external_user_id}`}
-                                    className="inline-flex max-w-[172px] items-center gap-1 rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700"
+                                    className="inline-flex max-w-[186px] items-center gap-1 rounded-md border border-black/[0.08] bg-[#FAFAFB] px-1.5 py-0.5 text-[10.5px] text-[#27272A]"
                                   >
-                                    <span className="truncate">
-                                      {b.platform === 'feishu' ? '飞书' : b.platform === 'dingtalk' ? '钉钉' : b.platform === 'wecom' ? '企微' : b.platform}
-                                      ·{b.external_user_id}
+                                    <BrandIcon brand={detectChannelBrand(b.platform)} size={12} />
+                                    <span className="truncate font-mono text-[10px]">
+                                      {b.external_user_id}
                                     </span>
                                     <button
                                       type="button"
                                       onClick={() => removeIMBinding(u.id, b.id)}
                                       title="解除绑定"
                                       aria-label={`解除 ${u.display_name} 的 ${b.platform} 绑定`}
-                                      className="text-emerald-600/70 hover:text-rose-600"
+                                      className="text-[#A1A1AA] hover:text-rose-600"
                                     >
                                       <X className="h-2.5 w-2.5" />
                                     </button>
@@ -2582,79 +2656,83 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   </button>
                                 </div>
                               ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setPwUserId(u.id)
-                                    setPwInput('')
-                                  }}
-                                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium ${
-                                    (u as any).has_password
-                                      ? 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56]'
-                                      : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]'
-                                  }`}
-                                  title="为该员工设置或重置登录密码"
-                                >
-                                  {(u as any).has_password ? '重置密码' : '设密码'}
-                                </button>
-                              )}
-                              {u.status === 'active' && (
-                                <button
-                                  type="button"
-                                  onClick={() => revokeUserSessions(u)}
-                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-[#4E5969] hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600"
-                                  title="立即作废该员工所有设备上的已签发 JWT 登录令牌"
-                                >
-                                  踢下线
-                                </button>
-                              )}
-                              {u.status === 'active' && u.id !== 'user-admin' && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    setOffboardUser(u)
-                                    setOffboardReceipt(null)
-                                    setOffboardSuccessorId(
-                                      users.find((x) => x.id !== u.id && x.status === 'active')?.id || '',
-                                    )
-                                    setOffboardRevokeShares(true)
-                                    setOffboardRevokeKeys(true)
-                                    setOffboardReason('')
-                                    setOffboardPreview(null)
-                                    try {
-                                      const pv = await apiJSON<any>(`/api/v1/users/${u.id}/offboard-preview`)
-                                      setOffboardPreview(pv)
-                                    } catch {}
-                                  }}
-                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
-                                  title="三端停权并交接历史会话与文件给同事"
-                                >
-                                  离职交接
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => toggleUserStatus(u)}
-                                title={u.status === 'active' ? '点击立即停用该员工三端与网页权限' : '点击恢复该员工权限'}
-                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[11px] font-medium ${
-                                  u.status === 'active'
-                                    ? 'border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
-                                    : 'border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                                }`}
-                              >
-                                <UserX className="h-3 w-3" />
-                                {u.status === 'active' ? '停权' : '恢复'}
-                              </button>
-                              {u.id !== 'user-admin' && (
-                                <button
-                                  type="button"
-                                  onClick={() => deleteUser(u)}
-                                  title="删除员工账号"
-                                  aria-label={`删除员工 ${u.display_name}`}
-                                  className="rounded-lg border border-rose-200 p-1 text-rose-500 hover:bg-rose-50"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </button>
+                                <>
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                                      u.status === 'active'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : 'bg-rose-50 text-rose-600'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`h-1.5 w-1.5 rounded-full ${
+                                        u.status === 'active' ? 'bg-emerald-500' : 'bg-rose-500'
+                                      }`}
+                                    />
+                                    {u.status === 'active' ? '在职' : '已停权'}
+                                  </span>
+                                  <ActionMenu
+                                    ariaLabel={`更多操作 ${u.display_name}`}
+                                    items={[
+                                      {
+                                        label: (u as any).has_password ? '重置登录密码' : '设置登录密码',
+                                        icon: <ShieldCheck className="h-3.5 w-3.5" />,
+                                        onClick: () => {
+                                          setPwUserId(u.id)
+                                          setPwInput('')
+                                        },
+                                      },
+                                      ...(u.status === 'active'
+                                        ? [
+                                            {
+                                              label: '强制踢下线（作废令牌）',
+                                              icon: <RotateCw className="h-3.5 w-3.5" />,
+                                              onClick: () => revokeUserSessions(u),
+                                            },
+                                          ]
+                                        : []),
+                                      ...(u.status === 'active' && u.id !== 'user-admin'
+                                        ? [
+                                            {
+                                              label: '离职停权与资产交接',
+                                              icon: <UserX className="h-3.5 w-3.5" />,
+                                              onClick: async () => {
+                                                setOffboardUser(u)
+                                                setOffboardReceipt(null)
+                                                setOffboardSuccessorId(
+                                                  users.find((x) => x.id !== u.id && x.status === 'active')?.id || '',
+                                                )
+                                                setOffboardRevokeShares(true)
+                                                setOffboardRevokeKeys(true)
+                                                setOffboardReason('')
+                                                setOffboardPreview(null)
+                                                try {
+                                                  const pv = await apiJSON<any>(`/api/v1/users/${u.id}/offboard-preview`)
+                                                  setOffboardPreview(pv)
+                                                } catch {}
+                                              },
+                                            },
+                                          ]
+                                        : []),
+                                      {
+                                        label: u.status === 'active' ? '一键停权（三端秒停）' : '恢复账号权限',
+                                        icon: <UserX className="h-3.5 w-3.5" />,
+                                        danger: u.status === 'active',
+                                        onClick: () => toggleUserStatus(u),
+                                      },
+                                      ...(u.id !== 'user-admin'
+                                        ? [
+                                            {
+                                              label: '彻底删除员工账号',
+                                              icon: <Trash2 className="h-3.5 w-3.5" />,
+                                              danger: true,
+                                              onClick: () => deleteUser(u),
+                                            },
+                                          ]
+                                        : []),
+                                    ]}
+                                  />
+                                </>
                               )}
                             </div>
                           </td>
@@ -2664,6 +2742,16 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 </tbody>
               </table>
             </div>
+            <Pagination
+              total={filteredOrgUsers.length}
+              page={paginateItems(filteredOrgUsers, orgPage, orgPageSize).page}
+              pageSize={orgPageSize}
+              onPageChange={setOrgPage}
+              onPageSizeChange={(sz) => {
+                setOrgPageSize(sz)
+                setOrgPage(1)
+              }}
+            />
           </div>
 
           {/* Employee Offboarding & AI Asset Handover Wizard */}
@@ -2723,50 +2811,51 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     </div>
 
                     <div>
-                      <label htmlFor="offboard-successor" className="mb-1 block font-medium text-[#3F3F46]">
+                      <div className="mb-1.5 block font-medium text-[#3F3F46]">
                         历史对话与生成文件交接给哪位在职同事（推荐）
-                      </label>
-                      <select
+                      </div>
+                      <SearchableSelect
                         id="offboard-successor"
-                        name="offboard_successor"
+                        ariaLabel="选择离职资产交接同事"
                         value={offboardSuccessorId}
-                        onChange={(e) => setOffboardSuccessorId(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#18181B]"
-                      >
-                        <option value="">暂不移交（仅锁定离职员工访问权限）</option>
-                        {users
-                          .filter((x) => x.id !== offboardUser.id && x.status === 'active')
-                          .map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.display_name}（{x.department_name || '总公司'}）
-                            </option>
-                          ))}
-                      </select>
+                        onChange={(val) => setOffboardSuccessorId(val)}
+                        placeholder="搜索在职同事姓名或部门..."
+                        searchPlaceholder="输入姓名或部门搜索..."
+                        options={[
+                          { value: '', label: '暂不移交（仅锁定离职员工访问权限）' },
+                          ...users
+                            .filter((x) => x.id !== offboardUser.id && x.status === 'active')
+                            .map((x) => ({
+                              value: x.id,
+                              label: x.display_name,
+                              sublabel: x.department_name || '总公司',
+                              keywords: `${x.display_name} ${x.department_name || ''} ${x.email || ''}`,
+                            })),
+                        ]}
+                      />
                     </div>
 
-                    <div className="space-y-2 rounded-xl border border-[#EAECEF] bg-[#F8F9FA] p-3">
-                      <label className="flex cursor-pointer items-center gap-2 text-[#27272A]">
-                        <input
-                          id="offboard-revoke-shares"
-                          name="offboard_revoke_shares"
-                          type="checkbox"
-                          checked={offboardRevokeShares}
-                          onChange={(e) => setOffboardRevokeShares(e.target.checked)}
-                          className="h-3.5 w-3.5 accent-[#0D9468]"
-                        />
+                    <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-[#F8F9FA] p-3.5">
+                      <div className="flex items-center justify-between gap-3 text-[#27272A]">
                         <span>自动作废该员工创建的所有外部分享链接（防离职后资料外泄）</span>
-                      </label>
-                      <label className="flex cursor-pointer items-center gap-2 text-[#27272A]">
-                        <input
-                          id="offboard-revoke-keys"
-                          name="offboard_revoke_keys"
-                          type="checkbox"
-                          checked={offboardRevokeKeys}
-                          onChange={(e) => setOffboardRevokeKeys(e.target.checked)}
-                          className="h-3.5 w-3.5 accent-[#0D9468]"
+                        <Switch
+                          id="offboard-revoke-shares"
+                          ariaLabel="自动作废外部分享链接"
+                          size="sm"
+                          checked={offboardRevokeShares}
+                          onChange={(next) => setOffboardRevokeShares(next)}
                         />
+                      </div>
+                      <div className="flex items-center justify-between gap-3 text-[#27272A]">
                         <span>自动吊销该员工名下的所有 API 访问密钥</span>
-                      </label>
+                        <Switch
+                          id="offboard-revoke-keys"
+                          ariaLabel="自动吊销 API 访问密钥"
+                          size="sm"
+                          checked={offboardRevokeKeys}
+                          onChange={(next) => setOffboardRevokeKeys(next)}
+                        />
+                      </div>
                     </div>
 
                     <div>
@@ -3646,7 +3735,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2F3F5]">
-                  {filteredAudits.map((a) => {
+                  {paginateItems(filteredAudits, auditPage, auditPageSize).items.map((a) => {
                     const isSec = SEC_SET.has(a.action)
                     const detailStr =
                       a.detail && typeof a.detail === 'object' ? JSON.stringify(a.detail) : String(a.detail || '')
@@ -3657,7 +3746,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 font-medium text-[#1D2129]">{a.actor_name}</td>
                       <td className="whitespace-nowrap px-4 py-2.5">
-                        <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] uppercase text-[#4E5969]">
+                        <span className="inline-flex items-center gap-1 rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] uppercase text-[#4E5969]">
+                          <BrandIcon brand={detectChannelBrand(a.channel)} size={11} />
                           {a.channel}
                         </span>
                       </td>
@@ -3684,6 +3774,17 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 </tbody>
               </table>
             </div>
+            <Pagination
+              total={filteredAudits.length}
+              page={paginateItems(filteredAudits, auditPage, auditPageSize).page}
+              pageSize={auditPageSize}
+              onPageChange={setAuditPage}
+              onPageSizeChange={(sz) => {
+                setAuditPageSize(sz)
+                setAuditPage(1)
+              }}
+              pageSizeOptions={[15, 30, 50]}
+            />
           </div>
         </div>
         )

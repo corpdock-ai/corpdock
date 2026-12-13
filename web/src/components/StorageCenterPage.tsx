@@ -23,6 +23,8 @@ import {
   downloadWithAuth,
   formatBytes,
 } from '../lib/api'
+import { BrandIcon, Pagination, Switch } from './ui'
+import { paginateItems } from '../lib/pagination'
 
 interface StorageSettingsForm {
   provider: string
@@ -74,6 +76,8 @@ export default function StorageCenterPage() {
 
   const [prefix, setPrefix] = useState('')
   const [objects, setObjects] = useState<StorageObjectItem[]>([])
+  const [objPage, setObjPage] = useState(1)
+  const [objPageSize, setObjPageSize] = useState(10)
   const [loadingObjs, setLoadingObjs] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -339,11 +343,13 @@ export default function StorageCenterPage() {
                       : 'border-[#E5E7EB] bg-white hover:border-[#0D9468]/40 hover:bg-[#F7F8FA]'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-1">
-                    {p.category === 'local_s3' || p.category === 'local_fs' ? (
-                      <Server className="h-3 w-3 shrink-0 text-[#0B7A56]" />
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {p.id === 'rustfs' ? (
+                      <BrandIcon brand="rustfs" size={18} />
+                    ) : p.category === 'local_s3' || p.category === 'local_fs' ? (
+                      <Server className="h-3.5 w-3.5 shrink-0 text-[#0B7A56]" />
                     ) : (
-                      <Cloud className="h-3 w-3 shrink-0 text-sky-600" />
+                      <BrandIcon brand="s3" size={18} />
                     )}
                     <span className="truncate text-xs font-semibold text-[#1D2129]">{p.name.split(' (')[0]}</span>
                   </div>
@@ -461,32 +467,27 @@ export default function StorageCenterPage() {
                     />
                   </form>
                 </div>
-                <div className="flex items-center gap-4 pt-1 sm:col-span-2">
-                  <label htmlFor="storage-use-ssl" className="inline-flex items-center gap-1.5 text-xs text-[#4E5969]">
-                    <input
+                <div className="flex flex-wrap items-center gap-5 pt-1 sm:col-span-2">
+                  <div className="inline-flex items-center gap-2 text-xs text-[#4E5969]">
+                    <Switch
                       id="storage-use-ssl"
-                      name="use_ssl"
-                      type="checkbox"
+                      ariaLabel="启用 HTTPS / TLS"
+                      size="sm"
                       checked={form.use_ssl}
-                      onChange={(e) => setForm({ ...form, use_ssl: e.target.checked })}
-                      className="accent-[#0D9468]"
+                      onChange={(next) => setForm({ ...form, use_ssl: next })}
                     />
-                    启用 HTTPS / TLS
-                  </label>
-                  <label
-                    htmlFor="storage-force-path-style"
-                    className="inline-flex items-center gap-1.5 text-xs text-[#4E5969]"
-                  >
-                    <input
+                    <span>启用 HTTPS / TLS</span>
+                  </div>
+                  <div className="inline-flex items-center gap-2 text-xs text-[#4E5969]">
+                    <Switch
                       id="storage-force-path-style"
-                      name="force_path_style"
-                      type="checkbox"
+                      ariaLabel="Path-Style 寻址"
+                      size="sm"
                       checked={form.force_path_style}
-                      onChange={(e) => setForm({ ...form, force_path_style: e.target.checked })}
-                      className="accent-[#0D9468]"
+                      onChange={(next) => setForm({ ...form, force_path_style: next })}
                     />
-                    Path-Style 寻址（RustFS/MinIO 勾选，阿里云 OSS 取消勾选）
-                  </label>
+                    <span>Path-Style 寻址（RustFS/MinIO 开启，阿里云 OSS 关闭）</span>
+                  </div>
                 </div>
               </div>
             )}
@@ -537,17 +538,16 @@ export default function StorageCenterPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2.5">
-                <label htmlFor="storage-switch-on-migrate" className="inline-flex items-center gap-1 text-[11px] text-[#0B7A56]">
-                  <input
+                <div className="inline-flex items-center gap-1.5 text-[11px] text-[#0B7A56]">
+                  <Switch
                     id="storage-switch-on-migrate"
-                    name="switch_on_migrate"
-                    type="checkbox"
+                    ariaLabel="迁移后自动切换"
+                    size="sm"
                     checked={switchOnMigrate}
-                    onChange={(e) => setSwitchOnMigrate(e.target.checked)}
-                    className="accent-[#0D9468]"
+                    onChange={(next) => setSwitchOnMigrate(next)}
                   />
-                  迁移后自动切换
-                </label>
+                  <span>迁移后自动切换</span>
+                </div>
                 <button
                   type="button"
                   onClick={handleMigrate}
@@ -599,6 +599,7 @@ export default function StorageCenterPage() {
                 type="button"
                 onClick={() => {
                   setPrefix(t.id)
+                  setObjPage(1)
                   loadObjects(t.id)
                 }}
                 className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
@@ -619,8 +620,9 @@ export default function StorageCenterPage() {
               <div className="rounded-xl border border-dashed border-[#E5E7EB] py-14 text-center text-xs text-[#86909C]">
                 当前前缀下暂无对象。上传知识库文档、运行沙箱出文件或导出 Wiki 后会自动归档到这里。
               </div>
-            ) : (
-              objects.map((o) => (
+            ) : (() => {
+              const pagedObjs = paginateItems(objects, objPage, objPageSize)
+              return pagedObjs.items.map((o) => (
                 <div
                   key={o.key}
                   className="flex items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA]/60 px-3 py-2 text-xs hover:border-[#0D9468]/30 hover:bg-white"
@@ -670,8 +672,25 @@ export default function StorageCenterPage() {
                   </div>
                 </div>
               ))
-            )}
+            })()}
           </div>
+          {objects.length > 0 && (
+            <div className="mt-3 border-t border-[#F2F3F5] pt-2.5">
+              <Pagination
+                total={objects.length}
+                page={objPage}
+                pageSize={objPageSize}
+                onPageChange={setObjPage}
+                onPageSizeChange={(size) => {
+                  setObjPageSize(size)
+                  setObjPage(1)
+                }}
+                pageSizeOptions={[10, 20, 50]}
+                compact
+                unit="个对象"
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

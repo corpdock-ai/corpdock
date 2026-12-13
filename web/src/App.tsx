@@ -173,6 +173,7 @@ export default function App() {
   const [renamingSid, setRenamingSid] = useState('')
   const [renameDraft, setRenameDraft] = useState('')
   const [sidebarSessionQuery, setSidebarSessionQuery] = useState('')
+  const [sidebarSessionLimit, setSidebarSessionLimit] = useState(15)
   const [sidebarOnlyPinned, setSidebarOnlyPinned] = useState(false)
   const [sidebarManageMode, setSidebarManageMode] = useState(false)
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([])
@@ -663,7 +664,7 @@ export default function App() {
                     { label: '近 7 天', items: [] },
                     { label: '更早', items: [] },
                   ]
-                  for (const s of matched.slice(0, 40)) {
+                  for (const s of matched.slice(0, sidebarSessionLimit)) {
                     if (s.pinned) {
                       groups[0].items.push(s)
                       continue
@@ -673,149 +674,175 @@ export default function App() {
                     else if (ts >= sevenDaysMs) groups[2].items.push(s)
                     else groups[3].items.push(s)
                   }
-                  return groups
-                    .filter((g) => g.items.length > 0)
-                    .map((g) => (
-                      <div key={g.label} className="space-y-0.5">
-                        <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium text-[#A1A1AA]">
-                          {g.label}
-                        </div>
-                        {g.items.map((s) => {
-                          const isAct = nav === 'chat' && activeSidebarSessionId === s.id
-                          const isRenaming = renamingSid === s.id
-                          return (
-                            <div
-                              key={s.id}
-                              onClick={() => {
-                                if (sidebarManageMode) {
-                                  setSelectedSessionIds((prev) =>
-                                    prev.includes(s.id) ? prev.filter((x) => x !== s.id) : [...prev, s.id],
-                                  )
-                                  return
-                                }
-                                if (!isRenaming) openRecentSession(s)
-                              }}
-                              className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] transition ${
-                                isAct
-                                  ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                                  : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
-                              }`}
-                            >
-                              <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                                {sidebarManageMode && (
-                                  <input
-                                    id={`sb-sess-chk-${s.id}`}
-                                    name={`sb_sess_chk_${s.id}`}
-                                    type="checkbox"
-                                    aria-label={`选择对话 ${s.title || s.id}`}
-                                    checked={selectedSessionIds.includes(s.id)}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onChange={(e) =>
-                                      setSelectedSessionIds((prev) =>
-                                        e.target.checked ? [...prev, s.id] : prev.filter((x) => x !== s.id),
-                                      )
-                                    }
-                                    className="h-3.5 w-3.5 shrink-0 rounded accent-[#0D9468]"
-                                  />
-                                )}
-                                {s.pinned ? (
-                                  <Pin className="h-3 w-3 shrink-0 text-amber-500" />
-                                ) : s.parent_session_id ? (
-                                  <GitFork className="h-3 w-3 shrink-0 text-[#0D9468]" />
-                                ) : (
-                                  <MessageSquare className="h-3 w-3 shrink-0 opacity-55" />
-                                )}
-                                {isRenaming ? (
-                                  <input
-                                    id="sidebar-session-rename"
-                                    name="session_rename"
-                                    autoFocus
-                                    value={renameDraft}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onChange={(e) => setRenameDraft(e.target.value)}
-                                    onBlur={() => saveSidebarRename(s.id)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
-                                        e.preventDefault()
-                                        saveSidebarRename(s.id)
-                                      } else if (e.key === 'Escape') {
-                                        setRenamingSid('')
-                                      }
-                                    }}
-                                    aria-label="重命名对话标题"
-                                    className="h-6 min-w-0 flex-1 rounded border border-[#0D9468] bg-white px-1.5 text-xs text-[#18181B] focus:outline-none"
-                                  />
-                                ) : (
-                                  <span
-                                    className="truncate"
-                                    onDoubleClick={(e) => {
-                                      e.stopPropagation()
-                                      setRenamingSid(s.id)
-                                      setRenameDraft(s.title || '')
-                                    }}
-                                    title={`${s.title || '新对话'}（双击重命名）`}
-                                  >
-                                    {s.title || '新对话'}
-                                  </span>
-                                )}
-                              </span>
-                              {!isRenaming && (Number(s.pending_approvals || 0) > 0 || s.has_pinned_rules) && (
-                                <span className="flex shrink-0 items-center gap-1 group-hover:hidden">
-                                  {Number(s.pending_approvals || 0) > 0 && (
-                                    <span
-                                      className="rounded bg-amber-100 px-1 py-0.2 text-[9.5px] font-medium text-amber-800"
-                                      title={`该会话有 ${s.pending_approvals} 项操作正等待人工确认`}
-                                    >
-                                      待确认
-                                    </span>
-                                  )}
-                                  {s.has_pinned_rules && (
-                                    <span
-                                      className="rounded bg-[#EEF7F3] px-1 py-0.2 text-[9.5px] font-medium text-[#0B7A56]"
-                                      title="该会话已设置 /pin 固定工作规则"
-                                    >
-                                      规则
-                                    </span>
-                                  )}
-                                </span>
-                              )}
-                              {!isRenaming && (
-                                <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      setRenamingSid(s.id)
-                                      setRenameDraft(s.title || '')
-                                    }}
-                                    className="rounded p-0.5 text-[#8E95A2] hover:bg-white hover:text-[#18181B]"
-                                    title="重命名"
-                                  >
-                                    <Pencil className="h-2.5 w-2.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => togglePinSession(e, s)}
-                                    className="rounded p-0.5 hover:bg-white"
-                                    title={s.pinned ? '取消置顶' : '置顶'}
-                                  >
-                                    <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#8E95A2]'}`} />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={(e) => deleteSidebarSession(e, s)}
-                                    className="rounded p-0.5 text-rose-500 hover:bg-white"
-                                    title="删除"
-                                  >
-                                    <Trash2 className="h-2.5 w-2.5" />
-                                  </button>
-                                </span>
-                              )}
+                  const hasMore = matched.length > sidebarSessionLimit
+                  return (
+                    <>
+                      {groups
+                        .filter((g) => g.items.length > 0)
+                        .map((g) => (
+                          <div key={g.label} className="space-y-0.5">
+                            <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                              {g.label}
                             </div>
-                          )
-                        })}
-                      </div>
-                    ))
+                            {g.items.map((s) => {
+                              const isAct = nav === 'chat' && activeSidebarSessionId === s.id
+                              const isRenaming = renamingSid === s.id
+                              return (
+                                <div
+                                  key={s.id}
+                                  onClick={() => {
+                                    if (sidebarManageMode) {
+                                      setSelectedSessionIds((prev) =>
+                                        prev.includes(s.id) ? prev.filter((x) => x !== s.id) : [...prev, s.id],
+                                      )
+                                      return
+                                    }
+                                    if (!isRenaming) openRecentSession(s)
+                                  }}
+                                  className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] transition ${
+                                    isAct
+                                      ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                                      : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
+                                  }`}
+                                >
+                                  <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                                    {sidebarManageMode && (
+                                      <input
+                                        id={`sb-sess-chk-${s.id}`}
+                                        name={`sb_sess_chk_${s.id}`}
+                                        type="checkbox"
+                                        aria-label={`选择对话 ${s.title || s.id}`}
+                                        checked={selectedSessionIds.includes(s.id)}
+                                        onClick={(e) => e.stopPropagation()}
+                                        onChange={(e) =>
+                                          setSelectedSessionIds((prev) =>
+                                            e.target.checked ? [...prev, s.id] : prev.filter((x) => x !== s.id),
+                                          )
+                                        }
+                                        className="h-3.5 w-3.5 shrink-0 rounded accent-[#0D9468]"
+                                      />
+                                    )}
+                                    {s.pinned ? (
+                                      <Pin className="h-3 w-3 shrink-0 text-amber-500" />
+                                    ) : s.parent_session_id ? (
+                                      <GitFork className="h-3 w-3 shrink-0 text-[#0D9468]" />
+                                    ) : (
+                                      <MessageSquare className="h-3 w-3 shrink-0 opacity-55" />
+                                    )}
+                                    {isRenaming ? (
+                                      <input
+                                        id="sidebar-session-rename"
+                                        name="session_rename"
+                                        autoFocus
+                                        value={renameDraft}
+                                        onClick={(e) => e.stopPropagation()}
+                                        onChange={(e) => setRenameDraft(e.target.value)}
+                                        onBlur={() => saveSidebarRename(s.id)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault()
+                                            saveSidebarRename(s.id)
+                                          } else if (e.key === 'Escape') {
+                                            setRenamingSid('')
+                                          }
+                                        }}
+                                        aria-label="重命名对话标题"
+                                        className="h-6 min-w-0 flex-1 rounded border border-[#0D9468] bg-white px-1.5 text-xs text-[#18181B] focus:outline-none"
+                                      />
+                                    ) : (
+                                      <span
+                                        className="truncate"
+                                        onDoubleClick={(e) => {
+                                          e.stopPropagation()
+                                          setRenamingSid(s.id)
+                                          setRenameDraft(s.title || '')
+                                        }}
+                                        title={`${s.title || '新对话'}（双击重命名）`}
+                                      >
+                                        {s.title || '新对话'}
+                                      </span>
+                                    )}
+                                  </span>
+                                  {!isRenaming && (Number(s.pending_approvals || 0) > 0 || s.has_pinned_rules) && (
+                                    <span className="flex shrink-0 items-center gap-1 group-hover:hidden">
+                                      {Number(s.pending_approvals || 0) > 0 && (
+                                        <span
+                                          className="rounded bg-amber-100 px-1 py-0.2 text-[9.5px] font-medium text-amber-800"
+                                          title={`该会话有 ${s.pending_approvals} 项操作正等待人工确认`}
+                                        >
+                                          待确认
+                                        </span>
+                                      )}
+                                      {s.has_pinned_rules && (
+                                        <span
+                                          className="rounded bg-[#EEF7F3] px-1 py-0.2 text-[9.5px] font-medium text-[#0B7A56]"
+                                          title="该会话已设置 /pin 固定工作规则"
+                                        >
+                                          规则
+                                        </span>
+                                      )}
+                                    </span>
+                                  )}
+                                  {!isRenaming && (
+                                    <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation()
+                                          setRenamingSid(s.id)
+                                          setRenameDraft(s.title || '')
+                                        }}
+                                        className="rounded p-0.5 text-[#8E95A2] hover:bg-white hover:text-[#18181B]"
+                                        title="重命名"
+                                      >
+                                        <Pencil className="h-2.5 w-2.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => togglePinSession(e, s)}
+                                        className="rounded p-0.5 hover:bg-white"
+                                        title={s.pinned ? '取消置顶' : '置顶'}
+                                      >
+                                        <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#8E95A2]'}`} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => deleteSidebarSession(e, s)}
+                                        className="rounded p-0.5 text-rose-500 hover:bg-white"
+                                        title="删除"
+                                      >
+                                        <Trash2 className="h-2.5 w-2.5" />
+                                      </button>
+                                    </span>
+                                  )}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        ))}
+                      {(hasMore || sidebarSessionLimit > 15) && (
+                        <div className="px-1 pt-1">
+                          {hasMore ? (
+                            <button
+                              type="button"
+                              onClick={() => setSidebarSessionLimit((prev) => prev + 20)}
+                              className="w-full rounded-lg border border-black/[0.06] bg-white px-2 py-1 text-[11px] font-medium text-[#52525B] transition hover:border-[#0D9468]/40 hover:text-[#0B7A56]"
+                            >
+                              展开更多对话（{Math.min(sidebarSessionLimit, matched.length)} / {matched.length}）
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setSidebarSessionLimit(15)}
+                              className="w-full rounded-lg border border-black/[0.06] bg-white px-2 py-1 text-[11px] font-medium text-[#8E95A2] transition hover:text-[#18181B]"
+                            >
+                              收起至最近 15 条
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  )
                 })()
               )}
             </div>

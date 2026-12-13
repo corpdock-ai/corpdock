@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON, downloadWithAuth, getActiveUserId } from '../lib/api'
 import { buildMemoriesMarkdown, parseCommandPackJSON } from '../lib/commandPack'
+import { Pagination, usePagination } from './ui'
 
 interface Props {
   kbs: KBItem[]
@@ -326,6 +327,8 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
       (!memCatFilter || m.category === memCatFilter) &&
       (!normalizedMemQuery || m.content.toLowerCase().includes(normalizedMemQuery)),
   )
+  const cmdsPager = usePagination(commands, 8)
+  const memsPager = usePagination(filteredMems, 10)
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
@@ -571,7 +574,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
             </div>
           )}
           <div className="grid gap-4 md:grid-cols-2">
-          {commands.map((cmd) => (
+          {cmdsPager.items.map((cmd) => (
             <div
               key={cmd.id}
               className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5"
@@ -636,6 +639,18 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
             </div>
           ))}
           </div>
+          {cmdsPager.total > cmdsPager.pageSize && (
+            <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-white">
+              <Pagination
+                total={cmdsPager.total}
+                page={cmdsPager.page}
+                pageSize={cmdsPager.pageSize}
+                onPageChange={cmdsPager.setPage}
+                onPageSizeChange={cmdsPager.setPageSize}
+                pageSizeOptions={[8, 16, 32]}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -684,7 +699,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
           </div>
 
           <div className="space-y-2.5">
-            {filteredMems.map((m) => {
+            {memsPager.items.map((m) => {
               const cat = MEM_CATEGORIES[m.category] || {
                 label: m.category,
                 color: 'bg-slate-100 text-slate-600 border-slate-200',
@@ -754,6 +769,18 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
               </div>
             )}
           </div>
+          {memsPager.total > memsPager.pageSize && (
+            <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-white">
+              <Pagination
+                total={memsPager.total}
+                page={memsPager.page}
+                pageSize={memsPager.pageSize}
+                onPageChange={memsPager.setPage}
+                onPageSizeChange={memsPager.setPageSize}
+                pageSizeOptions={[10, 20, 50]}
+              />
+            </div>
+          )}
         </div>
       )}
 

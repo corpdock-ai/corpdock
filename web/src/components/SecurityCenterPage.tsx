@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Ban, BookOpen, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, EyeOff, FileArchive, FileText, FlaskConical, Globe, Link2, Lock, Plus, Printer, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { apiJSON, downloadWithAuth } from '../lib/api'
+import { Pagination, Switch } from './ui'
+import { paginateItems } from '../lib/pagination'
 import { ENTERPRISE_DLP_PRESET_PACKS, mergeDLPTerms } from '../lib/dlpPresets'
 import { generateEnterpriseAIPolicyMarkdown } from '../lib/aiPolicyGenerator'
 
@@ -63,6 +65,8 @@ export default function SecurityCenterPage() {
     }>
   } | null>(null)
   const [loadingShares, setLoadingShares] = useState(false)
+  const [sharesPage, setSharesPage] = useState(1)
+  const [sharesPageSize, setSharesPageSize] = useState(10)
   const [confirmRevokeAll, setConfirmRevokeAll] = useState(false)
   const [revokingToken, setRevokingToken] = useState('')
   const [showPolicyPanel, setShowPolicyPanel] = useState(false)
@@ -511,28 +515,23 @@ export default function SecurityCenterPage() {
               开启后，上传或导入技能经静态安全扫描判定为「高风险」时，自动阻断启用且隐藏跳过检测入口，拦截记录自动写入安全审计日志。
             </p>
           </div>
-          <label
-            htmlFor="security-block-high-risk"
-            className="inline-flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium"
-          >
-            <input
+          <div className="inline-flex shrink-0 items-center gap-2.5 text-xs font-medium">
+            <span className={cfg.block_high_risk_skill_install ? 'text-emerald-700' : 'text-amber-600'}>
+              {cfg.block_high_risk_skill_install ? '已开启拦截' : '已关闭'}
+            </span>
+            <Switch
               id="security-block-high-risk"
-              name="block_high_risk_skill_install"
-              type="checkbox"
+              ariaLabel="客户端禁止安装高风险技能"
               checked={!!cfg.block_high_risk_skill_install}
-              onChange={(e) => {
-                if (!e.target.checked) {
+              onChange={(next) => {
+                if (!next) {
                   setConfirmCloseHighRisk(true)
                 } else {
                   save({ block_high_risk_skill_install: true }, '已开启高风险技能强制拦截')
                 }
               }}
-              className="h-4 w-4 accent-[#0D9468]"
             />
-            <span className={cfg.block_high_risk_skill_install ? 'text-emerald-700' : 'text-amber-600'}>
-              {cfg.block_high_risk_skill_install ? '已开启拦截' : '已关闭'}
-            </span>
-          </label>
+          </div>
         </div>
 
         {confirmCloseHighRisk && (
@@ -591,23 +590,18 @@ export default function SecurityCenterPage() {
                 ))}
               </div>
             </div>
-            <label
-              htmlFor="security-sandbox-backup"
-              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5"
-            >
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-3">
               <div>
                 <div className="font-medium text-[#1D2129]">修改文件前自动创建备份</div>
                 <div className="text-[11px] text-[#86909C]">防止 Agent 脚本误覆盖工作空间中的已有文件</div>
               </div>
-              <input
+              <Switch
                 id="security-sandbox-backup"
-                name="sandbox_file_backup"
-                type="checkbox"
+                ariaLabel="修改文件前自动创建备份"
                 checked={!!cfg.sandbox_file_backup}
-                onChange={(e) => save({ sandbox_file_backup: e.target.checked })}
-                className="h-4 w-4 accent-[#0D9468]"
+                onChange={(next) => save({ sandbox_file_backup: next })}
               />
-            </label>
+            </div>
           </div>
         </div>
 
@@ -617,41 +611,31 @@ export default function SecurityCenterPage() {
             防泄密脱敏与跨会话长期记忆
           </div>
           <div className="space-y-3 text-xs">
-            <label
-              htmlFor="security-sensitive-redaction"
-              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5"
-            >
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-3">
               <div>
                 <div className="font-medium text-[#1D2129]">回答输出敏感信息自动脱敏（DLP）</div>
                 <div className="text-[11px] text-[#86909C]">自动掩码中国手机号、身份证号、API Key 与 PEM 私钥</div>
               </div>
-              <input
+              <Switch
                 id="security-sensitive-redaction"
-                name="sensitive_data_redaction"
-                type="checkbox"
+                ariaLabel="回答输出敏感信息自动脱敏"
                 checked={!!cfg.sensitive_data_redaction}
-                onChange={(e) => save({ sensitive_data_redaction: e.target.checked })}
-                className="h-4 w-4 accent-[#0D9468]"
+                onChange={(next) => save({ sensitive_data_redaction: next })}
               />
-            </label>
+            </div>
 
-            <label
-              htmlFor="security-memory-enabled"
-              className="flex cursor-pointer items-center justify-between rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-2.5"
-            >
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] px-3.5 py-3">
               <div>
                 <div className="font-medium text-[#1D2129]">允许员工启用跨会话长期记忆</div>
                 <div className="text-[11px] text-[#86909C]">记忆按员工账号严格隔离，支持手动增删、确认待定与一键清空</div>
               </div>
-              <input
+              <Switch
                 id="security-memory-enabled"
-                name="memory_enabled"
-                type="checkbox"
+                ariaLabel="允许员工启用跨会话长期记忆"
                 checked={cfg.memory_enabled !== false}
-                onChange={(e) => save({ memory_enabled: e.target.checked })}
-                className="h-4 w-4 accent-[#0D9468]"
+                onChange={(next) => save({ memory_enabled: next })}
               />
-            </label>
+            </div>
 
             {/* Enterprise Custom Confidential Dictionary */}
             <div className="space-y-2 rounded-lg border border-[#F2F3F5] bg-[#FAFAFB] p-3.5">
@@ -954,68 +938,88 @@ export default function SecurityCenterPage() {
             <div className="px-4 py-6 text-center text-xs text-[#86909C]">
               当前暂无对外分享链接。员工在对话页点击「分享」生成的脱敏只读外链会自动汇聚于此受控审计。
             </div>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#EAECEF] bg-[#F7F8FA] text-[11px] text-[#86909C]">
-                <tr>
-                  <th className="px-3 py-2 font-medium">分享报告标题</th>
-                  <th className="px-3 py-2 font-medium whitespace-nowrap">创建人 / 部门</th>
-                  <th className="px-3 py-2 font-medium whitespace-nowrap">浏览 / 有效期</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">状态 / 操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F2F3F5]">
-                {sharesData.items.slice(0, 15).map((sh) => (
-                  <tr key={sh.id} className="hover:bg-[#FAFAFB]">
-                    <td className="max-w-xs truncate px-3 py-2 font-medium text-[#1D2129]" title={sh.title}>
-                      {sh.title}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-[#4E5969]">
-                      {sh.creator_name}
-                      <span className="ml-1.5 text-[10px] text-[#86909C]">{sh.dept_name}</span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-[#4E5969]">
-                      {sh.view_count} 次 · {sh.expires_at ? new Date(sh.expires_at).toLocaleDateString() : '长期有效'}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        {sh.status === 'active' ? (
-                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">生效中</span>
-                        ) : sh.status === 'expired' ? (
-                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">已过期</span>
-                        ) : (
-                          <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] font-medium text-[#86909C]">已作废</span>
-                        )}
-                        {sh.status === 'active' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard?.writeText(`${window.location.origin}${sh.share_path}`)
-                                notify('已复制脱敏只读外链地址')
-                              }}
-                              className="inline-flex items-center gap-0.5 text-[11px] text-[#4E5969] hover:text-[#0B7A56]"
-                            >
-                              <Copy className="h-3 w-3" />
-                              复制
-                            </button>
-                            <button
-                              type="button"
-                              disabled={revokingToken === sh.token}
-                              onClick={() => revokeSingleShare(sh.token)}
-                              className="text-[11px] font-medium text-rose-600 hover:underline disabled:opacity-50"
-                            >
-                              {revokingToken === sh.token ? '作废中...' : '作废'}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          ) : (() => {
+            const pagedShares = paginateItems(sharesData.items, sharesPage, sharesPageSize)
+            return (
+              <>
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[#EAECEF] bg-[#F7F8FA] text-[11px] text-[#86909C]">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">分享报告标题</th>
+                      <th className="px-3 py-2 font-medium whitespace-nowrap">创建人 / 部门</th>
+                      <th className="px-3 py-2 font-medium whitespace-nowrap">浏览 / 有效期</th>
+                      <th className="px-3 py-2 text-right font-medium whitespace-nowrap">状态 / 操作</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F2F3F5]">
+                    {pagedShares.items.map((sh) => (
+                      <tr key={sh.id} className="hover:bg-[#FAFAFB]">
+                        <td className="max-w-xs truncate px-3 py-2 font-medium text-[#1D2129]" title={sh.title}>
+                          {sh.title}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-[#4E5969]">
+                          {sh.creator_name}
+                          <span className="ml-1.5 text-[10px] text-[#86909C]">{sh.dept_name}</span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-[#4E5969]">
+                          {sh.view_count} 次 · {sh.expires_at ? new Date(sh.expires_at).toLocaleDateString() : '长期有效'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            {sh.status === 'active' ? (
+                              <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">生效中</span>
+                            ) : sh.status === 'expired' ? (
+                              <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">已过期</span>
+                            ) : (
+                              <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] font-medium text-[#86909C]">已作废</span>
+                            )}
+                            {sh.status === 'active' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard?.writeText(`${window.location.origin}${sh.share_path}`)
+                                    notify('已复制脱敏只读外链地址')
+                                  }}
+                                  className="inline-flex items-center gap-0.5 text-[11px] text-[#4E5969] hover:text-[#0B7A56]"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                  复制
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={revokingToken === sh.token}
+                                  onClick={() => revokeSingleShare(sh.token)}
+                                  className="text-[11px] font-medium text-rose-600 hover:underline disabled:opacity-50"
+                                >
+                                  {revokingToken === sh.token ? '作废中...' : '作废'}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="border-t border-[#F2F3F5] bg-[#FAFAFB] px-3 py-2">
+                  <Pagination
+                    total={pagedShares.total}
+                    page={pagedShares.page}
+                    pageSize={pagedShares.pageSize}
+                    onPageChange={setSharesPage}
+                    onPageSizeChange={(size) => {
+                      setSharesPageSize(size)
+                      setSharesPage(1)
+                    }}
+                    pageSizeOptions={[10, 20, 50]}
+                    compact
+                    unit="条外链"
+                  />
+                </div>
+              </>
+            )
+          })()}
         </div>
       </div>
 

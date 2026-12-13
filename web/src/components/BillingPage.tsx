@@ -18,6 +18,7 @@ import { buildBillingStatementHTML } from '../lib/billingStatement'
 import { buildBillingForecastMarkdown, forecastMonthEndBilling } from '../lib/billingForecast'
 import { formatTokenCount } from '../lib/agentRuntime'
 import { DEFAULT_CREDITS_PER_USD, creditsToUsd, formatCredits, usdToCredits } from '../lib/credits'
+import { BrandIcon, Pagination, SearchableSelect, Switch, detectModelBrand, usePagination } from './ui'
 
 export default function BillingPage() {
   const [data, setData] = useState<BillingSummaryResp | null>(null)
@@ -165,6 +166,27 @@ export default function BillingPage() {
   const wallet = data?.wallet
   const totals = data?.totals
   const creditsRate = wallet?.credits_per_usd && wallet.credits_per_usd > 0 ? wallet.credits_per_usd : DEFAULT_CREDITS_PER_USD
+  const [ledgerKeyword, setLedgerKeyword] = useState('')
+  const [userKeyword, setUserKeyword] = useState('')
+
+  const filteredBillingUsers = (data?.by_user || []).filter((u) => {
+    const q = userKeyword.trim().toLowerCase()
+    if (!q) return true
+    return u.display_name.toLowerCase().includes(q) || (u.department_name || '').toLowerCase().includes(q)
+  })
+  const billingUsersPager = usePagination(filteredBillingUsers, 10)
+  const billingModelsPager = usePagination(data?.by_model || [], 10)
+  const filteredLedger = (data?.ledger || []).filter((l) => {
+    const q = ledgerKeyword.trim().toLowerCase()
+    if (!q) return true
+    return (
+      (l.user_name || l.user_id || '').toLowerCase().includes(q) ||
+      (l.model_id || '').toLowerCase().includes(q) ||
+      (l.note || '').toLowerCase().includes(q) ||
+      (l.trace_id || '').toLowerCase().includes(q)
+    )
+  })
+  const ledgerPager = usePagination(filteredLedger, 15)
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5 p-6">
@@ -403,45 +425,49 @@ export default function BillingPage() {
               员工月度消费接近上限时，自动平滑切换到低价或本地 Ollama 模型继续办公，避免硬熔断中断任务。
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129]">
-              <input
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <div className="inline-flex items-center gap-2 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129]">
+              <Switch
                 id="billing-policy-enabled"
-                name="billing_policy_enabled"
-                type="checkbox"
+                size="sm"
+                ariaLabel="启用额度自动降级"
                 checked={policyEnabled}
-                onChange={(e) => setPolicyEnabled(e.target.checked)}
-                className="accent-[#0D9468]"
+                onChange={(next) => setPolicyEnabled(next)}
               />
-              启用降级
-            </label>
-            <select
+              <span>启用降级</span>
+            </div>
+            <SearchableSelect
               id="billing-policy-threshold"
-              name="billing_policy_threshold"
-              aria-label="触发降级额度比例"
-              value={policyThreshold}
-              onChange={(e) => setPolicyThreshold(Number(e.target.value))}
-              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-[#1D2129]"
-            >
-              <option value={70}>达到 70% 额度</option>
-              <option value={80}>达到 80% 额度（推荐）</option>
-              <option value={90}>达到 90% 额度</option>
-            </select>
-            <select
+              ariaLabel="触发降级额度比例"
+              size="sm"
+              searchable={false}
+              className="w-44"
+              value={String(policyThreshold)}
+              onChange={(val) => setPolicyThreshold(Number(val))}
+              options={[
+                { value: '70', label: '达到 70% 额度' },
+                { value: '80', label: '达到 80% 额度（推荐）' },
+                { value: '90', label: '达到 90% 额度' },
+              ]}
+            />
+            <SearchableSelect
               id="billing-policy-model"
-              name="billing_policy_model"
-              aria-label="自动切换目标经济模型"
+              ariaLabel="自动切换目标经济模型"
+              size="sm"
+              allowClear
+              clearLabel="选择降级经济模型..."
+              placeholder="选择降级经济模型..."
+              searchPlaceholder="搜索经济模型..."
+              className="w-52"
               value={policyFallbackId}
-              onChange={(e) => setPolicyFallbackId(e.target.value)}
-              className="h-8 max-w-[220px] rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-[#1D2129]"
-            >
-              <option value="">选择降级经济模型...</option>
-              {chatModels.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} ({m.model_id})
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setPolicyFallbackId(val)}
+              options={chatModels.map((m) => ({
+                value: m.id,
+                label: m.name,
+                sublabel: m.model_id,
+                icon: <BrandIcon brand={detectModelBrand(m.name, m.model_id, m.base_url)} size={14} />,
+              }))}
+            />
             <button
               type="button"
               disabled={savingPolicy}
@@ -582,18 +608,28 @@ export default function BillingPage() {
         {/* By User */}
         <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
           <div className="flex items-center justify-between gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#0B7A56]" />
-              按员工 / 部门积分额度使用明细（超额自动熔断）
+            <div className="flex min-w-0 items-center gap-2 truncate">
+              <Users className="h-4 w-4 shrink-0 text-[#0B7A56]" />
+              <span className="truncate">员工 / 部门积分明细</span>
             </div>
-            <button
-              type="button"
-              onClick={() => handleResetMonthlyBudgets()}
-              className="rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-[10px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-              title="新月度账期一键将全员已用额度清零"
-            >
-              月初重置已用
-            </button>
+            <div className="flex shrink-0 items-center gap-2 font-normal">
+              <input
+                type="search"
+                value={userKeyword}
+                onChange={(e) => setUserKeyword(e.target.value)}
+                placeholder="搜员工/部门..."
+                aria-label="搜索员工或部门积分明细"
+                className="h-7 w-32 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] px-2.5 text-[11px] text-[#1D2129] outline-none focus:border-[#0D9468] focus:bg-white"
+              />
+              <button
+                type="button"
+                onClick={() => handleResetMonthlyBudgets()}
+                className="rounded-md border border-[#E5E7EB] bg-white px-2 py-1 text-[10px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                title="新月度账期一键将全员已用额度清零"
+              >
+                月初重置已用
+              </button>
+            </div>
           </div>
           <table className="w-full text-left text-xs">
             <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
@@ -605,7 +641,7 @@ export default function BillingPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F2F3F5]">
-              {(data?.by_user || []).map((u) => {
+              {billingUsersPager.items.map((u) => {
                 const pct = Math.min(100, (u.used_budget_usd / Math.max(u.monthly_budget_usd, 0.01)) * 100)
                 return (
                   <tr key={u.user_id} className="hover:bg-[#F7F8FA]/80">
@@ -676,6 +712,14 @@ export default function BillingPage() {
               })}
             </tbody>
           </table>
+          <Pagination
+            compact
+            total={billingUsersPager.total}
+            page={billingUsersPager.page}
+            pageSize={billingUsersPager.pageSize}
+            onPageChange={billingUsersPager.setPage}
+            onPageSizeChange={billingUsersPager.setPageSize}
+          />
         </div>
 
         {/* By Model */}
@@ -701,9 +745,14 @@ export default function BillingPage() {
                   </td>
                 </tr>
               ) : (
-                (data?.by_model || []).map((m) => (
+                billingModelsPager.items.map((m) => (
                   <tr key={m.model_id} className="hover:bg-[#F7F8FA]/80">
-                    <td className="px-4 py-3 font-mono font-medium text-[#1D2129]">{m.model_id}</td>
+                    <td className="px-4 py-3 font-mono font-medium text-[#1D2129]">
+                      <div className="flex items-center gap-2">
+                        <BrandIcon brand={detectModelBrand(m.model_id, m.model_id)} size={15} />
+                        <span>{m.model_id}</span>
+                      </div>
+                    </td>
                     <td className="px-4 py-3 font-mono text-[#4E5969]">{m.calls} 次</td>
                     <td className="px-4 py-3 font-mono text-[#4E5969]">
                       {m.prompt_tokens.toLocaleString()} / {m.completion_tokens.toLocaleString()}
@@ -716,13 +765,29 @@ export default function BillingPage() {
               )}
             </tbody>
           </table>
+          <Pagination
+            compact
+            total={billingModelsPager.total}
+            page={billingModelsPager.page}
+            pageSize={billingModelsPager.pageSize}
+            onPageChange={billingModelsPager.setPage}
+            onPageSizeChange={billingModelsPager.setPageSize}
+          />
         </div>
       </div>
 
       {/* Immutable Billing Ledger */}
       <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-        <div className="border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
-          不可篡改积分计费流水 (Billing Ledger)
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F2F3F5] px-5 py-3.5 text-xs font-semibold text-[#1D2129]">
+          <span>不可篡改积分计费流水 (Billing Ledger)</span>
+          <input
+            type="search"
+            value={ledgerKeyword}
+            onChange={(e) => setLedgerKeyword(e.target.value)}
+            placeholder="搜索成员、模型、Trace ID 或备注..."
+            aria-label="搜索计费流水"
+            className="h-7 w-60 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] px-2.5 font-normal text-[11px] text-[#1D2129] outline-none focus:border-[#0D9468] focus:bg-white"
+          />
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -737,7 +802,7 @@ export default function BillingPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F2F3F5]">
-              {(data?.ledger || []).map((l) => (
+              {ledgerPager.items.map((l) => (
                 <tr key={l.id} className="hover:bg-[#F7F8FA]/80">
                   <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-[#86909C]">
                     {new Date(l.created_at).toLocaleString()}
@@ -777,6 +842,14 @@ export default function BillingPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          total={ledgerPager.total}
+          page={ledgerPager.page}
+          pageSize={ledgerPager.pageSize}
+          onPageChange={ledgerPager.setPage}
+          onPageSizeChange={ledgerPager.setPageSize}
+          pageSizeOptions={[15, 30, 50]}
+        />
       </div>
 
       {/* Recharge Modal */}

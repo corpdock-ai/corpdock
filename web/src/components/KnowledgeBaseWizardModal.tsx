@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { DepartmentItem, KBItem, ModelItem, ParserCatalogItem, apiJSON } from '../lib/api'
+import { BrandIcon, OrgPickerField, SearchableSelect, detectModelBrand } from './ui'
 
 interface Props {
   open: boolean
@@ -515,7 +516,7 @@ export default function KnowledgeBaseWizardModal({
       onClick={onClose}
     >
       <div
-        className="relative flex h-[84vh] w-[94vw] max-w-[980px] overflow-hidden rounded-2xl border border-[#EAECEF] bg-white shadow-2xl"
+        className="relative flex h-[88vh] w-[95vw] max-w-[1060px] overflow-hidden rounded-2xl border border-[#EAECEF] bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Left Navigation Rail (Exact Screenshot 3 Parity!) */}
@@ -711,29 +712,16 @@ export default function KnowledgeBaseWizardModal({
                   <div className="mb-1.5 block text-xs font-semibold text-[#1D2129]">
                     企业部门权限范围（SQL 硬隔离）
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {departments.map((d) => {
-                      const active = allowedDepts.includes(d.id)
-                      return (
-                        <button
-                          key={d.id}
-                          type="button"
-                          onClick={() =>
-                            setAllowedDepts((prev) =>
-                              prev.includes(d.id) ? prev.filter((x) => x !== d.id) : [...prev, d.id],
-                            )
-                          }
-                          className={`rounded-lg border px-2.5 py-1 text-xs transition ${
-                            active
-                              ? 'border-[#0D9468] bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                              : 'border-[#E5E7EB] bg-white text-[#4E5969]'
-                          }`}
-                        >
-                          {d.name}
-                        </button>
-                      )
-                    })}
-                  </div>
+                  <OrgPickerField
+                    mode="departments"
+                    departments={departments}
+                    selectedDepartmentIds={allowedDepts}
+                    onChange={(sel) =>
+                      setAllowedDepts(sel.departmentIds.length > 0 ? sel.departmentIds : ['dept-root'])
+                    }
+                    modalTitle="选择知识库可见部门"
+                    modalSubtitle="支持按部门搜索与多选，底层自动做 SQL 级部门隔离"
+                  />
                 </div>
               </div>
             )}
@@ -751,20 +739,23 @@ export default function KnowledgeBaseWizardModal({
                 <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
                   <div>
                     <label htmlFor="kbw-emb-model" className="mb-1 block font-medium text-[#1D2129]">Embedding 向量模型</label>
-                    <select
+                    <SearchableSelect
                       id="kbw-emb-model"
-                      name="embedding_model_id"
+                      ariaLabel="选择 Embedding 向量模型"
+                      allowClear
+                      clearLabel="自动使用系统默认向量模型"
+                      placeholder="自动使用系统默认向量模型"
+                      searchPlaceholder="搜索向量模型..."
                       value={embeddingModelId}
-                      onChange={(e) => setEmbeddingModelId(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs"
-                    >
-                      <option value="">自动使用系统默认向量模型</option>
-                      {embModels.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({m.model_id} · {m.dimensions || 1024}d)
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setEmbeddingModelId(val)}
+                      options={embModels.map((m) => ({
+                        value: m.id,
+                        label: m.name,
+                        sublabel: m.model_id,
+                        badge: `${m.dimensions || 1024}d`,
+                        icon: <BrandIcon brand={detectModelBrand(m.name, m.model_id, m.base_url)} size={14} />,
+                      }))}
+                    />
                   </div>
 
                   <div>

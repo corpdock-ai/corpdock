@@ -22,6 +22,8 @@ import {
   apiJSON,
 } from '../lib/api'
 import { DEFAULT_CREDITS_PER_USD, formatCredits, usdToCredits } from '../lib/credits'
+import { Pagination } from './ui'
+import { paginateItems } from '../lib/pagination'
 
 interface StarterPack {
   id: string
@@ -106,6 +108,8 @@ export default function EmployeePortalPage({
     }
   })
   const [onlyFavAgents, setOnlyFavAgents] = useState(false)
+  const [agentsPage, setAgentsPage] = useState(1)
+  const [presetsPage, setPresetsPage] = useState(1)
 
   function toggleFavAgent(id: string) {
     setFavAgentIds((prev) => {
@@ -372,111 +376,128 @@ export default function EmployeePortalPage({
               ))}
             </div>
           </div>
-        ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {visibleAgents.map((a) => (
-            <div
-              key={a.id}
-              className="flex flex-col justify-between space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#0D9468]/50 hover:shadow-md"
-            >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white shadow-xs"
-                      style={{ backgroundColor: a.avatar_color || '#0D9468' }}
-                    >
-                      {a.name.slice(0, 1)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h3 className="truncate text-sm font-semibold text-[#1D2129]">{a.name}</h3>
-                        <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                          {a.version}
-                        </span>
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-[#86909C]">
-                        已服务 {a.session_count} 次会话 · {a.sandbox_enabled ? '支持数据处理' : '纯对话'}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleFavAgent(a.id)}
-                    aria-label={favAgentIds.includes(a.id) ? `取消收藏 ${a.name}` : `收藏并置顶 ${a.name}`}
-                    title={favAgentIds.includes(a.id) ? '取消置顶收藏' : '星标置顶常用助手'}
-                    className="rounded-lg p-1.5 text-[#A1A1AA] transition hover:bg-[#F7F8FA] hover:text-amber-500"
+        ) : (() => {
+          const pagedAgents = paginateItems(visibleAgents, agentsPage, 9)
+          return (
+            <>
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {pagedAgents.items.map((a) => (
+                  <div
+                    key={a.id}
+                    className="flex flex-col justify-between space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#0D9468]/50 hover:shadow-md"
                   >
-                    <Star className={`h-4 w-4 ${favAgentIds.includes(a.id) ? 'fill-amber-400 text-amber-500' : ''}`} />
-                  </button>
-                </div>
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white shadow-xs"
+                            style={{ backgroundColor: a.avatar_color || '#0D9468' }}
+                          >
+                            {a.name.slice(0, 1)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <h3 className="truncate text-sm font-semibold text-[#1D2129]">{a.name}</h3>
+                              <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                                {a.version}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-[#86909C]">
+                              已服务 {a.session_count} 次会话 · {a.sandbox_enabled ? '支持数据处理' : '纯对话'}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleFavAgent(a.id)}
+                          aria-label={favAgentIds.includes(a.id) ? `取消收藏 ${a.name}` : `收藏并置顶 ${a.name}`}
+                          title={favAgentIds.includes(a.id) ? '取消置顶收藏' : '星标置顶常用助手'}
+                          className="rounded-lg p-1.5 text-[#A1A1AA] transition hover:bg-[#F7F8FA] hover:text-amber-500"
+                        >
+                          <Star className={`h-4 w-4 ${favAgentIds.includes(a.id) ? 'fill-amber-400 text-amber-500' : ''}`} />
+                        </button>
+                      </div>
 
-                <p className="line-clamp-2 text-xs leading-relaxed text-[#4E5969]">{a.description}</p>
+                      <p className="line-clamp-2 text-xs leading-relaxed text-[#4E5969]">{a.description}</p>
 
-                <div className="flex flex-wrap gap-1.5 text-[10px]">
-                  {(a.kb_ids || []).length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-blue-700">
-                      <Database className="h-2.5 w-2.5" />
-                      {a.kb_ids.length} 知识库
-                    </span>
-                  )}
-                  {(a.skill_ids || []).length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-0.5 text-violet-700">
-                      <Sparkles className="h-2.5 w-2.5" />
-                      {a.skill_ids.length} 企业技能
-                    </span>
-                  )}
-                  {a.sandbox_enabled && (
-                    <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-700">
-                      <Terminal className="h-2.5 w-2.5" />
-                      隔离沙箱
-                    </span>
-                  )}
-                  {a.approval_policy === 'confirm_writes' && (
-                    <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">
-                      写入需确认
-                    </span>
-                  )}
-                  {a.approval_policy === 'plan_only' && (
-                    <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-700">
-                      只读规划
-                    </span>
-                  )}
-                  {typeof a.max_iterations === 'number' && a.max_iterations > 0 && a.max_iterations !== 12 && (
-                    <span className="inline-flex items-center rounded-md bg-[#F4F5F7] px-2 py-0.5 font-mono text-[#52525B]">
-                      上限 {a.max_iterations} 轮
-                    </span>
-                  )}
-                </div>
+                      <div className="flex flex-wrap gap-1.5 text-[10px]">
+                        {(a.kb_ids || []).length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-blue-700">
+                            <Database className="h-2.5 w-2.5" />
+                            {a.kb_ids.length} 知识库
+                          </span>
+                        )}
+                        {(a.skill_ids || []).length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-0.5 text-violet-700">
+                            <Sparkles className="h-2.5 w-2.5" />
+                            {a.skill_ids.length} 企业技能
+                          </span>
+                        )}
+                        {a.sandbox_enabled && (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-emerald-700">
+                            <Terminal className="h-2.5 w-2.5" />
+                            隔离沙箱
+                          </span>
+                        )}
+                        {a.approval_policy === 'confirm_writes' && (
+                          <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">
+                            写入需确认
+                          </span>
+                        )}
+                        {a.approval_policy === 'plan_only' && (
+                          <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-700">
+                            只读规划
+                          </span>
+                        )}
+                        {typeof a.max_iterations === 'number' && a.max_iterations > 0 && a.max_iterations !== 12 && (
+                          <span className="inline-flex items-center rounded-md bg-[#F4F5F7] px-2 py-0.5 font-mono text-[#52525B]">
+                            上限 {a.max_iterations} 轮
+                          </span>
+                        )}
+                      </div>
 
-                {/* Quick starter buttons */}
-                {(a.starter_prompts || []).length > 0 && (
-                  <div className="space-y-1.5 pt-1">
-                    {a.starter_prompts.slice(0, 2).map((sp, i) => (
-                      <button
-                        key={i}
-                        onClick={() => onLaunchChat({ agentId: a.id, prompt: sp })}
-                        className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] px-2.5 py-1.5 text-left text-[11px] text-[#4E5969] transition hover:border-[#0D9468]/40 hover:bg-[#EEF7F3]/50 hover:text-[#0B7A56]"
-                      >
-                        <span className="truncate">{sp}</span>
-                        <ArrowRight className="h-3 w-3 shrink-0 opacity-60" />
-                      </button>
-                    ))}
+                      {/* Quick starter buttons */}
+                      {(a.starter_prompts || []).length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          {a.starter_prompts.slice(0, 2).map((sp, i) => (
+                            <button
+                              key={i}
+                              onClick={() => onLaunchChat({ agentId: a.id, prompt: sp })}
+                              className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] px-2.5 py-1.5 text-left text-[11px] text-[#4E5969] transition hover:border-[#0D9468]/40 hover:bg-[#EEF7F3]/50 hover:text-[#0B7A56]"
+                            >
+                              <span className="truncate">{sp}</span>
+                              <ArrowRight className="h-3 w-3 shrink-0 opacity-60" />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => onLaunchChat({ agentId: a.id })}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0D9468] py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
+                    >
+                      立即开始对话
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                )}
+                ))}
               </div>
-
-              <button
-                onClick={() => onLaunchChat({ agentId: a.id })}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0D9468] py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
-              >
-                立即开始对话
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-        )}
+              {pagedAgents.totalPages > 1 && (
+                <div className="pt-1">
+                  <Pagination
+                    total={pagedAgents.total}
+                    page={pagedAgents.page}
+                    pageSize={pagedAgents.pageSize}
+                    onPageChange={setAgentsPage}
+                    compact
+                    unit="个助手"
+                  />
+                </div>
+              )}
+            </>
+          )
+        })()}
       </section>
 
       {/* One-Click Department Starter Packs */}
@@ -584,6 +605,7 @@ export default function EmployeePortalPage({
           )
         })
         if (visiblePresets.length === 0) return null
+        const pagedPresets = paginateItems(visiblePresets, presetsPage, 6)
         return (
           <section className="space-y-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -594,7 +616,7 @@ export default function EmployeePortalPage({
               <span className="text-[11px] text-[#86909C]">{visiblePresets.length} 套模板 · 点击即用</span>
             </div>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {visiblePresets.slice(0, 6).map((tp) => (
+              {pagedPresets.items.map((tp) => (
                 <button
                   key={tp.id}
                   type="button"
@@ -630,6 +652,18 @@ export default function EmployeePortalPage({
                 </button>
               ))}
             </div>
+            {pagedPresets.totalPages > 1 && (
+              <div className="pt-1">
+                <Pagination
+                  total={pagedPresets.total}
+                  page={pagedPresets.page}
+                  pageSize={pagedPresets.pageSize}
+                  onPageChange={setPresetsPage}
+                  compact
+                  unit="套模板"
+                />
+              </div>
+            )}
           </section>
         )
       })()}

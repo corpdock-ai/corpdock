@@ -24,6 +24,8 @@ import {
 import { DepartmentItem, KBItem, ModelItem, UserItem, apiJSON } from '../lib/api'
 import { formatArenaMarkdownReport, resolveArenaCredits } from '../lib/arenaReport'
 import { formatCredits } from '../lib/credits'
+import { paginateItems } from '../lib/pagination'
+import { BrandIcon, Pagination, Switch, detectModelBrand } from './ui'
 import { estimateSMBMonthlyCost } from '../lib/teamCostEstimator'
 import PolicyManagerPanel from './PolicyManagerPanel'
 import RichMarkdown from './RichMarkdown'
@@ -76,6 +78,8 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   const [viewMode, setViewMode] = useState<'models' | 'policies'>('models')
   const [catFilter, setCatFilter] = useState<ModelCategory>('all')
   const [searchQ, setSearchQ] = useState('')
+  const [modelPage, setModelPage] = useState(1)
+  const [modelPageSize, setModelPageSize] = useState(12)
   const [users, setUsers] = useState<UserItem[]>([])
   const [toast, setToast] = useState('')
 
@@ -648,24 +652,19 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
             </div>
           </div>
 
-          {/* 3-Column Crisp Model Card Grid (Exact Screenshot 1!) */}
+          {/* 3-Column Crisp Model Card Grid with Real Provider Brand Logos */}
           <div className="mt-5 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            {filteredModels.map((m) => {
+            {paginateItems(filteredModels, modelPage, modelPageSize).items.map((m) => {
               const mt = m.model_type || 'chat'
-              const meta = ICON_STYLE[mt] || ICON_STYLE.chat
-              const Icon = meta.icon
               const tr = testResults[m.id]
+              const brand = detectModelBrand(m.name, m.model_id, m.base_url)
               return (
                 <div
                   key={m.id}
                   onClick={() => openEdit(m)}
                   className="group relative flex cursor-pointer items-center gap-3.5 rounded-xl border border-[#EAECEF] bg-white px-4 py-4 transition hover:border-[#0D9468]/60 hover:shadow-xs"
                 >
-                  <div
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${meta.bg} ${meta.fg}`}
-                  >
-                    <Icon className="h-4.5 w-4.5" />
-                  </div>
+                  <BrandIcon brand={brand} size={22} withBadge />
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 pr-14">
@@ -747,7 +746,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               )
             })}
 
-            {/* Dashed "+ 添加模型" Card matching Screenshot 1 */}
+            {/* Dashed "+ 添加模型" Card */}
             <button
               type="button"
               onClick={() => openCreate()}
@@ -759,6 +758,21 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               添加模型
             </button>
           </div>
+          {filteredModels.length > modelPageSize && (
+            <div className="mt-4 overflow-hidden rounded-xl border border-[#EAECEF] bg-white">
+              <Pagination
+                total={filteredModels.length}
+                page={paginateItems(filteredModels, modelPage, modelPageSize).page}
+                pageSize={modelPageSize}
+                onPageChange={setModelPage}
+                onPageSizeChange={(sz) => {
+                  setModelPageSize(sz)
+                  setModelPage(1)
+                }}
+                pageSizeOptions={[12, 24, 48]}
+              />
+            </div>
+          )}
         </>
       )}
 
@@ -998,30 +1012,28 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                   </div>
                 )}
 
-                <div className="flex items-end gap-4 pb-1">
-                  <label htmlFor="model-modal-is-default" className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1D2129]">
-                    <input
+                <div className="flex flex-wrap items-center gap-5 pb-1">
+                  <div className="inline-flex items-center gap-2 text-xs text-[#1D2129]">
+                    <Switch
                       id="model-modal-is-default"
-                      name="model_is_default"
-                      type="checkbox"
-                      className="accent-[#0D9468]"
+                      ariaLabel="设为同类默认模型"
+                      size="sm"
                       checked={mIsDefault}
-                      onChange={(e) => setMIsDefault(e.target.checked)}
+                      onChange={(next) => setMIsDefault(next)}
                     />
-                    设为同类默认
-                  </label>
+                    <span>设为同类默认</span>
+                  </div>
                   {(mType === 'chat' || mType === 'vlm') && (
-                    <label htmlFor="model-modal-vision" className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1D2129]">
-                      <input
+                    <div className="inline-flex items-center gap-2 text-xs text-[#1D2129]">
+                      <Switch
                         id="model-modal-vision"
-                        name="model_supports_vision"
-                        type="checkbox"
-                        className="accent-[#0D9468]"
+                        ariaLabel="支持视觉识图"
+                        size="sm"
                         checked={mVision || mType === 'vlm'}
-                        onChange={(e) => setMVision(e.target.checked)}
+                        onChange={(next) => setMVision(next)}
                       />
-                      支持视觉识图
-                    </label>
+                      <span>支持视觉识图</span>
+                    </div>
                   )}
                 </div>
               </div>

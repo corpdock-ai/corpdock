@@ -14,6 +14,8 @@ import {
 import { apiJSON, downloadWithAuth } from '../lib/api'
 import { formatApprovalIntent } from '../lib/agentRuntime'
 import { formatCredits, usdToCredits } from '../lib/credits'
+import { paginateItems } from '../lib/pagination'
+import { Pagination } from './ui'
 
 interface ApprovalPolicyState {
   auto_approve_read_only: boolean
@@ -93,6 +95,8 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
   const [notesById, setNotesById] = useState<Record<string, string>>({})
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [batchBusy, setBatchBusy] = useState(false)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(10)
   const [policyOpen, setPolicyOpen] = useState(false)
   const [policy, setPolicy] = useState<ApprovalPolicyState>(DEFAULT_APPROVAL_POLICY)
   const [savingPolicy, setSavingPolicy] = useState(false)
@@ -228,6 +232,8 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
       (a.department_name || '').toLowerCase().includes(q)
     )
   })
+
+  const approvalsPager = paginateItems(visible, page, pageSize)
 
   async function exportApprovalsCSV() {
     const fname = `corpdock-approvals-${new Date().toISOString().slice(0, 10)}.csv`
@@ -565,7 +571,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
               </p>
             </div>
           ) : (
-            visible.map((ap) => {
+            approvalsPager.items.map((ap) => {
               const isPending = ap.status === 'pending'
               const isApproved = ap.status === 'approved'
               const isExpired = ap.status === 'expired'
@@ -776,6 +782,20 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
             })
           )}
         </div>
+        {approvalsPager.total > 0 && (
+          <Pagination
+            compact
+            total={approvalsPager.total}
+            page={approvalsPager.page}
+            pageSize={approvalsPager.pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(sz) => {
+              setPageSize(sz)
+              setPage(1)
+            }}
+            pageSizeOptions={[10, 20, 50]}
+          />
+        )}
       </div>
     </div>
   )

@@ -1,5 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { humanizeParserLabel, humanizeRerankMode } from '../lib/parserLabel'
+import { paginateItems } from '../lib/pagination'
+import { OrgPickerField, Pagination, SearchableSelect } from './ui'
 import {
   Activity,
   AlertTriangle,
@@ -91,6 +93,10 @@ const SAMPLE_CHUNK_MD = `# 2026 差旅与采购报销规范
 
 export default function KnowledgePage({ models, departments, currentUserRole, initialKbId, onConsumedInitial, onReloadGlobal }: Props) {
   const [kbs, setKbs] = useState<KBItem[]>([])
+  const [kbPage, setKbPage] = useState(1)
+  const [kbPageSize, setKbPageSize] = useState(12)
+  const [docPage, setDocPage] = useState(1)
+  const [docPageSize, setDocPageSize] = useState(15)
   const [selectedKbId, setSelectedKbId] = useState<string | null>(null)
   const [detailTab, setDetailTab] = useState<'docs' | 'images' | 'faq' | 'graph' | 'search' | 'settings' | 'plugins'>('docs')
   const [toast, setToast] = useState('')
@@ -1560,7 +1566,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                       </td>
                     </tr>
                   ) : (
-                    filteredDocs.map((d) => {
+                    paginateItems(filteredDocs, docPage, docPageSize).items.map((d) => {
                       const isChecked = selectedDocIds.includes(d.id)
                       const isReparsing = reparsingDocId === d.id
                       return (
@@ -1701,6 +1707,17 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                   )}
                 </tbody>
               </table>
+              <Pagination
+                total={filteredDocs.length}
+                page={paginateItems(filteredDocs, docPage, docPageSize).page}
+                pageSize={docPageSize}
+                onPageChange={setDocPage}
+                onPageSizeChange={(sz) => {
+                  setDocPageSize(sz)
+                  setDocPage(1)
+                }}
+                pageSizeOptions={[15, 30, 60]}
+              />
             </div>
           </div>
           )
@@ -1746,19 +1763,15 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
               </div>
               <div>
                 <label htmlFor="kbp-test-dept" className="mb-1 block font-medium text-[#4E5969]">模拟员工部门（验证 SQL 硬隔离）</label>
-                <select
+                <SearchableSelect
                   id="kbp-test-dept"
-                  name="kb_test_dept"
+                  ariaLabel="模拟员工部门"
                   value={testDept}
-                  onChange={(e) => setTestDept(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#1D2129]"
-                >
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setTestDept(val)}
+                  placeholder="选择测试部门..."
+                  searchPlaceholder="搜索部门..."
+                  options={departments.map((d) => ({ value: d.id, label: d.name }))}
+                />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -2189,34 +2202,20 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
               </div>
 
               <div>
-                <div className="mb-1 block font-medium text-[#4E5969]">部门硬隔离可见范围 (SQL RBAC)</div>
-                <div className="flex flex-wrap gap-2">
-                  {departments.map((d) => {
-                    const checked = (cfgForm.allowed_dept_ids || []).includes(d.id)
-                    return (
-                      <label
-                        key={d.id}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
-                          checked ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]' : 'border-[#E5E7EB] text-[#4E5969]'
-                        }`}
-                      >
-                        <input
-                          id={`kbp-cfg-dept-${d.id}`}
-                          name={`kb_cfg_dept_${d.id}`}
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => {
-                            const cur = cfgForm.allowed_dept_ids || []
-                            const next = checked ? cur.filter((x) => x !== d.id) : [...cur, d.id]
-                            setCfgForm({ ...cfgForm, allowed_dept_ids: next.length ? next : ['dept-root'] })
-                          }}
-                          className="accent-[#0D9468]"
-                        />
-                        {d.name}
-                      </label>
-                    )
-                  })}
-                </div>
+                <div className="mb-1.5 block font-medium text-[#4E5969]">部门硬隔离可见范围 (SQL RBAC)</div>
+                <OrgPickerField
+                  mode="departments"
+                  departments={departments}
+                  selectedDepartmentIds={cfgForm.allowed_dept_ids || ['dept-root']}
+                  onChange={(sel) =>
+                    setCfgForm({
+                      ...cfgForm,
+                      allowed_dept_ids: sel.departmentIds.length > 0 ? sel.departmentIds : ['dept-root'],
+                    })
+                  }
+                  modalTitle="选择可访问该知识库的部门"
+                  modalSubtitle="仅所选部门（含子部门）成员可通过检索或对话访问此知识库文档"
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-4 rounded-xl border border-[#F2F3F5] bg-[#FAFAFB] p-3.5">
@@ -3397,7 +3396,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
 
             {/* Clean White KB Cards Grid */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {visibleKBs.map((kb) => {
+              {paginateItems(visibleKBs, kbPage, kbPageSize).items.map((kb) => {
                 const isFAQ = kb.kb_type === 'faq'
                 const isFav = favKbIds.includes(kb.id)
                 const hasVLM = !!kb.image_processing_config?.enabled
@@ -3511,6 +3510,21 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                 <span className="text-[11px] text-[#A1A1AA]">支持文档、常见问题与图文资料</span>
               </button>
             </div>
+            {visibleKBs.length > kbPageSize && (
+              <div className="overflow-hidden rounded-xl border border-black/[0.08] bg-white">
+                <Pagination
+                  total={visibleKBs.length}
+                  page={paginateItems(visibleKBs, kbPage, kbPageSize).page}
+                  pageSize={kbPageSize}
+                  onPageChange={setKbPage}
+                  onPageSizeChange={(sz) => {
+                    setKbPageSize(sz)
+                    setKbPage(1)
+                  }}
+                  pageSizeOptions={[12, 24, 48]}
+                />
+              </div>
+            )}
           </>
         )
       })()}

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { AgentItem, UserItem, apiJSON } from '../lib/api'
 import { buildAPIKeysLedgerCSV } from '../lib/apiKeysExport'
+import { Pagination, SearchableSelect, usePagination } from './ui'
 
 interface APIKeyRecord {
   id: string
@@ -50,6 +51,7 @@ export default function ApiGatewayPanel({ agents }: Props) {
   const [rpm, setRpm] = useState(60)
   const [expiresDays, setExpiresDays] = useState(90)
   const [creating, setCreating] = useState(false)
+  const keysPager = usePagination(keys, 10)
 
   // Shown ONCE immediately after creation
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<{ name: string; api_key: string; key_prefix: string } | null>(null)
@@ -312,39 +314,41 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
             <label htmlFor="api-key-user" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
               绑定企业员工（继承部门 RBAC）
             </label>
-            <select
+            <SearchableSelect
               id="api-key-user"
-              name="api_key_user"
+              ariaLabel="选择绑定企业员工"
+              size="sm"
               value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-xs text-[#1D2129]"
-            >
-              {users.length === 0 && <option value="user-admin">Leo (企业超管)</option>}
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.display_name} ({u.department_name || '全员'})
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setUserId(val)}
+              placeholder="选择员工..."
+              searchPlaceholder="搜索姓名、部门..."
+              options={
+                users.length === 0
+                  ? [{ value: 'user-admin', label: 'Leo (企业超管)' }]
+                  : users.map((u) => ({
+                      value: u.id,
+                      label: u.display_name,
+                      sublabel: u.department_name || '全员',
+                    }))
+              }
+            />
           </div>
           <div className="md:col-span-2">
             <label htmlFor="api-key-agent" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
               锁定智能体（可选）
             </label>
-            <select
+            <SearchableSelect
               id="api-key-agent"
-              name="api_key_agent"
+              ariaLabel="选择锁定智能体"
+              size="sm"
+              allowClear
+              clearLabel="调用方自由指定"
+              placeholder="调用方自由指定"
+              searchPlaceholder="搜索智能体..."
               value={agentId}
-              onChange={(e) => setAgentId(e.target.value)}
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-xs text-[#1D2129]"
-            >
-              <option value="">调用方自由指定</option>
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setAgentId(val)}
+              options={agents.map((a) => ({ value: a.id, label: a.name, sublabel: a.slug }))}
+            />
           </div>
           <div className="md:col-span-1">
             <label htmlFor="api-key-rpm" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
@@ -473,7 +477,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F2F3F5]">
-                {keys.map((k) => {
+                {keysPager.items.map((k) => {
                   const expired = k.expires_at ? new Date(k.expires_at).getTime() < Date.now() : false
                   return (
                     <tr key={k.id} className="hover:bg-[#FAFAFB]">
@@ -539,6 +543,13 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                 })}
               </tbody>
             </table>
+            <Pagination
+              total={keysPager.total}
+              page={keysPager.page}
+              pageSize={keysPager.pageSize}
+              onPageChange={keysPager.setPage}
+              onPageSizeChange={keysPager.setPageSize}
+            />
           </div>
         )}
       </div>

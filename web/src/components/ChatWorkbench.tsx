@@ -36,6 +36,7 @@ import SessionShareModal from './SessionShareModal'
 import { filterSessionEventsByQuery } from '../lib/sessionEventFilter'
 import { formatTokenCount } from '../lib/agentRuntime'
 import { formatCredits } from '../lib/credits'
+import { BrandIcon, SearchableSelect, detectModelBrand } from './ui'
 
 interface Props {
   agents: AgentItem[]
@@ -534,53 +535,71 @@ export default function ChatWorkbench({
         {/* Clean Minimal Sub-Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-5 py-2">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5">
-              <Bot className="h-4 w-4 text-[#0D9468]" />
-              <select
-                id="chat-agent-selector"
-                name="chat_agent_selector"
-                aria-label="选择助手"
-                value={selectedAgentId}
-                onChange={(e) => {
-                  setSelectedAgentId(e.target.value)
-                  startNewSession()
-                }}
-                className="h-8 rounded-lg border border-transparent bg-transparent px-2 text-[13px] font-medium text-[#18181B] transition hover:bg-black/[0.04] focus:border-black/[0.12] focus:bg-white focus:outline-none"
-              >
-                {agents.length === 0 && <option value="">通用办公助手</option>}
-                {agents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              id="chat-agent-selector"
+              ariaLabel="选择助手"
+              size="sm"
+              className="w-44"
+              value={selectedAgentId}
+              onChange={(val) => {
+                setSelectedAgentId(val)
+                startNewSession()
+              }}
+              placeholder="通用办公助手"
+              searchPlaceholder="搜索企业助手..."
+              options={
+                agents.length === 0
+                  ? [{ value: '', label: '通用办公助手', icon: <Bot className="h-3.5 w-3.5 text-[#0D9468]" /> }]
+                  : agents.map((a) => ({
+                      value: a.id,
+                      label: a.name,
+                      sublabel: a.description || a.slug,
+                      icon: (
+                        <span
+                          className="flex h-4.5 w-4.5 items-center justify-center rounded-md text-[10px] font-bold text-white"
+                          style={{ backgroundColor: a.avatar_color || '#0D9468' }}
+                        >
+                          {a.name.slice(0, 1)}
+                        </span>
+                      ),
+                    }))
+              }
+            />
 
             <span className="h-3.5 w-px bg-black/[0.08]" />
 
-            <div className="flex items-center gap-1">
-              <Cpu className="h-3.5 w-3.5 text-[#A1A1AA]" />
-              <select
-                id="chat-model-selector"
-                name="chat_model_selector"
-                aria-label="选择模型"
-                value={selectedModelId}
-                onChange={(e) => setSelectedModelId(e.target.value)}
-                className="h-8 rounded-lg border border-transparent bg-transparent px-2 text-xs text-[#52525B] transition hover:bg-black/[0.04] hover:text-[#18181B] focus:border-black/[0.12] focus:bg-white focus:outline-none"
-              >
-                <option value="">
-                  {defaultChatModel
-                    ? `默认 · ${defaultChatModel.name}${defaultChatModel.capabilities?.max_context_tokens ? ` (${formatTokenCount(defaultChatModel.capabilities.max_context_tokens)})` : ''}`
-                    : '默认模型'}
-                </option>
-                {chatModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name}
-                    {m.capabilities?.max_context_tokens ? ` (${formatTokenCount(m.capabilities.max_context_tokens)})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <SearchableSelect
+              id="chat-model-selector"
+              ariaLabel="选择模型"
+              size="sm"
+              className="w-72"
+              value={selectedModelId}
+              onChange={(val) => setSelectedModelId(val)}
+              placeholder={defaultChatModel ? `默认 · ${defaultChatModel.name}` : '默认模型'}
+              searchPlaceholder="搜索对话模型..."
+              options={[
+                {
+                  value: '',
+                  label: defaultChatModel ? `默认 · ${defaultChatModel.name}` : '默认模型',
+                  badge: defaultChatModel?.capabilities?.max_context_tokens
+                    ? formatTokenCount(defaultChatModel.capabilities.max_context_tokens)
+                    : undefined,
+                  icon: (
+                    <BrandIcon
+                      brand={detectModelBrand(defaultChatModel?.name, defaultChatModel?.model_id, defaultChatModel?.base_url)}
+                      size={14}
+                    />
+                  ),
+                },
+                ...chatModels.map((m) => ({
+                  value: m.id,
+                  label: m.name,
+                  sublabel: m.model_id,
+                  badge: m.capabilities?.max_context_tokens ? formatTokenCount(m.capabilities.max_context_tokens) : undefined,
+                  icon: <BrandIcon brand={detectModelBrand(m.name, m.model_id, m.base_url)} size={14} />,
+                })),
+              ]}
+            />
           </div>
 
           <div className="flex items-center gap-1 text-xs text-[#71717A]">

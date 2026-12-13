@@ -29,6 +29,7 @@ import {
 import { ConnectorItem, CredentialItem, DepartmentItem, UserItem, apiJSON } from '../lib/api'
 import { CONNECTOR_TEMPLATES, ConnectorTemplate } from '../lib/connectorTemplates'
 import PolicyManagerPanel from './PolicyManagerPanel'
+import { BrandIcon, Pagination, Switch, usePagination } from './ui'
 
 interface Props {
   departments: DepartmentItem[]
@@ -376,6 +377,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
       c.slug.toLowerCase().includes(keyword.toLowerCase()) ||
       c.endpoint_url.toLowerCase().includes(keyword.toLowerCase()),
   )
+  const connectorsPager = usePagination(filtered, 8)
   const pendingCount = approvals.filter((a) => a.status === 'pending').length
   const slugPreview =
     fSlug.trim() ||
@@ -522,7 +524,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
       {/* TAB 1: LIST */}
       {tab === 'list' && (
         <div className="grid gap-4 lg:grid-cols-2">
-          {filtered.map((c) => {
+          {connectorsPager.items.map((c) => {
             const tools = c.discovered_tools || []
             const statusOnline = c.last_status === 'online'
             return (
@@ -532,43 +534,49 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
               >
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold text-[#1D2129]">{c.name}</h3>
-                        <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                          {c.slug}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                            statusOnline
-                              ? 'bg-emerald-50 text-emerald-700'
+                    <div className="flex min-w-0 items-start gap-2.5">
+                      <BrandIcon brand="mcp" size={18} withBadge className="mt-0.5" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold text-[#1D2129]">{c.name}</h3>
+                          <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                            {c.slug}
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                              statusOnline
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : c.last_status === 'offline' || c.last_status === 'error'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {statusOnline
+                              ? '在线已同步'
                               : c.last_status === 'offline' || c.last_status === 'error'
-                                ? 'bg-rose-50 text-rose-700'
-                                : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {statusOnline
-                            ? '在线已同步'
-                            : c.last_status === 'offline' || c.last_status === 'error'
-                              ? '离线异常'
-                              : '待同步'}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-[#4E5969]">{c.description || '企业级 MCP 外部业务连接器'}</p>
-                      {(c.last_status === 'offline' || c.last_status === 'error') && c.last_error && (
-                        <div className="mt-1.5 rounded-md border border-rose-200 bg-rose-50/70 px-2.5 py-1 font-mono text-[10px] text-rose-700 line-clamp-2">
-                          最近异常：{c.last_error}
+                                ? '离线异常'
+                                : '待同步'}
+                          </span>
                         </div>
-                      )}
+                        <p className="mt-1 text-xs text-[#4E5969]">{c.description || '企业级 MCP 外部业务连接器'}</p>
+                        {(c.last_status === 'offline' || c.last_status === 'error') && c.last_error && (
+                          <div className="mt-1.5 rounded-md border border-rose-200 bg-rose-50/70 px-2.5 py-1 font-mono text-[10px] text-rose-700 line-clamp-2">
+                            最近异常：{c.last_error}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <button
-                      onClick={() => toggleEnabled(c)}
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                        c.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {c.enabled ? '已启用' : '已停用'}
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className={`text-[11px] font-medium ${c.enabled ? 'text-[#0B7A56]' : 'text-[#8E95A2]'}`}>
+                        {c.enabled ? '已启用' : '已停用'}
+                      </span>
+                      <Switch
+                        size="sm"
+                        checked={c.enabled}
+                        onChange={() => toggleEnabled(c)}
+                        ariaLabel={`切换连接器 ${c.name} 启用状态`}
+                      />
+                    </div>
                   </div>
 
                   {/* Gateway route & metadata */}
@@ -677,6 +685,18 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
               </div>
             )
           })}
+          {connectorsPager.total > connectorsPager.pageSize && (
+            <div className="col-span-full overflow-hidden rounded-xl border border-black/[0.07] bg-white">
+              <Pagination
+                total={connectorsPager.total}
+                page={connectorsPager.page}
+                pageSize={connectorsPager.pageSize}
+                onPageChange={connectorsPager.setPage}
+                onPageSizeChange={connectorsPager.setPageSize}
+                pageSizeOptions={[8, 16, 32]}
+              />
+            </div>
+          )}
           {filtered.length === 0 && (
             <div className="col-span-2 rounded-2xl border border-dashed border-[#C5E6D8] bg-[#F6FBF9]/50 p-6">
               <div className="flex flex-wrap items-center justify-between gap-2">

@@ -2586,17 +2586,20 @@ export default function AgentChatPanel({
                       : '直接提问、上传文档或粘贴截图，我会结合公司资料为你整理答案与文件。'}
                   </p>
                   <div className="mt-7 grid w-full gap-2.5 sm:grid-cols-2">
-                    {starterList.slice(0, 4).map((sp, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => handleSend(sp)}
-                        className="group flex items-start gap-2.5 rounded-xl border border-black/[0.08] bg-[#FAFAFA]/70 px-3.5 py-3 text-left text-[13px] leading-snug text-[#27272A] transition hover:border-black/[0.16] hover:bg-[#F4F5F7]/70"
-                      >
-                        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9468] opacity-75 transition group-hover:opacity-100" />
-                        <span>{sp}</span>
-                      </button>
-                    ))}
+                    {starterList.slice(0, 4).map((sp, i) => {
+                      const StarterIcon = [FileSearch, Table2, BookOpen, ClipboardList][i % 4]
+                      return (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={() => handleSend(sp)}
+                          className="group flex items-start gap-2.5 rounded-xl border border-black/[0.08] bg-[#FAFAFA]/70 px-3.5 py-3 text-left text-[13px] leading-snug text-[#27272A] transition hover:border-[#0D9468]/40 hover:bg-[#F6FBF9]"
+                        >
+                          <StarterIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9468] opacity-75 transition group-hover:opacity-100" />
+                          <span>{sp}</span>
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               )

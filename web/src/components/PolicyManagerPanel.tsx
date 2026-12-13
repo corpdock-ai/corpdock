@@ -11,6 +11,8 @@ import {
   X,
 } from 'lucide-react'
 import { DepartmentItem, UserItem, apiJSON } from '../lib/api'
+import { OrgPickerField, Pagination, Switch } from './ui'
+import { paginateItems } from '../lib/pagination'
 
 export interface ResourcePolicyItem {
   id: string
@@ -58,6 +60,8 @@ export default function PolicyManagerPanel({
   const [policies, setPolicies] = useState<ResourcePolicyItem[]>([])
   const [filterType, setFilterType] = useState<'all' | 'restrict' | 'block'>('all')
   const [keyword, setKeyword] = useState('')
+  const [policyPage, setPolicyPage] = useState(1)
+  const [policyPageSize, setPolicyPageSize] = useState(10)
   const [toast, setToast] = useState('')
 
   // Create / Edit modal
@@ -295,8 +299,9 @@ export default function PolicyManagerPanel({
                   暂未配置{resourceLabel}下发策略（未命中任何策略的员工默认按各资源「可见范围」放行）。
                 </td>
               </tr>
-            ) : (
-              filtered.map((p) => (
+            ) : (() => {
+              const pagedPolicies = paginateItems(filtered, policyPage, policyPageSize)
+              return pagedPolicies.items.map((p) => (
                 <tr key={p.id} className="hover:bg-[#FAFBFC]">
                   <td className="px-4 py-3">
                     <span
@@ -337,14 +342,17 @@ export default function PolicyManagerPanel({
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <button
-                      onClick={() => togglePolicy(p)}
-                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${
-                        p.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-[#F2F3F5] text-[#86909C]'
-                      }`}
-                    >
-                      {p.enabled ? '生效中' : '已暂停'}
-                    </button>
+                    <div className="inline-flex items-center gap-2">
+                      <Switch
+                        size="sm"
+                        checked={p.enabled}
+                        onChange={() => togglePolicy(p)}
+                        ariaLabel={`切换策略 ${p.name} 启用状态`}
+                      />
+                      <span className={`text-[11px] font-medium ${p.enabled ? 'text-emerald-700' : 'text-[#86909C]'}`}>
+                        {p.enabled ? '生效中' : '已暂停'}
+                      </span>
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-right">
                     <div className="inline-flex items-center gap-2.5">
@@ -366,9 +374,26 @@ export default function PolicyManagerPanel({
                   </td>
                 </tr>
               ))
-            )}
+            })()}
           </tbody>
         </table>
+        {filtered.length > 0 && (
+          <div className="border-t border-[#F2F3F5] bg-[#FAFAFB] px-4 py-2.5">
+            <Pagination
+              total={filtered.length}
+              page={policyPage}
+              pageSize={policyPageSize}
+              onPageChange={setPolicyPage}
+              onPageSizeChange={(size) => {
+                setPolicyPageSize(size)
+                setPolicyPage(1)
+              }}
+              pageSizeOptions={[10, 20, 50]}
+              compact
+              unit="条策略"
+            />
+          </div>
+        )}
       </div>
 
       {/* Create / Edit Policy Modal */}
@@ -468,69 +493,23 @@ export default function PolicyManagerPanel({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <div className="mb-1.5 block font-medium text-[#1D2129]">生效部门</div>
-                  <div className="flex flex-wrap gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3">
-                    {departments.map((d) => {
-                      const checked = pDepts.includes(d.id)
-                      return (
-                        <label
-                          key={d.id}
-                          htmlFor={`policy-dept-${d.id}`}
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 ${
-                            checked
-                              ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                              : 'border-[#E5E7EB] bg-white text-[#4E5969]'
-                          }`}
-                        >
-                          <input
-                            id={`policy-dept-${d.id}`}
-                            name="policy_dept_ids"
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setPDepts(checked ? pDepts.filter((x) => x !== d.id) : [...pDepts, d.id])
-                            }
-                            className="accent-emerald-600"
-                          />
-                          {d.name}
-                        </label>
-                      )
-                    })}
-                  </div>
+              <div>
+                <div className="mb-1.5 block font-medium text-[#1D2129]">
+                  生效部门与成员（支持弹窗搜索多选）
                 </div>
-                <div>
-                  <div className="mb-1.5 block font-medium text-[#1D2129]">生效指定成员</div>
-                  <div className="flex flex-wrap gap-1.5 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3">
-                    {users.map((u) => {
-                      const checked = pUsers.includes(u.id)
-                      return (
-                        <label
-                          key={u.id}
-                          htmlFor={`policy-user-${u.id}`}
-                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 ${
-                            checked
-                              ? 'border-amber-500 bg-amber-50 text-amber-700'
-                              : 'border-[#E5E7EB] bg-white text-[#4E5969]'
-                          }`}
-                        >
-                          <input
-                            id={`policy-user-${u.id}`}
-                            name="policy_user_ids"
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setPUsers(checked ? pUsers.filter((x) => x !== u.id) : [...pUsers, u.id])
-                            }
-                            className="accent-amber-600"
-                          />
-                          {u.display_name}
-                        </label>
-                      )
-                    })}
-                  </div>
-                </div>
+                <OrgPickerField
+                  mode="both"
+                  departments={departments}
+                  users={users}
+                  selectedDepartmentIds={pDepts}
+                  selectedUserIds={pUsers}
+                  onChange={(sel) => {
+                    setPDepts(sel.departmentIds)
+                    setPUsers(sel.userIds)
+                  }}
+                  modalTitle={`选择策略生效范围（${resourceLabel}）`}
+                  modalSubtitle="可同时按部门或指定员工多选，保存后全端即时生效"
+                />
               </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">

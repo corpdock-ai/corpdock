@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { FAQEntryItem, apiJSON, downloadWithAuth } from '../lib/api'
+import { Pagination, usePagination } from './ui'
 
 interface Props {
   kbId: string
@@ -28,6 +29,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
   const [selectedTag, setSelectedTag] = useState('')
   const [keyword, setKeyword] = useState('')
   const [expandAll, setExpandAll] = useState(true)
+  const faqPager = usePagination(entries, 10)
 
   // Single FAQ Create / Edit modal
   const [modalOpen, setModalOpen] = useState(false)
@@ -277,7 +279,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
 
       {/* FAQ Entry Cards */}
       <div className="space-y-3">
-        {entries.map((e) => (
+        {faqPager.items.map((e) => (
           <div key={e.id} className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-xs">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -358,6 +360,17 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
           </div>
         )}
       </div>
+      {faqPager.total > faqPager.pageSize && (
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+          <Pagination
+            total={faqPager.total}
+            page={faqPager.page}
+            pageSize={faqPager.pageSize}
+            onPageChange={faqPager.setPage}
+            onPageSizeChange={faqPager.setPageSize}
+          />
+        </div>
+      )}
 
       {/* CREATE / EDIT FAQ MODAL */}
       {modalOpen && (

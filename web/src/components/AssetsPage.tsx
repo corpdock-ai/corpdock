@@ -38,6 +38,7 @@ import ImageLightbox from './ImageLightbox'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
 import { buildArtifactAnalysisPrompt, parseDelimitedTable } from '../lib/csvPreview'
 import { summarizeArtifactStorage } from '../lib/artifactSummary'
+import { Pagination, SearchableSelect, usePagination } from './ui'
 import {
   AgentItem,
   ArtifactItem,
@@ -426,6 +427,15 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
       (!kw || a.filename.toLowerCase().includes(kw) || a.session_id.toLowerCase().includes(kw)) &&
       (!artifactAgentFilter || a.agent_id === artifactAgentFilter)
   )
+  const visibleArtifacts = filteredArtifacts.filter((a) => {
+    const fn = a.filename.toLowerCase()
+    if (artTypeFilter === 'office') return /\.(xlsx|xls|csv|pdf|docx|pptx)$/.test(fn)
+    if (artTypeFilter === 'web') return /\.(html|htm|md|svg|png|jpg|jpeg|webp|gif)$/.test(fn)
+    if (artTypeFilter === 'code') return /\.(py|js|ts|tsx|go|json|yaml|yml|sql|sh|txt)$/.test(fn)
+    return true
+  })
+  const artifactsPager = usePagination(visibleArtifacts, 12)
+  const credentialsPager = usePagination(filteredCredentials, 10)
   const filteredAutomations = automations.filter(
     (a) => !kw || a.name.toLowerCase().includes(kw) || a.prompt.toLowerCase().includes(kw)
   )
@@ -489,21 +499,23 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
             />
           </div>
           {section === 'artifacts' && (
-            <select
+            <SearchableSelect
               id="assets-agent-filter"
-              name="assets_agent_filter"
-              aria-label="按智能体筛选产物"
+              ariaLabel="按智能体筛选产物"
+              size="sm"
+              allowClear
+              clearLabel="全部助手"
+              placeholder="全部助手"
+              searchPlaceholder="搜索助手名称..."
+              className="w-48"
               value={artifactAgentFilter}
-              onChange={(e) => setArtifactAgentFilter(e.target.value)}
-              className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
-            >
-              <option value="">全部助手</option>
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => setArtifactAgentFilter(val)}
+              options={agents.map((a) => ({
+                value: a.id,
+                label: a.name,
+                sublabel: a.slug,
+              }))}
+            />
           )}
         </div>
       )}
@@ -662,6 +674,13 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               })}
             </tbody>
           </table>
+          <Pagination
+            total={credentialsPager.total}
+            page={credentialsPager.page}
+            pageSize={credentialsPager.pageSize}
+            onPageChange={credentialsPager.setPage}
+            onPageSizeChange={credentialsPager.setPageSize}
+          />
         </div>
       )}
 
@@ -679,14 +698,14 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F2F3F5]">
-              {filteredCredentials.length === 0 ? (
+              {credentialsPager.items.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-xs text-[#86909C]">
                     尚未存入企业凭据，点击右上角「新增凭据」安全托管密钥。
                   </td>
                 </tr>
               ) : (
-                filteredCredentials.map((cr) => (
+                credentialsPager.items.map((cr) => (
                   <tr key={cr.id} className="hover:bg-[#F7F8FA]/80">
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-2.5">
@@ -757,6 +776,13 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               )}
             </tbody>
           </table>
+          <Pagination
+            total={credentialsPager.total}
+            page={credentialsPager.page}
+            pageSize={credentialsPager.pageSize}
+            onPageChange={credentialsPager.setPage}
+            onPageSizeChange={credentialsPager.setPageSize}
+          />
         </div>
       )}
 
@@ -925,13 +951,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               </thead>
               <tbody className="divide-y divide-black/[0.05]">
                 {(() => {
-                  const list = filteredArtifacts.filter((a) => {
-                    const fn = a.filename.toLowerCase()
-                    if (artTypeFilter === 'office') return /\.(xlsx|xls|csv|pdf|docx|pptx)$/.test(fn)
-                    if (artTypeFilter === 'web') return /\.(html|htm|md|svg|png|jpg|jpeg|webp|gif)$/.test(fn)
-                    if (artTypeFilter === 'code') return /\.(py|js|ts|tsx|go|json|yaml|yml|sql|sh|txt)$/.test(fn)
-                    return true
-                  })
+                  const list = artifactsPager.items
                   if (list.length === 0) {
                     return (
                       <tr>
@@ -1101,6 +1121,14 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 })()}
               </tbody>
             </table>
+            <Pagination
+              total={artifactsPager.total}
+              page={artifactsPager.page}
+              pageSize={artifactsPager.pageSize}
+              onPageChange={artifactsPager.setPage}
+              onPageSizeChange={artifactsPager.setPageSize}
+              pageSizeOptions={[12, 24, 50]}
+            />
           </div>
         </div>
       )}
@@ -1239,6 +1267,13 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               )}
             </tbody>
           </table>
+          <Pagination
+            total={credentialsPager.total}
+            page={credentialsPager.page}
+            pageSize={credentialsPager.pageSize}
+            onPageChange={credentialsPager.setPage}
+            onPageSizeChange={credentialsPager.setPageSize}
+          />
         </div>
       )}
 

@@ -37,6 +37,7 @@ import {
   setAuthToken,
 } from '../lib/api'
 import { creditsToUsd, formatCredits, usdToCredits } from '../lib/credits'
+import { BrandIcon, Switch, detectChannelBrand } from './ui'
 const ApiGatewayPanel = lazy(() => import('./ApiGatewayPanel'))
 const AssetsPage = lazy(() => import('./AssetsPage'))
 const BillingPage = lazy(() => import('./BillingPage'))
@@ -420,7 +421,7 @@ export default function SettingsModal({
       onClick={onClose}
     >
       <div
-        className="relative flex h-[92vh] w-[96vw] max-w-[1240px] flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl sm:h-[88vh] sm:w-[95vw] md:flex-row"
+        className="relative flex h-[92vh] w-[96vw] max-w-[1380px] flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl sm:h-[90vh] sm:w-[95vw] md:flex-row"
         onClick={(e) => e.stopPropagation()}
       >
         {toast && (
@@ -527,7 +528,7 @@ export default function SettingsModal({
             <Suspense fallback={<SettingsPanelLoader />}>
             {/* 1. GENERAL & WORKSPACE MODULE VISIBILITY TOGGLES */}
             {section === 'general' && (
-              <div className="max-w-3xl space-y-6 p-7">
+              <div className="max-w-4xl space-y-6 p-7">
                 <div>
                   <h2 className="text-lg font-semibold text-[#18181B]">常规与工作台显示</h2>
                   <p className="mt-1 text-xs text-[#71717A]">
@@ -686,12 +687,13 @@ export default function SettingsModal({
                         return (
                           <span
                             key={ch.id}
-                            className={`rounded-md px-2 py-0.5 text-[10.5px] font-medium ${
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10.5px] font-medium ${
                               ok
-                                ? 'bg-emerald-100/80 text-emerald-800'
-                                : 'bg-white/90 text-[#86909C]'
+                                ? 'border-emerald-200/80 bg-emerald-50 text-emerald-800'
+                                : 'border-black/[0.06] bg-white/90 text-[#86909C]'
                             }`}
                           >
+                            <BrandIcon brand={detectChannelBrand(ch.id)} size={12} />
                             {ch.label} {ok ? '✓ 已绑定' : '未绑定'}
                           </span>
                         )
@@ -874,28 +876,26 @@ export default function SettingsModal({
                     { key: 'showAutomations', label: '定时任务', desc: '自动定时汇总报表并推送至办公群' },
                     { key: 'showToolbox', label: '工具箱', desc: '管理业务技能、外部系统连接与快捷指令' },
                   ].map((m) => {
-                    const checked = (workspacePrefs as any)[m.key]
+                    const checked = !!(workspacePrefs as any)[m.key]
                     return (
-                      <label
+                      <div
                         key={m.key}
-                        className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAECEF] px-4 py-3 transition hover:border-[#0D9468]/40 hover:bg-[#FAFAFA]"
+                        className="flex items-center justify-between gap-4 rounded-xl border border-[#EAECEF] bg-white px-4 py-3.5 transition hover:border-[#0D9468]/40 hover:bg-[#FAFAFA]"
                       >
                         <div>
                           <div className="text-xs font-semibold text-[#1D2129]">{m.label}</div>
                           <div className="mt-0.5 text-[11px] text-[#86909C]">{m.desc}</div>
                         </div>
-                        <input
+                        <Switch
                           id={`settings-mod-${m.key}`}
-                          name={`settings_mod_${m.key}`}
-                          type="checkbox"
-                          className="h-4 w-4 accent-[#0D9468]"
+                          ariaLabel={`切换左侧栏 ${m.label} 显示`}
                           checked={checked}
-                          onChange={(e) => {
-                            onUpdateWorkspacePrefs({ ...workspacePrefs, [m.key]: e.target.checked })
-                            notify(`${m.label} 已${e.target.checked ? '显示在' : '隐藏于'}左侧日常栏`)
+                          onChange={(next) => {
+                            onUpdateWorkspacePrefs({ ...workspacePrefs, [m.key]: next })
+                            notify(`${m.label} 已${next ? '显示在' : '隐藏于'}左侧日常栏`)
                           }}
                         />
-                      </label>
+                      </div>
                     )
                   })}
                 </div>
@@ -910,17 +910,18 @@ export default function SettingsModal({
                           发布制度变更、新助手上线或行政通知，全公司员工登录工作台即刻可见。
                         </div>
                       </div>
-                      <label className="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[#27272A]">
-                        <input
+                      <div className="inline-flex items-center gap-2 font-medium text-[#27272A]">
+                        <span className={announcement.enabled ? 'text-[#0B7A56]' : 'text-[#86909C]'}>
+                          {announcement.enabled ? '已开启' : '未开启'}
+                        </span>
+                        <Switch
                           id="settings-ann-enabled"
-                          name="settings_ann_enabled"
-                          type="checkbox"
+                          ariaLabel="全员工作台顶部公告条开关"
+                          size="sm"
                           checked={announcement.enabled}
-                          onChange={(e) => setAnnouncement((p) => ({ ...p, enabled: e.target.checked }))}
-                          className="h-4 w-4 accent-[#0D9468]"
+                          onChange={(next) => setAnnouncement((p) => ({ ...p, enabled: next }))}
                         />
-                        <span>{announcement.enabled ? '已开启' : '未开启'}</span>
-                      </label>
+                      </div>
                     </div>
                     <input
                       id="settings-ann-message"
@@ -1092,7 +1093,7 @@ export default function SettingsModal({
 
             {/* 5A. DEFAULT VECTOR / RETRIEVAL & GRAPH ENGINE (PostgreSQL 17 Built-in) */}
             {section === 'vectorstore' && (
-              <div className="max-w-3xl space-y-5 p-7">
+              <div className="max-w-4xl space-y-5 p-7">
                 <div>
                   <h2 className="text-lg font-semibold text-[#1D2129]">检索、向量与图谱引擎</h2>
                   <p className="mt-1 text-xs text-[#86909C]">
@@ -1103,9 +1104,7 @@ export default function SettingsModal({
                 {/* Active Default PG17 Card */}
                 <div className="flex items-start justify-between gap-3 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3]/45 p-4">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
-                      <Database className="h-5 w-5" />
-                    </div>
+                    <BrandIcon brand="postgresql" size={40} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-[#1D2129]">PostgreSQL 17</span>
@@ -1156,25 +1155,20 @@ export default function SettingsModal({
                     </div>
                   </div>
 
-                  <label
-                    htmlFor="settings-graphrag-auto-fuse"
-                    className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5"
-                  >
+                  <div className="flex items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-3">
                     <div>
                       <div className="text-xs font-medium text-[#1D2129]">混合检索自动融合 知识图谱 图谱召回</div>
                       <div className="mt-0.5 text-[11px] text-[#86909C]">
                         开启后，知识库混合搜索将自动把 PG17 递归图谱召回结果与向量/关键词 RRF 融合排序
                       </div>
                     </div>
-                    <input
+                    <Switch
                       id="settings-graphrag-auto-fuse"
-                      name="graphrag_auto_fuse"
-                      type="checkbox"
-                      className="h-4 w-4 accent-[#0D9468]"
+                      ariaLabel="混合检索自动融合知识图谱召回"
                       checked={!!graphPlugins.graphrag_auto_fuse}
-                      onChange={(e) => setGraphPlugins({ ...graphPlugins, graphrag_auto_fuse: e.target.checked })}
+                      onChange={(next) => setGraphPlugins({ ...graphPlugins, graphrag_auto_fuse: next })}
                     />
-                  </label>
+                  </div>
 
                   <button
                     type="button"
@@ -1199,7 +1193,7 @@ export default function SettingsModal({
 
             {/* 5D. DEFAULT SANDBOX CONFIG (Docker + Offline Semble Built-in) */}
             {section === 'sandbox' && (
-              <div className="max-w-3xl space-y-5 p-7">
+              <div className="max-w-4xl space-y-5 p-7">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-semibold text-[#1D2129]">沙箱配置</h2>
@@ -1221,9 +1215,7 @@ export default function SettingsModal({
                 ) : (
                   <>
                     <div className="flex items-start gap-3 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3]/45 p-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
-                        <Box className="h-5 w-5" />
-                      </div>
+                      <BrandIcon brand="docker" size={40} />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-semibold text-[#1D2129]">Docker 断网沙箱 + 离线 Semble</span>
@@ -1238,22 +1230,20 @@ export default function SettingsModal({
                     </div>
 
                     <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-5">
-                      <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5">
+                      <div className="flex items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-3">
                         <div>
                           <div className="text-xs font-semibold text-[#1D2129]">允许在隔离沙箱中执行技能与分析脚本</div>
                           <div className="mt-0.5 text-[11px] text-[#86909C]">
                             开启后智能体可在断网容器内运行 Python/Excel 报表脚本及离线 Semble 代码检索
                           </div>
                         </div>
-                        <input
+                        <Switch
                           id="settings-sandbox-enabled"
-                          name="settings_sandbox_enabled"
-                          type="checkbox"
-                          className="h-4 w-4 accent-[#0D9468]"
+                          ariaLabel="允许在隔离沙箱中执行技能与分析脚本"
                           checked={sandboxEnabled}
-                          onChange={(e) => setSandboxEnabled(e.target.checked)}
+                          onChange={(next) => setSandboxEnabled(next)}
                         />
-                      </label>
+                      </div>
 
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div>
@@ -1322,7 +1312,7 @@ export default function SettingsModal({
 
             {/* 5E. DEFAULT WIKI ENGINE (CorpDock Built-in Dual-Source 团队文档) */}
             {section === 'wiki_engine' && (
-              <div className="max-w-3xl space-y-5 p-7">
+              <div className="max-w-4xl space-y-5 p-7">
                 <div>
                   <h2 className="text-lg font-semibold text-[#1D2129]">团队文档 与代码 DeepWiki 引擎</h2>
                   <p className="mt-1 text-xs text-[#86909C]">
@@ -1332,7 +1322,7 @@ export default function SettingsModal({
 
                 <div className="flex items-start gap-3 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3]/45 p-4">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
-                    <Sparkles className="h-5 w-5" />
+                    <BookOpen className="h-5 w-5" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
@@ -1364,22 +1354,20 @@ export default function SettingsModal({
                     </select>
                   </div>
 
-                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5">
+                  <div className="flex items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-3">
                     <div>
                       <div className="text-xs font-medium text-[#1D2129]">自动生成 Mermaid 架构图与流程图</div>
                       <div className="mt-0.5 text-[11px] text-[#86909C]">
                         开启后合成知识库活文档与代码 DeepWiki 时自动插入可交互渲染的 Mermaid 图表
                       </div>
                     </div>
-                    <input
+                    <Switch
                       id="settings-wiki-mermaid"
-                      name="settings_wiki_mermaid"
-                      type="checkbox"
-                      className="h-4 w-4 accent-[#0D9468]"
+                      ariaLabel="自动生成 Mermaid 架构图与流程图"
                       checked={wikiPlugins.auto_mermaid !== false}
-                      onChange={(e) => setWikiPlugins({ ...wikiPlugins, auto_mermaid: e.target.checked })}
+                      onChange={(next) => setWikiPlugins({ ...wikiPlugins, auto_mermaid: next })}
                     />
-                  </label>
+                  </div>
 
                   <button
                     type="button"
@@ -1395,7 +1383,7 @@ export default function SettingsModal({
 
             {/* 6. PLATFORM VERSION & HEALTH */}
             {section === 'about' && (
-              <div className="max-w-3xl space-y-5 p-7">
+              <div className="max-w-4xl space-y-5 p-7">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h2 className="text-lg font-semibold text-[#1D2129]">版本与平台运行状态</h2>

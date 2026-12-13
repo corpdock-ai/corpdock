@@ -32,15 +32,9 @@ export default function ToolboxPage({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Crisp Top Sub-Nav Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-white px-6 py-3">
-        <div>
-          <div className="text-sm font-semibold text-[#18181B]">工具箱</div>
-          <div className="mt-0.5 text-xs text-[#71717A]">
-            管理业务技能、外部系统连接、数据查询与团队常用指令。
-          </div>
-        </div>
-        <div className="inline-flex flex-wrap rounded-xl border border-black/[0.07] bg-[#F8F9FA] p-1">
+      {/* Slim Single-Line Segmented Sub-Nav Bar (eliminates redundant double-header bloat) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-white px-6 py-2.5">
+        <div className="inline-flex flex-wrap rounded-xl border border-black/[0.07] bg-[#F6F7F9] p-1">
           {[
             { id: 'skills', label: '业务技能', icon: Sparkles, adminOnly: false },
             { id: 'connectors', label: '外部连接', icon: Plug, adminOnly: false },
@@ -56,7 +50,7 @@ export default function ToolboxPage({
               <button
                 key={item.id}
                 onClick={() => setTab(item.id as any)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
                   active
                     ? 'bg-white text-[#0B7A56] shadow-2xs'
                     : 'text-[#52525B] hover:text-[#18181B]'
@@ -68,6 +62,9 @@ export default function ToolboxPage({
             )
           })}
         </div>
+        <span className="hidden text-[11.5px] text-[#8E95A2] lg:inline">
+          企业业务技能、MCP 连接器、只读数据查询与团队指令统一工作台
+        </span>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
