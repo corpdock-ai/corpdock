@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Suspense, lazy, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -22,8 +22,8 @@ import typescript from 'highlight.js/lib/languages/typescript'
 import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
 import { Check, Copy } from 'lucide-react'
-import MermaidDiagram from './MermaidDiagram'
 import ImageLightbox from './ImageLightbox'
+const MermaidDiagram = lazy(() => import('./MermaidDiagram'))
 
 hljs.registerLanguage('bash', bash)
 hljs.registerLanguage('sh', bash)
@@ -234,7 +234,11 @@ export default function RichMarkdown({ content, onImageClick }: RichMarkdownProp
               const str = String(children).replace(/\n$/, '')
               const isBlock = Boolean(m) || str.includes('\n')
               if (m && m[1].toLowerCase() === 'mermaid') {
-                return <MermaidDiagram chart={str} />
+                return (
+                  <Suspense fallback={<div className="my-2 rounded-lg bg-[#F8F9FA] px-3 py-2 text-xs text-[#86909C]">正在渲染图表...</div>}>
+                    <MermaidDiagram chart={str} />
+                  </Suspense>
+                )
               }
               if (isBlock) {
                 return <HighlightedCodeBlock lang={m?.[1] || ''} code={str} />

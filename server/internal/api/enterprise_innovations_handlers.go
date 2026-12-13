@@ -1878,7 +1878,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.120",
+		"version":     "0.1.121",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -1906,9 +1906,9 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 	depts := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'parent_id', COALESCE(parent_id,'')) FROM departments ORDER BY created_at ASC`)
 	agents := queryJSONRows(`SELECT json_build_object('id', id, 'slug', slug, 'name', name, 'description', COALESCE(description,''), 'system_prompt', COALESCE(system_prompt,''), 'version', version, 'publish_scope', publish_scope, 'allowed_dept_ids', allowed_dept_ids, 'enabled', enabled, 'sandbox_enabled', sandbox_enabled, 'channels', channels) FROM agents ORDER BY created_at ASC`)
 	skills := queryJSONRows(`SELECT json_build_object('id', id, 'slug', slug, 'name', name, 'category', COALESCE(category,''), 'description', COALESCE(description,''), 'content_md', COALESCE(content_md,''), 'version', version, 'enabled', enabled) FROM skills ORDER BY created_at ASC`)
-	commands := queryJSONRows(`SELECT json_build_object('id', id, 'trigger', trigger, 'name', name, 'description', COALESCE(description,''), 'prompt_template', COALESCE(prompt_template,''), 'allowed_dept_ids', allowed_dept_ids) FROM custom_commands ORDER BY created_at ASC`)
+	commands := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'description', COALESCE(description,''), 'prompt_template', COALESCE(prompt_template,''), 'kb_ids', kb_ids, 'include_files', include_files, 'enabled', enabled) FROM custom_commands ORDER BY created_at ASC`)
 	kbs := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'description', COALESCE(description,''), 'kb_type', COALESCE(kb_type,'document'), 'allowed_dept_ids', allowed_dept_ids, 'parser_driver', parser_driver, 'chunking_config', chunking_config) FROM knowledge_bases ORDER BY created_at ASC`)
-	wikiSpaces := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'description', COALESCE(description,''), 'allowed_dept_ids', allowed_dept_ids) FROM wiki_spaces ORDER BY created_at ASC`)
+	wikiSpaces := queryJSONRows(`SELECT json_build_object('id', id, 'slug', slug, 'name', name, 'description', COALESCE(description,''), 'allowed_dept_ids', allowed_dept_ids) FROM wiki_spaces ORDER BY created_at ASC`)
 	wikiPages := queryJSONRows(`SELECT json_build_object('id', id, 'space_id', space_id, 'slug', slug, 'title', title, 'page_type', page_type, 'content_md', content_md, 'revision', revision, 'is_human_edited', is_human_edited) FROM wiki_pages ORDER BY space_id ASC, sort_order ASC`)
 	automations := queryJSONRows(`SELECT json_build_object('id', id, 'name', name, 'agent_id', agent_id, 'cron_expr', cron_expr, 'prompt', prompt, 'push_channels', push_channels, 'enabled', enabled) FROM automation_tasks ORDER BY created_at ASC`)
 	policies := queryJSONRows(`SELECT json_build_object('id', id, 'resource_type', resource_type, 'name', name, 'policy_type', policy_type, 'target_resource_ids', target_resource_ids, 'scope_dept_ids', scope_dept_ids, 'enabled', enabled) FROM resource_policies ORDER BY updated_at DESC`)
@@ -2052,5 +2052,259 @@ func (s *Server) handleValidateEnterpriseBackup(w http.ResponseWriter, r *http.R
 		"to_create":      totalCreate,
 		"existing_skip":  totalExist,
 		"resources":      diffs,
+	})
+}
+
+// handleImportEnterpriseBackup performs a safe, idempotent merge-import (ON CONFLICT (id) DO NOTHING)
+// inside a single PostgreSQL transaction so existing enterprise configurations are NEVER overwritten.
+func (s *Server) handleImportEnterpriseBackup(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅限企业超级管理员导入企业配置备份包"})
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 2*1024*1024+1))
+	if err != nil || len(raw) > 2*1024*1024 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "备份文件读取失败或超过 2 MiB 上限"})
+		return
+	}
+
+	var parsed struct {
+		Format         string           `json:"format"`
+		Version        string           `json:"version"`
+		Departments    []map[string]any `json:"departments"`
+		Agents         []map[string]any `json:"agents"`
+		Skills         []map[string]any `json:"skills"`
+		Commands       []map[string]any `json:"commands"`
+		KnowledgeBases []map[string]any `json:"knowledge_bases"`
+		WikiSpaces     []map[string]any `json:"wiki_spaces"`
+		WikiPages      []map[string]any `json:"wiki_pages"`
+		Automations    []map[string]any `json:"automations"`
+		Policies       []map[string]any `json:"policies"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil || parsed.Format != "corpdock-enterprise-config-backup-v1" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的企坞企业配置备份包"})
+		return
+	}
+
+	tx, err := s.store.Pool.Begin(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	strVal := func(m map[string]any, k string) string {
+		if v, ok := m[k].(string); ok {
+			return strings.TrimSpace(v)
+		}
+		return ""
+	}
+	boolVal := func(m map[string]any, k string, def bool) bool {
+		if v, ok := m[k].(bool); ok {
+			return v
+		}
+		return def
+	}
+	strSlice := func(m map[string]any, k string, def []string) []string {
+		arr, ok := m[k].([]any)
+		if !ok || len(arr) == 0 {
+			return def
+		}
+		out := make([]string, 0, len(arr))
+		for _, x := range arr {
+			if s, ok := x.(string); ok && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+		if len(out) == 0 {
+			return def
+		}
+		return out
+	}
+
+	imported := map[string]int{
+		"departments": 0, "agents": 0, "skills": 0, "commands": 0,
+		"knowledge_bases": 0, "wiki_spaces": 0, "wiki_pages": 0, "automations": 0, "policies": 0,
+	}
+
+	for _, d := range parsed.Departments {
+		id, name := strVal(d, "id"), strVal(d, "name")
+		if id == "" || name == "" {
+			continue
+		}
+		var pid *string
+		if pv := strVal(d, "parent_id"); pv != "" {
+			pid = &pv
+		}
+		tag, e := tx.Exec(ctx, `INSERT INTO departments (id, name, parent_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, id, name, pid)
+		if e != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "导入组织部门失败: " + e.Error()})
+			return
+		}
+		if tag.RowsAffected() > 0 {
+			imported["departments"]++
+		}
+	}
+
+	for _, sk := range parsed.Skills {
+		id, slug, name := strVal(sk, "id"), strVal(sk, "slug"), strVal(sk, "name")
+		if id == "" || slug == "" || name == "" {
+			continue
+		}
+		ver := strVal(sk, "version")
+		if ver == "" {
+			ver = "1.0.0"
+		}
+		tag, e := tx.Exec(ctx, `
+			INSERT INTO skills (id, slug, name, category, description, content_md, version, enabled)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING
+		`, id, slug, name, strVal(sk, "category"), strVal(sk, "description"), strVal(sk, "content_md"), ver, boolVal(sk, "enabled", true))
+		if e != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "导入技能失败: " + e.Error()})
+			return
+		}
+		if tag.RowsAffected() > 0 {
+			imported["skills"]++
+		}
+	}
+
+	for _, kb := range parsed.KnowledgeBases {
+		id, name := strVal(kb, "id"), strVal(kb, "name")
+		if id == "" || name == "" {
+			continue
+		}
+		ktype := strVal(kb, "kb_type")
+		if ktype == "" {
+			ktype = "document"
+		}
+		parser := strVal(kb, "parser_driver")
+		if parser == "" {
+			parser = "markitdown"
+		}
+		depts := strSlice(kb, "allowed_dept_ids", []string{"dept-root"})
+		tag, e := tx.Exec(ctx, `
+			INSERT INTO knowledge_bases (id, name, description, kb_type, allowed_dept_ids, parser_driver)
+			VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING
+		`, id, name, strVal(kb, "description"), ktype, depts, parser)
+		if e != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "导入知识库元数据失败: " + e.Error()})
+			return
+		}
+		if tag.RowsAffected() > 0 {
+			imported["knowledge_bases"]++
+		}
+	}
+
+	for _, ag := range parsed.Agents {
+		id, slug, name := strVal(ag, "id"), strVal(ag, "slug"), strVal(ag, "name")
+		if id == "" || slug == "" || name == "" {
+			continue
+		}
+		scope := strVal(ag, "publish_scope")
+		if scope == "" {
+			scope = "all"
+		}
+		ver := strVal(ag, "version")
+		if ver == "" {
+			ver = "v1.0.0"
+		}
+		depts := strSlice(ag, "allowed_dept_ids", []string{"dept-root"})
+		chs := strSlice(ag, "channels", []string{"web"})
+		chsJSON, _ := json.Marshal(chs)
+		tag, e := tx.Exec(ctx, `
+			INSERT INTO agents (id, slug, name, description, system_prompt, version, publish_scope, allowed_dept_ids, enabled, sandbox_enabled, channels)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) ON CONFLICT DO NOTHING
+		`, id, slug, name, strVal(ag, "description"), strVal(ag, "system_prompt"), ver, scope, depts, boolVal(ag, "enabled", true), boolVal(ag, "sandbox_enabled", true), string(chsJSON))
+		if e != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "导入托管助手失败: " + e.Error()})
+			return
+		}
+		if tag.RowsAffected() > 0 {
+			imported["agents"]++
+		}
+	}
+
+	for _, cmd := range parsed.Commands {
+		id, name := strVal(cmd, "id"), strVal(cmd, "name")
+		if id == "" || name == "" {
+			continue
+		}
+		kbIDs := strSlice(cmd, "kb_ids", []string{})
+		tag, e := tx.Exec(ctx, `
+			INSERT INTO custom_commands (id, name, description, prompt_template, kb_ids, include_files, enabled)
+			VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING
+		`, id, name, strVal(cmd, "description"), strVal(cmd, "prompt_template"), kbIDs, boolVal(cmd, "include_files", false), boolVal(cmd, "enabled", true))
+		if e != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "导入快捷指令失败: " + e.Error()})
+			return
+		}
+		if tag.RowsAffected() > 0 {
+			imported["commands"]++
+		}
+	}
+
+	for _, ws := range parsed.WikiSpaces {
+		id, name := strVal(ws, "id"), strVal(ws, "name")
+		if id == "" || name == "" {
+			continue
+		}
+		slug := strVal(ws, "slug")
+		if slug == "" {
+			slug = id
+		}
+		depts := strSlice(ws, "allowed_dept_ids", []string{"dept-root"})
+		tag, e := tx.Exec(ctx, `
+			INSERT INTO wiki_spaces (id, slug, name, description, allowed_dept_ids)
+			VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING
+		`, id, slug, name, strVal(ws, "description"), depts)
+		if e != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "导入团队文档空间失败: " + e.Error()})
+			return
+		}
+		if tag.RowsAffected() > 0 {
+			imported["wiki_spaces"]++
+		}
+	}
+
+	for _, wp := range parsed.WikiPages {
+		id, sid, slug, title := strVal(wp, "id"), strVal(wp, "space_id"), strVal(wp, "slug"), strVal(wp, "title")
+		if id == "" || sid == "" || slug == "" || title == "" {
+			continue
+		}
+		ptype := strVal(wp, "page_type")
+		if ptype == "" {
+			ptype = "guide"
+		}
+		tag, e := tx.Exec(ctx, `
+			INSERT INTO wiki_pages (id, space_id, slug, title, page_type, content_md, is_human_edited, last_edit_source, last_editor)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,'backup_import',$8) ON CONFLICT DO NOTHING
+		`, id, sid, slug, title, ptype, strVal(wp, "content_md"), boolVal(wp, "is_human_edited", false), p.DisplayName)
+		if e != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "导入团队文档页面失败: " + e.Error()})
+			return
+		}
+		if tag.RowsAffected() > 0 {
+			imported["wiki_pages"]++
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "提交事务失败: " + err.Error()})
+		return
+	}
+
+	totalImported := 0
+	for _, n := range imported {
+		totalImported += n
+	}
+	s.audit(ctx, r, "import_enterprise_backup", "system", "enterprise_backup", map[string]any{
+		"source_version": parsed.Version, "imported_total": totalImported, "breakdown": imported,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":             true,
+		"imported_total": totalImported,
+		"breakdown":      imported,
 	})
 }

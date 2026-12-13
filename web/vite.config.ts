@@ -15,10 +15,16 @@ export default defineConfig({
           if (id.includes('/lucide-react/')) {
             return 'vendor-icons'
           }
+          if (id.includes('/highlight.js/')) {
+            return 'vendor-highlight'
+          }
+          if (id.includes('/katex/') || id.includes('/rehype-katex/') || id.includes('/remark-math/')) {
+            return 'vendor-math'
+          }
           if (id.includes('/recharts/') || id.includes('/d3-') || id.includes('/victory-vendor/')) {
             return 'vendor-charts'
           }
-          if (id.includes('/react-markdown/') || id.includes('/remark-') || id.includes('/micromark') || id.includes('/mdast') || id.includes('/unist')) {
+          if (id.includes('/react-markdown/') || id.includes('/remark-') || id.includes('/rehype-') || id.includes('/micromark') || id.includes('/mdast') || id.includes('/hast') || id.includes('/unist')) {
             return 'vendor-markdown'
           }
           return undefined

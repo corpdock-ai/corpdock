@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.121] - 2026-12-13
+
+### 性能优化与企业容灾闭环
+- **前端构建分包瘦身 + Mermaid 按需懒加载**：在 `vite.config.ts` 中拆分 `vendor-highlight` 与 `vendor-math` 独立长效缓存块，并将 `RichMarkdown.tsx` 中的 `MermaidDiagram` 改为按需懒加载，显著降低首屏主入口 JS 体积。
+- **企业配置容灾安全合并导入（`POST /api/v1/enterprise/backup/import`）**：补齐「导出 → 校验差异 → 安全合并导入」完整容灾三部曲，单事务 `ON CONFLICT (id) DO NOTHING` 仅补齐缺失配置、绝不覆盖已有企业资产；端到端冒烟回归突破百项大关（**102 项全绿**）。
+
 ## [0.1.120] - 2026-12-13
 
 ### 新增功能

@@ -197,6 +197,8 @@ export default function SettingsModal({
     resources: Array<{ key: string; label: string; total: number; to_create: number; existing: number }>
   } | null>(null)
   const [validatingBackup, setValidatingBackup] = useState(false)
+  const [backupRawJson, setBackupRawJson] = useState('')
+  const [importingBackup, setImportingBackup] = useState(false)
 
   // Default Engine Config States
   const [sandboxEnabled, setSandboxEnabled] = useState(true)
@@ -1022,7 +1024,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.120'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.121'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>
@@ -1190,6 +1192,7 @@ export default function SettingsModal({
                                 setValidatingBackup(true)
                                 try {
                                   const txt = await file.text()
+                                  setBackupRawJson(txt)
                                   const res = await apiJSON<any>('/api/v1/enterprise/backup/validate', {
                                     method: 'POST',
                                     body: txt,
@@ -1242,6 +1245,48 @@ export default function SettingsModal({
                               </div>
                             ))}
                           </div>
+                          {backupRawJson && (
+                            <div className="mt-2.5 flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setBackupCheck(null)
+                                  setBackupRawJson('')
+                                }}
+                                className="rounded-md border border-[#EAECEF] bg-white px-2.5 py-1 text-[10px] text-[#4E5969]"
+                              >
+                                关闭预览
+                              </button>
+                              <button
+                                type="button"
+                                disabled={importingBackup || backupCheck.to_create === 0}
+                                onClick={async () => {
+                                  setImportingBackup(true)
+                                  try {
+                                    const res = await apiJSON<{ imported_total: number }>('/api/v1/enterprise/backup/import', {
+                                      method: 'POST',
+                                      body: backupRawJson,
+                                    })
+                                    notify(`安全合并导入完成：补齐 ${res.imported_total} 项缺失配置（已存在项全部保留）`)
+                                    setBackupCheck(null)
+                                    setBackupRawJson('')
+                                    onReloadGlobal()
+                                  } catch (e: any) {
+                                    notify('导入失败：' + (e?.message || '未知错误'))
+                                  } finally {
+                                    setImportingBackup(false)
+                                  }
+                                }}
+                                className="rounded-md bg-[#0D9468] px-3 py-1 text-[10px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                              >
+                                {importingBackup
+                                  ? '安全导入中...'
+                                  : backupCheck.to_create === 0
+                                    ? '当前配置已全部存在'
+                                    : `安全合并导入 ${backupCheck.to_create} 项缺失配置`}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

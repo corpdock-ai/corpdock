@@ -542,6 +542,16 @@ c, b, _ = http_req("POST", "/api/v1/enterprise/backup/validate", token=t_admin, 
 val_res = json.loads(b) if c == 200 else {}
 check("admin backup export->validate dry-run round-trip -> 200", c == 200 and val_res.get("valid") is True and val_res.get("zero_secret_ok") is True and val_res.get("existing_skip", 0) > 0, f"status={c}")
 
+c, b, _ = http_req("POST", "/api/v1/enterprise/backup/import", token=t_fin, body={"format": "corpdock-enterprise-config-backup-v1"})
+check("member blocked importing enterprise config backup -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/enterprise/backup/import", token=t_sales, body={"format": "corpdock-enterprise-config-backup-v1"})
+check("dept_admin blocked importing enterprise config backup -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/enterprise/backup/import", token=t_admin, body=bk if bk else {"format": "corpdock-enterprise-config-backup-v1"})
+imp_res = json.loads(b) if c == 200 else {}
+check("admin idempotent backup merge-import skips existing safely -> 200", c == 200 and imp_res.get("ok") is True and imp_res.get("imported_total") == 0, f"status={c} body={b[:120]}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:
