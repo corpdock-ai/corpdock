@@ -668,6 +668,12 @@ export default function AgentChatPanel({
   const [saveKbContent, setSaveKbContent] = useState<string | null>(null)
   const [saveKbTargetId, setSaveKbTargetId] = useState('')
   const [saveKbFilename, setSaveKbFilename] = useState('')
+  const [saveWikiContent, setSaveWikiContent] = useState<string | null>(null)
+  const [saveWikiSpaces, setSaveWikiSpaces] = useState<Array<{ id: string; name: string }>>([])
+  const [saveWikiSpaceId, setSaveWikiSpaceId] = useState('')
+  const [saveWikiTitle, setSaveWikiTitle] = useState('')
+  const [saveWikiType, setSaveWikiType] = useState('guide')
+  const [savingWiki, setSavingWiki] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -1567,6 +1573,28 @@ export default function AgentChatPanel({
                             <span>存知识库</span>
                           </button>
 
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              setSaveWikiContent(b.content)
+                              setSaveWikiTitle(`协作沉淀-${new Date().toISOString().slice(0, 10)}`)
+                              setSaveWikiType('guide')
+                              try {
+                                const res = await apiJSON<{ items: Array<{ id: string; name: string }> }>('/api/v1/wikis')
+                                const list = res.items || []
+                                setSaveWikiSpaces(list)
+                                if (list.length > 0) setSaveWikiSpaceId(list[0].id)
+                              } catch {
+                                setSaveWikiSpaces([])
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-black/[0.04] hover:text-[#0B7A56]"
+                            title="一键沉淀为团队文档（Wiki 页面）"
+                          >
+                            <BookOpen className="h-3.5 w-3.5" />
+                            <span>存团队文档</span>
+                          </button>
+
                           {sessionId && (
                             <>
                               <button
@@ -2279,6 +2307,122 @@ export default function AgentChatPanel({
                 className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
               >
                 保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Save Answer to Team Wiki Modal */}
+      {saveWikiContent !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-black/[0.07] px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-4 w-4 text-[#0D9468]" />
+                <h3 className="text-sm font-semibold text-[#18181B]">沉淀到团队文档</h3>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭沉淀文档弹窗"
+                onClick={() => setSaveWikiContent(null)}
+                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-xs">
+              <div>
+                <label htmlFor="save-wiki-space" className="mb-1 block font-medium text-[#52525B]">
+                  选择团队文档空间
+                </label>
+                <select
+                  id="save-wiki-space"
+                  name="save_wiki_space"
+                  value={saveWikiSpaceId}
+                  onChange={(e) => setSaveWikiSpaceId(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[#18181B]"
+                >
+                  {saveWikiSpaces.length === 0 ? (
+                    <option value="">暂无可用团队文档空间（请先在团队文档页新建）</option>
+                  ) : (
+                    saveWikiSpaces.map((sp) => (
+                      <option key={sp.id} value={sp.id}>
+                        {sp.name}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-2">
+                  <label htmlFor="save-wiki-title" className="mb-1 block font-medium text-[#52525B]">
+                    页面标题
+                  </label>
+                  <input
+                    id="save-wiki-title"
+                    name="save_wiki_title"
+                    value={saveWikiTitle}
+                    onChange={(e) => setSaveWikiTitle(e.target.value)}
+                    placeholder="如：差旅报销常见问题速查"
+                    className="h-9 w-full rounded-lg border border-black/[0.12] px-3 text-[#18181B]"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="save-wiki-type" className="mb-1 block font-medium text-[#52525B]">
+                    文档分类
+                  </label>
+                  <select
+                    id="save-wiki-type"
+                    name="save_wiki_type"
+                    value={saveWikiType}
+                    onChange={(e) => setSaveWikiType(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2 text-[#18181B]"
+                  >
+                    <option value="guide">指南</option>
+                    <option value="policy">制度</option>
+                    <option value="process">流程</option>
+                    <option value="concept">条目</option>
+                    <option value="overview">总览</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-black/[0.07] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setSaveWikiContent(null)}
+                className="rounded-lg border border-black/[0.1] px-4 py-1.5 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={savingWiki || !saveWikiSpaceId || !saveWikiTitle.trim()}
+                onClick={async () => {
+                  if (!saveWikiContent || !saveWikiSpaceId || !saveWikiTitle.trim()) return
+                  setSavingWiki(true)
+                  try {
+                    await apiJSON(`/api/v1/wikis/${encodeURIComponent(saveWikiSpaceId)}/pages`, {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        title: saveWikiTitle.trim(),
+                        page_type: saveWikiType,
+                        summary: '由对话回复一键沉淀',
+                        content_md: `# ${saveWikiTitle.trim()}\n\n${saveWikiContent}`,
+                      }),
+                    })
+                    setSaveWikiContent(null)
+                    showToast(`已沉淀为团队文档「${saveWikiTitle.trim()}」`)
+                  } catch (e: any) {
+                    showToast('沉淀失败：' + (e?.message || '请检查空间权限'))
+                  } finally {
+                    setSavingWiki(false)
+                  }
+                }}
+                className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57] disabled:opacity-50"
+              >
+                {savingWiki ? '保存中...' : '确认沉淀'}
               </button>
             </div>
           </div>

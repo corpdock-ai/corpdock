@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.96] - 2026-12-13
+### Knowledge Capture & Compliance Sharing — 1-Click Promote Answer to Team Wiki & Watermarked Share Snapshots
+- **1-Click Promote Answer → Team Wiki (`AgentChatPanel.tsx`)**: Added 「存团队文档」 action on every assistant message bubble so employees can promote high-value AI outputs directly into any authorized Team Wiki space with category tagging and automatic revision tracking.
+- **Enterprise Compliance Watermark on Shared Reports (`ShareSnapshotView.tsx`)**: Added subtle repeating diagonal SVG watermark (`企坞内部只读 · 分享人（部门）`) across read-only shared snapshots and PDF printouts to deter unauthorized external leaks.
+
 ## [0.1.95] - 2026-12-13
 ### Exhaustive Live Click-Through Audit & Accessibility / Doc Hardening
 - **Full-Site Live Interactive Sweep (`123/123 HTTP 200 OK`)**: Audited all 8 daily workspace modules, 16 sub-tabs, all 18 Settings Modal sections, topbar popovers/drawers, Desktop (`1440×900`) & Mobile (`375×812`, `0px` horizontal overflow), and RBAC persona switching (`super_admin ↔ member` with zero unexpected 403 network requests).

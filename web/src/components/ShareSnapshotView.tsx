@@ -81,7 +81,19 @@ export default function ShareSnapshotView({ token }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#1D2129]">
+    <div className="relative min-h-screen bg-[#F7F8FA] text-[#1D2129]">
+      {/* Subtle Enterprise Compliance Diagonal Watermark */}
+      {data && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-10 overflow-hidden select-none"
+          style={{
+            backgroundImage: `url("data:image/svg+xml;utf8,${encodeURIComponent(
+              `<svg xmlns='http://www.w3.org/2000/svg' width='320' height='200'><text x='20' y='110' transform='rotate(-22 160 100)' fill='rgba(24,24,27,0.045)' font-family='sans-serif' font-size='13' font-weight='600'>企坞内部只读 · ${data.author_name || '企业成员'}（${data.department_name || '内部'}）</text></svg>`,
+            )}")`,
+          }}
+        />
+      )}
       {/* Top Bar */}
       <header className="sticky top-0 z-20 border-b border-[#EAECEF] bg-white/95 backdrop-blur-xs print:hidden">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-6 py-3">
@@ -229,7 +241,7 @@ export default function ShareSnapshotView({ token }: Props) {
             </div>
 
             <footer className="pb-6 text-center text-[11px] text-[#86909C]">
-              由 CorpDock 企坞企业级 Agent 平台生成 · 原始会话与企业凭据受 RBAC 隔离保护
+              由企坞 CorpDock 生成 · 原始会话与企业凭据受权限隔离保护，请勿擅自外传
             </footer>
           </div>
         ) : null}
