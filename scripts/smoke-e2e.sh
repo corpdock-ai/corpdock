@@ -1280,12 +1280,12 @@ if s111_id:
 else:
     check("context-stats smoke skipped (no admin sessions)", True)
 
-# 16b. Wave I/K: Traces HITL/Subagent/KV-Cache telemetry, Billing KV-Cache totals & 3-IM /pin+/compact commands
+# 16b. Wave I/K/R/S: Traces HITL/Subagent/Compaction/KV-Cache telemetry, Billing KV-Cache, 3-IM /pin+/compact+/uncompact & Agent Blueprint/Clone runtime preservation
 c_tr_kv, b_tr_kv, _ = http_req("GET", "/api/v1/traces", token=t_admin)
 tr_items = (json.loads(b_tr_kv).get("items") or []) if c_tr_kv == 200 else []
 check(
-    "GET /api/v1/traces exposes has_approval, has_subagent & cached_tokens telemetry -> 200",
-    c_tr_kv == 200 and (len(tr_items) == 0 or ("has_approval" in tr_items[0] and "has_subagent" in tr_items[0] and "cached_tokens" in tr_items[0])),
+    "GET /api/v1/traces exposes has_approval, has_subagent, has_compaction & cached_tokens telemetry -> 200",
+    c_tr_kv == 200 and (len(tr_items) == 0 or ("has_approval" in tr_items[0] and "has_subagent" in tr_items[0] and "has_compaction" in tr_items[0] and "cached_tokens" in tr_items[0])),
     f"status={c_tr_kv} count={len(tr_items)}",
 )
 
@@ -1311,12 +1311,64 @@ c_im_cmp, b_im_cmp, _ = http_req(
     token=t_admin,
     body={"external_user_id": "ou_demo_leo_feishu", "chat_id": "oc_smoke_rt_cmd", "text": "/compact", "run_real_agent": False},
 )
+c_im_unc, b_im_unc, _ = http_req(
+    "POST",
+    "/api/v1/channels/feishu/simulate",
+    token=t_admin,
+    body={"external_user_id": "ou_demo_leo_feishu", "chat_id": "oc_smoke_rt_cmd", "text": "/uncompact", "run_real_agent": False},
+)
 if im_rt_sid:
     http_req("DELETE", f"/api/v1/sessions/{im_rt_sid}", token=t_admin)
 check(
-    "Feishu IM bridge handles /pin & /compact runtime commands natively with zero-residue cleanup -> 200",
-    c_im_pin == 200 and im_pin_obj.get("runtime_command") == "pin_set" and c_im_cmp == 200 and '"compact"' in b_im_cmp,
-    f"pin={c_im_pin} cmp={c_im_cmp}",
+    "Feishu IM bridge handles /pin, /compact & /uncompact runtime commands natively with zero-residue cleanup -> 200",
+    c_im_pin == 200 and im_pin_obj.get("runtime_command") == "pin_set" and c_im_cmp == 200 and '"compact"' in b_im_cmp and c_im_unc == 200 and '"uncompact"' in b_im_unc,
+    f"pin={c_im_pin} cmp={c_im_cmp} unc={c_im_unc}",
+)
+
+c_bp_cr, b_bp_cr, _ = http_req(
+    "POST",
+    "/api/v1/agents",
+    token=t_admin,
+    body={
+        "name": "Smoke Runtime Blueprint Guard",
+        "system_prompt": "Test runtime guardrail persistence",
+        "max_iterations": 20,
+        "approval_policy": "confirm_writes",
+        "compaction_threshold_pct": 65,
+        "keep_recent_turns": 6,
+        "temperature": 0.1,
+        "max_output_tokens": 8192,
+        "allowed_dept_ids": ["dept-root"],
+    },
+)
+bp_aid = (json.loads(b_bp_cr).get("id") or "") if c_bp_cr in (200, 201) else ""
+bp_clone_id = ""
+bp_ok = False
+if bp_aid:
+    c_bp_cl, b_bp_cl, _ = http_req("POST", f"/api/v1/agents/{bp_aid}/clone", token=t_admin, body={})
+    bp_clone_id = (json.loads(b_bp_cl).get("id") or "") if c_bp_cl in (200, 201) else ""
+    c_bp_ls, b_bp_ls, _ = http_req("GET", "/api/v1/agents", token=t_admin)
+    if c_bp_ls == 200:
+        by_id = {a["id"]: a for a in (json.loads(b_bp_ls).get("items") or [])}
+        a1 = by_id.get(bp_aid) or {}
+        a2 = by_id.get(bp_clone_id) or {}
+        bp_ok = (
+            a1.get("max_iterations") == 20
+            and a1.get("approval_policy") == "confirm_writes"
+            and a1.get("compaction_threshold_pct") == 65
+            and a1.get("max_output_tokens") == 8192
+            and a2.get("max_iterations") == 20
+            and a2.get("approval_policy") == "confirm_writes"
+            and a2.get("compaction_threshold_pct") == 65
+            and a2.get("max_output_tokens") == 8192
+        )
+    if bp_clone_id:
+        http_req("DELETE", f"/api/v1/agents/{bp_clone_id}", token=t_admin)
+    http_req("DELETE", f"/api/v1/agents/{bp_aid}", token=t_admin)
+check(
+    "Agent Blueprint create & clone preserve all runtime guardrails (max_iterations, approval_policy, compaction, max_output_tokens) -> 201",
+    bp_ok,
+    f"cr={c_bp_cr} aid={bp_aid} clone={bp_clone_id}",
 )
 
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out

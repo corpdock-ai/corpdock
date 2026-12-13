@@ -235,20 +235,36 @@ func (s *Server) validateAgentBindings(ctx context.Context, kbIDs, skillIDs []st
 
 func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name            string   `json:"name"`
-		Slug            string   `json:"slug"`
-		Description     string   `json:"description"`
-		WelcomeMessage  string   `json:"welcome_message"`
-		StarterPrompts  []string `json:"starter_prompts"`
-		ModelProviderID string   `json:"model_provider_id"`
-		SystemPrompt    string   `json:"system_prompt"`
-		SkillIDs        []string `json:"skill_ids"`
-		ConnectorIDs    []string `json:"connector_ids"`
-		KBIDs           []string `json:"kb_ids"`
-		Channels        []string `json:"channels"`
-		SandboxEnabled  bool     `json:"sandbox_enabled"`
-		NetworkPolicy   string   `json:"network_policy"`
-		AllowedDeptIDs  []string `json:"allowed_dept_ids"`
+		Name                   string   `json:"name"`
+		Slug                   string   `json:"slug"`
+		AvatarColor            string   `json:"avatar_color"`
+		Description            string   `json:"description"`
+		WelcomeMessage         string   `json:"welcome_message"`
+		StarterPrompts         []string `json:"starter_prompts"`
+		ModelProviderID        string   `json:"model_provider_id"`
+		SystemPrompt           string   `json:"system_prompt"`
+		SkillIDs               []string `json:"skill_ids"`
+		ConnectorIDs           []string `json:"connector_ids"`
+		KBIDs                  []string `json:"kb_ids"`
+		Channels               []string `json:"channels"`
+		SandboxEnabled         bool     `json:"sandbox_enabled"`
+		NetworkPolicy          string   `json:"network_policy"`
+		AllowedDeptIDs         []string `json:"allowed_dept_ids"`
+		EnabledTools           []string `json:"enabled_tools"`
+		AllowedTools           []string `json:"allowed_tools"`
+		MaxIterations          int      `json:"max_iterations"`
+		RAGTopK                int      `json:"rag_top_k"`
+		RerankMode             string   `json:"rerank_mode"`
+		EnableHyDE             bool     `json:"enable_hyde"`
+		ApprovalPolicy         string   `json:"approval_policy"`
+		RequireApprovalTools   []string `json:"require_approval_tools"`
+		CompactionThresholdPct int      `json:"compaction_threshold_pct"`
+		KeepRecentTurns        int      `json:"keep_recent_turns"`
+		ToolOutputMaxChars     int      `json:"tool_output_max_chars"`
+		ToolTimeoutSec         int      `json:"tool_timeout_sec"`
+		EnableLoopGuard        *bool    `json:"enable_loop_guard"`
+		Temperature            *float32 `json:"temperature"`
+		MaxOutputTokens        int      `json:"max_output_tokens"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
@@ -270,11 +286,54 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	if body.Slug == "" {
 		body.Slug = id
 	}
+	if body.AvatarColor == "" {
+		body.AvatarColor = "#0D9468"
+	}
 	if body.NetworkPolicy == "" {
 		body.NetworkPolicy = "none"
 	}
 	if len(body.Channels) == 0 {
 		body.Channels = []string{"web", "feishu", "dingtalk", "wecom"}
+	}
+	enabledTools := body.EnabledTools
+	if len(enabledTools) == 0 && len(body.AllowedTools) > 0 {
+		enabledTools = body.AllowedTools
+	}
+	if body.MaxIterations < 2 || body.MaxIterations > 30 {
+		body.MaxIterations = 12
+	}
+	if body.RAGTopK < 1 || body.RAGTopK > 20 {
+		body.RAGTopK = 6
+	}
+	if body.RerankMode == "" {
+		body.RerankMode = "auto"
+	}
+	if body.ApprovalPolicy != "auto_safe" && body.ApprovalPolicy != "confirm_writes" && body.ApprovalPolicy != "auto_all" {
+		body.ApprovalPolicy = "auto_safe"
+	}
+	if body.CompactionThresholdPct < 50 || body.CompactionThresholdPct > 95 {
+		body.CompactionThresholdPct = 75
+	}
+	if body.KeepRecentTurns < 2 || body.KeepRecentTurns > 12 {
+		body.KeepRecentTurns = 4
+	}
+	if body.ToolOutputMaxChars < 1500 || body.ToolOutputMaxChars > 24000 {
+		body.ToolOutputMaxChars = 6000
+	}
+	if body.ToolTimeoutSec < 10 || body.ToolTimeoutSec > 300 {
+		body.ToolTimeoutSec = 60
+	}
+	enableLoopGuard := true
+	if body.EnableLoopGuard != nil {
+		enableLoopGuard = *body.EnableLoopGuard
+	}
+	temperature := float32(0.3)
+	if body.Temperature != nil && *body.Temperature >= 0 && *body.Temperature <= 1.5 {
+		temperature = *body.Temperature
+	}
+	maxOutTokens := body.MaxOutputTokens
+	if maxOutTokens < 512 || maxOutTokens > 32768 {
+		maxOutTokens = 4096
 	}
 	startersJSON, _ := json.Marshal(nonNilSlice(body.StarterPrompts))
 	channelsJSON, _ := json.Marshal(body.Channels)
@@ -284,9 +343,19 @@ func (s *Server) handleCreateAgent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO agents (id, slug, name, description, welcome_message, starter_prompts, model_provider_id, system_prompt, skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy, allowed_dept_ids)
-		VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15)
-	`, id, body.Slug, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), mid, body.SystemPrompt, nonNilSlice(body.SkillIDs), nonNilSlice(body.ConnectorIDs), nonNilSlice(body.KBIDs), string(channelsJSON), body.SandboxEnabled, body.NetworkPolicy, nonNilSlice(body.AllowedDeptIDs))
+		INSERT INTO agents (
+			id, slug, name, avatar_color, description, welcome_message, starter_prompts, model_provider_id, system_prompt,
+			skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy, allowed_dept_ids,
+			enabled_tools, max_iterations, rag_top_k, rerank_mode, enable_hyde,
+			approval_policy, require_approval_tools, compaction_threshold_pct, keep_recent_turns,
+			tool_output_max_chars, tool_timeout_sec, enable_loop_guard, temperature, max_output_tokens
+		)
+		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13::jsonb,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
+	`, id, body.Slug, body.Name, body.AvatarColor, body.Description, body.WelcomeMessage, string(startersJSON), mid, body.SystemPrompt,
+		nonNilSlice(body.SkillIDs), nonNilSlice(body.ConnectorIDs), nonNilSlice(body.KBIDs), string(channelsJSON), body.SandboxEnabled, body.NetworkPolicy, nonNilSlice(body.AllowedDeptIDs),
+		nonNilSlice(enabledTools), body.MaxIterations, body.RAGTopK, body.RerankMode, body.EnableHyDE,
+		body.ApprovalPolicy, nonNilSlice(body.RequireApprovalTools), body.CompactionThresholdPct, body.KeepRecentTurns,
+		body.ToolOutputMaxChars, body.ToolTimeoutSec, enableLoopGuard, temperature, maxOutTokens)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

@@ -567,6 +567,7 @@ export default function AgentsWorkbench({
                     method: 'POST',
                     body: JSON.stringify({
                       ...parsed.payload,
+                      enabled_tools: parsed.payload.allowed_tools || [],
                       max_iterations: parsed.payload.max_steps || 12,
                       allowed_dept_ids: ['dept-root'],
                     }),
@@ -860,6 +861,7 @@ export default function AgentsWorkbench({
                           onClick={() => {
                             const bp = serializeAgentBlueprint({
                               ...ag,
+                              allowed_tools: ag.enabled_tools || [],
                               max_steps: ag.max_iterations,
                             })
                             const blob = new Blob([JSON.stringify(bp, null, 2)], { type: 'application/json;charset=utf-8' })

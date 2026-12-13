@@ -11,6 +11,7 @@ export interface AgentBlueprintV1 {
     starter_prompts?: string[]
     allowed_tools?: string[]
     temperature?: number
+    max_output_tokens?: number
     max_steps?: number
     approval_policy?: 'auto_safe' | 'confirm_writes' | 'auto_all'
     require_approval_tools?: string[]
@@ -31,6 +32,7 @@ export function serializeAgentBlueprint(ag: {
   starter_prompts?: string[]
   allowed_tools?: string[]
   temperature?: number
+  max_output_tokens?: number
   max_steps?: number
   approval_policy?: string
   require_approval_tools?: string[]
@@ -57,6 +59,10 @@ export function serializeAgentBlueprint(ag: {
       starter_prompts: Array.isArray(ag.starter_prompts) ? ag.starter_prompts.filter(Boolean).slice(0, 8) : [],
       allowed_tools: Array.isArray(ag.allowed_tools) ? ag.allowed_tools.filter(Boolean) : [],
       temperature: typeof ag.temperature === 'number' ? ag.temperature : 0.3,
+      max_output_tokens:
+        typeof ag.max_output_tokens === 'number' && ag.max_output_tokens >= 512 && ag.max_output_tokens <= 32768
+          ? Math.round(ag.max_output_tokens)
+          : 4096,
       max_steps: typeof ag.max_steps === 'number' && ag.max_steps > 0 ? Math.min(30, Math.max(2, Math.round(ag.max_steps))) : 12,
       approval_policy: policy,
       require_approval_tools: Array.isArray(ag.require_approval_tools)
@@ -121,6 +127,10 @@ export function parseAgentBlueprint(rawText: string):
         ? src.allowed_tools.filter((x: any) => typeof x === 'string' && x.trim())
         : [],
       temperature: temp,
+      max_output_tokens:
+        typeof src?.max_output_tokens === 'number' && src.max_output_tokens >= 512 && src.max_output_tokens <= 32768
+          ? Math.round(src.max_output_tokens)
+          : 4096,
       max_steps: maxSteps,
       approval_policy:
         src?.approval_policy === 'confirm_writes' || src?.approval_policy === 'auto_all'

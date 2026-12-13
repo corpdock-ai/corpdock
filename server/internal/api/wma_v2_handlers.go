@@ -45,9 +45,15 @@ func (s *Server) handleCloneAgent(w http.ResponseWriter, r *http.Request) {
 	_, err := s.store.Pool.Exec(r.Context(), `
 		INSERT INTO agents (id, slug, name, avatar, avatar_color, description, welcome_message, starter_prompts, model_provider_id,
 		                    system_prompt, skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy,
+		                    enabled_tools, max_iterations, rag_top_k, rerank_mode, enable_hyde,
+		                    approval_policy, require_approval_tools, compaction_threshold_pct, keep_recent_turns,
+		                    tool_output_max_chars, tool_timeout_sec, enable_loop_guard, temperature, max_output_tokens,
 		                    version, publish_scope, access_config, allowed_dept_ids, enabled)
 		SELECT $2, $3, name || ' (副本)', avatar, avatar_color, description, welcome_message, starter_prompts, model_provider_id,
 		       system_prompt, skill_ids, connector_ids, kb_ids, channels, sandbox_enabled, network_policy,
+		       enabled_tools, max_iterations, rag_top_k, rerank_mode, enable_hyde,
+		       approval_policy, require_approval_tools, compaction_threshold_pct, keep_recent_turns,
+		       tool_output_max_chars, tool_timeout_sec, enable_loop_guard, temperature, max_output_tokens,
 		       'V1.0', publish_scope, access_config, allowed_dept_ids, enabled
 		FROM agents WHERE id=$1
 	`, srcID, newID, newSlug)

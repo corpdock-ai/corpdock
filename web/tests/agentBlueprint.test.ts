@@ -28,6 +28,7 @@ test('parseAgentBlueprint round-trips serialized blueprint cleanly', () => {
     sandbox_enabled: false,
     avatar_color: '#1D4ED8',
     temperature: 0.4,
+    max_output_tokens: 8192,
     max_steps: 20,
     approval_policy: 'confirm_writes',
     require_approval_tools: ['sandbox_bash', 'wiki_write_page'],
@@ -42,6 +43,7 @@ test('parseAgentBlueprint round-trips serialized blueprint cleanly', () => {
   if (res.ok) {
     assert.equal(res.payload.name, '销售标书助手')
     assert.equal(res.payload.avatar_color, '#1D4ED8')
+    assert.equal(res.payload.max_output_tokens, 8192)
     assert.equal(res.payload.max_steps, 20)
     assert.equal(res.payload.approval_policy, 'confirm_writes')
     assert.deepEqual(res.payload.require_approval_tools, ['sandbox_bash', 'wiki_write_page'])
