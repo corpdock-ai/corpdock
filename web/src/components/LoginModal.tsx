@@ -135,11 +135,16 @@ export default function LoginModal({ open, requiredMode = false, branding, onClo
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#0D9468] text-sm font-medium text-white shadow-xs transition hover:bg-[#0A7C57] disabled:opacity-60"
+            style={{ backgroundColor: branding?.accent_hex || '#0D9468' }}
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium text-white shadow-xs transition hover:brightness-95 disabled:opacity-60"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
             {busy ? '正在登录...' : '登录'}
           </button>
+
+          <p className="pt-1 text-center text-[11px] text-[#A1A1AA]">
+            数据全量内网私有存储 · 部门权限隔离 · 离职毫秒级停权
+          </p>
         </form>
       </div>
     </div>
