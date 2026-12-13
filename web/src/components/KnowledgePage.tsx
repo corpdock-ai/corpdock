@@ -46,6 +46,7 @@ import {
 const DocumentPreviewDrawer = lazy(() => import('./DocumentPreviewDrawer'))
 const KBFAQWorkbench = lazy(() => import('./KBFAQWorkbench'))
 const KBGraphPanel = lazy(() => import('./KBGraphPanel'))
+const KBImageGalleryPanel = lazy(() => import('./KBImageGalleryPanel'))
 const KnowledgeBaseWizardModal = lazy(() => import('./KnowledgeBaseWizardModal'))
 
 function KBPanelLoader() {
@@ -80,7 +81,7 @@ const SAMPLE_CHUNK_MD = `# 2026 差旅与采购报销规范
 export default function KnowledgePage({ models, departments, currentUserRole, onReloadGlobal }: Props) {
   const [kbs, setKbs] = useState<KBItem[]>([])
   const [selectedKbId, setSelectedKbId] = useState<string | null>(null)
-  const [detailTab, setDetailTab] = useState<'docs' | 'faq' | 'graph' | 'search' | 'settings' | 'plugins'>('docs')
+  const [detailTab, setDetailTab] = useState<'docs' | 'images' | 'faq' | 'graph' | 'search' | 'settings' | 'plugins'>('docs')
   const [toast, setToast] = useState('')
   const [reindexing, setReindexing] = useState(false)
 
@@ -996,15 +997,16 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
           </div>
         </div>
 
-        {/* 6 Horizontal Underline Tabs */}
-        <div className="flex flex-wrap items-center gap-5 border-b border-[#EAECEF]">
+        {/* Horizontal Underline Tabs */}
+        <div className="flex flex-wrap items-center gap-5 border-b border-black/[0.07]">
           {[
-            { id: 'docs', label: `文档与切片 (${docs.length})`, icon: FileText },
-            { id: 'faq', label: 'FAQ 问答工作台', icon: HelpCircle },
+            { id: 'docs', label: `文档 (${docs.length})`, icon: FileText },
+            { id: 'images', label: '图片画廊', icon: ImageIcon },
+            { id: 'faq', label: '常见问题', icon: HelpCircle },
             { id: 'graph', label: '知识图谱', icon: Network },
-            { id: 'search', label: '召回与 RBAC 调试台', icon: Search },
-            { id: 'settings', label: '切片调试与快捷配置', icon: Sliders },
-            { id: 'plugins', label: 'Rerank 与 RAGFlow 插件', icon: Plug },
+            { id: 'search', label: '检索测试', icon: Search },
+            { id: 'settings', label: '分段调试', icon: Sliders },
+            { id: 'plugins', label: '高级扩展', icon: Plug },
           ].map((t) => {
             const Icon = t.icon
             const active = detailTab === t.id
@@ -1015,7 +1017,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                 className={`inline-flex items-center gap-1.5 border-b-2 pb-3 text-xs font-medium transition ${
                   active
                     ? 'border-[#0D9468] text-[#0B7A56]'
-                    : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
+                    : 'border-transparent text-[#52525B] hover:text-[#18181B]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -1024,6 +1026,19 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
             )
           })}
         </div>
+
+        {/* TAB 2: DOCUMENT IMAGE GALLERY */}
+        {detailTab === 'images' && (
+          <Suspense fallback={<KBPanelLoader />}>
+            <KBImageGalleryPanel
+              kbId={selectedKB.id}
+              onOpenDocument={(docId) => {
+                const found = docs.find((d) => d.id === docId)
+                setPreviewDoc(found || ({ id: docId, kb_id: selectedKB.id, filename: '' } as any))
+              }}
+            />
+          </Suspense>
+        )}
 
         {/* TAB 1: DOCUMENTS & CHUNKS */}
         {detailTab === 'docs' && (() => {

@@ -652,11 +652,13 @@ export default function AgentChatPanel({
   const [pickerMode, setPickerMode] = useState<'none' | 'mention' | 'command'>('none')
   const [pickerFilter, setPickerFilter] = useState('')
 
-  // Permission Mode & Thinking Effort
+  // Permission Mode, Web Search & 3-Level Thinking Effort
   const canEnableFullAccess = currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [permMode, setPermMode] = useState<'default_safe' | 'full_access'>('default_safe')
   const [confirmFullModal, setConfirmFullModal] = useState(false)
-  const [deepThinking, setDeepThinking] = useState(false)
+  const [thinkingEffort, setThinkingEffort] = useState<'low' | 'auto' | 'high'>('auto')
+  const [webSearchEnabled, setWebSearchEnabled] = useState(true)
+  const [outlineOpen, setOutlineOpen] = useState(false)
 
   // Citation Drawer, Feedback, Save-to-KB modal
   const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
@@ -964,7 +966,8 @@ export default function AgentChatPanel({
           scoped_doc_ids: scopedDocs.map((d) => d.id),
           preferred_skill_slugs: scopedSkills.map((s) => s.slug),
           permission_mode: permMode,
-          thinking_effort: deepThinking ? 'high' : 'auto',
+          thinking_effort: thinkingEffort,
+          enable_web_search: webSearchEnabled,
         }),
       })
       if (!res.ok) {
@@ -1170,11 +1173,70 @@ export default function AgentChatPanel({
           </div>
         )}
 
-        {/* Messages Scroll Area — Pure White WeKnora-style Canvas */}
-        <div className="flex-1 overflow-y-auto bg-white px-4 py-6">
-          <div className={`mx-auto ${compact ? 'max-w-full space-y-4' : 'max-w-[780px] space-y-5'}`}>
+        {/* Messages Scroll Area — Pure White Editorial Canvas */}
+        <div className="relative flex-1 overflow-y-auto bg-white px-4 py-6">
+          {/* Multi-turn Question Outline Floating Jump Pill */}
+          {!compact && (() => {
+            const userTurns = blocks
+              .map((b, idx) => ({ b, idx }))
+              .filter((x) => x.b.kind === 'user')
+            if (userTurns.length < 2) return null
+            return (
+              <div className="sticky top-0 z-10 float-right ml-2">
+                <button
+                  type="button"
+                  onClick={() => setOutlineOpen((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#52525B] shadow-xs backdrop-blur transition hover:border-black/[0.16] hover:text-[#18181B]"
+                  title="查看本对话的问题大纲并快速定位"
+                >
+                  <ListTodo className="h-3 w-3 text-[#0D9468]" />
+                  <span>大纲 · {userTurns.length} 轮</span>
+                </button>
+                {outlineOpen && (
+                  <div className="mt-1.5 w-64 rounded-xl border border-black/[0.08] bg-white p-2 text-xs shadow-xl">
+                    <div className="mb-1 flex items-center justify-between px-2 py-1 text-[10.5px] font-medium text-[#8E95A2]">
+                      <span>对话问题大纲</span>
+                      <button
+                        type="button"
+                        onClick={() => setOutlineOpen(false)}
+                        aria-label="关闭对话大纲"
+                        className="rounded p-0.5 hover:bg-black/[0.04]"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                    <div className="max-h-60 space-y-0.5 overflow-y-auto">
+                      {userTurns.map((t, ti) => {
+                        const txt = parseUserAttachments((t.b as any).content).text || '图片/附件消息'
+                        return (
+                          <button
+                            key={t.idx}
+                            type="button"
+                            onClick={() => {
+                              document.getElementById(`chat-turn-${t.idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                              setOutlineOpen(false)
+                            }}
+                            className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-[11.5px] text-[#3F3F46] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
+                          >
+                            <span className="mt-0.5 shrink-0 font-mono text-[10px] text-[#0D9468]">{ti + 1}.</span>
+                            <span className="line-clamp-2">{txt}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+
+          <div
+            className={`mx-auto ${compact ? 'max-w-full space-y-4' : 'max-w-[780px] space-y-5'} ${
+              blocks.length === 0 && !compact ? 'flex min-h-full flex-col justify-center' : ''
+            }`}
+          >
             {blocks.length === 0 ? (
-              <div className={`flex flex-col items-center justify-center ${compact ? 'py-6' : 'pt-14 pb-8'}`}>
+              <div className={`flex flex-col items-center justify-center ${compact ? 'py-6' : 'py-8'}`}>
                 <div
                   className="flex h-12 w-12 items-center justify-center rounded-2xl text-base font-semibold text-white shadow-sm"
                   style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
@@ -1208,7 +1270,7 @@ export default function AgentChatPanel({
                 if (b.kind === 'user') {
                   const parsed = parseUserAttachments(b.content)
                   return (
-                    <div key={idx} className="flex justify-end">
+                    <div key={idx} id={`chat-turn-${idx}`} className="flex justify-end">
                       <div
                         className={`max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm px-4 py-2.5 text-[14.5px] leading-[1.65] whitespace-pre-wrap ${
                           b.steered
@@ -1944,15 +2006,35 @@ export default function AgentChatPanel({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDeepThinking((v) => !v)}
+                        onClick={() => setWebSearchEnabled((v) => !v)}
+                        title={webSearchEnabled ? '已开启联网搜索（点击关闭，仅查企业内部资料）' : '已关闭联网搜索（点击开启实时联网）'}
                         className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 transition ${
-                          deepThinking
+                          webSearchEnabled
                             ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                            : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
+                            : 'text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <Globe className="h-3.5 w-3.5" />
+                        <span>联网</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setThinkingEffort((v) => (v === 'auto' ? 'high' : v === 'high' ? 'low' : 'auto'))
+                        }
+                        title="点击切换思考模式：自动 / 深度思考 / 快速作答"
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 transition ${
+                          thinkingEffort === 'high'
+                            ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                            : thinkingEffort === 'low'
+                              ? 'bg-[#F4F5F7] font-medium text-[#27272A]'
+                              : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
                         }`}
                       >
                         <Cpu className="h-3.5 w-3.5" />
-                        <span>深度思考</span>
+                        <span>
+                          {thinkingEffort === 'high' ? '深度思考' : thinkingEffort === 'low' ? '快速作答' : '自动思考'}
+                        </span>
                       </button>
                     </>
                   )}

@@ -8,6 +8,7 @@ import {
   Database,
   FileText,
   GitFork,
+  HelpCircle,
   KeyRound,
   LayoutGrid,
   LogOut,
@@ -63,6 +64,7 @@ const EmbedWidgetView = lazy(() => import('./components/EmbedWidgetView'))
 const EmployeePortalPage = lazy(() => import('./components/EmployeePortalPage'))
 const KnowledgePage = lazy(() => import('./components/KnowledgePage'))
 const LoginModal = lazy(() => import('./components/LoginModal'))
+const OnboardingTourModal = lazy(() => import('./components/OnboardingTourModal'))
 const SettingsModal = lazy(() => import('./components/SettingsModal'))
 const ShareSnapshotView = lazy(() => import('./components/ShareSnapshotView'))
 const ToolboxPage = lazy(() => import('./components/ToolboxPage'))
@@ -143,6 +145,7 @@ export default function App() {
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId>('general')
   const [cmdkOpen, setCmdkOpen] = useState(false)
   const [approvalsOpen, setApprovalsOpen] = useState(false)
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0)
 
   // Shared enterprise state
@@ -772,6 +775,16 @@ export default function App() {
               </button>
             )}
 
+            <button
+              type="button"
+              onClick={() => setOnboardingOpen(true)}
+              aria-label="新手指引"
+              title="查看 4 步使用指引"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#52525B] transition hover:bg-black/[0.045] hover:text-[#18181B]"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+            </button>
+
             <NotificationBell
               refreshSignal={personaNonce + pendingApprovalsCount}
               onNavigate={(targetNav) => {
@@ -957,6 +970,19 @@ export default function App() {
               setLoginModalOpen(false)
               setPersonaNonce((n) => n + 1)
               loadGlobal()
+            }}
+          />
+        </Suspense>
+      )}
+
+      {onboardingOpen && (
+        <Suspense fallback={null}>
+          <OnboardingTourModal
+            open={onboardingOpen}
+            onClose={() => setOnboardingOpen(false)}
+            onNavigate={(target) => {
+              setActiveSidebarSessionId('')
+              setNav(target)
             }}
           />
         </Suspense>

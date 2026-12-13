@@ -1028,6 +1028,8 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 	if req.ThinkingEffort == "high" {
 		sysPrompt += "\n\n> 当前已开启深度思考模式，请分步骤严谨推演并核对关键数字与出处。"
+	} else if req.ThinkingEffort == "low" {
+		sysPrompt += "\n\n> 当前为快速作答模式，请直奔结论、言简意赅，优先给出关键答案。"
 	}
 
 	messages := []*schema.Message{schema.SystemMessage(sysPrompt)}

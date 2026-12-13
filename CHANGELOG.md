@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.92] - 2026-12-13
+### Chat & Knowledge UX Leap — Inline Web Search, 3-Level Thinking, Multi-Turn Question Outline, KB Image Gallery & Onboarding Tour
+- **Chat Composer & Navigation Upgrades (`AgentChatPanel.tsx`, `eino_agent.go`)**: Vertically balanced centered empty-state welcome canvas, inline `🌐 联网` toggle (`enable_web_search`), 3-level thinking effort selector (`快速作答 / 自动思考 / 深度思考` mapped to `low / auto / high`), and floating multi-turn Question Outline (`大纲 · N 轮`) for 1-click jump navigation in long conversations.
+- **Knowledge Base Image Gallery (`GET /api/v1/knowledge-bases/{id}/images`, `KBImageGalleryPanel.tsx`, `KnowledgePage.tsx`)**: Dedicated 「图片画廊」 tab inside every knowledge base displaying extracted PDF/Word/Markdown images with filter search, interactive lightbox zoom, and 1-click jump to source document preview.
+- **Interactive 4-Step Employee Onboarding Tour (`OnboardingTourModal.tsx`, `App.tsx`)**: Clean guided walkthrough accessible anytime via the topbar `?` guide button covering private deployment, `@` mentions / `/` commands, KB isolation, and 3-IM approvals.
+
 ## [0.1.91] - 2026-12-13
 ### Workspace UX Parity — Unified Notification Center, Time-Grouped Chats, AI Natural-Language Agent Builder & Brand/Jargon Sweep
 - **Unified Notification Center (`GET /api/v1/notifications`, `NotificationBell.tsx`)**: Added role-scoped real-time notification popover aggregating pending approvals, recent scheduled automation runs, and newly indexed knowledge documents with direct one-click navigation.
