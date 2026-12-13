@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.126] - 2026-12-13
+
+### Added
+- **知识库切片浏览器实时搜索与多维筛选**：切片管理弹窗新增按正文/章节/序号实时检索、已启用/已停用分段统计切换与类型筛选（正文切片/父段落/子切片/图文图片/关联问法），快速定位长文档噪点切片。
+- **单篇解析文档一键导出 `.md`**：文档预览抽屉支持将 PDF/Word/Excel 解析后的干净 Markdown 一键下载存档。
+- **`⌘K` 全局命令面板关键词全覆盖**：补齐多模型擂台、新员工入职包、离职交接、AI 安全合规证明与零密钥容灾备份的直达检索词。
+
 ## [0.1.125] - 2026-12-13
 
 ### Added

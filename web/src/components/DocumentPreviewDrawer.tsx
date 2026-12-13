@@ -4,6 +4,7 @@ import {
   CalendarClock,
   Check,
   Copy,
+  Download,
   Edit3,
   Eye,
   FileText,
@@ -277,6 +278,26 @@ export default function DocumentPreviewDrawer({
               {copied ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? '已复制' : '复制全文'}
             </button>
+            {doc?.raw_markdown && (
+              <button
+                type="button"
+                onClick={() => {
+                  const blob = new Blob([doc.raw_markdown || ''], { type: 'text/markdown;charset=utf-8' })
+                  const url = URL.createObjectURL(blob)
+                  const a = document.createElement('a')
+                  const base = (doc.filename || 'document').replace(/\.[^.]+$/, '')
+                  a.href = url
+                  a.download = `${base}.md`
+                  a.click()
+                  URL.revokeObjectURL(url)
+                }}
+                title="下载该文档的 Markdown 全文"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#4E5969] hover:bg-[#FAFAFA]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                导出 .md
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

@@ -116,8 +116,8 @@ export default function CommandPaletteModal({
       { id: 'nav-auto', group: '常用功能', label: '定时任务', hint: '定时巡检与自动消息推送', icon: Clock, action: () => onNavigateDaily('automations') },
 
       { id: 'set-general', group: '系统设置', label: '常规设置', hint: '自定义侧边栏显示哪些入口', icon: Settings, action: () => onOpenSettings('general') },
-      { id: 'set-executive', group: '系统设置', label: '经营驾驶舱', hint: '省钱账单、部门活跃度与知识盲区雷达', icon: TrendingUp, action: () => onOpenSettings('executive') },
-      { id: 'set-models', group: '系统设置', label: '模型管理', hint: '配置对话、识图与检索模型', icon: Cpu, action: () => onOpenSettings('models') },
+      { id: 'set-executive', group: '系统设置', label: '经营驾驶舱', hint: '省钱账单、上线进度、部门对账单与知识盲区雷达', icon: TrendingUp, action: () => onOpenSettings('executive') },
+      { id: 'set-models', group: '系统设置', label: '模型管理与多模型擂台', hint: '配置对话/识图/向量模型与多模型同题横向对比', icon: Cpu, action: () => onOpenSettings('models') },
       { id: 'set-vectorstore', group: '系统设置', label: '检索引擎', hint: '知识检索与关联分析设置', icon: Database, action: () => onOpenSettings('vectorstore') },
       { id: 'set-parser', group: '系统设置', label: '文档解析', hint: 'PDF、Word 与图片识别配置', icon: Sparkles, action: () => onOpenSettings('parser') },
       { id: 'set-storage', group: '系统设置', label: '文件存储', hint: '本地存储与云端对象存储配置', icon: HardDrive, action: () => onOpenSettings('storage') },
@@ -126,13 +126,13 @@ export default function CommandPaletteModal({
       { id: 'set-wiki', group: '系统设置', label: '文档引擎', hint: '团队文档自动整理设置', icon: BookOpen, action: () => onOpenSettings('wiki_engine') },
       { id: 'set-channels', group: '系统设置', label: '办公群接入', hint: '飞书、钉钉、企业微信与网页嵌入', icon: Radio, action: () => onOpenSettings('channels') },
       { id: 'set-api-gw', group: '系统设置', label: 'API 接口', hint: '管理外部系统接入密钥', icon: Code2, action: () => onOpenSettings('api_gateway') },
-      { id: 'set-org', group: '系统设置', label: '成员与部门', hint: '管理员工账号、部门与停用权限', icon: Users, action: () => onOpenSettings('org') },
+      { id: 'set-org', group: '系统设置', label: '成员与部门', hint: '新员工入职包、CSV 批量导入、离职一键交接与三端绑定', icon: Users, action: () => onOpenSettings('org') },
       { id: 'set-billing', group: '系统设置', label: '用量与额度', hint: '查看积分消耗与部门月度上限', icon: Coins, action: () => onOpenSettings('billing') },
-      { id: 'set-security', group: '系统设置', label: '安全与权限', hint: '敏感信息保护、审批规则与权限', icon: ShieldCheck, action: () => onOpenSettings('security') },
+      { id: 'set-security', group: '系统设置', label: '安全与合规证明', hint: 'AI 合规评级 PDF 证明、机密词库脱敏、SSRF 与审批护栏', icon: ShieldCheck, action: () => onOpenSettings('security') },
       { id: 'set-traces', group: '系统设置', label: '使用记录与审计', hint: '查看调用明细与操作日志', icon: Activity, action: () => onOpenSettings('traces_audit') },
       { id: 'set-memory', group: '系统设置', label: '个人偏好记忆', hint: '管理助手记住的工作习惯', icon: Brain, action: () => onOpenSettings('memory') },
       { id: 'set-creds', group: '系统设置', label: '密钥管理', hint: '安全托管外部系统访问密钥', icon: KeyRound, action: () => onOpenSettings('credentials') },
-      { id: 'set-about', group: '系统设置', label: '系统状态与版本', hint: '查看系统健康状态与数据备份', icon: Info, action: () => onOpenSettings('about') },
+      { id: 'set-about', group: '系统设置', label: '系统状态与容灾备份', hint: '健康体检、零密钥配置备份导出、校验与安全合并导入', icon: Info, action: () => onOpenSettings('about') },
     ]
 
     for (const s of sessions.slice(0, 6)) {

@@ -199,6 +199,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
   const [chunks, setChunks] = useState<KBChunkItem[]>([])
   const [editingChunkId, setEditingChunkId] = useState<string | null>(null)
   const [editingChunkText, setEditingChunkText] = useState('')
+  const [chunkSearch, setChunkSearch] = useState('')
+  const [chunkStatusFilter, setChunkStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all')
+  const [chunkTypeFilter, setChunkTypeFilter] = useState<string>('all')
 
   // Detail: Retrieval Playground
   const [query, setQuery] = useState('北京出差住宿上限和开票税号是多少？')
@@ -2194,12 +2197,111 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                     共 {chunks.length} 个切片；支持在线修改正文（保存后自动重新向量化）、启用/禁用或删除噪点切片
                   </p>
                 </div>
-                <button onClick={() => setInspectDoc(null)} className="text-[#86909C] hover:text-[#1D2129]">
+                <button
+                  type="button"
+                  aria-label="关闭切片浏览器"
+                  onClick={() => {
+                    setInspectDoc(null)
+                    setChunkSearch('')
+                    setChunkStatusFilter('all')
+                    setChunkTypeFilter('all')
+                  }}
+                  className="text-[#86909C] hover:text-[#1D2129]"
+                >
                   <X className="h-4 w-4" />
                 </button>
               </div>
-              <div className="flex-1 space-y-3 overflow-y-auto bg-[#F5F7FA] p-5 text-xs">
-                {chunks.map((ch) => {
+              {(() => {
+                const kw = chunkSearch.trim().toLowerCase()
+                const enabledCnt = chunks.filter((c) => c.enabled).length
+                const disabledCnt = chunks.length - enabledCnt
+                const filteredChunks = chunks.filter((c) => {
+                  if (chunkStatusFilter === 'enabled' && !c.enabled) return false
+                  if (chunkStatusFilter === 'disabled' && c.enabled) return false
+                  if (chunkTypeFilter !== 'all' && (c.chunk_type || 'text') !== chunkTypeFilter) return false
+                  if (!kw) return true
+                  return (
+                    (c.content || '').toLowerCase().includes(kw) ||
+                    (c.heading_path || '').toLowerCase().includes(kw) ||
+                    String(c.chunk_index).includes(kw)
+                  )
+                })
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-white px-5 py-2.5 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
+                          <input
+                            id="kb-chunk-search"
+                            name="kb_chunk_search"
+                            aria-label="按关键词或章节筛选切片"
+                            value={chunkSearch}
+                            onChange={(e) => setChunkSearch(e.target.value)}
+                            placeholder="搜索切片正文、章节或序号..."
+                            className="h-7 w-56 rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] pr-2.5 pl-8 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+                          />
+                        </div>
+                        <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] p-0.5 text-[11px]">
+                          {[
+                            { id: 'all', label: `全部 (${chunks.length})` },
+                            { id: 'enabled', label: `已启用 (${enabledCnt})` },
+                            { id: 'disabled', label: `已停用 (${disabledCnt})` },
+                          ].map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => setChunkStatusFilter(st.id as any)}
+                              className={`rounded-md px-2 py-0.5 font-medium transition ${
+                                chunkStatusFilter === st.id
+                                  ? 'bg-white text-[#0B7A56] shadow-2xs'
+                                  : 'text-[#4E5969] hover:text-[#1D2129]'
+                              }`}
+                            >
+                              {st.label}
+                            </button>
+                          ))}
+                        </div>
+                        <select
+                          id="kb-chunk-type-filter"
+                          name="kb_chunk_type_filter"
+                          aria-label="按切片类型筛选"
+                          value={chunkTypeFilter}
+                          onChange={(e) => setChunkTypeFilter(e.target.value)}
+                          className="h-7 rounded-lg border border-[#E5E7EB] bg-white px-2 text-[11px] text-[#4E5969] focus:border-[#0D9468] focus:outline-none"
+                        >
+                          <option value="all">全部类型</option>
+                          <option value="text">正文切片</option>
+                          <option value="parent">父段落</option>
+                          <option value="child">子切片</option>
+                          <option value="image">图文图片</option>
+                          <option value="question">关联问法</option>
+                        </select>
+                      </div>
+                      <span className="text-[11px] text-[#86909C]">
+                        显示 <strong className="text-[#1D2129]">{filteredChunks.length}</strong> / {chunks.length} 个切片
+                      </span>
+                    </div>
+                    <div className="flex-1 space-y-3 overflow-y-auto bg-[#F5F7FA] p-5 text-xs">
+                      {filteredChunks.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-[#E5E7EB] bg-white py-14 text-center text-xs text-[#86909C]">
+                          未找到匹配的切片内容
+                          {(chunkSearch || chunkStatusFilter !== 'all' || chunkTypeFilter !== 'all') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setChunkSearch('')
+                                setChunkStatusFilter('all')
+                                setChunkTypeFilter('all')
+                              }}
+                              className="ml-2 font-medium text-[#0B7A56] hover:underline"
+                            >
+                              清空筛选
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        filteredChunks.map((ch) => {
                   const isEditing = editingChunkId === ch.id
                   return (
                     <div
@@ -2226,13 +2328,13 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                               }`}
                             >
                               {ch.chunk_type === 'parent'
-                                ? '父块 Parent'
+                                ? '父段落'
                                 : ch.chunk_type === 'child'
-                                  ? '子块 Child'
+                                  ? '子切片'
                                   : ch.chunk_type === 'image'
-                                    ? '多模态图片 Image'
+                                    ? '图文图片'
                                     : ch.chunk_type === 'question'
-                                      ? '合成问题 Question'
+                                      ? '关联问法'
                                       : ch.chunk_type}
                             </span>
                           )}
@@ -2324,8 +2426,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                       )}
                     </div>
                   )
-                })}
-              </div>
+                })
+                      )}
+                    </div>
+                  </>
+                )
+              })()}
             </div>
           </div>
         )}
