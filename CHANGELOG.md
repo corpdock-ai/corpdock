@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.95] - 2026-12-13
+### Exhaustive Live Click-Through Audit & Accessibility / Doc Hardening
+- **Full-Site Live Interactive Sweep (`123/123 HTTP 200 OK`)**: Audited all 8 daily workspace modules, 16 sub-tabs, all 18 Settings Modal sections, topbar popovers/drawers, Desktop (`1440×900`) & Mobile (`375×812`, `0px` horizontal overflow), and RBAC persona switching (`super_admin ↔ member` with zero unexpected 403 network requests).
+- **Zero Unlabeled Icon Controls (`KBGraphPanel.tsx`, `CommandsMemoryPage.tsx`, `ConnectorsPage.tsx`, `ApprovalsInboxDrawer.tsx`)**: Added descriptive Chinese `aria-label` and `title` tooltips to every remaining icon-only action button discovered during live DOM audit.
+- **Documentation & Version Alignment (`ARCHITECTURE.md`, `docs/DEPLOYMENT.md`, `docs/TOOLS.md`)**: Synced architecture, deployment, and tool catalog docs to `v0.1.95`.
+
 ## [0.1.94] - 2026-12-13
 ### Multi-IM One-Click Dispatch Center, Inline KB Gap Radar, Deep ⌘K Resource Jump & Office Automation Templates
 - **Multi-IM One-Click Dispatch Center (`POST /api/v1/agents/{id}/dispatch`, `AgentsWorkbench.tsx`)**: Added unified launch announcement generator & simultaneous Feishu / DingTalk / WeCom group webhook dispatcher inside Agent Channels tab, with live Markdown preview, 1-click copy, per-platform status badges, RBAC enforcement, and `agent_dispatch` audit logging.

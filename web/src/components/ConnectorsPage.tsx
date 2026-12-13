@@ -579,6 +579,9 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       配置
                     </button>
                     <button
+                      type="button"
+                      aria-label={`删除连接器 ${c.name}`}
+                      title="删除连接器"
                       onClick={() => deleteConnector(c)}
                       className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50"
                     >
@@ -787,7 +790,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   ))}
                 </div>
               </div>
-              <button onClick={() => setWizardOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
+              <button type="button" aria-label="关闭连接器配置弹窗" title="关闭" onClick={() => setWizardOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />
               </button>
             </div>

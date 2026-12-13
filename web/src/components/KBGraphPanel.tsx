@@ -893,6 +893,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                       </button>
                     </div>
                     <button
+                      type="button"
+                      aria-label={`删除关系 ${r.source_entity} 到 ${r.target_entity}`}
+                      title="删除关系"
                       onClick={() => handleDeleteRelation(r.id)}
                       className="opacity-0 transition group-hover:opacity-100 text-[#86909C] hover:text-rose-600"
                     >

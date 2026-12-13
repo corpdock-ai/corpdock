@@ -1,4 +1,4 @@
-# CorpDock（企坞）架构设计文档（v0.1.89）
+# CorpDock（企坞）架构设计文档（v0.1.95）
 
 ## 1. 核心设计原则
 
@@ -36,7 +36,7 @@ flowchart LR
     subgraph Backing["数据与执行底座"]
         PG["corpdock-postgres (PG17 + pgvector + pg_trgm)"]
         S3["corpdock-rustfs (Apache-2.0 S3 :9000/:9001)"]
-        DR["corpdock-docreader (WeKnora DocReader gRPC :50051)"]
+        DR["corpdock-docreader (独立文档解析服务 gRPC :50051)"]
         SX["corpdock-searxng (内网元搜索 :8080)"]
         SB["按需拉起 Docker 断网沙箱 (corpdock/sandbox:latest)"]
     end

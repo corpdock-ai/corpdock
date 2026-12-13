@@ -137,6 +137,8 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
             </button>
             <button
               type="button"
+              aria-label="关闭审批抽屉"
+              title="关闭"
               onClick={onClose}
               className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
             >

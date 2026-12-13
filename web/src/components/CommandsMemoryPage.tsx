@@ -342,12 +342,18 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                   </div>
                   <div className="flex items-center gap-1">
                     <button
+                      type="button"
+                      aria-label={`编辑指令 /${cmd.name}`}
+                      title="编辑指令"
                       onClick={() => openEditCmd(cmd)}
                       className="rounded-lg border border-[#E5E7EB] p-1.5 text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
                     <button
+                      type="button"
+                      aria-label={`删除指令 /${cmd.name}`}
+                      title="删除指令"
                       onClick={() => deleteCmd(cmd)}
                       className="rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
                     >

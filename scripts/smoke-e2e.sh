@@ -410,6 +410,42 @@ finally:
     if temp_key_id:
         http_req("DELETE", f"/api/v1/api-keys/{temp_key_id}", token=t_admin)
 
+# 8. v0.1.91-v0.1.95 Enterprise UX, Executive Cockpit, Gap Radar, Starter Packs & Multi-IM Dispatch
+c, b, _ = http_req("GET", "/api/v1/notifications", token=t_admin)
+nj = json.loads(b) if c == 200 else {}
+check("Unified notifications feed returns structured items -> 200", c == 200 and isinstance(nj.get("items"), list), f"status={c}")
+
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-company/images", token=t_admin)
+ij = json.loads(b) if c == 200 else {}
+check("KB image gallery endpoint returns items for authorized KB -> 200", c == 200 and isinstance(ij.get("items"), list), f"status={c}")
+
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-finance/images", token=t_sales)
+check("sales blocked on kb-finance image gallery -> 403", c == 403, f"got {c} body={b[:120]}")
+
+c, b, _ = http_req("GET", "/api/v1/enterprise/executive-summary", token=t_admin)
+ej = json.loads(b) if c == 200 else {}
+check("Executive ROI cockpit returns savings & department health -> 200", c == 200 and "savings" in ej and "departments" in ej, f"status={c}")
+
+c, b, _ = http_req("GET", "/api/v1/enterprise/executive-summary", token=t_fin)
+check("member blocked on GET /api/v1/enterprise/executive-summary -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/gaps", token=t_admin)
+gj = json.loads(b) if c == 200 else {}
+check("Knowledge Gap Radar returns structured list -> 200", c == 200 and isinstance(gj.get("items"), list), f"status={c}")
+
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/gaps", token=t_fin)
+check("member blocked on GET /api/v1/knowledge-bases/gaps -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/portal/starter-packs", token=t_admin)
+pj = json.loads(b) if c == 200 else {}
+check("Department Starter Packs returns 4 curated SMB packs -> 200", c == 200 and len(pj.get("items") or []) == 4, f"status={c} count={len(pj.get('items') or [])}")
+
+c, b, _ = http_req("POST", "/api/v1/portal/starter-packs/hr-admin/install", token=t_fin, body={})
+check("member blocked installing starter pack -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/agents/agent-nonexistent/dispatch", token=t_fin, body={"channels": ["feishu"], "dry_run": True})
+check("member blocked on multi-IM agent dispatch -> 403", c == 403, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

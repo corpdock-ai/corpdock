@@ -1,6 +1,6 @@
-# CorpDock（企坞）生产自部署与运维指南（v0.1.89）
+# CorpDock（企坞）生产自部署与运维指南（v0.1.95）
 
-CorpDock 专为 **10～100 人中小企业**设计：无需 Kubernetes 集群，单台 Linux / macOS 主机 3 分钟即可启动完整的 6 容器企业 AI Agent 工作台（PostgreSQL 17 + RustFS + WeKnora DocReader + SearXNG + Go Eino Server + React/Nginx Web，6/6 容器自带原生 `(healthy)` 健康检查），80 并发 2,400 请求混合压测（含 300 次真实 PG17 混合 RAG 搜索）实测可达 **1,728 req/s · p95=79ms · 0 错误 · 零协程泄漏**。
+CorpDock 专为 **10～100 人中小企业**设计：无需 Kubernetes 集群，单台 Linux / macOS 主机 3 分钟即可启动完整的 6 容器企业 AI 工作台（PostgreSQL 17 + RustFS + 独立 DocReader 解析引擎 + SearXNG + Go Eino Server + React/Nginx Web，6/6 容器自带原生 `(healthy)` 健康检查），80 并发 2,400 请求混合压测（含 300 次真实 PG17 混合 RAG 搜索）实测可达 **1,728 req/s · p95=79ms · 0 错误 · 零协程泄漏**。
 
 ---
 
