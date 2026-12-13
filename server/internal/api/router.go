@@ -246,6 +246,7 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/documents/{docId}/governance", s.handleUpdateKBDocGovernance)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/auto-tag", s.handleAutoTagKBDoc)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/reparse", s.handleReparseKBDoc)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/refresh-url", s.handleRefreshKBDocURL)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/batch-delete", s.handleBatchDeleteKBDocs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/batch-tags", s.handleBatchTagKBDocs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/move", s.handleMoveKBDocs)
@@ -396,6 +397,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/embed/{id}/chat", s.handleEmbedPublicChat)
 
 	mux.HandleFunc("GET /api/v1/audit/logs", s.handleListAuditLogs)
+	mux.HandleFunc("GET /api/v1/audit/anomalies", s.handleAuditAnomalies)
 	mux.HandleFunc("GET /api/v1/audit/export", s.handleExportAuditLogs)
 
 	// v1.1.0 Pluggable S3 Object Storage Center (RustFS / MinIO / AWS S3 / Aliyun OSS / Tencent COS / R2 / Local)
@@ -473,7 +475,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.158",
+		"version":        "0.1.159",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

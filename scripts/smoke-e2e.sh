@@ -753,6 +753,20 @@ check("sales blocked archiving session into cross-dept kb-finance -> 403", c == 
 c, b, _ = http_req("POST", "/api/v1/sessions/sess-smoke-nonexistent/archive-to-kb", token=t_admin, body={"kb_id": ""})
 check("session archive-to-kb rejects empty kb_id -> 400", c == 400, f"got {c}")
 
+# 16h. Sprint 69: Web-Imported KB Doc Refresh & 7-Day Security Anomaly Radar
+c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-company/documents/doc-fake/refresh-url", token=t_fin)
+check("member blocked refreshing URL-imported KB doc -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-finance/documents/doc-fake/refresh-url", token=t_sales)
+check("sales blocked refreshing cross-dept kb-finance doc -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/audit/anomalies", token=t_fin)
+check("member blocked viewing 7-day security anomaly radar -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/audit/anomalies", token=t_admin)
+anom = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/audit/anomalies returns risk_level & breakdown -> 200", c == 200 and "risk_level" in anom and isinstance(anom.get("breakdown"), list), f"status={c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

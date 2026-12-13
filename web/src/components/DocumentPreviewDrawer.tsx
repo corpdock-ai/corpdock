@@ -12,6 +12,7 @@ import {
   Image as ImageIcon,
   Layers,
   ListTree,
+  RefreshCw,
   RotateCcw,
   Save,
   Scissors,
@@ -62,6 +63,7 @@ export default function DocumentPreviewDrawer({
   const [govCycleDays, setGovCycleDays] = useState(180)
   const [savingGov, setSavingGov] = useState(false)
   const [autoTagging, setAutoTagging] = useState(false)
+  const [refreshingUrl, setRefreshingUrl] = useState(false)
   const [activeHeadingIdx, setActiveHeadingIdx] = useState<number | null>(null)
   const readerScrollRef = useRef<HTMLDivElement>(null)
 
@@ -230,6 +232,49 @@ export default function DocumentPreviewDrawer({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {canManageDocs && doc && doc.source_url && !editing && (
+              <button
+                type="button"
+                disabled={refreshingUrl}
+                onClick={async () => {
+                  setRefreshingUrl(true)
+                  setEditNotice('')
+                  try {
+                    const res = await apiJSON<{
+                      changed: boolean
+                      raw_markdown?: string
+                      char_count?: number
+                      chunk_count?: number
+                      message?: string
+                    }>(`/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/refresh-url`, { method: 'POST' })
+                    if (res.changed && res.raw_markdown) {
+                      setDoc((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              raw_markdown: res.raw_markdown!,
+                              char_count: res.char_count ?? prev.char_count,
+                              chunk_count: res.chunk_count ?? prev.chunk_count,
+                            }
+                          : prev,
+                      )
+                      reloadRevisions()
+                      onUpdated?.()
+                    }
+                    setEditNotice(res.message || '网页原文同步完成')
+                  } catch (e: any) {
+                    setEditNotice('同步网页失败：' + (e?.message || '请稍后重试'))
+                  } finally {
+                    setRefreshingUrl(false)
+                  }
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
+                title={`重新抓取源网页并自动保留历史快照：${doc.source_url}`}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 text-[#0D9468] ${refreshingUrl ? 'animate-spin' : ''}`} />
+                {refreshingUrl ? '同步中...' : '同步网页'}
+              </button>
+            )}
             {canManageDocs && doc && !editing && (
               <button
                 type="button"

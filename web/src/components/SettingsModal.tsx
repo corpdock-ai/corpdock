@@ -1189,12 +1189,21 @@ export default function SettingsModal({
                     </button>
                   </div>
                   <div className="space-y-1.5 font-mono text-[11px] text-[#4E5969]">
-                    {Object.entries(driversInfo).map(([k, v]) => (
-                      <div key={k} className="flex justify-between gap-2 rounded bg-[#F7F8FA] px-2.5 py-1.5">
-                        <span className="text-[#86909C]">{k}</span>
-                        <span className="truncate font-medium text-[#1D2129]">{String(v)}</span>
-                      </div>
-                    ))}
+                    {Object.entries(driversInfo).map(([k, v]) => {
+                      const valStr = Array.isArray(v)
+                        ? v.length > 0
+                          ? v.join(', ')
+                          : 'feishu / dingtalk / wecom (按需启停)'
+                        : String(v || '-')
+                      return (
+                        <div key={k} className="flex justify-between gap-2 rounded bg-[#F7F8FA] px-2.5 py-1.5">
+                          <span className="text-[#86909C]">{k}</span>
+                          <span className="truncate font-medium text-[#1D2129]" title={valStr}>
+                            {valStr}
+                          </span>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
                 {diagInfo && (

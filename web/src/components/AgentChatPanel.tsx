@@ -2468,12 +2468,17 @@ export default function AgentChatPanel({
                           <div className="space-y-2 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-3">
                             <div className="grid gap-2 sm:grid-cols-2">
                               <input
+                                id="new-team-preset-title"
+                                name="new_preset_title"
+                                aria-label="团队模板名称"
                                 value={newPresetTitle}
                                 onChange={(e) => setNewPresetTitle(e.target.value)}
                                 placeholder="模板名称（如：月度销售复盘模板）"
                                 className="h-7 rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs focus:border-[#0D9468] focus:outline-none"
                               />
                               <select
+                                id="new-team-preset-scope"
+                                name="new_preset_scope"
                                 aria-label="可见范围"
                                 value={newPresetScope}
                                 onChange={(e) => setNewPresetScope(e.target.value as any)}
@@ -2485,12 +2490,18 @@ export default function AgentChatPanel({
                               </select>
                             </div>
                             <input
+                              id="new-team-preset-desc"
+                              name="new_preset_desc"
+                              aria-label="适用场景说明"
                               value={newPresetDesc}
                               onChange={(e) => setNewPresetDesc(e.target.value)}
                               placeholder="一句话说明适用场景（可选）"
                               className="h-7 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs focus:border-[#0D9468] focus:outline-none"
                             />
                             <textarea
+                              id="new-team-preset-prompt"
+                              name="new_preset_prompt"
+                              aria-label="团队提示词正文"
                               rows={2}
                               value={newPresetPrompt}
                               onChange={(e) => setNewPresetPrompt(e.target.value)}

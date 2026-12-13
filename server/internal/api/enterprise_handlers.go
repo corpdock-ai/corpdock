@@ -939,3 +939,96 @@ func (s *Server) handleListAuditLogs(w http.ResponseWriter, r *http.Request) {
 		"security_alert_count": secAlertCnt,
 	})
 }
+
+// handleAuditAnomalies summarizes high-signal 7-day security & governance anomalies (dept-isolated for dept_admin).
+func (s *Server) handleAuditAnomalies(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"window_days": 7, "risk_level": "low", "total_alerts": 0, "breakdown": []any{},
+		})
+		return
+	}
+	tracked := []string{
+		"rbac_denied", "auth_login_failed", "auth_login_rate_limited",
+		"revoke_user_sessions", "user_offboard_handover", "override_skill_risk",
+		"im_webhook_invalid_signature", "upload_blocked_executable", "kb_upload_blocked",
+	}
+	labels := map[string]string{
+		"rbac_denied":                  "越权访问拦截",
+		"auth_login_failed":            "密码登录失败",
+		"auth_login_rate_limited":      "登录暴力限流",
+		"revoke_user_sessions":         "强制踢下线",
+		"user_offboard_handover":       "离职停权交接",
+		"override_skill_risk":          "高危技能特批",
+		"im_webhook_invalid_signature": "IM 验签失败",
+		"upload_blocked_executable":    "拦截可执行文件",
+		"kb_upload_blocked":            "知识库危件拦截",
+	}
+	var (
+		q    string
+		args []any
+	)
+	if p.IsSuperAdmin() {
+		q = `
+			SELECT action, COUNT(*)::INT
+			FROM audit_logs
+			WHERE action = ANY($1::text[]) AND created_at >= NOW() - INTERVAL '7 days'
+			GROUP BY action
+			ORDER BY COUNT(*) DESC
+		`
+		args = []any{tracked}
+	} else {
+		q = `
+			SELECT action, COUNT(*)::INT
+			FROM audit_logs
+			WHERE action = ANY($1::text[]) AND created_at >= NOW() - INTERVAL '7 days'
+			  AND (actor_user_id = $2 OR actor_user_id IN (SELECT id FROM users WHERE department_id = $3))
+			GROUP BY action
+			ORDER BY COUNT(*) DESC
+		`
+		args = []any{tracked, p.UserID, p.DepartmentID}
+	}
+	rows, err := s.store.Pool.Query(ctx, q, args...)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	total := 0
+	highCnt := 0
+	breakdown := make([]map[string]any, 0)
+	for rows.Next() {
+		var act string
+		var cnt int
+		if rows.Scan(&act, &cnt) == nil {
+			total += cnt
+			sev := "medium"
+			if act == "auth_login_rate_limited" || act == "im_webhook_invalid_signature" || act == "upload_blocked_executable" || act == "override_skill_risk" {
+				sev = "high"
+				highCnt += cnt
+			}
+			lbl := labels[act]
+			if lbl == "" {
+				lbl = act
+			}
+			breakdown = append(breakdown, map[string]any{
+				"action": act, "label": lbl, "count": cnt, "severity": sev,
+			})
+		}
+	}
+	risk := "low"
+	if highCnt > 0 || total >= 25 {
+		risk = "high"
+	} else if total >= 5 {
+		risk = "medium"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"window_days":  7,
+		"risk_level":   risk,
+		"total_alerts": total,
+		"breakdown":    breakdown,
+	})
+}

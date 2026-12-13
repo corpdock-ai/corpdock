@@ -362,8 +362,10 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                   { key: 'require_approval_wiki_write', label: 'AI 写入团队文档需部门主管复核' },
                   { key: 'notify_im_on_decision', label: '拍板后自动同步飞书/钉钉/企微群通知' },
                 ].map((item) => (
-                  <label key={item.key} className="flex cursor-pointer items-center gap-2">
+                  <label key={item.key} htmlFor={`appr-pol-${item.key}`} className="flex cursor-pointer items-center gap-2">
                     <input
+                      id={`appr-pol-${item.key}`}
+                      name={`appr_pol_${item.key}`}
                       type="checkbox"
                       checked={Boolean((policy as any)[item.key])}
                       onChange={(e) => setPolicy((prev) => ({ ...prev, [item.key]: e.target.checked }))}
@@ -374,9 +376,11 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                 ))}
               </div>
               <div className="flex items-center justify-between gap-2 border-t border-[#F2F3F5] pt-2">
-                <label className="flex items-center gap-2 text-[#4E5969]">
+                <label htmlFor="appr-pol-sla-minutes" className="flex items-center gap-2 text-[#4E5969]">
                   <span>SLA 超时红标阈值</span>
                   <input
+                    id="appr-pol-sla-minutes"
+                    name="sla_warning_minutes"
                     type="number"
                     min={5}
                     max={1440}
@@ -404,8 +408,10 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
           )}
           {pendingItems.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1.5 text-[11px]">
-              <label className="flex cursor-pointer items-center gap-1.5 text-[#4E5969]">
+              <label htmlFor="appr-select-all" className="flex cursor-pointer items-center gap-1.5 text-[#4E5969]">
                 <input
+                  id="appr-select-all"
+                  name="appr_select_all"
                   type="checkbox"
                   checked={pendingItems.length > 0 && selectedIds.length === pendingItems.length}
                   onChange={(e) => setSelectedIds(e.target.checked ? pendingItems.map((x) => x.id) : [])}
@@ -466,6 +472,8 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                     <div className="flex min-w-0 items-start gap-2">
                       {isPending && (
                         <input
+                          id={`appr-item-chk-${ap.id}`}
+                          name={`appr_item_${ap.id}`}
                           type="checkbox"
                           aria-label={`勾选审批单 ${ap.tool_name}`}
                           checked={selectedIds.includes(ap.id)}

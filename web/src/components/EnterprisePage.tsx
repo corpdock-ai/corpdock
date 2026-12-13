@@ -60,6 +60,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [auditDays, setAuditDays] = useState<0 | 1 | 7 | 30>(0)
   const [auditSecurityOnly, setAuditSecurityOnly] = useState(false)
   const [auditSecurityCount, setAuditSecurityCount] = useState(0)
+  const [auditAnomalies, setAuditAnomalies] = useState<{
+    risk_level: string
+    total_alerts: number
+    breakdown: Array<{ action: string; label: string; count: number; severity: string }>
+  } | null>(null)
 
   // New Embed channel form
   const [embName, setEmbName] = useState('')
@@ -223,6 +228,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
             setAuditSecurityCount(au.security_alert_count ?? 0)
           })
           .catch(() => {}),
+        apiJSON<any>('/api/v1/audit/anomalies')
+          .then((an) => setAuditAnomalies(an))
+          .catch(() => setAuditAnomalies(null)),
       )
     }
     if (section === 'modules') {
@@ -2906,6 +2914,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
           'set_user_password',
           'reset_monthly_budgets',
           'user_offboard_handover',
+          'revoke_user_sessions',
+          'auth_login_failed',
+          'auth_login_rate_limited',
           'update_security_center',
         ])
         const ACTION_LABELS: Record<string, string> = {
@@ -2956,6 +2967,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
           move_kb_documents: '跨知识库移动文档',
           copy_kb_documents: '跨知识库复制文档',
           batch_delete_kb_docs: '批量删除知识库文档',
+          revoke_user_sessions: '强制踢下线员工令牌',
+          revoke_my_sessions: '自助退出所有设备',
+          rollback_kb_doc_revision: '知识库制度版本回滚',
+          refresh_kb_doc_url: '同步更新网页导入文档',
+          start_im_longconn: '启动免公网 IM 长连接',
+          stop_im_longconn: '停止免公网 IM 长连接',
+          update_approval_policy: '调整企业高危审批策略',
+          batch_approve_approvals: '批量批准敏感操作',
+          batch_reject_approvals: '批量拒绝敏感操作',
+          archive_session_to_kb: '整组对话沉淀入知识库',
+          create_prompt_preset: '新建团队共享提示词模板',
+          delete_prompt_preset: '删除团队共享提示词模板',
         }
         const QUICK_FILTERS = [
           { label: '全部记录', kw: '', sec: false },
@@ -2973,6 +2996,54 @@ export default function EnterprisePage({ section, agents, models, departments, o
         }
         return (
         <div className="space-y-4">
+          {auditAnomalies && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] px-4 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[#1D2129]">近 7 日安全风控雷达</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                    auditAnomalies.risk_level === 'high'
+                      ? 'bg-rose-50 text-rose-700'
+                      : auditAnomalies.risk_level === 'medium'
+                        ? 'bg-amber-50 text-amber-800'
+                        : 'bg-[#EEF7F3] text-[#0B7A56]'
+                  }`}
+                >
+                  {auditAnomalies.risk_level === 'high'
+                    ? '高关注'
+                    : auditAnomalies.risk_level === 'medium'
+                      ? '常规留痕'
+                      : '低风险稳态'}
+                  （{auditAnomalies.total_alerts} 条）
+                </span>
+                {auditAnomalies.breakdown.slice(0, 6).map((b) => (
+                  <button
+                    key={b.action}
+                    type="button"
+                    onClick={() => setAuditKeyword(b.action)}
+                    className={`rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition ${
+                      auditKeyword === b.action
+                        ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                        : b.severity === 'high'
+                          ? 'border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-100'
+                          : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468]'
+                    }`}
+                  >
+                    {b.label} ({b.count})
+                  </button>
+                ))}
+              </div>
+              {auditKeyword && (
+                <button
+                  type="button"
+                  onClick={() => setAuditKeyword('')}
+                  className="text-[11px] text-[#0B7A56] hover:underline"
+                >
+                  清除筛选
+                </button>
+              )}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
             <Search className="h-3.5 w-3.5 shrink-0 text-[#86909C]" />
             <input

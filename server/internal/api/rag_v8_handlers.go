@@ -548,6 +548,94 @@ func (s *Server) handleImportKBURL(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleRefreshKBDocURL re-fetches a URL-imported KB document through the SSRF-safe HTTP client,
+// automatically snapshots the previous version into kb_doc_revisions if changed, and re-chunks + re-embeds in place.
+func (s *Server) handleRefreshKBDocURL(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	docID := strings.TrimSpace(r.PathValue("docId"))
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权同步该知识库文档"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		return
+	}
+	var sourceURL, prevContent, prevSummary string
+	if err := s.store.Pool.QueryRow(ctx, `
+		SELECT COALESCE(source_url,''), COALESCE(raw_markdown,''), COALESCE(summary,'')
+		FROM kb_documents WHERE id=$1 AND kb_id=$2
+	`, docID, kbID).Scan(&sourceURL, &prevContent, &prevSummary); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到目标文档"})
+		return
+	}
+	sourceURL = strings.TrimSpace(sourceURL)
+	if sourceURL == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "该文档并非通过网页链接导入，无法执行网页原文同步"})
+		return
+	}
+	if err := security.ValidateExternalURL(ctx, sourceURL, false); err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error(), "ssrf_blocked": "true"})
+		return
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sourceURL, nil)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	req.Header.Set("User-Agent", "CorpDock-RAG-Crawler/0.8")
+	client := security.NewSafeHTTPClient(15*time.Second, false)
+	resp, err := client.Do(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "重新抓取网页失败：" + err.Error()})
+		return
+	}
+	defer resp.Body.Close()
+	rawBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	_, md := drivers.CleanHTMLToMarkdown(string(rawBytes))
+	md = strings.TrimSpace(md)
+	if md == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "重新抓取未提取到有效正文内容"})
+		return
+	}
+	if md == strings.TrimSpace(prevContent) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":      true,
+			"changed": false,
+			"message": "网页原文与当前知识库版本一致，无需重新切片",
+		})
+		return
+	}
+	savedVer := s.snapshotKBDocRevision(ctx, kbID, docID, prevContent, prevSummary, "同步最新网页原文前自动留存")
+	if _, err := s.store.Pool.Exec(ctx, `
+		UPDATE kb_documents SET raw_markdown=$1, char_count=$2 WHERE id=$3 AND kb_id=$4
+	`, md, len([]rune(md)), docID, kbID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "更新文档正文失败：" + err.Error()})
+		return
+	}
+	chunkCnt := 0
+	if s.registry != nil {
+		if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
+			if cnt, rErr := pgk.RechunkDocument(ctx, kbID, docID, 0, 0, ""); rErr == nil {
+				chunkCnt = cnt
+			}
+		}
+	}
+	s.audit(ctx, r, "refresh_kb_doc_url", "kb_document", docID, map[string]any{
+		"kb_id": kbID, "source_url": sourceURL, "snapshot_version": savedVer, "chunk_count": chunkCnt,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"changed":          true,
+		"snapshot_version": savedVer,
+		"char_count":       len([]rune(md)),
+		"chunk_count":      chunkCnt,
+		"raw_markdown":     md,
+		"message":          fmt.Sprintf("已同步最新网页并重切为 %d 个切片（旧版已留存为 v%d）", chunkCnt, savedVer),
+	})
+}
+
 // ==================== 3. DOCUMENT TAGS & ONE-CLICK RE-CHUNK ====================
 
 func normalizeTags(tags []string) []string {
