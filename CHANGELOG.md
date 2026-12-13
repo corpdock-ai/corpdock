@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.133] - 2026-12-13
+
+### Added
+- **知识库「制度治理台账 CSV」一键导出（`GET /api/v1/knowledge-bases/{id}/documents/export-csv`）**：带跨部门 RBAC 隔离、UTF-8 BOM 与 OWASP CSV 防公式注入，完整导出文档名、切片数、解析引擎、制度责任人、上次/下次复核日期、实时到期状态（有效 / 即将到期 / 已逾期）与标签。
+- **端到端冒烟扩充至 110 项**：新增跨部门导出知识库台账拦截与管理员 UTF-8 BOM CSV 导出验证。
+- **80 并发 4,000 请求耐力压测与 `make backup` 灾备实弹通过**：实测 **`7,036.3 req/s`**（P50 `8.9ms` · P95 `21.7ms` · P99 `29.1ms` · 0 错，协程 `10→10`、连接池 `0→0`、`corpdock-server` 仅占 `31.8 MiB` 内存）。
+
 ## [0.1.132] - 2026-12-13
 
 ### Added

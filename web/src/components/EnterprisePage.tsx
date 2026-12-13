@@ -2820,6 +2820,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           export_compliance_report: '签发 AI 安全合规自检报告',
           archive_artifact_to_kb: '沙箱文件一键归档入知识库',
           tri_im_health_check: '三端 IM 连通性一键巡检',
+          export_kb_governance_csv: '导出知识库制度治理台账 CSV',
           update_security_center: '安全策略调整',
           agent_dispatch: '三端办公群下发',
           executive_report_push: '经营简报推送',

@@ -11,6 +11,7 @@ import {
   Edit3,
   Eye,
   FileArchive,
+  FileSpreadsheet,
   FileText,
   FileUp,
   Globe,
@@ -993,6 +994,22 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             >
               <Download className="h-3.5 w-3.5" />
               导出 ZIP
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadWithAuth(
+                  `/api/v1/knowledge-bases/${selectedKB.id}/documents/export-csv`,
+                  `corpdock-kb-${selectedKB.id}-ledger.csv`,
+                )
+                  .then(() => notify('知识库文档与制度复核台账 CSV 已导出（UTF-8 BOM）'))
+                  .catch((e) => notify('导出台账失败：' + e.message))
+              }
+              title="导出文档责任人、复核到期状态与切片统计台账 CSV（Excel 直开无乱码）"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              导出台账 CSV
             </button>
             {isAdmin && (
               <>

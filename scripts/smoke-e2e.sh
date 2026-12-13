@@ -572,6 +572,12 @@ c, b, _ = http_req("POST", "/api/v1/channels/health-check", token=t_admin)
 imh = json.loads(b) if c == 200 else {}
 check("admin tri-IM health-check evaluates feishu/dingtalk/wecom -> 200", c == 200 and imh.get("total_count") == 3 and len(imh.get("items", [])) == 3, f"status={c}")
 
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-finance/documents/export-csv", token=t_sales)
+check("sales blocked exporting kb-finance governance ledger CSV -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-company/documents/export-csv", token=t_admin)
+check("admin exports kb-company governance ledger CSV with UTF-8 BOM -> 200", c == 200 and "制度责任人" in b and "复核状态" in b, f"status={c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

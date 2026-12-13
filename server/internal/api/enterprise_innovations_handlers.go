@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -1881,7 +1882,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.132",
+		"version":     "0.1.133",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -2801,4 +2802,82 @@ func (s *Server) handleTriIMHealthCheck(w http.ResponseWriter, r *http.Request) 
 		"total_count": len(items),
 		"items":       items,
 	})
+}
+
+// ==================== 15. KB POLICY GOVERNANCE LEDGER CSV EXPORT ====================
+
+// handleExportKBGovernanceCSV exports a UTF-8 BOM, OWASP formula-injection neutralized CSV ledger
+// of all documents in an authorized Knowledge Base (including chunk counts, owner, review due dates,
+// live expiry status, and tags) for SMB compliance audits and HR/Finance policy tracking.
+func (s *Server) handleExportKBGovernanceCSV(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	if kbID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少知识库 ID"})
+		return
+	}
+	if !s.canAccessKB(ctx, kbID) {
+		s.audit(ctx, r, "rbac_denied", "knowledge_base", kbID, map[string]any{"action": "export_kb_governance_csv"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权导出该知识库治理台账"})
+		return
+	}
+
+	var buf bytes.Buffer
+	buf.Write([]byte{0xEF, 0xBB, 0xBF}) // UTF-8 BOM for Chinese Excel
+	cw := csv.NewWriter(&buf)
+	_ = cw.Write([]string{"文档ID", "文档名称", "索引状态", "切片数", "解析引擎", "制度责任人", "上次复核日期", "下次复核到期", "复核状态", "标签", "更新时间"})
+
+	now := time.Now()
+	rowCount := 0
+	if s.store != nil && s.store.Pool != nil {
+		rows, err := s.store.Pool.Query(ctx, `
+			SELECT d.id, d.filename, d.status, COALESCE(d.parser_used,''),
+			       COALESCE(d.owner_name,''), d.last_reviewed_at, d.review_due_at,
+			       COALESCE(d.tags, '{}'::text[]), d.updated_at,
+			       (SELECT COUNT(*) FROM kb_chunks c WHERE c.document_id = d.id) AS chunk_cnt
+			FROM kb_documents d
+			WHERE d.kb_id = $1
+			ORDER BY d.updated_at DESC
+		`, kbID)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var id, fn, st, parser, owner string
+				var lastRev, dueAt *time.Time
+				var tags []string
+				var upd time.Time
+				var chunkCnt int
+				if rows.Scan(&id, &fn, &st, &parser, &owner, &lastRev, &dueAt, &tags, &upd, &chunkCnt) == nil {
+					lastStr, dueStr, revState := "", "", "未设复核"
+					if lastRev != nil {
+						lastStr = lastRev.Format("2006-01-02")
+					}
+					if dueAt != nil {
+						dueStr = dueAt.Format("2006-01-02")
+						if dueAt.Before(now) {
+							revState = "已逾期"
+						} else if dueAt.Before(now.AddDate(0, 0, 14)) {
+							revState = "即将到期"
+						} else {
+							revState = "有效"
+						}
+					}
+					_ = cw.Write(sanitizeCSVRow([]string{
+						id, fn, st, fmt.Sprintf("%d", chunkCnt), parser, owner,
+						lastStr, dueStr, revState, strings.Join(tags, "; "), upd.Format("2006-01-02 15:04"),
+					}))
+					rowCount++
+				}
+			}
+		}
+	}
+	cw.Flush()
+
+	s.audit(ctx, r, "export_kb_governance_csv", "knowledge_base", kbID, map[string]any{"rows": rowCount})
+	fname := fmt.Sprintf("corpdock-kb-%s-ledger-%s.csv", sanitizeDownloadFilename(kbID), now.Format("20060102"))
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fname))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(buf.Bytes())
 }
