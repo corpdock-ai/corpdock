@@ -208,3 +208,24 @@ func TestToolLoopGuardConsecutiveFailureStreakAcrossDistinctArgs(t *testing.T) {
 		t.Fatalf("4th consecutive failure on same tool should hard-break, got %+v", r4)
 	}
 }
+
+func TestInferModelContextWindow(t *testing.T) {
+	cases := []struct {
+		model string
+		want  int
+	}{
+		{"deepseek-v4.1-flash", 200000},
+		{"claude-sonnet-4-20250514", 200000},
+		{"gemini-2.5-pro", 1000000},
+		{"gpt-4.1-mini", 1000000},
+		{"qwen3-max", 128000},
+		{"deepseek-chat", 128000},
+		{"llama3:8b", 32768},
+		{"unknown-custom-model", 128000},
+	}
+	for _, tc := range cases {
+		if got := InferModelContextWindow(tc.model); got != tc.want {
+			t.Fatalf("InferModelContextWindow(%q) = %d, want %d", tc.model, got, tc.want)
+		}
+	}
+}

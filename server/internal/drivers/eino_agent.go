@@ -349,7 +349,7 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 			return false
 		}
 		if maxCtx <= 0 {
-			maxCtx = 96000
+			maxCtx = InferModelContextWindow(mid)
 		}
 		lm.ID, lm.Name, lm.BaseURL, lm.ModelID, lm.SupportsVision, lm.MaxContextTokens = id, name, base, mid, vision, maxCtx
 		if encKey != "" {
@@ -362,19 +362,19 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 	}
 
 	if overrideModelID != "" {
-		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 96000) FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
+		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0) FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
 			// keep loaded metadata even if no key
 		}
 	} else {
 		// Try agent's configured model first; if it has no API key yet, fallback to any default model that DOES have a key!
 		loadedKey := false
 		if targetModel != "" {
-			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 96000) FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
+			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0) FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
 		}
 		if !loadedKey {
-			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 96000) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
+			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
 				// No key in DB at all; load default chat metadata for display
-				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 96000) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
+				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
 				if e.cfg.LLMAPIKey != "" {
 					lm.APIKey = e.cfg.LLMAPIKey
 				}

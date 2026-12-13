@@ -335,3 +335,21 @@ func AssembleSystemPromptSections(s SystemPromptSections) string {
 	}
 	return sb.String()
 }
+
+// InferModelContextWindow returns a sensible default context window size (in tokens)
+// for common 2025/2026 enterprise & local models when capabilities.max_context_tokens is unset.
+func InferModelContextWindow(modelID string) int {
+	m := strings.ToLower(strings.TrimSpace(modelID))
+	switch {
+	case strings.Contains(m, "gemini-2.5"), strings.Contains(m, "gemini-2.0"), strings.Contains(m, "gemini-1.5"), strings.Contains(m, "gpt-4.1"):
+		return 1000000
+	case strings.Contains(m, "deepseek-v4"), strings.Contains(m, "claude-4"), strings.Contains(m, "claude-sonnet-4"), strings.Contains(m, "claude-opus-4"), strings.Contains(m, "claude-3-7"), strings.Contains(m, "claude-3.7"), strings.Contains(m, "claude-3-5"), strings.Contains(m, "claude-3.5"), strings.Contains(m, "gpt-5"), strings.Contains(m, "o3"), strings.Contains(m, "o4"), strings.Contains(m, "kimi-k2"), strings.Contains(m, "moonshot-v1-128k"):
+		return 200000
+	case strings.Contains(m, "deepseek"), strings.Contains(m, "qwen"), strings.Contains(m, "glm-4"), strings.Contains(m, "gpt-4o"), strings.Contains(m, "doubao"), strings.Contains(m, "hunyuan"), strings.Contains(m, "ernie"):
+		return 128000
+	case strings.Contains(m, "llama3"), strings.Contains(m, "mistral"), strings.Contains(m, "gemma"), strings.Contains(m, "phi"):
+		return 32768
+	default:
+		return 128000
+	}
+}
