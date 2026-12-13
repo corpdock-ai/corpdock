@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.103] - 2026-12-13
+### Humanized Enterprise Audit Trail & 3-IM Quick Setup Guide
+- **Chinese Compliance Action Badges & Quick Filters (`EnterprisePage.tsx`)**: Mapped 22 internal audit action codes (`rbac_denied`, `user_offboard_handover`, `agent_dispatch`, `executive_report_push`, `update_security_center`, etc.) to crisp Chinese compliance badges with 1-click quick filter pills (`越权拦截 / 离职交接 / 三端下发与推送 / 密钥与安全变更`).
+- **3-Minute Feishu / DingTalk / WeCom Setup Walkthrough (`EnterprisePage.tsx`)**: Added an inline quick-start guide card above the 3-IM channel matrix explaining zero-public-IP long-connection setup steps.
+
 ## [0.1.102] - 2026-12-13
 ### Knowledge Base Health & Duplicate-Version Governance Diagnostics
 - **KB Health Diagnostics API (`GET /api/v1/knowledge-bases/{id}/health`, RBAC-enforced)**: Computes a 0–100 health score, vector embedding coverage rate, duplicate multi-version document clusters (stripping `_v1/_v2/终版/(1)/副本`), empty/failed parses, stale (>90d) docs, and actionable recommendations.

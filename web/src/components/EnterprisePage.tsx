@@ -793,7 +793,35 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
       {/* ==================== CHANNELS ==================== */}
       {section === 'channels' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          {/* Quick 3-IM Setup Guide Strip */}
+          <div className="rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-semibold text-[#0B7A56]">三端办公群 3 分钟快速接入说明（飞书 / 钉钉免公网 IP）</div>
+              <span className="text-[11px] text-[#52525B]">填好 App ID 与 Secret 点击「保存配置」→「连通真测」即可上线</span>
+            </div>
+            <div className="mt-2.5 grid gap-2.5 text-[11px] text-[#3F3F46] md:grid-cols-3">
+              <div className="rounded-xl border border-black/[0.06] bg-white p-3">
+                <div className="font-semibold text-[#18181B]">1. 飞书自建应用</div>
+                <p className="mt-1 leading-relaxed text-[#71717A]">
+                  飞书开放平台创建企业自建应用 → 开启机器人能力 → 事件订阅选「使用长连接接收事件」→ 填入 App ID / Secret。
+                </p>
+              </div>
+              <div className="rounded-xl border border-black/[0.06] bg-white p-3">
+                <div className="font-semibold text-[#18181B]">2. 钉钉企业应用</div>
+                <p className="mt-1 leading-relaxed text-[#71717A]">
+                  钉钉开放平台新建内部应用 → 消息接收模式选「Stream 模式」→ 复制 Client ID / Secret 填入下方即可免公网接入。
+                </p>
+              </div>
+              <div className="rounded-xl border border-black/[0.06] bg-white p-3">
+                <div className="font-semibold text-[#18181B]">3. 企业微信机器人</div>
+                <p className="mt-1 leading-relaxed text-[#71717A]">
+                  企微管理后台新建自建应用或群机器人 → 粘贴 Webhook 地址做主动推送与审批卡片，或在下方绑定回调接收群聊提问。
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div className="grid gap-4 md:grid-cols-3">
             {channels.map((ch, idx) => (
               <div key={ch.id} className="flex flex-col justify-between space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
@@ -2386,7 +2414,40 @@ export default function EnterprisePage({ section, agents, models, departments, o
           'override_skill_risk',
           'set_user_password',
           'reset_monthly_budgets',
+          'user_offboard_handover',
+          'update_security_center',
         ])
+        const ACTION_LABELS: Record<string, string> = {
+          rbac_denied: '越权访问拦截',
+          login_failed: '登录验证失败',
+          login_rate_limited: '登录频率限流',
+          upload_blocked_executable: '拦截可执行文件上传',
+          kb_upload_blocked: '知识库拦截危险文件',
+          im_webhook_invalid_signature: 'IM 验签失败拦截',
+          im_blocked_unbound: '未绑定账号拦截',
+          im_blocked_offboarded: '已离职员工拦截',
+          api_key_created: '签发 API 密钥',
+          api_key_revoked: '吊销 API 密钥',
+          rollback_agent_version: '助手版本回滚',
+          override_skill_risk: '高风险技能特批',
+          set_user_password: '重置员工密码',
+          reset_monthly_budgets: '重置月度预算',
+          user_offboard_handover: '员工离职停权交接',
+          update_security_center: '安全策略调整',
+          agent_dispatch: '三端办公群下发',
+          executive_report_push: '经营简报推送',
+          starter_pack_install: '部门开箱包启用',
+          test_im_outbound: 'IM 群推送连通测试',
+          approve_request: '审批放行敏感操作',
+          reject_request: '驳回敏感操作申请',
+        }
+        const QUICK_FILTERS = [
+          { label: '全部记录', kw: '', sec: false },
+          { label: '越权拦截', kw: 'rbac_denied', sec: false },
+          { label: '离职交接', kw: 'user_offboard_handover', sec: false },
+          { label: '三端下发与推送', kw: 'dispatch', sec: false },
+          { label: '密钥与安全变更', kw: 'security', sec: false },
+        ]
         const buildExportQS = (fmt: 'csv' | 'json') => {
           const qs = new URLSearchParams({ format: fmt })
           if (auditKeyword.trim()) qs.set('q', auditKeyword.trim())
@@ -2470,6 +2531,30 @@ export default function EnterprisePage({ section, agents, models, departments, o
             </button>
           </div>
 
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-[#8E95A2]">快捷筛选：</span>
+            {QUICK_FILTERS.map((qf) => {
+              const active = auditKeyword === qf.kw && !auditSecurityOnly
+              return (
+                <button
+                  key={qf.label}
+                  type="button"
+                  onClick={() => {
+                    setAuditSecurityOnly(qf.sec)
+                    setAuditKeyword(qf.kw)
+                  }}
+                  className={`rounded-full border px-2.5 py-0.5 font-medium transition ${
+                    active
+                      ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                      : 'border-black/[0.08] bg-white text-[#52525B] hover:border-black/[0.18]'
+                  }`}
+                >
+                  {qf.label}
+                </button>
+              )
+            })}
+          </div>
+
           <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
             <div className="flex items-center justify-between gap-2 border-b border-[#F2F3F5] px-5 py-3 text-xs font-semibold text-[#1D2129]">
               <span className="flex items-center gap-2">
@@ -2508,15 +2593,16 @@ export default function EnterprisePage({ section, agents, models, departments, o
                           {a.channel}
                         </span>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-2.5 font-mono font-medium">
+                      <td className="whitespace-nowrap px-4 py-2.5 font-medium">
                         <span
+                          title={a.action}
                           className={
                             isSec
-                              ? 'rounded bg-rose-100 px-1.5 py-0.5 text-[11px] text-rose-800'
-                              : 'text-[#0B7A56]'
+                              ? 'rounded-md bg-rose-100 px-2 py-0.5 text-[11px] text-rose-800'
+                              : 'rounded-md bg-[#EEF7F3] px-2 py-0.5 text-[11px] text-[#0B7A56]'
                           }
                         >
-                          {a.action}
+                          {ACTION_LABELS[a.action] || a.action}
                         </span>
                       </td>
                       <td className="max-w-[220px] truncate px-4 py-2.5 font-mono text-[#4E5969]" title={`${a.resource_type}/${a.resource_id}`}>
