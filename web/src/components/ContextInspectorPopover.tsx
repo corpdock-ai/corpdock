@@ -8,6 +8,7 @@ import {
   Loader2,
   Pin,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -47,6 +48,7 @@ export default function ContextInspectorPopover({
   const [stats, setStats] = useState<SessionContextStatsData | null>(null)
   const [loading, setLoading] = useState(false)
   const [compacting, setCompacting] = useState(false)
+  const [uncompacting, setUncompacting] = useState(false)
   const [clearingTrust, setClearingTrust] = useState(false)
   const [focus, setFocus] = useState('')
   const [summaryOpen, setSummaryOpen] = useState(false)
@@ -169,6 +171,25 @@ export default function ContextInspectorPopover({
       setNotice({ tone: 'err', text: e?.message || '保存固定规则失败' })
     } finally {
       setSavingPin(false)
+    }
+  }
+
+  async function handleUncompact() {
+    if (!sessionId || uncompacting) return
+    setUncompacting(true)
+    setNotice(null)
+    try {
+      const res = await apiJSON<{ uncompacted: boolean; message?: string }>(
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}/uncompact`,
+        { method: 'POST' },
+      )
+      setNotice({ tone: 'ok', text: res.message || '已无损恢复最近一次压缩前的完整历史' })
+      onCompacted?.({ savedTokens: 0, compactedTurns: 0, summary: '' })
+      await fetchStats()
+    } catch (e: any) {
+      setNotice({ tone: 'err', text: e?.message || '撤销压缩失败' })
+    } finally {
+      setUncompacting(false)
     }
   }
 
@@ -495,17 +516,29 @@ export default function ContextInspectorPopover({
           {/* Latest Compaction Summary Preview */}
           {stats?.latest_summary && (
             <div className="mt-3 rounded-xl border border-indigo-200/60 bg-indigo-50/35 p-2.5">
-              <button
-                type="button"
-                onClick={() => setSummaryOpen((v) => !v)}
-                className="flex w-full items-center justify-between text-left text-[11px] font-medium text-indigo-900"
-              >
-                <span className="inline-flex items-center gap-1">
-                  <Sparkles className="h-3 w-3 text-indigo-600" />
-                  查看当前压缩记忆摘要
-                </span>
-                {summaryOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-              </button>
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSummaryOpen((v) => !v)}
+                  className="flex flex-1 items-center justify-between text-left text-[11px] font-medium text-indigo-900"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <Sparkles className="h-3 w-3 text-indigo-600" />
+                    查看当前压缩记忆摘要
+                  </span>
+                  {summaryOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  disabled={uncompacting}
+                  onClick={handleUncompact}
+                  title="无损撤销最近一次压缩，将完整历史原文恢复到模型上下文"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-indigo-200 bg-white px-2 py-0.5 text-[10px] font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  {uncompacting ? '恢复中' : '撤销压缩'}
+                </button>
+              </div>
               {summaryOpen && (
                 <pre className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap rounded-lg border border-indigo-100 bg-white p-2 font-sans text-[11px] leading-relaxed text-[#3F3F46]">
                   {stats.latest_summary}

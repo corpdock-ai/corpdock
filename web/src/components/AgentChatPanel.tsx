@@ -88,8 +88,11 @@ import { buildContextualFollowups, formatAnswerWithAttribution } from '../lib/ch
 import {
   countPendingApprovals,
   extractLatestTodoPlan,
+  formatApprovalIntent,
   formatApprovalKindMeta,
   formatDurationMs,
+  formatElapsedWait,
+  formatTodoPlanMarkdown,
   formatTokenCount,
   getComposerPlaceholder,
   parseSlashCompactCommand,
@@ -306,7 +309,16 @@ function ApprovalCard({
   const [guidance, setGuidance] = useState('')
   const [trustedApplied, setTrustedApplied] = useState(Boolean(meta.trust_session))
   const [editingArgs, setEditingArgs] = useState(false)
+  const [showRawJson, setShowRawJson] = useState(false)
   const [editedApplied, setEditedApplied] = useState(false)
+  const [mountedAt] = useState(() => Date.now())
+  const [nowTick, setNowTick] = useState(() => Date.now())
+
+  useEffect(() => {
+    if (status !== 'pending') return
+    const timer = setInterval(() => setNowTick(Date.now()), 5000)
+    return () => clearInterval(timer)
+  }, [status])
   const initialPrettyArgs = (() => {
     const raw = String(meta.args || '')
     try {
@@ -412,9 +424,16 @@ function ApprovalCard({
             {kindMeta.badge}
           </span>
         </div>
-        <span className="rounded-full bg-white/90 px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
-          {String(meta.tool_name || '外部操作')}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {status === 'pending' && (
+            <span className="rounded-full bg-white/85 px-2 py-0.5 font-mono text-[10px] text-amber-800">
+              {formatElapsedWait(mountedAt, nowTick)}
+            </span>
+          )}
+          <span className="rounded-full bg-white/90 px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
+            {String(meta.tool_name || '外部操作')}
+          </span>
+        </div>
       </div>
 
       <p className="mt-1.5 text-[12.5px] text-[#27272A]">{content}</p>
@@ -423,53 +442,83 @@ function ApprovalCard({
           确认提示：{reason}
         </div>
       )}
-      {meta.args && (
-        <div className="mt-2">
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-[10.5px] font-medium text-[#71717A]">
-              {editingArgs ? '正在编辑工具执行参数 (JSON)' : '待执行参数'}
-            </span>
-            {status === 'pending' && (
+      {meta.args && (() => {
+        const intent = formatApprovalIntent(
+          String(meta.tool_name || ''),
+          String(meta.args || ''),
+          meta.skill_name ? String(meta.skill_name) : undefined,
+        )
+        return (
+          <div className="mt-2 space-y-1.5">
+            {/* Human-Readable Intent Preview (LangGraph HITL UX best practice) */}
+            {!editingArgs && (
+              <div className="rounded-lg border border-black/[0.06] bg-white/90 px-3 py-2">
+                <div className="text-[11.5px] font-semibold text-[#18181B]">{intent.headline}</div>
+                {intent.details.length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    {intent.details.map((d, di) => (
+                      <div key={di} className="flex items-baseline gap-2 text-[11px]">
+                        <span className="shrink-0 text-[#8E95A2]">{d.label}：</span>
+                        <span className="break-all font-mono text-[#27272A]">{d.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  if (editingArgs) {
-                    setEditingArgs(false)
-                    setArgsDraft(initialPrettyArgs)
-                  } else {
-                    setEditingArgs(true)
-                  }
-                }}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-white/80"
+                onClick={() => setShowRawJson((v) => !v)}
+                className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#71717A] hover:text-[#18181B]"
               >
-                <Pencil className="h-3 w-3" />
-                {editingArgs ? '取消修改' : '修改参数后放行'}
+                {showRawJson || editingArgs ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                <span>{editingArgs ? '正在编辑工具执行参数 (JSON)' : showRawJson ? '收起原始 JSON' : '查看原始 JSON 参数'}</span>
               </button>
-            )}
-          </div>
-          {editingArgs ? (
-            <div className="space-y-1">
-              <textarea
-                aria-label="编辑工具 JSON 参数"
-                rows={4}
-                spellCheck={false}
-                value={argsDraft}
-                onChange={(e) => setArgsDraft(e.target.value)}
-                className={`w-full rounded-lg border bg-white p-2.5 font-mono text-[11px] text-[#18181B] focus:outline-none ${
-                  argsDraftValid ? 'border-[#0D9468]' : 'border-rose-400'
-                }`}
-              />
-              <div className={`text-[10.5px] ${argsDraftValid ? 'text-[#0B7A56]' : 'text-rose-600'}`}>
-                {argsDraftValid ? '✓ JSON 格式合法，点击下方「按修改后参数执行」立即生效' : '✗ JSON 格式有误，请检查引号或逗号'}
-              </div>
+              {status === 'pending' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (editingArgs) {
+                      setEditingArgs(false)
+                      setArgsDraft(initialPrettyArgs)
+                    } else {
+                      setEditingArgs(true)
+                      setShowRawJson(true)
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-white/80"
+                >
+                  <Pencil className="h-3 w-3" />
+                  {editingArgs ? '取消修改' : '修改参数后放行'}
+                </button>
+              )}
             </div>
-          ) : (
-            <pre className="max-h-32 overflow-auto rounded-lg border border-black/[0.06] bg-white p-2.5 font-mono text-[11px] text-[#27272A]">
-              {initialPrettyArgs}
-            </pre>
-          )}
-        </div>
-      )}
+            {editingArgs ? (
+              <div className="space-y-1">
+                <textarea
+                  aria-label="编辑工具 JSON 参数"
+                  rows={4}
+                  spellCheck={false}
+                  value={argsDraft}
+                  onChange={(e) => setArgsDraft(e.target.value)}
+                  className={`w-full rounded-lg border bg-white p-2.5 font-mono text-[11px] text-[#18181B] focus:outline-none ${
+                    argsDraftValid ? 'border-[#0D9468]' : 'border-rose-400'
+                  }`}
+                />
+                <div className={`text-[10.5px] ${argsDraftValid ? 'text-[#0B7A56]' : 'text-rose-600'}`}>
+                  {argsDraftValid ? '✓ JSON 格式合法，点击下方「按修改后参数执行」立即生效' : '✗ JSON 格式有误，请检查引号或逗号'}
+                </div>
+              </div>
+            ) : showRawJson ? (
+              <pre className="max-h-32 overflow-auto rounded-lg border border-black/[0.06] bg-white p-2.5 font-mono text-[11px] text-[#27272A]">
+                {initialPrettyArgs}
+              </pre>
+            ) : null}
+          </div>
+        )
+      })()}
       {errorText && (
         <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
           {errorText}
@@ -565,8 +614,19 @@ function ApprovalCard({
   )
 }
 
-function CompactionDividerCard({ content, meta }: { content: string; meta: Record<string, any> }) {
+function CompactionDividerCard({
+  content,
+  meta,
+  canUndo,
+  onUndo,
+}: {
+  content: string
+  meta: Record<string, any>
+  canUndo?: boolean
+  onUndo?: () => Promise<void>
+}) {
   const [open, setOpen] = useState(false)
+  const [undoing, setUndoing] = useState(false)
   const turns = Number(meta.compacted_turns || 0)
   const saved = Number(meta.saved_tokens || 0)
   const isManual = String(meta.trigger || meta.mode || 'auto') === 'manual'
@@ -592,8 +652,29 @@ function CompactionDividerCard({ content, meta }: { content: string; meta: Recor
       </div>
       {open && content && (
         <div className="mt-2 rounded-xl border border-indigo-200/70 bg-indigo-50/30 p-3.5 text-xs text-[#3F3F46]">
-          <div className="mb-2 text-[11px] font-medium text-indigo-900">
-            四段式上下文记忆检查点（后续对话将携带此摘要并保留近期原文）
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-indigo-900">
+              四段式上下文记忆检查点（后续对话将携带此摘要并保留近期原文）
+            </span>
+            {canUndo && onUndo && (
+              <button
+                type="button"
+                disabled={undoing}
+                onClick={async () => {
+                  setUndoing(true)
+                  try {
+                    await onUndo()
+                  } finally {
+                    setUndoing(false)
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2 py-0.5 text-[10.5px] font-medium text-indigo-700 transition hover:bg-indigo-50 disabled:opacity-50"
+                title="无损撤销本次压缩，恢复完整历史原文进入模型上下文"
+              >
+                <RotateCcw className="h-3 w-3" />
+                {undoing ? '恢复中...' : '撤销压缩恢复原文'}
+              </button>
+            )}
           </div>
           <div className="max-h-64 overflow-y-auto rounded-lg bg-white/80 p-3 text-[12px] leading-relaxed">
             <RichMarkdown content={content} />
@@ -2674,7 +2755,34 @@ export default function AgentChatPanel({
                   )
                 }
                 if (b.kind === 'compaction') {
-                  return <CompactionDividerCard key={idx} content={b.content} meta={b.meta} />
+                  let lastCompIdx = -1
+                  for (let ci = blocks.length - 1; ci >= 0; ci--) {
+                    if (blocks[ci].kind === 'compaction') {
+                      lastCompIdx = ci
+                      break
+                    }
+                  }
+                  return (
+                    <CompactionDividerCard
+                      key={idx}
+                      content={b.content}
+                      meta={b.meta}
+                      canUndo={Boolean(sessionId && idx === lastCompIdx && !running)}
+                      onUndo={async () => {
+                        if (!sessionId) return
+                        try {
+                          const res = await apiJSON<{ uncompacted: boolean; message?: string }>(
+                            `/api/v1/sessions/${encodeURIComponent(sessionId)}/uncompact`,
+                            { method: 'POST' },
+                          )
+                          showToast(res.message || '已无损撤销最近一次压缩')
+                          onCompleted?.()
+                        } catch (e: any) {
+                          showToast('撤销压缩失败：' + (e?.message || '请稍后重试'))
+                        }
+                      }}
+                    />
+                  )
                 }
                 if (b.kind === 'approval') {
                   const aprId = String(b.meta?.approval_id || '')
@@ -3366,6 +3474,20 @@ export default function AgentChatPanel({
                   </button>
                   {pinnedPlanOpen && (
                     <div className="space-y-1 border-t border-[#D8EFE5] bg-white px-3 py-2">
+                      <div className="mb-1 flex items-center justify-between">
+                        <span className="text-[10.5px] text-[#8E95A2]">实时执行步骤清单</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(formatTodoPlanMarkdown(plan.items)).catch(() => {})
+                            showToast('已复制任务清单 Markdown（可直接粘贴到飞书/钉钉/团队文档）')
+                          }}
+                          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                        >
+                          <Copy className="h-3 w-3" />
+                          复制清单
+                        </button>
+                      </div>
                       {plan.items.map((it, i) => (
                         <div key={i} className="flex items-start gap-2 text-[11.5px]">
                           {it.status === 'completed' ? (

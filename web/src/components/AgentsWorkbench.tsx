@@ -56,6 +56,7 @@ import {
   MAX_ITERATION_PRESETS,
   MUTATING_TOOL_OPTIONS,
   estimateAgentStaticContextBudget,
+  estimateApproxTokens,
   formatTokenCount,
 } from '../lib/agentRuntime'
 import { applyCanaryPreset, computeTrafficSum } from '../lib/traceAnalytics'
@@ -1330,7 +1331,7 @@ export default function AgentsWorkbench({
                       提示词（System Prompt）
                     </label>
                     <span className="font-mono text-[10.5px] text-[#86909C]">
-                      {editPrompt.length} 字
+                      {editPrompt.length} 字 · ~{formatTokenCount(estimateApproxTokens(editPrompt))} tok
                     </span>
                   </div>
                   <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">

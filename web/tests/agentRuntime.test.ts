@@ -6,8 +6,11 @@ import {
   countPendingApprovals,
   estimateAgentStaticContextBudget,
   extractLatestTodoPlan,
+  formatApprovalIntent,
   formatApprovalKindMeta,
   formatDurationMs,
+  formatElapsedWait,
+  formatTodoPlanMarkdown,
   formatTokenCount,
   getComposerPlaceholder,
   parseSlashCompactCommand,
@@ -189,4 +192,29 @@ test('estimateAgentStaticContextBudget computes static prefix ratio and warns on
   })
   assert.equal(heavy.tone, 'rose')
   assert.ok(heavy.staticPct >= 28)
+})
+
+test('formatApprovalIntent renders human-readable summaries for sandbox, wiki, skill and MCP tools', () => {
+  const sh = formatApprovalIntent('sandbox_bash', JSON.stringify({ command: '# run\npython3 report.py' }))
+  assert.match(sh.headline, /沙箱/)
+  assert.equal(sh.details[0]?.value, 'python3 report.py')
+
+  const sk = formatApprovalIntent('skill_read_file', JSON.stringify({ slug: 'excel-data-report', path: 'SKILL.md' }), '财务数据透视')
+  assert.match(sk.headline, /财务数据透视/)
+  assert.equal(sk.details[0]?.value, '@excel-data-report')
+
+  const mcp = formatApprovalIntent('erp_update_price', JSON.stringify({ sku: 'SKU-01', price: 199 }))
+  assert.equal(mcp.details.length, 2)
+})
+
+test('formatElapsedWait and formatTodoPlanMarkdown format durations and checklists cleanly', () => {
+  assert.equal(formatElapsedWait(1000, 36000), '已等待 35s')
+  assert.equal(formatElapsedWait(0, 125000), '已等待 2m 5s')
+  const md = formatTodoPlanMarkdown([
+    { title: '核对预算', status: 'completed' },
+    { title: '生成图表', status: 'in_progress' },
+    { title: '发送周报', status: 'pending' },
+  ])
+  assert.match(md, /- \[x\] 核对预算/)
+  assert.match(md, /- \[ \] 生成图表 \*\(进行中\)\*/)
 })

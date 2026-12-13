@@ -398,3 +398,125 @@ export function estimateAgentStaticContextBudget(opts: {
     verdict,
   }
 }
+
+export interface ApprovalIntentView {
+  headline: string
+  details: Array<{ label: string; value: string }>
+}
+
+export function formatApprovalIntent(
+  toolName: string,
+  rawArgs?: string,
+  skillName?: string,
+): ApprovalIntentView {
+  let obj: Record<string, any> | null = null
+  if (rawArgs) {
+    try {
+      const parsed = JSON.parse(rawArgs)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        obj = parsed
+      }
+    } catch {
+      obj = null
+    }
+  }
+  const clip = (v: unknown, max = 96) => {
+    const s = String(v ?? '').trim().replace(/\s+/g, ' ')
+    return s.length > max ? `${s.slice(0, max)}…` : s
+  }
+
+  switch (toolName) {
+    case 'sandbox_bash': {
+      const cmd = String(obj?.command || obj?.cmd || '')
+      const firstLine =
+        cmd
+          .split('\n')
+          .map((l) => l.trim())
+          .find((l) => l && !l.startsWith('#')) || cmd.trim()
+      return {
+        headline: '在隔离沙箱中执行脚本/命令',
+        details: firstLine ? [{ label: '核心命令', value: clip(firstLine, 110) }] : [],
+      }
+    }
+    case 'sandbox_write_file':
+    case 'sandbox_edit_file': {
+      const p = String(obj?.path || obj?.filename || '')
+      const content = String(obj?.content || obj?.new_str || '')
+      const details: Array<{ label: string; value: string }> = []
+      if (p) details.push({ label: '目标路径', value: clip(p, 80) })
+      if (content) details.push({ label: '写入规模', value: `约 ${content.length} 字符` })
+      return {
+        headline: toolName === 'sandbox_write_file' ? '创建或覆写沙箱文件' : '局部修改沙箱文件',
+        details,
+      }
+    }
+    case 'wiki_write_page':
+    case 'wiki_replace_text':
+    case 'wiki_rename_page': {
+      const title = String(obj?.title || obj?.new_title || obj?.page_id || '')
+      const details: Array<{ label: string; value: string }> = []
+      if (title) details.push({ label: '团队文档', value: clip(title, 80) })
+      if (obj?.space_id) details.push({ label: '文档空间', value: clip(obj.space_id, 40) })
+      return {
+        headline:
+          toolName === 'wiki_rename_page'
+            ? '重命名团队文档标题'
+            : toolName === 'wiki_replace_text'
+              ? '局部修订团队文档正文'
+              : '新建或更新团队文档页面',
+        details,
+      }
+    }
+    case 'skill_read_file':
+    case 'skill_run_script': {
+      const slug = String(obj?.slug || '')
+      const target = String(obj?.script_path || obj?.path || 'SKILL.md')
+      const details: Array<{ label: string; value: string }> = []
+      if (slug) details.push({ label: '技能标识', value: `@${slug}` })
+      if (target) details.push({ label: '目标文件', value: clip(target, 80) })
+      return {
+        headline: skillName ? `执行受控企业技能「${skillName}」` : '执行受控企业技能',
+        details,
+      }
+    }
+    case 'memory_save': {
+      const details: Array<{ label: string; value: string }> = []
+      if (obj?.category) details.push({ label: '记忆分类', value: clip(obj.category, 30) })
+      if (obj?.content) details.push({ label: '记忆内容', value: clip(obj.content, 100) })
+      return { headline: '写入个人长期记忆', details }
+    }
+    default: {
+      const details: Array<{ label: string; value: string }> = []
+      if (obj) {
+        for (const [k, v] of Object.entries(obj).slice(0, 4)) {
+          const val = typeof v === 'string' ? v : JSON.stringify(v)
+          details.push({ label: k, value: clip(val, 80) })
+        }
+      }
+      return {
+        headline: toolName ? `执行受控操作「${toolName}」` : '执行受控外部操作',
+        details,
+      }
+    }
+  }
+}
+
+export function formatElapsedWait(startedAtMs: number, nowMs = Date.now()): string {
+  const sec = Math.max(0, Math.floor((nowMs - startedAtMs) / 1000))
+  if (sec < 60) return `已等待 ${sec}s`
+  const min = Math.floor(sec / 60)
+  const remSec = sec % 60
+  if (min < 60) return `已等待 ${min}m ${remSec}s`
+  const hrs = Math.floor(min / 60)
+  return `已等待 ${hrs}h+`
+}
+
+export function formatTodoPlanMarkdown(items: ParsedTodoItem[]): string {
+  return (items || [])
+    .map((it) => {
+      const mark = it.status === 'completed' ? 'x' : ' '
+      const suffix = it.status === 'in_progress' ? ' *(进行中)*' : ''
+      return `- [${mark}] ${it.title}${suffix}`
+    })
+    .join('\n')
+}

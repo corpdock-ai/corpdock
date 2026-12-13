@@ -68,6 +68,30 @@ func (s *Server) handleCompactSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// handleUncompactSession losslessly undoes the most recent compaction checkpoint for a session,
+// restoring verbatim earlier history back into the active LLM context window (Cline checkpoint safety pattern).
+func (s *Server) handleUncompactSession(w http.ResponseWriter, r *http.Request) {
+	sid := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权操作其他员工的私密会话"})
+		return
+	}
+	eino, ok := s.registry.Agent.(*drivers.EinoAgentEngine)
+	if !ok {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "agent engine does not support uncompact"})
+		return
+	}
+	res, err := eino.UncompactSessionLast(r.Context(), sid)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if okUndo, _ := res["uncompacted"].(bool); okUndo {
+		s.audit(r.Context(), r, "uncompact_session_context", "session", sid, res)
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
 // handleConfirmSessionAction allows the session owner (any role) to approve, session-trust, or reject
 // in-chat confirmation prompts for built-in tools & skills in their OWN session.
 // Enterprise MCP connector writes & quota top-ups remain strictly admin-gated via /api/v1/approvals/{id}/decision.

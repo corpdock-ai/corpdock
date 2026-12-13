@@ -538,14 +538,15 @@ func (e *EinoAgentEngine) CompactSessionNow(ctx context.Context, sessionID, agen
 	var nextSeq int
 	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq),0)+1 FROM session_events WHERE session_id=$1`, sessionID).Scan(&nextSeq)
 	metaB, _ := json.Marshal(map[string]any{
-		"compacted_turns":     len(older),
-		"kept_recent_turns":   len(recent),
-		"compacted_until_seq": newUntilSeq,
-		"before_tokens":       beforeTok,
-		"after_tokens":        afterTok,
-		"saved_tokens":        savedTok,
-		"mode":                "manual",
-		"focus":               strings.TrimSpace(customFocus),
+		"compacted_turns":          len(older),
+		"kept_recent_turns":        len(recent),
+		"compacted_until_seq":      newUntilSeq,
+		"prev_compacted_until_seq": compactedUntilSeq,
+		"before_tokens":            beforeTok,
+		"after_tokens":             afterTok,
+		"saved_tokens":             savedTok,
+		"mode":                     "manual",
+		"focus":                    strings.TrimSpace(customFocus),
 	})
 	_, _ = e.store.Pool.Exec(ctx, `
 		INSERT INTO session_events (id, session_id, seq, event_type, content, metadata)
@@ -561,5 +562,55 @@ func (e *EinoAgentEngine) CompactSessionNow(ctx context.Context, sessionID, agen
 		AfterTokens:     afterTok,
 		SavedTokens:     savedTok,
 		Summary:         newSummary,
+	}, nil
+}
+
+// UncompactSessionLast losslessly undoes the most recent context compaction checkpoint for a session,
+// restoring the previous compacted_until_seq & summary (or full verbatim history when no earlier checkpoint exists).
+func (e *EinoAgentEngine) UncompactSessionLast(ctx context.Context, sessionID string) (map[string]any, error) {
+	if e.store == nil || strings.TrimSpace(sessionID) == "" {
+		return nil, fmt.Errorf("session_id is required")
+	}
+	var latestID string
+	var latestSeq int
+	if err := e.store.Pool.QueryRow(ctx, `
+		SELECT id, seq FROM session_events
+		WHERE session_id=$1 AND event_type='compaction'
+		ORDER BY seq DESC LIMIT 1
+	`, sessionID).Scan(&latestID, &latestSeq); err != nil {
+		// Still reset session columns if stale summary remained without an event
+		_, _ = e.store.Pool.Exec(ctx, `
+			UPDATE sessions SET compacted_until_seq=0, context_summary='', updated_at=NOW() WHERE id=$1
+		`, sessionID)
+		return map[string]any{
+			"uncompacted":                false,
+			"restored_compacted_until_seq": 0,
+			"message":                    "当前会话没有可撤销的压缩记录",
+		}, nil
+	}
+
+	// Delete only the latest compaction checkpoint marker; original messages are never deleted!
+	_, _ = e.store.Pool.Exec(ctx, `DELETE FROM session_events WHERE id=$1`, latestID)
+
+	// Recompute active watermark & summary from any earlier remaining compaction event
+	var prevSeq int
+	var prevSummary string
+	_ = e.store.Pool.QueryRow(ctx, `
+		SELECT COALESCE((metadata->>'compacted_until_seq')::int, 0), COALESCE(content, '')
+		FROM session_events
+		WHERE session_id=$1 AND event_type='compaction'
+		ORDER BY seq DESC LIMIT 1
+	`, sessionID).Scan(&prevSeq, &prevSummary)
+
+	_, _ = e.store.Pool.Exec(ctx, `
+		UPDATE sessions SET compacted_until_seq=$2, context_summary=$3, updated_at=NOW() WHERE id=$1
+	`, sessionID, prevSeq, prevSummary)
+
+	return map[string]any{
+		"uncompacted":                  true,
+		"removed_event_id":             latestID,
+		"restored_compacted_until_seq": prevSeq,
+		"has_remaining_compaction":     prevSeq > 0,
+		"message":                      "已无损撤销最近一次上下文压缩，历史原文已恢复至模型上下文窗口",
 	}, nil
 }
