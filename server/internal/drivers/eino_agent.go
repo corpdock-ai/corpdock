@@ -1236,13 +1236,37 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		}
 	}
 	skillApprMetas := make([]SkillApprovalMeta, 0, len(ag.Skills))
+	seenApprSkill := make(map[string]bool, len(ag.Skills))
 	for _, sk := range ag.Skills {
+		seenApprSkill[sk.Slug] = true
 		skillApprMetas = append(skillApprMetas, SkillApprovalMeta{
 			Slug:            sk.Slug,
 			Name:            sk.Name,
 			RequireApproval: sk.RequireApproval,
 			ApprovalPrompt:  sk.ApprovalPrompt,
 		})
+	}
+	// Also enforce HITL gates for any workspace-enabled skill marked require_approval=TRUE
+	// even when dynamically invoked via @-mention or skill_read_file on an unbound general agent.
+	if e.store != nil {
+		if rows, qErr := e.store.Pool.Query(ctx, `
+			SELECT slug, name, COALESCE(approval_prompt,'')
+			FROM skills WHERE enabled=TRUE AND require_approval=TRUE
+		`); qErr == nil {
+			for rows.Next() {
+				var sSlug, sName, sPrompt string
+				if rows.Scan(&sSlug, &sName, &sPrompt) == nil && sSlug != "" && !seenApprSkill[sSlug] {
+					seenApprSkill[sSlug] = true
+					skillApprMetas = append(skillApprMetas, SkillApprovalMeta{
+						Slug:            sSlug,
+						Name:            sName,
+						RequireApproval: true,
+						ApprovalPrompt:  sPrompt,
+					})
+				}
+			}
+			rows.Close()
+		}
 	}
 	maxSteps := ag.MaxIterations
 	if req.MaxStepsOverride >= 2 && req.MaxStepsOverride <= 30 {

@@ -270,22 +270,37 @@ func (s *Server) handleGetSkillDetail(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleCreateSkillV6(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Slug           string               `json:"slug"`
-		Name           string               `json:"name"`
-		Category       string               `json:"category"`
-		CategoryID     string               `json:"category_id"`
-		Version        string               `json:"version"`
-		Description    string               `json:"description"`
-		ContentMD      string               `json:"content_md"`
-		ManifestYAML   string               `json:"manifest_yaml"`
-		AllowedDeptIDs []string             `json:"allowed_dept_ids"`
-		AllowedUserIDs []string             `json:"allowed_user_ids"`
-		SaveAndEnable  bool                 `json:"save_and_enable"`
-		Files          []gov.SkillFileEntry `json:"files"`
+		Slug            string               `json:"slug"`
+		Name            string               `json:"name"`
+		Category        string               `json:"category"`
+		CategoryID      string               `json:"category_id"`
+		Version         string               `json:"version"`
+		Description     string               `json:"description"`
+		ContentMD       string               `json:"content_md"`
+		SkillMD         string               `json:"skill_md"`
+		ManifestYAML    string               `json:"manifest_yaml"`
+		AllowedDeptIDs  []string             `json:"allowed_dept_ids"`
+		AllowedUserIDs  []string             `json:"allowed_user_ids"`
+		Enabled         *bool                `json:"enabled"`
+		SaveAndEnable   bool                 `json:"save_and_enable"`
+		RequireApproval bool                 `json:"require_approval"`
+		ApprovalPrompt  string               `json:"approval_prompt"`
+		Files           []gov.SkillFileEntry `json:"files"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
 		return
+	}
+	if strings.TrimSpace(body.ContentMD) == "" && strings.TrimSpace(body.SkillMD) != "" {
+		body.ContentMD = body.SkillMD
+	}
+	enabledVal := body.SaveAndEnable
+	if body.Enabled != nil {
+		enabledVal = *body.Enabled
+	}
+	approvalPrompt := strings.TrimSpace(body.ApprovalPrompt)
+	if r := []rune(approvalPrompt); len(r) > 300 {
+		approvalPrompt = string(r[:300])
 	}
 	id := "skill-" + uuid.NewString()[:8]
 	slug := strings.TrimSpace(body.Slug)
@@ -320,9 +335,9 @@ func (s *Server) handleCreateSkillV6(w http.ResponseWriter, r *http.Request) {
 		author = "enterprise-admin"
 	}
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, allowed_dept_ids, allowed_user_ids, status, enabled)
-		VALUES ($1,$2,$3,$4,$5,'custom',$6,$7,$8,$9,$10,$11,$12,'published',$13)
-	`, id, slug, body.Name, body.Category, body.CategoryID, body.Version, author, body.Description, body.ContentMD, body.ManifestYAML, body.AllowedDeptIDs, body.AllowedUserIDs, body.SaveAndEnable)
+		INSERT INTO skills (id, slug, name, category, category_id, source, version, author, description, content_md, manifest_yaml, allowed_dept_ids, allowed_user_ids, status, enabled, require_approval, approval_prompt)
+		VALUES ($1,$2,$3,$4,$5,'custom',$6,$7,$8,$9,$10,$11,$12,'published',$13,$14,$15)
+	`, id, slug, body.Name, body.Category, body.CategoryID, body.Version, author, body.Description, body.ContentMD, body.ManifestYAML, body.AllowedDeptIDs, body.AllowedUserIDs, enabledVal, body.RequireApproval, approvalPrompt)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
