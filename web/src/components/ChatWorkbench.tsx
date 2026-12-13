@@ -611,6 +611,8 @@ export default function ChatWorkbench({
             <AgentChatPanel
               agent={currentAgent}
               modelProviderId={selectedModelId}
+              models={models}
+              onSelectModel={(mid) => setSelectedModelId(mid)}
               sessionId={activeSessionId}
               onSessionChange={(sid) => setActiveSessionId(sid)}
               events={events}

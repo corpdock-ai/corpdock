@@ -209,8 +209,12 @@ func (s *Server) handleRewindSession(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		UpToSeq int `json:"up_to_seq"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.UpToSeq <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "up_to_seq > 0 is required"})
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.UpToSeq < 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "up_to_seq >= 0 is required"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"id": sid, "up_to_seq": body.UpToSeq, "removed": 0})
 		return
 	}
 	tag, err := s.store.Pool.Exec(r.Context(), `DELETE FROM session_events WHERE session_id=$1 AND seq > $2`, sid, body.UpToSeq)

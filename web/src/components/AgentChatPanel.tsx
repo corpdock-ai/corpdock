@@ -43,6 +43,7 @@ import {
   Network,
   PanelRight,
   Paperclip,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Search,
@@ -66,6 +67,7 @@ import {
   CitationItem,
   CustomCommandItem,
   KBItem,
+  ModelItem,
   SkillItem,
   XLSXSheetPreview,
   apiHeaders,
@@ -80,6 +82,8 @@ import { buildContextualFollowups, formatAnswerWithAttribution } from '../lib/ch
 interface Props {
   agent?: AgentItem
   modelProviderId?: string
+  models?: ModelItem[]
+  onSelectModel?: (modelId: string) => void
   sessionId: string
   onSessionChange: (id: string) => void
   events: AgentEvent[]
@@ -615,6 +619,8 @@ type PreviewPayload = {
 export default function AgentChatPanel({
   agent,
   modelProviderId,
+  models: propModels,
+  onSelectModel,
   sessionId,
   onSessionChange,
   events,
@@ -645,6 +651,9 @@ export default function AgentChatPanel({
   const [canvasArchiving, setCanvasArchiving] = useState(false)
   const [lightbox, setLightbox] = useState<{ src: string; alt?: string; downloadUrl?: string; filename?: string } | null>(null)
   const [openInfoIdx, setOpenInfoIdx] = useState<number | null>(null)
+  const [editingUserIdx, setEditingUserIdx] = useState<number | null>(null)
+  const [editingUserDraft, setEditingUserDraft] = useState('')
+  const [retryModelIdx, setRetryModelIdx] = useState<number | null>(null)
   const [actionToast, setActionToast] = useState('')
   const [pendingSteers, setPendingSteers] = useState<string[]>([])
   const [steeringBusy, setSteeringBusy] = useState(false)
@@ -943,12 +952,13 @@ export default function AgentChatPanel({
     }
   }
 
-  async function handleSend(overridePrompt?: string) {
+  async function handleSend(overridePrompt?: string, overrideModelId?: string) {
     const text = (overridePrompt ?? prompt).trim()
     if ((!text && uploadedImages.length === 0) || running) return
     const effectiveText = text || '请帮我解读这张图片里的关键信息。'
     setRunning(true)
     setPickerMode('none')
+    setRetryModelIdx(null)
     if (!overridePrompt) setPrompt('')
 
     const sid = sessionId || `sess-${Date.now().toString(36)}`
@@ -985,7 +995,7 @@ export default function AgentChatPanel({
         body: JSON.stringify({
           session_id: sid,
           agent_id: agent?.id || '',
-          model_provider_id: modelProviderId || '',
+          model_provider_id: overrideModelId !== undefined ? overrideModelId : (modelProviderId || ''),
           prompt: enrichedPrompt,
           channel: 'web',
           image_keys: sendImageKeys,
@@ -1093,6 +1103,29 @@ export default function AgentChatPanel({
     const evRes = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${sessionId}/events`)
     onEventsChange(evRes.items || [])
     showToast('已回到指定轮次')
+  }
+
+  async function submitEditedUserTurn(blockSeq: number | undefined, nextText: string) {
+    const trimmed = nextText.trim()
+    if (!trimmed || running) return
+    setEditingUserIdx(null)
+    setEditingUserDraft('')
+    if (sessionId && blockSeq && blockSeq > 0) {
+      try {
+        const upTo = Math.max(0, blockSeq - 1)
+        await apiJSON(`/api/v1/sessions/${sessionId}/rewind`, {
+          method: 'POST',
+          body: JSON.stringify({ up_to_seq: upTo }),
+        })
+        const evRes = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${sessionId}/events`)
+        onEventsChange(evRes.items || [])
+      } catch {
+        // Fallback cleanly to resending if rewind fails
+      }
+    } else if (blockSeq && blockSeq > 0) {
+      onEventsChange((prev) => prev.filter((ev) => (ev.seq ?? 0) < blockSeq))
+    }
+    await handleSend(trimmed)
   }
 
   async function saveAnswerToKB() {
@@ -1702,55 +1735,118 @@ export default function AgentChatPanel({
                 return blocks.map((b, idx) => {
                 if (b.kind === 'user') {
                   const parsed = parseUserAttachments(b.content)
+                  const isEditingThis = editingUserIdx === idx
                   return (
-                    <div key={idx} id={`chat-turn-${idx}`} className="flex justify-end">
-                      <div
-                        className={`max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm px-4 py-2.5 text-[14.5px] leading-[1.65] whitespace-pre-wrap ${
-                          b.steered
-                            ? 'border border-amber-200 bg-amber-50/70 text-amber-950'
-                            : 'bg-[#F4F5F7] text-[#18181B]'
-                        }`}
-                      >
-                        {b.steered && (
-                          <div className="inline-flex items-center gap-1 rounded-full bg-amber-100/80 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
-                            <Zap className="h-3 w-3" />
-                            补充说明
-                          </div>
-                        )}
-                        {b.images && b.images.length > 0 && (
-                          <div className="flex flex-wrap gap-2">
-                            {b.images.map((u, imi) => (
+                    <div key={idx} id={`chat-turn-${idx}`} className="group flex flex-col items-end gap-1">
+                      {isEditingThis ? (
+                        <div className="w-full max-w-[86%] rounded-2xl border border-[#0D9468] bg-white p-3 shadow-sm">
+                          <textarea
+                            aria-label="编辑并重发这条提问"
+                            autoFocus
+                            rows={3}
+                            value={editingUserDraft}
+                            onChange={(e) => setEditingUserDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                                e.preventDefault()
+                                submitEditedUserTurn(b.seq, editingUserDraft)
+                              } else if (e.key === 'Escape') {
+                                setEditingUserIdx(null)
+                                setEditingUserDraft('')
+                              }
+                            }}
+                            className="w-full resize-none bg-transparent text-[13.5px] leading-relaxed text-[#18181B] focus:outline-none"
+                          />
+                          <div className="mt-2 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-2">
+                            <span className="text-[11px] text-[#8E95A2]">将回退此轮及后续回复并重新生成（⌘+Enter）</span>
+                            <div className="flex items-center gap-1.5">
                               <button
-                                key={imi}
                                 type="button"
-                                onClick={() => setLightbox({ src: u, alt: `图片 ${imi + 1}` })}
-                                className="block overflow-hidden rounded-lg border border-black/[0.08] bg-white transition hover:shadow-sm"
-                                title="点击查看大图"
+                                onClick={() => {
+                                  setEditingUserIdx(null)
+                                  setEditingUserDraft('')
+                                }}
+                                className="rounded-lg border border-black/[0.08] px-2.5 py-1 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
                               >
-                                <img
-                                  src={u}
-                                  alt={`上传图片 ${imi + 1}`}
-                                  className="max-h-44 max-w-[240px] cursor-zoom-in object-contain"
-                                />
+                                取消
                               </button>
-                            ))}
-                          </div>
-                        )}
-                        {parsed.files.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5">
-                            {parsed.files.map((fn, fi) => (
-                              <span
-                                key={fi}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-xs text-[#27272A]"
+                              <button
+                                type="button"
+                                disabled={!editingUserDraft.trim() || running}
+                                onClick={() => submitEditedUserTurn(b.seq, editingUserDraft)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                               >
-                                <ArtifactFileIcon filename={fn} size="sm" />
-                                <span className="max-w-[180px] truncate">{fn}</span>
-                              </span>
-                            ))}
+                                <Send className="h-3 w-3" />
+                                重新发送
+                              </button>
+                            </div>
                           </div>
-                        )}
-                        {parsed.text && <div>{parsed.text}</div>}
-                      </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div
+                            className={`max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm px-4 py-2.5 text-[14.5px] leading-[1.65] whitespace-pre-wrap ${
+                              b.steered
+                                ? 'border border-amber-200 bg-amber-50/70 text-amber-950'
+                                : 'bg-[#F4F5F7] text-[#18181B]'
+                            }`}
+                          >
+                            {b.steered && (
+                              <div className="inline-flex items-center gap-1 rounded-full bg-amber-100/80 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
+                                <Zap className="h-3 w-3" />
+                                补充说明
+                              </div>
+                            )}
+                            {b.images && b.images.length > 0 && (
+                              <div className="flex flex-wrap gap-2">
+                                {b.images.map((u, imi) => (
+                                  <button
+                                    key={imi}
+                                    type="button"
+                                    onClick={() => setLightbox({ src: u, alt: `图片 ${imi + 1}` })}
+                                    className="block overflow-hidden rounded-lg border border-black/[0.08] bg-white transition hover:shadow-sm"
+                                    title="点击查看大图"
+                                  >
+                                    <img
+                                      src={u}
+                                      alt={`上传图片 ${imi + 1}`}
+                                      className="max-h-44 max-w-[240px] cursor-zoom-in object-contain"
+                                    />
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                            {parsed.files.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {parsed.files.map((fn, fi) => (
+                                  <span
+                                    key={fi}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-xs text-[#27272A]"
+                                  >
+                                    <ArtifactFileIcon filename={fn} size="sm" />
+                                    <span className="max-w-[180px] truncate">{fn}</span>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {parsed.text && <div>{parsed.text}</div>}
+                          </div>
+                          {!compact && !running && !b.steered && parsed.text && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingUserIdx(idx)
+                                setEditingUserDraft(parsed.text)
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#8E95A2] opacity-0 transition hover:bg-black/[0.04] hover:text-[#18181B] group-hover:opacity-100 focus:opacity-100"
+                              title="修改此条提问并回滚重新生成"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              编辑重发
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   )
                 }
@@ -2004,11 +2100,67 @@ export default function AgentChatPanel({
                             }}
                             disabled={running}
                             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-black/[0.04] hover:text-[#18181B] disabled:opacity-40"
-                            title="重新生成"
+                            title="使用当前模型重新生成"
                           >
                             <RefreshCw className="h-3.5 w-3.5" />
                             <span>重试</span>
                           </button>
+
+                          {(() => {
+                            const chatModels = (propModels || []).filter(
+                              (m) => m.enabled && (!m.model_type || m.model_type === 'chat'),
+                            )
+                            if (chatModels.length === 0) return null
+                            return (
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  disabled={running}
+                                  onClick={() => setRetryModelIdx(retryModelIdx === idx ? null : idx)}
+                                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition disabled:opacity-40 ${
+                                    retryModelIdx === idx
+                                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                                      : 'hover:bg-black/[0.04] hover:text-[#18181B]'
+                                  }`}
+                                  title="指定其他大模型重新回答这个问题"
+                                >
+                                  <Cpu className="h-3.5 w-3.5" />
+                                  <span>换模型</span>
+                                </button>
+                                {retryModelIdx === idx && (
+                                  <div className="absolute bottom-8 left-0 z-30 w-56 rounded-xl border border-black/[0.08] bg-white p-1.5 shadow-lg">
+                                    <div className="px-2 py-1 text-[10.5px] font-medium text-[#8E95A2]">
+                                      选择模型重新生成回答
+                                    </div>
+                                    {chatModels.map((m) => (
+                                      <button
+                                        key={m.id}
+                                        type="button"
+                                        onClick={() => {
+                                          setRetryModelIdx(null)
+                                          onSelectModel?.(m.id)
+                                          for (let u = idx - 1; u >= 0; u--) {
+                                            const blk = blocks[u]
+                                            if (blk.kind === 'user') {
+                                              showToast(`已切换为「${m.name}」重新生成`)
+                                              handleSend(blk.content, m.id)
+                                              break
+                                            }
+                                          }
+                                        }}
+                                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs text-[#27272A] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
+                                      >
+                                        <span className="truncate font-medium">{m.name}</span>
+                                        {(modelProviderId === m.id || (!modelProviderId && m.is_default)) && (
+                                          <Check className="h-3 w-3 shrink-0 text-[#0D9468]" />
+                                        )}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })()}
 
                           <button
                             type="button"

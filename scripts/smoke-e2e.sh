@@ -680,6 +680,10 @@ if rev_doc_id:
         http_req("DELETE", f"/api/v1/knowledge-bases/kb-company/documents/{rev_doc_id}", token=t_admin)
 check("KB doc online-edit -> snapshot revision -> 1-click rollback restores v1 content (zero-residue)", rev_roundtrip_ok, rev_detail)
 
+# 16c. Sprint 64: Session Rewind supports up_to_seq=0 (Turn 1 Edit-and-Resend) & rejects negative
+c, b, _ = http_req("POST", "/api/v1/sessions/sess-smoke-nonexistent/rewind", token=t_admin, body={"up_to_seq": -1})
+check("session rewind rejects negative up_to_seq -> 400", c == 400, f"got {c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
