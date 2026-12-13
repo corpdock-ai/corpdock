@@ -1371,6 +1371,62 @@ check(
     f"cr={c_bp_cr} aid={bp_aid} clone={bp_clone_id}",
 )
 
+c_vr_cr, b_vr_cr, _ = http_req(
+    "POST",
+    "/api/v1/agents",
+    token=t_admin,
+    body={
+        "name": "Smoke Version Runtime Guard",
+        "system_prompt": "Strict v1 prompt",
+        "max_iterations": 24,
+        "approval_policy": "confirm_writes",
+        "compaction_threshold_pct": 68,
+        "max_output_tokens": 8192,
+        "allowed_dept_ids": ["dept-root"],
+    },
+)
+vr_aid = (json.loads(b_vr_cr).get("id") or "") if c_vr_cr in (200, 201) else ""
+vr_ok = False
+if vr_aid:
+    c_vv, b_vv, _ = http_req(
+        "POST",
+        f"/api/v1/agents/{vr_aid}/versions",
+        token=t_admin,
+        body={"version_tag": "V1.0", "description": "strict snapshot", "set_active_main": True},
+    )
+    vr_vid = (json.loads(b_vv).get("id") or "") if c_vv in (200, 201) else ""
+    if vr_vid:
+        http_req(
+            "PUT",
+            f"/api/v1/agents/{vr_aid}",
+            token=t_admin,
+            body={"name": "Smoke Version Runtime Guard", "system_prompt": "mutated", "enabled": True, "max_iterations": 6, "approval_policy": "auto_all", "compaction_threshold_pct": 90, "max_output_tokens": 1024},
+        )
+        c_rb, _, _ = http_req("POST", f"/api/v1/agents/{vr_aid}/versions/{vr_vid}/rollback", token=t_admin, body={})
+        c_ls, b_ls, _ = http_req("GET", "/api/v1/agents", token=t_admin)
+        if c_rb == 200 and c_ls == 200:
+            ag_rb = next((a for a in (json.loads(b_ls).get("items") or []) if a["id"] == vr_aid), {})
+            vr_ok = (
+                ag_rb.get("max_iterations") == 24
+                and ag_rb.get("approval_policy") == "confirm_writes"
+                and ag_rb.get("compaction_threshold_pct") == 68
+                and ag_rb.get("max_output_tokens") == 8192
+            )
+    http_req("DELETE", f"/api/v1/agents/{vr_aid}", token=t_admin)
+check(
+    "Agent Version publish & rollback preserve full runtime guardrails with zero residue -> 200",
+    vr_ok,
+    f"cr={c_vr_cr} aid={vr_aid}",
+)
+
+c_smeta, b_smeta, _ = http_req("GET", "/api/v1/sessions", token=t_admin)
+smeta_items = (json.loads(b_smeta).get("items") or []) if c_smeta == 200 else []
+check(
+    "GET /api/v1/sessions exposes pending_approvals & has_pinned_rules indicators -> 200",
+    c_smeta == 200 and (len(smeta_items) == 0 or ("pending_approvals" in smeta_items[0] and "has_pinned_rules" in smeta_items[0])),
+    f"status={c_smeta} count={len(smeta_items)}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

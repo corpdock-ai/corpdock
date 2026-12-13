@@ -759,6 +759,26 @@ export default function App() {
                                   </span>
                                 )}
                               </span>
+                              {!isRenaming && (Number(s.pending_approvals || 0) > 0 || s.has_pinned_rules) && (
+                                <span className="flex shrink-0 items-center gap-1 group-hover:hidden">
+                                  {Number(s.pending_approvals || 0) > 0 && (
+                                    <span
+                                      className="rounded bg-amber-100 px-1 py-0.2 text-[9.5px] font-medium text-amber-800"
+                                      title={`该会话有 ${s.pending_approvals} 项操作正等待人工确认`}
+                                    >
+                                      待确认
+                                    </span>
+                                  )}
+                                  {s.has_pinned_rules && (
+                                    <span
+                                      className="rounded bg-[#EEF7F3] px-1 py-0.2 text-[9.5px] font-medium text-[#0B7A56]"
+                                      title="该会话已设置 /pin 固定工作规则"
+                                    >
+                                      规则
+                                    </span>
+                                  )}
+                                </span>
+                              )}
                               {!isRenaming && (
                                 <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
                                   <button

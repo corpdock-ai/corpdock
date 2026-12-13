@@ -293,6 +293,8 @@ export interface SessionItem {
   pinned?: boolean
   parent_session_id?: string
   permission_mode?: string
+  has_pinned_rules?: boolean
+  pending_approvals?: number
   created_at: string
   updated_at: string
 }
