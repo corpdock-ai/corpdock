@@ -34,6 +34,7 @@ import DocxPreviewPane from './DocxPreviewPane'
 import ImageLightbox from './ImageLightbox'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
 import { buildArtifactAnalysisPrompt, parseDelimitedTable } from '../lib/csvPreview'
+import { summarizeArtifactStorage } from '../lib/artifactSummary'
 import {
   AgentItem,
   ArtifactItem,
@@ -100,6 +101,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
   const [deletingArtifactId, setDeletingArtifactId] = useState('')
   const [selectedArtIds, setSelectedArtIds] = useState<string[]>([])
   const [batchZipping, setBatchZipping] = useState(false)
+  const [batchDeleting, setBatchDeleting] = useState(false)
   const [artTypeFilter, setArtTypeFilter] = useState<'all' | 'office' | 'code' | 'web'>('all')
   const [rotateTarget, setRotateTarget] = useState<CredentialItem | null>(null)
   const [rotateSecret, setRotateSecret] = useState('')
@@ -740,7 +742,44 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
       {/* ==================== ARTIFACTS ==================== */}
       {section === 'artifacts' && (
         <div className="space-y-3">
-          {/* Multi-filter strip (File type pills) + Batch ZIP download bar */}
+          {/* Storage Breakdown KPI Strip (Sprint 81) */}
+          {artifacts.length > 0 && (() => {
+            const st = summarizeArtifactStorage(artifacts)
+            return (
+              <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
+                <div className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5">
+                  <div className="text-[11px] text-[#71717A]">产件总存储</div>
+                  <div className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="font-mono text-sm font-semibold text-[#18181B]">{formatBytes(st.totalBytes)}</span>
+                    <span className="text-[10.5px] text-[#8E95A2]">{st.totalCount} 份文件</span>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5">
+                  <div className="text-[11px] text-[#71717A]">表格与 Office 文档</div>
+                  <div className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="font-mono text-sm font-semibold text-[#0B7A56]">{st.officeCount} 份</span>
+                    <span className="text-[10.5px] text-[#8E95A2]">{formatBytes(st.officeBytes)}</span>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5">
+                  <div className="text-[11px] text-[#71717A]">图表与可视报告</div>
+                  <div className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="font-mono text-sm font-semibold text-indigo-700">{st.visualCount} 份</span>
+                    <span className="text-[10.5px] text-[#8E95A2]">{formatBytes(st.visualBytes)}</span>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5">
+                  <div className="text-[11px] text-[#71717A]">文本与代码脚本</div>
+                  <div className="mt-0.5 flex items-baseline gap-1.5">
+                    <span className="font-mono text-sm font-semibold text-[#52525B]">{st.codeCount} 份</span>
+                    <span className="text-[10.5px] text-[#8E95A2]">{formatBytes(st.codeBytes)}</span>
+                  </div>
+                </div>
+              </div>
+            )
+          })()}
+
+          {/* Multi-filter strip (File type pills) + Batch ZIP & Delete bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-white px-4 py-2.5 text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               {[
@@ -799,6 +838,31 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 >
                   <Download className="h-3 w-3" />
                   {batchZipping ? '打包中...' : '打包下载 ZIP'}
+                </button>
+                <button
+                  type="button"
+                  disabled={batchDeleting}
+                  onClick={async () => {
+                    if (!window.confirm(`确认批量删除已勾选的 ${selectedArtIds.length} 个交付文件并回收存储空间？此操作不可撤销。`)) return
+                    setBatchDeleting(true)
+                    try {
+                      const res = await apiJSON<{ deleted_count: number; freed_bytes: number }>('/api/v1/artifacts/batch-delete', {
+                        method: 'POST',
+                        body: JSON.stringify({ artifact_ids: selectedArtIds }),
+                      })
+                      notify(`已批量清理 ${res.deleted_count} 个文件，释放 ${formatBytes(res.freed_bytes || 0)}`)
+                      setSelectedArtIds([])
+                      refreshAll()
+                    } catch (e: any) {
+                      notify('批量删除失败：' + (e?.message || '请稍后重试'))
+                    } finally {
+                      setBatchDeleting(false)
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  {batchDeleting ? '删除中...' : '批量删除'}
                 </button>
                 <button
                   type="button"

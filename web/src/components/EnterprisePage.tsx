@@ -3379,6 +3379,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           batch_review_kb_docs: '批量复核知识库制度文档',
           request_quota_topup: '员工提交临时提额申请',
           broadcast_im_announcement: '企业三端办公群一键公告广播',
+          batch_delete_artifacts: '批量删除沙箱交付产物',
         }
         const QUICK_FILTERS = [
           { label: '全部记录', kw: '', sec: false },

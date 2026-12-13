@@ -43,8 +43,8 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				return false, "super_admin", "该企业级系统治理操作仅限企业超级管理员执行"
 			}
 		}
-		if strings.HasPrefix(path, "/api/v1/channels/") && (method == http.MethodPut || strings.Contains(path, "/longconn/")) {
-			return false, "super_admin", "修改三端 IM 通道密钥、配置与免公网长连接启停仅限企业超级管理员执行"
+		if strings.HasPrefix(path, "/api/v1/channels/") && (method == http.MethodPut || strings.Contains(path, "/longconn/") || path == "/api/v1/channels/broadcast") {
+			return false, "super_admin", "修改三端 IM 通道密钥、免公网长连接启停与全员公告广播仅限企业超级管理员执行"
 		}
 		if strings.HasPrefix(path, "/api/v1/skills/") && strings.HasSuffix(path, "/override-risk") {
 			return false, "super_admin", "高危安全扫描阻断技能的特批放行仅限企业超级管理员执行"
@@ -112,7 +112,6 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				path == "/api/v1/connectors/stats" ||
 				path == "/api/v1/channels/bridge-status" ||
 				path == "/api/v1/channels/longconn/status" ||
-				path == "/api/v1/channels/broadcast" ||
 				path == "/api/v1/approvals/policy" ||
 				path == "/api/v1/runtimes" ||
 				path == "/api/v1/system/diagnostics" ||

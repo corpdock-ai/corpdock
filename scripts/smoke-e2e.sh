@@ -869,6 +869,14 @@ c, b, _ = http_req("POST", "/api/v1/channels/broadcast", token=t_admin, body={"t
 bc80 = json.loads(b) if c == 200 else {}
 check("admin tri-IM broadcast dry-run inspects all 3 IM platforms safely -> 200", c == 200 and bc80.get("dry_run") is True and bc80.get("total_count") == 3, f"status={c}")
 
+# 16r. Sprint 81: Artifacts Batch-Delete Validation & Ownership Guard
+c, b, _ = http_req("POST", "/api/v1/artifacts/batch-delete", token=t_admin, body={"artifact_ids": []})
+check("artifacts batch-delete rejects empty selection -> 400", c == 400, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/artifacts/batch-delete", token=t_admin, body={"artifact_ids": ["art-nonexistent-smoke"]})
+bd81 = json.loads(b) if c == 200 else {}
+check("artifacts batch-delete handles non-existent IDs idempotently -> 200", c == 200 and bd81.get("deleted_count") == 0, f"status={c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
