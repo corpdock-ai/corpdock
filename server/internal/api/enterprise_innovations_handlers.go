@@ -1881,7 +1881,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.129",
+		"version":     "0.1.130",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -2665,5 +2665,100 @@ func (s *Server) handleArchiveArtifactToKB(w http.ResponseWriter, r *http.Reques
 		"kb_id":       kbID,
 		"filename":    targetName,
 		"status":      "indexed",
+	})
+}
+
+// ==================== 14. TRI-IM BATCH HEALTH CHECK (FEISHU / DINGTALK / WECOM) ====================
+
+// handleTriIMHealthCheck evaluates configuration readiness, bound employee count, encrypted secret presence,
+// outbound webhook readiness, and live bridge metrics across Feishu, DingTalk, and WeCom in one atomic call.
+func (s *Server) handleTriIMHealthCheck(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅限部门主管或企业超级管理员巡检三端 IM 连通状态"})
+		return
+	}
+
+	type imItem struct {
+		Platform        string   `json:"platform"`
+		Label           string   `json:"label"`
+		Status          string   `json:"status"` // ready | partial | unconfigured
+		Enabled         bool     `json:"enabled"`
+		HasAppID        bool     `json:"has_app_id"`
+		HasSecret       bool     `json:"has_secret"`
+		HasOutbound     bool     `json:"has_outbound_webhook"`
+		BoundUsers      int      `json:"bound_users"`
+		InboundCount    int64    `json:"inbound_count"`
+		OutboundCount   int64    `json:"outbound_count"`
+		MissingItems    []string `json:"missing_items"`
+	}
+
+	platforms := []struct {
+		id    string
+		label string
+	}{
+		{"feishu", "飞书自建应用"},
+		{"dingtalk", "钉钉企业应用"},
+		{"wecom", "企业微信机器人"},
+	}
+
+	items := make([]imItem, 0, 3)
+	readyCount := 0
+	for _, pl := range platforms {
+		it := imItem{
+			Platform:     pl.id,
+			Label:        pl.label,
+			Status:       "unconfigured",
+			MissingItems: []string{},
+		}
+		if s.store != nil && s.store.Pool != nil {
+			var appID, secEnc, outEnc string
+			var enabled bool
+			if err := s.store.Pool.QueryRow(ctx, `
+				SELECT COALESCE(app_id,''), COALESCE(app_secret_encrypted,''), COALESCE(outbound_webhook_enc,''), enabled
+				FROM channel_configs WHERE platform=$1
+			`, pl.id).Scan(&appID, &secEnc, &outEnc, &enabled); err == nil {
+				it.Enabled = enabled
+				it.HasAppID = strings.TrimSpace(appID) != ""
+				it.HasSecret = strings.TrimSpace(secEnc) != ""
+				it.HasOutbound = strings.TrimSpace(outEnc) != ""
+			}
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM user_im_bindings WHERE platform=$1`, pl.id).Scan(&it.BoundUsers)
+		}
+		if s.imManager != nil {
+			st := s.imManager.Snapshot(pl.id)
+			it.InboundCount = st.InboundMessages
+			it.OutboundCount = st.OutboundMessages
+		}
+
+		if !it.HasAppID {
+			it.MissingItems = append(it.MissingItems, "待填 App ID")
+		}
+		if !it.HasSecret {
+			it.MissingItems = append(it.MissingItems, "待填应用密钥")
+		}
+		if !it.HasOutbound {
+			it.MissingItems = append(it.MissingItems, "待配群机器人推送 Webhook")
+		}
+		if !it.Enabled {
+			it.MissingItems = append(it.MissingItems, "尚未勾选启用开关")
+		}
+
+		if it.Enabled && ((it.HasAppID && it.HasSecret) || it.HasOutbound) {
+			it.Status = "ready"
+			readyCount++
+		} else if it.HasAppID || it.HasSecret || it.HasOutbound || it.BoundUsers > 0 {
+			it.Status = "partial"
+		}
+		items = append(items, it)
+	}
+
+	s.audit(ctx, r, "tri_im_health_check", "channel", "all", map[string]any{"ready_count": readyCount})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"checked_at":  time.Now().Format(time.RFC3339),
+		"ready_count": readyCount,
+		"total_count": len(items),
+		"items":       items,
 	})
 }

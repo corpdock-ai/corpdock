@@ -565,6 +565,13 @@ check("sales blocked archiving artifact into kb-finance -> 403", c == 403, f"got
 c, b, _ = http_req("POST", "/api/v1/artifacts/art-nonexistent/archive-to-kb", token=t_admin, body={"kb_id": ""})
 check("admin artifact archive-to-kb rejects empty kb_id -> 400", c == 400, f"got {c}")
 
+c, b, _ = http_req("POST", "/api/v1/channels/health-check", token=t_fin)
+check("member blocked on tri-IM health-check -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/channels/health-check", token=t_admin)
+imh = json.loads(b) if c == 200 else {}
+check("admin tri-IM health-check evaluates feishu/dingtalk/wecom -> 200", c == 200 and imh.get("total_count") == 3 and len(imh.get("items", [])) == 3, f"status={c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

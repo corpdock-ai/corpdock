@@ -60,6 +60,20 @@ const OFFICE_AUTO_TEMPLATES = [
     cron: '0 9 1 * *',
     prompt: '请检查本月公司最新制度变更与常见问答盲区，列出需要行政/财务补充更新的 3 项清单。',
   },
+  {
+    label: '安全与额度周报',
+    name: '每周一 09:00 企业 AI 安全与成本周报',
+    preset: 'weekly_mon',
+    cron: '0 9 * * 1',
+    prompt: '请汇总上周企业 AI 使用量、各部门预算使用进度、越权拦截与敏感信息脱敏记录，生成一份发给管理层的 5 条核心周报。',
+  },
+  {
+    label: '制度到期复核提醒',
+    name: '每周五 17:00 知识库制度复核与盲区提醒',
+    preset: 'weekly_fri',
+    cron: '0 17 * * 5',
+    prompt: '请盘点即将到期复核的企业制度文档和本周员工高频未命中的提问盲区，生成责任人待办清单并推送管理群。',
+  },
 ]
 
 export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props) {

@@ -89,6 +89,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [channelOutboundURLs, setChannelOutboundURLs] = useState<Record<string, string>>({})
   const [channelOutboundSigns, setChannelOutboundSigns] = useState<Record<string, string>>({})
   const [channelTestRes, setChannelTestRes] = useState<Record<string, { ok: boolean; configured?: boolean; latency_ms?: number; message: string }>>({})
+  const [triHealthBusy, setTriHealthBusy] = useState(false)
+  const [triHealthRes, setTriHealthRes] = useState<{
+    ready_count: number
+    total_count: number
+    items: Array<{
+      platform: string
+      label: string
+      status: string
+      bound_users: number
+      missing_items: string[]
+    }>
+  } | null>(null)
   const [channelTesting, setChannelTesting] = useState<string>('')
   const [channelSending, setChannelSending] = useState<string>('')
   const [bridgePlatforms, setBridgePlatforms] = useState<any[]>([])
@@ -823,8 +835,55 @@ export default function EnterprisePage({ section, agents, models, departments, o
           <div className="rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold text-[#0B7A56]">三端办公群 3 分钟快速接入说明（飞书 / 钉钉免公网 IP）</div>
-              <span className="text-[11px] text-[#52525B]">填好 App ID 与 Secret 点击「保存配置」→「连通真测」即可上线</span>
+              <div className="flex items-center gap-2">
+                <span className="hidden text-[11px] text-[#52525B] md:inline">填好 App ID 与 Secret 点击「保存配置」→「连通真测」即可上线</span>
+                <button
+                  type="button"
+                  disabled={triHealthBusy}
+                  onClick={async () => {
+                    setTriHealthBusy(true)
+                    try {
+                      const res = await apiJSON<any>('/api/v1/channels/health-check', { method: 'POST' })
+                      setTriHealthRes(res)
+                      notify(`三端 IM 巡检完成：${res.ready_count}/${res.total_count} 端已就绪`)
+                    } catch (e: any) {
+                      notify('三端巡检失败：' + (e?.message || '请稍后重试'))
+                    } finally {
+                      setTriHealthBusy(false)
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  {triHealthBusy ? '巡检中...' : '一键巡检三端状态'}
+                </button>
+              </div>
             </div>
+            {triHealthRes && (
+              <div className="mt-2.5 grid gap-2 rounded-xl border border-[#C5E6D8] bg-white p-3 md:grid-cols-3">
+                {triHealthRes.items.map((it) => (
+                  <div key={it.platform} className="space-y-1 text-[11px]">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-semibold text-[#18181B]">{it.label}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          it.status === 'ready'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : it.status === 'partial'
+                              ? 'bg-amber-50 text-amber-700'
+                              : 'bg-[#F2F3F5] text-[#4E5969]'
+                        }`}
+                      >
+                        {it.status === 'ready' ? '已就绪' : it.status === 'partial' ? '部分配置' : '待接入'}
+                      </span>
+                    </div>
+                    <div className="text-[10.5px] text-[#71717A]">
+                      已绑定 {it.bound_users} 人 · {it.missing_items.length > 0 ? it.missing_items.slice(0, 2).join(' / ') : '核心参数齐全'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="mt-2.5 grid gap-2.5 text-[11px] text-[#3F3F46] md:grid-cols-3">
               <div className="rounded-xl border border-black/[0.06] bg-white p-3">
                 <div className="font-semibold text-[#18181B]">1. 飞书自建应用</div>
@@ -2760,6 +2819,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           import_enterprise_backup: '安全合并导入企业备份',
           export_compliance_report: '签发 AI 安全合规自检报告',
           archive_artifact_to_kb: '沙箱文件一键归档入知识库',
+          tri_im_health_check: '三端 IM 连通性一键巡检',
           update_security_center: '安全策略调整',
           agent_dispatch: '三端办公群下发',
           executive_report_push: '经营简报推送',

@@ -320,6 +320,7 @@ func NewServer(
 
 	mux.HandleFunc("GET /api/v1/channels", s.handleListChannels)
 	mux.HandleFunc("GET /api/v1/channels/bridge-status", s.handleChannelBridgeStatus)
+	mux.HandleFunc("POST /api/v1/channels/health-check", s.handleTriIMHealthCheck)
 	mux.HandleFunc("PUT /api/v1/channels/{platform}", s.handleUpdateChannel)
 	mux.HandleFunc("GET /api/v1/channels/{platform}/webhook", s.handleChannelWebhookGet)
 	mux.HandleFunc("POST /api/v1/channels/{platform}/webhook", s.handleChannelWebhookPost)
@@ -445,7 +446,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.129",
+		"version":        "0.1.130",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

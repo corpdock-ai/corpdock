@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.130] - 2026-12-13
+
+### Added
+- **三端 IM 连通性一键巡检（`POST /api/v1/channels/health-check`）**：一次性实时诊断飞书、钉钉、企业微信的启用状态、App ID / 密文密钥 / 群机器人 Webhook 齐备度与已绑定员工数，在「IM 与网页嵌入」页顶部一键呈现缺失项清单。
+- **定时任务 5 大中小企业开箱模板**：在原有每日早报、周五周报、月度制度巡检基础上，新增「安全与额度周报」与「制度到期复核提醒」模板，支持 1 键定时推送三端管理群。
+- **端到端冒烟扩充至 108 项**：新增三端 IM 一键巡检的普通员工越权拦截与管理员全量返回验证。
+
 ## [0.1.129] - 2026-12-13
 
 ### Added
