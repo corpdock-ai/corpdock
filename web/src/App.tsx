@@ -1252,6 +1252,7 @@ export default function App() {
           {nav === 'automations' && (
             <AutomationsPage
               agents={agents}
+              currentUserRole={currentUser?.role}
               onJumpToSessionTrace={() => openSettings('traces_audit')}
             />
           )}

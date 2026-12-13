@@ -61,6 +61,7 @@ function statusLabelCN(s?: string): string {
 
 interface Props {
   agents: AgentItem[]
+  currentUserRole?: string
   onJumpToSessionTrace: (sessionId: string) => void
 }
 
@@ -112,7 +113,8 @@ const OFFICE_AUTO_TEMPLATES = [
   },
 ]
 
-export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props) {
+export default function AutomationsPage({ agents, currentUserRole, onJumpToSessionTrace }: Props) {
+  const canManageAuto = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [items, setItems] = useState<AutomationItem[]>([])
   const [toast, setToast] = useState('')
   const [runningId, setRunningId] = useState('')
@@ -338,13 +340,15 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
               {toast}
             </span>
           )}
-          <button
-            onClick={openCreate}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
-          >
-            <Plus className="h-4 w-4" />
-            新建定时任务
-          </button>
+          {canManageAuto && (
+            <button
+              onClick={openCreate}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
+            >
+              <Plus className="h-4 w-4" />
+              新建定时任务
+            </button>
+          )}
         </div>
       </div>
 
@@ -512,14 +516,16 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F3F5] pt-3">
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  onClick={() => runNow(a)}
-                  disabled={runningId === a.id}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-                >
-                  <Play className="h-3 w-3" />
-                  {runningId === a.id ? '执行中...' : '立即试跑'}
-                </button>
+                {canManageAuto && (
+                  <button
+                    onClick={() => runNow(a)}
+                    disabled={runningId === a.id}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                  >
+                    <Play className="h-3 w-3" />
+                    {runningId === a.id ? '执行中...' : '立即试跑'}
+                  </button>
+                )}
                 <button
                   onClick={() => openRuns(a)}
                   className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
@@ -527,7 +533,7 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                   <History className="h-3 w-3" />
                   运行日志 ({a.run_count ?? 0})
                 </button>
-                {(a.webhook_targets || []).length > 0 && (
+                {canManageAuto && (a.webhook_targets || []).length > 0 && (
                   <button
                     onClick={() => testWebhook(a)}
                     className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
@@ -537,33 +543,35 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
                   </button>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => openClone(a)}
-                  title="一键克隆此定时任务配置给其他部门使用"
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                >
-                  <Copy className="h-3 w-3" />
-                  克隆
-                </button>
-                <button
-                  onClick={() => openEdit(a)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                >
-                  <Pencil className="h-3 w-3" />
-                  编辑
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeAutomation(a)}
-                  aria-label={`删除定时任务 ${a.name}`}
-                  title="删除该定时任务"
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50"
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
+              {canManageAuto && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openClone(a)}
+                    title="一键克隆此定时任务配置给其他部门使用"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  >
+                    <Copy className="h-3 w-3" />
+                    克隆
+                  </button>
+                  <button
+                    onClick={() => openEdit(a)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeAutomation(a)}
+                    aria-label={`删除定时任务 ${a.name}`}
+                    title="删除该定时任务"
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         ))}

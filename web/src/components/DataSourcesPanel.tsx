@@ -48,9 +48,11 @@ interface SQLDataSourceItem {
 
 interface Props {
   departments: DepartmentItem[]
+  currentUserRole?: string
 }
 
-export default function DataSourcesPanel({ departments }: Props) {
+export default function DataSourcesPanel({ departments, currentUserRole }: Props) {
+  const canManageDS = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [items, setItems] = useState<SQLDataSourceItem[]>([])
   const [name, setName] = useState('')
   const [dsn, setDsn] = useState('')
@@ -275,7 +277,8 @@ export default function DataSourcesPanel({ departments }: Props) {
         )}
       </div>
 
-      {/* Create Form */}
+      {/* Create Form (Admins only) */}
+      {canManageDS && (
       <form onSubmit={handleCreate} className="space-y-4 rounded-xl border border-[#EAECEF] bg-white p-5 text-xs">
         <div className="flex items-center justify-between">
           <div className="font-semibold text-[#1D2129]">登记新的 PostgreSQL 只读业务库</div>
@@ -393,6 +396,7 @@ export default function DataSourcesPanel({ departments }: Props) {
           </button>
         </div>
       </form>
+      )}
 
       {/* Registered Data Sources List */}
       <div className="grid gap-4 md:grid-cols-2">
@@ -445,14 +449,16 @@ export default function DataSourcesPanel({ departments }: Props) {
                       <Zap className="h-3.5 w-3.5" />
                       {testingId === ds.id ? '探测中...' : '只读真测'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(ds)}
-                      className="rounded-lg p-1.5 text-[#86909C] hover:bg-rose-50 hover:text-rose-600"
-                      title="删除数据源"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {canManageDS && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(ds)}
+                        className="rounded-lg p-1.5 text-[#86909C] hover:bg-rose-50 hover:text-rose-600"
+                        title="删除数据源"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 

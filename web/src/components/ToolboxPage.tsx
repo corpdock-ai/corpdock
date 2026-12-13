@@ -86,7 +86,9 @@ export default function ToolboxPage({
             onReloadGlobal={onReloadGlobal}
           />
         )}
-        {effectiveTab === 'datasources' && <DataSourcesPanel departments={departments} />}
+        {effectiveTab === 'datasources' && (
+          <DataSourcesPanel departments={departments} currentUserRole={currentUserRole} />
+        )}
         {effectiveTab === 'evals' && isAdmin && <EvalWorkbench />}
         {effectiveTab === 'commands' && (
           <CommandsMemoryPage kbs={kbs} initialTab="commands" hideTabs currentUserRole={currentUserRole} />
