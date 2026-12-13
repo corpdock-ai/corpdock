@@ -12,6 +12,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { apiJSON, downloadWithAuth } from '../lib/api'
+import { formatApprovalIntent } from '../lib/agentRuntime'
 
 interface ApprovalPolicyState {
   auto_approve_read_only: boolean
@@ -464,6 +465,40 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                   </button>
                 </div>
               )}
+              {selectedIds.length === 0 && (() => {
+                const staleIds = pendingItems
+                  .filter((x) => Date.now() - new Date(x.created_at).getTime() >= 24 * 3600 * 1000)
+                  .map((x) => x.id)
+                if (staleIds.length === 0) return null
+                return (
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    onClick={async () => {
+                      setBatchBusy(true)
+                      try {
+                        await apiJSON('/api/v1/approvals/batch-decide', {
+                          method: 'POST',
+                          body: JSON.stringify({
+                            ids: staleIds,
+                            approved: false,
+                            review_note: '超过 24 小时未处理自动超时关闭',
+                          }),
+                        })
+                        notify(`已一键清理 ${staleIds.length} 条超 24 小时滞留审批单`)
+                        await loadApprovals()
+                      } catch (e: any) {
+                        notify(e?.message || '清理超时单失败')
+                      } finally {
+                        setBatchBusy(false)
+                      }
+                    }}
+                    className="rounded-md border border-rose-200 bg-rose-50/80 px-2 py-0.5 text-[10.5px] font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    清理超 24h 滞留单 ({staleIds.length})
+                  </button>
+                )
+              })()}
             </div>
           )}
         </div>
@@ -604,9 +639,34 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                       )
                     })()
                   ) : (
-                    <pre className="max-h-32 overflow-auto rounded-lg border border-[#EAECEF] bg-[#FAFAFB] p-2.5 font-mono text-[11px] text-[#1D2129]">
-                      {formatArgs(ap.tool_args)}
-                    </pre>
+                    (() => {
+                      const intent = formatApprovalIntent(ap.tool_name, ap.tool_args, ap.skill_slug)
+                      return (
+                        <div className="space-y-1.5">
+                          <div className="rounded-lg border border-[#EAECEF] bg-white px-3 py-2">
+                            <div className="text-[11.5px] font-medium text-[#1D2129]">{intent.headline}</div>
+                            {intent.details.length > 0 && (
+                              <div className="mt-1 space-y-0.5">
+                                {intent.details.map((d, di) => (
+                                  <div key={di} className="flex items-baseline gap-1.5 text-[11px]">
+                                    <span className="shrink-0 text-[#86909C]">{d.label}：</span>
+                                    <span className="break-all font-mono text-[#27272A]">{d.value}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <details className="group">
+                            <summary className="cursor-pointer select-none text-[10.5px] text-[#86909C] hover:text-[#1D2129]">
+                              查看原始 JSON 参数
+                            </summary>
+                            <pre className="mt-1 max-h-32 overflow-auto rounded-lg border border-[#EAECEF] bg-[#FAFAFB] p-2.5 font-mono text-[11px] text-[#1D2129]">
+                              {formatArgs(ap.tool_args)}
+                            </pre>
+                          </details>
+                        </div>
+                      )
+                    })()
                   )}
 
                   {isPending ? (

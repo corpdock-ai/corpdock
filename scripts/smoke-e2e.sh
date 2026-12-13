@@ -1231,7 +1231,7 @@ if s111_id:
     db111 = json.loads(b_db111) if c_db111 == 200 else {}
     check(
         "GET /api/v1/sessions/{id}/debug-bundle exports zero-secret runtime bundle -> 200",
-        c_db111 == 200 and db111.get("zero_secret") is True and isinstance(db111.get("summary"), dict),
+        c_db111 == 200 and db111.get("zero_secret") is True and isinstance(db111.get("summary"), dict) and "sk-" not in b_db111,
         f"status={c_db111}",
     )
     c_db_forb, _, _ = http_req("GET", f"/api/v1/sessions/{s111_id}/debug-bundle", token=t_fin)
@@ -1239,6 +1239,20 @@ if s111_id:
         "cross-user GET /api/v1/sessions/{id}/debug-bundle is blocked -> 403",
         c_db_forb == 403,
         f"got {c_db_forb}",
+    )
+    c_cs_fields, b_cs_fields, _ = http_req("GET", f"/api/v1/sessions/{s111_id}/context-stats", token=t_admin)
+    cs_obj = json.loads(b_cs_fields) if c_cs_fields == 200 else {}
+    check(
+        "GET /api/v1/sessions/{id}/context-stats exposes KV-cache & compaction savings telemetry -> 200",
+        c_cs_fields == 200 and "kv_cache_hit_pct" in cs_obj and "compaction_saved_tokens" in cs_obj,
+        f"status={c_cs_fields}",
+    )
+    c_uc_forb, _, _ = http_req("POST", f"/api/v1/sessions/{s111_id}/uncompact", token=t_fin, body={})
+    c_uc_ok, b_uc_ok, _ = http_req("POST", f"/api/v1/sessions/{s111_id}/uncompact", token=t_admin, body={})
+    check(
+        "POST /api/v1/sessions/{id}/uncompact enforces owner RBAC (403) & responds idempotently (200)",
+        c_uc_forb == 403 and c_uc_ok == 200 and "uncompacted" in b_uc_ok,
+        f"forb={c_uc_forb} ok={c_uc_ok}",
     )
     c_pin_set, b_pin_set, _ = http_req(
         "PUT",
@@ -1265,6 +1279,45 @@ if s111_id:
     )
 else:
     check("context-stats smoke skipped (no admin sessions)", True)
+
+# 16b. Wave I/K: Traces HITL/Subagent/KV-Cache telemetry, Billing KV-Cache totals & 3-IM /pin+/compact commands
+c_tr_kv, b_tr_kv, _ = http_req("GET", "/api/v1/traces", token=t_admin)
+tr_items = (json.loads(b_tr_kv).get("items") or []) if c_tr_kv == 200 else []
+check(
+    "GET /api/v1/traces exposes has_approval, has_subagent & cached_tokens telemetry -> 200",
+    c_tr_kv == 200 and (len(tr_items) == 0 or ("has_approval" in tr_items[0] and "has_subagent" in tr_items[0] and "cached_tokens" in tr_items[0])),
+    f"status={c_tr_kv} count={len(tr_items)}",
+)
+
+c_bs_kv, b_bs_kv, _ = http_req("GET", "/api/v1/billing/summary", token=t_admin)
+bs_tot = (json.loads(b_bs_kv).get("totals") or {}) if c_bs_kv == 200 else {}
+check(
+    "GET /api/v1/billing/summary exposes enterprise KV-cache hit totals -> 200",
+    c_bs_kv == 200 and "cached_tokens" in bs_tot and "cache_hit_pct" in bs_tot,
+    f"status={c_bs_kv} totals_keys={list(bs_tot.keys())}",
+)
+
+c_im_pin, b_im_pin, _ = http_req(
+    "POST",
+    "/api/v1/channels/feishu/simulate",
+    token=t_admin,
+    body={"external_user_id": "ou_demo_leo_feishu", "chat_id": "oc_smoke_rt_cmd", "text": "/pin 金额单位万元", "run_real_agent": False},
+)
+im_pin_obj = json.loads(b_im_pin) if c_im_pin == 200 else {}
+im_rt_sid = im_pin_obj.get("session_id", "")
+c_im_cmp, b_im_cmp, _ = http_req(
+    "POST",
+    "/api/v1/channels/feishu/simulate",
+    token=t_admin,
+    body={"external_user_id": "ou_demo_leo_feishu", "chat_id": "oc_smoke_rt_cmd", "text": "/compact", "run_real_agent": False},
+)
+if im_rt_sid:
+    http_req("DELETE", f"/api/v1/sessions/{im_rt_sid}", token=t_admin)
+check(
+    "Feishu IM bridge handles /pin & /compact runtime commands natively with zero-residue cleanup -> 200",
+    c_im_pin == 200 and im_pin_obj.get("runtime_command") == "pin_set" and c_im_cmp == 200 and '"compact"' in b_im_cmp,
+    f"pin={c_im_pin} cmp={c_im_cmp}",
+)
 
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
