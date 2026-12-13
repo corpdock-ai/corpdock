@@ -71,13 +71,15 @@ interface SkillCategory {
 
 interface Props {
   departments: DepartmentItem[]
+  currentUserRole?: string
   onReloadGlobal: () => void
   onTrySkill?: (skill: SkillItem) => void
 }
 
 type SkillsTab = 'list' | 'featured' | 'categories' | 'policies' | 'member' | 'stats'
 
-export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: Props) {
+export default function SkillsPage({ departments, currentUserRole, onReloadGlobal, onTrySkill }: Props) {
+  const canManageSkills = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [tab, setTab] = useState<SkillsTab>('list')
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [categories, setCategories] = useState<SkillCategory[]>([])
@@ -185,8 +187,14 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
   }, [])
 
   useEffect(() => {
-    if (tab === 'stats') loadStats(statsDays).catch(() => {})
-  }, [tab, statsDays])
+    if (!canManageSkills && tab !== 'list' && tab !== 'member') {
+      setTab('list')
+    }
+  }, [canManageSkills, tab])
+
+  useEffect(() => {
+    if (tab === 'stats' && canManageSkills) loadStats(statsDays).catch(() => {})
+  }, [tab, statsDays, canManageSkills])
 
   async function openSkillIDE(sk: SkillItem) {
     const detail = await apiJSON<any>(`/api/v1/skills/${sk.id}`)
@@ -524,15 +532,17 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
               {toast}
             </span>
           )}
-          <button
-            type="button"
-            disabled={rescanningAll || skills.length === 0}
-            onClick={handleRescanAllSkills}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-45"
-          >
-            <ShieldCheck className={`h-3.5 w-3.5 ${rescanningAll ? 'animate-pulse text-[#0D9468]' : ''}`} />
-            {rescanningAll ? '复扫中...' : '全量安全复扫'}
-          </button>
+          {canManageSkills && (
+            <button
+              type="button"
+              disabled={rescanningAll || skills.length === 0}
+              onClick={handleRescanAllSkills}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-45"
+            >
+              <ShieldCheck className={`h-3.5 w-3.5 ${rescanningAll ? 'animate-pulse text-[#0D9468]' : ''}`} />
+              {rescanningAll ? '复扫中...' : '全量安全复扫'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -553,39 +563,45 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
             <Download className="h-3.5 w-3.5" />
             导出技能手册
           </button>
-          <button
-            onClick={() => {
-              setCreateMode('template')
-              setShowCreate(true)
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56] hover:bg-[#D1FAE5]"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            企业场景模板库
-          </button>
-          <button
-            onClick={() => {
-              setCreateMode('zip')
-              setShowCreate(true)
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0B7A56]"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            上传 / 新建技能包
-          </button>
+          {canManageSkills && (
+            <>
+              <button
+                onClick={() => {
+                  setCreateMode('template')
+                  setShowCreate(true)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56] hover:bg-[#D1FAE5]"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                企业场景模板库
+              </button>
+              <button
+                onClick={() => {
+                  setCreateMode('zip')
+                  setShowCreate(true)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0B7A56]"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                上传 / 新建技能包
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Enterprise Skill Governance 6 Tabs */}
+      {/* Enterprise Skill Governance Tabs */}
       <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB]">
         {[
-          { id: 'list', label: `技能列表 (${skills.length})` },
-          { id: 'featured', label: `精选技能管理 (${featuredSkills.length})` },
-          { id: 'categories', label: `分类管理 (${l2Cats.length})` },
-          { id: 'policies', label: '技能下发策略' },
-          { id: 'member', label: '成员自定义技能' },
-          { id: 'stats', label: '技能调用统计' },
-        ].map((t) => (
+          { id: 'list', label: `技能列表 (${skills.length})`, adminOnly: false },
+          { id: 'featured', label: `精选技能管理 (${featuredSkills.length})`, adminOnly: true },
+          { id: 'categories', label: `分类管理 (${l2Cats.length})`, adminOnly: true },
+          { id: 'policies', label: '技能下发策略', adminOnly: true },
+          { id: 'member', label: '成员自定义技能', adminOnly: false },
+          { id: 'stats', label: '技能调用统计', adminOnly: true },
+        ]
+          .filter((t) => !t.adminOnly || canManageSkills)
+          .map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id as SkillsTab)}

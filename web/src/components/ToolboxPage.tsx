@@ -24,7 +24,11 @@ export default function ToolboxPage({
   onReloadGlobal,
   onTrySkill,
 }: Props) {
-  const [tab, setTab] = useState<'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'>(initialTab)
+  const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
+  const [tab, setTab] = useState<'skills' | 'connectors' | 'datasources' | 'evals' | 'commands'>(
+    !isAdmin && initialTab === 'evals' ? 'skills' : initialTab,
+  )
+  const effectiveTab = !isAdmin && tab === 'evals' ? 'skills' : tab
 
   return (
     <div className="flex h-full flex-col">
@@ -38,14 +42,16 @@ export default function ToolboxPage({
         </div>
         <div className="inline-flex flex-wrap rounded-xl border border-black/[0.07] bg-[#F8F9FA] p-1">
           {[
-            { id: 'skills', label: '业务技能', icon: Sparkles },
-            { id: 'connectors', label: '外部连接', icon: Plug },
-            { id: 'datasources', label: '数据查询', icon: Database },
-            { id: 'evals', label: '效果评测', icon: FlaskConical },
-            { id: 'commands', label: '常用指令', icon: Terminal },
-          ].map((item) => {
+            { id: 'skills', label: '业务技能', icon: Sparkles, adminOnly: false },
+            { id: 'connectors', label: '外部连接', icon: Plug, adminOnly: false },
+            { id: 'datasources', label: '数据查询', icon: Database, adminOnly: false },
+            { id: 'evals', label: '效果评测', icon: FlaskConical, adminOnly: true },
+            { id: 'commands', label: '常用指令', icon: Terminal, adminOnly: false },
+          ]
+            .filter((item) => !item.adminOnly || isAdmin)
+            .map((item) => {
             const Icon = item.icon
-            const active = tab === item.id
+            const active = effectiveTab === item.id
             return (
               <button
                 key={item.id}
@@ -65,17 +71,24 @@ export default function ToolboxPage({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === 'skills' && <SkillsPage departments={departments} onReloadGlobal={onReloadGlobal} onTrySkill={onTrySkill} />}
-        {tab === 'connectors' && (
+        {effectiveTab === 'skills' && (
+          <SkillsPage
+            departments={departments}
+            currentUserRole={currentUserRole}
+            onReloadGlobal={onReloadGlobal}
+            onTrySkill={onTrySkill}
+          />
+        )}
+        {effectiveTab === 'connectors' && (
           <ConnectorsPage
             departments={departments}
             currentUserRole={currentUserRole}
             onReloadGlobal={onReloadGlobal}
           />
         )}
-        {tab === 'datasources' && <DataSourcesPanel departments={departments} />}
-        {tab === 'evals' && <EvalWorkbench />}
-        {tab === 'commands' && <CommandsMemoryPage kbs={kbs} initialTab="commands" hideTabs />}
+        {effectiveTab === 'datasources' && <DataSourcesPanel departments={departments} />}
+        {effectiveTab === 'evals' && isAdmin && <EvalWorkbench />}
+        {effectiveTab === 'commands' && <CommandsMemoryPage kbs={kbs} initialTab="commands" hideTabs />}
       </div>
     </div>
   )
