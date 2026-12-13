@@ -86,6 +86,7 @@ import {
 import { OFFICE_PROMPT_CATEGORIES, OFFICE_PROMPT_TEMPLATES } from '../lib/promptTemplates'
 import { buildContextualFollowups, formatAnswerWithAttribution } from '../lib/chatFollowups'
 import {
+  classifyAutoResumePrompt,
   countPendingApprovals,
   extractLatestTodoPlan,
   formatApprovalIntent,
@@ -385,6 +386,7 @@ function ApprovalCard({
       setTrustedApplied(approved && trustSession)
       setEditedApplied(Boolean(data.args_edited))
       setEditingArgs(false)
+      setShowRawJson(false)
       setResultText(String(data.output || data.message || (approved ? '已确认执行' : '已取消操作')))
       onResolved?.()
       if (data.resume_prompt && onResume) {
@@ -450,7 +452,7 @@ function ApprovalCard({
         )
         return (
           <div className="mt-2 space-y-1.5">
-            {/* Human-Readable Intent Preview (LangGraph HITL UX best practice) */}
+            {/* Human-Readable Intent Preview */}
             {!editingArgs && (
               <div className="rounded-lg border border-black/[0.06] bg-white/90 px-3 py-2">
                 <div className="text-[11.5px] font-semibold text-[#18181B]">{intent.headline}</div>
@@ -2575,6 +2577,32 @@ export default function AgentChatPanel({
                   return <ExecutionTraceGroup key={idx} items={traceGrp.items} defaultOpen={traceGrp.defaultOpen} />
                 }
                 if (b.kind === 'user') {
+                  const autoResume = classifyAutoResumePrompt(b.content)
+                  if (autoResume) {
+                    return (
+                      <div key={idx} id={`chat-turn-${idx}`} className="my-1 flex justify-center">
+                        <details className="w-full max-w-[92%] text-center">
+                          <summary
+                            className={`inline-flex cursor-pointer list-none items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                              autoResume.approved
+                                ? 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56] hover:bg-[#EEF7F3]'
+                                : 'border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-50'
+                            }`}
+                          >
+                            {autoResume.approved ? (
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                            ) : (
+                              <ShieldAlert className="h-3 w-3 shrink-0" />
+                            )}
+                            <span>{autoResume.label}</span>
+                          </summary>
+                          <pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl border border-black/[0.06] bg-[#FAFAFB] p-3 text-left font-mono text-[11px] text-[#52525B]">
+                            {b.content}
+                          </pre>
+                        </details>
+                      </div>
+                    )
+                  }
                   const parsed = parseUserAttachments(b.content)
                   const isEditingThis = editingUserIdx === idx
                   return (

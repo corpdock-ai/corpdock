@@ -520,3 +520,23 @@ export function formatTodoPlanMarkdown(items: ParsedTodoItem[]): string {
     })
     .join('\n')
 }
+
+export interface AutoResumeSummary {
+  approved: boolean
+  edited: boolean
+  label: string
+}
+
+export function classifyAutoResumePrompt(text: string): AutoResumeSummary | null {
+  const s = (text || '').trim()
+  if (s.startsWith('我已主动修改参数') || s.startsWith('我已人工调整参数并批准')) {
+    return { approved: true, edited: true, label: '已按修改后参数放行并回传结果，助手继续作答' }
+  }
+  if (s.startsWith('我已批准你执行')) {
+    return { approved: true, edited: false, label: '已确认放行并回传执行结果，助手继续作答' }
+  }
+  if (s.startsWith('我拒绝了你刚刚申请执行的工具')) {
+    return { approved: false, edited: false, label: '已拒绝该操作并通知助手调整方案' }
+  }
+  return null
+}

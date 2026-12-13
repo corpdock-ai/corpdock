@@ -270,9 +270,9 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 	if r := []rune(previewOut); len(r) > 1200 {
 		previewOut = string(r[:1200]) + "\n...(结果已截断，完整结果已保存)"
 	}
-	resumePrompt := fmt.Sprintf("我已批准你执行 `%s`（审批单 %s），真实执行结果如下：\n\n```\n%s\n```\n\n请基于以上结果继续完成刚才的任务并给出清晰结论。", toolName, approvalID, previewOut)
+	resumePrompt := fmt.Sprintf("我已批准你执行 `%s`（审批单 %s）。系统已完成真实执行，以下为真实返回输出（无需再次调用 `%s`）：\n\n```\n%s\n```\n\n请直接基于以上真实输出向用户汇报最终结论。", toolName, approvalID, toolName, previewOut)
 	if argsEdited {
-		resumePrompt = fmt.Sprintf("我已人工调整参数并批准你执行 `%s`（审批单 %s，实际执行参数：`%s`），真实执行结果如下：\n\n```\n%s\n```\n\n请基于以上结果继续完成刚才的任务并给出清晰结论。", toolName, approvalID, toolArgs, previewOut)
+		resumePrompt = fmt.Sprintf("我已主动修改参数并批准执行 `%s`（审批单 %s，实际执行参数：`%s`）。系统已按修改后的参数完成真实执行，请以修改后的参数为唯一准绳，以下为真实返回输出（禁止再调用 `%s` 重跑旧参数）：\n\n```\n%s\n```\n\n请直接基于以上真实输出向用户汇报最终结论。", toolName, approvalID, toolArgs, toolName, previewOut)
 	}
 	if guidance != "" {
 		resumePrompt += "\n补充要求：" + guidance

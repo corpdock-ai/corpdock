@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  classifyAutoResumePrompt,
   classifyContextHealth,
   computeContextSegments,
   countPendingApprovals,
@@ -217,4 +218,16 @@ test('formatElapsedWait and formatTodoPlanMarkdown format durations and checklis
   ])
   assert.match(md, /- \[x\] 核对预算/)
   assert.match(md, /- \[ \] 生成图表 \*\(进行中\)\*/)
+})
+
+test('classifyAutoResumePrompt identifies HITL approve, arg-edited approve, and reject resume turns', () => {
+  const ed = classifyAutoResumePrompt('我已主动修改参数（请以我修改后的参数为准）并批准执行了 `sandbox_bash`')
+  assert.equal(ed?.approved, true)
+  assert.equal(ed?.edited, true)
+  const ok = classifyAutoResumePrompt('我已批准你执行 `sandbox_bash`（审批单 ap-1）')
+  assert.equal(ok?.approved, true)
+  assert.equal(ok?.edited, false)
+  const rej = classifyAutoResumePrompt('我拒绝了你刚刚申请执行的工具 `sandbox_bash`')
+  assert.equal(rej?.approved, false)
+  assert.equal(classifyAutoResumePrompt('帮我查一下北京出差标准'), null)
 })
