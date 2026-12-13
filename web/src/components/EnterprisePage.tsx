@@ -37,6 +37,7 @@ import {
   apiJSON,
   downloadWithAuth,
 } from '../lib/api'
+import { buildSecurityRadarMarkdown } from '../lib/securityRadarReport'
 
 export type EnterpriseSection = 'models' | 'modules' | 'channels' | 'org' | 'audit'
 
@@ -3434,15 +3435,35 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </button>
                 ))}
               </div>
-              {auditKeyword && (
+              <div className="flex items-center gap-2">
+                {auditKeyword && (
+                  <button
+                    type="button"
+                    onClick={() => setAuditKeyword('')}
+                    className="text-[11px] text-[#0B7A56] hover:underline"
+                  >
+                    清除筛选
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setAuditKeyword('')}
-                  className="text-[11px] text-[#0B7A56] hover:underline"
+                  onClick={() => {
+                    const md = buildSecurityRadarMarkdown(auditAnomalies)
+                    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8;' })
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `corpdock-security-radar-${new Date().toISOString().slice(0, 10)}.md`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                    notify('已导出《近 7 日企业 AI 安全风控周报》Markdown')
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                 >
-                  清除筛选
+                  <Download className="h-3 w-3" />
+                  导出风控周报
                 </button>
-              )}
+              </div>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
