@@ -243,3 +243,51 @@ test('RUNTIME_SCENARIO_PRESETS provides 3 bounded enterprise runtime profiles', 
   }
   assert.equal(RUNTIME_SCENARIO_PRESETS[0].approvalPolicy, 'confirm_writes')
 })
+
+test('formatApprovalIntent handles malformed JSON and wiki/file write tools safely', () => {
+  const bad = formatApprovalIntent('sandbox_bash', '{invalid json')
+  assert.ok(bad.headline.length > 0)
+  assert.equal(Array.isArray(bad.details), true)
+
+  const wk = formatApprovalIntent('wiki_write_page', JSON.stringify({ title: '2026 差旅修订', slug: 'travel-2026' }))
+  assert.match(wk.headline, /文档|Wiki/)
+  assert.ok(wk.details.some((d) => d.value.includes('2026')))
+
+  const fw = formatApprovalIntent('sandbox_write_file', JSON.stringify({ path: 'outputs/summary.html', content: '<h1>hi</h1>' }))
+  assert.ok(fw.details.some((d) => d.value.includes('outputs/summary.html')))
+})
+
+test('computeContextSegments handles overflow (>100%) and zero window without NaN', () => {
+  const over = computeContextSegments({
+    system_tokens: 80000,
+    skills_tokens: 40000,
+    compacted_summary_tokens: 20000,
+    history_tokens: 90000,
+    tool_results_tokens: 50000,
+    max_context_tokens: 100000,
+  })
+  const totalPct = over.reduce((acc, s) => acc + s.pct, 0)
+  assert.ok(totalPct <= 100 && totalPct > 0)
+  for (const s of over) {
+    assert.equal(Number.isNaN(s.pct), false)
+  }
+
+  const zero = computeContextSegments({
+    system_tokens: 500,
+    skills_tokens: 0,
+    compacted_summary_tokens: 0,
+    history_tokens: 100,
+    tool_results_tokens: 0,
+    max_context_tokens: 0,
+  })
+  for (const s of zero) {
+    assert.equal(Number.isNaN(s.pct), false)
+  }
+})
+
+test('extractLatestTodoPlan and formatTodoPlanMarkdown handle empty and invalid inputs gracefully', () => {
+  assert.equal(extractLatestTodoPlan([]), null)
+  assert.equal(extractLatestTodoPlan([{ kind: 'tool', tool: 'todo_write', args: '{bad' }]), null)
+  assert.equal(extractLatestTodoPlan([{ kind: 'tool', tool: 'kb_search', args: '{}' }]), null)
+  assert.equal(formatTodoPlanMarkdown([]), '')
+})
