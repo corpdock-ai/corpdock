@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Database,
+  KeyRound,
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react'
@@ -41,6 +42,7 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
   const [loading, setLoading] = useState(false)
   const [unread, setUnread] = useState(0)
   const [items, setItems] = useState<WorkspaceNotification[]>([])
+  const [tab, setTab] = useState<'all' | 'action' | 'feed'>('all')
   const wrapRef = useRef<HTMLDivElement>(null)
 
   async function loadNotifications() {
@@ -119,23 +121,58 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
             </button>
           </div>
 
-          <div className="max-h-[380px] divide-y divide-black/[0.05] overflow-y-auto">
-            {items.length === 0 ? (
-              <div className="px-4 py-10 text-center text-xs text-[#8E95A2]">
-                暂无新消息，一切运转正常
-              </div>
-            ) : (
-              items.map((n) => {
+          <div className="flex items-center gap-1 border-b border-black/[0.05] bg-[#FAFAFB] px-3 py-1.5 text-[11px]">
+            {[
+              { id: 'all' as const, label: `全部 (${items.length})` },
+              {
+                id: 'action' as const,
+                label: `待处理 (${items.filter((x) => x.level === 'warning' || x.level === 'error').length})`,
+              },
+              {
+                id: 'feed' as const,
+                label: `动态 (${items.filter((x) => x.level !== 'warning' && x.level !== 'error').length})`,
+              },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                  tab === t.id ? 'bg-white text-[#0B7A56] shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="max-h-[360px] divide-y divide-black/[0.05] overflow-y-auto">
+            {(() => {
+              const shown = items.filter((n) => {
+                if (tab === 'action') return n.level === 'warning' || n.level === 'error'
+                if (tab === 'feed') return n.level !== 'warning' && n.level !== 'error'
+                return true
+              })
+              if (shown.length === 0) {
+                return (
+                  <div className="px-4 py-10 text-center text-xs text-[#8E95A2]">
+                    {tab === 'action' ? '当前没有待处理的告警或审批，运转健康' : '暂无新消息，一切运转正常'}
+                  </div>
+                )
+              }
+              return shown.map((n) => {
                 const Icon =
                   n.kind === 'approval'
                     ? ShieldAlert
-                    : n.kind === 'automation'
-                      ? n.level === 'error'
-                        ? AlertTriangle
-                        : n.level === 'success'
-                          ? CheckCircle2
-                          : Clock
-                      : Database
+                    : n.kind === 'credential_stale'
+                      ? KeyRound
+                      : n.kind === 'automation'
+                        ? n.level === 'error'
+                          ? AlertTriangle
+                          : n.level === 'success'
+                            ? CheckCircle2
+                            : Clock
+                        : Database
                 const tone =
                   n.level === 'warning'
                     ? 'bg-amber-50 text-amber-600'
@@ -171,7 +208,7 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
                   </button>
                 )
               })
-            )}
+            })()}
           </div>
         </div>
       )}

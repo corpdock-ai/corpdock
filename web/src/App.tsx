@@ -901,6 +901,8 @@ export default function App() {
                   setApprovalsOpen(true)
                 } else if (targetNav === 'executive') {
                   openSettings('executive')
+                } else if (targetNav === 'credentials') {
+                  openSettings('credentials')
                 } else if (targetNav === 'automations' || targetNav === 'knowledge') {
                   setActiveSidebarSessionId('')
                   setNav(targetNav as DailyNavId)

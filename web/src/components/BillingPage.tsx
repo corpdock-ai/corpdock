@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { BillingSummaryResp, ModelItem, apiJSON, downloadWithAuth } from '../lib/api'
 import { buildBillingStatementHTML } from '../lib/billingStatement'
+import { forecastMonthEndBilling } from '../lib/billingForecast'
 
 export default function BillingPage() {
   const [data, setData] = useState<BillingSummaryResp | null>(null)
@@ -293,6 +294,69 @@ export default function BillingPage() {
           </div>
         </div>
       </div>
+
+      {/* Month-End Burn Rate & Overspend Forecast Strip (Sprint 85) */}
+      {data?.by_department && data.by_department.length > 0 && (() => {
+        const now = new Date()
+        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+        const fc = forecastMonthEndBilling(
+          data.by_department.map((d: any) => ({
+            id: d.department_id || d.id || d.name,
+            name: d.department_name || d.name || '未分组',
+            budget_usd: Number(d.budget_usd ?? d.monthly_budget_usd ?? 0),
+            used_usd: Number(d.used_usd ?? d.used_budget_usd ?? 0),
+          })),
+          now.getDate(),
+          daysInMonth,
+        )
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECEF] bg-white px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-semibold text-[#1D2129]">
+                本月费用预测（第 {fc.dayOfMonth}/{fc.daysInMonth} 天）
+              </span>
+              <span className="text-[#52525B]">
+                日均消耗 <strong className="font-mono text-[#1D2129]">${fc.dailyBurnUsd.toFixed(3)}/天</strong>
+              </span>
+              <span className="text-[#52525B]">
+                预计月末总计{' '}
+                <strong
+                  className={`font-mono ${
+                    fc.projectedPct >= 100
+                      ? 'text-rose-600'
+                      : fc.projectedPct >= 80
+                        ? 'text-amber-700'
+                        : 'text-[#0B7A56]'
+                  }`}
+                >
+                  ${fc.projectedTotalUsd.toFixed(2)}
+                </strong>
+                {fc.totalBudgetUsd > 0 && (
+                  <span className="ml-1 text-[#86909C]">
+                    / 预算 ${fc.totalBudgetUsd.toFixed(0)}（{fc.projectedPct}%）
+                  </span>
+                )}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {fc.atRiskDepts.length === 0 ? (
+                <span className="rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56]">
+                  ✓ 各部门月末预算均在安全水位内
+                </span>
+              ) : (
+                fc.atRiskDepts.slice(0, 3).map((d) => (
+                  <span
+                    key={d.id}
+                    className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-medium text-amber-800"
+                  >
+                    ⚠ {d.name} 预计达 {d.projectedPct}%（${d.projectedUsd.toFixed(1)}）
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Smart Budget Soft-Fallback Policy Strip */}
       <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">

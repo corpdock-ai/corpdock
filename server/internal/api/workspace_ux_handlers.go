@@ -69,12 +69,18 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 				var ts time.Time
 				if rows.Scan(&id, &actor, &tool, &ts) == nil {
 					pendingApprovals++
+					notifTitle := "待确认敏感操作"
+					notifSummary := fmt.Sprintf("%s 申请执行 %s，等待审核放行", actor, tool)
+					if tool == "quota_topup_request" {
+						notifTitle = "员工临时提额申请"
+						notifSummary = fmt.Sprintf("%s 提交了临时提额申请，批准后将自动生效", actor)
+					}
 					items = append(items, NotificationItem{
 						ID:        "notif-app-" + id,
 						Kind:      "approval",
 						Level:     "warning",
-						Title:     "待确认敏感操作",
-						Summary:   fmt.Sprintf("%s 申请执行 %s，等待审核放行", actor, tool),
+						Title:     notifTitle,
+						Summary:   notifSummary,
 						CreatedAt: ts,
 						TargetNav: "approvals",
 						TargetID:  id,
@@ -226,6 +232,37 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 							CreatedAt: due,
 							TargetNav: "knowledge",
 							TargetID:  kbid,
+						})
+					}
+				}
+				rows.Close()
+			}
+		}
+
+		// 2d. Stale Enterprise Credentials (>90 days without rotation, super_admin only)
+		if p.IsSuperAdmin() {
+			if rows, err := s.store.Pool.Query(ctx, `
+				SELECT id, name, COALESCE(rotated_at, created_at)
+				FROM credentials
+				WHERE status = 'active'
+				  AND COALESCE(rotated_at, created_at) < NOW() - INTERVAL '90 days'
+				ORDER BY COALESCE(rotated_at, created_at) ASC LIMIT 4
+			`); err == nil {
+				for rows.Next() {
+					var cid, cname string
+					var refAt time.Time
+					if rows.Scan(&cid, &cname, &refAt) == nil {
+						ageDays := int(time.Since(refAt).Hours() / 24)
+						pendingApprovals++
+						items = append(items, NotificationItem{
+							ID:        "notif-cred-" + cid,
+							Kind:      "credential_stale",
+							Level:     "warning",
+							Title:     fmt.Sprintf("外部密钥超期未轮换 · %s", cname),
+							Summary:   fmt.Sprintf("已连续使用 %d 天（超过 90 天安全建议），建议前往密钥管理一键轮换", ageDays),
+							CreatedAt: refAt,
+							TargetNav: "credentials",
+							TargetID:  cid,
 						})
 					}
 				}
