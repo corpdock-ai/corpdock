@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.98] - 2026-12-13
+### Executive Report Export & Boss-Group Push + Proactive Department Budget Soft-Alerts
+- **Executive Monthly Report Export & Management Group Push (`POST /api/v1/enterprise/executive-report/push`, `ExecutiveDashboardPage.tsx`)**: Generates board-ready Markdown ROI/adoption/security digests with 1-click `.md` download, clipboard copy, and simultaneous Feishu/DingTalk/WeCom webhook dispatch (with RBAC enforcement & audit logging).
+- **Proactive ≥80% Department Budget Soft-Alerts (`workspace_ux_handlers.go`, `ExecutiveDashboardPage.tsx`, `App.tsx`)**: Automatically surfaces department budget warnings inside the topbar Notification Center (`🔔`) linking straight into the Executive Cockpit, alongside inline amber badges in the Department Health table.
+- **Expanded Smoke Suite (`74/74`)**: Added live RBAC & dry-run report assertions for the executive report push endpoint.
+
 ## [0.1.97] - 2026-12-13
 ### Enterprise Employee Offboarding & AI Asset Handover Wizard
 - **Atomic Offboarding & Handover API (`GET /api/v1/users/{id}/offboard-preview`, `POST /api/v1/users/{id}/offboard`)**: Inventories departing employee's sessions, generated artifacts, active share links, API keys, and IM bindings, then atomically locks out Web + 3-IM access, revokes share links & API keys, transfers session/artifact ownership to a chosen active successor with `[交接]` prefix, and writes an immutable `user_offboard_handover` audit record (with self/super-admin lockout guard).

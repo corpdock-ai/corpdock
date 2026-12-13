@@ -130,6 +130,56 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 			}
 		}
 
+		// 2b. Proactive Department Budget >=80% Soft-Alert (dept_admin & super_admin)
+		if p.IsDeptOrSuperAdmin() {
+			var bQ string
+			var bArgs []any
+			if p.IsSuperAdmin() {
+				bQ = `
+					SELECT d.id, d.name, COALESCE(SUM(u.monthly_budget_usd),0), COALESCE(SUM(u.monthly_used_usd),0)
+					FROM departments d
+					LEFT JOIN users u ON u.department_id = d.id AND u.status='active'
+					GROUP BY d.id, d.name
+					HAVING COALESCE(SUM(u.monthly_budget_usd),0) > 0
+					   AND COALESCE(SUM(u.monthly_used_usd),0) / COALESCE(SUM(u.monthly_budget_usd),0) >= 0.80
+					LIMIT 4
+				`
+			} else {
+				bQ = `
+					SELECT d.id, d.name, COALESCE(SUM(u.monthly_budget_usd),0), COALESCE(SUM(u.monthly_used_usd),0)
+					FROM departments d
+					LEFT JOIN users u ON u.department_id = d.id AND u.status='active'
+					WHERE d.id = ANY($1::text[])
+					GROUP BY d.id, d.name
+					HAVING COALESCE(SUM(u.monthly_budget_usd),0) > 0
+					   AND COALESCE(SUM(u.monthly_used_usd),0) / COALESCE(SUM(u.monthly_budget_usd),0) >= 0.80
+					LIMIT 4
+				`
+				bArgs = []any{p.DeptChain}
+			}
+			if rows, err := s.store.Pool.Query(ctx, bQ, bArgs...); err == nil {
+				for rows.Next() {
+					var did, dname string
+					var bud, used float64
+					if rows.Scan(&did, &dname, &bud, &used) == nil && bud > 0 {
+						pct := int(used / bud * 100)
+						pendingApprovals++
+						items = append(items, NotificationItem{
+							ID:        "notif-budget-" + did,
+							Kind:      "approval",
+							Level:     "warning",
+							Title:     fmt.Sprintf("部门预算预警 · %s（已用 %d%%）", dname, pct),
+							Summary:   fmt.Sprintf("本月已消耗 $%.2f / $%.0f，请前往经营驾驶舱查看或调整额度", used, bud),
+							CreatedAt: time.Now(),
+							TargetNav: "executive",
+							TargetID:  did,
+						})
+					}
+				}
+				rows.Close()
+			}
+		}
+
 		// 3. Recently indexed documents visible to this employee
 		var qDocs string
 		var docArgs []any

@@ -11,10 +11,14 @@ import {
 import {
   AlertTriangle,
   Bot,
+  Check,
   CheckCircle2,
   Coins,
+  Copy,
+  Download,
   Plus,
   RefreshCw,
+  Send,
   ShieldCheck,
   Sparkles,
   TrendingUp,
@@ -102,6 +106,46 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
   const [faqDraft, setFaqDraft] = useState<{ question: string; answer: string; kbId: string } | null>(null)
   const [savingFaq, setSavingFaq] = useState(false)
 
+  // Executive Report Export & Boss-Group Push
+  const [reportBusy, setReportBusy] = useState(false)
+  const [reportCard, setReportCard] = useState<{
+    report_markdown: string
+    sent_count: number
+    results: Array<{ platform: string; platform_label: string; status: string; detail: string }>
+  } | null>(null)
+  const [reportCopied, setReportCopied] = useState(false)
+
+  async function runExecutiveReport(dryRun: boolean, autoDownload = false) {
+    setReportBusy(true)
+    try {
+      const res = await apiJSON<any>('/api/v1/enterprise/executive-report/push', {
+        method: 'POST',
+        body: JSON.stringify({ channels: ['feishu', 'dingtalk', 'wecom'], dry_run: dryRun }),
+      })
+      setReportCard(res)
+      if (autoDownload && res.report_markdown) {
+        const blob = new Blob([res.report_markdown], { type: 'text/markdown;charset=utf-8' })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `corpdock-executive-report-${new Date().toISOString().slice(0, 10)}.md`
+        a.click()
+        URL.revokeObjectURL(url)
+        notify('已导出企业 AI 经营简报（Markdown）')
+      } else if (!dryRun) {
+        notify(
+          res.sent_count > 0
+            ? `经营简报已推送至 ${res.sent_count} 个管理群`
+            : '简报已生成，尚未配置群机器人的渠道可直接复制发送',
+        )
+      }
+    } catch (e: any) {
+      notify('生成经营简报失败：' + (e?.message || '请稍后重试'))
+    } finally {
+      setReportBusy(false)
+    }
+  }
+
   function notify(msg: string) {
     setToast(msg)
     setTimeout(() => setToast(''), 3200)
@@ -173,6 +217,24 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
           )}
           <button
             type="button"
+            disabled={reportBusy}
+            onClick={() => runExecutiveReport(true, true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-xs font-medium text-[#27272A] hover:bg-[#F4F5F7] disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            导出简报
+          </button>
+          <button
+            type="button"
+            disabled={reportBusy}
+            onClick={() => runExecutiveReport(false, false)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+          >
+            <Send className="h-3.5 w-3.5" />
+            推送管理群
+          </button>
+          <button
+            type="button"
             onClick={loadAll}
             className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F5F7]"
           >
@@ -181,6 +243,57 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
           </button>
         </div>
       </div>
+
+      {/* Expandable Executive Report Preview / Push Receipt */}
+      {reportCard && (
+        <div className="space-y-3 rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-semibold text-[#0B7A56]">企业 AI 经营简报已就绪</span>
+              {(reportCard.results || []).map((r) => (
+                <span
+                  key={r.platform}
+                  title={r.detail}
+                  className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                    r.status === 'sent'
+                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                      : r.status === 'failed'
+                        ? 'bg-rose-50 text-rose-700'
+                        : 'border border-black/[0.08] bg-white text-[#52525B]'
+                  }`}
+                >
+                  {r.platform_label}：{r.status === 'sent' ? '已推送' : r.status === 'unconfigured' ? '待配群机器人' : r.status === 'failed' ? '推送失败' : '已生成'}
+                </span>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(reportCard.report_markdown)
+                  setReportCopied(true)
+                  setTimeout(() => setReportCopied(false), 2000)
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 py-1 text-[11px] font-medium text-[#27272A] hover:bg-[#F4F5F7]"
+              >
+                {reportCopied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
+                {reportCopied ? '已复制' : '复制简报'}
+              </button>
+              <button
+                type="button"
+                aria-label="收起经营简报预览"
+                onClick={() => setReportCard(null)}
+                className="rounded-lg p-1 text-[#71717A] hover:bg-black/[0.05]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-xl border border-black/[0.06] bg-white p-3.5 font-sans text-xs leading-relaxed text-[#27272A]">
+            {reportCard.report_markdown}
+          </pre>
+        </div>
+      )}
 
       {/* 4 Core KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -348,6 +461,12 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
                         <span className="text-[11px] text-[#71717A]">
                           ${d.used_usd.toFixed(2)} / ${d.budget_usd.toFixed(0)} ({d.budget_pct}%)
                         </span>
+                        {d.budget_pct >= 80 && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                            <AlertTriangle className="h-2.5 w-2.5" />
+                            预算预警
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>

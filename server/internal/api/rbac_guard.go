@@ -76,6 +76,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				"/api/v1/datasources",
 				"/api/v1/evals/",
 				"/api/v1/portal/starter-packs/",
+				"/api/v1/enterprise/",
 			} {
 				if strings.HasPrefix(path, prefix) {
 					return false, "dept_admin", "该运维/审批管理操作仅限部门主管或企业超级管理员执行"

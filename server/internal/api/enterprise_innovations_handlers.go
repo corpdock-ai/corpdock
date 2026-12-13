@@ -960,3 +960,138 @@ func (s *Server) handleOffboardUserHandover(w http.ResponseWriter, r *http.Reque
 		"disabled_at":          time.Now().Format(time.RFC3339),
 	})
 }
+
+// ==================== 6. EXECUTIVE REPORT EXPORT & BOSS-GROUP PUSH ====================
+
+func (s *Server) handlePushExecutiveReport(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+
+	var body struct {
+		Channels []string `json:"channels"` // feishu | dingtalk | wecom
+		DryRun   bool     `json:"dry_run"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	targetPlatforms := body.Channels
+	if len(targetPlatforms) == 0 {
+		targetPlatforms = []string{"feishu", "dingtalk", "wecom"}
+	}
+
+	// Collect crisp live stats (same scope as executive-summary)
+	var totalEmp, activeEmp, queries30d, rbacBlocks, pendingApp, gapCount int
+	var totalCredits float64
+	if s.store != nil && s.store.Pool != nil {
+		if p.IsSuperAdmin() {
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE status='active'`).Scan(&totalEmp)
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(DISTINCT user_id), COUNT(*), COALESCE(SUM(cost_credits),0) FROM traces WHERE created_at >= NOW() - INTERVAL '30 days' AND channel <> 'eval'`).Scan(&activeEmp, &queries30d, &totalCredits)
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs WHERE action='rbac_denied' AND created_at >= NOW() - INTERVAL '30 days'`).Scan(&rbacBlocks)
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM approval_requests WHERE status='pending'`).Scan(&pendingApp)
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM traces WHERE created_at >= NOW() - INTERVAL '60 days' AND (feedback_rating='down' OR status='error')`).Scan(&gapCount)
+		} else {
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE status='active' AND department_id = ANY($1::text[])`, p.DeptChain).Scan(&totalEmp)
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(DISTINCT t.user_id), COUNT(*), COALESCE(SUM(t.cost_credits),0) FROM traces t JOIN users u ON u.id=t.user_id WHERE t.created_at >= NOW() - INTERVAL '30 days' AND t.channel <> 'eval' AND u.department_id = ANY($1::text[])`, p.DeptChain).Scan(&activeEmp, &queries30d, &totalCredits)
+			_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM approval_requests a LEFT JOIN users u ON u.id=a.user_id WHERE a.status='pending' AND u.department_id = ANY($1::text[])`, p.DeptChain).Scan(&pendingApp)
+		}
+	}
+
+	saasMonthly := float64(totalEmp) * 198.0
+	actualMonthly := math.Round(totalCredits*0.1*100) / 100
+	savedMonthly := math.Max(0, math.Round((saasMonthly-actualMonthly)*100)/100)
+	savedAnnual := math.Round(savedMonthly*12*100) / 100
+	adoptPct := 0
+	if totalEmp > 0 {
+		adoptPct = int(math.Round(float64(activeEmp) / float64(totalEmp) * 100))
+	}
+
+	dateStr := time.Now().Format("2006-01-02")
+	var md strings.Builder
+	md.WriteString(fmt.Sprintf("# 企坞（CorpDock）企业 AI 经营简报（%s）\n\n", dateStr))
+	md.WriteString(fmt.Sprintf("> 统计范围：%s · 生成人：%s\n\n", func() string {
+		if p.IsSuperAdmin() {
+			return "全公司"
+		}
+		return p.DepartmentName
+	}(), p.DisplayName))
+	md.WriteString("## 1. 降本增效核心账单\n")
+	md.WriteString(fmt.Sprintf("- **本月实耗 API 成本**：¥%.2f（按量直连模型）\n", actualMonthly))
+	md.WriteString(fmt.Sprintf("- **对比商用席位费（¥198/人/月）**：¥%.2f/月（%d 名在职员工）\n", saasMonthly, totalEmp))
+	md.WriteString(fmt.Sprintf("- **本月预计立省**：**¥%.2f**（预计年省 **¥%.2f**）\n\n", savedMonthly, savedAnnual))
+	md.WriteString("## 2. 团队活跃度与安全治理\n")
+	md.WriteString(fmt.Sprintf("- **近 30 天团队采用率**：%d%%（%d / %d 人活跃，累计处理 %d 次任务）\n", adoptPct, activeEmp, totalEmp, queries30d))
+	md.WriteString(fmt.Sprintf("- **企业安全防护**：近 30 天拦截越权访问 %d 次 · 当前待审批 %d 项\n", rbacBlocks, pendingApp))
+	md.WriteString(fmt.Sprintf("- **待修复知识盲区**：%d 条（可在企坞「经营驾驶舱 / 知识库」一键补录为标准问答）\n\n", gapCount))
+	md.WriteString("_由企坞 CorpDock 自动汇总生成_")
+	reportMD := md.String()
+
+	type pushRes struct {
+		Platform      string `json:"platform"`
+		PlatformLabel string `json:"platform_label"`
+		Status        string `json:"status"`
+		Detail        string `json:"detail"`
+	}
+	results := make([]pushRes, 0, len(targetPlatforms))
+	sentCount := 0
+
+	for _, rawPlat := range targetPlatforms {
+		plat := strings.ToLower(strings.TrimSpace(rawPlat))
+		if plat != "feishu" && plat != "dingtalk" && plat != "wecom" {
+			continue
+		}
+		item := pushRes{Platform: plat, PlatformLabel: platDisplayName(plat)}
+		if body.DryRun || s.store == nil || s.store.Pool == nil {
+			item.Status = "preview_only"
+			item.Detail = "简报已生成，可一键复制、下载或推送到管理群"
+			results = append(results, item)
+			continue
+		}
+		var encURL, encSign string
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(outbound_webhook_enc,''), COALESCE(outbound_sign_enc,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encURL, &encSign)
+		var outURL, outSign string
+		if encURL != "" && s.vault != nil {
+			if dec, err := s.vault.Decrypt(encURL); err == nil {
+				outURL = strings.TrimSpace(dec)
+			}
+		}
+		if encSign != "" && s.vault != nil {
+			if dec, err := s.vault.Decrypt(encSign); err == nil {
+				outSign = strings.TrimSpace(dec)
+			}
+		}
+		if outURL == "" {
+			item.Status = "unconfigured"
+			item.Detail = fmt.Sprintf("尚未配置%s群机器人 Webhook", item.PlatformLabel)
+			results = append(results, item)
+			continue
+		}
+		res := gov.DeliverIMWebhook(ctx, plat, outURL, outSign, gov.IMOutboundMessage{
+			Title:        fmt.Sprintf("企坞 AI 经营简报（%s）", dateStr),
+			MarkdownBody: reportMD,
+			Status:       "success",
+			Source:       "executive_report",
+			MetaLines:    []string{fmt.Sprintf("预计月省 ¥%.2f", savedMonthly), fmt.Sprintf("活跃率 %d%%", adoptPct)},
+		}, false)
+		s.imManager.RecordOutbound(plat, res.OK)
+		if res.OK {
+			item.Status = "sent"
+			item.Detail = fmt.Sprintf("已推送到%s管理群", item.PlatformLabel)
+			sentCount++
+		} else {
+			item.Status = "failed"
+			item.Detail = res.Message
+		}
+		results = append(results, item)
+	}
+
+	s.audit(ctx, r, "executive_report_push", "enterprise", "executive_report", map[string]any{
+		"dry_run": body.DryRun, "sent_count": sentCount, "platforms": targetPlatforms,
+	})
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":              true,
+		"report_markdown": reportMD,
+		"sent_count":      sentCount,
+		"results":         results,
+	})
+}

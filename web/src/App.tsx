@@ -815,6 +815,8 @@ export default function App() {
               onNavigate={(targetNav) => {
                 if (targetNav === 'approvals') {
                   setApprovalsOpen(true)
+                } else if (targetNav === 'executive') {
+                  openSettings('executive')
                 } else if (targetNav === 'automations' || targetNav === 'knowledge') {
                   setActiveSidebarSessionId('')
                   setNav(targetNav as DailyNavId)

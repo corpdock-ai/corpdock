@@ -452,6 +452,13 @@ check("member blocked on employee offboarding handover -> 403", c == 403, f"got 
 c, b, _ = http_req("POST", "/api/v1/users/user-admin/offboard", token=t_admin, body={})
 check("admin self-offboard lockout guard -> 400", c == 400, f"got {c} body={b[:120]}")
 
+c, b, _ = http_req("POST", "/api/v1/enterprise/executive-report/push", token=t_fin, body={"dry_run": True})
+check("member blocked on executive report push -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/enterprise/executive-report/push", token=t_admin, body={"dry_run": True})
+rj = json.loads(b) if c == 200 else {}
+check("admin dry-run executive report generates Markdown digest -> 200", c == 200 and "企坞" in str(rj.get("report_markdown", "")), f"status={c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

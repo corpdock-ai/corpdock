@@ -104,3 +104,19 @@ func TestOffboardUserGuards(t *testing.T) {
 		t.Fatalf("expected 400 for user-admin self-offboard, got %d", w.Code)
 	}
 }
+
+func TestExecutiveReportPushRBACAndDryRun(t *testing.T) {
+	srv := &Server{}
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/enterprise/executive-report/push", RequestPrincipal{Role: "member"}); allowed {
+		t.Fatalf("expected member blocked on executive report push")
+	}
+	if allowed, _, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/enterprise/executive-report/push", RequestPrincipal{Role: "dept_admin"}); !allowed {
+		t.Fatalf("expected dept_admin allowed on executive report push")
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/enterprise/executive-report/push", strings.NewReader(`{"dry_run":true}`))
+	w := httptest.NewRecorder()
+	srv.handlePushExecutiveReport(w, req)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "企坞（CorpDock）企业 AI 经营简报") {
+		t.Fatalf("expected 200 with report markdown, got %d: %s", w.Code, w.Body.String())
+	}
+}
