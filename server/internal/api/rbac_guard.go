@@ -37,6 +37,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 			"/api/v1/parser/engines",
 			"/api/v1/web-search/settings",
 			"/api/v1/observability/",
+			"/api/v1/enterprise/backup/",
 		} {
 			if strings.HasPrefix(path, prefix) {
 				return false, "super_admin", "该企业级系统治理操作仅限企业超级管理员执行"

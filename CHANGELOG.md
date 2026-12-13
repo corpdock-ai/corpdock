@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.120] - 2026-12-13
+
+### 新增功能
+- **企业配置容灾备份 Dry-Run 校验器（`POST /api/v1/enterprise/backup/validate`）**：在「设置 → 版本与系统状态」新增「校验备份包」按钮，超管上传备份 `.json` 后自动校验格式与零密钥安全，并逐项展示「将新增 / 已存在跳过」的跨服迁移差异面板。
+- **经营驾驶舱部门月度对账单 CSV 导出**：在「经营驾驶舱 → 各部门活跃度与月度预算健康」新增一键导出部门月度 AI 用量与对比 SaaS 省钱估算对账单 CSV（带 UTF-8 BOM 与防公式注入转义）；端到端冒烟回归增至 **99 项**（含备份导出→校验实机闭环）。
+
 ## [0.1.119] - 2026-12-13
 
 ### 新增功能

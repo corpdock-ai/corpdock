@@ -427,8 +427,50 @@ export default function ExecutiveDashboardPage({ kbs }: Props) {
 
       {/* Department Adoption & Budget Health Table */}
       <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
-        <div className="border-b border-black/[0.06] px-5 py-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.06] px-5 py-3.5">
           <div className="text-sm font-semibold text-[#18181B]">各部门活跃度与月度预算健康</div>
+          <button
+            type="button"
+            onClick={() => {
+              const depts = data?.departments || []
+              if (depts.length === 0) return
+              const esc = (v: any) => {
+                const s = String(v ?? '')
+                const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+                return `"${safe.replace(/"/g, '""')}"`
+              }
+              const headers = ['部门名称', '在职人数', '30日活跃人数', '活跃率(%)', '30日提问量', '月度预算(USD)', '本月已用(USD)', '预算使用率(%)', '对比大厂月省估算(元)']
+              const rows = depts.map((d) => {
+                const rate = d.member_count > 0 ? Math.round((d.active_count / d.member_count) * 100) : 0
+                const estSave = Math.max(0, Math.round(d.member_count * 198 - d.used_usd * 7.2))
+                return [
+                  d.name,
+                  d.member_count,
+                  d.active_count,
+                  rate,
+                  d.queries_30d,
+                  d.budget_usd.toFixed(2),
+                  d.used_usd.toFixed(2),
+                  d.budget_pct,
+                  estSave,
+                ]
+                  .map(esc)
+                  .join(',')
+              })
+              const csv = '\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n')
+              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `corpdock-dept-reconciliation-${new Date().toISOString().slice(0, 10)}.csv`
+              a.click()
+              URL.revokeObjectURL(url)
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-[#FAFAFA] px-2.5 py-1 text-[11px] font-medium text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
+          >
+            <Download className="h-3 w-3" />
+            导出部门对账单 CSV
+          </button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">

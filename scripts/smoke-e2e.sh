@@ -532,6 +532,16 @@ check("member blocked auto-tagging KB doc -> 403", c == 403, f"got {c}")
 c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-finance/documents/doc-nonexistent/auto-tag", token=t_sales)
 check("sales blocked auto-tagging kb-finance doc -> 403", c == 403, f"got {c}")
 
+c, b, _ = http_req("POST", "/api/v1/enterprise/backup/validate", token=t_fin, body={"format": "corpdock-enterprise-config-backup-v1"})
+check("member blocked validating enterprise config backup -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/enterprise/backup/validate", token=t_sales, body={"format": "corpdock-enterprise-config-backup-v1"})
+check("dept_admin blocked validating enterprise config backup -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/enterprise/backup/validate", token=t_admin, body=bk if bk else {"format": "corpdock-enterprise-config-backup-v1"})
+val_res = json.loads(b) if c == 200 else {}
+check("admin backup export->validate dry-run round-trip -> 200", c == 200 and val_res.get("valid") is True and val_res.get("zero_secret_ok") is True and val_res.get("existing_skip", 0) > 0, f"status={c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

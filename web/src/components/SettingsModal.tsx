@@ -187,6 +187,16 @@ export default function SettingsModal({
   })
   const [driversInfo, setDriversInfo] = useState<Record<string, any>>({})
   const [diagInfo, setDiagInfo] = useState<any>(null)
+  const [backupCheck, setBackupCheck] = useState<{
+    source_version: string
+    exported_at: string
+    zero_secret_ok: boolean
+    total_items: number
+    to_create: number
+    existing_skip: number
+    resources: Array<{ key: string; label: string; total: number; to_create: number; existing: number }>
+  } | null>(null)
+  const [validatingBackup, setValidatingBackup] = useState(false)
 
   // Default Engine Config States
   const [sandboxEnabled, setSandboxEnabled] = useState(true)
@@ -1012,7 +1022,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.119'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.120'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>
@@ -1156,29 +1166,84 @@ export default function SettingsModal({
                         复制 Prometheus YAML
                       </button>
                     </div>
-                    {/* Enterprise Zero-Secret Disaster Recovery Backup Export */}
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAECEF] bg-white px-3.5 py-2.5 text-[11px]">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-[#1D2129]">企业配置一键容灾备份（零密钥脱敏包）</div>
-                        <div className="mt-0.5 text-[10px] text-[#4E5969]">
-                          一键导出组织架构、助手、技能包、团队文档 Wiki、定时任务与审批策略 JSON（严格不含任何密码与 API Key）
+                    {/* Enterprise Zero-Secret Disaster Recovery Backup Export & Dry-Run Validator */}
+                    <div className="mt-2.5 space-y-2.5 rounded-lg border border-[#EAECEF] bg-white px-3.5 py-2.5 text-[11px]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#1D2129]">企业配置一键容灾备份（零密钥脱敏包）</div>
+                          <div className="mt-0.5 text-[10px] text-[#4E5969]">
+                            一键导出或迁移校验组织架构、助手、技能包、团队文档、定时任务与策略 JSON（严格不含任何密码与 API Key）
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#0D9468]/40 bg-[#EEF7F3] px-2.5 py-1.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#DCF1E8]">
+                            <input
+                              id="backup-validate-file"
+                              name="backup_validate_file"
+                              type="file"
+                              accept=".json,application/json"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0]
+                                e.target.value = ''
+                                if (!file) return
+                                setValidatingBackup(true)
+                                try {
+                                  const txt = await file.text()
+                                  const res = await apiJSON<any>('/api/v1/enterprise/backup/validate', {
+                                    method: 'POST',
+                                    body: txt,
+                                  })
+                                  setBackupCheck(res)
+                                  notify(`备份校验通过：共 ${res.total_items} 项配置（预计新增 ${res.to_create}，已存在跳过 ${res.existing_skip}）`)
+                                } catch (err: any) {
+                                  notify('备份包校验失败：' + (err?.message || '格式无效'))
+                                } finally {
+                                  setValidatingBackup(false)
+                                }
+                              }}
+                            />
+                            {validatingBackup ? '校验中...' : '校验备份包'}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadWithAuth(
+                                '/api/v1/enterprise/backup/export',
+                                `corpdock-config-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                              )
+                                .then(() => notify('已开始下载企业配置脱敏备份包 (.json)'))
+                                .catch((e) => notify('导出失败：' + (e?.message || '仅限企业超级管理员操作')))
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
+                          >
+                            <Download className="h-3 w-3" />
+                            导出配置备份 (.json)
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadWithAuth(
-                            '/api/v1/enterprise/backup/export',
-                            `corpdock-config-backup-${new Date().toISOString().slice(0, 10)}.json`,
-                          )
-                            .then(() => notify('已开始下载企业配置脱敏备份包 (.json)'))
-                            .catch((e) => notify('导出失败：' + (e?.message || '仅限企业超级管理员操作')))
-                        }
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
-                      >
-                        <Download className="h-3 w-3" />
-                        导出配置备份 (.json)
-                      </button>
+                      {backupCheck && (
+                        <div className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] p-2.5 text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-2 font-medium text-[#0B7A56]">
+                            <span>
+                              校验通过（源版本 v{backupCheck.source_version} · {backupCheck.zero_secret_ok ? '零密钥安全' : '含敏感字段'}）
+                            </span>
+                            <span className="font-mono text-[10px] text-[#4E5969]">
+                              总计 {backupCheck.total_items} 项 · 新增 {backupCheck.to_create} · 已存在 {backupCheck.existing_skip}
+                            </span>
+                          </div>
+                          <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+                            {backupCheck.resources.map((r) => (
+                              <div key={r.key} className="rounded bg-white px-2 py-1 text-[10px] text-[#4E5969]">
+                                <div className="font-medium text-[#1D2129]">{r.label}</div>
+                                <div className="font-mono text-[#0B7A56]">
+                                  +{r.to_create} / 已有 {r.existing}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

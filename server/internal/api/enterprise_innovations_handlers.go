@@ -1878,7 +1878,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.116",
+		"version":     "0.1.120",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -1944,4 +1944,113 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(bundle)
+}
+
+// handleValidateEnterpriseBackup inspects an uploaded CorpDock config backup JSON (dry-run, read-only),
+// checks format integrity & zero-secret safety, and computes exact to_create vs existing_skip counts
+// against the live PostgreSQL 17 instance before any migration.
+func (s *Server) handleValidateEnterpriseBackup(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅限企业超级管理员校验企业配置备份包"})
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 2*1024*1024+1))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取备份内容失败"})
+		return
+	}
+	if len(raw) > 2*1024*1024 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "备份文件超过 2 MiB 上限"})
+		return
+	}
+
+	var parsed struct {
+		Format         string              `json:"format"`
+		Version        string              `json:"version"`
+		ExportedAt     string              `json:"exported_at"`
+		Departments    []map[string]any    `json:"departments"`
+		Agents         []map[string]any    `json:"agents"`
+		Skills         []map[string]any    `json:"skills"`
+		Commands       []map[string]any    `json:"commands"`
+		KnowledgeBases []map[string]any    `json:"knowledge_bases"`
+		WikiSpaces     []map[string]any    `json:"wiki_spaces"`
+		WikiPages      []map[string]any    `json:"wiki_pages"`
+		Automations    []map[string]any    `json:"automations"`
+		Policies       []map[string]any    `json:"policies"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "JSON 格式解析失败：" + err.Error()})
+		return
+	}
+	if parsed.Format != "corpdock-enterprise-config-backup-v1" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "非企坞标准配置备份包（format 不匹配）"})
+		return
+	}
+
+	rawStr := string(raw)
+	secretRisk := strings.Contains(rawStr, "password_hash") || strings.Contains(rawStr, "api_key_encrypted")
+
+	type diffItem struct {
+		Key      string `json:"key"`
+		Label    string `json:"label"`
+		Total    int    `json:"total"`
+		ToCreate int    `json:"to_create"`
+		Existing int    `json:"existing"`
+	}
+
+	countDiff := func(key, label, table string, items []map[string]any) diffItem {
+		d := diffItem{Key: key, Label: label, Total: len(items)}
+		if len(items) == 0 || s.store == nil || s.store.Pool == nil {
+			d.ToCreate = len(items)
+			return d
+		}
+		ids := make([]string, 0, len(items))
+		for _, it := range items {
+			if id, ok := it["id"].(string); ok && strings.TrimSpace(id) != "" {
+				ids = append(ids, strings.TrimSpace(id))
+			}
+		}
+		if len(ids) == 0 {
+			d.ToCreate = len(items)
+			return d
+		}
+		var existCnt int
+		_ = s.store.Pool.QueryRow(ctx, fmt.Sprintf(`SELECT COUNT(*) FROM %s WHERE id = ANY($1::text[])`, table), ids).Scan(&existCnt)
+		d.Existing = existCnt
+		d.ToCreate = max(0, len(items)-existCnt)
+		return d
+	}
+
+	diffs := []diffItem{
+		countDiff("departments", "组织部门", "departments", parsed.Departments),
+		countDiff("agents", "托管助手", "agents", parsed.Agents),
+		countDiff("skills", "业务技能", "skills", parsed.Skills),
+		countDiff("commands", "快捷指令", "custom_commands", parsed.Commands),
+		countDiff("knowledge_bases", "知识库元数据", "knowledge_bases", parsed.KnowledgeBases),
+		countDiff("wiki_spaces", "团队文档空间", "wiki_spaces", parsed.WikiSpaces),
+		countDiff("wiki_pages", "团队文档页面", "wiki_pages", parsed.WikiPages),
+		countDiff("automations", "定时任务", "automation_tasks", parsed.Automations),
+		countDiff("policies", "权限策略", "resource_policies", parsed.Policies),
+	}
+
+	totalAll, totalCreate, totalExist := 0, 0, 0
+	for _, d := range diffs {
+		totalAll += d.Total
+		totalCreate += d.ToCreate
+		totalExist += d.Existing
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"valid":          true,
+		"format":         parsed.Format,
+		"source_version": parsed.Version,
+		"exported_at":    parsed.ExportedAt,
+		"zero_secret_ok": !secretRisk,
+		"total_items":    totalAll,
+		"to_create":      totalCreate,
+		"existing_skip":  totalExist,
+		"resources":      diffs,
+	})
 }
