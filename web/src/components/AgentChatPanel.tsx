@@ -679,6 +679,15 @@ export default function AgentChatPanel({
   const [savingWiki, setSavingWiki] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const promptTextareaRef = useRef<HTMLTextAreaElement>(null)
+  const [dragActive, setDragActive] = useState(false)
+
+  useEffect(() => {
+    const el = promptTextareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 168)}px`
+  }, [prompt])
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const streamingSessionRef = useRef<string | null>(null)
@@ -1157,7 +1166,36 @@ export default function AgentChatPanel({
       : defaultStarters
 
   return (
-    <div className="relative flex h-full bg-white">
+    <div
+      className="relative flex h-full bg-white"
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types?.includes('Files')) {
+          e.preventDefault()
+          if (!dragActive) setDragActive(true)
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node)) {
+          setDragActive(false)
+        }
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer?.files?.length) return
+        e.preventDefault()
+        setDragActive(false)
+        const files = Array.from(e.dataTransfer.files).slice(0, 5)
+        for (const f of files) {
+          handleFileUpload(f)
+        }
+      }}
+    >
+      {dragActive && (
+        <div className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#0D9468] bg-[#EEF7F3]/90 backdrop-blur-[2px]">
+          <Paperclip className="mb-2 h-8 w-8 text-[#0D9468]" />
+          <div className="text-sm font-semibold text-[#0B7A56]">松手即可上传文件或图片到当前对话</div>
+          <div className="mt-1 text-xs text-[#4E5969]">支持 PDF、Word、Excel、CSV、Markdown 及各类截图（单次最多 5 份）</div>
+        </div>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         {headerTitle && (
           <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-2.5">
@@ -1492,7 +1530,11 @@ export default function AgentChatPanel({
                               type="button"
                               onClick={() => setActiveCitations({ list: b.citations!, selectedIdx: ci })}
                               className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11.5px] text-[#52525B] transition hover:bg-black/[0.09] hover:text-[#18181B]"
-                              title={`查看原文：${c.title}`}
+                              title={
+                                c.content
+                                  ? `${c.title}${c.heading_path ? ` · ${c.heading_path}` : ''}\n${c.content.replace(/\s+/g, ' ').slice(0, 110)}${c.content.length > 110 ? '…' : ''}`
+                                  : `查看原文：${c.title}`
+                              }
                             >
                               <span className="font-mono text-[10.5px] font-semibold text-[#71717A]">
                                 {c.index}
@@ -2147,7 +2189,9 @@ export default function AgentChatPanel({
                     e.target.value = ''
                   }}
                 />
-                <input
+                <textarea
+                  ref={promptTextareaRef}
+                  rows={1}
                   id={compact ? 'copilot-prompt-input' : 'chat-prompt-input'}
                   name={compact ? 'copilot_prompt' : 'chat_prompt'}
                   aria-label="输入问题或指令"
@@ -2155,7 +2199,8 @@ export default function AgentChatPanel({
                   onChange={(e) => handlePromptChange(e.target.value)}
                   onPaste={handlePaste}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                      e.preventDefault()
                       if (running) handleSteer()
                       else handleSend()
                     }
@@ -2163,9 +2208,9 @@ export default function AgentChatPanel({
                   placeholder={
                     running
                       ? '回复中，输入补充要求按回车可实时调整...'
-                      : '输入问题，支持粘贴截图、@ 引用资料或 / 常用指令...'
+                      : '输入问题（Enter 发送 / Shift+Enter 换行），支持拖拽文件、粘贴截图、@ 资料或 / 指令...'
                   }
-                  className="w-full bg-transparent text-[14.5px] text-[#18181B] placeholder-[#A1A1AA] outline-none"
+                  className="max-h-[168px] w-full resize-none overflow-y-auto bg-transparent text-[14.5px] leading-[1.55] text-[#18181B] placeholder-[#A1A1AA] outline-none"
                 />
               </div>
 

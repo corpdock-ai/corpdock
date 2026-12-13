@@ -11,6 +11,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.124] - 2026-12-13
+
+### Added
+- **多行自适应聊天输入框（中文输入法防误触 + Shift+Enter 换行）**：将聊天输入区由单行 `<input>` 升级为自动增高多行 `<textarea>`（1～6 行平滑伸缩），支持多行粘贴会议纪要与日志不压扁，并加入中文拼音 `isComposing` 选词回车防误发送保护。
+- **对话画布全屏拖拽上传文件与截图**：支持将 PDF、Word、Excel、CSV、Markdown 或截图直接拖入对话区（单次最多 5 份），展示翡翠绿拖拽提示遮罩并即时上传。
+- **引用来源悬停摘要预览**：鼠标悬停在回答下方的参考来源徽章时，直接悬浮预览对应制度切片前 110 字摘要。
+- **真实大模型双链路端到端实测通过**：使用 DeepSeek V4.1 Flash 现场验证知识库 RAG 溯源（`[1][2][5]` 引用 + 复制带出处 + 3 条上下文追问）与自部署 SearXNG 联网搜索（`[W1][W2][W4]` 网页实时聚合）双链路 100% 畅通。
+
 ## [0.1.123] - 2026-12-13
 
 ### Added
