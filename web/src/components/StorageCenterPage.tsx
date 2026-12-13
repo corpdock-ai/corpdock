@@ -448,6 +448,7 @@ export default function StorageCenterPage() {
                     Secret Key {form.has_secret_key ? '（已加密保存，留空不改）' : ''}
                   </label>
                   <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input type="text" name="hidden_username" autoComplete="username" value={form.access_key || 's3-storage'} readOnly hidden aria-hidden="true" tabIndex={-1} />
                     <input
                       id="storage-secret-key"
                       name="storage_secret_key"

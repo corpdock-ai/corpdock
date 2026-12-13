@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react'
 import { KBItem, apiJSON } from '../lib/api'
+import { buildCompanyRolloutHTML, buildCompanyRolloutMarkdown } from '../lib/rolloutKit'
 
 interface ExecSummary {
   scope: string
@@ -123,6 +124,7 @@ export default function ExecutiveDashboardPage({
   const [simSeats, setSimSeats] = useState(50)
   const [checklistExpanded, setChecklistExpanded] = useState(true)
   const [channelsConfigured, setChannelsConfigured] = useState(0)
+  const [showRolloutKit, setShowRolloutKit] = useState(false)
 
   const setupMilestones = [
     {
@@ -358,6 +360,13 @@ export default function ExecutiveDashboardPage({
             </span>
           </div>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowRolloutKit((v) => !v)}
+              className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+            >
+              {showRolloutKit ? '收起上手指南' : '生成全员上手指南'}
+            </button>
             <div className="hidden h-1.5 w-28 overflow-hidden rounded-full bg-[#F4F5F7] sm:block">
               <div
                 className="h-full rounded-full bg-[#0D9468] transition-all"
@@ -405,6 +414,58 @@ export default function ExecutiveDashboardPage({
             ))}
           </div>
         )}
+        {showRolloutKit && (() => {
+          const kitInput = {
+            portalUrl: typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000',
+            companyKBs: kbs.map((k) => ({ name: k.name, doc_count: k.doc_count })),
+            topAgents: (data?.top_agents || []).map((a) => ({ name: a.name, queries_30d: a.queries_30d })),
+            configuredIMCount: channelsConfigured,
+          }
+          const md = buildCompanyRolloutMarkdown(kitInput)
+          return (
+            <div className="mt-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-3.5">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-[#0B7A56]">
+                  全员 AI 工作台上线推广一页纸（可直接复制群发飞书/钉钉/企微或打印张贴）
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(md)
+                      notify('全员上手指南（Markdown/群公告版）已复制')
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-[11px] font-medium text-[#18181B] hover:bg-[#F4F5F7]"
+                  >
+                    <Copy className="h-3 w-3" />
+                    复制群发公告
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const html = buildCompanyRolloutHTML(kitInput)
+                      const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = `corpdock-employee-quickstart-${new Date().toISOString().slice(0, 10)}.html`
+                      a.click()
+                      URL.revokeObjectURL(url)
+                      notify('离线可打印 A4 全员上手一页纸 (.html) 已导出')
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
+                  >
+                    <Download className="h-3 w-3" />
+                    下载 A4 一页纸 (.html)
+                  </button>
+                </div>
+              </div>
+              <pre className="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-black/[0.06] bg-white p-3 font-sans text-[11.5px] leading-relaxed text-[#27272A]">
+                {md}
+              </pre>
+            </div>
+          )
+        })()}
       </div>
 
       {/* 4 Core KPI Cards (Interactive Drill-Downs) */}

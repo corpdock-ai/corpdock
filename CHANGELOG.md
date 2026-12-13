@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.141] - 2026-12-13
+
+### Added
+- **全员上线推广一页纸生成器（`web/src/lib/rolloutKit.ts`）**：在「经营驾驶舱 → 企业上线落地进度」新增「生成全员上手指南」，自动结合当前门户地址、已建企业知识库与高频助手生成可直接群发飞书/钉钉/企微的上线公告与离线可打印 A4 HTML 员工一页纸手册，补充 3 项前端单测（前端测试扩充至 **17 项**）。
+- **设置面板表单无障碍清零**：为 API 网关、对象存储与联网搜索密码表单补齐隐藏 `username` 字段，消除 Chrome DevTools 表单提示。
+
 ## [0.1.140] - 2026-12-13
 
 ### Added

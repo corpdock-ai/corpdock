@@ -179,6 +179,7 @@ export default function WebSearchSettingsPanel() {
               Tavily API Key {masked.has_tavily_api_key ? `（已配置 ${masked.masked_tavily_key}）` : ''}
             </label>
             <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+              <input type="text" name="hidden_username" autoComplete="username" value="tavily" readOnly hidden aria-hidden="true" tabIndex={-1} />
               <input
                 id="web-search-tavily-key"
                 name="tavily_api_key"
@@ -198,6 +199,7 @@ export default function WebSearchSettingsPanel() {
               博查 Bocha API Key {masked.has_bocha_api_key ? `（已配置 ${masked.masked_bocha_key}）` : ''}
             </label>
             <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+              <input type="text" name="hidden_username" autoComplete="username" value="bocha" readOnly hidden aria-hidden="true" tabIndex={-1} />
               <input
                 id="web-search-bocha-key"
                 name="bocha_api_key"
@@ -217,6 +219,7 @@ export default function WebSearchSettingsPanel() {
               Brave Search API Key {masked.has_brave_api_key ? `（已配置 ${masked.masked_brave_key}）` : ''}
             </label>
             <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+              <input type="text" name="hidden_username" autoComplete="username" value="brave" readOnly hidden aria-hidden="true" tabIndex={-1} />
               <input
                 id="web-search-brave-key"
                 name="brave_api_key"

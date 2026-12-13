@@ -560,6 +560,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
         {/* Live Test Bar */}
         <div className="grid gap-2 pt-1 md:grid-cols-12">
           <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+            <input type="text" name="hidden_username" autoComplete="username" value="api-gateway-key" readOnly hidden aria-hidden="true" tabIndex={-1} />
             <input
               id="api-gateway-test-key"
               name="api_gateway_test_key"
