@@ -1,18 +1,18 @@
-# CorpDock（企坞）企业级全功能能力矩阵（v0.1.200）
+# CorpDock（企坞）企业级全功能能力矩阵（v0.1.205）
 
-> 面向 **100 人以下中小企业与成长型团队** 的全栈自托管企业 AI 工作台能力总览：单机 6 容器全 `(healthy)`（常驻总内存 `707–855 MiB`）、80 并发 4,000 混合请求 `2,740–3,364 req/s` 零误差零泄漏、**215 项**零残留 E2E 冒烟、**86 项**前端原生单测、**123 项**三角色 RBAC 断言、**10 大 Go 接口全链路可插拔**。
+> 面向 **100 人以下中小企业与成长型团队** 的全栈自托管企业 AI 工作台能力总览：单机 6 容器全 `(healthy)`（常驻总内存 `707–855 MiB`）、80 并发 4,000 混合请求 `2,740–3,364 req/s` 零误差零泄漏、实测 **79% KV 缓存命中率**、**231 项**零残留 E2E 冒烟、**104 项**前端原生单测、**123 项**三角色 RBAC 断言、**34 项内置工具**、**10 大 Go 接口全链路可插拔**。
 
-| 模块分组 | 企业级核心能力清单 | CorpDock v0.1.200 落地实现 | 状态 |
+| 模块分组 | 企业级核心能力清单 | CorpDock v0.1.205 落地实现 | 状态 |
 | --- | --- | --- | --- |
 | **员工门户 · 应用广场** | 已发布数字员工广场、按部门视角过滤、个人星标置顶、4 套部门开箱包、个人月度额度自助申请与进度条 | `EmployeePortalPage.tsx` + `/api/v1/portal/overview` + `/api/v1/me/usage-summary` + `/api/v1/me/quota-request` | ✅ 已落地 |
-| **智能体构建 · Agents** | 双栏配置与实时试调、Manifest v2.0 多版本灰度流量可视化、LCS 行级 Diff 与一键回滚、4 维时间窗监控大盘（流量/成本/延迟/质量 + CSV）、A2A Card、Prompt 护栏预设、零密钥蓝图导入导出 | `AgentsWorkbench.tsx` + `GET /api/v1/agents/{id}/metrics?range=` + `agentBlueprint.ts` + `textDiff.ts` | ✅ 已落地 |
-| **智能体构建 · 技能 2.0** | 多文件 `SKILL.md` 技能包、ZIP 导入导出（防 Zip-Slip）、10 规则静态安全扫描与全量安全复扫、二级分类、限定/屏蔽策略、中小企业一键场景模板与技能手册导出 | 6-Tab `SkillsPage.tsx` + `POST /api/v1/skills/rescan-all` + `skillTemplates.ts` + `/workspace/skills/` 沙箱挂载 | ✅ 已落地 |
-| **智能体构建 · 连接器与审批** | 三步向导接入 Streamable HTTP MCP、并发全量连接器健康巡检、高危写入 HITL 审批策略矩阵、批量审批、SLA 逾期升级横幅与服务端审计导出（CSV/JSON） | `ConnectorsPage.tsx` + `POST /api/v1/connectors/health-sweep` + `ApprovalsInboxDrawer.tsx` + `GET /api/v1/approvals/export` | ✅ 已落地 |
+| **智能体构建 · Agents** | 双栏配置与实时试调、「运行与上下文」可视化守卫（最大循环 2–30 轮 / 3 档一键企业场景预设 / 静态前缀 KV 预算预估 / 温度与输出上限）、Manifest v2.0 多版本灰度流量与回滚、4 维 + 运行态健康度监控大盘、A2A Card、零密钥蓝图导入导出与克隆（完整保留 14 项运行策略） | `AgentsWorkbench.tsx` + `agentRuntime.ts` + `agentBlueprint.ts` + `GET /api/v1/agents/{id}/metrics?range=` | ✅ 已落地 |
+| **智能体构建 · 技能 2.0** | 多文件 `SKILL.md` 技能包、**单技能级人工确认开关与自定义提示词（HITL）**、ZIP 导入导出（防 Zip-Slip）、10 规则静态安全扫描与全量复扫、IDE 一键「在对话中试用」、`需人工确认` 筛选器、`@` 提及前置确认标识 | 6-Tab `SkillsPage.tsx` + `skills_v6_handlers.go` + `agent_hitl_loop.go` + `/workspace/skills/` 沙箱挂载 | ✅ 已落地 |
+| **智能体构建 · 连接器与通用 HITL** | 三步向导接入 Streamable HTTP MCP、并发健康巡检、**通用人工确认门控（技能 / 内置写入工具 / MCP）**、人类可读意图卡 + 实时等待计时 + 批准前在线改参 + 本会话免确认 + 拒绝附建议、PostgreSQL 原子 CAS 防重入、超时滞留单清理与合规 CSV/JSON 导出 | `agent_hitl_loop.go` + `session_context_engine.go` + `ApprovalsInboxDrawer.tsx` + `POST /api/v1/sessions/{id}/confirm-action` | ✅ 已落地 |
 | **智能体构建 · 凭证与指令/记忆** | AES-256-GCM 凭据保险库 + 90 天轮换雷达、`/` 企业斜杠指令 JSON 套件导入、跨会话长期记忆搜索与分组 Markdown 导出、部门共享提示词模板库 | `credentials` 保险库 + `CommandsMemoryPage.tsx` + `commandPack.ts` + `prompt_presets` | ✅ 已落地 |
-| **智能体运行 · 三端 IM 与网页嵌入** | 飞书 WebSocket & 钉钉 Stream 免公网 IP 原生长连接管理器、飞书/钉钉/企微三端 Webhook 验签防重、三端群统一广播台、离职秒停与网站嵌入挂件（`/embed/{id}`） | `EnterprisePage.tsx` + `im_longconn.go` + `im_manager.go` + `POST /api/v1/channels/broadcast` + `EmbedWidgetView.tsx` | ✅ 已落地 |
-| **智能体运行 · OpenAI 兼容网关** | 标准 `/v1/models` & `/v1/chat/completions`（SSE 含用量尾包）+ 作用域 `cd_sk_` 密钥（SHA-256 存库、RPM 限流、14 天到期预警、继承部门隔离） | `openai_gateway_handlers.go` + `ApiGatewayPanel.tsx` + 通知中心到期预警联动 | ✅ 已落地 |
-| **智能体运行 · 自动化与追踪** | 5 段 Cron 语义与下次执行预览、调度器健康遥测、任务一键克隆与运行 CSV、HMAC-SHA256 Webhook、`Trace` Span 瀑布图（一键固化 FAQ）、OTLP/Langfuse、Prometheus `/metrics` | `AutomationsPage.tsx` + `GET /api/v1/automations/health` + `TracesPage.tsx` + `metrics_handlers.go` | ✅ 已落地 |
-| **旗舰对话与分屏工作台** | 33 工具只读真并发、分屏产物画布（Split-Screen Canvas）、原地编辑重发与换模型重生成、会话内多词检索、实时 Token/人民币消耗条、一键归档会话入知识库、脱敏只读分享与移动端响应式适配 | `ChatWorkbench.tsx` + `AgentChatPanel.tsx` + `sessionEventFilter.ts` + `ShareSnapshotView.tsx` | ✅ 已落地 |
+| **智能体运行 · 三端 IM 与网页嵌入** | 飞书 WebSocket & 钉钉 Stream 免公网 IP 原生长连接、三端 Webhook 验签防重、**三端 `/compact` / `/uncompact` / `/pin` 上下文指令**、通用三端审批卡片（走原子 CAS）、三端群广播台、离职秒停与网页嵌入挂件 | `EnterprisePage.tsx` + `im_longconn.go` + `im_bridge.go` + `im_v2_handlers.go` + `EmbedWidgetView.tsx` | ✅ 已落地 |
+| **智能体运行 · OpenAI 兼容网关** | 标准 `/v1/models` & `/v1/chat/completions`（SSE 含 `prompt_tokens_details.cached_tokens` 与 HITL `pending_approval_id`）+ 作用域 `cd_sk_` 密钥（SHA-256 存库、RPM 限流、14 天到期预警、继承部门隔离） | `openai_gateway_handlers.go` + `ApiGatewayPanel.tsx` + 通知中心到期预警联动 | ✅ 已落地 |
+| **智能体运行 · 自动化与追踪** | 5 段 Cron 语义与下次执行预览、**定时任务 HITL `awaiting_approval` 挂起与三端推送**、调度器健康遥测、HMAC-SHA256 Webhook、`Trace` 瀑布图（含 `APPROVAL` / `SUBAGENT` / `COMPACTION` Span 与 `⚡ 缓存 %` 筛选）、OTLP/Langfuse、Prometheus `/metrics` | `AutomationsPage.tsx` + `scheduler.go` + `TracesPage.tsx` + `metrics_handlers.go` | ✅ 已落地 |
+| **旗舰对话、上下文引擎与分屏画布** | **34 工具只读并发 + `delegate_subagent` 隔离只读子专家**、规范化 JSON 循环守卫、优雅超步「一键继续 +5 轮」、**三层上下文压缩 + 无损 `/uncompact` + 永不丢失 `/pin` + 79% KV 缓存命中 + 透明检视浮窗**、固定任务进度条、运行中快捷纠偏、HTML `网页/源码` 互动分屏画布「边看边改」、零密钥会话诊断包 | `ChatWorkbench.tsx` + `AgentChatPanel.tsx` + `ContextInspectorPopover.tsx` + `session_context_engine.go` + `ShareSnapshotView.tsx` | ✅ 已落地 |
 | **模型中心与质量评测** | `对话 / Embedding / ReRank / 视觉 / 语音` 五类模型池、主备容灾与 7 日可靠性雷达、5～100 人团队成本估算器、多模型同题擂台、双次回归评测差异对比 | `ModelsPage.tsx` + `GET /api/v1/models/health-summary` + `teamCostEstimator.ts` + `EvalWorkbench.tsx` | ✅ 已落地 |
 | **多模态 RAG & Living Wiki** | 8 引擎解析矩阵、原件重解析、URL 文档一键刷新、制度历史版本 Diff 回滚、到期复核雷达、30 天引用统计、**KB × 部门 RBAC 权限矩阵 CSV**、父子分块、3 模 Rerank + 2-Hop 图谱、双源 Living Wiki 与质量巡检 CSV | `KnowledgePage.tsx` + `GET /api/v1/knowledge-bases/permission-matrix` + `WikiPage.tsx` + `rag_v2_pipeline.go` | ✅ 已落地 |
 | **企业治理 · 安全、计费与遥测运维** | 零信任 JWT `token_version` 全端吊销、123 项 RBAC 路由守卫、7 维合规报告 & 防篡改举证 ZIP、7 天安全异常雷达、审计保留期核验、SMB DLP 预设包、经营驾驶舱 ROI、月度预算降级与预测简报、零 Grafana 遥测 + 零密钥配置快照、6 维生产就绪度体检 & SHA-256 一键灾备 | `rbac_guard.go` + `SystemTelemetryPanel.tsx` + `readiness_brief_handlers.go` + `billingForecast.ts` + `scripts/backup.sh` | ✅ 已落地 |

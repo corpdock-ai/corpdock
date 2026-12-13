@@ -1,13 +1,13 @@
-# CorpDock（企坞）架构设计文档（v0.1.200）
+# CorpDock（企坞）架构设计文档（v0.1.205）
 
 ## 1. 核心设计原则
 
-1. **纯右路自主 Agent（Agentic RAG）**：拒绝僵化的拖拉拽工作流，以大模型 ReAct 自主规划循环 + **33 个细粒度企业工具**（含只读多工具同轮并发执行）+ 多文件 `SKILL.md` 技能包 + 动态 MCP 协议为核心。
+1. **纯右路自主 Agent（Agentic RAG）**：拒绝僵化的拖拉拽工作流，以大模型 ReAct 自主规划循环 + **34 个细粒度企业工具**（含只读多工具同轮并发执行与第 34 号 `delegate_subagent` 隔离只读子专家委派）+ 多文件 `SKILL.md` 技能包 + 动态 MCP 协议为核心；内置通用人工确认门控（技能 / 内置写入工具 / 外部 MCP）、规范化 JSON 防死循环守卫、优雅超步续跑与三层上下文自愈压缩引擎。
 2. **大脑在外，沙盒在内（Brain Outside Sandbox）**：
    - **受信任控制面（Go 1.26 Server）**：托管大模型 API Key、MCP 凭据（AES-256-GCM）、用户 PBKDF2-SHA256 密码、部门树 RBAC 防火墙、预算计费、RunHub 实时流式会话、HITL 审批状态机与审计日志。
    - **断网隔离执行面（Docker Sandbox）**：每会话独立挂载 `/workspace`（`uploads/` 进附件，`outputs/` 交付 Excel/PNG/PDF/HTML），预装 DuckDB + pandas + 文泉驿中文字体 + 离线 Semble 代码检索引擎，**容器内零密钥**，15 分钟空闲自动回收。
 3. **10 大全链路可插拔 Go 接口**：所有重型 AI 与存储能力通过 `server/internal/core/interfaces.go` 抽象解耦，单机 6 容器常驻内存约 460 MB（2C4G～4C16G 均可流畅运行），任何一环均可按需热切换到进阶开源或云服务。
-4. **单机零运维 + 生产级可观测**：PostgreSQL 17 单库承载业务数据、pgvector HNSW 1024 维向量、`pg_trgm` 全文索引与 2-Hop 知识图谱（14 份 `embed.FS` 自动幂等迁移、118 个活跃索引），自带零依赖 Prometheus `/metrics` 与 SHA-256 校验一键灾备脚本。
+4. **单机零运维 + 生产级可观测**：PostgreSQL 17 单库承载业务数据、pgvector HNSW 1024 维向量、`pg_trgm` 全文索引与 2-Hop 知识图谱（**20 份** `embed.FS` 自动幂等迁移、118+ 活跃索引），自带零依赖 Prometheus `/metrics`、静态前缀 KV 缓存命中遥测（`cached_tokens`）、上下文压缩 Span 瀑布图追踪与 SHA-256 校验一键灾备脚本。
 
 ---
 
@@ -30,7 +30,7 @@ flowchart LR
     subgraph Core["corpdock-server (Go 1.26)"]
         MW["Metrics → CORS → OWASP Headers → HS256 JWT → RBAC 防火墙"]
         Hub["RunHub 后台流式引擎 + IM 幂等去重/多轮会话管理器"]
-        Agent["EinoAgentEngine (33 内置工具并发调度 + MCP + DLP)"]
+        Agent["EinoAgentEngine (34 内置工具并发 · 通用 HITL · 循环守卫 · 三层上下文引擎)"]
     end
 
     subgraph Backing["数据与执行底座"]
@@ -60,7 +60,7 @@ flowchart LR
 
 | 序号 | Go 接口 | 默认驱动 | 进阶可替换插件 | 说明 |
 | --- | --- | --- | --- | --- |
-| 1 | `AgentEngine` | `drivers.EinoAgentEngine` | Google ADK-Go / ACP | 多轮自主规划、只读多工具并发、两阶段上下文压缩、HITL 审批中断恢复 |
+| 1 | `AgentEngine` | `drivers.EinoAgentEngine` | Google ADK-Go / ACP | 多轮自主规划、只读多工具并发、`delegate_subagent` 隔离调研、通用 HITL（含改参/原子 CAS）、循环守卫与三层上下文压缩/无损撤销 |
 | 2 | `SandboxRuntime` | `drivers.DockerSandbox` | OpenSandbox / E2B | 断网持久化工作区容器、2 MiB 防 OOM 输出截断、50 MiB 上传上限、软链接逃逸阻断、空闲自动回收 |
 | 3 | `KnowledgeEngine` | `drivers.PGKnowledgeEngine` | LightRAG / RAGFlow | 部门 SQL 硬隔离混合检索、SQL 通配符转义、2-Hop GraphRAG 跨库隔离、HyDE、FAQ 反例问过滤 |
 | 4 | `DocParser` | `docreader-grpc`（内置独立文档解析驱动） | MinerU / PaddleOCR-VL | 8 引擎解析矩阵，提取 Markdown + 内嵌插图自动归档 S3 |
@@ -85,4 +85,4 @@ flowchart LR
 ## 5. 数据层与性能基准（实测数据）
 
 - **自动迁移与健康检查**：`server/internal/db/db.go` 通过 `//go:embed migrations/*.sql` 按序自动执行全部幂等 SQL 迁移（含 PG17 HNSW 向量索引、GIN 权限数组索引、`pg_trgm` 全文索引与热点复合 B-Tree 索引）；6 个 Docker 容器全部配置原生 `healthcheck` 与 `no-new-privileges` 加固；内置零 Grafana 实时遥测大盘、`GET /api/v1/system/config-snapshot` 零密钥配置快照、6 维企业生产就绪度体检与飞书 WebSocket / 钉钉 Stream 原生长连接管理器。
-- **80 并发 4,000 请求持续混合耐力压测实测（`v0.1.200`）**：涵盖混合 RAG、权限矩阵、6 维就绪度、合规报告与实时遥测等 10 类企业端点，80 并发 4,000 混合请求稳定达到 **`2,740 – 3,364 req/s`**、**`0 / 4,000` 错误（100% 成功）**、**P50 14.1–17.1ms / P95 49.7–60.6ms**、**Go 协程 `13 → 13`（零泄漏）**、PG17 连接池 `0 → 0`；常规待机 `corpdock-server` 仅 **`26.2 MiB`**（6 容器总内存 **`707–855 MiB`**）；全栈自动化验证包含 **215 项**零残留 E2E 冒烟（`0.87s`）与 **86 项**前端原生单测。
+- **80 并发 4,000 请求持续混合耐力压测与全栈验证基线（`v0.1.205`）**：涵盖混合 RAG、权限矩阵、6 维就绪度、合规报告与实时遥测等 10 类企业端点，80 并发 4,000 混合请求稳定达到 **`2,740 – 3,364 req/s`**、**`0 / 4,000` 错误（100% 成功）**、**P50 14.1–17.1ms / P95 49.7–60.6ms**、**Go 协程 `13 → 13`（零泄漏）**、PG17 连接池 `0 → 0`；静态前缀优先提示词编排在真实工作区实现 **79%** 跨轮 KV 缓存命中率（单会话最高 95%–98%）；常规待机 `corpdock-server` 仅 **`26.2 MiB`**（6 容器总内存 **`707–855 MiB`**）；全栈自动化验证升级至 **231 项**零残留 E2E 冒烟与 **104 项**前端原生单测 + Go 全包 `-race` 竞态单测。

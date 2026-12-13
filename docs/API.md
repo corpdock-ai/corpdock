@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.200）
+# CorpDock REST & SSE API 参考（v0.1.205）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -19,8 +19,8 @@
 
 ## 2. 独立对话工作台、多模态粘贴识图、后台断线续传与产物交付
 - `POST /api/v1/chat/stream`：SSE 流式发起自主 Agent 任务（后台 `RunHub` 托管，页面刷新不中断）
-  - 请求体：`{ "session_id", "agent_id", "model_provider_id", "user_id", "prompt", "channel", "image_keys": [], "image_urls": [], "scoped_kb_ids": [], "scoped_doc_ids": [], "preferred_skill_slugs": [], "thinking_effort": "normal|high", "enable_web_search": true }`
-  - 事件流（均携带递增 `id:` 序号支持断点续传）：`session` → `thinking_delta` / `thinking` → `tool_call` → `tool_result` → `artifact` → `message_delta` → `message` → `done`
+  - 请求体：`{ "session_id", "agent_id", "model_provider_id", "user_id", "prompt", "channel", "permission_mode": "default_safe|confirm_writes|plan_only|full_access", "max_steps_override": 12, "image_keys": [], "image_urls": [], "scoped_kb_ids": [], "scoped_doc_ids": [], "preferred_skill_slugs": [], "thinking_effort": "normal|high", "enable_web_search": true }`
+  - 事件流（均携带递增 `id:` 序号支持断点续传）：`session` → `thinking_delta` / `thinking` → `tool_call` → `tool_result` → `approval_required` → `compaction` → `artifact` → `message_delta` → `message` → `done`（含 `cached_tokens`、`max_steps_reached` 与 `suggested_extra_steps`）
 - `GET /api/v1/sessions/{id}/status`：查询该会话后台 Agent 任务是否仍在运行及最新事件 `seq`
 - `GET /api/v1/sessions/{id}/stream?after_seq=N`：断线/刷新后无缝重连并从第 `N` 帧后继续接收实时 SSE 流
 - `POST /api/v1/sessions/{id}/cancel`：真正中止正在后台运行的 Go Eino Agent 任务（校验会话所有权 RBAC）
@@ -275,3 +275,23 @@
   - `GET /api/v1/me/usage-summary` & `POST /api/v1/me/quota-request`：个人月度额度进度条与自助申请加额（审批同意后自动叠加 PG17 额度）
   - `GET /api/v1/agents/{id}/metrics?range=24h|7d|30d`：单智能体 4 维趋势（流量/成本/延迟/质量）与人民币估算
   - `GET/POST/DELETE /api/v1/prompt-presets`、`POST /api/v1/sessions/{id}/archive-to-kb`、`POST /api/v1/sessions/batch-delete`、`POST /api/v1/artifacts/batch-delete`、`GET/DELETE /api/v1/sandbox/files`、`POST /api/v1/users/batch-transfer`、`GET/PUT /api/v1/workspace/branding`、`GET /api/v1/search/global`（7 维全资产检索）
+
+## 24. 智能体运行引擎、通用人工确认 (HITL)、循环控制与三层上下文引擎（`v0.1.205`）
+
+- **上下文透明检视、压缩、无损撤销与固定规则（均校验会话归属 RBAC）**：
+  - `GET /api/v1/sessions/{id}/context-stats?agent_id=...&model_provider_id=...`：返回实时上下文窗口构成（系统提示词 / 技能 / 压缩摘要 / 对话历史 / 工具结果估算 Token 与占比）、已压缩次数与节省 Token、会话级 KV 缓存命中率（`kv_cache_hit_pct` / `kv_cache_hit_tokens`）、固定规则（`pinned_instructions`）、已信任工具列表（`trusted_tools`）与当前生效运行守卫
+  - `POST /api/v1/sessions/{id}/compact`：手动触发结构化 4 段式上下文压缩（请求体可选 `focus` 保留重点），保留最近 `keep_recent_turns` 轮原文并将摘要持久化至 PostgreSQL
+  - `POST /api/v1/sessions/{id}/uncompact`：无损撤销最近一次上下文压缩，把较早对话原文重新恢复到模型活动窗口（幂等安全）
+  - `PUT /api/v1/sessions/{id}/pinned-instructions`：保存或清空（`""`）本会话专属固定工作规则（上限 2,000 字符），每轮自动注入系统提示词且触发上下文压缩永不丢失
+  - `GET /api/v1/sessions/{id}/debug-bundle`：导出严格零密钥的会话运行诊断包 JSON（含上下文构成、工具调用耗时轨迹、循环守卫介入次数、子专家委派统计、压缩检查点与人工确认记录）
+- **通用人工确认门控 (Universal HITL) 与原子 CAS 执行**：
+  - `POST /api/v1/sessions/{id}/confirm-action`：会话归属员工在对话内确认/拒绝 `builtin_tool` 与 `skill` 类确认卡片（支持 `approved`、`trust_session` 本会话免确认、`edited_args` 批准前在线修改工具 JSON 参数、`guidance` 拒绝并附调整建议）；高危外部 `mcp` 写入与提额审批仍强制由部门主管/超管经 `/api/v1/approvals/{id}/decision` 审批；底层采用 PostgreSQL 原子 CAS 状态机防止并发双击重复执行
+  - `DELETE /api/v1/sessions/{id}/trusted-tools`：一键清空当前会话已授予的「本会话免确认」工具与技能白名单
+  - `POST /api/v1/skills` & `PUT /api/v1/skills/{id}`：新增 `require_approval`（布尔）与 `approval_prompt`（自定义确认提示）字段；开启后无论是否静态绑定在助手上，调用或 `@` 提及该技能前均强制暂停确认
+- **智能体运行策略配置、运行态健康度、KV 缓存与三端指令**：
+  - `POST /api/v1/agents` / `PUT /api/v1/agents/{id}` / `POST /api/v1/agents/{id}/clone`：全面支持并保留 `max_iterations`（2–30）、`approval_policy`（`auto_safe|confirm_writes|auto_all`）、`require_approval_tools`、`compaction_threshold_pct`（50–95）、`keep_recent_turns`（2–12）、`tool_output_max_chars`、`tool_timeout_sec`、`enable_loop_guard`、`temperature`、`max_output_tokens`
+  - `GET /api/v1/agents/{id}/metrics?range=24h|7d|30d`：新增 `runtime_health`（平均步数、人工确认次数、上下文压缩次数、子专家委派次数）
+  - `GET /api/v1/traces` & `GET /api/v1/traces/{id}`：聚合返回 `has_approval`、`has_subagent`、`has_compaction` 与 `cached_tokens`，瀑布图原生呈现 `APPROVAL`、`SUBAGENT` 与 `COMPACTION` Span
+  - `GET /api/v1/billing/summary` & `GET /api/v1/enterprise/executive-summary`：汇总展示企业累计 KV 缓存命中 Token 与命中率（`cached_tokens` / `cache_hit_pct`）
+  - `POST /v1/chat/completions`（OpenAI 兼容网关）：流式与非流式响应均返回 `usage.prompt_tokens_details.cached_tokens`，遇人工确认门控时优雅返回提示文本与 `corpdock_meta.pending_approval_id`
+  - 飞书 / 钉钉 / 企业微信三端 IM 桥原生支持 `/compact [重点]`、`/uncompact`、`/pin <规则>`、`/pin clear` 快捷指令，并统一通过原子 CAS 处理三端审批卡片回调

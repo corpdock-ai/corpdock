@@ -1,4 +1,4 @@
-# CorpDock 可插拔驱动开发指南（v0.1.200 · 10 Pluggable Interfaces）
+# CorpDock 可插拔驱动开发指南（v0.1.205 · 10 Pluggable Interfaces）
 
 CorpDock 的核心设计理念是 **「企业治理、安全隔离与三端融合自研做透；10 大底层 AI 与基建能力全部面向 Go Interface 开放可插拔」**。当开源社区出现更强的 Agent 框架、文档解析器、向量/图谱引擎或对象存储时，无需改写任何业务控制面与前端代码即可热替换。
 

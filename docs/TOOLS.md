@@ -1,4 +1,4 @@
-# CorpDock v0.1.200 纯右路 Agentic RAG 工具全清单（33 内置工具 + 动态 MCP）
+# CorpDock v0.1.205 纯右路 Agentic RAG 工具全清单（34 内置工具 + 动态 MCP）
 
 CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构：不维护割裂的“静态问答流”，而是把企业知识库、图谱、Living Wiki、长期记忆、联网搜索、断网沙箱 SQL 数据分析、离线 Semble 代码检索与企业 MCP 连接器统一拆分为细粒度工具，由大模型按任务自主规划、多轮组合调用（**只读工具批处理自动并发提速**，查询向量内置 **512 条 / 15m TTL Singleflight 缓存**带来 `14.9x` 并发吞吐提升），并受**按智能体粒度的工具白名单**、**部门级 SQL 硬隔离**与**断网容器 2 MiB/流输出防 OOM + 50 MiB 上传上限 + 符号链接逃逸拦截**多重约束。
 
@@ -61,16 +61,17 @@ CorpDock 坚持**纯右路自主 Agent（CloudWeGo Eino ReAct 循环）**架构�
 | `sandbox_code_search` | Semble 语义代码搜索 | 只读 | 离线运行 MinishLab `semble`（Model2Vec + BM25 + Tree-Sitter），在断网容器内精准定位函数与行号，比整文件读取省 90%+ Token |
 | `sandbox_find_related` | Semble 关联代码查找 | 只读 | 按 `file_path + line` 追溯上下游调用方与同模式实现，适合代码审查与重构影响面评估 |
 
-## 六、任务规划、澄清追问与企业技能（3 个工具）
+## 六、任务规划、澄清追问、隔离只读子专家与企业技能（4 个工具）
 
 | 工具名 | 中文名称 | 风险级别 | 核心能力与触发场景 |
 | --- | --- | --- | --- |
-| `todo_write` | 结构化任务规划 | 写入 | 为复杂多步任务拆解进度清单并在前端对话流中实时渲染任务勾选状态卡 |
+| `todo_write` | 结构化任务规划 | 写入 | 为复杂多步任务拆解进度清单，并在前端对话流顶部渲染固定进度条（支持一键复制 Markdown 清单） |
 | `ask_user` | 结构化澄清追问 | 只读 | 需求存在歧义时向用户弹出带快捷选项按钮的确认卡片，避免盲猜返工 |
-| `skill_read_file` | 企业技能包读取 | 只读 | 按需读取挂载到 `/workspace/skills/<slug>/` 的多文件 `SKILL.md`、规范手册与脚本 |
+| `skill_read_file` | 企业技能包读取 | 只读（可配 HITL） | 按需读取挂载到 `/workspace/skills/<slug>/` 的多文件 `SKILL.md`、规范手册与脚本；若技能开启 `require_approval=true`，调用前强制暂停等待人工确认 |
+| `delegate_subagent` | 隔离只读子专家委派 | 只读 | 派生独立上下文窗口（最多 6 步、深度=1 防递归、严格只读工具白名单）完成多文档对比、长表核验或代码深查，仅将精炼结论与证据回传主会话，不污染主上下文窗口，并在 `Traces` 记录独立 `SUBAGENT` Span |
 
 ## 七、动态企业 MCP 工具（`mcp__<connector>__<tool>`）
 
 - 所有已挂载且通过策略引擎校验（`屏蔽 > 限定交集 > 可见范围`）的外部 Streamable HTTP MCP 工具均自动注册进 Eino 工具列表；
 - 凭据托管在 Go 控制面 AES-256-GCM 保险库，**零密钥进入沙箱**；
-- 标记为高危写入的 MCP 工具自动触发 **HITL 人工审批拦截卡片**，待管理员点击「批准执行」后恢复执行并写入审计日志。
+- 标记为高危写入的 MCP 工具、开启「执行前需人工确认」的 `SKILL.md` 技能与处于「写入确认」模式的内置变更工具均统一触发 **Universal HITL 人工确认卡片**，支持批准前在线修改工具 JSON 参数、本会话免确认或拒绝附指导意见，后台以 PostgreSQL 原子 CAS 防重入执行并写入审计日志。
