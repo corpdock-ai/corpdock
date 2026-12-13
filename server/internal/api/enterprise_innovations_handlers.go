@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
@@ -15,9 +16,35 @@ import (
 
 // ==================== 1. EXECUTIVE AI ROI & ADOPTION COCKPIT ====================
 
+type execSummaryCacheEntry struct {
+	payload   []byte
+	expiresAt time.Time
+}
+
+var (
+	execSummaryCacheMu sync.RWMutex
+	execSummaryCache   = map[string]execSummaryCacheEntry{}
+)
+
 func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	p := PrincipalFromContext(ctx)
+	cacheKey := "all"
+	if !p.IsSuperAdmin() {
+		cacheKey = "dept:" + strings.Join(p.DeptChain, ",")
+	}
+	if r.URL.Query().Get("refresh") != "1" && s.store != nil && s.store.Pool != nil {
+		execSummaryCacheMu.RLock()
+		if ent, ok := execSummaryCache[cacheKey]; ok && time.Now().Before(ent.expiresAt) {
+			execSummaryCacheMu.RUnlock()
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.Header().Set("X-Cache", "HIT")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(ent.payload)
+			return
+		}
+		execSummaryCacheMu.RUnlock()
+	}
 
 	type deptRow struct {
 		ID          string  `json:"id"`
@@ -194,7 +221,7 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 		"dlp_redactions_30d": dlpCount,
 	}
 
-	// Department breakdown
+	// Department breakdown (single aggregated SQL eliminating per-department N+1 trace queries)
 	deptWhere := "1=1"
 	var deptArgs []any
 	if !p.IsSuperAdmin() {
@@ -203,28 +230,38 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 	}
 	depts := make([]deptRow, 0)
 	if rows, err := s.store.Pool.Query(ctx, fmt.Sprintf(`
-		SELECT d.id, d.name,
-		       COUNT(DISTINCT u.id) FILTER (WHERE u.status = 'active') AS member_cnt,
-		       COALESCE(SUM(u.monthly_budget_usd) FILTER (WHERE u.status = 'active'), 0) AS budget_usd,
-		       COALESCE(SUM(u.used_budget_usd) FILTER (WHERE u.status = 'active'), 0) AS used_usd
-		FROM departments d
-		LEFT JOIN users u ON u.department_id = d.id
-		WHERE %s
-		GROUP BY d.id, d.name
-		ORDER BY member_cnt DESC, d.name ASC
+		WITH dept_users AS (
+			SELECT d.id, d.name,
+			       COUNT(DISTINCT u.id) FILTER (WHERE u.status = 'active') AS member_cnt,
+			       COALESCE(SUM(u.monthly_budget_usd) FILTER (WHERE u.status = 'active'), 0) AS budget_usd,
+			       COALESCE(SUM(u.used_budget_usd) FILTER (WHERE u.status = 'active'), 0) AS used_usd
+			FROM departments d
+			LEFT JOIN users u ON u.department_id = d.id
+			WHERE %s
+			GROUP BY d.id, d.name
+		),
+		dept_traces AS (
+			SELECT u.department_id,
+			       COUNT(DISTINCT t.user_id) AS active_cnt,
+			       COUNT(*) AS queries_30d
+			FROM traces t
+			JOIN users u ON u.id = t.user_id
+			WHERE t.created_at >= NOW() - INTERVAL '30 days'
+			  AND t.channel <> 'eval'
+			GROUP BY u.department_id
+		)
+		SELECT du.id, du.name, du.member_cnt, du.budget_usd, du.used_usd,
+		       COALESCE(dt.active_cnt, 0), COALESCE(dt.queries_30d, 0)
+		FROM dept_users du
+		LEFT JOIN dept_traces dt ON dt.department_id = du.id
+		ORDER BY du.member_cnt DESC, du.name ASC
 	`, deptWhere), deptArgs...); err == nil {
 		for rows.Next() {
 			var dr deptRow
-			if rows.Scan(&dr.ID, &dr.Name, &dr.MemberCount, &dr.BudgetUSD, &dr.UsedUSD) == nil {
+			if rows.Scan(&dr.ID, &dr.Name, &dr.MemberCount, &dr.BudgetUSD, &dr.UsedUSD, &dr.ActiveCount, &dr.Queries30d) == nil {
 				if dr.BudgetUSD > 0 {
 					dr.BudgetPct = int(math.Round((dr.UsedUSD / dr.BudgetUSD) * 100))
 				}
-				_ = s.store.Pool.QueryRow(ctx, `
-					SELECT COUNT(DISTINCT t.user_id), COUNT(*)
-					FROM traces t
-					JOIN users u ON u.id = t.user_id
-					WHERE u.department_id = $1 AND t.created_at >= NOW() - INTERVAL '30 days' AND t.channel <> 'eval'
-				`, dr.ID).Scan(&dr.ActiveCount, &dr.Queries30d)
 				depts = append(depts, dr)
 			}
 		}
@@ -298,6 +335,22 @@ func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) 
 	}
 	resp["daily_trend"] = trend
 
+	if raw, err := json.Marshal(resp); err == nil {
+		execSummaryCacheMu.Lock()
+		if len(execSummaryCache) > 64 {
+			clear(execSummaryCache)
+		}
+		execSummaryCache[cacheKey] = execSummaryCacheEntry{
+			payload:   raw,
+			expiresAt: time.Now().Add(10 * time.Second),
+		}
+		execSummaryCacheMu.Unlock()
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("X-Cache", "MISS")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(raw)
+		return
+	}
 	writeJSON(w, http.StatusOK, resp)
 }
 

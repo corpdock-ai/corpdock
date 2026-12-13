@@ -101,7 +101,7 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 
 	b.WriteString("# HELP corpdock_build_info Static build metadata for CorpDock server.\n")
 	b.WriteString("# TYPE corpdock_build_info gauge\n")
-	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.109", runtime.Version())
+	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.110", runtime.Version())
 
 	b.WriteString("# HELP corpdock_uptime_seconds Server uptime in seconds.\n")
 	b.WriteString("# TYPE corpdock_uptime_seconds gauge\n")
@@ -159,6 +159,17 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 	fmt.Fprintf(&b, "corpdock_llm_retries_total{outcome=\"attempted\"} %d\n", retryStats.RetriesTotal)
 	fmt.Fprintf(&b, "corpdock_llm_retries_total{outcome=\"succeeded\"} %d\n", retryStats.SucceededTotal)
 	fmt.Fprintf(&b, "corpdock_llm_retries_total{outcome=\"exhausted\"} %d\n", retryStats.ExhaustedTotal)
+
+	// Query Embedding TTL + Singleflight cache counters
+	embStats := drivers.SnapshotQueryEmbeddingCacheStats()
+	b.WriteString("# HELP corpdock_embed_cache_events_total Query embedding TTL cache and singleflight coalescing counters.\n")
+	b.WriteString("# TYPE corpdock_embed_cache_events_total counter\n")
+	fmt.Fprintf(&b, "corpdock_embed_cache_events_total{outcome=\"hit\"} %d\n", embStats.Hits)
+	fmt.Fprintf(&b, "corpdock_embed_cache_events_total{outcome=\"coalesced\"} %d\n", embStats.Coalesced)
+	fmt.Fprintf(&b, "corpdock_embed_cache_events_total{outcome=\"miss\"} %d\n", embStats.Misses)
+	b.WriteString("# HELP corpdock_embed_cache_entries Current number of cached query embedding vectors.\n")
+	b.WriteString("# TYPE corpdock_embed_cache_entries gauge\n")
+	fmt.Fprintf(&b, "corpdock_embed_cache_entries %d\n", embStats.Entries)
 
 	// Tri-IM runtime counters
 	if s.imManager != nil {

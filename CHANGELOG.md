@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.110] - 2026-12-13
+
+### 性能调优与压测加固
+- **老板经营驾驶舱消除 N+1 SQL + 10 秒部门隔离微缓存**：将各部门近 30 天活跃度与提问量循环查询合并为单条 CTE 聚合 SQL，并新增按部门权限链严格隔离的 10 秒微缓存（支持 `?refresh=1` 强制刷新），高并发驾驶舱 P95 延迟大幅下降。
+- **`⌘K` 全局跨模块搜索 6 路并发扇出**：将 `GET /api/v1/search/global` 的会话、文档、Wiki、智能体、技能与产物 6 张表检索由串行改为 `sync.WaitGroup` 并发执行并保持结果分组顺序一致。
+- **Prometheus Embedding 缓存命中率遥测**：在 `/metrics` 新增 `corpdock_embed_cache_events_total{outcome="hit|coalesced|miss"}` 与 `corpdock_embed_cache_entries` 指标，可实时观测向量缓存命中率与 Singleflight 并发合并节省效果。
+
 ## [0.1.109] - 2026-12-13
 
 ### 新增功能

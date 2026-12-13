@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -39,11 +40,35 @@ type embedInflightCall struct {
 // Under concurrent burst traffic (e.g. 80 employees searching hot company policies), concurrent identical queries
 // coalesce into a single upstream embedding API call, cutting p95 latency and eliminating rate-limit timeouts.
 type queryEmbeddingCache struct {
-	mu       sync.Mutex
-	entries  map[string]embedCacheEntry
-	inflight map[string]*embedInflightCall
-	maxSize  int
-	ttl      time.Duration
+	mu        sync.Mutex
+	entries   map[string]embedCacheEntry
+	inflight  map[string]*embedInflightCall
+	maxSize   int
+	ttl       time.Duration
+	hits      atomic.Int64
+	coalesced atomic.Int64
+	misses    atomic.Int64
+}
+
+// QueryEmbeddingCacheStats reports lock-free telemetry for Prometheus /metrics observability.
+type QueryEmbeddingCacheStats struct {
+	Hits      int64
+	Coalesced int64
+	Misses    int64
+	Entries   int
+}
+
+// SnapshotQueryEmbeddingCacheStats returns current hit/coalesce/miss/entry counts of the global query embedding cache.
+func SnapshotQueryEmbeddingCacheStats() QueryEmbeddingCacheStats {
+	defaultQueryEmbeddingCache.mu.Lock()
+	n := len(defaultQueryEmbeddingCache.entries)
+	defaultQueryEmbeddingCache.mu.Unlock()
+	return QueryEmbeddingCacheStats{
+		Hits:      defaultQueryEmbeddingCache.hits.Load(),
+		Coalesced: defaultQueryEmbeddingCache.coalesced.Load(),
+		Misses:    defaultQueryEmbeddingCache.misses.Load(),
+		Entries:   n,
+	}
 }
 
 func newQueryEmbeddingCache(maxSize int, ttl time.Duration) *queryEmbeddingCache {
@@ -87,12 +112,14 @@ func (c *queryEmbeddingCache) GetOrCompute(ctx context.Context, key string, comp
 			c.entries[key] = ent
 			vec := cloneFloat32Slice(ent.vec)
 			c.mu.Unlock()
+			c.hits.Add(1)
 			return vec, nil
 		}
 		delete(c.entries, key)
 	}
 	if call, waiting := c.inflight[key]; waiting {
 		c.mu.Unlock()
+		c.coalesced.Add(1)
 		select {
 		case <-call.done:
 			if call.err != nil {
@@ -106,6 +133,7 @@ func (c *queryEmbeddingCache) GetOrCompute(ctx context.Context, key string, comp
 	call := &embedInflightCall{done: make(chan struct{})}
 	c.inflight[key] = call
 	c.mu.Unlock()
+	c.misses.Add(1)
 
 	// Use a detached timeout context bounded by 30s so a single canceled caller doesn't abort shared waiters.
 	computeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
