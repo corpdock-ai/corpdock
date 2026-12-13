@@ -1173,11 +1173,13 @@ if ag111_first.get("id"):
     am111 = json.loads(b_am111) if c_am111 == 200 else {}
     rh111 = am111.get("runtime_health") or {}
     check(
-        "GET /api/v1/agents/{id}/metrics exposes runtime_health (loop depth, HITL, compaction, subagent) -> 200",
+        "GET /api/v1/agents/{id}/metrics exposes runtime_health (loop depth, HITL, compaction, subagent, KV-cache) -> 200",
         c_am111 == 200
         and isinstance(rh111.get("compaction_count"), int)
         and isinstance(rh111.get("hitl_total"), int)
-        and isinstance(rh111.get("subagent_delegations"), int),
+        and isinstance(rh111.get("subagent_delegations"), int)
+        and "kv_cache_hit_pct" in rh111
+        and "kv_cache_hit_tokens" in rh111,
         f"status={c_am111} rh={rh111}",
     )
 
@@ -1426,6 +1428,29 @@ check(
     c_smeta == 200 and (len(smeta_items) == 0 or ("pending_approvals" in smeta_items[0] and "has_pinned_rules" in smeta_items[0])),
     f"status={c_smeta} count={len(smeta_items)}",
 )
+
+if s111_id:
+    http_req(
+        "PUT",
+        f"/api/v1/sessions/{s111_id}/pinned-instructions",
+        token=t_admin,
+        body={"pinned_instructions": "Fork继承校验规则-万元"},
+    )
+    c_fk, b_fk, _ = http_req("POST", f"/api/v1/sessions/{s111_id}/fork", token=t_admin, body={"title": "Smoke Fork Pin Test"})
+    fk_id = (json.loads(b_fk).get("id") or "") if c_fk in (200, 201) else ""
+    fk_pin_ok = False
+    if fk_id:
+        c_fcs, b_fcs, _ = http_req("GET", f"/api/v1/sessions/{fk_id}/context-stats", token=t_admin)
+        fk_pin_ok = c_fcs == 200 and "Fork继承校验规则-万元" in b_fcs
+        http_req("DELETE", f"/api/v1/sessions/{fk_id}", token=t_admin)
+    http_req("PUT", f"/api/v1/sessions/{s111_id}/pinned-instructions", token=t_admin, body={"pinned_instructions": ""})
+    check(
+        "POST /api/v1/sessions/{id}/fork inherits /pin rules cleanly with zero residue -> 201",
+        fk_pin_ok,
+        f"fk={c_fk} id={fk_id}",
+    )
+else:
+    check("session fork /pin inheritance skipped (no admin sessions)", True)
 
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)

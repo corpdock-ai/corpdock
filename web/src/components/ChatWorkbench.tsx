@@ -694,6 +694,26 @@ export default function ChatWorkbench({
                         <span>结构化存档</span>
                         <span className="font-mono text-[10px] text-[#8E95A2]">.json</span>
                       </button>
+                      {activeSessionId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExportMenuOpen(false)
+                            const qs = new URLSearchParams()
+                            if (currentAgent?.id) qs.set('agent_id', currentAgent.id)
+                            if (selectedModelId) qs.set('model_provider_id', selectedModelId)
+                            downloadWithAuth(
+                              `/api/v1/sessions/${encodeURIComponent(activeSessionId)}/debug-bundle${qs.toString() ? `?${qs.toString()}` : ''}`,
+                              `corpdock-debug-${activeSessionId}.json`,
+                            ).catch(() => {})
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#52525B] hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
+                          title="导出严格零密钥的运行排障包（含上下文分布、工具耗时、循环守卫与确认记录）"
+                        >
+                          <span>运行诊断包</span>
+                          <span className="font-mono text-[10px] text-[#0D9468]">零密钥</span>
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
