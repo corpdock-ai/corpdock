@@ -1815,13 +1815,13 @@ export default function AgentsWorkbench({
                               : 'border-[#EAECEF] bg-[#FAFAFB] hover:border-[#0D9468]/45 hover:bg-white'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-semibold text-[#1D2129]">{preset.label}</span>
-                            <span className="rounded bg-white px-1.5 py-0.5 text-[9.5px] text-[#0B7A56] shadow-2xs">
+                          <div className="space-y-1">
+                            <div className="whitespace-nowrap font-semibold text-[#1D2129]">{preset.label}</div>
+                            <span className="inline-block rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56] ring-1 ring-black/[0.04]">
                               {preset.badge}
                             </span>
                           </div>
-                          <div className="mt-1 text-[10.5px] leading-snug text-[#52525B]">{preset.desc}</div>
+                          <div className="mt-1.5 text-[10.5px] leading-relaxed text-[#52525B]">{preset.desc}</div>
                         </button>
                       )
                     })}

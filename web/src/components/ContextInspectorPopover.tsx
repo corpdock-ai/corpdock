@@ -242,11 +242,17 @@ export default function ContextInspectorPopover({
           open
             ? 'border-[#0D9468]/40 bg-[#EEF7F3] text-[#0B7A56]'
             : health.tone === 'rose'
-              ? 'border-rose-200 bg-rose-50/70 text-rose-700 hover:bg-rose-50'
-              : 'border-black/[0.07] bg-[#F8F9FA] text-[#52525B] hover:border-black/[0.15] hover:text-[#18181B]'
+              ? 'border-rose-200 bg-rose-50/80 text-rose-700 hover:bg-rose-50'
+              : health.tone === 'amber'
+                ? 'border-amber-200 bg-amber-50/80 text-amber-800 hover:bg-amber-50'
+                : 'border-black/[0.07] bg-[#F8F9FA] text-[#52525B] hover:border-black/[0.15] hover:text-[#18181B]'
         }`}
       >
-        <Gauge className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+        <Gauge
+          className={`h-3.5 w-3.5 shrink-0 ${
+            health.tone === 'rose' ? 'text-rose-600' : health.tone === 'amber' ? 'text-amber-600' : 'text-[#0D9468]'
+          }`}
+        />
         <span className="hidden h-1.5 w-9 overflow-hidden rounded-full bg-black/[0.08] sm:inline-block">
           <span
             className={`block h-full rounded-full transition-all ${barToneClass}`}
@@ -256,6 +262,15 @@ export default function ContextInspectorPopover({
         <span className="font-mono text-[10.5px] font-medium">
           {stats ? `${usagePct}%` : '上下文'}
         </span>
+        {stats && (health.tone === 'rose' || health.tone === 'amber') && (
+          <span
+            className={`hidden rounded px-1 py-0.2 text-[9.5px] font-medium md:inline ${
+              health.tone === 'rose' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            建议压缩
+          </span>
+        )}
         {stats && stats.pinned_instructions && (
           <span
             className="hidden items-center gap-0.5 rounded bg-[#EEF7F3] px-1 py-0.2 text-[9.5px] font-medium text-[#0B7A56] lg:inline-flex"
