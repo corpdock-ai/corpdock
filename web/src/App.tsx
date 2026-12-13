@@ -1412,6 +1412,7 @@ export default function App() {
             }}
             onOpenSettings={(sec) => openSettings(sec as SettingsSectionId)}
             onOpenSession={openRecentSession}
+            onOpenApprovals={() => setApprovalsOpen(true)}
             onJumpResource={(hit) => {
               setActiveSidebarSessionId('')
               if (hit.kind === 'kb_doc') {

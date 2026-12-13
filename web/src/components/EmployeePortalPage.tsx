@@ -425,6 +425,21 @@ export default function EmployeePortalPage({
                       隔离沙箱
                     </span>
                   )}
+                  {a.approval_policy === 'confirm_writes' && (
+                    <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">
+                      写入需确认
+                    </span>
+                  )}
+                  {a.approval_policy === 'plan_only' && (
+                    <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-700">
+                      只读规划
+                    </span>
+                  )}
+                  {typeof a.max_iterations === 'number' && a.max_iterations > 0 && a.max_iterations !== 12 && (
+                    <span className="inline-flex items-center rounded-md bg-[#F4F5F7] px-2 py-0.5 font-mono text-[#52525B]">
+                      上限 {a.max_iterations} 轮
+                    </span>
+                  )}
                 </div>
 
                 {/* Quick starter buttons */}
@@ -637,6 +652,11 @@ export default function EmployeePortalPage({
                     <span className="max-w-full truncate rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
                       @{sk.slug}
                     </span>
+                    {sk.require_approval && (
+                      <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                        需人工确认
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 truncate text-[11px] text-[#86909C]">{sk.description}</p>
                 </div>

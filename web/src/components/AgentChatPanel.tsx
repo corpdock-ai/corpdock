@@ -3140,6 +3140,17 @@ export default function AgentChatPanel({
                                       <span className="text-[#8E95A2]">字数消耗</span>
                                       <span>{Number(b.doneMeta.total_tokens || 0).toLocaleString()}</span>
                                     </div>
+                                    {Number(b.doneMeta.cached_tokens || 0) > 0 && (
+                                      <div className="flex justify-between gap-2">
+                                        <span className="text-[#8E95A2]">缓存命中</span>
+                                        <span className="font-mono font-medium text-[#0B7A56]">
+                                          ⚡ {Number(b.doneMeta.cached_tokens).toLocaleString()} tok
+                                          {Number(b.doneMeta.prompt_tokens || 0) > 0
+                                            ? ` (${Math.min(100, Math.round((Number(b.doneMeta.cached_tokens) / Number(b.doneMeta.prompt_tokens)) * 100))}%)`
+                                            : ''}
+                                        </span>
+                                      </div>
+                                    )}
                                     <div className="flex justify-between gap-2">
                                       <span className="text-[#8E95A2]">积分消耗</span>
                                       <span>{Number(b.doneMeta.cost_credits || 0).toFixed(4)}</span>

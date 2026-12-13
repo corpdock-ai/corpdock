@@ -301,3 +301,37 @@ func PruneStaleToolMessages(msgs []*schema.Message, keepRecentToolMsgs int) ([]*
 	}
 	return out, pruned
 }
+
+// SystemPromptSections groups system prompt components strictly from MOST-STATIC to LEAST-STATIC
+// so LLM providers (DeepSeek / OpenAI / Qwen / Anthropic) maximize automatic KV-cache prefix reuse
+// across turns and across employees sharing the same Agent.
+type SystemPromptSections struct {
+	BasePrompt        string // 1. Static per Agent
+	GroundingGuidance string // 2. Static per Agent toolset
+	LanguageRule      string // 3. Globally static
+	SkillsBlock       string // 4. Static per Agent mounted Skills
+	KnowledgeProfile  string // 5. Semi-static per Department RBAC
+	UserMemories      string // 6. Per-user long-term memories
+	PinnedRules       string // 7. Per-session /pin instructions
+	TurnOverrides     string // 8. Per-turn @mentions & thinking effort
+}
+
+// AssembleSystemPromptSections concatenates non-empty sections in strict KV-cache-friendly order.
+func AssembleSystemPromptSections(s SystemPromptSections) string {
+	var sb strings.Builder
+	for _, part := range []string{
+		s.BasePrompt,
+		s.GroundingGuidance,
+		s.LanguageRule,
+		s.SkillsBlock,
+		s.KnowledgeProfile,
+		s.UserMemories,
+		s.PinnedRules,
+		s.TurnOverrides,
+	} {
+		if part != "" {
+			sb.WriteString(part)
+		}
+	}
+	return sb.String()
+}

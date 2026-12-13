@@ -821,6 +821,7 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 			meta["model"] = lm.ModelID
 			meta["prompt_tokens"] = pTok
 			meta["completion_tokens"] = cTok
+			meta["cached_tokens"] = cacheTok
 			meta["total_tokens"] = totTok
 			meta["cost_usd"] = costUSD
 			meta["cost_credits"] = costCredits
@@ -1146,24 +1147,12 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 	failoverUsed := false
 
-	sysPrompt := ag.SystemPrompt
-	// Inject dynamic grounding & anti-prompt-injection guardrails tailored strictly to registered tools
+	// Assemble system prompt in strict Most-Static -> Least-Static order for optimal KV-cache prefix reuse
 	registeredNames := make([]string, 0, len(tools))
 	for _, ti := range tools {
 		registeredNames = append(registeredNames, ti.Name)
 	}
-	sysPrompt += FormatGroundingGuidance(registeredNames)
-	sysPrompt += "\n\n## 语言一致性规范\n始终使用与用户提问一致的语言作答（用户用中文提问时全程保持中文，包括调用工具前的简短说明，避免突然输出英文过渡语）。"
-	// Inject department-scoped authorized KB & Wiki routing profile so Step 1 routes with zero wasted turns
-	if kbProfile := e.buildAuthorizedKnowledgeProfile(ctx, userDepts, ag.KBIDs); kbProfile != "" {
-		sysPrompt += kbProfile
-	}
-	// Cross-Session Long-Term Memory Injection (if enabled in Security Center)
-	if e.isMemoryEnabled(ctx) {
-		if memText := e.loadActiveUserMemories(ctx, req.UserID); memText != "" {
-			sysPrompt += "\n\n## 员工长期记忆（跨会话个性化上下文，回答时自然参考）\n" + memText + "\n> 若用户在对话中明确透露了长期有效的岗位、偏好、规则或待办，可调用 `memory_save` 持久化记忆。"
-		}
-	}
+	var skillsBlock string
 	if len(ag.Skills) > 0 {
 		var sb strings.Builder
 		sb.WriteString("\n\n## 已挂载企业 Skills（已通过安全扫描与部门权限校验）\n")
@@ -1175,24 +1164,40 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			fmt.Fprintf(&sb, "\n### Skill: %s (slug=%s)\n- 沙箱挂载路径：`/workspace/skills/%s/`\n- 包含文件：%s\n- 可通过 `skill_read_file(slug=%q, path=...)` 读取参考文档，或在沙箱执行 `/workspace/skills/%s/scripts/...`\n\n%s\n",
 				sk.Name, sk.Slug, sk.Slug, strings.Join(paths, ", "), sk.Slug, sk.Slug, sk.ContentMD)
 		}
-		sysPrompt += sb.String()
+		skillsBlock = sb.String()
 	}
-
+	var userMemBlock string
+	if e.isMemoryEnabled(ctx) {
+		if memText := e.loadActiveUserMemories(ctx, req.UserID); memText != "" {
+			userMemBlock = "\n\n## 员工长期记忆（跨会话个性化上下文，回答时自然参考）\n" + memText + "\n> 若用户在对话中明确透露了长期有效的岗位、偏好、规则或待办，可调用 `memory_save` 持久化记忆。"
+		}
+	}
+	var pinnedBlock string
+	if pinned := e.loadSessionPinnedInstructions(ctx, req.SessionID); pinned != "" {
+		pinnedBlock = "\n\n<session_pinned_rules>\n以下为员工在本会话中显式固定的长期工作规则（永不因上下文压缩丢失，请每轮严格遵守）：\n" + pinned + "\n</session_pinned_rules>"
+	}
+	var turnBlock strings.Builder
 	if len(req.ScopedKBIDs) > 0 || len(req.ScopedDocIDs) > 0 {
-		sysPrompt += fmt.Sprintf("\n\n## 本轮 @提及检索限定\n用户已通过 `@` 显式限定检索范围（kb_ids=%v, doc_ids=%v）。请优先调用 `kb_search` 检索上述范围并在回答正文使用 `[1][2]` 标注引用出处。", req.ScopedKBIDs, req.ScopedDocIDs)
+		fmt.Fprintf(&turnBlock, "\n\n## 本轮 @提及检索限定\n用户已通过 `@` 显式限定检索范围（kb_ids=%v, doc_ids=%v）。请优先调用 `kb_search` 检索上述范围并在回答正文使用 `[1][2]` 标注引用出处。", req.ScopedKBIDs, req.ScopedDocIDs)
 	}
 	if len(req.PreferredSkillSlugs) > 0 {
-		sysPrompt += fmt.Sprintf("\n\n## 本轮 @提及优先技能\n用户点名使用技能：%v，请优先查阅其 `SKILL.md` / `references/` / `scripts/` 并严格按技能规范交付。", req.PreferredSkillSlugs)
+		fmt.Fprintf(&turnBlock, "\n\n## 本轮 @提及优先技能\n用户点名使用技能：%v，请优先查阅其 `SKILL.md` / `references/` / `scripts/` 并严格按技能规范交付。", req.PreferredSkillSlugs)
 	}
 	if req.ThinkingEffort == "high" {
-		sysPrompt += "\n\n> 当前已开启深度思考模式，请分步骤严谨推演并核对关键数字与出处。"
+		turnBlock.WriteString("\n\n> 当前已开启深度思考模式，请分步骤严谨推演并核对关键数字与出处。")
 	} else if req.ThinkingEffort == "low" {
-		sysPrompt += "\n\n> 当前为快速作答模式，请直奔结论、言简意赅，优先给出关键答案。"
+		turnBlock.WriteString("\n\n> 当前为快速作答模式，请直奔结论、言简意赅，优先给出关键答案。")
 	}
-
-	if pinned := e.loadSessionPinnedInstructions(ctx, req.SessionID); pinned != "" {
-		sysPrompt += "\n\n<session_pinned_rules>\n以下为员工在本会话中显式固定的长期工作规则（永不因上下文压缩丢失，请每轮严格遵守）：\n" + pinned + "\n</session_pinned_rules>"
-	}
+	sysPrompt := AssembleSystemPromptSections(SystemPromptSections{
+		BasePrompt:        ag.SystemPrompt,
+		GroundingGuidance: FormatGroundingGuidance(registeredNames),
+		LanguageRule:      "\n\n## 语言一致性规范\n始终使用与用户提问一致的语言作答（用户用中文提问时全程保持中文，包括调用工具前的简短说明，避免突然输出英文过渡语）。",
+		SkillsBlock:       skillsBlock,
+		KnowledgeProfile:  e.buildAuthorizedKnowledgeProfile(ctx, userDepts, ag.KBIDs),
+		UserMemories:      userMemBlock,
+		PinnedRules:       pinnedBlock,
+		TurnOverrides:     turnBlock.String(),
+	})
 
 	messages := []*schema.Message{schema.SystemMessage(sysPrompt)}
 	messages = append(messages, priorHistory...)

@@ -122,3 +122,48 @@ func TestPruneStaleToolMessages(t *testing.T) {
 		t.Fatal("original message slice must not be mutated")
 	}
 }
+
+func TestAssembleSystemPromptSections_StaticBeforeDynamicOrder(t *testing.T) {
+	base := SystemPromptSections{
+		BasePrompt:        "BASE_AGENT_PROMPT",
+		GroundingGuidance: "\nGROUNDING_RULES",
+		LanguageRule:      "\nLANG_RULE",
+		SkillsBlock:       "\nSKILLS_STATIC_BLOCK",
+		KnowledgeProfile:  "\nDEPT_KB_PROFILE",
+		UserMemories:      "\nUSER_A_MEMORY",
+		PinnedRules:       "\nSESSION_PINNED_RULE",
+		TurnOverrides:     "\nTURN_MENTION_OVERRIDE",
+	}
+	gotA := AssembleSystemPromptSections(base)
+
+	// Verify strict most-static -> least-static ordering (Skills MUST precede UserMemories & PinnedRules)
+	order := []string{
+		"BASE_AGENT_PROMPT",
+		"GROUNDING_RULES",
+		"LANG_RULE",
+		"SKILLS_STATIC_BLOCK",
+		"DEPT_KB_PROFILE",
+		"USER_A_MEMORY",
+		"SESSION_PINNED_RULE",
+		"TURN_MENTION_OVERRIDE",
+	}
+	prev := -1
+	for _, marker := range order {
+		idx := strings.Index(gotA, marker)
+		if idx <= prev {
+			t.Fatalf("marker %q expected after index %d, got %d", marker, prev, idx)
+		}
+		prev = idx
+	}
+
+	// Verify two different users on the same agent share an identical static prefix through SkillsBlock
+	userB := base
+	userB.UserMemories = "\nUSER_B_MEMORY"
+	userB.PinnedRules = "\nOTHER_PINNED"
+	userB.TurnOverrides = ""
+	gotB := AssembleSystemPromptSections(userB)
+	cut := strings.Index(gotA, "\nDEPT_KB_PROFILE")
+	if gotA[:cut] != gotB[:cut] {
+		t.Fatalf("expected identical static KV-cache prefix across users on the same agent")
+	}
+}

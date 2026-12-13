@@ -2,8 +2,11 @@ import { useEffect, useState } from 'react'
 import {
   BookMarked,
   Box,
+  Check,
   CheckCircle2,
   Clock,
+  Code2,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -98,6 +101,8 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
   const [previewTableSearch, setPreviewTableSearch] = useState('')
   const [previewBlobUrl, setPreviewBlobUrl] = useState('')
   const [previewHtmlContent, setPreviewHtmlContent] = useState<string | null>(null)
+  const [previewHtmlTab, setPreviewHtmlTab] = useState<'render' | 'source'>('render')
+  const [previewCopied, setPreviewCopied] = useState(false)
   const [previewDocxBlob, setPreviewDocxBlob] = useState<Blob | null>(null)
   const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string; downloadUrl: string; filename: string } | null>(null)
   const [deletingArtifactId, setDeletingArtifactId] = useState('')
@@ -144,6 +149,8 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
     setPreviewArtifact(null)
     setPreviewTextData(null)
     setPreviewHtmlContent(null)
+    setPreviewHtmlTab('render')
+    setPreviewCopied(false)
     setPreviewDocxBlob(null)
     setPreviewSheetIdx(0)
   }
@@ -1674,6 +1681,47 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                {previewHtmlContent !== null && (
+                  <>
+                    <div className="inline-flex items-center rounded-lg border border-black/[0.08] bg-[#F4F5F7] p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewHtmlTab('render')}
+                        className={`rounded-md px-2 py-1 font-medium transition ${
+                          previewHtmlTab === 'render'
+                            ? 'bg-white text-[#18181B] shadow-2xs'
+                            : 'text-[#71717A] hover:text-[#18181B]'
+                        }`}
+                      >
+                        网页
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewHtmlTab('source')}
+                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
+                          previewHtmlTab === 'source'
+                            ? 'bg-white text-[#18181B] shadow-2xs'
+                            : 'text-[#71717A] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <Code2 className="h-3 w-3" />
+                        源码
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(previewHtmlContent).catch(() => {})
+                        setPreviewCopied(true)
+                        setTimeout(() => setPreviewCopied(false), 1800)
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3F3F46] hover:bg-[#F7F8FA]"
+                    >
+                      {previewCopied ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
+                      {previewCopied ? '已复制' : '复制源码'}
+                    </button>
+                  </>
+                )}
                 {onAnalyzeArtifact && (
                   <button
                     type="button"
@@ -1836,12 +1884,18 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 )}
               </div>
             ) : previewHtmlContent !== null ? (
-              <iframe
-                srcDoc={previewHtmlContent}
-                title={previewArtifact.filename}
-                sandbox="allow-scripts allow-forms"
-                className="h-full min-h-0 w-full flex-1 border-0 bg-white"
-              />
+              previewHtmlTab === 'source' ? (
+                <div className="flex-1 overflow-auto bg-white p-5">
+                  <HighlightedCodeBlock lang="html" code={previewHtmlContent} />
+                </div>
+              ) : (
+                <iframe
+                  srcDoc={previewHtmlContent}
+                  title={previewArtifact.filename}
+                  sandbox="allow-scripts allow-forms"
+                  className="h-full min-h-0 w-full flex-1 border-0 bg-white"
+                />
+              )
             ) : (
               <iframe
                 src={previewBlobUrl || `${previewArtifact.download_url}?inline=1`}

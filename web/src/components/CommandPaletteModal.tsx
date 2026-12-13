@@ -54,6 +54,7 @@ interface Props {
   onNavigateDaily: (id: string) => void
   onOpenSettings: (section: string) => void
   onOpenSession: (session: SessionItem) => void
+  onOpenApprovals?: () => void
   onJumpResource?: (hit: { kind: string; id: string; meta?: Record<string, any> }) => void
 }
 
@@ -64,6 +65,7 @@ export default function CommandPaletteModal({
   onNavigateDaily,
   onOpenSettings,
   onOpenSession,
+  onOpenApprovals,
   onJumpResource,
 }: Props) {
   const [q, setQ] = useState('')
@@ -107,11 +109,14 @@ export default function CommandPaletteModal({
 
   const entries = useMemo<CommandEntry[]>(() => {
     const list: CommandEntry[] = [
-      { id: 'nav-chat', group: '常用功能', label: '新对话', hint: '分屏预览产件、编辑重发、换模型重试、会话沙箱文件清理与团队共享模板', icon: MessageSquare, action: () => onNavigateDaily('chat') },
+      { id: 'nav-chat', group: '常用功能', label: '新对话', hint: '分屏预览与边看边改、人工确认卡改参放行、/compact 压缩、/pin 固定规则、/plan 与 /ask 模式', icon: MessageSquare, action: () => onNavigateDaily('chat') },
       { id: 'nav-portal', group: '常用功能', label: '应用广场', hint: '常用助手与团队快捷模板', icon: LayoutGrid, action: () => onNavigateDaily('portal') },
       { id: 'nav-kb', group: '常用功能', label: '知识库与权限矩阵', hint: '公司资料、知识库×部门 RBAC 权限矩阵 CSV、历史版本回滚与网页一键同步', icon: Database, action: () => onNavigateDaily('knowledge') },
       { id: 'nav-wiki', group: '常用功能', label: '团队文档', hint: '团队协作文档、双链图谱与质量巡检 CSV 导出', icon: BookOpen, action: () => onNavigateDaily('wiki') },
-      { id: 'nav-agents', group: '常用功能', label: '助手管理', hint: '创建配置助手、4 维数据监控大盘、零密钥蓝图与双轮评测回归对比', icon: Bot, action: () => onNavigateDaily('agents') },
+      { id: 'nav-agents', group: '常用功能', label: '助手管理', hint: '运行与上下文策略（最大轮次/人工确认/循环守卫/自动压缩）、运行健康大盘与评测回归', icon: Bot, action: () => onNavigateDaily('agents') },
+      ...(onOpenApprovals
+        ? [{ id: 'nav-approvals', group: '常用功能', label: '待审批与人工确认队列', hint: '处理写入操作/技能确认/MCP 审批，支持修改参数后放行与全局开关策略', icon: ShieldCheck, action: onOpenApprovals }]
+        : []),
       { id: 'nav-artifacts', group: '常用功能', label: '文件', hint: '表格文档分屏预览、一键入知识库与批量打包下载 ZIP', icon: FileText, action: () => onNavigateDaily('artifacts') },
       { id: 'nav-toolbox', group: '常用功能', label: '工具箱（技能/连接器巡检）', hint: '技能全量安全复扫、MCP 连接器批量健康巡检、只读 SQL 与团队指令模板', icon: Wrench, action: () => onNavigateDaily('toolbox') },
       { id: 'nav-auto', group: '常用功能', label: '定时任务', hint: '调度健康遥测、下次执行预览、任务克隆与飞书/钉钉/企微群推送', icon: Clock, action: () => onNavigateDaily('automations') },
@@ -147,7 +152,7 @@ export default function CommandPaletteModal({
       })
     }
     return list
-  }, [sessions, onNavigateDaily, onOpenSettings, onOpenSession])
+  }, [sessions, onNavigateDaily, onOpenSettings, onOpenSession, onOpenApprovals])
 
   const filtered = useMemo(() => {
     const kw = q.trim()
