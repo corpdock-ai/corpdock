@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.128] - 2026-12-13
+
+### Added
+- **长对话内实时检索与平滑定位（「搜本对话」）**：在对话区右上角新增「搜本对话」浮层，支持实时统计当前会话匹配条数、`↑/↓` 逐条平滑滚动跳转并以翡翠绿高亮框标出命中轮次。
+- **全局快捷键与高效操作速查卡（`⌘/`）**：支持按 `⌘/`（Windows/Linux 为 `Ctrl+/`）或点击顶栏键盘图标打开 8 项快捷键速查面板，无缝联动 4 步新手指引。
+- **三角色（超管 / 部门主管 / 员工）+ `375×812` 移动端全站实测通过**：验证 0 控制台报错、0 横向溢出、0 无标签按钮、0 越权按钮泄漏与设置表格 0px 裁剪。
+
 ## [0.1.127] - 2026-12-13
 
 ### Fixed

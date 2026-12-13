@@ -681,6 +681,9 @@ export default function AgentChatPanel({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const promptTextareaRef = useRef<HTMLTextAreaElement>(null)
   const [dragActive, setDragActive] = useState(false)
+  const [inChatSearchOpen, setInChatSearchOpen] = useState(false)
+  const [inChatQuery, setInChatQuery] = useState('')
+  const [inChatHitCursor, setInChatHitCursor] = useState(0)
 
   useEffect(() => {
     const el = promptTextareaRef.current
@@ -1222,24 +1225,128 @@ export default function AgentChatPanel({
 
         {/* Messages Scroll Area — Pure White Editorial Canvas */}
         <div className="relative flex-1 overflow-y-auto bg-white px-4 py-6">
-          {/* Multi-turn Question Outline Floating Jump Pill */}
+          {/* Multi-turn Question Outline & In-Chat Search Floating Controls */}
           {!compact && (() => {
             const userTurns = blocks
               .map((b, idx) => ({ b, idx }))
               .filter((x) => x.b.kind === 'user')
-            if (userTurns.length < 2) return null
+            const kw = inChatQuery.trim().toLowerCase()
+            const matchedIndices = kw
+              ? blocks
+                  .map((b, idx) => ({ b, idx }))
+                  .filter(
+                    (x) =>
+                      (x.b.kind === 'user' || x.b.kind === 'message') &&
+                      (x.b.content || '').toLowerCase().includes(kw),
+                  )
+                  .map((x) => x.idx)
+              : []
+            if (blocks.length < 2) return null
+            const jumpHit = (nextCur: number) => {
+              if (matchedIndices.length === 0) return
+              const wrapped = ((nextCur % matchedIndices.length) + matchedIndices.length) % matchedIndices.length
+              setInChatHitCursor(wrapped)
+              const el = document.getElementById(`chat-turn-${matchedIndices[wrapped]}`)
+              el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            }
             return (
-              <div className="sticky top-0 z-10 float-right ml-2">
-                <button
-                  type="button"
-                  onClick={() => setOutlineOpen((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#52525B] shadow-xs backdrop-blur transition hover:border-black/[0.16] hover:text-[#18181B]"
-                  title="查看本对话的问题大纲并快速定位"
-                >
-                  <ListTodo className="h-3 w-3 text-[#0D9468]" />
-                  <span>大纲 · {userTurns.length} 轮</span>
-                </button>
-                {outlineOpen && (
+              <div className="sticky top-0 z-10 float-right ml-2 flex flex-col items-end gap-1.5">
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInChatSearchOpen((v) => !v)
+                      if (inChatSearchOpen) {
+                        setInChatQuery('')
+                        setInChatHitCursor(0)
+                      }
+                    }}
+                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-xs backdrop-blur transition ${
+                      inChatSearchOpen
+                        ? 'border-[#0D9468]/40 bg-[#EEF7F3] text-[#0B7A56]'
+                        : 'border-black/[0.08] bg-white/95 text-[#52525B] hover:border-black/[0.16] hover:text-[#18181B]'
+                    }`}
+                    title="在当前对话中搜索关键词"
+                  >
+                    <Search className="h-3 w-3 text-[#0D9468]" />
+                    <span>搜本对话</span>
+                  </button>
+                  {userTurns.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setOutlineOpen((v) => !v)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#52525B] shadow-xs backdrop-blur transition hover:border-black/[0.16] hover:text-[#18181B]"
+                      title="查看本对话的问题大纲并快速定位"
+                    >
+                      <ListTodo className="h-3 w-3 text-[#0D9468]" />
+                      <span>大纲 · {userTurns.length} 轮</span>
+                    </button>
+                  )}
+                </div>
+                {inChatSearchOpen && (
+                  <div className="flex items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-2.5 py-1.5 text-xs shadow-lg">
+                    <Search className="h-3.5 w-3.5 shrink-0 text-[#8E95A2]" />
+                    <input
+                      id="in-chat-search-input"
+                      name="in_chat_search"
+                      aria-label="在当前对话内搜索关键词"
+                      autoFocus
+                      value={inChatQuery}
+                      onChange={(e) => {
+                        setInChatQuery(e.target.value)
+                        setInChatHitCursor(0)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          jumpHit(inChatHitCursor + (e.shiftKey ? -1 : 1))
+                        } else if (e.key === 'Escape') {
+                          setInChatSearchOpen(false)
+                          setInChatQuery('')
+                        }
+                      }}
+                      placeholder="搜本对话关键词..."
+                      className="w-36 bg-transparent text-[11.5px] text-[#18181B] placeholder:text-[#A1A1AA] focus:outline-none"
+                    />
+                    {kw && (
+                      <span className="shrink-0 font-mono text-[10.5px] text-[#71717A]">
+                        {matchedIndices.length > 0 ? `${Math.min(inChatHitCursor + 1, matchedIndices.length)}/${matchedIndices.length}` : '0'}
+                      </span>
+                    )}
+                    {matchedIndices.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => jumpHit(inChatHitCursor - 1)}
+                          aria-label="上一条匹配"
+                          className="rounded px-1 py-0.5 text-[11px] text-[#52525B] hover:bg-black/[0.05]"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => jumpHit(inChatHitCursor + 1)}
+                          aria-label="下一条匹配"
+                          className="rounded px-1 py-0.5 text-[11px] text-[#52525B] hover:bg-black/[0.05]"
+                        >
+                          ↓
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="关闭对话内搜索"
+                      onClick={() => {
+                        setInChatSearchOpen(false)
+                        setInChatQuery('')
+                      }}
+                      className="rounded p-0.5 text-[#8E95A2] hover:bg-black/[0.05] hover:text-[#18181B]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+                {outlineOpen && userTurns.length >= 2 && (
                   <div className="mt-1.5 w-64 rounded-xl border border-black/[0.08] bg-white p-2 text-xs shadow-xl">
                     <div className="mb-1 flex items-center justify-between px-2 py-1 text-[10.5px] font-medium text-[#8E95A2]">
                       <span>对话问题大纲</span>
@@ -1473,8 +1580,18 @@ export default function AgentChatPanel({
 
                 // Assistant Message — Clean Editorial White Canvas
                 const fb = b.traceId ? feedbackMap[b.traceId] : undefined
+                const isSearchMatch =
+                  inChatSearchOpen &&
+                  inChatQuery.trim().length > 0 &&
+                  (b.content || '').toLowerCase().includes(inChatQuery.trim().toLowerCase())
                 return (
-                  <div key={idx} className="group space-y-2">
+                  <div
+                    key={idx}
+                    id={`chat-turn-${idx}`}
+                    className={`group space-y-2 transition ${
+                      isSearchMatch ? 'rounded-2xl bg-[#F6FBF9]/80 p-3 ring-2 ring-[#0D9468]/35' : ''
+                    }`}
+                  >
                     <div className="flex items-center gap-2">
                       <span
                         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold text-white"

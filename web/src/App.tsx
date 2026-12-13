@@ -10,6 +10,7 @@ import {
   GitFork,
   HelpCircle,
   KeyRound,
+  Keyboard,
   LayoutGrid,
   LogOut,
   Menu,
@@ -147,6 +148,7 @@ export default function App() {
   const [cmdkOpen, setCmdkOpen] = useState(false)
   const [approvalsOpen, setApprovalsOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [copilotOpen, setCopilotOpen] = useState(false)
   const [jumpTarget, setJumpTarget] = useState<{ kbId?: string; agentId?: string; wikiPageId?: string } | null>(null)
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0)
@@ -287,7 +289,7 @@ export default function App() {
     loadGlobal()
   }, [])
 
-  // Global Keyboard Shortcuts: ⌘K (Command Palette) & ⌘, (Settings Modal)
+  // Global Keyboard Shortcuts: ⌘K (Command Palette), ⌘, (Settings Modal), ⌘/ (Shortcuts Cheat Sheet)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -296,11 +298,16 @@ export default function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.key === ',') {
         e.preventDefault()
         setSettingsOpen(true)
+      } else if ((e.metaKey || e.ctrlKey) && e.key === '/') {
+        e.preventDefault()
+        setShortcutsOpen((v) => !v)
+      } else if (e.key === 'Escape' && shortcutsOpen) {
+        setShortcutsOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [shortcutsOpen])
 
   function updatePrefs(next: WorkspaceModulePrefs) {
     setWorkspacePrefs(next)
@@ -855,6 +862,16 @@ export default function App() {
 
             <button
               type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label="快捷键速查"
+              title="快捷键速查 (⌘/)"
+              className="hidden h-7 w-7 items-center justify-center rounded-lg text-[#52525B] transition hover:bg-black/[0.045] hover:text-[#18181B] sm:inline-flex"
+            >
+              <Keyboard className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setOnboardingOpen(true)}
               aria-label="新手指引"
               title="查看 4 步使用指引"
@@ -1196,6 +1213,69 @@ export default function App() {
             }}
           />
         </Suspense>
+      )}
+
+      {/* ==================== KEYBOARD SHORTCUTS CHEAT SHEET (⌘/) ==================== */}
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-black/[0.08] bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-black/[0.06] pb-3">
+              <div className="flex items-center gap-2">
+                <Keyboard className="h-4 w-4 text-[#0D9468]" />
+                <h3 className="text-sm font-semibold text-[#18181B]">快捷键与高效操作速查</h3>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭快捷键速查"
+                onClick={() => setShortcutsOpen(false)}
+                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.05] hover:text-[#18181B]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2 text-xs">
+              {[
+                { keys: '⌘ K', desc: '全局搜索对话、知识库、文档与设置' },
+                { keys: '⌘ ,', desc: '打开企业系统设置中心' },
+                { keys: '⌘ /', desc: '打开 / 关闭本快捷键速查卡' },
+                { keys: 'Enter', desc: '发送消息（中文输入法选词不误发）' },
+                { keys: 'Shift + Enter', desc: '在对话输入框中插入换行' },
+                { keys: '@ 资料', desc: '引用指定部门知识库、文档或技能' },
+                { keys: '/ 指令', desc: '快速呼出团队标准提示词指令' },
+                { keys: '拖拽 / 粘贴', desc: '直接拖入 PDF/Excel 或粘贴截图提问' },
+              ].map((item) => (
+                <div
+                  key={item.keys}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-black/[0.06] bg-[#FAFAFB] px-3 py-2.5"
+                >
+                  <span className="text-[#3F3F46]">{item.desc}</span>
+                  <kbd className="shrink-0 rounded-md border border-black/[0.1] bg-white px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#18181B] shadow-2xs">
+                    {item.keys}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex items-center justify-between border-t border-black/[0.06] pt-3 text-[11px] text-[#8E95A2]">
+              <span>Windows / Linux 用户请将 ⌘ 替换为 Ctrl</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShortcutsOpen(false)
+                  setOnboardingOpen(true)
+                }}
+                className="font-medium text-[#0B7A56] hover:underline"
+              >
+                查看 4 步新手指引 →
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ==================== GLOBAL ⌘K COMMAND PALETTE ==================== */}
