@@ -2637,6 +2637,10 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
               kbId={previewDoc.kb_id || selectedKB.id}
               docId={previewDoc.id}
               onClose={() => setPreviewDoc(null)}
+              onUpdated={() => {
+                loadDocs(selectedKB.id)
+                refreshKBs()
+              }}
               onOpenChunks={() => {
                 const target = previewDoc
                 setPreviewDoc(null)

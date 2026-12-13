@@ -135,7 +135,7 @@ func (w *WeKnoraDocReaderParser) WithMultimodal(m core.MultimodalProcessor) *WeK
 }
 
 func (w *WeKnoraDocReaderParser) Name() string {
-	return fmt.Sprintf("weknora-docreader (gRPC %s)", w.resolveAddr(context.Background()))
+	return fmt.Sprintf("docreader-grpc (gRPC %s)", w.resolveAddr(context.Background()))
 }
 
 func (w *WeKnoraDocReaderParser) LoadOverrides(ctx context.Context) ParserEngineOverrides {

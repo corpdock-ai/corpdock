@@ -1010,7 +1010,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.106'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.107'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>
@@ -1022,7 +1022,7 @@ export default function SettingsModal({
                       {health.status === 'ok' ? '6 容器全栈在线' : '检测中'}
                     </div>
                     <div className="mt-1 font-mono text-[11px] text-[#4E5969]">
-                      存储：{health.storage_driver || 'rustfs'} · 解析：{health.parser_driver || 'weknora-docreader'}
+                      存储：{health.storage_driver || 'rustfs'} · 解析：独立多格式解析引擎
                     </div>
                   </div>
                 </div>
@@ -1110,15 +1110,25 @@ export default function SettingsModal({
                                 <div className="font-medium text-[#1D2129]">{ck.label}</div>
                                 <div className="mt-0.5 text-[10px] leading-snug text-[#86909C]">{ck.detail}</div>
                               </div>
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                  ck.status === 'pass'
-                                    ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                                    : 'bg-amber-50 text-amber-800'
-                                }`}
-                              >
-                                {ck.status === 'pass' ? '✓ 就绪' : '建议加固'}
-                              </span>
+                              {ck.status === 'pass' ? (
+                                <span className="shrink-0 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                                  ✓ 就绪
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const idStr = String(ck.id || '')
+                                    if (idStr.includes('im')) onChangeSection('channels')
+                                    else if (idStr.includes('model')) onChangeSection('models')
+                                    else if (idStr.includes('auth') || idStr.includes('pass')) onChangeSection('org')
+                                    else onChangeSection('security')
+                                  }}
+                                  className="shrink-0 rounded-full bg-amber-50 px-2.5 py-0.5 text-[10px] font-medium text-amber-800 transition hover:bg-amber-100"
+                                >
+                                  去配置 →
+                                </button>
+                              )}
                             </div>
                           ))}
                         </div>

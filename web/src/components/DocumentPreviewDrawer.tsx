@@ -3,11 +3,13 @@ import {
   BookOpen,
   Check,
   Copy,
+  Edit3,
   Eye,
   FileText,
   Image as ImageIcon,
   Layers,
   ListTree,
+  Save,
   Scissors,
   X,
 } from 'lucide-react'
@@ -20,6 +22,7 @@ interface Props {
   onClose: () => void
   onOpenChunks?: () => void
   onOpenRechunk?: () => void
+  onUpdated?: () => void
 }
 
 export default function DocumentPreviewDrawer({
@@ -28,20 +31,29 @@ export default function DocumentPreviewDrawer({
   onClose,
   onOpenChunks,
   onOpenRechunk,
+  onUpdated,
 }: Props) {
   const [doc, setDoc] = useState<KBDocDetailItem | null>(null)
   const [loading, setLoading] = useState(false)
   const [tab, setTab] = useState<'markdown' | 'images'>('markdown')
   const [copied, setCopied] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [editDraft, setEditDraft] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [editNotice, setEditNotice] = useState('')
   const [activeHeadingIdx, setActiveHeadingIdx] = useState<number | null>(null)
   const readerScrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!docId) {
       setDoc(null)
+      setEditing(false)
+      setEditNotice('')
       return
     }
     setLoading(true)
+    setEditing(false)
+    setEditNotice('')
     setTab('markdown')
     setActiveHeadingIdx(null)
     apiJSON<KBDocDetailItem>(`/api/v1/knowledge-bases/${kbId}/documents/${docId}`)
@@ -56,26 +68,7 @@ export default function DocumentPreviewDrawer({
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
-    function scrollToHeading(headingText: string, idx: number) {
-    setActiveHeadingIdx(idx)
-    const container = readerScrollRef.current
-    if (!container) return
-    const cleanTarget = headingText.replace(/^#+\s*/, '').trim().toLowerCase()
-    const nodes = Array.from(container.querySelectorAll('h1, h2, h3, h4')) as HTMLElement[]
-    const exact = nodes.find((el) => (el.textContent || '').trim().toLowerCase() === cleanTarget)
-    const partial =
-      exact ||
-      nodes.find((el) => {
-        const txt = (el.textContent || '').trim().toLowerCase()
-        return txt.includes(cleanTarget) || cleanTarget.includes(txt)
-      }) ||
-      nodes[idx]
-    if (partial) {
-      partial.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    }
-  }
-
-  return () => window.removeEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [docId, onClose])
 
   if (!docId) return null
@@ -160,6 +153,20 @@ export default function DocumentPreviewDrawer({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {doc && tab === 'markdown' && !editing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditDraft(doc.raw_markdown || '')
+                  setEditing(true)
+                  setEditNotice('')
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0D9468]/35 bg-[#EEF7F3] px-3 text-xs font-medium text-[#0B7A56] hover:bg-[#DFF2E9]"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+                在线编辑
+              </button>
+            )}
             {onOpenChunks && (
               <button
                 type="button"
@@ -314,18 +321,83 @@ export default function DocumentPreviewDrawer({
               </aside>
             )}
 
-            {/* Right Rendered Markdown */}
+            {/* Right Rendered Markdown / Inline Quick Editor */}
             <div ref={readerScrollRef} className="flex-1 overflow-y-auto p-7">
-              {doc.summary && (
-                <div className="mb-5 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
-                  <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#0B7A56]">
-                    <Layers className="h-3.5 w-3.5" />
-                    自动摘要
-                  </div>
-                  {doc.summary}
+              {editNotice && (
+                <div className="mb-4 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-2.5 text-xs font-medium text-[#0B7A56]">
+                  {editNotice}
                 </div>
               )}
-              <RichMarkdown content={doc.raw_markdown || '*（该文档暂无文本正文）*'} />
+              {editing ? (
+                <div className="flex h-full flex-col space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#18181B]">在线修改文档正文（保存后自动重切并更新向量索引）</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditing(false)}
+                        className="rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingEdit || !editDraft.trim()}
+                        onClick={async () => {
+                          if (!doc) return
+                          setSavingEdit(true)
+                          setEditNotice('')
+                          try {
+                            const res = await apiJSON<{ char_count: number; chunk_count: number }>(
+                              `/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/documents/${encodeURIComponent(doc.id)}/content`,
+                              { method: 'PUT', body: JSON.stringify({ content: editDraft }) },
+                            )
+                            setDoc({
+                              ...doc,
+                              raw_markdown: editDraft,
+                              char_count: res.char_count,
+                              chunk_count: res.chunk_count || doc.chunk_count,
+                            })
+                            setEditing(false)
+                            setEditNotice(`已保存更新并自动重切为 ${res.chunk_count} 个语义切片`)
+                            onUpdated?.()
+                          } catch (e: any) {
+                            setEditNotice('保存失败：' + (e?.message || '请确认拥有管理员或部门主管权限'))
+                          } finally {
+                            setSavingEdit(false)
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                      >
+                        <Save className="h-3.5 w-3.5" />
+                        {savingEdit ? '保存并重索引中...' : '保存并重索引'}
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    id="doc-preview-inline-editor"
+                    name="doc_inline_markdown"
+                    aria-label="在线编辑文档 Markdown 正文"
+                    value={editDraft}
+                    onChange={(e) => setEditDraft(e.target.value)}
+                    rows={22}
+                    className="min-h-[420px] w-full flex-1 rounded-xl border border-black/[0.12] bg-[#FAFAFB] p-4 font-mono text-xs leading-relaxed text-[#18181B] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <>
+                  {doc.summary && (
+                    <div className="mb-5 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
+                      <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#0B7A56]">
+                        <Layers className="h-3.5 w-3.5" />
+                        自动摘要
+                      </div>
+                      {doc.summary}
+                    </div>
+                  )}
+                  <RichMarkdown content={doc.raw_markdown || '*（该文档暂无文本正文）*'} />
+                </>
+              )}
             </div>
           </div>
         )}

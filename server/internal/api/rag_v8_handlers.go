@@ -629,6 +629,64 @@ func (s *Server) handleRechunkDoc(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"id": docID, "chunk_count": cnt})
 }
 
+// handleUpdateKBDocContent allows authorized admins to quick-edit a KB document's Markdown online
+// and automatically re-chunk + re-embed it in place without re-uploading.
+func (s *Server) handleUpdateKBDocContent(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	docID := strings.TrimSpace(r.PathValue("docId"))
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权编辑该知识库文档"})
+		return
+	}
+	var body struct {
+		Content string `json:"content"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的请求格式"})
+		return
+	}
+	content := strings.TrimSpace(body.Content)
+	if content == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "文档正文不能为空"})
+		return
+	}
+	if len(content) > 512*1024 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "在线编辑正文不能超过 512 KiB"})
+		return
+	}
+
+	tag, err := s.store.Pool.Exec(ctx, `
+		UPDATE kb_documents
+		SET raw_markdown = $1, char_count = $2
+		WHERE id = $3 AND kb_id = $4
+	`, content, len([]rune(content)), docID, kbID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "保存文档正文失败：" + err.Error()})
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到目标文档"})
+		return
+	}
+
+	chunkCnt := 0
+	if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
+		if cnt, err := pgk.RechunkDocument(ctx, kbID, docID, 0, 0, ""); err == nil {
+			chunkCnt = cnt
+		}
+	}
+	s.audit(ctx, r, "edit_kb_doc_content", "kb_document", docID, map[string]any{
+		"kb_id": kbID, "char_count": len([]rune(content)), "chunk_count": chunkCnt,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"id":          docID,
+		"char_count":  len([]rune(content)),
+		"chunk_count": chunkCnt,
+	})
+}
+
 // handleReparseKBDoc fetches the original uploaded binary from ObjectStore (RustFS/S3/OSS)
 // and re-runs the KB's latest DocParser + VLM/ASR + Chunking + Embedding pipeline in place.
 func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {

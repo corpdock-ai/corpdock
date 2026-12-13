@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.107] - 2026-12-13
+### Online KB Document Quick-Edit & Auto-Reindex + Actionable Readiness Checklist
+- **Online KB Document Editor (`PUT /api/v1/knowledge-bases/{id}/documents/{docId}/content`, `DocumentPreviewDrawer.tsx`)**: Authorized admins can now edit any Knowledge Base document's Markdown directly inside the preview drawer and automatically re-chunk + re-vectorize in place without re-uploading (RBAC & department isolation enforced, audited as `edit_kb_doc_content`).
+- **Actionable Production Readiness Items (`SettingsModal.tsx`)**: Converted passive 「建议加固」 badges into clickable 「去配置 →」 buttons jumping directly to the corresponding Settings panel, and cleaned raw parser driver display text.
+- **Expanded Smoke Suite (`81/81`)**: Added live member & cross-department `403` RBAC checks for online KB document editing.
+
 ## [0.1.106] - 2026-12-13
 ### Settings Panel Visual Bugfixes — Billing Trend Chart Height, Storage Preset Overflow & Full Audit Localization
 - **Fixed Collapsed 14-Day Token Trend Bars (`BillingPage.tsx`)**: Replaced percentage height inside auto-height flex items (which collapsed bars to `0px`) with deterministic pixel bar heights and live `K` token labels above each day.

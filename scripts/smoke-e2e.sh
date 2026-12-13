@@ -480,6 +480,12 @@ check("Workspace announcement readable by all employees -> 200", c == 200 and "e
 c, b, _ = http_req("PUT", "/api/v1/workspace/announcement", token=t_fin, body={"enabled": True, "message": "spoof"})
 check("member blocked editing workspace announcement -> 403", c == 403, f"got {c}")
 
+c, b, _ = http_req("PUT", "/api/v1/knowledge-bases/kb-company/documents/doc-nonexistent/content", token=t_fin, body={"content": "hack"})
+check("member blocked online-editing KB doc content -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("PUT", "/api/v1/knowledge-bases/kb-finance/documents/doc-nonexistent/content", token=t_sales, body={"content": "hack"})
+check("sales blocked online-editing kb-finance doc content -> 403", c == 403, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

@@ -272,7 +272,7 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		`UPDATE kb_chunks SET heading_path = '2026 差旅与日常报销制度 > 3. 审批权限' WHERE id = 'chk-3' AND heading_path = ''`,
 
 		`INSERT INTO knowledge_bases (id, name, description, kb_type, allowed_dept_ids, parser_driver, embedding_driver, embedding_model, embedding_dimensions, faq_score_boost) VALUES
-			('kb-faq', '企业高频行政与 IT 问答库 (FAQ)', '标准一问一答知识库，享有 1.25x 精准优先加权，覆盖 WiFi、VPN、请假、开票抬头等高频问答。', 'faq', ARRAY['dept-root'], 'weknora-docreader', 'openai-compat', 'text-embedding-3-small', 1024, 1.25)
+			('kb-faq', '企业高频行政与 IT 问答库 (FAQ)', '标准一问一答知识库，享有高精度优先召回，覆盖 WiFi、VPN、请假、开票抬头等高频问答。', 'faq', ARRAY['dept-root'], 'weknora-docreader', 'openai-compat', 'text-embedding-3-small', 1024, 1.25)
 		 ON CONFLICT (id) DO NOTHING`,
 
 		`INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, chunk_count, status, doc_type, summary, headings, char_count) VALUES
