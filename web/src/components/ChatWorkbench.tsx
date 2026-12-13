@@ -32,6 +32,7 @@ import {
 } from '../lib/api'
 import AgentChatPanel from './AgentChatPanel'
 import SessionShareModal from './SessionShareModal'
+import { filterSessionEventsByQuery } from '../lib/sessionEventFilter'
 
 interface Props {
   agents: AgentItem[]
@@ -76,6 +77,8 @@ export default function ChatWorkbench({
   const [events, setEvents] = useState<AgentEvent[]>([])
   const [prefill, setPrefill] = useState<{ prompt?: string; skillSlug?: string; kbIds?: string[] }>({})
   const [showCapDrawer, setShowCapDrawer] = useState(false)
+  const [showChatSearch, setShowChatSearch] = useState(false)
+  const [chatSearchQuery, setChatSearchQuery] = useState('')
   const [shareOpen, setShareOpen] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
@@ -388,6 +391,9 @@ export default function ChatWorkbench({
     URL.revokeObjectURL(url)
   }
 
+  const chatSearchResult = filterSessionEventsByQuery(events, showChatSearch ? chatSearchQuery : '')
+  const displayedEvents = showChatSearch && chatSearchQuery.trim() ? chatSearchResult.filtered : events
+
   return (
     <div className="flex h-full min-h-0 bg-white">
       {/* Left: Enterprise Session History Sidebar (hidden when App main sidebar renders Recent Chats) */}
@@ -619,6 +625,26 @@ export default function ChatWorkbench({
             )}
             {(events.length > 0 || activeSessionId) && (
               <>
+                {events.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowChatSearch((v) => {
+                        if (v) setChatSearchQuery('')
+                        return !v
+                      })
+                    }}
+                    className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs transition ${
+                      showChatSearch
+                        ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                        : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
+                    }`}
+                    title="在当前长会话中快速搜索对话轮次"
+                  >
+                    <Search className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">搜会话</span>
+                  </button>
+                )}
                 <div className="relative">
                   <button
                     type="button"
@@ -721,6 +747,55 @@ export default function ChatWorkbench({
           </div>
         </div>
 
+        {/* In-Conversation Turn Search Strip (Sprint 94) */}
+        {showChatSearch && events.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C5E6D8] bg-[#F6FBF9] px-4 py-2 text-xs">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <Search className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+              <input
+                type="search"
+                aria-label="搜索当前会话内的消息与工具调用"
+                autoFocus
+                value={chatSearchQuery}
+                onChange={(e) => setChatSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    setChatSearchQuery('')
+                    setShowChatSearch(false)
+                  }
+                }}
+                placeholder="输入关键词筛选当前长会话轮次（空格分隔支持多词联合查找）..."
+                className="h-7 min-w-0 flex-1 rounded-lg border border-[#C5E6D8] bg-white px-2.5 text-xs text-[#18181B] outline-none focus:border-[#0D9468]"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#0B7A56]">
+                命中 {chatSearchResult.matchedTurns} / {chatSearchResult.totalTurns} 轮
+              </span>
+              {chatSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setChatSearchQuery('')}
+                  className="rounded-md px-2 py-0.5 text-[11px] text-[#52525B] hover:bg-white hover:text-[#18181B]"
+                >
+                  清空
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="关闭会话内搜索"
+                onClick={() => {
+                  setChatSearchQuery('')
+                  setShowChatSearch(false)
+                }}
+                className="rounded-md p-1 text-[#71717A] hover:bg-white hover:text-[#18181B]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Reusable Flagship AgentChatPanel + Right Capabilities Drawer */}
         <div className="relative flex min-h-0 flex-1 bg-white">
           <div className="min-w-0 flex-1">
@@ -731,7 +806,7 @@ export default function ChatWorkbench({
               onSelectModel={(mid) => setSelectedModelId(mid)}
               sessionId={activeSessionId}
               onSessionChange={(sid) => setActiveSessionId(sid)}
-              events={events}
+              events={displayedEvents}
               onEventsChange={setEvents}
               kbs={kbs}
               skills={skills}
