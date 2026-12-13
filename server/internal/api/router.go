@@ -108,6 +108,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/sessions/{id}/rewind", s.handleRewindSession)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/events", s.handleSessionEvents)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/export", s.handleExportSession)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/archive-to-kb", s.handleArchiveSessionToKB)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/share", s.handleCreateSessionShare)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/shares", s.handleListSessionShares)
 	mux.HandleFunc("GET /api/v1/shares", s.handleListAllShares)
@@ -368,7 +369,11 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/automations/{id}/runs", s.handleListAutomationRuns)
 	mux.HandleFunc("POST /api/v1/automations/{id}/webhook-test", s.handleTestAutomationWebhook)
 
-	// Enterprise Custom Slash Commands (/) & Cross-Session Long-Term Memory
+	// Enterprise Custom Slash Commands (/), Team Prompt Presets & Cross-Session Long-Term Memory
+	mux.HandleFunc("GET /api/v1/prompt-presets", s.handleListPromptPresets)
+	mux.HandleFunc("POST /api/v1/prompt-presets", s.handleCreatePromptPreset)
+	mux.HandleFunc("POST /api/v1/prompt-presets/{id}/use", s.handleUsePromptPreset)
+	mux.HandleFunc("DELETE /api/v1/prompt-presets/{id}", s.handleDeletePromptPreset)
 	mux.HandleFunc("GET /api/v1/commands", s.handleListCommands)
 	mux.HandleFunc("POST /api/v1/commands", s.handleCreateCommand)
 	mux.HandleFunc("PUT /api/v1/commands/{id}", s.handleUpdateCommand)
@@ -468,7 +473,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.157",
+		"version":        "0.1.158",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

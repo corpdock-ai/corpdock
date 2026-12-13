@@ -728,6 +728,31 @@ check(
     f"status={c}",
 )
 
+# 16g. Sprint 68: Team Prompt Preset Library & Full-Session Archive to KB (Zero-Residue)
+c, b, _ = http_req("POST", "/api/v1/prompt-presets", token=t_fin, body={"title": "smoke-forbid", "prompt": "hi", "scope": "company"})
+check("member blocked publishing company-wide prompt preset -> 403", c == 403, f"got {c}")
+
+c_pr, b_pr, _ = http_req("POST", "/api/v1/prompt-presets", token=t_sales, body={"title": "销售季报模板", "prompt": "请整理本季度线索转化率", "scope": "dept"})
+pr_id = json.loads(b_pr).get("id", "") if c_pr == 201 else ""
+pr_ok = False
+if pr_id:
+    try:
+        c_ls_s, b_ls_s, _ = http_req("GET", "/api/v1/prompt-presets", token=t_sales)
+        c_ls_f, b_ls_f, _ = http_req("GET", "/api/v1/prompt-presets", token=t_fin)
+        c_del_f, _, _ = http_req("DELETE", f"/api/v1/prompt-presets/{pr_id}", token=t_fin)
+        sales_ids = {x.get("id") for x in (json.loads(b_ls_s).get("items") or [])} if c_ls_s == 200 else set()
+        fin_ids = {x.get("id") for x in (json.loads(b_ls_f).get("items") or [])} if c_ls_f == 200 else set()
+        pr_ok = (pr_id in sales_ids) and (pr_id not in fin_ids) and (c_del_f == 403)
+    finally:
+        http_req("DELETE", f"/api/v1/prompt-presets/{pr_id}", token=t_sales)
+check("dept-scoped team prompt preset visible to sales, isolated from finance, & protected on delete (zero-residue)", pr_ok, f"create={c_pr} id={pr_id}")
+
+c, b, _ = http_req("POST", "/api/v1/sessions/sess-smoke-nonexistent/archive-to-kb", token=t_sales, body={"kb_id": "kb-finance"})
+check("sales blocked archiving session into cross-dept kb-finance -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/sessions/sess-smoke-nonexistent/archive-to-kb", token=t_admin, body={"kb_id": ""})
+check("session archive-to-kb rejects empty kb_id -> 400", c == 400, f"got {c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

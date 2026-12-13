@@ -53,7 +53,7 @@ interface Props {
 export default function ChatWorkbench({
   agents,
   models,
-  kbs,
+  kbs = [],
   skills,
   initialSessionId,
   initialAgentId,
@@ -78,6 +78,11 @@ export default function ChatWorkbench({
   const [shareOpen, setShareOpen] = useState(false)
   const [showShortcuts, setShowShortcuts] = useState(false)
   const [exportMenuOpen, setExportMenuOpen] = useState(false)
+  const [archiveSessionOpen, setArchiveSessionOpen] = useState(false)
+  const [archiveKbId, setArchiveKbId] = useState('')
+  const [archiveTitle, setArchiveTitle] = useState('')
+  const [archivingSession, setArchivingSession] = useState(false)
+  const [archiveToast, setArchiveToast] = useState('')
   const [renamingSid, setRenamingSid] = useState('')
   const [renameDraft, setRenameDraft] = useState('')
   const [toolCatalog, setToolCatalog] = useState<RightPathToolSpec[]>([])
@@ -542,6 +547,22 @@ export default function ChatWorkbench({
                         <span>精美打印报告</span>
                         <span className="font-mono text-[10px] text-[#8E95A2]">HTML/PDF</span>
                       </button>
+                      {activeSessionId && kbs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setExportMenuOpen(false)
+                            setArchiveKbId(kbs[0]?.id || '')
+                            const curSess = sessions.find((s) => s.id === activeSessionId)
+                            setArchiveTitle(curSess?.title || `对话沉淀-${new Date().toISOString().slice(0, 10)}`)
+                            setArchiveSessionOpen(true)
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[#0B7A56] hover:bg-[#EEF7F3]"
+                        >
+                          <span>整组对话入知识库</span>
+                          <span className="font-mono text-[10px] text-[#0D9468]">RAG</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -755,6 +776,99 @@ export default function ChatWorkbench({
                   </kbd>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {archiveToast && (
+        <div className="fixed bottom-5 right-5 z-50 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-2.5 text-xs font-medium text-[#0B7A56] shadow-lg">
+          {archiveToast}
+        </div>
+      )}
+
+      {archiveSessionOpen && activeSessionId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
+          onClick={() => setArchiveSessionOpen(false)}
+        >
+          <div
+            className="w-full max-w-md space-y-4 rounded-2xl border border-black/[0.08] bg-white p-5 text-xs shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <div className="text-sm font-semibold text-[#18181B]">整组对话沉淀入企业知识库</div>
+              <p className="mt-1 text-[11px] text-[#71717A]">
+                将本组对话的全部提问与 AI 回答整理为标准 Markdown 文档，自动切片并向量化，供同部门同事随时检索。
+              </p>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="archive-session-kb" className="mb-1 block font-medium text-[#52525B]">
+                  目标知识库
+                </label>
+                <select
+                  id="archive-session-kb"
+                  value={archiveKbId || kbs[0]?.id || ''}
+                  onChange={(e) => setArchiveKbId(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#18181B]"
+                >
+                  {kbs.map((kb) => (
+                    <option key={kb.id} value={kb.id}>
+                      {kb.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="archive-session-title" className="mb-1 block font-medium text-[#52525B]">
+                  归档文档标题
+                </label>
+                <input
+                  id="archive-session-title"
+                  value={archiveTitle}
+                  onChange={(e) => setArchiveTitle(e.target.value)}
+                  placeholder="例如：2026 Q4 区域经营分析讨论纪要"
+                  className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setArchiveSessionOpen(false)}
+                className="rounded-lg border border-black/[0.1] px-3.5 py-1.5 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={archivingSession || !(archiveKbId || kbs[0]?.id)}
+                onClick={async () => {
+                  const targetKb = archiveKbId || kbs[0]?.id || ''
+                  setArchivingSession(true)
+                  try {
+                    const res = await apiJSON<{ filename: string; turns: number; chunk_count: number }>(
+                      `/api/v1/sessions/${encodeURIComponent(activeSessionId)}/archive-to-kb`,
+                      {
+                        method: 'POST',
+                        body: JSON.stringify({ kb_id: targetKb, filename: archiveTitle.trim() }),
+                      },
+                    )
+                    setArchiveSessionOpen(false)
+                    setArchiveToast(`已沉淀「${res.filename}」（共 ${res.turns} 轮对话 · ${res.chunk_count} 个语义切片）`)
+                    setTimeout(() => setArchiveToast(''), 4000)
+                  } catch (e: any) {
+                    setArchiveToast('归档失败：' + (e?.message || '请确认知识库访问权限'))
+                    setTimeout(() => setArchiveToast(''), 4000)
+                  } finally {
+                    setArchivingSession(false)
+                  }
+                }}
+                className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+              >
+                {archivingSession ? '切片入库中...' : '确认沉淀入库'}
+              </button>
             </div>
           </div>
         </div>

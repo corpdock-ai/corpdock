@@ -663,6 +663,24 @@ export default function AgentChatPanel({
   const [allSkills, setAllSkills] = useState<SkillItem[]>(propSkills || [])
   const [allDocs, setAllDocs] = useState<Array<{ id: string; kb_id: string; kb_name: string; filename: string }>>([])
   const [allCommands, setAllCommands] = useState<CustomCommandItem[]>([])
+  const [teamPresets, setTeamPresets] = useState<
+    Array<{
+      id: string
+      title: string
+      category: string
+      description: string
+      prompt: string
+      created_by_name: string
+      use_count: number
+      can_delete?: boolean
+    }>
+  >([])
+  const [newPresetOpen, setNewPresetOpen] = useState(false)
+  const [newPresetTitle, setNewPresetTitle] = useState('')
+  const [newPresetDesc, setNewPresetDesc] = useState('')
+  const [newPresetPrompt, setNewPresetPrompt] = useState('')
+  const [newPresetScope, setNewPresetScope] = useState<'dept' | 'company' | 'personal'>('dept')
+  const [savingPreset, setSavingPreset] = useState(false)
 
   const [scopedKBs, setScopedKBs] = useState<Array<{ id: string; name: string }>>([])
   const [scopedDocs, setScopedDocs] = useState<Array<{ id: string; name: string }>>([])
@@ -871,6 +889,9 @@ export default function AgentChatPanel({
         setAllDocs(res.docs || [])
         setAllCommands(res.commands || [])
       })
+      .catch(() => {})
+    apiJSON<{ items: any[] }>('/api/v1/prompt-presets')
+      .then((res) => setTeamPresets(res.items || []))
       .catch(() => {})
     if (!propKBs) {
       apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases')
@@ -2375,9 +2396,20 @@ export default function AgentChatPanel({
                     const kw = pickerFilter.trim().toLowerCase()
                     const categories = [
                       '全部',
+                      '团队共享',
                       ...(allCommands.length > 0 ? ['团队指令'] : []),
                       ...OFFICE_PROMPT_CATEGORIES.filter((c) => c !== '全部'),
                     ]
+                    const matchedPresets =
+                      templateCat === '全部' || templateCat === '团队共享'
+                        ? teamPresets.filter(
+                            (tp) =>
+                              !kw ||
+                              tp.title.toLowerCase().includes(kw) ||
+                              (tp.description || '').toLowerCase().includes(kw) ||
+                              tp.prompt.toLowerCase().includes(kw),
+                          )
+                        : []
                     const matchedCommands =
                       templateCat === '全部' || templateCat === '团队指令'
                         ? allCommands.filter(
@@ -2388,7 +2420,7 @@ export default function AgentChatPanel({
                           )
                         : []
                     const matchedTemplates =
-                      templateCat === '团队指令'
+                      templateCat === '团队指令' || templateCat === '团队共享'
                         ? []
                         : OFFICE_PROMPT_TEMPLATES.filter((t) => {
                             if (templateCat !== '全部' && t.category !== templateCat) return false
@@ -2401,29 +2433,179 @@ export default function AgentChatPanel({
                           })
                     return (
                       <div className="space-y-2.5">
-                        <div className="flex flex-wrap gap-1">
-                          {categories.map((cat) => (
-                            <button
-                              key={cat}
-                              type="button"
-                              onClick={() => setTemplateCat(cat)}
-                              className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
-                                templateCat === cat
-                                  ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                                  : 'bg-[#F4F5F7] text-[#52525B] hover:text-[#18181B]'
-                              }`}
-                            >
-                              {cat}
-                              {cat === '团队指令' ? ` (${allCommands.length})` : ''}
-                            </button>
-                          ))}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap gap-1">
+                            {categories.map((cat) => (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => setTemplateCat(cat)}
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                                  templateCat === cat
+                                    ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                                    : 'bg-[#F4F5F7] text-[#52525B] hover:text-[#18181B]'
+                                }`}
+                              >
+                                {cat}
+                                {cat === '团队共享' ? ` (${teamPresets.length})` : ''}
+                                {cat === '团队指令' ? ` (${allCommands.length})` : ''}
+                              </button>
+                            ))}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNewPresetOpen((v) => !v)
+                              if (!newPresetPrompt && prompt.trim()) setNewPresetPrompt(prompt.trim())
+                            }}
+                            className="shrink-0 rounded-md border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-0.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                          >
+                            {newPresetOpen ? '收起新建' : '+ 存为团队模板'}
+                          </button>
                         </div>
-                        {matchedCommands.length === 0 && matchedTemplates.length === 0 ? (
+
+                        {newPresetOpen && (
+                          <div className="space-y-2 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-3">
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <input
+                                value={newPresetTitle}
+                                onChange={(e) => setNewPresetTitle(e.target.value)}
+                                placeholder="模板名称（如：月度销售复盘模板）"
+                                className="h-7 rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs focus:border-[#0D9468] focus:outline-none"
+                              />
+                              <select
+                                aria-label="可见范围"
+                                value={newPresetScope}
+                                onChange={(e) => setNewPresetScope(e.target.value as any)}
+                                className="h-7 rounded-lg border border-black/[0.1] bg-white px-2 text-xs text-[#18181B]"
+                              >
+                                <option value="dept">本部门同事共享</option>
+                                {currentUserRole === 'super_admin' && <option value="company">全公司员工共享</option>}
+                                <option value="personal">仅自己可见</option>
+                              </select>
+                            </div>
+                            <input
+                              value={newPresetDesc}
+                              onChange={(e) => setNewPresetDesc(e.target.value)}
+                              placeholder="一句话说明适用场景（可选）"
+                              className="h-7 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs focus:border-[#0D9468] focus:outline-none"
+                            />
+                            <textarea
+                              rows={2}
+                              value={newPresetPrompt}
+                              onChange={(e) => setNewPresetPrompt(e.target.value)}
+                              placeholder="输入可复用的提示词正文..."
+                              className="w-full rounded-lg border border-black/[0.1] bg-white p-2 text-xs focus:border-[#0D9468] focus:outline-none"
+                            />
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setNewPresetOpen(false)}
+                                className="rounded-md border border-black/[0.08] bg-white px-2.5 py-1 text-[11px] text-[#52525B]"
+                              >
+                                取消
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingPreset || !newPresetTitle.trim() || !newPresetPrompt.trim()}
+                                onClick={async () => {
+                                  setSavingPreset(true)
+                                  try {
+                                    const created = await apiJSON<any>('/api/v1/prompt-presets', {
+                                      method: 'POST',
+                                      body: JSON.stringify({
+                                        title: newPresetTitle.trim(),
+                                        description: newPresetDesc.trim(),
+                                        prompt: newPresetPrompt.trim(),
+                                        scope: newPresetScope,
+                                      }),
+                                    })
+                                    setTeamPresets((prev) => [created, ...prev])
+                                    setNewPresetTitle('')
+                                    setNewPresetDesc('')
+                                    setNewPresetPrompt('')
+                                    setNewPresetOpen(false)
+                                    setTemplateCat('团队共享')
+                                    showToast(`已保存团队共享模板「${created.title}」`)
+                                  } catch (e: any) {
+                                    showToast('保存模板失败：' + (e?.message || e))
+                                  } finally {
+                                    setSavingPreset(false)
+                                  }
+                                }}
+                                className="rounded-md bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                              >
+                                {savingPreset ? '保存中...' : '保存模板'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {matchedPresets.length === 0 && matchedCommands.length === 0 && matchedTemplates.length === 0 ? (
                           <div className="rounded-xl border border-dashed border-black/[0.08] py-5 text-center text-[11.5px] text-[#8E95A2]">
-                            未找到匹配「{pickerFilter}」的模板或团队指令
+                            {templateCat === '团队共享'
+                              ? '本部门暂无团队共享模板，点击右上角「+ 存为团队模板」立即共建'
+                              : `未找到匹配「${pickerFilter}」的模板或团队指令`}
                           </div>
                         ) : (
                           <div className="grid gap-1.5 sm:grid-cols-2">
+                            {matchedPresets.map((tp) => (
+                              <div
+                                key={`team-preset-${tp.id}`}
+                                className="group flex flex-col justify-between rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-2 text-left transition hover:border-[#0D9468] hover:bg-[#EEF7F3]"
+                              >
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPrompt(tp.prompt)
+                                      setPickerMode('none')
+                                      setPickerFilter('')
+                                      apiJSON(`/api/v1/prompt-presets/${tp.id}/use`, { method: 'POST' }).catch(() => {})
+                                      setTeamPresets((prev) =>
+                                        prev.map((x) => (x.id === tp.id ? { ...x, use_count: (x.use_count || 0) + 1 } : x)),
+                                      )
+                                    }}
+                                    className="min-w-0 flex-1 truncate text-left font-semibold text-[#0B7A56]"
+                                  >
+                                    {tp.title}
+                                  </button>
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    <span className="rounded bg-white px-1.5 py-0.5 text-[10px] text-[#0B7A56]">
+                                      团队 · {tp.use_count || 0}次
+                                    </span>
+                                    {tp.can_delete && (
+                                      <button
+                                        type="button"
+                                        aria-label={`删除团队模板 ${tp.title}`}
+                                        onClick={async () => {
+                                          try {
+                                            await apiJSON(`/api/v1/prompt-presets/${tp.id}`, { method: 'DELETE' })
+                                            setTeamPresets((prev) => prev.filter((x) => x.id !== tp.id))
+                                            showToast(`已删除模板「${tp.title}」`)
+                                          } catch {}
+                                        }}
+                                        className="rounded p-0.5 text-[#8E95A2] hover:bg-white hover:text-rose-600"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPrompt(tp.prompt)
+                                    setPickerMode('none')
+                                    setPickerFilter('')
+                                    apiJSON(`/api/v1/prompt-presets/${tp.id}/use`, { method: 'POST' }).catch(() => {})
+                                  }}
+                                  className="mt-0.5 line-clamp-1 text-left text-[11px] text-[#52525B]"
+                                >
+                                  {tp.description || tp.prompt}
+                                </button>
+                              </div>
+                            ))}
                             {matchedCommands.map((c) => (
                               <button
                                 key={`team-cmd-${c.id}`}
