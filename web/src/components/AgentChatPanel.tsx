@@ -72,6 +72,7 @@ import {
   fetchBlobUrlWithAuth,
   formatBytes,
 } from '../lib/api'
+import { OFFICE_PROMPT_CATEGORIES, OFFICE_PROMPT_TEMPLATES } from '../lib/promptTemplates'
 
 interface Props {
   agent?: AgentItem
@@ -649,7 +650,8 @@ export default function AgentChatPanel({
   const [scopedKBs, setScopedKBs] = useState<Array<{ id: string; name: string }>>([])
   const [scopedDocs, setScopedDocs] = useState<Array<{ id: string; name: string }>>([])
   const [scopedSkills, setScopedSkills] = useState<Array<{ slug: string; name: string }>>([])
-  const [pickerMode, setPickerMode] = useState<'none' | 'mention' | 'command'>('none')
+  const [pickerMode, setPickerMode] = useState<'none' | 'mention' | 'command' | 'template'>('none')
+  const [templateCat, setTemplateCat] = useState<string>('全部')
   const [pickerFilter, setPickerFilter] = useState('')
 
   // Permission Mode, Web Search & 3-Level Thinking Effort
@@ -1719,7 +1721,11 @@ export default function AgentChatPanel({
               <div className="mb-2 max-h-60 overflow-y-auto rounded-2xl border border-black/[0.08] bg-white p-3 text-xs shadow-xl">
                 <div className="mb-2 flex items-center justify-between border-b border-black/[0.06] pb-2">
                   <span className="font-medium text-[#18181B]">
-                    {pickerMode === 'command' ? '选择常用指令' : '选择参考资料或技能'}
+                    {pickerMode === 'command'
+                      ? '选择常用指令'
+                      : pickerMode === 'template'
+                        ? '常用办公提示词模板（点击直接填入）'
+                        : '选择参考资料或技能'}
                   </span>
                   <div className="flex items-center gap-1.5">
                     <input
@@ -1742,7 +1748,56 @@ export default function AgentChatPanel({
                   </div>
                 </div>
 
-                {pickerMode === 'command' ? (
+                {pickerMode === 'template' ? (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap gap-1">
+                      {OFFICE_PROMPT_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setTemplateCat(cat)}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-medium transition ${
+                            templateCat === cat
+                              ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                              : 'bg-[#F4F5F7] text-[#52525B] hover:text-[#18181B]'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid gap-1.5 sm:grid-cols-2">
+                      {OFFICE_PROMPT_TEMPLATES.filter((t) => {
+                        if (templateCat !== '全部' && t.category !== templateCat) return false
+                        if (!pickerFilter.trim()) return true
+                        const kw = pickerFilter.toLowerCase()
+                        return (
+                          t.title.toLowerCase().includes(kw) ||
+                          t.desc.toLowerCase().includes(kw) ||
+                          t.category.toLowerCase().includes(kw)
+                        )
+                      }).map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => {
+                            setPrompt(t.prompt)
+                            setPickerMode('none')
+                          }}
+                          className="flex flex-col items-start rounded-xl border border-black/[0.06] bg-[#FAFAFB] px-3 py-2 text-left transition hover:border-[#0D9468]/45 hover:bg-[#EEF7F3]/50"
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="font-medium text-[#18181B]">{t.title}</span>
+                            <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] text-[#71717A]">
+                              {t.category}
+                            </span>
+                          </div>
+                          <span className="mt-0.5 line-clamp-1 text-[11px] text-[#71717A]">{t.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : pickerMode === 'command' ? (
                   <div className="space-y-1">
                     {allCommands
                       .filter(
@@ -2043,6 +2098,19 @@ export default function AgentChatPanel({
                       >
                         <Slash className="h-3.5 w-3.5" />
                         <span>指令</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPickerMode(pickerMode === 'template' ? 'none' : 'template')}
+                        title="常用办公提示词模板（会议纪要、合同审查、周报润色等）"
+                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 transition ${
+                          pickerMode === 'template'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                            : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>模板</span>
                       </button>
                       <button
                         type="button"

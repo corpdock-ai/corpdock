@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.100] - 2026-12-13
+### Enterprise Office Prompt Templates Library (15 Ready-to-Use Templates) & Live LLM E2E Verification
+- **Inline Office Prompt Templates Popover (`promptTemplates.ts`, `AgentChatPanel.tsx`)**: Added a 「模板」 trigger inside the chat composer housing 15 fillable Chinese SMB office templates across 5 categories (`全员通用 / 行政人事 / 财务法务 / 销售运营 / 研发技术`) — covering meeting minutes, weekly reports, Excel analysis, contract risk checks, reimbursement self-audits, sales proposals, and postmortems.
+- **Unit Test Coverage (`web/tests/promptTemplates.test.ts`)**: Added deterministic validation for all 15 templates and 5 department categories (6/6 frontend unit suites passing).
+
 ## [0.1.99] - 2026-12-13
 ### Full-Site Visual Craft & Humanized Office Copy Polish
 - **Automations Actionable Empty State (`AutomationsPage.tsx`)**: Replaced blank empty state with 3 clickable 1-click office scenario template cards (Daily Morning Digest, Friday Weekly Report, Monthly Policy Audit) that open the scheduler pre-filled.
