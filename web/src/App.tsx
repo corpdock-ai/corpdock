@@ -173,6 +173,10 @@ export default function App() {
   const [renamingSid, setRenamingSid] = useState('')
   const [renameDraft, setRenameDraft] = useState('')
   const [sidebarSessionQuery, setSidebarSessionQuery] = useState('')
+  const [sidebarOnlyPinned, setSidebarOnlyPinned] = useState(false)
+  const [sidebarManageMode, setSidebarManageMode] = useState(false)
+  const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([])
+  const [batchDeletingSessions, setBatchDeletingSessions] = useState(false)
   const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
   const [switchableUsers, setSwitchableUsers] = useState<AuthPrincipal[]>([])
   const [personaOpen, setPersonaOpen] = useState(false)
@@ -538,9 +542,75 @@ export default function App() {
         {!collapsed && (
           <div className="flex min-h-0 flex-1 flex-col border-t border-black/[0.06] px-2.5 pt-2.5">
             <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] font-medium text-[#8E95A2]">
-              <span>最近对话</span>
-              <span className="text-[10.5px]">{sessions.length}</span>
+              <div className="flex items-center gap-1.5">
+                <span>最近对话</span>
+                <span className="text-[10.5px] opacity-80">{sessions.length}</span>
+              </div>
+              {sessions.length > 0 && (
+                <div className="flex items-center gap-1">
+                  {sessions.some((s) => s.pinned) && (
+                    <button
+                      type="button"
+                      onClick={() => setSidebarOnlyPinned((v) => !v)}
+                      className={`rounded px-1.5 py-0.5 text-[10px] transition ${
+                        sidebarOnlyPinned
+                          ? 'bg-amber-100/80 font-semibold text-amber-800'
+                          : 'text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]'
+                      }`}
+                    >
+                      仅置顶
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSidebarManageMode((v) => !v)
+                      setSelectedSessionIds([])
+                    }}
+                    className={`rounded px-1.5 py-0.5 text-[10px] transition ${
+                      sidebarManageMode
+                        ? 'bg-[#EEF7F3] font-semibold text-[#0B7A56]'
+                        : 'text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]'
+                    }`}
+                  >
+                    {sidebarManageMode ? '完成' : '整理'}
+                  </button>
+                </div>
+              )}
             </div>
+            {sidebarManageMode && (
+              <div className="mb-2 flex items-center justify-between gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-1.5 text-[10.5px]">
+                <span className="font-medium text-[#0B7A56]">已选 {selectedSessionIds.length} 组</span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    disabled={selectedSessionIds.length === 0 || batchDeletingSessions}
+                    onClick={async () => {
+                      if (!window.confirm(`确认批量删除已勾选的 ${selectedSessionIds.length} 组对话及其临时沙箱文件？`)) return
+                      setBatchDeletingSessions(true)
+                      try {
+                        await apiJSON('/api/v1/sessions/batch-delete', {
+                          method: 'POST',
+                          body: JSON.stringify({ session_ids: selectedSessionIds }),
+                        })
+                        if (selectedSessionIds.includes(activeSidebarSessionId)) {
+                          setActiveSidebarSessionId('')
+                          setNewChatNonce((n) => n + 1)
+                        }
+                        setSelectedSessionIds([])
+                        setSidebarManageMode(false)
+                        loadSessions()
+                      } catch {} finally {
+                        setBatchDeletingSessions(false)
+                      }
+                    }}
+                    className="rounded bg-rose-600 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-rose-700 disabled:opacity-40"
+                  >
+                    {batchDeletingSessions ? '删除中' : '批量删除'}
+                  </button>
+                </div>
+              </div>
+            )}
             {sessions.length > 5 && (
               <div className="relative mb-2 px-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 text-[#A1A1AA]" />
@@ -571,13 +641,14 @@ export default function App() {
               ) : (
                 (() => {
                   const kw = sidebarSessionQuery.trim().toLowerCase()
+                  const baseList = sidebarOnlyPinned ? sessions.filter((s) => s.pinned) : sessions
                   const matched = kw
-                    ? sessions.filter(
+                    ? baseList.filter(
                         (s) =>
                           (s.title || '').toLowerCase().includes(kw) ||
                           (s.agent_name || '').toLowerCase().includes(kw),
                       )
-                    : sessions
+                    : baseList
                   if (matched.length === 0) {
                     return <div className="px-2 py-6 text-center text-[11px] text-[#A1A1AA]">没有匹配的对话</div>
                   }
@@ -615,7 +686,15 @@ export default function App() {
                           return (
                             <div
                               key={s.id}
-                              onClick={() => !isRenaming && openRecentSession(s)}
+                              onClick={() => {
+                                if (sidebarManageMode) {
+                                  setSelectedSessionIds((prev) =>
+                                    prev.includes(s.id) ? prev.filter((x) => x !== s.id) : [...prev, s.id],
+                                  )
+                                  return
+                                }
+                                if (!isRenaming) openRecentSession(s)
+                              }}
                               className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] transition ${
                                 isAct
                                   ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
@@ -623,6 +702,22 @@ export default function App() {
                               }`}
                             >
                               <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                                {sidebarManageMode && (
+                                  <input
+                                    id={`sb-sess-chk-${s.id}`}
+                                    name={`sb_sess_chk_${s.id}`}
+                                    type="checkbox"
+                                    aria-label={`选择对话 ${s.title || s.id}`}
+                                    checked={selectedSessionIds.includes(s.id)}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) =>
+                                      setSelectedSessionIds((prev) =>
+                                        e.target.checked ? [...prev, s.id] : prev.filter((x) => x !== s.id),
+                                      )
+                                    }
+                                    className="h-3.5 w-3.5 shrink-0 rounded accent-[#0D9468]"
+                                  />
+                                )}
                                 {s.pinned ? (
                                   <Pin className="h-3 w-3 shrink-0 text-amber-500" />
                                 ) : s.parent_session_id ? (
