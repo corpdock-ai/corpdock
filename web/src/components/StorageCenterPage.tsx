@@ -447,15 +447,18 @@ export default function StorageCenterPage() {
                   <label htmlFor="storage-secret-key" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
                     Secret Key {form.has_secret_key ? '（已加密保存，留空不改）' : ''}
                   </label>
-                  <input
-                    id="storage-secret-key"
-                    name="storage_secret_key"
-                    type="password"
-                    value={form.secret_key}
-                    onChange={(e) => setForm({ ...form, secret_key: e.target.value })}
-                    className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                    placeholder={form.has_secret_key ? '••••••••••••' : '输入新 Secret Key'}
-                  />
+                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input
+                      id="storage-secret-key"
+                      name="storage_secret_key"
+                      type="password"
+                      autoComplete="new-password"
+                      value={form.secret_key}
+                      onChange={(e) => setForm({ ...form, secret_key: e.target.value })}
+                      className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
+                      placeholder={form.has_secret_key ? '••••••••••••' : '输入新 Secret Key'}
+                    />
+                  </form>
                 </div>
                 <div className="flex items-center gap-4 pt-1 sm:col-span-2">
                   <label htmlFor="storage-use-ssl" className="inline-flex items-center gap-1.5 text-xs text-[#4E5969]">

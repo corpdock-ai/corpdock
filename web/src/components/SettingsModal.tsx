@@ -375,7 +375,7 @@ export default function SettingsModal({
           </div>
         </div>
 
-        {/* Left Settings Navigation (Exact WeKnora Clean Grouped Sidebar on >= 768px) */}
+        {/* Left Settings Navigation (Clean Grouped Sidebar on >= 768px) */}
         <aside className="hidden w-[224px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#FAFAFA] md:flex">
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#EFEFEF] px-5">
             <span className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
@@ -1010,7 +1010,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.107'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.108'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>

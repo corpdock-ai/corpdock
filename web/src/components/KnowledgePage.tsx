@@ -217,7 +217,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
   } | null>(null)
   const [searching, setSearching] = useState(false)
 
-  // Detail: Settings form + Live Chunk Debugger (WeKnora KBChunkingDebug!)
+  // Detail: Settings form + Live Chunk Debugger
   const [cfgForm, setCfgForm] = useState<Partial<KBItem>>({})
   const [previewSample, setPreviewSample] = useState(SAMPLE_CHUNK_MD)
   const [previewChunks, setPreviewChunks] = useState<
@@ -718,16 +718,18 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                 <label htmlFor="kbp-rerank-key" className="mb-1 block font-medium text-[#4E5969]">
                   API Key {plugins.rerank_has_key ? `(${plugins.rerank_masked_key})` : '(未配置)'}
                 </label>
-                <input
-                  id="kbp-rerank-key"
-                  name="rerank_api_key"
-                  type="password"
-                  autoComplete="new-password"
-                  value={rerankKeyInput}
-                  onChange={(e) => setRerankKeyInput(e.target.value)}
-                  placeholder="留空则保持原加密密钥"
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-[#1D2129]"
-                />
+                <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                  <input
+                    id="kbp-rerank-key"
+                    name="rerank_api_key"
+                    type="password"
+                    autoComplete="new-password"
+                    value={rerankKeyInput}
+                    onChange={(e) => setRerankKeyInput(e.target.value)}
+                    placeholder="留空则保持原加密密钥"
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-[#1D2129]"
+                  />
+                </form>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -794,16 +796,18 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                 <label htmlFor="kbp-ragflow-key" className="mb-1 block font-medium text-[#4E5969]">
                   RAGFlow API Key {plugins.ragflow_has_key ? `(${plugins.ragflow_masked_key})` : '(未配置)'}
                 </label>
-                <input
-                  id="kbp-ragflow-key"
-                  name="ragflow_api_key"
-                  type="password"
-                  autoComplete="new-password"
-                  value={ragflowKeyInput}
-                  onChange={(e) => setRagflowKeyInput(e.target.value)}
-                  placeholder="ragflow-..."
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-[#1D2129]"
-                />
+                <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                  <input
+                    id="kbp-ragflow-key"
+                    name="ragflow_api_key"
+                    type="password"
+                    autoComplete="new-password"
+                    value={ragflowKeyInput}
+                    onChange={(e) => setRagflowKeyInput(e.target.value)}
+                    placeholder="ragflow-..."
+                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-[#1D2129]"
+                  />
+                </form>
               </div>
             </div>
             <div>
@@ -853,7 +857,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
     )
   }
 
-  // ==================== VIEW 2: 4-TAB KB DETAIL WORKBENCH (WeKnora + WorkBuddy Style) ====================
+  // ==================== VIEW 2: 4-TAB KB DETAIL WORKBENCH ====================
   if (selectedKB) {
     return (
       <div className="mx-auto max-w-[1400px] space-y-5 p-6">
@@ -1500,7 +1504,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
           )
         })()}
 
-        {/* TAB 1B: WEKNORA DEDICATED FAQ WORKBENCH */}
+        {/* TAB 1B: DEDICATED FAQ WORKBENCH */}
         {detailTab === 'faq' && (
           <Suspense fallback={<KBPanelLoader />}>
             <KBFAQWorkbench
@@ -1838,7 +1842,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
           </div>
         )}
 
-        {/* TAB 3: WEKNORA-GRADE CHUNKING & RETRIEVAL SETTINGS + LIVE CHUNKING DEBUGGER */}
+        {/* TAB 3: CHUNKING & RETRIEVAL SETTINGS + LIVE CHUNKING DEBUGGER */}
         {detailTab === 'settings' && (
           <div className="grid gap-5 lg:grid-cols-12">
             {/* Left Settings Form */}
@@ -2057,7 +2061,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
               </button>
             </div>
 
-            {/* Right: WeKnora-Style Live Chunking Debugger */}
+            {/* Right: Live Chunking Debugger */}
             <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 text-xs lg:col-span-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 font-semibold text-[#1D2129]">

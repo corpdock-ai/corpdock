@@ -1,4 +1,4 @@
-// WeKnora-inspired folded-corner colored document icon & human file type helpers
+// Folded-corner colored document icon & human file type helpers
 
 export interface FileTypeVisual {
   accent: string

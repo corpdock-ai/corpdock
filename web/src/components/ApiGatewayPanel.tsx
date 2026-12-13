@@ -553,15 +553,18 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
 
         {/* Live Test Bar */}
         <div className="grid gap-2 pt-1 md:grid-cols-12">
-          <input
-            id="api-gateway-test-key"
-            name="api_gateway_test_key"
-            type="password"
-            value={customTestKey}
-            onChange={(e) => setCustomTestKey(e.target.value)}
-            placeholder="粘贴已有 cd_sk_... 密钥（刚签发时自动填入）"
-            className="h-8 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129] md:col-span-4"
-          />
+          <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+            <input
+              id="api-gateway-test-key"
+              name="api_gateway_test_key"
+              type="password"
+              autoComplete="new-password"
+              value={customTestKey}
+              onChange={(e) => setCustomTestKey(e.target.value)}
+              placeholder="粘贴已有 cd_sk_... 密钥（刚签发时自动填入）"
+              className="h-8 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129] md:col-span-4"
+            />
+          </form>
           <input
             id="api-gateway-test-prompt"
             name="api_gateway_test_prompt"

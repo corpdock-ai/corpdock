@@ -348,7 +348,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
         </div>
       )}
 
-      {/* Clean WeKnora-Style Header (Exact Screenshot 1 Parity) */}
+      {/* Clean Model Management Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
@@ -763,16 +763,18 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                   <label htmlFor="model-modal-key" className="mb-1 block font-medium text-[#4E5969]">
                     API Key {editingModel?.has_api_key ? '（留空保持原密钥）' : ''}
                   </label>
-                  <input
-                    id="model-modal-key"
-                    name="model_api_key"
-                    type="password"
-                    autoComplete="new-password"
-                    value={mKey}
-                    onChange={(e) => setMKey(e.target.value)}
-                    placeholder={editingModel?.masked_api_key || 'sk-... (Ollama 本地可填 ollama)'}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
-                  />
+                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input
+                      id="model-modal-key"
+                      name="model_api_key"
+                      type="password"
+                      autoComplete="new-password"
+                      value={mKey}
+                      onChange={(e) => setMKey(e.target.value)}
+                      placeholder={editingModel?.masked_api_key || 'sk-... (Ollama 本地可填 ollama)'}
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
+                    />
+                  </form>
                 </div>
 
                 {mType === 'embedding' ? (

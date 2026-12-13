@@ -18,7 +18,7 @@
   --text-secondary: #52525B;
   --text-muted: #8E95A2;
 
-  /* WeKnora light syntax highlight palette */
+  /* CorpDock light syntax highlight palette */
   --chat-code-bg: #F7F8FA;
   --chat-code-header-bg: #F1F3F5;
   --chat-code-border: rgba(0, 0, 0, 0.08);
@@ -48,7 +48,7 @@
   }
 }
 
-/* WeKnora-inspired highlight.js light code theme */
+/* CorpDock highlight.js light code theme */
 .chat-hljs {
   color: var(--chat-code-fg);
   background: transparent;

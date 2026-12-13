@@ -336,15 +336,18 @@ export default function ParserEngineSettingsPanel() {
                     <label htmlFor="parser-mineru-key" className="mb-1 block font-medium text-[#4E5969]">
                       API Token（可选 {overrides.has_mineru_api_key ? `· 已配置 ${overrides.masked_mineru_api_key}` : ''}）
                     </label>
-                    <input
-                      id="parser-mineru-key"
-                      name="mineru_key"
-                      type="password"
-                      value={mineruKey}
-                      onChange={(e) => setMineruKey(e.target.value)}
-                      placeholder="留空保持原配置"
-                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
-                    />
+                    <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                      <input
+                        id="parser-mineru-key"
+                        name="mineru_key"
+                        type="password"
+                        autoComplete="new-password"
+                        value={mineruKey}
+                        onChange={(e) => setMineruKey(e.target.value)}
+                        placeholder="留空保持原配置"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
+                      />
+                    </form>
                   </div>
                 </div>
               )}
@@ -354,15 +357,18 @@ export default function ParserEngineSettingsPanel() {
                   <label htmlFor="parser-mineru-cloud-key" className="mb-1 block font-medium text-[#4E5969]">
                     MinerU Cloud API Key {overrides.has_mineru_cloud_api_key ? `（已配置 ${overrides.masked_mineru_cloud_key}）` : ''}
                   </label>
-                  <input
-                    id="parser-mineru-cloud-key"
-                    name="mineru_cloud_key"
-                    type="password"
-                    value={mineruCloudKey}
-                    onChange={(e) => setMineruCloudKey(e.target.value)}
-                    placeholder="输入 MinerU Cloud Token"
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
-                  />
+                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input
+                      id="parser-mineru-cloud-key"
+                      name="mineru_cloud_key"
+                      type="password"
+                      autoComplete="new-password"
+                      value={mineruCloudKey}
+                      onChange={(e) => setMineruCloudKey(e.target.value)}
+                      placeholder="输入 MinerU Cloud Token"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
+                    />
+                  </form>
                 </div>
               )}
 
@@ -398,15 +404,18 @@ export default function ParserEngineSettingsPanel() {
                   <label htmlFor="parser-paddle-cloud-key" className="mb-1 block font-medium text-[#4E5969]">
                     PaddleOCR-VL Cloud API Key {overrides.has_paddleocr_cloud_key ? `（已配置 ${overrides.masked_paddleocr_cloud_key}）` : ''}
                   </label>
-                  <input
-                    id="parser-paddle-cloud-key"
-                    name="paddle_cloud_key"
-                    type="password"
-                    value={paddleCloudKey}
-                    onChange={(e) => setPaddleCloudKey(e.target.value)}
-                    placeholder="输入 AI Studio Token"
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
-                  />
+                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input
+                      id="parser-paddle-cloud-key"
+                      name="paddle_cloud_key"
+                      type="password"
+                      autoComplete="new-password"
+                      value={paddleCloudKey}
+                      onChange={(e) => setPaddleCloudKey(e.target.value)}
+                      placeholder="输入 AI Studio Token"
+                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
+                    />
+                  </form>
                 </div>
               )}
 

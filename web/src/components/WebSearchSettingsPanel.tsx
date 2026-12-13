@@ -178,15 +178,18 @@ export default function WebSearchSettingsPanel() {
             <label htmlFor="web-search-tavily-key" className="mb-1 block font-medium text-[#4E5969]">
               Tavily API Key {masked.has_tavily_api_key ? `（已配置 ${masked.masked_tavily_key}）` : ''}
             </label>
-            <input
-              id="web-search-tavily-key"
-              name="tavily_api_key"
-              type="password"
-              value={tavilyKey}
-              onChange={(e) => setTavilyKey(e.target.value)}
-              placeholder="tvly-..."
-              className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs"
-            />
+            <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+              <input
+                id="web-search-tavily-key"
+                name="tavily_api_key"
+                type="password"
+                autoComplete="new-password"
+                value={tavilyKey}
+                onChange={(e) => setTavilyKey(e.target.value)}
+                placeholder="tvly-..."
+                className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs"
+              />
+            </form>
           </div>
         )}
         {provider === 'bocha' && (
@@ -194,15 +197,18 @@ export default function WebSearchSettingsPanel() {
             <label htmlFor="web-search-bocha-key" className="mb-1 block font-medium text-[#4E5969]">
               博查 Bocha API Key {masked.has_bocha_api_key ? `（已配置 ${masked.masked_bocha_key}）` : ''}
             </label>
-            <input
-              id="web-search-bocha-key"
-              name="bocha_api_key"
-              type="password"
-              value={bochaKey}
-              onChange={(e) => setBochaKey(e.target.value)}
-              placeholder="sk-..."
-              className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs"
-            />
+            <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+              <input
+                id="web-search-bocha-key"
+                name="bocha_api_key"
+                type="password"
+                autoComplete="new-password"
+                value={bochaKey}
+                onChange={(e) => setBochaKey(e.target.value)}
+                placeholder="sk-..."
+                className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs"
+              />
+            </form>
           </div>
         )}
         {provider === 'brave' && (
@@ -210,15 +216,18 @@ export default function WebSearchSettingsPanel() {
             <label htmlFor="web-search-brave-key" className="mb-1 block font-medium text-[#4E5969]">
               Brave Search API Key {masked.has_brave_api_key ? `（已配置 ${masked.masked_brave_key}）` : ''}
             </label>
-            <input
-              id="web-search-brave-key"
-              name="brave_api_key"
-              type="password"
-              value={braveKey}
-              onChange={(e) => setBraveKey(e.target.value)}
-              placeholder="BSA..."
-              className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs"
-            />
+            <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+              <input
+                id="web-search-brave-key"
+                name="brave_api_key"
+                type="password"
+                autoComplete="new-password"
+                value={braveKey}
+                onChange={(e) => setBraveKey(e.target.value)}
+                placeholder="BSA..."
+                className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono text-xs"
+              />
+            </form>
           </div>
         )}
 

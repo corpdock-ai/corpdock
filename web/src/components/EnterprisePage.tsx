@@ -614,17 +614,19 @@ export default function EnterprisePage({ section, agents, models, departments, o
               placeholder="Model ID"
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs text-[#1D2129]"
             />
-            <input
-              id="ent-model-api-key"
-              name="model_api_key"
-              aria-label="模型 API Key"
-              type="password"
-              autoComplete="new-password"
-              value={mKey}
-              onChange={(e) => setMKey(e.target.value)}
-              placeholder="API Key (AES加密)"
-              className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
-            />
+            <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+              <input
+                id="ent-model-api-key"
+                name="model_api_key"
+                aria-label="模型 API Key"
+                type="password"
+                autoComplete="new-password"
+                value={mKey}
+                onChange={(e) => setMKey(e.target.value)}
+                placeholder="API Key (AES加密)"
+                className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-xs text-[#1D2129]"
+              />
+            </form>
             <input
               id="ent-model-in-price"
               name="input_price_per_1m"
@@ -866,16 +868,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       <label htmlFor={`ch-${ch.platform}-secret`} className="mb-1 block text-[11px] font-medium text-[#4E5969]">
                         App Secret / 验签密钥（AES-256-GCM 托管）
                       </label>
-                      <input
-                        id={`ch-${ch.platform}-secret`}
-                        name={`ch_${ch.platform}_secret`}
-                        type="password"
-                        autoComplete="new-password"
-                        value={channelSecrets[ch.platform] || ''}
-                        onChange={(e) => setChannelSecrets((p) => ({ ...p, [ch.platform]: e.target.value }))}
-                        placeholder={ch.has_secret ? `已加密托管 (${ch.masked_secret || '••••'})，留空不修改` : '填入平台 App Secret 或签名密钥'}
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
-                      />
+                      <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                        <input
+                          id={`ch-${ch.platform}-secret`}
+                          name={`ch_${ch.platform}_secret`}
+                          type="password"
+                          autoComplete="new-password"
+                          value={channelSecrets[ch.platform] || ''}
+                          onChange={(e) => setChannelSecrets((p) => ({ ...p, [ch.platform]: e.target.value }))}
+                          placeholder={ch.has_secret ? `已加密托管 (${ch.masked_secret || '••••'})，留空不修改` : '填入平台 App Secret 或签名密钥'}
+                          className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+                        />
+                      </form>
                     </div>
                     <div>
                       <label
@@ -911,16 +915,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         >
                           群机器人加签密钥 Sign Secret（可选 · HMAC-SHA256）
                         </label>
-                        <input
-                          id={`ch-${ch.platform}-outbound-sign`}
-                          name={`ch_${ch.platform}_outbound_sign`}
-                          type="password"
-                          autoComplete="new-password"
-                          value={channelOutboundSigns[ch.platform] || ''}
-                          onChange={(e) => setChannelOutboundSigns((p) => ({ ...p, [ch.platform]: e.target.value }))}
-                          placeholder={ch.has_outbound_sign ? '已加密托管签名密钥，留空不修改' : '若群机器人开启加签安全设置，填入密钥'}
-                          className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
-                        />
+                        <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                          <input
+                            id={`ch-${ch.platform}-outbound-sign`}
+                            name={`ch_${ch.platform}_outbound_sign`}
+                            type="password"
+                            autoComplete="new-password"
+                            value={channelOutboundSigns[ch.platform] || ''}
+                            onChange={(e) => setChannelOutboundSigns((p) => ({ ...p, [ch.platform]: e.target.value }))}
+                            placeholder={ch.has_outbound_sign ? '已加密托管签名密钥，留空不修改' : '若群机器人开启加签安全设置，填入密钥'}
+                            className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129]"
+                          />
+                        </form>
                       </div>
                     )}
                     <div>
@@ -1354,7 +1360,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
             )}
           </div>
 
-          {/* WeKnora-Style Web Embed Channels */}
+          {/* Web Embed Channels */}
           <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -1897,17 +1903,19 @@ export default function EnterprisePage({ section, agents, models, departments, o
                               )}
                               {pwUserId === u.id ? (
                                 <div className="inline-flex items-center gap-1">
-                                  <input
-                                    id={`org-pw-input-${u.id}`}
-                                    name="new_password"
-                                    aria-label={`为 ${u.display_name} 设置新密码`}
-                                    type="password"
-                                    autoComplete="new-password"
-                                    value={pwInput}
-                                    onChange={(e) => setPwInput(e.target.value)}
-                                    placeholder="至少8位新密码"
-                                    className="h-7 w-28 rounded-md border border-[#0D9468] px-2 text-[11px]"
-                                  />
+                                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                                    <input
+                                      id={`org-pw-input-${u.id}`}
+                                      name="new_password"
+                                      aria-label={`为 ${u.display_name} 设置新密码`}
+                                      type="password"
+                                      autoComplete="new-password"
+                                      value={pwInput}
+                                      onChange={(e) => setPwInput(e.target.value)}
+                                      placeholder="至少8位新密码"
+                                      className="h-7 w-28 rounded-md border border-[#0D9468] px-2 text-[11px]"
+                                    />
+                                  </form>
                                   <button
                                     type="button"
                                     onClick={() => saveUserPassword(u.id)}
@@ -2270,16 +2278,18 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     <label htmlFor="org-add-password" className="mb-1 block font-medium text-[#4E5969]">
                       初始登录密码（可选，填写时至少 8 位）
                     </label>
-                    <input
-                      id="org-add-password"
-                      name="new_user_password"
-                      type="password"
-                      autoComplete="new-password"
-                      value={nuPassword}
-                      onChange={(e) => setNuPassword(e.target.value)}
-                      placeholder="留空则稍后设置"
-                      className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
-                    />
+                    <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                      <input
+                        id="org-add-password"
+                        name="new_user_password"
+                        type="password"
+                        autoComplete="new-password"
+                        value={nuPassword}
+                        onChange={(e) => setNuPassword(e.target.value)}
+                        placeholder="留空则稍后设置"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                      />
+                    </form>
                   </div>
                 </div>
                 <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">

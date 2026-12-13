@@ -1424,7 +1424,7 @@ export default function AgentChatPanel({
                   )
                 }
 
-                // Assistant Message — Clean Editorial White Canvas (WeKnora / Claude style)
+                // Assistant Message — Clean Editorial White Canvas
                 const fb = b.traceId ? feedbackMap[b.traceId] : undefined
                 return (
                   <div key={idx} className="group space-y-2">
@@ -1473,7 +1473,7 @@ export default function AgentChatPanel({
                         </div>
                       )}
 
-                      {/* WeKnora-style Borderless Subtle Citation Chips */}
+                      {/* Borderless Subtle Citation Chips */}
                       {b.citations && b.citations.length > 0 && (
                         <div className="mt-3 flex flex-wrap items-center gap-1.5">
                           <span className="mr-0.5 text-[11.5px] text-[#8E95A2]">参考来源</span>
@@ -2664,7 +2664,7 @@ export default function AgentChatPanel({
         </div>
       )}
 
-      {/* Full-Screen WeKnora-Style Interactive Image Lightbox */}
+      {/* Full-Screen Interactive Image Lightbox */}
       {lightbox && (
         <ImageLightbox
           src={lightbox.src}

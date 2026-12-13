@@ -76,7 +76,7 @@ export default function ImageLightbox({ src, alt, onClose, onDownload }: ImageLi
         />
       </div>
 
-      {/* Floating WeKnora-style toolbar */}
+      {/* Floating lightbox toolbar */}
       <div
         className="fixed bottom-6 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/12 bg-[#18181B]/85 px-2.5 py-1.5 text-xs text-white/90 shadow-xl backdrop-blur-md"
         onClick={(e) => e.stopPropagation()}

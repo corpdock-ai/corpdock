@@ -451,7 +451,7 @@ export default function AgentsWorkbench({
     setter(arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id])
   }
 
-  // ==================== LIST VIEW (WorkBuddy Screenshot 1) ====================
+  // ==================== LIST VIEW ====================
   if (!selectedAgent) {
     const companyCount = agents.filter((a) => a.publish_scope === 'all' || (a.allowed_dept_ids || []).includes('dept-root')).length
     const deptCount = agents.length - companyCount

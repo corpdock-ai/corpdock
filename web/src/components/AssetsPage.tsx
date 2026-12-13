@@ -1202,16 +1202,18 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                     <label htmlFor="assets-cred-secret" className="mb-1 block font-medium text-[#1D2129]">
                       密钥明文（自动 AES-256-GCM 加密）
                     </label>
-                    <input
-                      id="assets-cred-secret"
-                      name="credential_secret"
-                      type="password"
-                      autoComplete="new-password"
-                      value={credSecret}
-                      onChange={(e) => setCredSecret(e.target.value)}
-                      placeholder="sk-..."
-                      className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
-                    />
+                    <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                      <input
+                        id="assets-cred-secret"
+                        name="credential_secret"
+                        type="password"
+                        autoComplete="new-password"
+                        value={credSecret}
+                        onChange={(e) => setCredSecret(e.target.value)}
+                        placeholder="sk-..."
+                        className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129]"
+                      />
+                    </form>
                   </div>
                   <div>
                     <label htmlFor="assets-cred-desc" className="mb-1 block font-medium text-[#1D2129]">
@@ -1339,16 +1341,18 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 <label htmlFor="assets-rotate-secret" className="mb-1 block font-medium text-[#1D2129]">
                   输入新密钥明文
                 </label>
-                <input
-                  id="assets-rotate-secret"
-                  name="rotate_secret"
-                  type="password"
-                  autoComplete="new-password"
-                  value={rotateSecret}
-                  onChange={(e) => setRotateSecret(e.target.value)}
-                  placeholder="输入新密钥，提交后即时重加密生效"
-                  className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
-                />
+                <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                  <input
+                    id="assets-rotate-secret"
+                    name="rotate_secret"
+                    type="password"
+                    autoComplete="new-password"
+                    value={rotateSecret}
+                    onChange={(e) => setRotateSecret(e.target.value)}
+                    placeholder="输入新密钥，提交后即时重加密生效"
+                    className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 font-mono text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
+                  />
+                </form>
               </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">

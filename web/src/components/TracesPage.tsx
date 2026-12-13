@@ -1289,17 +1289,19 @@ export default function TracesPage({
                     placeholder="Public Key (pk-lf-...)"
                     className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
                   />
-                  <input
-                    id="obs-langfuse-secret-key"
-                    name="langfuse_secret_key"
-                    aria-label="Langfuse Secret Key"
-                    type="password"
-                    autoComplete="new-password"
-                    value={obsCfg.langfuse_secret_key}
-                    onChange={(e) => setObsCfg({ ...obsCfg, langfuse_secret_key: e.target.value })}
-                    placeholder="Secret Key (sk-lf-...)"
-                    className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
-                  />
+                  <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                    <input
+                      id="obs-langfuse-secret-key"
+                      name="langfuse_secret_key"
+                      aria-label="Langfuse Secret Key"
+                      type="password"
+                      autoComplete="new-password"
+                      value={obsCfg.langfuse_secret_key}
+                      onChange={(e) => setObsCfg({ ...obsCfg, langfuse_secret_key: e.target.value })}
+                      placeholder="Secret Key (sk-lf-...)"
+                      className="rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 font-mono text-[#1D2129]"
+                    />
+                  </form>
                 </div>
               </div>
 

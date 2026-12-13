@@ -1136,15 +1136,18 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
               <label htmlFor="kg-lr-api-key" className="mb-1 block text-xs font-medium text-[#4E5969]">
                 LightRAG API Key {lrCfg.has_lightrag_key ? '（已加密）' : '（可选）'}
               </label>
-              <input
-                id="kg-lr-api-key"
-                name="kg_lr_api_key"
-                type="password"
-                value={lrCfg.lightrag_api_key}
-                onChange={(e) => setLrCfg({ ...lrCfg, lightrag_api_key: e.target.value })}
-                className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs"
-                placeholder="留空则免密或保留原密钥"
-              />
+              <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                <input
+                  id="kg-lr-api-key"
+                  name="kg_lr_api_key"
+                  type="password"
+                  autoComplete="new-password"
+                  value={lrCfg.lightrag_api_key}
+                  onChange={(e) => setLrCfg({ ...lrCfg, lightrag_api_key: e.target.value })}
+                  className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs"
+                  placeholder="留空则免密或保留原密钥"
+                />
+              </form>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

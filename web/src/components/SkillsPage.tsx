@@ -503,7 +503,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
         </div>
       </div>
 
-      {/* WorkBuddy Exact 6 Tabs */}
+      {/* Enterprise Skill Governance 6 Tabs */}
       <div className="flex flex-wrap items-center gap-5 border-b border-[#E5E7EB]">
         {[
           { id: 'list', label: `技能列表 (${skills.length})` },
@@ -1249,17 +1249,19 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                         placeholder="变量名如 REPORT_BRAND"
                         className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-[11px]"
                       />
-                      <input
-                        id="skills-ide-env-val"
-                        name="ide_env_val"
-                        aria-label="技能环境变量密文值"
-                        type="password"
-                        autoComplete="new-password"
-                        value={envVal}
-                        onChange={(e) => setEnvVal(e.target.value)}
-                        placeholder="密文值"
-                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-[11px]"
-                      />
+                      <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
+                        <input
+                          id="skills-ide-env-val"
+                          name="ide_env_val"
+                          aria-label="技能环境变量密文值"
+                          type="password"
+                          autoComplete="new-password"
+                          value={envVal}
+                          onChange={(e) => setEnvVal(e.target.value)}
+                          placeholder="密文值"
+                          className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2 font-mono text-[11px]"
+                        />
+                      </form>
                     </div>
                   </div>
 

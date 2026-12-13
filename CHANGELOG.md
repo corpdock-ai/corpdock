@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.108] - 2026-12-13
+
+### 验证与工程洁净度
+- **Docker 沙盒端到端实测验证**：实弹验证智能体在隔离容器内自动编写并执行 Python 脚本，生成 Q4 区域销售汇总表（`q4_sales_verify.csv`）与柱状图（`q4_sales_chart.png`），自动归档至 RustFS 对象存储并在文件中心在线预览与回跳来源会话。
+- **全站零控制台告警收口**：为全站 11 个设置/凭证面板中的 21 处密钥与密码输入框补齐无布局侵入 `<form className="contents">` 包裹与 `autoComplete="new-password"`，彻底消除 Chromium DOM 表单告警。
+- **前端源码注释品牌纯净化**：清理前端源码中残留的历史参考注释，保持代码库与可见界面 100% 企坞（CorpDock）统一规范。
+
 ## [0.1.107] - 2026-12-13
 ### Online KB Document Quick-Edit & Auto-Reindex + Actionable Readiness Checklist
 - **Online KB Document Editor (`PUT /api/v1/knowledge-bases/{id}/documents/{docId}/content`, `DocumentPreviewDrawer.tsx`)**: Authorized admins can now edit any Knowledge Base document's Markdown directly inside the preview drawer and automatically re-chunk + re-vectorize in place without re-uploading (RBAC & department isolation enforced, audited as `edit_kb_doc_content`).

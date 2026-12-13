@@ -70,7 +70,7 @@ export default function PolicyManagerPanel({
   const [pUsers, setPUsers] = useState<string[]>([])
   const [pDesc, setPDesc] = useState('')
 
-  // Real-time Permission Lookup Drawer (WorkBuddy 权限查询)
+  // Real-time Permission Lookup Drawer (企业权限模拟查询)
   const [showLookup, setShowLookup] = useState(false)
   const [lookupUserId, setLookupUserId] = useState('user-sales1')
   const [evalResult, setEvalResult] = useState<{
@@ -196,7 +196,7 @@ export default function PolicyManagerPanel({
 
   return (
     <div className="space-y-4">
-      {/* WorkBuddy Rule Banner */}
+      {/* Enterprise Rule Banner */}
       <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs text-[#4E5969]">
         <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2129]">
           <ShieldCheck className="h-4 w-4 text-[#0B7A56]" />
@@ -551,7 +551,7 @@ export default function PolicyManagerPanel({
         </div>
       )}
 
-      {/* Live Permission Lookup Modal (WorkBuddy 权限查询) */}
+      {/* Live Permission Lookup Modal (企业权限模拟查询) */}
       {showLookup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
           <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
