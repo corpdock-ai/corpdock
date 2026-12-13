@@ -9,6 +9,7 @@ import {
   FileSpreadsheet,
   FileText,
   KeyRound,
+  MessageSquare,
   Play,
   Plug,
   Plus,
@@ -53,10 +54,11 @@ interface Props {
   section: AssetsSection
   agents: AgentItem[]
   onJumpToSessionTrace?: (sessionId: string) => void
+  onOpenSession?: (sessionId: string) => void
   onReloadGlobal?: () => void
 }
 
-export default function AssetsPage({ section, agents, onJumpToSessionTrace, onReloadGlobal }: Props) {
+export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOpenSession, onReloadGlobal }: Props) {
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [connectors, setConnectors] = useState<ConnectorItem[]>([])
   const [credentials, setCredentials] = useState<CredentialItem[]>([])
@@ -351,7 +353,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
   > = {
     skills: {
       title: '技能管理 (Skills)',
-      subtitle: '沉淀企业私有 SKILL.md 标准作业流程，一键挂载到多个数字员工，兼容 OpenClaw / WorkBuddy 技能格式。',
+      subtitle: '沉淀企业私有 SKILL.md 标准作业流程，一键挂载到多个数字员工，支持标准 Markdown 技能包导入导出。',
       createLabel: '新建 Skill',
     },
     connectors: {
@@ -850,6 +852,17 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onRe
                               >
                                 <Eye className="h-3 w-3" />
                                 预览
+                              </button>
+                            )}
+                            {onOpenSession && a.session_id && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenSession(a.session_id)}
+                                title="跳转到生成该文件的对话"
+                                className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 py-1 text-xs font-medium text-[#52525B] hover:bg-[#F4F5F7] hover:text-[#18181B]"
+                              >
+                                <MessageSquare className="h-3 w-3" />
+                                对话
                               </button>
                             )}
                             <button

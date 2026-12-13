@@ -17,12 +17,14 @@ import {
   GitCompare,
   Globe,
   Info,
+  Loader2,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Sliders,
   Sparkles,
+  Star,
   Trash2,
   X,
 } from 'lucide-react'
@@ -66,8 +68,96 @@ export default function AgentsWorkbench({
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [agentScopeTab, setAgentScopeTab] = useState<'all' | 'fav' | 'company' | 'dept'>('all')
+  const [agentSortBy, setAgentSortBy] = useState<'recent' | 'sessions' | 'name'>('recent')
+  const [favAgentIds, setFavAgentIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('corpdock_fav_agents_v1')
+      return raw ? JSON.parse(raw) : []
+    } catch {
+      return []
+    }
+  })
   const [showCreateModal, setShowCreateModal] = useState(false)
+  const [showAiDraftModal, setShowAiDraftModal] = useState(false)
+  const [aiDraftPrompt, setAiDraftPrompt] = useState('')
+  const [aiDrafting, setAiDrafting] = useState(false)
+  const [aiCreating, setAiCreating] = useState(false)
+  const [aiDraftResult, setAiDraftResult] = useState<{
+    name: string
+    description: string
+    system_prompt: string
+    welcome_message: string
+    starter_prompts: string[]
+    avatar_color: string
+    kb_ids: string[]
+    skill_ids: string[]
+    enabled_tools: string[]
+    sandbox_enabled: boolean
+    source?: string
+  } | null>(null)
   const [copiedId, setCopiedId] = useState('')
+
+  function toggleFavAgent(id: string) {
+    setFavAgentIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      try {
+        localStorage.setItem('corpdock_fav_agents_v1', JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }
+
+  async function generateAgentDraft() {
+    const desc = aiDraftPrompt.trim()
+    if (desc.length < 4 || aiDrafting) return
+    setAiDrafting(true)
+    try {
+      const res = await apiJSON<any>('/api/v1/agents/draft', {
+        method: 'POST',
+        body: JSON.stringify({ description: desc }),
+      })
+      setAiDraftResult(res)
+    } catch (e: any) {
+      flash('生成配置失败：' + (e?.message || '请稍后重试'))
+    } finally {
+      setAiDrafting(false)
+    }
+  }
+
+  async function confirmCreateFromDraft() {
+    if (!aiDraftResult || !aiDraftResult.name.trim() || aiCreating) return
+    setAiCreating(true)
+    try {
+      const created = await apiJSON<{ id: string }>('/api/v1/agents', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: aiDraftResult.name.trim(),
+          avatar_color: aiDraftResult.avatar_color || '#0D9468',
+          description: aiDraftResult.description,
+          system_prompt: aiDraftResult.system_prompt,
+          welcome_message: aiDraftResult.welcome_message,
+          starter_prompts: aiDraftResult.starter_prompts || [],
+          kb_ids: aiDraftResult.kb_ids || [],
+          skill_ids: aiDraftResult.skill_ids || [],
+          enabled_tools: aiDraftResult.enabled_tools || [],
+          sandbox_enabled: aiDraftResult.sandbox_enabled,
+          channels: ['web'],
+          publish_scope: 'all',
+        }),
+      })
+      setShowAiDraftModal(false)
+      setAiDraftPrompt('')
+      setAiDraftResult(null)
+      onReload()
+      if (created?.id) setSelectedId(created.id)
+      flash(`已通过 AI 创建助手「${aiDraftResult.name.trim()}」`)
+    } catch (e: any) {
+      flash('创建失败：' + (e?.message || '请检查权限或重试'))
+    } finally {
+      setAiCreating(false)
+    }
+  }
 
   // Create Modal state
   const [newName, setNewName] = useState('')
@@ -342,56 +432,118 @@ export default function AgentsWorkbench({
 
   // ==================== LIST VIEW (WorkBuddy Screenshot 1) ====================
   if (!selectedAgent) {
-    const filtered = agents.filter(
-      (a) =>
-        !search.trim() ||
-        a.name.toLowerCase().includes(search.toLowerCase()) ||
-        a.id.toLowerCase().includes(search.toLowerCase()),
-    )
+    const companyCount = agents.filter((a) => a.publish_scope === 'all' || (a.allowed_dept_ids || []).includes('dept-root')).length
+    const deptCount = agents.length - companyCount
+    const favCount = agents.filter((a) => favAgentIds.includes(a.id)).length
+    const filtered = agents
+      .filter((a) => {
+        if (agentScopeTab === 'fav' && !favAgentIds.includes(a.id)) return false
+        if (agentScopeTab === 'company' && !(a.publish_scope === 'all' || (a.allowed_dept_ids || []).includes('dept-root'))) return false
+        if (agentScopeTab === 'dept' && (a.publish_scope === 'all' || (a.allowed_dept_ids || []).includes('dept-root'))) return false
+        if (!search.trim()) return true
+        const q = search.toLowerCase()
+        return a.name.toLowerCase().includes(q) || (a.description || '').toLowerCase().includes(q) || a.id.toLowerCase().includes(q)
+      })
+      .sort((a, b) => {
+        if (agentSortBy === 'sessions') return (b.session_count || 0) - (a.session_count || 0)
+        if (agentSortBy === 'name') return a.name.localeCompare(b.name, 'zh-CN')
+        const fa = favAgentIds.includes(a.id) ? 1 : 0
+        const fb = favAgentIds.includes(b.id) ? 1 : 0
+        if (fa !== fb) return fb - fa
+        return new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime()
+      })
     return (
       <div className="mx-auto max-w-[1380px] space-y-5 p-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-lg font-semibold text-[#18181B]">助手管理</h1>
             <p className="mt-0.5 text-xs text-[#71717A]">
               为不同部门和业务场景创建专属助手，绑定知识库、技能和办公群渠道。
             </p>
           </div>
-          {toast && (
-            <span className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
-              {toast}
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {toast && (
+              <span className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
+                {toast}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setAiDraftResult(null)
+                setShowAiDraftModal(true)
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56] transition hover:bg-[#DFF0E8]"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              一句话创建助手
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0B7A56]"
+            >
+              <Plus className="h-4 w-4" />
+              新建助手
+            </button>
+          </div>
         </div>
 
-        {/* Toolbar */}
+        {/* Filter Tabs, Search & Sort */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0B7A56]"
-          >
-            <Plus className="h-4 w-4" />
-            创建 Agent
-          </button>
-          <div className="flex w-full items-center gap-2 sm:w-auto">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-black/[0.07] bg-[#F8F9FA] p-1 text-xs">
+            {[
+              { id: 'all' as const, label: '全部', count: agents.length },
+              { id: 'fav' as const, label: '收藏', count: favCount },
+              { id: 'company' as const, label: '全员可用', count: companyCount },
+              { id: 'dept' as const, label: '部门专属', count: deptCount },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setAgentScopeTab(t.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+                  agentScopeTab === t.id
+                    ? 'bg-white text-[#0B7A56] shadow-2xs'
+                    : 'text-[#52525B] hover:text-[#18181B]'
+                }`}
+              >
+                <span>{t.label}</span>
+                <span className="text-[10.5px] opacity-70">{t.count}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <div className="relative flex-1 sm:flex-initial">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
               <input
                 id="agent-search-input"
                 name="agent_search"
-                aria-label="搜索 Agent 名称或 ID"
+                aria-label="搜索助手名称或简介"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="搜索 Agent 名称或 ID..."
-                className="w-full rounded-lg border border-[#E5E7EB] bg-white py-1.5 pl-8 pr-3 text-xs text-[#1D2129] outline-none focus:border-[#0D9468] sm:w-64"
+                placeholder="搜索助手名称或简介..."
+                className="h-8 w-full rounded-lg border border-black/[0.09] bg-white pl-8 pr-3 text-xs text-[#18181B] outline-none focus:border-[#0D9468] sm:w-52"
               />
             </div>
+            <select
+              id="agent-list-sort"
+              name="agent_list_sort"
+              aria-label="助手排序方式"
+              value={agentSortBy}
+              onChange={(e) => setAgentSortBy(e.target.value as any)}
+              className="h-8 rounded-lg border border-black/[0.09] bg-white px-2.5 text-xs text-[#52525B] outline-none focus:border-[#0D9468]"
+            >
+              <option value="recent">排序 · 最近更新</option>
+              <option value="sessions">排序 · 对话最多</option>
+              <option value="name">排序 · 按名称</option>
+            </select>
             <button
               type="button"
               onClick={onReload}
-              title="刷新智能体列表"
-              aria-label="刷新智能体列表"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#4E5969] hover:bg-[#F2F3F5]"
+              title="刷新助手列表"
+              aria-label="刷新助手列表"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/[0.09] bg-white text-[#52525B] hover:bg-[#F4F5F7]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
@@ -399,16 +551,16 @@ export default function AgentsWorkbench({
         </div>
 
         {/* Crisp Enterprise Table */}
-        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+        <div className="overflow-hidden rounded-xl border border-black/[0.08] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E5E7EB] bg-[#F8FAFC] text-[#4E5969]">
+              <thead className="border-b border-black/[0.07] bg-[#F8F9FA] text-[#71717A]">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Agent 名称 / ID</th>
+                  <th className="px-4 py-3 font-medium">助手名称</th>
                   <th className="px-4 py-3 font-medium">模型与版本</th>
-                  <th className="px-4 py-3 font-medium">运行环境与渠道</th>
-                  <th className="px-4 py-3 font-medium">企业下发</th>
-                  <th className="px-4 py-3 font-medium">Session</th>
+                  <th className="px-4 py-3 font-medium">已接入渠道</th>
+                  <th className="px-4 py-3 font-medium">发布范围</th>
+                  <th className="px-4 py-3 font-medium">对话数</th>
                   <th className="px-4 py-3 font-medium">更新时间</th>
                   <th className="px-4 py-3 text-right font-medium">操作</th>
                 </tr>
@@ -460,9 +612,22 @@ export default function AgentsWorkbench({
                   </tr>
                 ) : (
                 filtered.map((ag) => (
-                  <tr key={ag.id} className="transition hover:bg-[#F9FAFB]">
+                  <tr key={ag.id} className="group transition hover:bg-[#F8F9FA]">
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleFavAgent(ag.id)}
+                          title={favAgentIds.includes(ag.id) ? '取消收藏' : '收藏助手'}
+                          aria-label={favAgentIds.includes(ag.id) ? `取消收藏 ${ag.name}` : `收藏 ${ag.name}`}
+                          className={`shrink-0 rounded p-1 transition ${
+                            favAgentIds.includes(ag.id)
+                              ? 'text-amber-500'
+                              : 'text-[#D4D4D8] hover:text-amber-500'
+                          }`}
+                        >
+                          <Star className={`h-3.5 w-3.5 ${favAgentIds.includes(ag.id) ? 'fill-current' : ''}`} />
+                        </button>
                         <div
                           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-bold text-white"
                           style={{ backgroundColor: ag.avatar_color || '#0D9468' }}
@@ -497,7 +662,7 @@ export default function AgentsWorkbench({
                       </div>
                     </td>
                     <td className="px-4 py-3.5">
-                      <div className="text-[#1D2129]">{ag.model_name || '默认 BYOK'}</div>
+                      <div className="text-[#1D2129]">{ag.model_name || '默认模型'}</div>
                       <span className="mt-0.5 inline-block rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0B7A56]">
                         {ag.version}
                       </span>
@@ -572,6 +737,169 @@ export default function AgentsWorkbench({
             共 {filtered.length} 个企业托管智能体
           </div>
         </div>
+
+        {/* AI Natural-Language Agent Builder Modal */}
+        {showAiDraftModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
+            <div className="flex max-h-[88vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xl">
+              <div className="flex items-center justify-between border-b border-black/[0.06] px-6 py-4">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0D9468]">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#18181B]">一句话创建专属助手</h3>
+                    <p className="text-[11px] text-[#71717A]">说说它要帮哪个部门干什么，系统自动配好提示词、知识库和示例问题</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="关闭一句话创建助手"
+                  onClick={() => setShowAiDraftModal(false)}
+                  className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-4 overflow-y-auto p-6 text-xs">
+                <div>
+                  <label htmlFor="ag-ai-desc" className="mb-1.5 block font-medium text-[#18181B]">
+                    描述你想创建的助手
+                  </label>
+                  <textarea
+                    id="ag-ai-desc"
+                    name="agent_ai_description"
+                    rows={3}
+                    value={aiDraftPrompt}
+                    onChange={(e) => setAiDraftPrompt(e.target.value)}
+                    placeholder="例如：帮销售部建一个合同与报价审查助手，能查公司最新报价规范和采购制度，发现风险条款直接标红提醒..."
+                    className="w-full rounded-xl border border-black/[0.12] p-3 text-xs leading-relaxed text-[#18181B] outline-none focus:border-[#0D9468]"
+                  />
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        '财务报销审核与差旅标准答疑助手',
+                        '销售合同审查与客户方案起草助手',
+                        '人事入职与考勤请假答疑助手',
+                        '月度经营 Excel 数据分析与制图助手',
+                      ].map((tpl) => (
+                        <button
+                          key={tpl}
+                          type="button"
+                          onClick={() => setAiDraftPrompt(tpl)}
+                          className="rounded-full bg-[#F4F5F7] px-2.5 py-1 text-[11px] text-[#52525B] transition hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
+                        >
+                          {tpl}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={aiDraftPrompt.trim().length < 4 || aiDrafting}
+                      onClick={generateAgentDraft}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#0A7C57] disabled:opacity-50"
+                    >
+                      {aiDrafting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                      {aiDrafting ? '正在生成...' : '生成配置'}
+                    </button>
+                  </div>
+                </div>
+
+                {aiDraftResult && (
+                  <div className="space-y-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-[#0B7A56]">已生成助手草案（可直接微调）</span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10.5px] text-[#71717A]">
+                        {aiDraftResult.source === 'llm' ? '模型智能规划' : '行业模板匹配'}
+                      </span>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="ag-draft-name" className="mb-1 block text-[11px] font-medium text-[#52525B]">
+                          助手名称
+                        </label>
+                        <input
+                          id="ag-draft-name"
+                          name="agent_draft_name"
+                          value={aiDraftResult.name}
+                          onChange={(e) => setAiDraftResult({ ...aiDraftResult, name: e.target.value })}
+                          className="h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#18181B]"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="ag-draft-desc" className="mb-1 block text-[11px] font-medium text-[#52525B]">
+                          简介
+                        </label>
+                        <input
+                          id="ag-draft-desc"
+                          name="agent_draft_desc"
+                          value={aiDraftResult.description}
+                          onChange={(e) => setAiDraftResult({ ...aiDraftResult, description: e.target.value })}
+                          className="h-8 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#18181B]"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label htmlFor="ag-draft-prompt" className="mb-1 block text-[11px] font-medium text-[#52525B]">
+                        角色指令
+                      </label>
+                      <textarea
+                        id="ag-draft-prompt"
+                        name="agent_draft_prompt"
+                        rows={3}
+                        value={aiDraftResult.system_prompt}
+                        onChange={(e) => setAiDraftResult({ ...aiDraftResult, system_prompt: e.target.value })}
+                        className="w-full rounded-lg border border-black/[0.1] bg-white p-2.5 text-xs leading-relaxed text-[#18181B]"
+                      />
+                    </div>
+                    {aiDraftResult.kb_ids?.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#52525B]">
+                        <span className="font-medium">自动关联知识库：</span>
+                        {aiDraftResult.kb_ids.map((kid) => (
+                          <span key={kid} className="rounded-full bg-white px-2 py-0.5 text-[#0B7A56] shadow-2xs">
+                            {kbs.find((k) => k.id === kid)?.name || kid}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {aiDraftResult.starter_prompts?.length > 0 && (
+                      <div className="space-y-1">
+                        <div className="text-[11px] font-medium text-[#52525B]">推荐开场提问：</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {aiDraftResult.starter_prompts.map((sp, i) => (
+                            <span key={i} className="rounded-lg bg-white px-2.5 py-1 text-[11px] text-[#3F3F46] shadow-2xs">
+                              {sp}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 border-t border-black/[0.06] px-6 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAiDraftModal(false)}
+                  className="rounded-lg border border-black/[0.1] bg-white px-4 py-1.5 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={!aiDraftResult || aiCreating}
+                  onClick={confirmCreateFromDraft}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57] disabled:opacity-40"
+                >
+                  {aiCreating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  确认创建并进入配置
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Create Agent Modal (Matches Screenshot 1!) */}
         {showCreateModal && (
@@ -649,7 +977,7 @@ export default function AgentsWorkbench({
                   <div>
                     <div className="font-medium text-[#1D2129]">绑定当前企业组织</div>
                     <div className="text-[11px] text-[#86909C]">
-                      绑定后可引用企业 BYOK 模型、部门知识库、私有 Skill 并下发至三端 IM
+                      绑定后可引用企业模型、部门知识库、私有 Skill 并下发至三端 IM
                     </div>
                   </div>
                   <input

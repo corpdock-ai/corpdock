@@ -367,9 +367,9 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-[#1D2129]">企业 Living Wiki 中心</span>
+              <span className="text-sm font-semibold text-[#1D2129]">团队文档中心</span>
               <span className="rounded-full border border-[#0D9468]/25 bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
-                WeKnora 活文档 + 私有代码仓 Semble DeepWiki
+                知识库文档 + 项目代码文档
               </span>
             </div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
@@ -516,7 +516,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
                 onChange={(e) => setNewSpace({ ...newSpace, source_type: e.target.value as any })}
                 className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
               >
-                <option value="kb">企业知识库 → 活文档 Wiki (WeKnora)</option>
+                <option value="kb">从公司知识库自动整理团队文档</option>
                 <option value="code">私有代码仓 ZIP → DeepWiki (Semble 离线)</option>
               </select>
             </div>
@@ -1136,7 +1136,7 @@ export default function WikiPage({ kbs, onReloadGlobal }: Props) {
             <div className="space-y-2 text-xs">
               <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
                 <History className="h-3.5 w-3.5 text-[#0B7A56]" />
-                版本历史快照（WeKnora 规范）
+                历史版本记录
               </div>
               {revisions.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-[#E5E7EB] p-4 text-center text-[11px] text-[#86909C]">

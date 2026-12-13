@@ -151,7 +151,7 @@ export default function EmployeePortalPage({
             <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
               {[
                 '查询公司最新差旅住宿上限、餐补及审批流要求（附原文出处）',
-                '检索企业 Living Wiki 中的核心制度并整理一页速查清单',
+                '检索团队文档中的核心制度并整理一页速查清单',
                 '帮我写一段 Python 脚本分析即将上传的销售明细并输出中文柱状图',
               ].map((sp) => (
                 <button

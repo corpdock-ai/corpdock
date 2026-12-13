@@ -114,7 +114,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
             </div>
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-                <span>高危操作 HITL 审批收件箱</span>
+                <span>待审批操作收件箱</span>
                 {pendingItems.length > 0 && (
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
                     {pendingItems.length} 待批

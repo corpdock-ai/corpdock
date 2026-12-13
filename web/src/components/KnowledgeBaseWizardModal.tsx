@@ -604,7 +604,7 @@ export default function KnowledgeBaseWizardModal({
                     ))}
                   </div>
                   <p className="mt-1.5 text-[11px] text-[#86909C]">
-                    问答 (FAQ) 类型适合高频标准问答并享反例隔离与优先加权；文档类型支持全格式解析、父子分块与 Living Wiki。
+                    问答 (FAQ) 类型适合高频标准问答并享反例隔离与优先加权；文档类型支持全格式解析、父子分块与 团队文档。
                   </p>
                 </div>
 
@@ -665,7 +665,7 @@ export default function KnowledgeBaseWizardModal({
                           </span>
                         </div>
                         <div className="mt-0.5 text-[11px] text-[#64748B]">
-                          自动创建互相关联的 Living Wiki 空间，构建结构化知识体系
+                          自动创建互相关联的 团队文档 空间，构建结构化知识体系
                         </div>
                       </div>
                     </button>
@@ -814,7 +814,7 @@ export default function KnowledgeBaseWizardModal({
                 <div>
                   <h3 className="text-base font-semibold text-[#1D2129]">向量存储与召回参数</h3>
                   <p className="mt-0.5 text-xs text-[#86909C]">
-                    由 PostgreSQL 17（pgvector 1024d + pg_trgm 中文混合 + 2-Hop GraphRAG）提供部门 SQL 硬隔离检索
+                    由 PostgreSQL 17（pgvector 1024d + pg_trgm 中文混合 + 多跳关联推理）提供部门 SQL 硬隔离检索
                   </p>
                 </div>
 
@@ -932,7 +932,7 @@ export default function KnowledgeBaseWizardModal({
                 <div>
                   <h3 className="text-base font-semibold text-[#1D2129]">解析引擎规则</h3>
                   <p className="mt-0.5 text-xs text-[#86909C]">
-                    为不同文件格式分别指定最合适的解析引擎（均由可插拔 WeKnora DocReader gRPC 统一路由，失败自动回退内置引擎）
+                    为不同文件格式分别指定最合适的解析引擎（支持按文件类型自动选择最佳解析方式，失败自动回退）
                   </p>
                 </div>
 
@@ -1359,7 +1359,7 @@ export default function KnowledgeBaseWizardModal({
                   <div>
                     <h3 className="text-base font-semibold text-[#1D2129]">知识图谱</h3>
                     <p className="mt-0.5 text-xs text-[#86909C]">
-                      自定义企业领域实体与关系类型，支持文档上传自动构图及 PG17 2-Hop GraphRAG 跨文档多跳推理
+                      自定义企业领域实体与关系类型，支持文档上传自动构图及 PG17 多跳关联推理 跨文档多跳推理
                     </p>
                   </div>
                   <button
@@ -1375,7 +1375,7 @@ export default function KnowledgeBaseWizardModal({
 
                 <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
                   <div>
-                    <div className="text-xs font-semibold text-[#1D2129]">启用知识图谱抽取与 2-Hop GraphRAG</div>
+                    <div className="text-xs font-semibold text-[#1D2129]">启用知识图谱抽取与 多跳关联推理</div>
                     <div className="mt-0.5 text-[11px] text-[#86909C]">
                       检索时自动沿实体关系多跳扩展，召回跨文档隐性关联切片
                     </div>

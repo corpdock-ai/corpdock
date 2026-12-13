@@ -47,6 +47,7 @@ import {
   setActiveUserId,
 } from './lib/api'
 import ChatWorkbench from './components/ChatWorkbench'
+import NotificationBell from './components/NotificationBell'
 import {
   DEFAULT_WORKSPACE_PREFS,
   SettingsSectionId,
@@ -466,107 +467,139 @@ export default function App() {
           })}
         </nav>
 
-        {/* Recent Conversations */}
+        {/* Recent Conversations Grouped by Time (置顶 / 今天 / 近 7 天 / 更早) */}
         {!collapsed && (
           <div className="flex min-h-0 flex-1 flex-col border-t border-black/[0.06] px-2.5 pt-2.5">
             <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] font-medium text-[#8E95A2]">
               <span>最近对话</span>
               <span className="text-[10.5px]">{sessions.length}</span>
             </div>
-            <div className="flex-1 space-y-0.5 overflow-y-auto pr-0.5 pb-2">
+            <div className="flex-1 space-y-2 overflow-y-auto pr-0.5 pb-2">
               {sessions.length === 0 ? (
                 <div className="px-2 py-6 text-center text-[11px] text-[#A1A1AA]">暂无对话</div>
               ) : (
-                sessions.slice(0, 20).map((s) => {
-                  const isAct = nav === 'chat' && activeSidebarSessionId === s.id
-                  const isRenaming = renamingSid === s.id
-                  return (
-                    <div
-                      key={s.id}
-                      onClick={() => !isRenaming && openRecentSession(s)}
-                      className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] transition ${
-                        isAct
-                          ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                          : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
-                      }`}
-                    >
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                        {s.pinned ? (
-                          <Pin className="h-3 w-3 shrink-0 text-amber-500" />
-                        ) : s.parent_session_id ? (
-                          <GitFork className="h-3 w-3 shrink-0 text-[#0D9468]" />
-                        ) : (
-                          <MessageSquare className="h-3 w-3 shrink-0 opacity-55" />
-                        )}
-                        {isRenaming ? (
-                          <input
-                            id="sidebar-session-rename"
-                            name="session_rename"
-                            autoFocus
-                            value={renameDraft}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => setRenameDraft(e.target.value)}
-                            onBlur={() => saveSidebarRename(s.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                e.preventDefault()
-                                saveSidebarRename(s.id)
-                              } else if (e.key === 'Escape') {
-                                setRenamingSid('')
-                              }
-                            }}
-                            aria-label="重命名对话标题"
-                            className="h-6 min-w-0 flex-1 rounded border border-[#0D9468] bg-white px-1.5 text-xs text-[#18181B] focus:outline-none"
-                          />
-                        ) : (
-                          <span
-                            className="truncate"
-                            onDoubleClick={(e) => {
-                              e.stopPropagation()
-                              setRenamingSid(s.id)
-                              setRenameDraft(s.title || '')
-                            }}
-                            title={`${s.title || '新对话'}（双击重命名）`}
-                          >
-                            {s.title || '新对话'}
-                          </span>
-                        )}
-                      </span>
-                      {!isRenaming && (
-                        <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setRenamingSid(s.id)
-                              setRenameDraft(s.title || '')
-                            }}
-                            className="rounded p-0.5 text-[#8E95A2] hover:bg-white hover:text-[#18181B]"
-                            title="重命名"
-                          >
-                            <Pencil className="h-2.5 w-2.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => togglePinSession(e, s)}
-                            className="rounded p-0.5 hover:bg-white"
-                            title={s.pinned ? '取消置顶' : '置顶'}
-                          >
-                            <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#8E95A2]'}`} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => deleteSidebarSession(e, s)}
-                            className="rounded p-0.5 text-rose-500 hover:bg-white"
-                            title="删除"
-                          >
-                            <Trash2 className="h-2.5 w-2.5" />
-                          </button>
-                        </span>
-                      )}
-                    </div>
-                  )
-                })
+                (() => {
+                  const now = Date.now()
+                  const startOfToday = new Date()
+                  startOfToday.setHours(0, 0, 0, 0)
+                  const todayMs = startOfToday.getTime()
+                  const sevenDaysMs = now - 7 * 86400 * 1000
+                  const groups: Array<{ label: string; items: SessionItem[] }> = [
+                    { label: '置顶', items: [] },
+                    { label: '今天', items: [] },
+                    { label: '近 7 天', items: [] },
+                    { label: '更早', items: [] },
+                  ]
+                  for (const s of sessions.slice(0, 30)) {
+                    if (s.pinned) {
+                      groups[0].items.push(s)
+                      continue
+                    }
+                    const ts = new Date(s.updated_at || s.created_at).getTime() || 0
+                    if (ts >= todayMs) groups[1].items.push(s)
+                    else if (ts >= sevenDaysMs) groups[2].items.push(s)
+                    else groups[3].items.push(s)
+                  }
+                  return groups
+                    .filter((g) => g.items.length > 0)
+                    .map((g) => (
+                      <div key={g.label} className="space-y-0.5">
+                        <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                          {g.label}
+                        </div>
+                        {g.items.map((s) => {
+                          const isAct = nav === 'chat' && activeSidebarSessionId === s.id
+                          const isRenaming = renamingSid === s.id
+                          return (
+                            <div
+                              key={s.id}
+                              onClick={() => !isRenaming && openRecentSession(s)}
+                              className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] transition ${
+                                isAct
+                                  ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                                  : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
+                              }`}
+                            >
+                              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                                {s.pinned ? (
+                                  <Pin className="h-3 w-3 shrink-0 text-amber-500" />
+                                ) : s.parent_session_id ? (
+                                  <GitFork className="h-3 w-3 shrink-0 text-[#0D9468]" />
+                                ) : (
+                                  <MessageSquare className="h-3 w-3 shrink-0 opacity-55" />
+                                )}
+                                {isRenaming ? (
+                                  <input
+                                    id="sidebar-session-rename"
+                                    name="session_rename"
+                                    autoFocus
+                                    value={renameDraft}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => setRenameDraft(e.target.value)}
+                                    onBlur={() => saveSidebarRename(s.id)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault()
+                                        saveSidebarRename(s.id)
+                                      } else if (e.key === 'Escape') {
+                                        setRenamingSid('')
+                                      }
+                                    }}
+                                    aria-label="重命名对话标题"
+                                    className="h-6 min-w-0 flex-1 rounded border border-[#0D9468] bg-white px-1.5 text-xs text-[#18181B] focus:outline-none"
+                                  />
+                                ) : (
+                                  <span
+                                    className="truncate"
+                                    onDoubleClick={(e) => {
+                                      e.stopPropagation()
+                                      setRenamingSid(s.id)
+                                      setRenameDraft(s.title || '')
+                                    }}
+                                    title={`${s.title || '新对话'}（双击重命名）`}
+                                  >
+                                    {s.title || '新对话'}
+                                  </span>
+                                )}
+                              </span>
+                              {!isRenaming && (
+                                <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setRenamingSid(s.id)
+                                      setRenameDraft(s.title || '')
+                                    }}
+                                    className="rounded p-0.5 text-[#8E95A2] hover:bg-white hover:text-[#18181B]"
+                                    title="重命名"
+                                  >
+                                    <Pencil className="h-2.5 w-2.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => togglePinSession(e, s)}
+                                    className="rounded p-0.5 hover:bg-white"
+                                    title={s.pinned ? '取消置顶' : '置顶'}
+                                  >
+                                    <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#8E95A2]'}`} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => deleteSidebarSession(e, s)}
+                                    className="rounded p-0.5 text-rose-500 hover:bg-white"
+                                    title="删除"
+                                  >
+                                    <Trash2 className="h-2.5 w-2.5" />
+                                  </button>
+                                </span>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ))
+                })()
               )}
             </div>
           </div>
@@ -739,6 +772,18 @@ export default function App() {
               </button>
             )}
 
+            <NotificationBell
+              refreshSignal={personaNonce + pendingApprovalsCount}
+              onNavigate={(targetNav) => {
+                if (targetNav === 'approvals') {
+                  setApprovalsOpen(true)
+                } else if (targetNav === 'automations' || targetNav === 'knowledge') {
+                  setActiveSidebarSessionId('')
+                  setNav(targetNav as DailyNavId)
+                }
+              }}
+            />
+
             {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
               <button
                 type="button"
@@ -873,6 +918,11 @@ export default function App() {
               agents={agents}
               onReloadGlobal={loadGlobal}
               onJumpToSessionTrace={() => openSettings('traces_audit')}
+              onOpenSession={(sid) => {
+                setActiveSidebarSessionId(sid)
+                setJumpChatCtx({ sessionId: sid })
+                setNav('chat')
+              }}
             />
           )}
 

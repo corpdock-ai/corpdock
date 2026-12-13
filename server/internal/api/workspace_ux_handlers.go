@@ -1,0 +1,568 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+)
+
+// ==================== 1. UNIFIED WORKSPACE NOTIFICATION CENTER ====================
+
+type NotificationItem struct {
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`      // approval | automation | document
+	Level     string    `json:"level"`     // warning | success | error | info
+	Title     string    `json:"title"`
+	Summary   string    `json:"summary"`
+	CreatedAt time.Time `json:"created_at"`
+	TargetNav string    `json:"target_nav"` // approvals | automations | knowledge
+	TargetID  string    `json:"target_id"`
+}
+
+func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	items := make([]NotificationItem, 0, 20)
+	pendingApprovals := 0
+
+	if s.store != nil && s.store.Pool != nil {
+		// 1. Pending high-risk approvals (admins see dept/all pending; members see their own pending)
+		var qApp string
+		var appArgs []any
+		if p.IsSuperAdmin() {
+			qApp = `
+				SELECT a.id, COALESCE(u.display_name, a.user_id), a.tool_name, a.created_at
+				FROM approval_requests a
+				LEFT JOIN users u ON u.id = a.user_id
+				WHERE a.status = 'pending'
+				ORDER BY a.created_at DESC LIMIT 8
+			`
+		} else if p.IsDeptOrSuperAdmin() {
+			qApp = `
+				SELECT a.id, COALESCE(u.display_name, a.user_id), a.tool_name, a.created_at
+				FROM approval_requests a
+				LEFT JOIN users u ON u.id = a.user_id
+				WHERE a.status = 'pending'
+				  AND (u.department_id = ANY($1::text[]) OR a.user_id = $2)
+				ORDER BY a.created_at DESC LIMIT 8
+			`
+			appArgs = []any{p.DeptChain, p.UserID}
+		} else {
+			qApp = `
+				SELECT a.id, COALESCE(u.display_name, a.user_id), a.tool_name, a.created_at
+				FROM approval_requests a
+				LEFT JOIN users u ON u.id = a.user_id
+				WHERE a.status = 'pending' AND a.user_id = $1
+				ORDER BY a.created_at DESC LIMIT 5
+			`
+			appArgs = []any{p.UserID}
+		}
+		if rows, err := s.store.Pool.Query(ctx, qApp, appArgs...); err == nil {
+			for rows.Next() {
+				var id, actor, tool string
+				var ts time.Time
+				if rows.Scan(&id, &actor, &tool, &ts) == nil {
+					pendingApprovals++
+					items = append(items, NotificationItem{
+						ID:        "notif-app-" + id,
+						Kind:      "approval",
+						Level:     "warning",
+						Title:     "待确认敏感操作",
+						Summary:   fmt.Sprintf("%s 申请执行 %s，等待审核放行", actor, tool),
+						CreatedAt: ts,
+						TargetNav: "approvals",
+						TargetID:  id,
+					})
+				}
+			}
+			rows.Close()
+		}
+
+		// 2. Recent automation runs (dept_admin & super_admin)
+		if p.IsDeptOrSuperAdmin() {
+			if rows, err := s.store.Pool.Query(ctx, `
+				SELECT r.id, COALESCE(t.name, r.automation_id), r.status, COALESCE(r.result_summary,''), COALESCE(r.error_msg,''), r.created_at
+				FROM automation_runs r
+				LEFT JOIN automation_tasks t ON t.id = r.automation_id
+				ORDER BY r.created_at DESC LIMIT 6
+			`); err == nil {
+				for rows.Next() {
+					var id, name, st, summary, errMsg string
+					var ts time.Time
+					if rows.Scan(&id, &name, &st, &summary, &errMsg, &ts) == nil {
+						lvl := "info"
+						title := fmt.Sprintf("定时任务「%s」已完成", name)
+						body := strings.TrimSpace(summary)
+						if st == "success" {
+							lvl = "success"
+						} else if st == "failed" || st == "timeout" {
+							lvl = "error"
+							title = fmt.Sprintf("定时任务「%s」执行异常", name)
+							if errMsg != "" {
+								body = errMsg
+							}
+						}
+						if len([]rune(body)) > 72 {
+							body = string([]rune(body)[:72]) + "…"
+						}
+						if body == "" {
+							body = "点击查看执行明细与推送记录"
+						}
+						items = append(items, NotificationItem{
+							ID:        "notif-auto-" + id,
+							Kind:      "automation",
+							Level:     lvl,
+							Title:     title,
+							Summary:   body,
+							CreatedAt: ts,
+							TargetNav: "automations",
+							TargetID:  id,
+						})
+					}
+				}
+				rows.Close()
+			}
+		}
+
+		// 3. Recently indexed documents visible to this employee
+		var qDocs string
+		var docArgs []any
+		if p.IsSuperAdmin() {
+			qDocs = `
+				SELECT d.id, d.kb_id, COALESCE(k.name,'知识库'), d.filename, d.chunk_count, d.created_at
+				FROM kb_documents d
+				JOIN knowledge_bases k ON k.id = d.kb_id
+				ORDER BY d.created_at DESC LIMIT 6
+			`
+		} else {
+			qDocs = `
+				SELECT d.id, d.kb_id, COALESCE(k.name,'知识库'), d.filename, d.chunk_count, d.created_at
+				FROM kb_documents d
+				JOIN knowledge_bases k ON k.id = d.kb_id
+				WHERE k.allowed_dept_ids && $1::text[]
+				ORDER BY d.created_at DESC LIMIT 6
+			`
+			docArgs = []any{p.DeptChain}
+		}
+		if rows, err := s.store.Pool.Query(ctx, qDocs, docArgs...); err == nil {
+			for rows.Next() {
+				var docID, kbID, kbName, fn string
+				var chunks int
+				var ts time.Time
+				if rows.Scan(&docID, &kbID, &kbName, &fn, &chunks, &ts) == nil {
+					items = append(items, NotificationItem{
+						ID:        "notif-doc-" + docID,
+						Kind:      "document",
+						Level:     "info",
+						Title:     fmt.Sprintf("资料已入库 · %s", kbName),
+						Summary:   fmt.Sprintf("《%s》已完成解析，共整理 %d 段可检索内容", fn, chunks),
+						CreatedAt: ts,
+						TargetNav: "knowledge",
+						TargetID:  kbID,
+					})
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"pending_approvals": pendingApprovals,
+		"unread_count":      pendingApprovals,
+		"total":             len(items),
+		"items":             items,
+	})
+}
+
+// ==================== 2. NATURAL-LANGUAGE AI AGENT BUILDER ====================
+
+type AgentDraftResponse struct {
+	Name           string   `json:"name"`
+	Description    string   `json:"description"`
+	SystemPrompt   string   `json:"system_prompt"`
+	WelcomeMessage string   `json:"welcome_message"`
+	StarterPrompts []string `json:"starter_prompts"`
+	AvatarColor    string   `json:"avatar_color"`
+	KBIDs          []string `json:"kb_ids"`
+	SkillIDs       []string `json:"skill_ids"`
+	EnabledTools   []string `json:"enabled_tools"`
+	SandboxEnabled bool     `json:"sandbox_enabled"`
+	Source         string   `json:"source"` // llm | heuristic
+}
+
+func buildHeuristicAgentDraft(desc string, availKBs []struct{ ID, Name string }, availSkills []struct{ ID, Name string }) AgentDraftResponse {
+	low := strings.ToLower(desc)
+	draft := AgentDraftResponse{
+		Name:           "部门专属办公助手",
+		Description:    strings.TrimSpace(desc),
+		WelcomeMessage: "你好！告诉我你手头的工作，我会结合公司资料为你整理答案与文件。",
+		AvatarColor:    "#0D9468",
+		KBIDs:          []string{},
+		SkillIDs:       []string{},
+		EnabledTools:   []string{"kb_search", "kb_list_docs", "kb_read_doc", "wiki_search", "memory_search"},
+		SandboxEnabled: true,
+		Source:         "heuristic",
+	}
+
+	switch {
+	case strings.Contains(low, "财务") || strings.Contains(low, "报销") || strings.Contains(low, "发票") || strings.Contains(low, "税"):
+		draft.Name = "财务报销与合规助手"
+		draft.AvatarColor = "#0D9468"
+		draft.WelcomeMessage = "你好！我可以帮你查询差旅报销标准、核对费用表格与发票合规要求。"
+		draft.SystemPrompt = "你是企业财务与报销合规助手。回答必须优先引用公司最新财务与差旅制度原文，遇到金额、税率与审批层级务必核对准确；如用户上传费用明细表，主动帮其汇总核对异常项。"
+		draft.StarterPrompts = []string{
+			"查询一线城市出差住宿和餐补标准",
+			"核对这份部门月度报销明细表并找出超标项",
+			"单笔采购超过 5000 元需要走哪些审批节点？",
+		}
+		draft.EnabledTools = []string{"kb_search", "kb_list_docs", "kb_read_doc", "data_schema", "data_analysis", "sandbox_bash"}
+	case strings.Contains(low, "销售") || strings.Contains(low, "合同") || strings.Contains(low, "客户") || strings.Contains(low, "报价"):
+		draft.Name = "销售合同与客户助手"
+		draft.AvatarColor = "#3B6AA8"
+		draft.WelcomeMessage = "你好！发我客户需求或合同条款，我帮你快速核对报价政策与风险点。"
+		draft.SystemPrompt = "你是企业销售与合同支持助手。结合公司产品资料、报价规范与合同模板，帮销售团队起草方案、检查合同付款与违约风险，并能整理季度业绩汇总表。"
+		draft.StarterPrompts = []string{
+			"帮我审查这份客户合同的付款账期与违约条款",
+			"起草一份面向制造业客户的产品报价方案",
+			"汇总本季度各区域签约额并生成趋势图",
+		}
+		draft.EnabledTools = []string{"kb_search", "kb_read_doc", "wiki_search", "data_analysis", "sandbox_bash", "web_search"}
+	case strings.Contains(low, "人事") || strings.Contains(low, "hr") || strings.Contains(low, "行政") || strings.Contains(low, "考勤") || strings.Contains(low, "入职"):
+		draft.Name = "人事行政答疑助手"
+		draft.AvatarColor = "#7C5CBF"
+		draft.WelcomeMessage = "你好！请假考勤、入职手续、福利制度或办公流程都可以直接问我。"
+		draft.SystemPrompt = "你是企业人事与行政服务助手。用亲切、准确、条理清晰的语气回答员工关于考勤、年假、入职引导、IT 支持与行政审批的问题，每次作答优先依据公司知识库原文。"
+		draft.StarterPrompts = []string{
+			"新员工入职第一周需要办理哪些事项？",
+			"年假天数和请假审批流程是怎么规定的？",
+			"公司 WiFi、VPN 和报销系统入口在哪里？",
+		}
+		draft.SandboxEnabled = false
+	case strings.Contains(low, "数据") || strings.Contains(low, "报表") || strings.Contains(low, "excel") || strings.Contains(low, "sql") || strings.Contains(low, "经营"):
+		draft.Name = "经营数据分析助手"
+		draft.AvatarColor = "#C18A4E"
+		draft.WelcomeMessage = "你好！上传 Excel/CSV 表格或提出分析需求，我来帮你算清关键指标并出图表。"
+		draft.SystemPrompt = "你是企业经营数据分析助手。擅长读取表格与只读业务数据，严谨计算同比/环比、毛利与达成率，并输出可视化图表与可下载的 Excel 汇总文件。"
+		draft.StarterPrompts = []string{
+			"分析上传表格中各区域营收占比与增长最快产品",
+			"生成一份 Q4 经营汇总 Excel 报表和趋势图",
+			"对比本月与上月核心业务指标波动原因",
+		}
+		draft.EnabledTools = []string{"data_schema", "data_analysis", "database_query", "sandbox_bash", "kb_search"}
+	case strings.Contains(low, "研发") || strings.Contains(low, "代码") || strings.Contains(low, "技术") || strings.Contains(low, "运维"):
+		draft.Name = "研发技术与文档助手"
+		draft.AvatarColor = "#475569"
+		draft.WelcomeMessage = "你好！我可以帮你查团队技术文档、排查报错日志或起草技术方案。"
+		draft.SystemPrompt = "你是企业研发技术助手。结合团队文档与代码库资料，给出可执行、低风险的技术方案与排错步骤，涉及生产环境变更时提醒确认回滚方案。"
+		draft.StarterPrompts = []string{
+			"梳理核心服务的发布流程与回滚检查清单",
+			"帮我把这段报错日志定位一下可能根因",
+			"起草一份新需求的技术评审文档大纲",
+		}
+		draft.EnabledTools = []string{"kb_search", "wiki_search", "wiki_read_page", "sandbox_code_search", "sandbox_bash", "web_search"}
+	default:
+		draft.SystemPrompt = fmt.Sprintf("你是企业专属办公助手，核心职责：%s。请优先结合公司知识库与团队文档提供准确、简洁、可落地的建议；输出复杂结论时使用清晰的要点或表格。", strings.TrimSpace(desc))
+		draft.StarterPrompts = []string{
+			"帮我整理一份本周重点工作推进清单",
+			"查询公司知识库中相关的制度与参考资料",
+			"把这份原始记录总结成可汇报的精简纪要",
+		}
+	}
+
+	// Auto-match available KBs and Skills by keyword overlap
+	for _, kb := range availKBs {
+		kbLow := strings.ToLower(kb.Name)
+		if strings.Contains(low, "全员") || strings.Contains(kbLow, "通用") ||
+			(strings.Contains(low, "财务") && strings.Contains(kbLow, "财务")) ||
+			(strings.Contains(low, "报销") && (strings.Contains(kbLow, "财务") || strings.Contains(kbLow, "制度"))) ||
+			(strings.Contains(low, "经营") && strings.Contains(kbLow, "经营")) ||
+			(strings.Contains(low, "行政") && strings.Contains(kbLow, "行政")) {
+			draft.KBIDs = append(draft.KBIDs, kb.ID)
+		}
+	}
+	if len(draft.KBIDs) == 0 && len(availKBs) > 0 {
+		draft.KBIDs = append(draft.KBIDs, availKBs[0].ID)
+	}
+	for _, sk := range availSkills {
+		skLow := strings.ToLower(sk.Name)
+		if (strings.Contains(low, "财务") && strings.Contains(skLow, "报销")) ||
+			(strings.Contains(low, "数据") && strings.Contains(skLow, "数据")) ||
+			(strings.Contains(low, "合同") && strings.Contains(skLow, "合同")) {
+			draft.SkillIDs = append(draft.SkillIDs, sk.ID)
+		}
+	}
+	return draft
+}
+
+func (s *Server) handleDraftAgentFromPrompt(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	var body struct {
+		Description string `json:"description"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 32*1024)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求格式不正确"})
+		return
+	}
+	desc := strings.TrimSpace(body.Description)
+	if len([]rune(desc)) < 4 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请用一句话简单说明这个助手要负责什么工作"})
+		return
+	}
+
+	// Gather user-accessible KBs & enabled Skills for grounded auto-binding
+	var availKBs []struct{ ID, Name string }
+	var availSkills []struct{ ID, Name string }
+	if s.store != nil && s.store.Pool != nil {
+		var kbQ string
+		var kbArgs []any
+		if p.IsSuperAdmin() {
+			kbQ = `SELECT id, name FROM knowledge_bases ORDER BY created_at ASC LIMIT 20`
+		} else {
+			kbQ = `SELECT id, name FROM knowledge_bases WHERE allowed_dept_ids && $1::text[] ORDER BY created_at ASC LIMIT 20`
+			kbArgs = []any{p.DeptChain}
+		}
+		if rows, err := s.store.Pool.Query(ctx, kbQ, kbArgs...); err == nil {
+			for rows.Next() {
+				var id, name string
+				if rows.Scan(&id, &name) == nil {
+					availKBs = append(availKBs, struct{ ID, Name string }{id, name})
+				}
+			}
+			rows.Close()
+		}
+		if rows, err := s.store.Pool.Query(ctx, `SELECT id, name FROM skills WHERE enabled = TRUE ORDER BY created_at ASC LIMIT 20`); err == nil {
+			for rows.Next() {
+				var id, name string
+				if rows.Scan(&id, &name) == nil {
+					availSkills = append(availSkills, struct{ ID, Name string }{id, name})
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	draft := buildHeuristicAgentDraft(desc, availKBs, availSkills)
+
+	// Try enriching via default configured chat LLM (short 10s timeout; graceful fallback to heuristic!)
+	if s.store != nil && s.store.Pool != nil && s.vault != nil {
+		var baseURL, encKey, modelID string
+		err := s.store.Pool.QueryRow(ctx, `
+			SELECT base_url, COALESCE(api_key_encrypted,''), model_id
+			FROM model_providers
+			WHERE enabled = TRUE AND COALESCE(model_type,'chat') = 'chat'
+			ORDER BY is_default DESC, sort_order ASC LIMIT 1
+		`).Scan(&baseURL, &encKey, &modelID)
+		if err == nil && baseURL != "" && encKey != "" && modelID != "" {
+			if apiKey, derr := s.vault.Decrypt(encKey); derr == nil && apiKey != "" {
+				llmCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				kbList := make([]string, 0, len(availKBs))
+				for _, k := range availKBs {
+					kbList = append(kbList, fmt.Sprintf("%s(%s)", k.Name, k.ID))
+				}
+				sys := `你是企业办公助手配置设计师。根据用户需求输出严格 JSON（不要 markdown 代码块），字段如下：
+{"name":"简短中文名(4-10字)","description":"一句话职责(15-40字)","system_prompt":"清晰专业的中文角色指令(80-180字)","welcome_message":"亲切的员工欢迎语(15-40字)","starter_prompts":["示例提问1","示例提问2","示例提问3"],"avatar_color":"#0D9468或#3B6AA8或#7C5CBF或#C18A4E","sandbox_enabled":true,"kb_ids":["从可选列表挑最相关的ID"]}`
+				usr := fmt.Sprintf("用户需求：%s\n可选公司知识库：%s", desc, strings.Join(kbList, "、"))
+				if raw, lerr := quickOpenAIJSONCall(llmCtx, baseURL, apiKey, modelID, sys, usr); lerr == nil {
+					var parsed AgentDraftResponse
+					if json.Unmarshal([]byte(extractJSONObject(raw)), &parsed) == nil && strings.TrimSpace(parsed.Name) != "" {
+						if strings.TrimSpace(parsed.Name) != "" {
+							draft.Name = strings.TrimSpace(parsed.Name)
+						}
+						if strings.TrimSpace(parsed.Description) != "" {
+							draft.Description = strings.TrimSpace(parsed.Description)
+						}
+						if strings.TrimSpace(parsed.SystemPrompt) != "" {
+							draft.SystemPrompt = strings.TrimSpace(parsed.SystemPrompt)
+						}
+						if strings.TrimSpace(parsed.WelcomeMessage) != "" {
+							draft.WelcomeMessage = strings.TrimSpace(parsed.WelcomeMessage)
+						}
+						if len(parsed.StarterPrompts) > 0 {
+							draft.StarterPrompts = parsed.StarterPrompts
+						}
+						if strings.HasPrefix(parsed.AvatarColor, "#") && len(parsed.AvatarColor) == 7 {
+							draft.AvatarColor = parsed.AvatarColor
+						}
+						// Validate returned KB IDs strictly against user-accessible KBs
+						if len(parsed.KBIDs) > 0 {
+							validSet := map[string]bool{}
+							for _, k := range availKBs {
+								validSet[k.ID] = true
+							}
+							var cleanKBs []string
+							for _, kid := range parsed.KBIDs {
+								if validSet[kid] {
+									cleanKBs = append(cleanKBs, kid)
+								}
+							}
+							if len(cleanKBs) > 0 {
+								draft.KBIDs = cleanKBs
+							}
+						}
+						draft.SandboxEnabled = parsed.SandboxEnabled
+						draft.Source = "llm"
+					}
+				}
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, draft)
+}
+
+func quickOpenAIJSONCall(ctx context.Context, baseURL, apiKey, modelID, sysPrompt, userPrompt string) (string, error) {
+	endpoint := strings.TrimRight(baseURL, "/")
+	if !strings.HasSuffix(endpoint, "/chat/completions") {
+		endpoint += "/chat/completions"
+	}
+	payload := map[string]any{
+		"model":       modelID,
+		"temperature": 0.3,
+		"max_tokens":  600,
+		"messages": []map[string]string{
+			{"role": "system", "content": sysPrompt},
+			{"role": "user", "content": userPrompt},
+		},
+	}
+	b, _ := json.Marshal(payload)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(b))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+apiKey)
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return "", fmt.Errorf("llm status %d", resp.StatusCode)
+	}
+	var out struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 256*1024)).Decode(&out); err != nil {
+		return "", err
+	}
+	if len(out.Choices) == 0 {
+		return "", fmt.Errorf("empty choices")
+	}
+	return out.Choices[0].Message.Content, nil
+}
+
+func extractJSONObject(raw string) string {
+	s := strings.TrimSpace(raw)
+	start := strings.Index(s, "{")
+	end := strings.LastIndex(s, "}")
+	if start >= 0 && end > start {
+		return s[start : end+1]
+	}
+	return s
+}
+
+// ==================== 3. KNOWLEDGE BASE IMAGE GALLERY ====================
+
+var mdImageRe = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)\)`)
+
+func (s *Server) handleListKBImages(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看该知识库的图片资料"})
+		return
+	}
+
+	type galleryItem struct {
+		ID          string    `json:"id"`
+		DocumentID  string    `json:"document_id"`
+		Filename    string    `json:"filename"`
+		HeadingPath string    `json:"heading_path"`
+		ImageURL    string    `json:"image_url"`
+		Caption     string    `json:"caption"`
+		CreatedAt   time.Time `json:"created_at"`
+	}
+
+	items := make([]galleryItem, 0)
+	seen := map[string]bool{}
+
+	if s.store != nil && s.store.Pool != nil {
+		// 1. Direct multimodal image_url stored on chunks
+		if rows, err := s.store.Pool.Query(ctx, `
+			SELECT c.id, c.doc_id, COALESCE(d.filename,'未命名文档'), COALESCE(c.heading_path,''), c.image_url, c.content, c.created_at
+			FROM kb_chunks c
+			JOIN kb_documents d ON d.id = c.doc_id
+			WHERE c.kb_id = $1 AND COALESCE(c.image_url,'') <> ''
+			ORDER BY c.created_at DESC LIMIT 120
+		`, kbID); err == nil {
+			for rows.Next() {
+				var it galleryItem
+				if rows.Scan(&it.ID, &it.DocumentID, &it.Filename, &it.HeadingPath, &it.ImageURL, &it.Caption, &it.CreatedAt) == nil {
+					if !seen[it.ImageURL] {
+						seen[it.ImageURL] = true
+						if len([]rune(it.Caption)) > 160 {
+							it.Caption = string([]rune(it.Caption)[:160]) + "…"
+						}
+						items = append(items, it)
+					}
+				}
+			}
+			rows.Close()
+		}
+
+		// 2. Also scan inline markdown images embedded inside parsed documents (![alt](url))
+		if rows, err := s.store.Pool.Query(ctx, `
+			SELECT id, filename, raw_markdown, created_at
+			FROM kb_documents
+			WHERE kb_id = $1 AND raw_markdown LIKE '%![%'
+			ORDER BY created_at DESC LIMIT 60
+		`, kbID); err == nil {
+			for rows.Next() {
+				var docID, fn, md string
+				var ts time.Time
+				if rows.Scan(&docID, &fn, &md, &ts) == nil {
+					for idx, m := range mdImageRe.FindAllStringSubmatch(md, 20) {
+						if len(m) < 3 {
+							continue
+						}
+						alt, url := strings.TrimSpace(m[1]), strings.TrimSpace(m[2])
+						if url == "" || seen[url] {
+							continue
+						}
+						seen[url] = true
+						if alt == "" {
+							alt = fn
+						}
+						items = append(items, galleryItem{
+							ID:         fmt.Sprintf("mdimg-%s-%d", docID, idx),
+							DocumentID: docID,
+							Filename:   fn,
+							ImageURL:   url,
+							Caption:    alt,
+							CreatedAt:  ts,
+						})
+					}
+				}
+			}
+			rows.Close()
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"total": len(items),
+		"items": items,
+	})
+}

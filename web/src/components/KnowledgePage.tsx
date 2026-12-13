@@ -25,6 +25,7 @@ import {
   Settings2,
   Sliders,
   Sparkles,
+  Star,
   Tag,
   Trash2,
   X,
@@ -85,6 +86,29 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
 
   // Global plugins view shortcut
   const [showGlobalPlugins, setShowGlobalPlugins] = useState(false)
+
+  // Clean KB list filtering, sorting & local favorites
+  const [kbScopeTab, setKbScopeTab] = useState<'all' | 'fav' | 'company' | 'dept'>('all')
+  const [kbSortBy, setKbSortBy] = useState<'recent' | 'docs' | 'name'>('recent')
+  const [kbKeyword, setKbKeyword] = useState('')
+  const [favKbIds, setFavKbIds] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('corpdock_fav_kbs_v1')
+      return raw ? JSON.parse(raw) : []
+    } catch {
+      return []
+    }
+  })
+
+  function toggleFavKB(id: string) {
+    setFavKbIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      try {
+        localStorage.setItem('corpdock_fav_kbs_v1', JSON.stringify(next))
+      } catch {}
+      return next
+    })
+  }
 
   // v2.0 10-Tab Create / Edit KB Wizard Modal (Screenshot 3 Parity)
   const [wizardOpen, setWizardOpen] = useState(false)
@@ -960,12 +984,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               </span>
               {selectedKB.index_wiki && (
                 <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
-                  Living Wiki
+                  团队文档
                 </span>
               )}
               {selectedKB.graph_config?.enabled && (
                 <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700">
-                  2-Hop 图谱
+                  关联图谱
                 </span>
               )}
             </div>
@@ -977,7 +1001,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
           {[
             { id: 'docs', label: `文档与切片 (${docs.length})`, icon: FileText },
             { id: 'faq', label: 'FAQ 问答工作台', icon: HelpCircle },
-            { id: 'graph', label: '知识图谱 & GraphRAG', icon: Network },
+            { id: 'graph', label: '知识图谱', icon: Network },
             { id: 'search', label: '召回与 RBAC 调试台', icon: Search },
             { id: 'settings', label: '切片调试与快捷配置', icon: Sliders },
             { id: 'plugins', label: 'Rerank 与 RAGFlow 插件', icon: Plug },
@@ -1908,7 +1932,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
                     onChange={(e) => setCfgForm({ ...cfgForm, parser_driver: e.target.value })}
                     className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2 text-[#1D2129]"
                   >
-                    <option value="weknora-docreader">WeKnora DocReader (MIT 独立引擎)</option>
+                    <option value="weknora-docreader">内置多格式文档解析引擎</option>
                     <option value="mineru">MinerU (OCR 扫描件)</option>
                     <option value="docling">Docling</option>
                   </select>
@@ -1990,7 +2014,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
                   <Scissors className="h-4 w-4 text-[#0B7A56]" />
-                  实时切片预览调试器 (WeKnora 同款)
+                  实时分段预览调试器
                 </div>
                 <button
                   onClick={runChunkPreview}
@@ -2653,109 +2677,204 @@ export default function KnowledgePage({ models, departments, currentUserRole, on
 
       {showGlobalPlugins && renderPluginsPanel()}
 
-      {/* Clean White WeKnora-Style KB Cards Grid */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {kbs.map((kb) => {
-          const isFAQ = kb.kb_type === 'faq'
-          const hasParentChild = !!kb.chunking_config?.enable_parent_child
-          const hasVLM = !!kb.image_processing_config?.enabled
-          const hasWiki = !!kb.index_wiki
-          const hasGraph = !!kb.graph_config?.enabled
-          return (
-            <div
-              key={kb.id}
-              onClick={() => {
-                setSelectedKbId(kb.id)
-                setDetailTab('docs')
-              }}
-              className="group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-[#EAECEF] bg-white p-4 transition hover:border-[#0D9468]/60 hover:shadow-[0_4px_16px_rgba(4,120,87,0.10)] sm:p-5"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                        isFAQ ? 'bg-amber-50 text-amber-600' : 'bg-[#EEF7F3] text-[#0B7A56]'
-                      }`}
-                    >
-                      {isFAQ ? <HelpCircle className="h-5 w-5" /> : <Database className="h-5 w-5" />}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-[#1D2129] group-hover:text-[#0B7A56]">
-                        {kb.name}
-                      </div>
-                      <div className="mt-0.5 truncate text-[11px] text-[#86909C]">
-                        {kb.doc_count} 篇文档 · {kb.chunk_count ?? 0} 切片 · {kb.vector_count ?? 0} 向量
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        openEditWizard(kb)
-                      }}
-                      title="知识库设置（10 标签向导）"
-                      className="rounded-lg p-1.5 text-[#86909C] opacity-0 transition hover:bg-[#EEF7F3] hover:text-[#0B7A56] group-hover:opacity-100"
-                    >
-                      <Settings2 className="h-3.5 w-3.5" />
-                    </button>
-                    <span
-                      title={kb.allowed_dept_ids.map(deptLabel).join(', ')}
-                      className="inline-flex max-w-[130px] items-center gap-1 truncate rounded-full border border-[#C5E6D8] bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56] sm:max-w-[180px]"
-                    >
-                      <Lock className="h-2.5 w-2.5 shrink-0" />
-                      <span className="truncate">{kb.allowed_dept_ids.map(deptLabel).join(', ')}</span>
-                    </span>
-                  </div>
-                </div>
+      {/* Clean Filter, Favorites & Sort Bar */}
+      {(() => {
+        const companyCount = kbs.filter((k) => (k.allowed_dept_ids || []).includes('dept-root')).length
+        const deptCount = kbs.length - companyCount
+        const favCount = kbs.filter((k) => favKbIds.includes(k.id)).length
+        const kw = kbKeyword.trim().toLowerCase()
+        const visibleKBs = kbs
+          .filter((k) => {
+            if (kbScopeTab === 'fav' && !favKbIds.includes(k.id)) return false
+            if (kbScopeTab === 'company' && !(k.allowed_dept_ids || []).includes('dept-root')) return false
+            if (kbScopeTab === 'dept' && (k.allowed_dept_ids || []).includes('dept-root')) return false
+            if (kw && !k.name.toLowerCase().includes(kw) && !(k.description || '').toLowerCase().includes(kw)) {
+              return false
+            }
+            return true
+          })
+          .sort((a, b) => {
+            if (kbSortBy === 'docs') return (b.doc_count || 0) - (a.doc_count || 0)
+            if (kbSortBy === 'name') return a.name.localeCompare(b.name, 'zh-CN')
+            const fa = favKbIds.includes(a.id) ? 1 : 0
+            const fb = favKbIds.includes(b.id) ? 1 : 0
+            if (fa !== fb) return fb - fa
+            return (b.doc_count || 0) - (a.doc_count || 0)
+          })
 
-                <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#4E5969]">
-                  {kb.description || '企业部门隔离知识库'}
-                </p>
+        return (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-black/[0.07] bg-[#F8F9FA] p-1 text-xs">
+                {[
+                  { id: 'all' as const, label: '全部', count: kbs.length },
+                  { id: 'fav' as const, label: '收藏', count: favCount },
+                  { id: 'company' as const, label: '全公司', count: companyCount },
+                  { id: 'dept' as const, label: '部门专属', count: deptCount },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setKbScopeTab(t.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+                      kbScopeTab === t.id
+                        ? 'bg-white text-[#0B7A56] shadow-2xs'
+                        : 'text-[#52525B] hover:text-[#18181B]'
+                    }`}
+                  >
+                    <span>{t.label}</span>
+                    <span className="text-[10.5px] opacity-70">{t.count}</span>
+                  </button>
+                ))}
               </div>
 
-              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-[#F2F3F5] pt-3 text-[10px] text-[#4E5969]">
-                <span className="rounded bg-[#F7F8FA] px-2 py-0.5 font-mono">
-                  {isFAQ ? 'FAQ 1.25x' : `${kb.chunk_size ?? 600}±${kb.chunk_overlap ?? 100}`}
-                </span>
-                {hasParentChild && (
-                  <span className="rounded bg-indigo-50 px-2 py-0.5 font-medium text-indigo-700">父子分块</span>
-                )}
-                {hasVLM && (
-                  <span className="inline-flex items-center gap-0.5 rounded bg-rose-50 px-2 py-0.5 font-medium text-rose-700">
-                    <ImageIcon className="h-2.5 w-2.5" />
-                    VLM 识图
-                  </span>
-                )}
-                {hasWiki && (
-                  <span className="rounded bg-[#EEF7F3] px-2 py-0.5 font-medium text-[#0B7A56]">Wiki 同步</span>
-                )}
-                {hasGraph && (
-                  <span className="rounded bg-violet-50 px-2 py-0.5 font-medium text-violet-700">2-Hop 图谱</span>
-                )}
-                {kb.external_dataset_id && (
-                  <span className="rounded bg-sky-50 px-2 py-0.5 font-medium text-sky-700">RAGFlow</span>
-                )}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
+                  <input
+                    id="kb-list-search"
+                    name="kb_list_search"
+                    aria-label="搜索知识库"
+                    value={kbKeyword}
+                    onChange={(e) => setKbKeyword(e.target.value)}
+                    placeholder="搜索知识库..."
+                    className="h-8 w-44 rounded-lg border border-black/[0.09] bg-white pl-8 pr-2.5 text-xs text-[#18181B] outline-none focus:border-[#0D9468]"
+                  />
+                </div>
+                <select
+                  id="kb-list-sort"
+                  name="kb_list_sort"
+                  aria-label="知识库排序方式"
+                  value={kbSortBy}
+                  onChange={(e) => setKbSortBy(e.target.value as any)}
+                  className="h-8 rounded-lg border border-black/[0.09] bg-white px-2.5 text-xs text-[#52525B] outline-none focus:border-[#0D9468]"
+                >
+                  <option value="recent">排序 · 默认优先</option>
+                  <option value="docs">排序 · 文档最多</option>
+                  <option value="name">排序 · 按名称</option>
+                </select>
               </div>
             </div>
-          )
-        })}
 
-        {/* Dashed + Create KB Card (Clean WeKnora Style) */}
-        <button
-          type="button"
-          onClick={openCreateWizard}
-          className="flex min-h-[168px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D1D5DB] bg-white/70 p-5 text-[#6B7280] transition hover:border-[#0D9468] hover:bg-[#EEF7F3]/30 hover:text-[#0B7A56]"
-        >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F3F4F6]">
-            <Plus className="h-4 w-4" />
-          </span>
-          <span className="text-xs font-medium">新建知识库</span>
-          <span className="text-[11px] text-[#9CA3AF]">支持文档 / FAQ / Wiki / 图谱 / 多模态</span>
-        </button>
-      </div>
+            {/* Clean White KB Cards Grid */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {visibleKBs.map((kb) => {
+                const isFAQ = kb.kb_type === 'faq'
+                const isFav = favKbIds.includes(kb.id)
+                const hasVLM = !!kb.image_processing_config?.enabled
+                const hasWiki = !!kb.index_wiki
+                const hasGraph = !!kb.graph_config?.enabled
+                return (
+                  <div
+                    key={kb.id}
+                    onClick={() => {
+                      setSelectedKbId(kb.id)
+                      setDetailTab('docs')
+                    }}
+                    className="group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-black/[0.08] bg-white p-4 transition hover:border-[#0D9468]/50 hover:shadow-[0_4px_16px_rgba(13,148,104,0.08)] sm:p-5"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                              isFAQ ? 'bg-amber-50 text-amber-600' : 'bg-[#EEF7F3] text-[#0B7A56]'
+                            }`}
+                          >
+                            {isFAQ ? <HelpCircle className="h-5 w-5" /> : <Database className="h-5 w-5" />}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold text-[#18181B] group-hover:text-[#0B7A56]">
+                              {kb.name}
+                            </div>
+                            <div className="mt-0.5 truncate text-[11.5px] text-[#8E95A2]">
+                              {kb.doc_count} 篇文档 · {kb.chunk_count ?? 0} 段内容
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleFavKB(kb.id)
+                            }}
+                            title={isFav ? '取消收藏' : '收藏知识库'}
+                            aria-label={isFav ? `取消收藏 ${kb.name}` : `收藏 ${kb.name}`}
+                            className={`rounded-lg p-1.5 transition ${
+                              isFav
+                                ? 'text-amber-500 hover:bg-amber-50'
+                                : 'text-[#A1A1AA] opacity-0 hover:bg-black/[0.04] hover:text-amber-500 group-hover:opacity-100'
+                            }`}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openEditWizard(kb)
+                            }}
+                            title="知识库设置"
+                            aria-label={`设置 ${kb.name}`}
+                            className="rounded-lg p-1.5 text-[#8E95A2] opacity-0 transition hover:bg-black/[0.04] hover:text-[#18181B] group-hover:opacity-100"
+                          >
+                            <Settings2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="mt-3 line-clamp-2 text-xs leading-relaxed text-[#52525B]">
+                        {kb.description || '企业部门资料知识库'}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.05] pt-3 text-[11px] text-[#71717A]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-[#F4F5F7] px-2 py-0.5 text-[#52525B]">
+                          {isFAQ ? '问答库' : '文档库'}
+                        </span>
+                        {hasVLM && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#F4F5F7] px-2 py-0.5 text-[#52525B]">
+                            <ImageIcon className="h-2.5 w-2.5" />
+                            图文识别
+                          </span>
+                        )}
+                        {hasWiki && (
+                          <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[#0B7A56]">团队文档</span>
+                        )}
+                        {hasGraph && (
+                          <span className="rounded-full bg-[#F4F5F7] px-2 py-0.5 text-[#52525B]">关联图谱</span>
+                        )}
+                      </div>
+                      <span
+                        title={kb.allowed_dept_ids.map(deptLabel).join(', ')}
+                        className="inline-flex max-w-[140px] items-center gap-1 truncate text-[10.5px] text-[#8E95A2]"
+                      >
+                        <Lock className="h-2.5 w-2.5 shrink-0" />
+                        <span className="truncate">{kb.allowed_dept_ids.map(deptLabel).join(', ')}</span>
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+
+              {/* Dashed + Create KB Card */}
+              <button
+                type="button"
+                onClick={openCreateWizard}
+                className="flex min-h-[168px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-black/[0.15] bg-white/70 p-5 text-[#71717A] transition hover:border-[#0D9468] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
+              >
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F4F5F7]">
+                  <Plus className="h-4 w-4" />
+                </span>
+                <span className="text-xs font-medium">新建知识库</span>
+                <span className="text-[11px] text-[#A1A1AA]">支持文档、常见问题与图文资料</span>
+              </button>
+            </div>
+          </>
+        )
+      })()}
 
       {/* 10-Tab Knowledge Base Create / Edit Wizard Modal (Screenshot 3 Parity) */}
       {wizardOpen && (

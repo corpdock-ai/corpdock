@@ -370,7 +370,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
         <div>
           <h1 className="text-lg font-semibold text-[#1D2129]">连接器管理 · MCP Connectors 2.0</h1>
           <p className="mt-0.5 text-xs text-[#86909C]">
-            对标 WorkBuddy 企业连接器网关：支持 Streamable HTTP / SSE 协议、凭据保险库加密注入、高危写操作人工审批拦截与部门策略管控。
+            企业外部系统连接网关：支持 Streamable HTTP / SSE 协议、凭据保险库加密注入、高危写操作人工审批拦截与部门策略管控。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -1034,7 +1034,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   </div>
                   <div>
                     <label htmlFor="conn-f-approval-tools" className="mb-1 block font-medium text-[#4E5969]">
-                      高危写入工具（触发 HITL 人工审批拦截，英文逗号分隔）
+                      高危写入工具（需主管审批后执行，英文逗号分隔）
                     </label>
                     <input
                       id="conn-f-approval-tools"

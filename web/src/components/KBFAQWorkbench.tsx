@@ -365,7 +365,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
           <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl">
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-6 py-4">
               <h2 className="text-sm font-semibold text-[#1D2129]">
-                {editId ? '编辑结构化 FAQ' : '新建结构化 FAQ（对标 WeKnora 反例问隔离引擎）'}
+                {editId ? '编辑结构化 FAQ' : '新建结构化 FAQ'}
               </h2>
               <button type="button" aria-label="关闭结构化 FAQ 弹窗" onClick={() => setModalOpen(false)} className="text-[#86909C] hover:text-[#1D2129]">
                 <X className="h-4 w-4" />

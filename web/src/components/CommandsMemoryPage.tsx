@@ -231,7 +231,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
         <div>
           <h1 className="text-lg font-semibold text-[#1D2129]">自定义指令（/）与跨会话长期记忆</h1>
           <p className="mt-0.5 text-xs text-[#86909C]">
-            对标 WorkBuddy 自定义指令中心与跨会话 Memory：沉淀团队高频 / 快捷模板并自动绑定知识库，让智能体长期记住员工习惯且可审可删。
+            沉淀团队高频 / 常用指令模板，管理助手记住的个人偏好，随时可查可删。
           </p>
         </div>
         {toast && (

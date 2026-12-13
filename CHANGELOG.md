@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.91] - 2026-12-13
+### Workspace UX Parity — Unified Notification Center, Time-Grouped Chats, AI Natural-Language Agent Builder & Brand/Jargon Sweep
+- **Unified Notification Center (`GET /api/v1/notifications`, `NotificationBell.tsx`)**: Added role-scoped real-time notification popover aggregating pending approvals, recent scheduled automation runs, and newly indexed knowledge documents with direct one-click navigation.
+- **AI Natural-Language Agent Builder (`POST /api/v1/agents/draft`, `AgentsWorkbench.tsx`)**: Added one-sentence agent creation modal grounded in user-accessible KBs and skills, combining fast LLM drafting (5s bounded timeout) with deterministic enterprise-domain fallback templates.
+- **Time-Grouped Sidebar Chats, Favorites/Sorting & File→Chat Jump (`App.tsx`, `KnowledgePage.tsx`, `AgentsWorkbench.tsx`, `AssetsPage.tsx`)**: Grouped sidebar conversations by `置顶 / 今天 / 近 7 天 / 更早`, added persistent Favorites (`收藏`), scope tabs, and sorting to Knowledge Bases & Agents, and added direct 「对话」 jump from any generated file back to its source conversation.
+- **Zero External Brand Leaks**: Eliminated all remaining visible external vendor/product references and technical jargon across 15+ frontend components.
+
 ## [0.1.90] - 2026-12-10
 ### UI/UX & Chat Rendering Overhaul — WeKnora-Grade Renderers, Breathable Light Palette & Human-First Copy
 - **WeKnora-Equivalent React Chat & Document Renderers (`RichMarkdown.tsx`, `ArtifactFileIcon.tsx`, `ImageLightbox.tsx`, `DocxPreviewPane.tsx`)**: Adopted WeKnora's framework-agnostic rendering stack in React (`highlight.js` light syntax palette, `katex` + `remark-math` + `rehype-katex` LaTeX math, `docx-preview` inline Word `.docx` page viewer, native PDF inline preview, folded-corner colored SVG document icons for Word/Excel/PPT/PDF/Image/Code, and full-screen interactive image lightbox with wheel/button zoom, `90°` rotation, keyboard shortcuts & authenticated download).

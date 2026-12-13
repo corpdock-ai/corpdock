@@ -56,7 +56,7 @@ const SPAN_BADGE: Record<string, { label: string; bg: string; text: string; bar:
   LLM: { label: 'LLM', bg: 'bg-violet-50', text: 'text-violet-700', bar: '#7C3AED' },
   TOOL: { label: 'TOOL', bg: 'bg-amber-50', text: 'text-amber-700', bar: '#F59E0B' },
   MCP: { label: 'MCP', bg: 'bg-cyan-50', text: 'text-cyan-700', bar: '#0891B2' },
-  APPROVAL: { label: 'HITL', bg: 'bg-rose-50', text: 'text-rose-700', bar: '#E11D48' },
+  APPROVAL: { label: '审批', bg: 'bg-rose-50', text: 'text-rose-700', bar: '#E11D48' },
 }
 
 export default function TracesPage({
@@ -1014,7 +1014,7 @@ export default function TracesPage({
           <div className="mt-2 font-mono text-2xl font-semibold text-[#1D2129]">
             {summary.credits_used.toFixed(2)}
           </div>
-          <div className="mt-1 text-[11px] text-[#86909C]">按企业 BYOK 成本自动折算</div>
+          <div className="mt-1 text-[11px] text-[#86909C]">按实际模型调用量自动核算</div>
         </div>
       </div>
 

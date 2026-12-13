@@ -114,7 +114,7 @@ export default function WebSearchSettingsPanel() {
         <div>
           <div className="text-xs font-semibold text-[#1D2129]">启用企业联网搜索工具（web_search / web_fetch）</div>
           <div className="mt-0.5 text-[11px] text-[#86909C]">
-            关闭后智能体将严格仅检索企业内部知识库与 Living Wiki，完全不访问公网
+            关闭后智能体将严格仅检索企业内部知识库与 团队文档，完全不访问公网
           </div>
         </div>
         <input

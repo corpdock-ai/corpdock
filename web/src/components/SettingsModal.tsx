@@ -263,7 +263,7 @@ export default function SettingsModal({
         max_hops: Number(graphPlugins.max_hops) || 2,
       }),
     })
-    notify('PostgreSQL 17 检索与 2-Hop GraphRAG 默认配置已保存')
+    notify('PostgreSQL 17 检索与 多跳关联推理 默认配置已保存')
     loadPluggableStates()
   }
 
@@ -605,13 +605,13 @@ export default function SettingsModal({
                         </span>
                       </div>
                       <div className="mt-0.5 text-xs text-[#4E5969]">
-                        pgvector 1024d + pg_trgm 中文混合检索 + 15 类 LLM 实体图谱 + 2-Hop GraphRAG
+                        pgvector 1024d + pg_trgm 中文混合检索 + 15 类 LLM 实体图谱 + 多跳关联推理
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Default Retrieval & GraphRAG Parameters */}
+                {/* Default Retrieval & 知识图谱 Parameters */}
                 <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] p-5">
                   <div className="text-xs font-semibold text-[#1D2129]">默认检索与图谱参数配置</div>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -629,7 +629,7 @@ export default function SettingsModal({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="settings-graph-hops" className="mb-1 block text-[11px] font-medium text-[#4E5969]">GraphRAG 多跳推理深度</label>
+                      <label htmlFor="settings-graph-hops" className="mb-1 block text-[11px] font-medium text-[#4E5969]">知识图谱 多跳推理深度</label>
                       <select
                         id="settings-graph-hops"
                         name="settings_graph_hops"
@@ -648,7 +648,7 @@ export default function SettingsModal({
                     className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2.5"
                   >
                     <div>
-                      <div className="text-xs font-medium text-[#1D2129]">混合检索自动融合 GraphRAG 图谱召回</div>
+                      <div className="text-xs font-medium text-[#1D2129]">混合检索自动融合 知识图谱 图谱召回</div>
                       <div className="mt-0.5 text-[11px] text-[#86909C]">
                         开启后，知识库混合搜索将自动把 PG17 递归图谱召回结果与向量/关键词 RRF 融合排序
                       </div>
@@ -807,11 +807,11 @@ export default function SettingsModal({
               </div>
             )}
 
-            {/* 5E. DEFAULT WIKI ENGINE (CorpDock Built-in Dual-Source Living Wiki) */}
+            {/* 5E. DEFAULT WIKI ENGINE (CorpDock Built-in Dual-Source 团队文档) */}
             {section === 'wiki_engine' && (
               <div className="max-w-3xl space-y-5 p-7">
                 <div>
-                  <h2 className="text-lg font-semibold text-[#1D2129]">Living Wiki 与代码 DeepWiki 引擎</h2>
+                  <h2 className="text-lg font-semibold text-[#1D2129]">团队文档 与代码 DeepWiki 引擎</h2>
                   <p className="mt-1 text-xs text-[#86909C]">
                     默认内置 <strong>CorpDock 双源 Wiki 引擎</strong>，统一支撑企业知识库活文档与私有代码仓离线 Semble DeepWiki 合成。
                   </p>
@@ -829,7 +829,7 @@ export default function SettingsModal({
                       </span>
                     </div>
                     <div className="mt-0.5 text-xs text-[#4E5969]">
-                      知识库 Living Wiki + 私有代码仓离线 Semble DeepWiki + Mermaid 架构绘图 + [[双向链接]] + Lint 健康诊断
+                      知识库 团队文档 + 私有代码仓离线 Semble DeepWiki + Mermaid 架构绘图 + [[双向链接]] + Lint 健康诊断
                     </div>
                   </div>
                 </div>
@@ -892,7 +892,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.90'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.91'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>

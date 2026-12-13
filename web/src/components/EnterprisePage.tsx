@@ -239,7 +239,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
     })
     setPwUserId('')
     setPwInput('')
-    notify('员工登录密码已使用 PBKDF2-HMAC-SHA256 加密更新')
+    notify('员工登录密码已安全更新')
     loadEnterpriseData()
   }
 
@@ -518,7 +518,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
 
   const headerMap: Record<EnterpriseSection, { title: string; subtitle: string }> = {
     models: {
-      title: '模型管理 (BYOK 统一密钥路由)',
+      title: '模型管理',
       subtitle: '企业集中配置 DeepSeek / 通义千问 / 混元 / OpenAI / 本地 Ollama，API Key 使用 AES-256-GCM 加密托管。',
     },
     modules: {
@@ -712,7 +712,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
               {
                 key: 'doc_parser',
                 title: '4. DocParser（文档解析引擎）',
-                desc: '默认独立官方 WeKnora DocReader（MIT 协议 gRPC :50051），支持 Office/PDF/XMind/OCR 与图片自动归档，按需可切 MinerU / Docling。',
+                desc: '内置多格式文档解析服务，支持 PDF/Word/Excel/PPT/图片识别，可按需接入其他解析引擎。',
               },
               {
                 key: 'embedding_provider',
@@ -1157,7 +1157,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   }
                   className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-amber-800 hover:bg-amber-100"
                 >
-                  模拟高危 MCP 审批卡片 (HITL)
+                  模拟发送审批卡片
                 </button>
                 <button
                   type="button"
@@ -1312,7 +1312,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 </div>
                 <div>
                   <h2 className="text-sm font-semibold text-[#1D2129]">
-                    网页嵌入渠道 · Web Embed Widget（对标 WeKnora 免登录嵌入）
+                    网页嵌入渠道（支持接入内网门户与 OA 页面）
                   </h2>
                   <p className="text-[11px] text-[#86909C]">
                     一键生成带独立 <code>em_</code> 凭证、服务端锁定智能体与每分钟限流的网页聊天挂件，可直接嵌入企业官网、OA 或内部门户。

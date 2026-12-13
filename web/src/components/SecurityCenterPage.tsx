@@ -74,7 +74,7 @@ export default function SecurityCenterPage() {
         <div>
           <h1 className="text-lg font-semibold text-[#1D2129]">安全中心 · 综合管理</h1>
           <p className="mt-0.5 text-xs text-[#86909C]">
-            对齐 WorkBuddy 企业版安全中心：统一管控全企业高风险技能拦截、沙箱执行默认权限模式、敏感数据防泄密脱敏与长期记忆治理。
+            统一管控全公司风险技能拦截、默认执行权限、敏感信息脱敏与偏好记忆规则。
           </p>
         </div>
         {toast && (

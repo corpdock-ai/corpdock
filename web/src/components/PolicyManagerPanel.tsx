@@ -200,7 +200,7 @@ export default function PolicyManagerPanel({
       <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs text-[#4E5969]">
         <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2129]">
           <ShieldCheck className="h-4 w-4 text-[#0B7A56]" />
-          {resourceLabel}下发策略优先级规则（严格对齐 WorkBuddy 企业版）
+          {resourceLabel}下发策略优先级规则
         </div>
         <div className="grid gap-1 md:grid-cols-2">
           <div>

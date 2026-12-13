@@ -117,7 +117,7 @@ export default function ParserEngineSettingsPanel() {
         body: JSON.stringify({ endpoint: builtinAddr }),
       })
       if (res?.ok) {
-        notify(`WeKnora DocReader 连通正常（v${res.version || '0.9'} · ${res.latency_ms}ms）`)
+        notify(`内置文档解析服务连通正常（v${res.version || '0.9'} · ${res.latency_ms}ms）`)
       } else {
         notify(`连通探测失败：${res?.error || '不可达'}`)
       }
@@ -277,7 +277,7 @@ export default function ParserEngineSettingsPanel() {
                 <div className="space-y-3">
                   <div>
                     <label htmlFor="parser-builtin-addr" className="mb-1 block font-medium text-[#4E5969]">
-                      WeKnora DocReader gRPC 地址
+                      内置文档解析服务地址
                     </label>
                     <input
                       id="parser-builtin-addr"

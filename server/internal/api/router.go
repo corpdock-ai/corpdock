@@ -117,6 +117,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/agents", s.handleCreateAgent)
 	mux.HandleFunc("PUT /api/v1/agents/{id}", s.handleUpdateAgent)
 	mux.HandleFunc("DELETE /api/v1/agents/{id}", s.handleDeleteAgent)
+	mux.HandleFunc("POST /api/v1/agents/draft", s.handleDraftAgentFromPrompt)
 	mux.HandleFunc("POST /api/v1/agents/{id}/clone", s.handleCloneAgent)
 	mux.HandleFunc("PUT /api/v1/agents/{id}/access", s.handleUpdateAgentAccess)
 	mux.HandleFunc("PUT /api/v1/agents/{id}/publish-scope", s.handleUpdateAgentPublishScope)
@@ -181,6 +182,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/connectors/{id}/sync", s.handleSyncConnector)
 	mux.HandleFunc("POST /api/v1/connectors/{id}/call", s.handleCallConnectorTool)
 
+	mux.HandleFunc("GET /api/v1/notifications", s.handleListNotifications)
 	mux.HandleFunc("GET /api/v1/approvals", s.handleListApprovals)
 	mux.HandleFunc("POST /api/v1/approvals/{id}/decision", s.handleApprovalDecision)
 
@@ -193,6 +195,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/knowledge-bases", s.handleCreateKB)
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}", s.handleUpdateKB)
 	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}", s.handleDeleteKB)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/images", s.handleListKBImages)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents", s.handleListKBDocs)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents/{docId}", s.handleGetKBDocument)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents", s.handleUploadKBDoc)
@@ -419,7 +422,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.90",
+		"version":        "0.1.91",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

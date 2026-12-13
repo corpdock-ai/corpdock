@@ -138,7 +138,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
   const [showAddRel, setShowAddRel] = useState(false)
   const [newRel, setNewRel] = useState({ source_entity: '', relation: '', target_entity: '', evidence: '' })
 
-  // 2-Hop GraphRAG Playground state
+  // 多跳关联推理 Playground state
   const [graphQuery, setGraphQuery] = useState('北京出差报销审批流程和住宿上限')
   const [maxHops, setMaxHops] = useState(2)
   const [querying, setQuerying] = useState(false)
@@ -398,7 +398,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             </div>
             <div>
               <div className="text-sm font-semibold text-[#1D2129]">
-                企业知识图谱 & 2-Hop GraphRAG（WeKnora LLM 深度抽取 + 可插拔 HKUDS/LightRAG）
+                企业知识图谱与关联分析
               </div>
               <div className="text-[11px] text-[#86909C]">
                 支持大模型 15 类实体/别名消歧抽取、PG17 递归 2-Hop 推理融合及外接 LightRAG；当前共{' '}
@@ -417,7 +417,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
               onChange={(e) => setExtractMode(e.target.value as any)}
               className="h-8 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-xs text-[#1D2129]"
             >
-              <option value="llm">LLM 深度抽取 (WeKnora 15类)</option>
+              <option value="llm">智能深度抽取（推荐）</option>
               <option value="rule">规则极速抽取 (0 Token)</option>
               <option value="lightrag">外接 HKUDS/LightRAG 同步</option>
             </select>
@@ -438,7 +438,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             {[
               { id: 'canvas', label: '可视化交互图谱', icon: Network },
               { id: 'list', label: '实体与三元组明细', icon: Layers },
-              { id: 'query', label: '2-Hop GraphRAG 多跳测试', icon: Waypoints },
+              { id: 'query', label: '关联推理测试', icon: Waypoints },
               { id: 'lightrag', label: '可插拔 LightRAG / 图谱设置', icon: Settings2 },
             ].map((tab) => {
               const Icon = tab.icon
@@ -974,7 +974,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             <input
               id="kg-query-input"
               name="kg_query_input"
-              aria-label="GraphRAG 多跳推理查询问题"
+              aria-label="知识图谱 多跳推理查询问题"
               value={graphQuery}
               onChange={(e) => setGraphQuery(e.target.value)}
               placeholder="输入需要多跳推理的问题（如：北京出差超过 2000 元需要经过哪些审批角色？）"
@@ -983,7 +983,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             <select
               id="kg-query-hops"
               name="kg_query_hops"
-              aria-label="GraphRAG 遍历跳数"
+              aria-label="知识图谱 遍历跳数"
               value={maxHops}
               onChange={(e) => setMaxHops(Number(e.target.value))}
               className="h-9 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-2.5 text-xs"
@@ -998,7 +998,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
             >
               <Waypoints className="h-3.5 w-3.5" />
-              {querying ? '图谱推理中...' : '执行 GraphRAG 多跳检索'}
+              {querying ? '图谱推理中...' : '执行 知识图谱 多跳检索'}
             </button>
           </div>
 
@@ -1058,9 +1058,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
       {viewMode === 'lightrag' && (
         <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">
           <div>
-            <div className="text-sm font-semibold text-[#1D2129]">可插拔 GraphRAG 与外接 HKUDS/LightRAG 配置</div>
+            <div className="text-sm font-semibold text-[#1D2129]">可插拔 知识图谱 与外接 HKUDS/LightRAG 配置</div>
             <div className="mt-1 text-xs text-[#86909C]">
-              默认采用 <strong>PG17 原生 2-Hop GraphRAG + WeKnora LLM 深度抽取</strong>（零 Neo4j JVM 内存开销）；如需进阶图社区摘要，只需运行{' '}
+              默认采用内置数据库原生多跳关联推理（免外部图数据库运维）；如需进阶图社区摘要，只需运行{' '}
               <code className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[11px]">
                 docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d
               </code>{' '}
@@ -1077,13 +1077,13 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                 onChange={(e) => setLrCfg({ ...lrCfg, default_mode: e.target.value })}
                 className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 text-xs"
               >
-                <option value="llm">LLM 深度抽取 (WeKnora 15类)</option>
+                <option value="llm">智能深度抽取（推荐）</option>
                 <option value="rule">规则极速抽取 (0 Token)</option>
                 <option value="lightrag">外接 HKUDS/LightRAG</option>
               </select>
             </div>
             <div>
-              <label htmlFor="kg-lr-max-hops" className="mb-1 block text-xs font-medium text-[#4E5969]">默认 GraphRAG 遍历跳数</label>
+              <label htmlFor="kg-lr-max-hops" className="mb-1 block text-xs font-medium text-[#4E5969]">默认 知识图谱 遍历跳数</label>
               <select
                 id="kg-lr-max-hops"
                 name="kg_lr_max_hops"
@@ -1105,7 +1105,7 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   checked={lrCfg.graphrag_auto_fuse}
                   onChange={(e) => setLrCfg({ ...lrCfg, graphrag_auto_fuse: e.target.checked })}
                 />
-                在混合检索（kb_search）中自动融合 2-Hop GraphRAG 召回结果
+                在混合检索（kb_search）中自动融合 多跳关联推理 召回结果
               </label>
               <label className="inline-flex items-center gap-1.5 text-xs text-[#1D2129]">
                 <input
