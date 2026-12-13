@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.118] - 2026-12-13
+
+### 对话工作台效率升级
+- **一键「复制带出处」权威汇报**：带知识库引用的回答新增「复制带出处」按钮，一键复制正文并自动附加去重后的制度文档出处落款，方便员工直接粘贴到飞书/钉钉/企微群汇报。
+- **零 Token 成本「继续追问」智能胶囊**：在最新一轮助手回复下方，按场景（制度引用 / 沙盒图表 / 数值表格 / 通用办公）自动生成 3 条可一键点击发起的上下文追问建议，并补齐前端单元测试（8 组全绿）。
+
 ## [0.1.117] - 2026-12-13
 
 ### 角色体验与无障碍精修

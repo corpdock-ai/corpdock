@@ -73,6 +73,7 @@ import {
   formatBytes,
 } from '../lib/api'
 import { OFFICE_PROMPT_CATEGORIES, OFFICE_PROMPT_TEMPLATES } from '../lib/promptTemplates'
+import { buildContextualFollowups, formatAnswerWithAttribution } from '../lib/chatFollowups'
 
 interface Props {
   agent?: AgentItem
@@ -1511,6 +1512,27 @@ export default function AgentChatPanel({
                             <span>{copiedIdx === idx ? '已复制' : '复制'}</span>
                           </button>
 
+                          {b.citations && b.citations.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const attributed = formatAnswerWithAttribution(b.content, b.citations)
+                                navigator.clipboard?.writeText(attributed)
+                                setCopiedIdx(idx + 10000)
+                                setTimeout(() => setCopiedIdx(null), 1800)
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
+                              title="复制回答正文并附带制度出处落款，方便直接发群汇报"
+                            >
+                              {copiedIdx === idx + 10000 ? (
+                                <Check className="h-3.5 w-3.5 text-[#0D9468]" />
+                              ) : (
+                                <FileText className="h-3.5 w-3.5" />
+                              )}
+                              <span>{copiedIdx === idx + 10000 ? '已复制带出处' : '复制带出处'}</span>
+                            </button>
+                          )}
+
                           {b.traceId && (
                             <>
                               <button
@@ -1660,6 +1682,26 @@ export default function AgentChatPanel({
                               )}
                             </div>
                           )}
+                        </div>
+                      )}
+                      {/* Contextual Smart Follow-Up Chips on Latest Assistant Reply */}
+                      {!compact && !running && idx === blocks.length - 1 && b.content.trim().length > 12 && (
+                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                          <span className="mr-0.5 text-[11px] text-[#A1A1AA]">继续追问：</span>
+                          {buildContextualFollowups(
+                            b.content,
+                            Boolean(b.citations && b.citations.length > 0),
+                            blocks.some((blk) => blk.kind === 'artifact'),
+                          ).map((chip) => (
+                            <button
+                              key={chip}
+                              type="button"
+                              onClick={() => handleSend(chip)}
+                              className="rounded-full border border-black/[0.08] bg-[#FAFAFA] px-2.5 py-1 text-[11px] text-[#52525B] transition hover:border-[#0D9468]/45 hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
+                            >
+                              {chip}
+                            </button>
+                          ))}
                         </div>
                       )}
                     </div>
