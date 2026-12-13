@@ -15,6 +15,7 @@ export interface SessionContextStatsData {
   compaction_count: number
   uncompacted_turns: number
   latest_summary: string
+  pinned_instructions?: string
   trusted_tools: string[]
   max_iterations: number
   approval_policy: string
@@ -237,6 +238,18 @@ export function parseSlashMaxCommand(raw: string): { isMax: boolean; maxSteps: n
   if (!m) return { isMax: false, maxSteps: 0, rest: '' }
   const n = Math.max(2, Math.min(30, parseInt(m[1], 10) || 12))
   return { isMax: true, maxSteps: n, rest: (m[2] || '').trim() }
+}
+
+export function parseSlashPinCommand(raw: string): { isPin: boolean; clear: boolean; rule: string } {
+  const s = (raw || '').trim()
+  if (!/^\/pin(?:\s|$)/i.test(s)) {
+    return { isPin: false, clear: false, rule: '' }
+  }
+  const rest = s.replace(/^\/pin\s*/i, '').trim()
+  if (!rest || /^clear$/i.test(rest) || rest === '清空') {
+    return { isPin: true, clear: true, rule: '' }
+  }
+  return { isPin: true, clear: false, rule: rest }
 }
 
 export interface ParsedTodoItem {

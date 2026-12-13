@@ -92,6 +92,7 @@ import {
   formatTokenCount,
   parseSlashCompactCommand,
   parseSlashMaxCommand,
+  parseSlashPinCommand,
   summarizeToolArgs,
 } from '../lib/agentRuntime'
 
@@ -302,6 +303,26 @@ function ApprovalCard({
   const [rejectOpen, setRejectOpen] = useState(false)
   const [guidance, setGuidance] = useState('')
   const [trustedApplied, setTrustedApplied] = useState(Boolean(meta.trust_session))
+  const [editingArgs, setEditingArgs] = useState(false)
+  const [editedApplied, setEditedApplied] = useState(false)
+  const initialPrettyArgs = (() => {
+    const raw = String(meta.args || '')
+    try {
+      return JSON.stringify(JSON.parse(raw), null, 2)
+    } catch {
+      return raw
+    }
+  })()
+  const [argsDraft, setArgsDraft] = useState(initialPrettyArgs)
+  const argsDraftValid = (() => {
+    if (!editingArgs) return true
+    try {
+      const parsed = JSON.parse(argsDraft)
+      return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+    } catch {
+      return false
+    }
+  })()
 
   const approvalId = String(meta.approval_id || '')
   const approvalKind = String(meta.approval_kind || 'mcp')
@@ -311,23 +332,30 @@ function ApprovalCard({
 
   async function decide(approved: boolean, trustSession = false) {
     if (!approvalId || busy) return
+    if (approved && editingArgs && !argsDraftValid) {
+      setErrorText('修改后的参数必须是合法 JSON 对象，请检查语法后再执行')
+      return
+    }
     setBusy(true)
     setErrorText('')
     try {
       const endpoint = canSelfConfirm
         ? `/api/v1/sessions/${encodeURIComponent(sessionId!)}/confirm-action`
         : `/api/v1/approvals/${encodeURIComponent(approvalId)}/decision`
+      const editedPayload = approved && editingArgs ? argsDraft.trim() : ''
       const payload = canSelfConfirm
         ? {
             approval_id: approvalId,
             approved,
             trust_session: approved && trustSession,
             guidance: guidance.trim(),
+            edited_args: editedPayload,
           }
         : {
             approved,
             reviewer_id: '当前审批人',
             guidance: guidance.trim(),
+            edited_args: editedPayload,
           }
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -341,6 +369,8 @@ function ApprovalCard({
       }
       setStatus(approved ? 'approved' : 'rejected')
       setTrustedApplied(approved && trustSession)
+      setEditedApplied(Boolean(data.args_edited))
+      setEditingArgs(false)
       setResultText(String(data.output || data.message || (approved ? '已确认执行' : '已取消操作')))
       onResolved?.()
       if (data.resume_prompt && onResume) {
@@ -392,9 +422,51 @@ function ApprovalCard({
         </div>
       )}
       {meta.args && (
-        <pre className="mt-2 max-h-32 overflow-auto rounded-lg border border-black/[0.06] bg-white p-2.5 font-mono text-[11px] text-[#27272A]">
-          {String(meta.args)}
-        </pre>
+        <div className="mt-2">
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-[10.5px] font-medium text-[#71717A]">
+              {editingArgs ? '正在编辑工具执行参数 (JSON)' : '待执行参数'}
+            </span>
+            {status === 'pending' && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (editingArgs) {
+                    setEditingArgs(false)
+                    setArgsDraft(initialPrettyArgs)
+                  } else {
+                    setEditingArgs(true)
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-white/80"
+              >
+                <Pencil className="h-3 w-3" />
+                {editingArgs ? '取消修改' : '修改参数后放行'}
+              </button>
+            )}
+          </div>
+          {editingArgs ? (
+            <div className="space-y-1">
+              <textarea
+                aria-label="编辑工具 JSON 参数"
+                rows={4}
+                spellCheck={false}
+                value={argsDraft}
+                onChange={(e) => setArgsDraft(e.target.value)}
+                className={`w-full rounded-lg border bg-white p-2.5 font-mono text-[11px] text-[#18181B] focus:outline-none ${
+                  argsDraftValid ? 'border-[#0D9468]' : 'border-rose-400'
+                }`}
+              />
+              <div className={`text-[10.5px] ${argsDraftValid ? 'text-[#0B7A56]' : 'text-rose-600'}`}>
+                {argsDraftValid ? '✓ JSON 格式合法，点击下方「按修改后参数执行」立即生效' : '✗ JSON 格式有误，请检查引号或逗号'}
+              </div>
+            </div>
+          ) : (
+            <pre className="max-h-32 overflow-auto rounded-lg border border-black/[0.06] bg-white p-2.5 font-mono text-[11px] text-[#27272A]">
+              {initialPrettyArgs}
+            </pre>
+          )}
+        </div>
       )}
       {errorText && (
         <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
@@ -408,11 +480,11 @@ function ApprovalCard({
             <button
               type="button"
               onClick={() => decide(true, false)}
-              disabled={busy}
+              disabled={busy || (editingArgs && !argsDraftValid)}
               className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3.5 py-1.5 font-medium text-white transition hover:bg-[#0A7C57] disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-              {busy ? '正在执行...' : '同意并继续'}
+              {busy ? '正在执行...' : editingArgs ? '按修改后参数执行' : '同意并继续'}
             </button>
             {canSelfConfirm && (
               <button
@@ -468,7 +540,10 @@ function ApprovalCard({
             {status === 'approved' ? (
               <>
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>已同意并完成执行{trustedApplied ? '（本会话后续免确认）' : ''}</span>
+                <span>
+                  {editedApplied ? '已按修改后参数完成执行' : '已同意并完成执行'}
+                  {trustedApplied ? '（本会话后续免确认）' : ''}
+                </span>
               </>
             ) : (
               <>
@@ -1390,6 +1465,30 @@ export default function AgentChatPanel({
           onEventsChange([])
         }
         showToast('已开启全新空白上下文对话（/clear）')
+        return
+      }
+      const pinCmd = parseSlashPinCommand(text)
+      if (pinCmd.isPin) {
+        setPrompt('')
+        setPickerMode('none')
+        if (!sessionId) {
+          showToast('请先发送第一条消息建立会话后，再使用 /pin 固定本会话规则')
+          return
+        }
+        try {
+          await apiJSON(`/api/v1/sessions/${encodeURIComponent(sessionId)}/pinned-instructions`, {
+            method: 'PUT',
+            body: JSON.stringify({ pinned_instructions: pinCmd.clear ? '' : pinCmd.rule }),
+          })
+          showToast(
+            pinCmd.clear
+              ? '已清空本会话固定规则（/pin clear）'
+              : `已固定本会话规则（压缩不丢失）：${pinCmd.rule.slice(0, 36)}`,
+          )
+          onCompleted?.()
+        } catch (e: any) {
+          showToast('保存固定规则失败：' + (e?.message || '请稍后重试'))
+        }
         return
       }
       const maxCmd = parseSlashMaxCommand(text)
@@ -2583,13 +2682,61 @@ export default function AgentChatPanel({
                   )
                 }
                 if (b.kind === 'error') {
+                  const isContextErr = /token|context|length|413|overflow|上限|过长/i.test(b.content)
+                  let prevUserPrompt = ''
+                  for (let u = idx - 1; u >= 0; u--) {
+                    const blk = blocks[u]
+                    if (blk.kind === 'user') {
+                      prevUserPrompt = parseUserAttachments(blk.content).text || blk.content
+                      break
+                    }
+                  }
                   return (
                     <div
                       key={idx}
-                      className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-2.5 text-xs text-rose-700"
+                      className="space-y-2 rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-3 text-xs text-rose-800"
                     >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>{b.content}</span>
+                      <div className="flex items-start gap-2">
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                        <span className="leading-relaxed">{b.content}</span>
+                      </div>
+                      {!compact && (
+                        <div className="flex flex-wrap items-center gap-1.5 pl-6">
+                          {prevUserPrompt && (
+                            <button
+                              type="button"
+                              disabled={running}
+                              onClick={() => handleSend(prevUserPrompt)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-rose-700 shadow-2xs ring-1 ring-rose-200 transition hover:bg-rose-50 disabled:opacity-50"
+                            >
+                              <RefreshCw className="h-3 w-3" />
+                              重试上一条
+                            </button>
+                          )}
+                          {isContextErr && sessionId && (
+                            <button
+                              type="button"
+                              disabled={running}
+                              onClick={() => handleSend('/compact')}
+                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                              <Archive className="h-3 w-3" />
+                              先压缩上下文再试
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(b.content)
+                              showToast('已复制报错详情')
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-rose-700/80 hover:bg-white/80"
+                          >
+                            <Copy className="h-3 w-3" />
+                            复制报错
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )
                 }
@@ -3503,6 +3650,7 @@ export default function AgentChatPanel({
                   <div className="space-y-1">
                     {[
                       { cmd: '/compact', desc: '手动四段式压缩较早对话历史，释放上下文窗口（可附保留重点）', tag: '上下文' },
+                      { cmd: '/pin', desc: '固定本会话专属工作口径（如单位/格式/红线），触发压缩永不丢失', tag: '上下文' },
                       { cmd: '/clear', desc: '立即开启全新空白上下文会话，切换话题避免上下文串味', tag: '上下文' },
                       { cmd: '/max 20', desc: '单轮临时放宽自主循环上限（2–30 轮），适合复杂多步任务', tag: '循环' },
                       { cmd: '/plan', desc: '切到只读规划模式：仅检索与分析方案，禁止写入与改文件', tag: '模式' },
@@ -3518,7 +3666,7 @@ export default function AgentChatPanel({
                           key={item.cmd}
                           type="button"
                           onClick={() => {
-                            if (item.cmd === '/compact' || item.cmd.startsWith('/max')) {
+                            if (item.cmd === '/compact' || item.cmd === '/pin' || item.cmd.startsWith('/max')) {
                               setPrompt(`${item.cmd} `)
                             } else {
                               setPrompt(item.cmd)

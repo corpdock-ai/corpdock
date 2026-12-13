@@ -18,6 +18,7 @@ type ApprovalDecisionOptions struct {
 	ReviewerID   string
 	TrustSession bool
 	Guidance     string
+	EditedArgs   string
 }
 
 func (e *EinoAgentEngine) loadSessionTrustedTools(ctx context.Context, sessionID string) []string {
@@ -27,6 +28,15 @@ func (e *EinoAgentEngine) loadSessionTrustedTools(ctx context.Context, sessionID
 	var trusted []string
 	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(trusted_tools, ARRAY[]::TEXT[]) FROM sessions WHERE id=$1`, sessionID).Scan(&trusted)
 	return trusted
+}
+
+func (e *EinoAgentEngine) loadSessionPinnedInstructions(ctx context.Context, sessionID string) string {
+	if e.store == nil || strings.TrimSpace(sessionID) == "" {
+		return ""
+	}
+	var pinned string
+	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(pinned_instructions, '') FROM sessions WHERE id=$1`, sessionID).Scan(&pinned)
+	return strings.TrimSpace(pinned)
 }
 
 func (e *EinoAgentEngine) addSessionTrustedTool(ctx context.Context, sessionID, trustKey string) {
@@ -124,7 +134,22 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 		}, nil
 	}
 
-	// 2. Optionally trust this tool or skill for the rest of the session
+	// 2. Optionally accept LangGraph-style human-edited tool JSON arguments before executing
+	argsEdited := false
+	if ea := strings.TrimSpace(opts.EditedArgs); ea != "" && toolName != "quota_topup_request" {
+		var tmp map[string]any
+		if uErr := json.Unmarshal([]byte(ea), &tmp); uErr != nil {
+			return nil, fmt.Errorf("修改后的工具参数不是合法 JSON 对象: %w", uErr)
+		}
+		normBytes, _ := json.Marshal(tmp)
+		if string(normBytes) != strings.TrimSpace(toolArgs) {
+			toolArgs = string(normBytes)
+			argsEdited = true
+			_, _ = e.store.Pool.Exec(ctx, `UPDATE approval_requests SET tool_args=$2 WHERE id=$1`, approvalID, toolArgs)
+		}
+	}
+
+	// 3. Optionally trust this tool or skill for the rest of the session
 	trustKey := toolName
 	if apprKind == "skill" && skillSlug != "" {
 		trustKey = "skill:" + skillSlug
@@ -226,6 +251,9 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 		previewOut = string(r[:1200]) + "\n...(结果已截断，完整结果已保存)"
 	}
 	resumePrompt := fmt.Sprintf("我已批准你执行 `%s`（审批单 %s），真实执行结果如下：\n\n```\n%s\n```\n\n请基于以上结果继续完成刚才的任务并给出清晰结论。", toolName, approvalID, previewOut)
+	if argsEdited {
+		resumePrompt = fmt.Sprintf("我已人工调整参数并批准你执行 `%s`（审批单 %s，实际执行参数：`%s`），真实执行结果如下：\n\n```\n%s\n```\n\n请基于以上结果继续完成刚才的任务并给出清晰结论。", toolName, approvalID, toolArgs, previewOut)
+	}
 	if guidance != "" {
 		resumePrompt += "\n补充要求：" + guidance
 	}
@@ -236,6 +264,7 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 		"approval_kind": apprKind,
 		"trust_key":     trustKey,
 		"trust_session": opts.TrustSession,
+		"args_edited":   argsEdited,
 		"status":        "approved",
 		"output":        output,
 		"resume_prompt": resumePrompt,
@@ -260,6 +289,7 @@ type SessionContextStats struct {
 	CompactionCount        int      `json:"compaction_count"`
 	UncompactedTurns       int      `json:"uncompacted_turns"`
 	LatestSummary          string   `json:"latest_summary"`
+	PinnedInstructions     string   `json:"pinned_instructions"`
 	TrustedTools           []string `json:"trusted_tools"`
 	MaxIterations          int      `json:"max_iterations"`
 	ApprovalPolicy         string   `json:"approval_policy"`
@@ -285,13 +315,16 @@ func (e *EinoAgentEngine) GetSessionContextStats(ctx context.Context, sessionID,
 	}
 
 	var compactedUntilSeq, compactionCount int
-	var compSummary string
+	var compSummary, pinnedInstr string
 	var trusted []string
 	if e.store != nil && sessionID != "" {
 		_ = e.store.Pool.QueryRow(ctx, `
-			SELECT COALESCE(compacted_until_seq, 0), COALESCE(context_summary, ''), COALESCE(trusted_tools, ARRAY[]::TEXT[])
+			SELECT COALESCE(compacted_until_seq, 0), COALESCE(context_summary, ''), COALESCE(trusted_tools, ARRAY[]::TEXT[]), COALESCE(pinned_instructions, '')
 			FROM sessions WHERE id=$1
-		`, sessionID).Scan(&compactedUntilSeq, &compSummary, &trusted)
+		`, sessionID).Scan(&compactedUntilSeq, &compSummary, &trusted, &pinnedInstr)
+		if strings.TrimSpace(pinnedInstr) != "" {
+			sysTokens += EstimateTextTokens(pinnedInstr) + 20
+		}
 		_ = e.store.Pool.QueryRow(ctx, `
 			SELECT COUNT(*) FROM session_events WHERE session_id=$1 AND event_type='compaction'
 		`, sessionID).Scan(&compactionCount)
@@ -358,6 +391,7 @@ func (e *EinoAgentEngine) GetSessionContextStats(ctx context.Context, sessionID,
 		CompactionCount:        compactionCount,
 		UncompactedTurns:       uncompactedTurns,
 		LatestSummary:          compSummary,
+		PinnedInstructions:     strings.TrimSpace(pinnedInstr),
 		TrustedTools:           trusted,
 		MaxIterations:          ag.MaxIterations,
 		ApprovalPolicy:         ag.ApprovalPolicy,

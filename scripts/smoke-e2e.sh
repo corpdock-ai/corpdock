@@ -1240,6 +1240,29 @@ if s111_id:
         c_db_forb == 403,
         f"got {c_db_forb}",
     )
+    c_pin_set, b_pin_set, _ = http_req(
+        "PUT",
+        f"/api/v1/sessions/{s111_id}/pinned-instructions",
+        token=t_admin,
+        body={"pinned_instructions": "所有金额保留两位小数"},
+    )
+    c_pin_forb, _, _ = http_req(
+        "PUT",
+        f"/api/v1/sessions/{s111_id}/pinned-instructions",
+        token=t_fin,
+        body={"pinned_instructions": "hijack"},
+    )
+    c_pin_clr, _, _ = http_req(
+        "PUT",
+        f"/api/v1/sessions/{s111_id}/pinned-instructions",
+        token=t_admin,
+        body={"pinned_instructions": ""},
+    )
+    check(
+        "PUT /api/v1/sessions/{id}/pinned-instructions saves, blocks cross-user (403) & clears zero-residue -> 200",
+        c_pin_set == 200 and "两位小数" in b_pin_set and c_pin_forb == 403 and c_pin_clr == 200,
+        f"set={c_pin_set} forb={c_pin_forb} clr={c_pin_clr}",
+    )
 else:
     check("context-stats smoke skipped (no admin sessions)", True)
 

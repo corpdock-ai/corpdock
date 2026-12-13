@@ -1190,6 +1190,10 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		sysPrompt += "\n\n> 当前为快速作答模式，请直奔结论、言简意赅，优先给出关键答案。"
 	}
 
+	if pinned := e.loadSessionPinnedInstructions(ctx, req.SessionID); pinned != "" {
+		sysPrompt += "\n\n<session_pinned_rules>\n以下为员工在本会话中显式固定的长期工作规则（永不因上下文压缩丢失，请每轮严格遵守）：\n" + pinned + "\n</session_pinned_rules>"
+	}
+
 	messages := []*schema.Message{schema.SystemMessage(sysPrompt)}
 	messages = append(messages, priorHistory...)
 	messages = append(messages, e.buildUserMessageWithImages(ctx, req, lm, emit))

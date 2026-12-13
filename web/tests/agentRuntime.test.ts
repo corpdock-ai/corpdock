@@ -9,6 +9,7 @@ import {
   formatTokenCount,
   parseSlashCompactCommand,
   parseSlashMaxCommand,
+  parseSlashPinCommand,
   summarizeToolArgs,
 } from '../src/lib/agentRuntime.ts'
 
@@ -133,4 +134,15 @@ test('extractLatestTodoPlan returns the newest todo_write plan with progress met
   assert.equal(plan?.doneCount, 1)
   assert.equal(plan?.items.length, 3)
   assert.equal(plan?.currentTask, '生成趋势图')
+})
+
+test('parseSlashPinCommand parses rule pinning and clearing cleanly', () => {
+  assert.deepEqual(parseSlashPinCommand('/pin 所有金额保留两位小数，单位万元'), {
+    isPin: true,
+    clear: false,
+    rule: '所有金额保留两位小数，单位万元',
+  })
+  assert.deepEqual(parseSlashPinCommand('/pin clear'), { isPin: true, clear: true, rule: '' })
+  assert.deepEqual(parseSlashPinCommand('/pin 清空'), { isPin: true, clear: true, rule: '' })
+  assert.deepEqual(parseSlashPinCommand('普通对话'), { isPin: false, clear: false, rule: '' })
 })

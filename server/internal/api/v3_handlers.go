@@ -533,6 +533,7 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 		ReviewNote   string `json:"review_note"`
 		TrustSession bool   `json:"trust_session"`
 		Guidance     string `json:"guidance"`
+		EditedArgs   string `json:"edited_args"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -559,6 +560,7 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 		ReviewerID:   body.ReviewerID,
 		TrustSession: body.TrustSession,
 		Guidance:     guidance,
+		EditedArgs:   body.EditedArgs,
 	})
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})

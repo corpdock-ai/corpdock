@@ -6,6 +6,7 @@ import {
   Download,
   Gauge,
   Loader2,
+  Pin,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -49,6 +50,9 @@ export default function ContextInspectorPopover({
   const [clearingTrust, setClearingTrust] = useState(false)
   const [focus, setFocus] = useState('')
   const [summaryOpen, setSummaryOpen] = useState(false)
+  const [pinOpen, setPinOpen] = useState(false)
+  const [pinDraft, setPinDraft] = useState('')
+  const [savingPin, setSavingPin] = useState(false)
   const [notice, setNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
 
@@ -64,6 +68,7 @@ export default function ContextInspectorPopover({
         `/api/v1/sessions/${encodeURIComponent(sessionId)}/context-stats${q}`,
       )
       setStats(data)
+      setPinDraft(data.pinned_instructions || '')
     } catch {
       // Ignore transient errors for newly-initialized empty sessions
     } finally {
@@ -142,6 +147,31 @@ export default function ContextInspectorPopover({
     }
   }
 
+  async function handleSavePin(nextValue: string) {
+    if (!sessionId || savingPin) return
+    setSavingPin(true)
+    setNotice(null)
+    try {
+      const res = await apiJSON<{ pinned_instructions: string }>(
+        `/api/v1/sessions/${encodeURIComponent(sessionId)}/pinned-instructions`,
+        {
+          method: 'PUT',
+          body: JSON.stringify({ pinned_instructions: nextValue.trim() }),
+        },
+      )
+      setPinDraft(res.pinned_instructions || '')
+      setNotice({
+        tone: 'ok',
+        text: res.pinned_instructions ? '已固定本会话规则（压缩历史永不丢失）' : '已清空本会话固定规则',
+      })
+      await fetchStats()
+    } catch (e: any) {
+      setNotice({ tone: 'err', text: e?.message || '保存固定规则失败' })
+    } finally {
+      setSavingPin(false)
+    }
+  }
+
   async function handleClearTrusted() {
     if (!sessionId || clearingTrust) return
     setClearingTrust(true)
@@ -205,6 +235,15 @@ export default function ContextInspectorPopover({
         <span className="font-mono text-[10.5px] font-medium">
           {stats ? `${usagePct}%` : '上下文'}
         </span>
+        {stats && stats.pinned_instructions && (
+          <span
+            className="hidden items-center gap-0.5 rounded bg-[#EEF7F3] px-1 py-0.2 text-[9.5px] font-medium text-[#0B7A56] lg:inline-flex"
+            title={`本会话固定规则：${stats.pinned_instructions}`}
+          >
+            <Pin className="h-2.5 w-2.5" />
+            固定规则
+          </span>
+        )}
         {stats && stats.trusted_tools && stats.trusted_tools.length > 0 && (
           <span
             className="hidden rounded bg-amber-100/90 px-1 py-0.2 text-[9.5px] font-medium text-amber-800 lg:inline"
@@ -357,7 +396,16 @@ export default function ContextInspectorPopover({
           )}
 
           {/* Session Trusted Tools */}
-          {stats && stats.trusted_tools && stats.trusted_tools.length > 0 && (
+          {stats && stats.pinned_instructions && (
+          <span
+            className="hidden items-center gap-0.5 rounded bg-[#EEF7F3] px-1 py-0.2 text-[9.5px] font-medium text-[#0B7A56] lg:inline-flex"
+            title={`本会话固定规则：${stats.pinned_instructions}`}
+          >
+            <Pin className="h-2.5 w-2.5" />
+            固定规则
+          </span>
+        )}
+        {stats && stats.trusted_tools && stats.trusted_tools.length > 0 && (
             <div className="mt-3 rounded-xl border border-amber-200/70 bg-amber-50/40 p-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-900">
@@ -386,6 +434,58 @@ export default function ContextInspectorPopover({
               </div>
             </div>
           )}
+
+          {/* Session Pinned Rules (Survives Context Compaction Intact!) */}
+          <div className="mt-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9]/70 p-2.5">
+            <button
+              type="button"
+              onClick={() => setPinOpen((v) => !v)}
+              className="flex w-full items-center justify-between text-left text-[11px] font-medium text-[#0B7A56]"
+            >
+              <span className="inline-flex items-center gap-1">
+                <Pin className="h-3 w-3 text-[#0D9468]" />
+                <span>本会话固定规则（压缩不丢失 · /pin）</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[10px]">
+                {stats?.pinned_instructions ? '已生效' : '未设置'}
+                {pinOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+              </span>
+            </button>
+            {pinOpen && (
+              <div className="mt-2 space-y-1.5">
+                <textarea
+                  id="context-pinned-rules"
+                  name="pinned_rules"
+                  aria-label="本会话固定工作规则"
+                  rows={2}
+                  value={pinDraft}
+                  onChange={(e) => setPinDraft(e.target.value)}
+                  placeholder="例：所有金额保留两位小数并用万元为单位；严禁提竞品名称..."
+                  className="w-full rounded-lg border border-[#C5E6D8] bg-white p-2 text-[11px] leading-relaxed text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none"
+                />
+                <div className="flex items-center justify-end gap-1.5">
+                  {stats?.pinned_instructions && (
+                    <button
+                      type="button"
+                      disabled={savingPin}
+                      onClick={() => handleSavePin('')}
+                      className="rounded-md px-2 py-1 text-[10.5px] text-[#71717A] hover:bg-white hover:text-rose-600"
+                    >
+                      清空
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={savingPin}
+                    onClick={() => handleSavePin(pinDraft)}
+                    className="rounded-md bg-[#0D9468] px-2.5 py-1 text-[10.5px] font-medium text-white hover:bg-[#0A7C57] disabled:opacity-50"
+                  >
+                    {savingPin ? '保存中...' : '保存固定规则'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           {/* Latest Compaction Summary Preview */}
           {stats?.latest_summary && (

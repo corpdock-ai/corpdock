@@ -82,6 +82,7 @@ func (s *Server) handleConfirmSessionAction(w http.ResponseWriter, r *http.Reque
 		Approved     bool   `json:"approved"`
 		TrustSession bool   `json:"trust_session"`
 		Guidance     string `json:"guidance"`
+		EditedArgs   string `json:"edited_args"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.ApprovalID) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "approval_id is required"})
@@ -120,9 +121,14 @@ func (s *Server) handleConfirmSessionAction(w http.ResponseWriter, r *http.Reque
 		ReviewerID:   reviewer,
 		TrustSession: body.TrustSession,
 		Guidance:     body.Guidance,
+		EditedArgs:   body.EditedArgs,
 	})
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		code := http.StatusInternalServerError
+		if strings.Contains(err.Error(), "合法 JSON") {
+			code = http.StatusBadRequest
+		}
+		writeJSON(w, code, map[string]string{"error": err.Error()})
 		return
 	}
 	act := "confirm_session_tool_reject"
@@ -151,6 +157,34 @@ func (s *Server) handleResetSessionTrustedTools(w http.ResponseWriter, r *http.R
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"session_id": sid, "trusted_tools": []string{}, "status": "cleared"})
+}
+
+// handleUpdateSessionPinnedInstructions saves or clears session-scoped pinned working rules (/pin)
+// that are injected into the system prompt on every turn and survive context compaction intact.
+func (s *Server) handleUpdateSessionPinnedInstructions(w http.ResponseWriter, r *http.Request) {
+	sid := r.PathValue("id")
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他员工会话的固定规则"})
+		return
+	}
+	var body struct {
+		PinnedInstructions string `json:"pinned_instructions"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	pinned := strings.TrimSpace(body.PinnedInstructions)
+	if r := []rune(pinned); len(r) > 2000 {
+		pinned = string(r[:2000])
+	}
+	_, err := s.store.Pool.Exec(r.Context(), `UPDATE sessions SET pinned_instructions=$2, updated_at=NOW() WHERE id=$1`, sid, pinned)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "update_session_pinned_rules", "session", sid, map[string]any{"length": len([]rune(pinned))})
+	writeJSON(w, http.StatusOK, map[string]any{"session_id": sid, "pinned_instructions": pinned})
 }
 
 // handleSessionDebugBundle exports a zero-secret forensic runtime diagnostic snapshot of a session
