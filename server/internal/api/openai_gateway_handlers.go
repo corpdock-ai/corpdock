@@ -618,7 +618,7 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 
 		streamedAny := false
 		var finalContent string
-		var promptToks, compToks int
+		var promptToks, compToks, cachedToks int
 		for ev := range evCh {
 			switch ev.Type {
 			case core.EventMessageDelta:
@@ -627,6 +627,16 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 					sendChunk(map[string]any{
 						"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
 						"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": ev.Content}, "finish_reason": nil}},
+					})
+				}
+			case core.EventApprovalRequired:
+				aid, _ := ev.Metadata["approval_id"].(string)
+				msg := fmt.Sprintf("操作已触发企业人工确认门控（审批单 `%s`）：%s。请在 CorpDock 企坞控制台或审批卡片放行后重试。", aid, ev.Content)
+				if !streamedAny {
+					streamedAny = true
+					sendChunk(map[string]any{
+						"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+						"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": msg}, "finish_reason": nil}},
 					})
 				}
 			case core.EventMessage:
@@ -641,6 +651,11 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 					compToks = v
 				} else if v, ok := ev.Metadata["completion_tokens"].(float64); ok {
 					compToks = int(v)
+				}
+				if v, ok := ev.Metadata["cached_tokens"].(int); ok {
+					cachedToks = v
+				} else if v, ok := ev.Metadata["cached_tokens"].(float64); ok {
+					cachedToks = int(v)
 				}
 			case core.EventError:
 				if !streamedAny && ev.Content != "" {
@@ -669,7 +684,10 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 				"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
 				"choices": []map[string]any{},
 				"usage": map[string]any{
-					"prompt_tokens": promptToks, "completion_tokens": compToks, "total_tokens": promptToks + compToks,
+					"prompt_tokens":        promptToks,
+					"completion_tokens":    compToks,
+					"total_tokens":         promptToks + compToks,
+					"prompt_tokens_details": map[string]any{"cached_tokens": cachedToks},
 				},
 			})
 		}
@@ -681,8 +699,8 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Non-streaming OpenAI JSON response
-	var finalContent, errText string
-	var promptToks, compToks int
+	var finalContent, errText, pendingApprovalID string
+	var promptToks, compToks, cachedToks int
 	toolsUsed := make([]string, 0)
 	seenTools := map[string]bool{}
 	citationsCount := 0
@@ -692,6 +710,12 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 			if ev.Content != "" && !seenTools[ev.Content] {
 				seenTools[ev.Content] = true
 				toolsUsed = append(toolsUsed, ev.Content)
+			}
+		case core.EventApprovalRequired:
+			aid, _ := ev.Metadata["approval_id"].(string)
+			pendingApprovalID = aid
+			if finalContent == "" {
+				finalContent = fmt.Sprintf("操作已触发企业人工确认门控（审批单 `%s`）：%s。请在 CorpDock 企坞控制台或审批卡片放行后重试。", aid, ev.Content)
 			}
 		case core.EventMessage:
 			finalContent = ev.Content
@@ -711,6 +735,11 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 			} else if v, ok := ev.Metadata["completion_tokens"].(float64); ok {
 				compToks = int(v)
 			}
+			if v, ok := ev.Metadata["cached_tokens"].(int); ok {
+				cachedToks = v
+			} else if v, ok := ev.Metadata["cached_tokens"].(float64); ok {
+				cachedToks = int(v)
+			}
 		case core.EventError:
 			errText = ev.Content
 		}
@@ -718,6 +747,16 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 	if finalContent == "" && errText != "" {
 		writeOpenAIError(w, http.StatusBadGateway, errText, "server_error", "agent_error")
 		return
+	}
+	cdMeta := map[string]any{
+		"session_id":      sessionID,
+		"user_id":         authKey.UserID,
+		"department":      authKey.Principal.DepartmentName,
+		"tools_used":      toolsUsed,
+		"citations_count": citationsCount,
+	}
+	if pendingApprovalID != "" {
+		cdMeta["pending_approval_id"] = pendingApprovalID
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id":      completionID,
@@ -732,16 +771,11 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 			},
 		},
 		"usage": map[string]any{
-			"prompt_tokens":     promptToks,
-			"completion_tokens": compToks,
-			"total_tokens":      promptToks + compToks,
+			"prompt_tokens":         promptToks,
+			"completion_tokens":     compToks,
+			"total_tokens":          promptToks + compToks,
+			"prompt_tokens_details": map[string]any{"cached_tokens": cachedToks},
 		},
-		"corpdock_meta": map[string]any{
-			"session_id":      sessionID,
-			"user_id":         authKey.UserID,
-			"department":      authKey.Principal.DepartmentName,
-			"tools_used":      toolsUsed,
-			"citations_count": citationsCount,
-		},
+		"corpdock_meta": cdMeta,
 	})
 }

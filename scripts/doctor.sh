@@ -51,6 +51,21 @@ except Exception as e:
     print(f"[!] 获取驱动列表失败: {e}")
 
 try:
+    tc = get_json("/api/v1/tools/catalog", admin=True)
+    tools = tc.get("items") or []
+    has_sub = any(t.get("id") == "delegate_subagent" for t in tools)
+    print(f"[✓] Agent 工具集  : {len(tools)} 个内置工具就绪 (只读子专家 delegate_subagent={'OK' if has_sub else 'MISSING'})")
+except Exception as e:
+    print(f"[!] 获取内置工具清单失败: {e}")
+
+try:
+    bs = get_json("/api/v1/billing/summary", admin=True)
+    tot = bs.get("totals") or {}
+    print(f"[✓] KV 缓存效率   : 命中 {tot.get('cached_tokens', 0):,} / {tot.get('prompt_tokens', 0):,} prompt tok ({tot.get('cache_hit_pct', 0)}%)")
+except Exception as e:
+    print(f"[!] 获取 KV 缓存统计失败: {e}")
+
+try:
     c = get_json("/api/v1/security/compliance-report", admin=True)
     print(f"[✓] AI 安全合规   : {c.get('score')}/100 ({c.get('grade')} 级) · 7 维实时审计就绪")
 except Exception as e:
