@@ -826,6 +826,27 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskA
                       </button>
                       <button
                         type="button"
+                        onClick={() => {
+                          const esc = (s: string) =>
+                            s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                          const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${esc(activePage.title)} - 企坞离线员工手册</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:820px;margin:32px auto;padding:0 24px;color:#18181B;line-height:1.8;background:#FAFAFA}.card{background:#FFF;border:1px solid #E5E7EB;border-radius:16px;padding:32px 36px;box-shadow:0 2px 12px rgba(0,0,0,.03)}h1{font-size:24px;margin:0 0 8px;color:#18181B;border-bottom:2px solid #0D9468;padding-bottom:10px}.meta{font-size:12px;color:#71717A;margin-bottom:20px}pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:#F8F9FA;padding:18px 20px;border-radius:10px;border:1px solid #EAECEF}.foot{margin-top:24px;text-align:center;font-size:11.5px;color:#A1A1AA}</style></head><body><div class="card"><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 离线团队文档 · 版本 v${activePage.revision} · 维护人：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><pre>${esc(activePage.content_md || '')}</pre></div><div class="foot">由企坞（CorpDock）企业级 AI 办公工作台导出，可离线阅读与传阅</div></body></html>`
+                          const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+                          const url = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = url
+                          a.download = `${(activePage.slug || activePage.title || 'wiki-handbook').replace(/[^\w\u4e00-\u9fa5-]+/g, '-')}.html`
+                          a.click()
+                          URL.revokeObjectURL(url)
+                          notify(`已导出离线员工手册 HTML：《${activePage.title}》`)
+                        }}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                        title="导出单文件离线 HTML 手册，无需登录即可直接打开或发群传阅"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        离线 HTML
+                      </button>
+                      <button
+                        type="button"
                         onClick={startEdit}
                         className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
                       >

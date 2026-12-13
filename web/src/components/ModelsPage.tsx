@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
   Code2,
+  Download,
   Edit3,
   Filter,
   HelpCircle,
@@ -21,6 +22,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { DepartmentItem, KBItem, ModelItem, UserItem, apiJSON } from '../lib/api'
+import { formatArenaMarkdownReport } from '../lib/arenaReport'
 import PolicyManagerPanel from './PolicyManagerPanel'
 import RichMarkdown from './RichMarkdown'
 
@@ -1076,11 +1078,41 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               {/* Side-by-Side Comparison Cards */}
               {arenaData && (
                 <div className="space-y-3 pt-1">
-                  {arenaData.rag_citations && arenaData.rag_citations.length > 0 && (
-                    <div className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3]/60 px-3 py-2 text-[11px] text-[#0B7A56]">
-                      已为所有模型注入相同企业知识库参考片段（命中：{Array.from(new Set(arenaData.rag_citations)).join('、')}）
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {arenaData.rag_citations && arenaData.rag_citations.length > 0 ? (
+                      <div className="flex-1 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3]/60 px-3 py-2 text-[11px] text-[#0B7A56]">
+                        已为所有模型注入相同企业知识库参考片段（命中：{Array.from(new Set(arenaData.rag_citations)).join('、')}）
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-[#86909C]">
+                        已完成 {arenaData.results.length} 个模型同题并发横评
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const md = formatArenaMarkdownReport({
+                          prompt: arenaPrompt,
+                          rag_citations: arenaData.rag_citations,
+                          fastest_model_id: arenaData.fastest_model_id,
+                          cheapest_model_id: arenaData.cheapest_model_id,
+                          results: arenaData.results,
+                        })
+                        const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+                        const url = URL.createObjectURL(blob)
+                        const a = document.createElement('a')
+                        a.href = url
+                        a.download = `corpdock-model-arena-${new Date().toISOString().slice(0, 10)}.md`
+                        a.click()
+                        URL.revokeObjectURL(url)
+                        notify('多模型同题选型评估报告（Markdown）已导出')
+                      }}
+                      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      导出评估报告 (.md)
+                    </button>
+                  </div>
                   <div className={`grid gap-4 ${arenaData.results.length === 1 ? 'grid-cols-1' : arenaData.results.length === 2 ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
                     {arenaData.results.map((r) => (
                       <div key={r.id} className="flex flex-col rounded-xl border border-[#E5E7EB] bg-[#FAFAFA] p-4">

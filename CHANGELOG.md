@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.134] - 2026-12-13
+
+### Added
+- **多模型擂台一键导出选型评估报告（`.md`）**：新增纯函数报告引擎 `arenaReport.ts` 与「导出评估报告 (.md)」按钮，自动汇总多模型耗时、Token、预估费用（CNY）、⚡ 最快 / 💰 最省标记、同步注入的知识库出处与各模型完整回答，方便 IT/管理层选型留档。
+- **团队文档一键导出单文件离线 HTML 员工手册**：在「团队文档」顶栏新增「离线 HTML」按钮，生成免登录可直接在手机/电脑打开传阅的精美单文件手册。
+- **前端单元测试扩充至 12 项**：新增 `web/tests/arenaReport.test.ts`（4 项边界用例），覆盖多模型对比标记、引用去重、单模型降级与异常容错格式化。
+
 ## [0.1.133] - 2026-12-13
 
 ### Added
