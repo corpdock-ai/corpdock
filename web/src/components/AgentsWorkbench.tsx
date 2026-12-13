@@ -73,6 +73,7 @@ interface Props {
   connectors: ConnectorItem[]
   kbs: KBItem[]
   channels: ChannelConfigItem[]
+  currentUserRole?: string
   initialAgentId?: string
   onConsumedInitial?: () => void
   onStartChatWithAgent?: (agentId: string) => void
@@ -95,11 +96,13 @@ export default function AgentsWorkbench({
   connectors,
   kbs,
   channels,
+  currentUserRole,
   initialAgentId,
   onConsumedInitial,
   onStartChatWithAgent,
   onReload,
 }: Props) {
+  const canManageAgents = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [dispatchChannels, setDispatchChannels] = useState<string[]>(['feishu', 'dingtalk', 'wecom'])
   const [dispatchNote, setDispatchNote] = useState('')
@@ -580,34 +583,38 @@ export default function AgentsWorkbench({
                 }
               }}
             />
-            <button
-              type="button"
-              onClick={() => document.getElementById('agent-blueprint-import-input')?.click()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
-              title="导入零密钥助手蓝图 JSON 快速复用提示词与工具配置"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              导入蓝图
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAiDraftResult(null)
-                setShowAiDraftModal(true)
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56] transition hover:bg-[#DFF0E8]"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              一句话创建助手
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0B7A56]"
-            >
-              <Plus className="h-4 w-4" />
-              新建助手
-            </button>
+            {canManageAgents && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => document.getElementById('agent-blueprint-import-input')?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  title="导入零密钥助手蓝图 JSON 快速复用提示词与工具配置"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  导入蓝图
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAiDraftResult(null)
+                    setShowAiDraftModal(true)
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56] transition hover:bg-[#DFF0E8]"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  一句话创建助手
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0B7A56]"
+                >
+                  <Plus className="h-4 w-4" />
+                  新建助手
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -1199,24 +1206,28 @@ export default function AgentsWorkbench({
                 {toast}
               </span>
             )}
-            <select
-              id="ag-publish-scope"
-              name="agent_publish_scope"
-              aria-label="企业下发可见范围"
-              value={editPublishScope}
-              onChange={(e) => handleSavePublishScope(e.target.value)}
-              className="rounded-lg border border-[#D9DEE8] bg-white px-2.5 py-1.5 text-xs text-[#1D2129]"
-            >
-              <option value="all">企业下发：全员可见</option>
-              <option value="specific_depts">企业下发：指定部门可见</option>
-              <option value="none">企业下发：仅管理员调试</option>
-            </select>
-            <button
-              onClick={() => setShowNewVerModal(true)}
-              className="rounded-lg bg-[#0D9468] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
-            >
-              发布新版本
-            </button>
+            {canManageAgents && (
+              <>
+                <select
+                  id="ag-publish-scope"
+                  name="agent_publish_scope"
+                  aria-label="企业下发可见范围"
+                  value={editPublishScope}
+                  onChange={(e) => handleSavePublishScope(e.target.value)}
+                  className="rounded-lg border border-[#D9DEE8] bg-white px-2.5 py-1.5 text-xs text-[#1D2129]"
+                >
+                  <option value="all">企业下发：全员可见</option>
+                  <option value="specific_depts">企业下发：指定部门可见</option>
+                  <option value="none">企业下发：仅管理员调试</option>
+                </select>
+                <button
+                  onClick={() => setShowNewVerModal(true)}
+                  className="rounded-lg bg-[#0D9468] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
+                >
+                  发布新版本
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -2184,20 +2195,26 @@ export default function AgentsWorkbench({
               </div>
             )}
 
-            <div className="mt-auto flex items-center gap-2.5 border-t border-[#F1F5F9] pt-4">
-              <button
-                onClick={handleSaveConfig}
-                className="rounded-lg bg-[#0D9468] px-5 py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
-              >
-                保存配置
-              </button>
-              <button
-                onClick={() => setShowNewVerModal(true)}
-                className="rounded-lg border border-[#EAECEF] bg-white px-4 py-2 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
-              >
-                保存并发布新版本
-              </button>
-            </div>
+            {canManageAgents ? (
+              <div className="mt-auto flex items-center gap-2.5 border-t border-[#F1F5F9] pt-4">
+                <button
+                  onClick={handleSaveConfig}
+                  className="rounded-lg bg-[#0D9468] px-5 py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
+                >
+                  保存配置
+                </button>
+                <button
+                  onClick={() => setShowNewVerModal(true)}
+                  className="rounded-lg border border-[#EAECEF] bg-white px-4 py-2 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                >
+                  保存并发布新版本
+                </button>
+              </div>
+            ) : (
+              <div className="mt-auto border-t border-[#F1F5F9] pt-3 text-[11px] text-[#86909C]">
+                当前为普通员工只读视角，可在右侧实时体验「效果测试」；如需调整运行参数或发布版本请联系部门/企业管理员。
+              </div>
+            )}
           </div>
 
           {/* Right Live Debug Chat Column (Exact Screenshot 2!) */}
@@ -2205,6 +2222,7 @@ export default function AgentsWorkbench({
             <AgentChatPanel
               agent={selectedAgent}
               modelProviderId={editModelId}
+              currentUserRole={currentUserRole}
               sessionId={debugSessionId}
               onSessionChange={setDebugSessionId}
               events={debugEvents}

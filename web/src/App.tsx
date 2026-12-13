@@ -1219,6 +1219,7 @@ export default function App() {
               connectors={connectors}
               kbs={kbs}
               channels={channels}
+              currentUserRole={currentUser?.role}
               initialAgentId={jumpTarget?.agentId}
               onConsumedInitial={() => setJumpTarget(null)}
               onStartChatWithAgent={(agentId) => {
