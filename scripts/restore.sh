@@ -10,8 +10,23 @@ if [[ $# -lt 1 ]]; then
   exit 1
 fi
 
-BACKUP_DIR="$1"
-MODE="${2:---dry-run}"
+BACKUP_DIR=""
+MODE="--dry-run"
+for arg in "$@"; do
+  case "${arg}" in
+    --dry-run|--yes) MODE="${arg}" ;;
+    *)
+      if [[ -z "${BACKUP_DIR}" ]]; then
+        BACKUP_DIR="${arg}"
+      fi
+      ;;
+  esac
+done
+
+if [[ -z "${BACKUP_DIR}" ]]; then
+  echo "Usage: $0 <backup_dir> [--dry-run | --yes]"
+  exit 1
+fi
 PG_CONTAINER="${PG_CONTAINER:-corpdock-postgres}"
 PG_USER="${PG_USER:-corpdock}"
 PG_DB="${PG_DB:-corpdock}"
