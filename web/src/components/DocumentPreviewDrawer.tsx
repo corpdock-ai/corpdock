@@ -21,6 +21,7 @@ import RichMarkdown from './RichMarkdown'
 interface Props {
   kbId: string
   docId: string | null
+  canManageDocs?: boolean
   onClose: () => void
   onOpenChunks?: () => void
   onOpenRechunk?: () => void
@@ -30,6 +31,7 @@ interface Props {
 export default function DocumentPreviewDrawer({
   kbId,
   docId,
+  canManageDocs = true,
   onClose,
   onOpenChunks,
   onOpenRechunk,
@@ -183,7 +185,7 @@ export default function DocumentPreviewDrawer({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
-            {doc && !editing && (
+            {canManageDocs && doc && !editing && (
               <button
                 type="button"
                 onClick={() => {
@@ -200,7 +202,7 @@ export default function DocumentPreviewDrawer({
                 制度复核
               </button>
             )}
-            {doc && tab === 'markdown' && !editing && (
+            {canManageDocs && doc && tab === 'markdown' && !editing && (
               <button
                 type="button"
                 onClick={() => {

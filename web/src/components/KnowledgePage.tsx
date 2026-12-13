@@ -991,21 +991,25 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
               <Download className="h-3.5 w-3.5" />
               导出 ZIP
             </button>
-            <button
-              onClick={() => openEditWizard(selectedKB)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
-            >
-              <Settings2 className="h-3.5 w-3.5" />
-              知识库设置（10 标签向导）
-            </button>
-            <button
-              onClick={() => reindexVectors(selectedKB.id)}
-              disabled={reindexing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
-              {reindexing ? '向量化中...' : '本库向量重索引'}
-            </button>
+            {isAdmin && (
+              <>
+                <button
+                  onClick={() => openEditWizard(selectedKB)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                >
+                  <Settings2 className="h-3.5 w-3.5" />
+                  知识库设置（10 标签向导）
+                </button>
+                <button
+                  onClick={() => reindexVectors(selectedKB.id)}
+                  disabled={reindexing}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
+                  {reindexing ? '向量化中...' : '本库向量重索引'}
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -1295,29 +1299,33 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                       <Tag className="h-3 w-3" />
                       批量打标
                     </button>
-                    <button
-                      type="button"
-                      disabled={batchBusy}
-                      onClick={() => {
-                        const firstOther = kbs.find((k) => k.id !== selectedKB.id)
-                        setMoveTargetKBId(firstOther?.id || '')
-                        setMoveMode('move')
-                        setShowMoveDocsModal(true)
-                      }}
-                      className="inline-flex items-center gap-1 rounded-md border border-[#0D9468]/30 bg-white px-2 py-0.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
-                    >
-                      <ArrowRightLeft className="h-3 w-3" />
-                      移动/复制
-                    </button>
-                    <button
-                      type="button"
-                      disabled={batchBusy}
-                      onClick={batchDeleteSelectedDocs}
-                      className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-rose-700 disabled:opacity-50"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      批量删除
-                    </button>
+                    {isAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={batchBusy}
+                          onClick={() => {
+                            const firstOther = kbs.find((k) => k.id !== selectedKB.id)
+                            setMoveTargetKBId(firstOther?.id || '')
+                            setMoveMode('move')
+                            setShowMoveDocsModal(true)
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#0D9468]/30 bg-white px-2 py-0.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                        >
+                          <ArrowRightLeft className="h-3 w-3" />
+                          移动/复制
+                        </button>
+                        <button
+                          type="button"
+                          disabled={batchBusy}
+                          onClick={batchDeleteSelectedDocs}
+                          className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          批量删除
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => setSelectedDocIds([])}
@@ -2776,6 +2784,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             <DocumentPreviewDrawer
               kbId={previewDoc.kb_id || selectedKB.id}
               docId={previewDoc.id}
+              canManageDocs={isAdmin}
               onClose={() => setPreviewDoc(null)}
               onUpdated={() => {
                 loadDocs(selectedKB.id)
@@ -2875,14 +2884,16 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             <Layers className="h-3.5 w-3.5" />
             检索设置
           </button>
-          <button
-            onClick={() => reindexVectors()}
-            disabled={reindexing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
-            {reindexing ? '向量化中...' : '全库重索引'}
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => reindexVectors()}
+              disabled={reindexing}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
+              {reindexing ? '向量化中...' : '全库重索引'}
+            </button>
+          )}
           <button
             onClick={openCreateWizard}
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56]"

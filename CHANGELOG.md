@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.117] - 2026-12-13
+
+### 角色体验与无障碍精修
+- **普通员工（`member`）知识库只读界面纯净收口**：基于三角色实机巡检，按角色隐藏仅限主管/超管操作的「全库重索引 / 本库向量重索引 / 知识库设置 / 跨库移动 / 批量删除 / 在线编辑 / 制度复核」按钮，杜绝普通员工误点触发 403 报错。
+- **工具箱「效果评测」无障碍补齐**：为评测集列表删除图标补齐 `aria-label` 与 `title`，实现全站 0 无标签图标按钮与移动端 `375px` 零水平溢出。
+
 ## [0.1.116] - 2026-12-13
 
 ### 新增功能与测试加固

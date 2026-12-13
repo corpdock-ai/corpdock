@@ -609,6 +609,8 @@ export default function EvalWorkbench() {
                     <div className="min-w-0 font-semibold text-[#1D2129]">{s.name}</div>
                     <button
                       type="button"
+                      aria-label={`删除评测集 ${s.name}`}
+                      title={`删除评测集 ${s.name}`}
                       onClick={(e) => {
                         e.stopPropagation()
                         deleteSuite(s)
