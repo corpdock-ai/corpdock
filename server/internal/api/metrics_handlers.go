@@ -101,7 +101,7 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 
 	b.WriteString("# HELP corpdock_build_info Static build metadata for CorpDock server.\n")
 	b.WriteString("# TYPE corpdock_build_info gauge\n")
-	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.156", runtime.Version())
+	fmt.Fprintf(&b, "corpdock_build_info{version=%q,go_version=%q} 1\n", "0.1.157", runtime.Version())
 
 	b.WriteString("# HELP corpdock_uptime_seconds Server uptime in seconds.\n")
 	b.WriteString("# TYPE corpdock_uptime_seconds gauge\n")
@@ -244,4 +244,130 @@ func (s *Server) handlePrometheusMetrics(w http.ResponseWriter, r *http.Request)
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(b.String()))
+}
+
+// handleSystemTelemetry exposes structured real-time runtime, HTTP, cache, DB pool, and 7-day AI latency telemetry
+// for the built-in zero-Grafana Enterprise Observability Dashboard (dept_admin+).
+func (s *Server) handleSystemTelemetry(w http.ResponseWriter, r *http.Request) {
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+
+	uptimeSec := 0.0
+	var inFlight int64
+	var req2xx, req4xx, req5xx, reqOther, durUs, durCnt uint64
+	if s.httpMetrics != nil {
+		uptimeSec = time.Since(s.httpMetrics.startedAt).Seconds()
+		inFlight = s.httpMetrics.inFlight.Load()
+		req2xx = s.httpMetrics.requests2xx.Load()
+		req4xx = s.httpMetrics.requests4xx.Load()
+		req5xx = s.httpMetrics.requests5xx.Load()
+		reqOther = s.httpMetrics.requestsOther.Load()
+		durUs = s.httpMetrics.durationMicrosTotal.Load()
+		durCnt = s.httpMetrics.durationCount.Load()
+	}
+	totalReq := req2xx + req4xx + req5xx + reqOther
+	avgLatMs := 0.0
+	if durCnt > 0 {
+		avgLatMs = (float64(durUs) / float64(durCnt)) / 1000.0
+	}
+	errRatePct := 0.0
+	if totalReq > 0 {
+		errRatePct = (float64(req5xx) / float64(totalReq)) * 100.0
+	}
+
+	activeRuns := 0
+	if s.runHub != nil {
+		activeRuns = s.runHub.ActiveCount()
+	}
+	retryStats := drivers.SnapshotLLMRetryStats()
+	embStats := drivers.SnapshotQueryEmbeddingCacheStats()
+	embTotal := embStats.Hits + embStats.Coalesced + embStats.Misses
+	embHitPct := 0.0
+	if embTotal > 0 {
+		embHitPct = (float64(embStats.Hits+embStats.Coalesced) / float64(embTotal)) * 100.0
+	}
+
+	dbPool := map[string]any{"acquired": 0, "idle": 0, "total": 0, "max": 0}
+	dailyTraces := make([]map[string]any, 0)
+	if s.store != nil && s.store.Pool != nil {
+		st := s.store.Pool.Stat()
+		dbPool = map[string]any{
+			"acquired": st.AcquiredConns(),
+			"idle":     st.IdleConns(),
+			"total":    st.TotalConns(),
+			"max":      st.MaxConns(),
+		}
+		rows, err := s.store.Pool.Query(r.Context(), `
+			SELECT TO_CHAR(DATE_TRUNC('day', created_at), 'MM-DD') AS day_label,
+			       COUNT(*) AS queries,
+			       ROUND(COALESCE(AVG(latency_ms), 0))::INT AS avg_ms,
+			       ROUND(COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY latency_ms), 0))::INT AS p95_ms,
+			       COALESCE(SUM(total_tokens), 0)::BIGINT AS tokens
+			FROM traces
+			WHERE created_at >= NOW() - INTERVAL '7 days'
+			GROUP BY DATE_TRUNC('day', created_at)
+			ORDER BY DATE_TRUNC('day', created_at) ASC
+		`)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var day string
+				var qCnt, avgMs, p95Ms int
+				var toks int64
+				if rows.Scan(&day, &qCnt, &avgMs, &p95Ms, &toks) == nil {
+					dailyTraces = append(dailyTraces, map[string]any{
+						"date":           day,
+						"queries":        qCnt,
+						"avg_latency_ms": avgMs,
+						"p95_latency_ms": p95Ms,
+						"tokens":         toks,
+					})
+				}
+			}
+		}
+	}
+
+	lastGCPauseMs := 0.0
+	if ms.NumGC > 0 {
+		lastGCPauseMs = float64(ms.PauseNs[(ms.NumGC+255)%256]) / 1e6
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"runtime": map[string]any{
+			"go_version":      runtime.Version(),
+			"uptime_seconds":  int64(uptimeSec),
+			"goroutines":      runtime.NumGoroutine(),
+			"heap_alloc_mb":   float64(ms.Alloc) / (1024 * 1024),
+			"sys_mb":          float64(ms.Sys) / (1024 * 1024),
+			"gc_cycles":       ms.NumGC,
+			"last_gc_pause_ms": lastGCPauseMs,
+		},
+		"http": map[string]any{
+			"in_flight":      inFlight,
+			"requests_2xx":   req2xx,
+			"requests_4xx":   req4xx,
+			"requests_5xx":   req5xx,
+			"total_requests": totalReq,
+			"avg_latency_ms": avgLatMs,
+			"error_rate_pct": errRatePct,
+		},
+		"agent_runs": map[string]any{
+			"active_runs": activeRuns,
+		},
+		"llm_retries": map[string]any{
+			"attempted": retryStats.RetriesTotal,
+			"succeeded": retryStats.SucceededTotal,
+			"exhausted": retryStats.ExhaustedTotal,
+		},
+		"embed_cache": map[string]any{
+			"hits":         embStats.Hits,
+			"coalesced":    embStats.Coalesced,
+			"misses":       embStats.Misses,
+			"entries":      embStats.Entries,
+			"hit_rate_pct": embHitPct,
+		},
+		"db_pool":      dbPool,
+		"daily_traces": dailyTraces,
+		"sampled_at":   time.Now().Format(time.RFC3339),
+	})
 }

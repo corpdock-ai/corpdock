@@ -716,6 +716,18 @@ check("admin GET /api/v1/approvals/policy returns SLA & write-approval flags -> 
 c, b, _ = http_req("POST", "/api/v1/approvals/batch-decide", token=t_admin, body={"ids": [], "approved": True})
 check("batch approval rejects empty selection cleanly -> 400", c == 400, f"got {c}")
 
+# 16f. Sprint 67: Live System Observability & Performance Telemetry Dashboard
+c, b, _ = http_req("GET", "/api/v1/system/telemetry", token=t_fin)
+check("member blocked viewing system telemetry dashboard -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/system/telemetry", token=t_admin)
+tel = json.loads(b) if c == 200 else {}
+check(
+    "admin GET /api/v1/system/telemetry returns Go runtime, HTTP latency, PG pool & embed cache -> 200",
+    c == 200 and "runtime" in tel and "http" in tel and "db_pool" in tel and "embed_cache" in tel,
+    f"status={c}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

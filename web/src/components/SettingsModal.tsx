@@ -46,6 +46,7 @@ const ModelsPage = lazy(() => import('./ModelsPage'))
 const ParserEngineSettingsPanel = lazy(() => import('./ParserEngineSettingsPanel'))
 const SecurityCenterPage = lazy(() => import('./SecurityCenterPage'))
 const StorageCenterPage = lazy(() => import('./StorageCenterPage'))
+const SystemTelemetryPanel = lazy(() => import('./SystemTelemetryPanel'))
 const TracesPage = lazy(() => import('./TracesPage'))
 const WebSearchSettingsPanel = lazy(() => import('./WebSearchSettingsPanel'))
 
@@ -1284,6 +1285,11 @@ export default function SettingsModal({
                         </div>
                       </div>
                     )}
+                    {/* Live Zero-Grafana System Observability & Performance Telemetry Dashboard */}
+                    <Suspense fallback={null}>
+                      <SystemTelemetryPanel />
+                    </Suspense>
+
                     {/* Prometheus / OpenMetrics Endpoint Strip (v0.1.32) */}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAECEF] bg-white px-3.5 py-2.5 text-[11px]">
                       <div className="min-w-0">

@@ -113,6 +113,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				path == "/api/v1/runtimes" ||
 				path == "/api/v1/system/diagnostics" ||
 				path == "/api/v1/system/metrics" ||
+				path == "/api/v1/system/telemetry" ||
 				path == "/api/v1/enterprise/executive-summary" ||
 				path == "/api/v1/knowledge-bases/gaps" ||
 				path == "/api/v1/security/compliance-report" ||
