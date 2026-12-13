@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.93] - 2026-12-13
+### SMB Enterprise Innovations — Executive ROI Cockpit, Knowledge Gap Radar, 1-Click Department Starter Packs & Page-Aware Copilot
+- **Executive ROI & Savings Cockpit (`GET /api/v1/enterprise/executive-summary`, `ExecutiveDashboardPage.tsx`)**: Role-scoped (`super_admin` / `dept_admin`) enterprise governance cockpit tracking real SaaS-vs-API monthly & annual savings (vs 198 CNY/seat benchmark), 30-day team adoption rate, satisfaction & latency, security blocks/DLP redactions/disabled accounts, department budget health bars, top agents, and a 14-day daily trend chart.
+- **Knowledge Gap Radar → 1-Click FAQ (`GET /api/v1/knowledge-bases/gaps`, `ExecutiveDashboardPage.tsx`)**: Automatically mines 👎 negative-feedback traces and unanswered knowledge queries so admins can convert gaps directly into curated FAQ entries with one click.
+- **1-Click Department Starter Packs (`GET /api/v1/portal/starter-packs`, `POST /api/v1/portal/starter-packs/{id}/install`, `EmployeePortalPage.tsx`)**: 4 idempotent SMB department packs (`人事行政 / 财务报销 / 销售拓客 / 研发效能`) that provision a ready-to-use department Agent + `/` slash command in one click.
+- **Page-Aware Platform Copilot Drawer (`PlatformCopilotDrawer.tsx`, `App.tsx`)**: Accessible from the sidebar `✨` button on every workspace view, adapting quick prompts and shortcuts to the current page with an embedded live compact chat.
+
 ## [0.1.92] - 2026-12-13
 ### Chat & Knowledge UX Leap — Inline Web Search, 3-Level Thinking, Multi-Turn Question Outline, KB Image Gallery & Onboarding Tour
 - **Chat Composer & Navigation Upgrades (`AgentChatPanel.tsx`, `eino_agent.go`)**: Vertically balanced centered empty-state welcome canvas, inline `🌐 联网` toggle (`enable_web_search`), 3-level thinking effort selector (`快速作答 / 自动思考 / 深度思考` mapped to `low / auto / high`), and floating multi-turn Question Outline (`大纲 · N 轮`) for 1-click jump navigation in long conversations.

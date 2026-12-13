@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   Sliders,
   Sparkles,
+  TrendingUp,
   Users,
   X,
 } from 'lucide-react'
@@ -36,6 +37,7 @@ const AssetsPage = lazy(() => import('./AssetsPage'))
 const BillingPage = lazy(() => import('./BillingPage'))
 const CommandsMemoryPage = lazy(() => import('./CommandsMemoryPage'))
 const EnterprisePage = lazy(() => import('./EnterprisePage'))
+const ExecutiveDashboardPage = lazy(() => import('./ExecutiveDashboardPage'))
 const ModelsPage = lazy(() => import('./ModelsPage'))
 const ParserEngineSettingsPanel = lazy(() => import('./ParserEngineSettingsPanel'))
 const SecurityCenterPage = lazy(() => import('./SecurityCenterPage'))
@@ -109,6 +111,7 @@ const SETTINGS_GROUPS: Array<{
   {
     title: '企业治理',
     items: [
+      { id: 'executive', label: '经营驾驶舱', icon: TrendingUp, minRole: 'dept_admin' },
       { id: 'org', label: '组织与三端账号', icon: Users, minRole: 'dept_admin' },
       { id: 'billing', label: '计费与企业积分', icon: Coins, minRole: 'dept_admin' },
       { id: 'security', label: '安全与权限策略', icon: ShieldCheck, minRole: 'dept_admin' },
@@ -527,6 +530,7 @@ export default function SettingsModal({
             )}
 
             {/* 3. ENTERPRISE GOVERNANCE */}
+            {section === 'executive' && <ExecutiveDashboardPage kbs={kbs} />}
             {section === 'org' && (
               <EnterprisePage section="org" agents={agents} models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
             )}
@@ -892,7 +896,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.92'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.93'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>

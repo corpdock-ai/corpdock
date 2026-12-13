@@ -2,12 +2,16 @@ import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   Bot,
+  CheckCircle2,
   Database,
+  Loader2,
+  Package,
   Search,
   Slash,
   Sparkles,
   Star,
   Terminal,
+  TrendingUp,
 } from 'lucide-react'
 import {
   AgentItem,
@@ -18,11 +22,29 @@ import {
   apiJSON,
 } from '../lib/api'
 
+interface StarterPack {
+  id: string
+  name: string
+  department: string
+  tagline: string
+  color: string
+  agent_slug: string
+  agent_name: string
+  agent_desc: string
+  command_name: string
+  command_desc: string
+  sandbox_enabled: boolean
+  installed: boolean
+}
+
 interface Props {
   agents: AgentItem[]
   skills: SkillItem[]
   kbs: KBItem[]
   departments: DepartmentItem[]
+  currentUserRole?: string
+  onOpenExecutive?: () => void
+  onReloadGlobal?: () => void
   onLaunchChat: (opts: {
     agentId?: string
     prompt?: string
@@ -36,12 +58,62 @@ export default function EmployeePortalPage({
   skills,
   kbs,
   departments,
+  currentUserRole,
+  onOpenExecutive,
+  onReloadGlobal,
   onLaunchChat,
 }: Props) {
   const [deptFilter, setDeptFilter] = useState('dept-root')
   const [keyword, setKeyword] = useState('')
   const [commands, setCommands] = useState<CustomCommandItem[]>([])
   const [featuredSkills, setFeaturedSkills] = useState<any[]>([])
+  const [starterPacks, setStarterPacks] = useState<StarterPack[]>([])
+  const [installingId, setInstallingId] = useState('')
+  const [packToast, setPackToast] = useState('')
+
+  const isAdmin =
+    !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
+
+  function loadPacks() {
+    apiJSON<{ items: StarterPack[] }>('/api/v1/portal/starter-packs')
+      .then((res) => setStarterPacks(res.items || []))
+      .catch(() => {})
+  }
+
+  useEffect(() => {
+    loadPacks()
+  }, [agents.length])
+
+  async function installPack(pack: StarterPack) {
+    setInstallingId(pack.id)
+    try {
+      const res = await apiJSON<{ ok: boolean; agent_id?: string }>(
+        `/api/v1/portal/starter-packs/${encodeURIComponent(pack.id)}/install`,
+        { method: 'POST' },
+      )
+      setPackToast(`已启用「${pack.name}」，包含专属助手与 /${pack.command_name} 快捷指令`)
+      setTimeout(() => setPackToast(''), 4000)
+      loadPacks()
+      onReloadGlobal?.()
+      // Also reload portal commands
+      apiJSON<{ commands: CustomCommandItem[]; featured_skills: any[] }>(
+        `/api/v1/portal/overview?dept_id=${encodeURIComponent(deptFilter)}`,
+      )
+        .then((ov) => {
+          setCommands(ov.commands || [])
+          setFeaturedSkills(ov.featured_skills || [])
+        })
+        .catch(() => {})
+      if (res.agent_id) {
+        // Keep user on portal so they see installed state + toast
+      }
+    } catch (e: any) {
+      setPackToast('启用失败：' + (e?.message || '请确认拥有管理员或部门主管权限'))
+      setTimeout(() => setPackToast(''), 4000)
+    } finally {
+      setInstallingId('')
+    }
+  }
 
   useEffect(() => {
     apiJSON<{ commands: CustomCommandItem[]; featured_skills: any[] }>(
@@ -88,6 +160,16 @@ export default function EmployeePortalPage({
             </p>
           </div>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {isAdmin && onOpenExecutive && (
+              <button
+                type="button"
+                onClick={onOpenExecutive}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#0D9468]/30 bg-[#EEF7F3] px-3 text-xs font-medium text-[#0B7A56] transition hover:bg-[#E1F3EB]"
+              >
+                <TrendingUp className="h-3.5 w-3.5" />
+                经营驾驶舱
+              </button>
+            )}
             <select
               id="portal-dept-filter"
               name="portal_dept_filter"
@@ -248,6 +330,94 @@ export default function EmployeePortalPage({
         </div>
         )}
       </section>
+
+      {/* One-Click Department Starter Packs */}
+      {starterPacks.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#18181B]">
+              <Package className="h-4 w-4 text-[#0D9468]" />
+              部门开箱包（1 键配齐助手 + 快捷指令）
+            </h2>
+            <span className="text-xs text-[#8E95A2]">
+              专为 100 人以下团队打造，免写提示词直接启用
+            </span>
+          </div>
+          {packToast && (
+            <div className="rounded-xl border border-[#0D9468]/25 bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56]">
+              {packToast}
+            </div>
+          )}
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+            {starterPacks.map((pk) => {
+              const matchedAgent = agents.find((a) => a.slug === pk.agent_slug)
+              return (
+                <div
+                  key={pk.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E5E7EB] bg-white p-4 transition hover:border-[#0D9468]/45 hover:shadow-xs"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="inline-flex items-center rounded-md px-2 py-0.5 text-[10.5px] font-semibold text-white"
+                        style={{ backgroundColor: pk.color || '#0D9468' }}
+                      >
+                        {pk.department}
+                      </span>
+                      {pk.installed && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                          <CheckCircle2 className="h-3 w-3" />
+                          已启用
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[13.5px] font-semibold text-[#18181B]">{pk.name}</div>
+                    <p className="line-clamp-2 text-[11.5px] leading-relaxed text-[#71717A]">
+                      {pk.tagline}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] text-[#52525B]">
+                      <span className="rounded bg-[#F4F5F7] px-1.5 py-0.5">{pk.agent_name}</span>
+                      <span className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono">
+                        /{pk.command_name}
+                      </span>
+                    </div>
+                  </div>
+                  {pk.installed && matchedAgent ? (
+                    <button
+                      type="button"
+                      onClick={() => onLaunchChat({ agentId: matchedAgent.id })}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0D9468]/35 bg-[#EEF7F3] py-1.5 text-xs font-medium text-[#0B7A56] transition hover:bg-[#DFF2E9]"
+                    >
+                      立即对话
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  ) : isAdmin ? (
+                    <button
+                      type="button"
+                      disabled={installingId === pk.id}
+                      onClick={() => installPack(pk)}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0D9468] py-1.5 text-xs font-medium text-white transition hover:bg-[#0B7A56] disabled:opacity-60"
+                    >
+                      {installingId === pk.id ? (
+                        <>
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          启用中...
+                        </>
+                      ) : (
+                        '一键启用'
+                      )}
+                    </button>
+                  ) : (
+                    <div className="rounded-xl bg-[#F8F9FA] py-1.5 text-center text-[11px] text-[#8E95A2]">
+                      联系部门主管启用
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Featured Skills & Slash Commands 2-Column Strip */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">

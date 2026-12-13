@@ -65,6 +65,7 @@ const EmployeePortalPage = lazy(() => import('./components/EmployeePortalPage'))
 const KnowledgePage = lazy(() => import('./components/KnowledgePage'))
 const LoginModal = lazy(() => import('./components/LoginModal'))
 const OnboardingTourModal = lazy(() => import('./components/OnboardingTourModal'))
+const PlatformCopilotDrawer = lazy(() => import('./components/PlatformCopilotDrawer'))
 const SettingsModal = lazy(() => import('./components/SettingsModal'))
 const ShareSnapshotView = lazy(() => import('./components/ShareSnapshotView'))
 const ToolboxPage = lazy(() => import('./components/ToolboxPage'))
@@ -125,7 +126,7 @@ export default function App() {
     )
   }
 
-  // Standalone WeKnora-style Web Embed Widget Route (/embed/<channelId>?token=em_...)
+  // Standalone Web Embed Widget Route (/embed/<channelId>?token=em_...)
   const embedPathMatch = window.location.pathname.match(/^\/embed\/([^/]+)$/)
   const urlParams = new URLSearchParams(window.location.search)
   const embedChannelId = embedPathMatch?.[1] || urlParams.get('embed') || ''
@@ -146,6 +147,7 @@ export default function App() {
   const [cmdkOpen, setCmdkOpen] = useState(false)
   const [approvalsOpen, setApprovalsOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const [copilotOpen, setCopilotOpen] = useState(false)
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0)
 
   // Shared enterprise state
@@ -382,26 +384,48 @@ export default function App() {
           {(!collapsed || mobileNavOpen) && (
             <button
               onClick={startNewChat}
-              className="flex items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-black/[0.04]"
+              className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-black/[0.04]"
             >
               <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#0D9468] text-xs font-bold text-white shadow-xs">
                 C
               </div>
-              <span className="text-[14px] font-semibold tracking-tight text-[#18181B]">企坞 CorpDock</span>
+              <span className="whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#18181B]">
+                企坞 CorpDock
+              </span>
             </button>
           )}
           <div className={`flex items-center gap-0.5 ${collapsed ? 'md:mx-auto md:flex-col md:gap-1' : ''}`}>
             {(!collapsed || mobileNavOpen) && (
-              <button
-                onClick={() => {
-                  setMobileNavOpen(false)
-                  setCmdkOpen(true)
-                }}
-                title="搜索 (⌘K)"
-                className="rounded-lg p-1.5 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B]"
-              >
-                <Search className="h-4 w-4" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false)
+                    setCopilotOpen((v) => !v)
+                  }}
+                  aria-label="企坞小助手"
+                  title="企坞小助手（结合当前页面答疑）"
+                  className={`rounded-lg p-1 transition ${
+                    copilotOpen
+                      ? 'bg-[#EEF7F3] text-[#0D9468]'
+                      : 'text-[#71717A] hover:bg-black/[0.05] hover:text-[#0D9468]'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileNavOpen(false)
+                    setCmdkOpen(true)
+                  }}
+                  aria-label="全局搜索"
+                  title="搜索 (⌘K)"
+                  className="rounded-lg p-1 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B]"
+                >
+                  <Search className="h-3.5 w-3.5" />
+                </button>
+              </>
             )}
             <button
               onClick={() => setMobileNavOpen(false)}
@@ -413,9 +437,9 @@ export default function App() {
             <button
               onClick={() => setCollapsed((v) => !v)}
               title={collapsed ? '展开侧边栏' : '收起侧边栏'}
-              className="hidden rounded-lg p-1.5 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B] md:inline-flex"
+              className="hidden rounded-lg p-1 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B] md:inline-flex"
             >
-              {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+              {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
             </button>
           </div>
         </div>
@@ -889,6 +913,9 @@ export default function App() {
               skills={skills}
               kbs={kbs}
               departments={departments}
+              currentUserRole={currentUser?.role}
+              onOpenExecutive={() => openSettings('executive')}
+              onReloadGlobal={loadGlobal}
               onLaunchChat={(opts) => {
                 setActiveSidebarSessionId('')
                 setJumpChatCtx({
@@ -958,7 +985,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* ==================== WEKNORA-STYLE CENTERED SETTINGS MODAL ==================== */}
+      {/* ==================== CENTERED SETTINGS MODAL ==================== */}
       {(authRequired || loginModalOpen) && (
         <Suspense fallback={null}>
           <LoginModal
@@ -971,6 +998,24 @@ export default function App() {
               setPersonaNonce((n) => n + 1)
               loadGlobal()
             }}
+          />
+        </Suspense>
+      )}
+
+      {copilotOpen && (
+        <Suspense fallback={null}>
+          <PlatformCopilotDrawer
+            open={copilotOpen}
+            currentNav={nav}
+            kbs={kbs}
+            skills={skills}
+            currentUserRole={currentUser?.role}
+            onClose={() => setCopilotOpen(false)}
+            onNavigateDaily={(target) => {
+              setActiveSidebarSessionId('')
+              setNav(target as DailyNavId)
+            }}
+            onOpenSettings={(sec) => openSettings(sec as SettingsSectionId)}
           />
         </Suspense>
       )}

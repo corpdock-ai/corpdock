@@ -20,6 +20,7 @@ export type SettingsSectionId =
   | 'general'
   | 'memory'
   | 'credentials'
+  | 'executive'
   | 'org'
   | 'billing'
   | 'security'

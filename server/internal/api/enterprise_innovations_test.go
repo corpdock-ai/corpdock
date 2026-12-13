@@ -1,0 +1,61 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestEnterpriseInnovationsRBACGuards(t *testing.T) {
+	member := RequestPrincipal{UserID: "u-mem", Role: "member", DepartmentID: "dept-sales", DeptChain: []string{"dept-sales", "dept-root"}}
+	deptAdmin := RequestPrincipal{UserID: "u-mgr", Role: "dept_admin", DepartmentID: "dept-sales", DeptChain: []string{"dept-sales", "dept-root"}}
+
+	// Member must be blocked from executive summary, knowledge gaps, and installing starter packs
+	for _, tc := range []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/enterprise/executive-summary"},
+		{http.MethodGet, "/api/v1/knowledge-bases/gaps"},
+		{http.MethodPost, "/api/v1/portal/starter-packs/hr-admin/install"},
+	} {
+		if allowed, _, _ := EvaluateRouteRBAC(tc.method, tc.path, member); allowed {
+			t.Fatalf("expected member blocked on %s %s", tc.method, tc.path)
+		}
+		if allowed, _, _ := EvaluateRouteRBAC(tc.method, tc.path, deptAdmin); !allowed {
+			t.Fatalf("expected dept_admin allowed on %s %s", tc.method, tc.path)
+		}
+	}
+}
+
+func TestHandleStarterPacksListAndExecutiveSummaryNoStore(t *testing.T) {
+	s := &Server{}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/portal/starter-packs", nil)
+	rec := httptest.NewRecorder()
+	s.handleListStarterPacks(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	var packResp struct {
+		Items []StarterPackSpec `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &packResp); err != nil || len(packResp.Items) != 4 {
+		t.Fatalf("expected 4 curated enterprise starter packs, got %d (err=%v)", len(packResp.Items), err)
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/enterprise/executive-summary", nil)
+	rec2 := httptest.NewRecorder()
+	s.handleExecutiveSummary(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected 200 for executive summary, got %d", rec2.Code)
+	}
+
+	req3 := httptest.NewRequest(http.MethodGet, "/api/v1/knowledge-bases/gaps", nil)
+	rec3 := httptest.NewRecorder()
+	s.handleKnowledgeGaps(rec3, req3)
+	if rec3.Code != http.StatusOK {
+		t.Fatalf("expected 200 for knowledge gaps, got %d", rec3.Code)
+	}
+}

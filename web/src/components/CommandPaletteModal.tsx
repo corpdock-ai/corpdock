@@ -22,6 +22,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
   Users,
   Wrench,
 } from 'lucide-react'
@@ -113,6 +114,7 @@ export default function CommandPaletteModal({
       { id: 'nav-auto', group: '常用功能', label: '定时任务', hint: '定时巡检与自动消息推送', icon: Clock, action: () => onNavigateDaily('automations') },
 
       { id: 'set-general', group: '系统设置', label: '常规设置', hint: '自定义侧边栏显示哪些入口', icon: Settings, action: () => onOpenSettings('general') },
+      { id: 'set-executive', group: '系统设置', label: '经营驾驶舱', hint: '省钱账单、部门活跃度与知识盲区雷达', icon: TrendingUp, action: () => onOpenSettings('executive') },
       { id: 'set-models', group: '系统设置', label: '模型管理', hint: '配置对话、识图与检索模型', icon: Cpu, action: () => onOpenSettings('models') },
       { id: 'set-vectorstore', group: '系统设置', label: '检索引擎', hint: '知识检索与关联分析设置', icon: Database, action: () => onOpenSettings('vectorstore') },
       { id: 'set-parser', group: '系统设置', label: '文档解析', hint: 'PDF、Word 与图片识别配置', icon: Sparkles, action: () => onOpenSettings('parser') },

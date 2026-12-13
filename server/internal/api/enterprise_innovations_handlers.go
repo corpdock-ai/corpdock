@@ -1,0 +1,602 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// ==================== 1. EXECUTIVE AI ROI & ADOPTION COCKPIT ====================
+
+func (s *Server) handleExecutiveSummary(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+
+	type deptRow struct {
+		ID          string  `json:"id"`
+		Name        string  `json:"name"`
+		MemberCount int     `json:"member_count"`
+		ActiveCount int     `json:"active_count"`
+		Queries30d  int     `json:"queries_30d"`
+		BudgetUSD   float64 `json:"budget_usd"`
+		UsedUSD     float64 `json:"used_usd"`
+		BudgetPct   int     `json:"budget_pct"`
+	}
+	type agentRank struct {
+		ID         string `json:"id"`
+		Name       string `json:"name"`
+		Queries30d int    `json:"queries_30d"`
+		AvgMs      int    `json:"avg_ms"`
+		Tokens     int64  `json:"tokens"`
+	}
+	type trendPoint struct {
+		Date    string  `json:"date"`
+		Queries int     `json:"queries"`
+		Tokens  int64   `json:"tokens"`
+		CostCNY float64 `json:"cost_cny"`
+	}
+
+	resp := map[string]any{
+		"scope": "all",
+		"savings": map[string]any{
+			"seat_benchmark_cny": 198.0,
+			"active_seats":       0,
+			"saas_monthly_cny":   0.0,
+			"actual_monthly_cny": 0.0,
+			"saved_monthly_cny":  0.0,
+			"saved_annual_cny":   0.0,
+			"savings_pct":        0,
+			"total_credits_30d":  0.0,
+			"total_tokens_30d":   int64(0),
+		},
+		"adoption": map[string]any{
+			"total_employees":      0,
+			"active_employees_30d": 0,
+			"adoption_rate_pct":    0,
+			"total_queries_30d":    0,
+			"avg_duration_ms":      0,
+			"thumbs_up":            0,
+			"thumbs_down":          0,
+			"satisfaction_pct":     100,
+		},
+		"security": map[string]any{
+			"disabled_accounts":  0,
+			"pending_approvals":  0,
+			"resolved_approvals": 0,
+			"rbac_blocks_30d":    0,
+			"dlp_redactions_30d": 0,
+		},
+		"departments": []deptRow{},
+		"top_agents":  []agentRank{},
+		"daily_trend": []trendPoint{},
+	}
+	if !p.IsSuperAdmin() {
+		resp["scope"] = p.DepartmentID
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, resp)
+		return
+	}
+
+	// Build department filter for dept_admin strict isolation
+	userWhere := "1=1"
+	var userArgs []any
+	if !p.IsSuperAdmin() {
+		userWhere = "u.department_id = ANY($1::text[])"
+		userArgs = []any{p.DeptChain}
+	}
+
+	var totalEmp, disabledEmp int
+	_ = s.store.Pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COUNT(*) FILTER (WHERE u.status = 'active'),
+		       COUNT(*) FILTER (WHERE u.status = 'disabled')
+		FROM users u WHERE %s
+	`, userWhere), userArgs...).Scan(&totalEmp, &disabledEmp)
+
+	var activeEmp30d, totalQueries30d, avgDurMs, upCnt, downCnt int
+	var totalTokens30d int64
+	var totalCredits30d float64
+	_ = s.store.Pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COUNT(DISTINCT t.user_id),
+		       COUNT(*),
+		       COALESCE(AVG(t.duration_ms)::INT, 0),
+		       COALESCE(SUM(t.tokens_used), 0),
+		       COALESCE(SUM(t.cost_credits), 0),
+		       COUNT(*) FILTER (WHERE t.feedback_rating = 'up'),
+		       COUNT(*) FILTER (WHERE t.feedback_rating = 'down')
+		FROM traces t
+		LEFT JOIN users u ON u.id = t.user_id
+		WHERE t.created_at >= NOW() - INTERVAL '30 days'
+		  AND t.channel <> 'eval'
+		  AND (%s)
+	`, userWhere), userArgs...).Scan(&activeEmp30d, &totalQueries30d, &avgDurMs, &totalTokens30d, &totalCredits30d, &upCnt, &downCnt)
+
+	// Cost comparison: Enterprise SaaS benchmark = 198 CNY / active seat / month vs self-hosted BYOK API cost
+	// 1 credit ~= 0.10 CNY (aligned with CorpDock billing credits model)
+	billableSeats := totalEmp
+	if billableSeats < activeEmp30d {
+		billableSeats = activeEmp30d
+	}
+	if billableSeats < 1 {
+		billableSeats = 1
+	}
+	saasMonthly := float64(billableSeats) * 198.0
+	actualMonthly := math.Round(totalCredits30d*0.10*100) / 100
+	savedMonthly := math.Max(0, math.Round((saasMonthly-actualMonthly)*100)/100)
+	savingsPct := 0
+	if saasMonthly > 0 {
+		savingsPct = int(math.Round((savedMonthly / saasMonthly) * 100))
+	}
+
+	adoptPct := 0
+	if totalEmp > 0 {
+		adoptPct = int(math.Round(float64(activeEmp30d) * 100 / float64(totalEmp)))
+		if adoptPct > 100 {
+			adoptPct = 100
+		}
+	}
+	satPct := 100
+	if upCnt+downCnt > 0 {
+		satPct = int(math.Round(float64(upCnt) * 100 / float64(upCnt+downCnt)))
+	}
+
+	resp["savings"] = map[string]any{
+		"seat_benchmark_cny": 198.0,
+		"active_seats":       billableSeats,
+		"saas_monthly_cny":   saasMonthly,
+		"actual_monthly_cny": actualMonthly,
+		"saved_monthly_cny":  savedMonthly,
+		"saved_annual_cny":   math.Round(savedMonthly*12*100) / 100,
+		"savings_pct":        savingsPct,
+		"total_credits_30d":  math.Round(totalCredits30d*1000) / 1000,
+		"total_tokens_30d":   totalTokens30d,
+	}
+	resp["adoption"] = map[string]any{
+		"total_employees":      totalEmp,
+		"active_employees_30d": activeEmp30d,
+		"adoption_rate_pct":    adoptPct,
+		"total_queries_30d":    totalQueries30d,
+		"avg_duration_ms":      avgDurMs,
+		"thumbs_up":            upCnt,
+		"thumbs_down":          downCnt,
+		"satisfaction_pct":     satPct,
+	}
+
+	// Security & governance summary
+	var pendingApp, resolvedApp, rbacBlocks, dlpCount int
+	_ = s.store.Pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COUNT(*) FILTER (WHERE a.status = 'pending'),
+		       COUNT(*) FILTER (WHERE a.status IN ('approved','rejected'))
+		FROM approval_requests a
+		LEFT JOIN users u ON u.id = a.user_id
+		WHERE (%s)
+	`, userWhere), userArgs...).Scan(&pendingApp, &resolvedApp)
+
+	_ = s.store.Pool.QueryRow(ctx, `
+		SELECT COUNT(*) FILTER (WHERE action = 'rbac_denied'),
+		       COUNT(*) FILTER (WHERE action = 'dlp_redacted')
+		FROM audit_logs
+		WHERE created_at >= NOW() - INTERVAL '30 days'
+	`).Scan(&rbacBlocks, &dlpCount)
+
+	resp["security"] = map[string]any{
+		"disabled_accounts":  disabledEmp,
+		"pending_approvals":  pendingApp,
+		"resolved_approvals": resolvedApp,
+		"rbac_blocks_30d":    rbacBlocks,
+		"dlp_redactions_30d": dlpCount,
+	}
+
+	// Department breakdown
+	deptWhere := "1=1"
+	var deptArgs []any
+	if !p.IsSuperAdmin() {
+		deptWhere = "d.id = ANY($1::text[])"
+		deptArgs = []any{p.DeptChain}
+	}
+	depts := make([]deptRow, 0)
+	if rows, err := s.store.Pool.Query(ctx, fmt.Sprintf(`
+		SELECT d.id, d.name,
+		       COUNT(DISTINCT u.id) FILTER (WHERE u.status = 'active') AS member_cnt,
+		       COALESCE(SUM(u.monthly_budget_usd) FILTER (WHERE u.status = 'active'), 0) AS budget_usd,
+		       COALESCE(SUM(u.used_budget_usd) FILTER (WHERE u.status = 'active'), 0) AS used_usd
+		FROM departments d
+		LEFT JOIN users u ON u.department_id = d.id
+		WHERE %s
+		GROUP BY d.id, d.name
+		ORDER BY member_cnt DESC, d.name ASC
+	`, deptWhere), deptArgs...); err == nil {
+		for rows.Next() {
+			var dr deptRow
+			if rows.Scan(&dr.ID, &dr.Name, &dr.MemberCount, &dr.BudgetUSD, &dr.UsedUSD) == nil {
+				if dr.BudgetUSD > 0 {
+					dr.BudgetPct = int(math.Round((dr.UsedUSD / dr.BudgetUSD) * 100))
+				}
+				_ = s.store.Pool.QueryRow(ctx, `
+					SELECT COUNT(DISTINCT t.user_id), COUNT(*)
+					FROM traces t
+					JOIN users u ON u.id = t.user_id
+					WHERE u.department_id = $1 AND t.created_at >= NOW() - INTERVAL '30 days' AND t.channel <> 'eval'
+				`, dr.ID).Scan(&dr.ActiveCount, &dr.Queries30d)
+				depts = append(depts, dr)
+			}
+		}
+		rows.Close()
+	}
+	resp["departments"] = depts
+
+	// Top Agents in last 30 days
+	topAgents := make([]agentRank, 0)
+	if rows, err := s.store.Pool.Query(ctx, fmt.Sprintf(`
+		SELECT COALESCE(t.agent_id, 'default'),
+		       COALESCE(a.name, '通用办公助手'),
+		       COUNT(*) AS qcnt,
+		       COALESCE(AVG(t.duration_ms)::INT, 0),
+		       COALESCE(SUM(t.tokens_used), 0)
+		FROM traces t
+		LEFT JOIN agents a ON a.id = t.agent_id
+		LEFT JOIN users u ON u.id = t.user_id
+		WHERE t.created_at >= NOW() - INTERVAL '30 days'
+		  AND t.channel <> 'eval'
+		  AND (%s)
+		GROUP BY COALESCE(t.agent_id, 'default'), COALESCE(a.name, '通用办公助手')
+		ORDER BY qcnt DESC LIMIT 6
+	`, userWhere), userArgs...); err == nil {
+		for rows.Next() {
+			var ar agentRank
+			if rows.Scan(&ar.ID, &ar.Name, &ar.Queries30d, &ar.AvgMs, &ar.Tokens) == nil {
+				topAgents = append(topAgents, ar)
+			}
+		}
+		rows.Close()
+	}
+	resp["top_agents"] = topAgents
+
+	// 14-day daily trend
+	dayMap := map[string]trendPoint{}
+	if rows, err := s.store.Pool.Query(ctx, fmt.Sprintf(`
+		SELECT TO_CHAR(t.created_at AT TIME ZONE 'Asia/Shanghai', 'MM-DD') AS day_key,
+		       COUNT(*),
+		       COALESCE(SUM(t.tokens_used), 0),
+		       COALESCE(SUM(t.cost_credits), 0) * 0.10
+		FROM traces t
+		LEFT JOIN users u ON u.id = t.user_id
+		WHERE t.created_at >= NOW() - INTERVAL '14 days'
+		  AND t.channel <> 'eval'
+		  AND (%s)
+		GROUP BY day_key
+	`, userWhere), userArgs...); err == nil {
+		for rows.Next() {
+			var tp trendPoint
+			if rows.Scan(&tp.Date, &tp.Queries, &tp.Tokens, &tp.CostCNY) == nil {
+				tp.CostCNY = math.Round(tp.CostCNY*100) / 100
+				dayMap[tp.Date] = tp
+			}
+		}
+		rows.Close()
+	}
+	loc, _ := time.LoadLocation("Asia/Shanghai")
+	if loc == nil {
+		loc = time.FixedZone("CST", 8*3600)
+	}
+	now := time.Now().In(loc)
+	trend := make([]trendPoint, 0, 14)
+	for i := 13; i >= 0; i-- {
+		dKey := now.AddDate(0, 0, -i).Format("01-02")
+		if pt, ok := dayMap[dKey]; ok {
+			trend = append(trend, pt)
+		} else {
+			trend = append(trend, trendPoint{Date: dKey})
+		}
+	}
+	resp["daily_trend"] = trend
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// ==================== 2. KNOWLEDGE GAP RADAR (UNANSWERED / NEGATIVE FEEDBACK) ====================
+
+func (s *Server) handleKnowledgeGaps(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+
+	type gapItem struct {
+		TraceID       string    `json:"trace_id"`
+		Question      string    `json:"question"`
+		AnswerSnippet string    `json:"answer_snippet"`
+		Reason        string    `json:"reason"` // negative_feedback | missing_knowledge | error
+		ReasonLabel   string    `json:"reason_label"`
+		UserName      string    `json:"user_name"`
+		CreatedAt     time.Time `json:"created_at"`
+	}
+
+	items := make([]gapItem, 0)
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"total": 0, "items": items})
+		return
+	}
+
+	userWhere := "1=1"
+	var args []any
+	if !p.IsSuperAdmin() {
+		userWhere = "u.department_id = ANY($1::text[])"
+		args = []any{p.DeptChain}
+	}
+
+	rows, err := s.store.Pool.Query(ctx, fmt.Sprintf(`
+		SELECT t.id, t.input_text, t.output_text, t.status, COALESCE(t.feedback_rating,''),
+		       COALESCE(u.display_name, t.user_id), t.created_at
+		FROM traces t
+		LEFT JOIN users u ON u.id = t.user_id
+		WHERE t.created_at >= NOW() - INTERVAL '60 days'
+		  AND t.channel <> 'eval'
+		  AND LENGTH(TRIM(t.input_text)) >= 4
+		  AND (%s)
+		  AND (
+		    t.feedback_rating = 'down'
+		    OR t.status = 'error'
+		    OR t.output_text LIKE '%%未找到%%'
+		    OR t.output_text LIKE '%%暂无相关%%'
+		    OR t.output_text LIKE '%%没有找到%%'
+		    OR t.output_text LIKE '%%知识库中未%%'
+		    OR t.output_text LIKE '%%未能检索到%%'
+		  )
+		ORDER BY (CASE WHEN t.feedback_rating = 'down' THEN 0 ELSE 1 END), t.created_at DESC
+		LIMIT 20
+	`, userWhere), args...)
+	if err == nil {
+		seenQ := map[string]bool{}
+		for rows.Next() {
+			var id, q, out, st, fb, uname string
+			var ts time.Time
+			if rows.Scan(&id, &q, &out, &st, &fb, &uname, &ts) == nil {
+				normQ := strings.TrimSpace(q)
+				if normQ == "" || seenQ[normQ] {
+					continue
+				}
+				seenQ[normQ] = true
+				reason := "missing_knowledge"
+				label := "知识库未命中"
+				if fb == "down" {
+					reason = "negative_feedback"
+					label = "员工标记不准确"
+				} else if st == "error" {
+					reason = "error"
+					label = "回答中断异常"
+				}
+				snip := strings.TrimSpace(out)
+				if len([]rune(snip)) > 140 {
+					snip = string([]rune(snip)[:140]) + "…"
+				}
+				if len([]rune(normQ)) > 120 {
+					normQ = string([]rune(normQ)[:120]) + "…"
+				}
+				items = append(items, gapItem{
+					TraceID:       id,
+					Question:      normQ,
+					AnswerSnippet: snip,
+					Reason:        reason,
+					ReasonLabel:   label,
+					UserName:      uname,
+					CreatedAt:     ts,
+				})
+			}
+		}
+		rows.Close()
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"total": len(items),
+		"items": items,
+	})
+}
+
+// ==================== 3. ONE-CLICK DEPARTMENT STARTER PACKS ====================
+
+type StarterPackSpec struct {
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	Department     string   `json:"department"`
+	Tagline        string   `json:"tagline"`
+	Color          string   `json:"color"`
+	AgentSlug      string   `json:"agent_slug"`
+	AgentName      string   `json:"agent_name"`
+	AgentDesc      string   `json:"agent_desc"`
+	SystemPrompt   string   `json:"system_prompt"`
+	WelcomeMessage string   `json:"welcome_message"`
+	StarterPrompts []string `json:"starter_prompts"`
+	CommandName    string   `json:"command_name"`
+	CommandDesc    string   `json:"command_desc"`
+	CommandPrompt  string   `json:"command_prompt"`
+	SandboxEnabled bool     `json:"sandbox_enabled"`
+	Installed      bool     `json:"installed"`
+}
+
+func enterpriseStarterPacks() []StarterPackSpec {
+	return []StarterPackSpec{
+		{
+			ID:             "hr-admin",
+			Name:           "人事行政开箱包",
+			Department:     "人事与行政",
+			Tagline:        "一键配齐入职答疑、考勤请假助手与 /onboarding 常用指令",
+			Color:          "#7C5CBF",
+			AgentSlug:      "pack-hr-admin",
+			AgentName:      "人事行政答疑助手",
+			AgentDesc:      "解答入职引导、年假考勤、福利制度与行政审批流程",
+			SystemPrompt:   "你是企业人事行政服务助手。回答员工关于入职、考勤、年假、办公设施与行政审批的问题时，优先查阅公司制度知识库，条理清晰、亲切准确，并给出具体办理步骤。",
+			WelcomeMessage: "你好！入职手续、考勤请假、福利制度或办公流程都可以直接问我。",
+			StarterPrompts: []string{"新员工入职第一周需要办理哪些事项？", "年假天数与请假审批规则是什么？", "帮我起草一份团建活动通知文案"},
+			CommandName:    "onboarding",
+			CommandDesc:    "生成新员工入职首周任务清单",
+			CommandPrompt:  "请根据公司制度，为新入职员工整理一份清晰的第一周入职办理清单（含账号开通、制度必读、考勤与报销指引）。",
+			SandboxEnabled: false,
+		},
+		{
+			ID:             "finance-ops",
+			Name:           "财务报销开箱包",
+			Department:     "财务与合规",
+			Tagline:        "一键配齐差旅核销、采购审核助手与 /expense 费用自查指令",
+			Color:          "#0D9468",
+			AgentSlug:      "pack-finance-ops",
+			AgentName:      "财务报销与合规助手",
+			AgentDesc:      "核对差旅住宿餐补标准、发票合规要求与费用明细表格",
+			SystemPrompt:   "你是企业财务与合规助手。涉及差旅住宿上限、餐补、交通舱位、采购审批门槛时，必须严格引用公司最新制度原文；如用户上传费用表格，主动核对超标与缺项。",
+			WelcomeMessage: "你好！查报销标准、核对费用表或确认采购审批节点，直接发我即可。",
+			StarterPrompts: []string{"查询一线与二线城市出差住宿和餐补标准", "单笔 5000 元以上的采购需要谁审批？", "帮我核对这份部门月度报销明细表"},
+			CommandName:    "expense",
+			CommandDesc:    "快速核对差旅或采购费用是否合规",
+			CommandPrompt:  "请对照公司最新差旅与采购制度，帮我核对以下费用明细是否超标，并列出需要走的审批层级：",
+			SandboxEnabled: true,
+		},
+		{
+			ID:             "sales-growth",
+			Name:           "销售拓客开箱包",
+			Department:     "销售与市场",
+			Tagline:        "一键配齐客户方案、合同风控助手与 /proposal 报价方案指令",
+			Color:          "#3B6AA8",
+			AgentSlug:      "pack-sales-growth",
+			AgentName:      "销售合同与方案助手",
+			AgentDesc:      "起草客户合作方案、核查合同付款风险并汇总业绩数据",
+			SystemPrompt:   "你是企业销售支持与合同审查助手。擅长根据客户行业背景快速撰写结构化报价方案，审查合同付款账期、违约责任与交付验收风险，并能整理销售漏斗与季度业绩报表。",
+			WelcomeMessage: "你好！发我客户需求或合同草稿，我帮你快速出方案、查风险。",
+			StarterPrompts: []string{"帮我审查这份客户合同的付款账期与违约风险", "起草一份面向制造企业的年度合作报价方案", "汇总本季度区域签约数据并生成趋势图"},
+			CommandName:    "proposal",
+			CommandDesc:    "按客户背景快速生成结构化合作方案",
+			CommandPrompt:  "请结合公司产品优势，为以下目标客户生成一份一页纸合作与报价方案（含痛点分析、解决方案、报价结构与实施周期）：",
+			SandboxEnabled: true,
+		},
+		{
+			ID:             "rd-efficiency",
+			Name:           "研发效能开箱包",
+			Department:     "研发与技术",
+			Tagline:        "一键配齐技术文档、排障助手与 /postmortem 故障复盘指令",
+			Color:          "#475569",
+			AgentSlug:      "pack-rd-efficiency",
+			AgentName:      "研发技术与排障助手",
+			AgentDesc:      "检索团队技术文档、分析报错日志与起草上线检查清单",
+			SystemPrompt:   "你是企业研发技术与运维效能助手。优先结合团队文档与代码资料定位报错根因，提供清晰可验证的排查命令与回滚预案，协助团队沉淀架构设计与复盘报告。",
+			WelcomeMessage: "你好！查技术文档、分析报错日志或整理发布检查单都可以交给我。",
+			StarterPrompts: []string{"帮我分析这段线上报错日志的可能根因", "整理一份核心服务上线与回滚检查清单", "起草一份标准故障复盘（Postmortem）报告"},
+			CommandName:    "postmortem",
+			CommandDesc:    "按标准模板整理故障复盘报告",
+			CommandPrompt:  "请根据以下事故时间线与报错信息，整理一份结构化故障复盘报告（含影响面、根因定位、止血过程与长期防复发行动项）：",
+			SandboxEnabled: true,
+		},
+	}
+}
+
+func (s *Server) handleListStarterPacks(w http.ResponseWriter, r *http.Request) {
+	packs := enterpriseStarterPacks()
+	if s.store != nil && s.store.Pool != nil {
+		installedSlugs := map[string]bool{}
+		if rows, err := s.store.Pool.Query(r.Context(), `SELECT slug FROM agents WHERE slug LIKE 'pack-%'`); err == nil {
+			for rows.Next() {
+				var slug string
+				if rows.Scan(&slug) == nil {
+					installedSlugs[slug] = true
+				}
+			}
+			rows.Close()
+		}
+		for i := range packs {
+			packs[i].Installed = installedSlugs[packs[i].AgentSlug]
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": packs})
+}
+
+func (s *Server) handleInstallStarterPack(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	packID := strings.TrimSpace(r.PathValue("id"))
+
+	var chosen *StarterPackSpec
+	for _, pk := range enterpriseStarterPacks() {
+		if pk.ID == packID {
+			cp := pk
+			chosen = &cp
+			break
+		}
+	}
+	if chosen == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到指定的部门开箱包"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pack": chosen})
+		return
+	}
+
+	// Determine scope: super_admin -> all, dept_admin -> own department
+	pubScope := "all"
+	allowedDepts := []string{"dept-root"}
+	if !p.IsSuperAdmin() && p.DepartmentID != "" {
+		pubScope = "departments"
+		allowedDepts = []string{p.DepartmentID}
+	}
+
+	// Find default visible KB to auto-bind
+	var kbIDs []string
+	var kbQ string
+	var kbArgs []any
+	if p.IsSuperAdmin() {
+		kbQ = `SELECT id FROM knowledge_bases ORDER BY created_at ASC LIMIT 2`
+	} else {
+		kbQ = `SELECT id FROM knowledge_bases WHERE allowed_dept_ids && $1::text[] ORDER BY created_at ASC LIMIT 2`
+		kbArgs = []any{p.DeptChain}
+	}
+	if rows, err := s.store.Pool.Query(ctx, kbQ, kbArgs...); err == nil {
+		for rows.Next() {
+			var kid string
+			if rows.Scan(&kid) == nil {
+				kbIDs = append(kbIDs, kid)
+			}
+		}
+		rows.Close()
+	}
+	if kbIDs == nil {
+		kbIDs = []string{}
+	}
+
+	startersJSON, _ := json.Marshal(chosen.StarterPrompts)
+	agentID := "agent-" + chosen.AgentSlug
+	tag, err := s.store.Pool.Exec(ctx, `
+		INSERT INTO agents (
+			id, slug, name, avatar, avatar_color, description, welcome_message, starter_prompts,
+			system_prompt, kb_ids, channels, sandbox_enabled, publish_scope, allowed_dept_ids, enabled
+		) VALUES (
+			$1, $2, $3, 'bot', $4, $5, $6, $7::jsonb,
+			$8, $9, '["web"]'::jsonb, $10, $11, $12, TRUE
+		)
+		ON CONFLICT (slug) DO NOTHING
+	`, agentID, chosen.AgentSlug, chosen.AgentName, chosen.Color, chosen.AgentDesc, chosen.WelcomeMessage,
+		string(startersJSON), chosen.SystemPrompt, kbIDs, chosen.SandboxEnabled, pubScope, allowedDepts)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "创建开箱包助手失败：" + err.Error()})
+		return
+	}
+	agentCreated := tag.RowsAffected() > 0
+
+	cmdTag, _ := s.store.Pool.Exec(ctx, `
+		INSERT INTO custom_commands (id, name, description, prompt_template, kb_ids, enabled)
+		VALUES ($1, $2, $3, $4, $5, TRUE)
+		ON CONFLICT (name) DO NOTHING
+	`, "cmd-pack-"+chosen.ID, chosen.CommandName, chosen.CommandDesc, chosen.CommandPrompt, kbIDs)
+	cmdCreated := cmdTag.RowsAffected() > 0
+
+	s.audit(ctx, r, "starter_pack_install", "starter_pack", chosen.ID, map[string]any{
+		"agent_created": agentCreated, "command_created": cmdCreated, "scope": pubScope,
+	})
+
+	chosen.Installed = true
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":              true,
+		"agent_id":        agentID,
+		"agent_created":   agentCreated,
+		"command_created": cmdCreated,
+		"pack":            chosen,
+	})
+}

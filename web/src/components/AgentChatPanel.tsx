@@ -1236,35 +1236,47 @@ export default function AgentChatPanel({
             }`}
           >
             {blocks.length === 0 ? (
-              <div className={`flex flex-col items-center justify-center ${compact ? 'py-6' : 'py-8'}`}>
-                <div
-                  className="flex h-12 w-12 items-center justify-center rounded-2xl text-base font-semibold text-white shadow-sm"
-                  style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
-                >
-                  {(agent?.name || '企').slice(0, 1)}
+              compact ? (
+                <div className="flex flex-col items-center justify-center py-10 text-center">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0D9468]">
+                    <Sparkles className="h-5 w-5" />
+                  </div>
+                  <p className="mt-3 text-xs font-medium text-[#27272A]">随时向企坞小助手提问</p>
+                  <p className="mt-1 max-w-[260px] text-[11.5px] leading-relaxed text-[#8E95A2]">
+                    点击上方快捷建议，或在下方直接输入问题开始对话。
+                  </p>
                 </div>
-                <h2 className="mt-4 text-center text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">
-                  {agent?.name ? `你好，我是${agent.name}` : '你好，今天想处理什么工作？'}
-                </h2>
-                <p className="mt-1.5 max-w-md text-center text-[13px] leading-relaxed text-[#71717A]">
-                  {agent?.welcome_message && !agent.welcome_message.includes('RAG') && !agent.welcome_message.includes('沙箱')
-                    ? agent.welcome_message
-                    : '直接提问、上传文档或粘贴截图，我会结合公司资料为你整理答案与文件。'}
-                </p>
-                <div className={`mt-7 grid w-full gap-2.5 ${compact ? 'grid-cols-1' : 'sm:grid-cols-2'}`}>
-                  {starterList.slice(0, 4).map((sp, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => handleSend(sp)}
-                      className="group flex items-start gap-2.5 rounded-xl border border-black/[0.08] bg-[#FAFAFA]/70 px-3.5 py-3 text-left text-[13px] leading-snug text-[#27272A] transition hover:border-black/[0.16] hover:bg-[#F4F5F7]/70"
-                    >
-                      <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9468] opacity-75 transition group-hover:opacity-100" />
-                      <span>{sp}</span>
-                    </button>
-                  ))}
+              ) : (
+                <div className="flex flex-col items-center justify-center py-8">
+                  <div
+                    className="flex h-12 w-12 items-center justify-center rounded-2xl text-base font-semibold text-white shadow-sm"
+                    style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
+                  >
+                    {(agent?.name || '企').slice(0, 1)}
+                  </div>
+                  <h2 className="mt-4 text-center text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">
+                    {agent?.name ? `你好，我是${agent.name}` : '你好，今天想处理什么工作？'}
+                  </h2>
+                  <p className="mt-1.5 max-w-md text-center text-[13px] leading-relaxed text-[#71717A]">
+                    {agent?.welcome_message && !agent.welcome_message.includes('RAG') && !agent.welcome_message.includes('沙箱')
+                      ? agent.welcome_message
+                      : '直接提问、上传文档或粘贴截图，我会结合公司资料为你整理答案与文件。'}
+                  </p>
+                  <div className="mt-7 grid w-full gap-2.5 sm:grid-cols-2">
+                    {starterList.slice(0, 4).map((sp, i) => (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => handleSend(sp)}
+                        className="group flex items-start gap-2.5 rounded-xl border border-black/[0.08] bg-[#FAFAFA]/70 px-3.5 py-3 text-left text-[13px] leading-snug text-[#27272A] transition hover:border-black/[0.16] hover:bg-[#F4F5F7]/70"
+                      >
+                        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9468] opacity-75 transition group-hover:opacity-100" />
+                        <span>{sp}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )
             ) : (
               blocks.map((b, idx) => {
                 if (b.kind === 'user') {
@@ -1683,7 +1695,7 @@ export default function AgentChatPanel({
                   </span>
                   <div className="flex items-center gap-1.5">
                     <input
-                      id="chat-picker-filter"
+                      id={compact ? 'copilot-picker-filter' : 'chat-picker-filter'}
                       name="picker_filter"
                       aria-label="筛选指令或资料"
                       value={pickerFilter}
@@ -1931,8 +1943,8 @@ export default function AgentChatPanel({
               {/* Text Input */}
               <div className="px-4 pt-3 pb-1.5">
                 <input
-                  id="chat-file-upload"
-                  name="chat_file_upload"
+                  id={compact ? 'copilot-file-upload' : 'chat-file-upload'}
+                  name={compact ? 'copilot_file_upload' : 'chat_file_upload'}
                   aria-label="上传文件或图片"
                   ref={fileInputRef}
                   type="file"
@@ -1944,8 +1956,8 @@ export default function AgentChatPanel({
                   }}
                 />
                 <input
-                  id="chat-prompt-input"
-                  name="chat_prompt"
+                  id={compact ? 'copilot-prompt-input' : 'chat-prompt-input'}
+                  name={compact ? 'copilot_prompt' : 'chat_prompt'}
                   aria-label="输入问题或指令"
                   value={prompt}
                   onChange={(e) => handlePromptChange(e.target.value)}
