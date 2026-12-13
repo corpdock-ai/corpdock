@@ -297,3 +297,37 @@ export function extractLatestTodoPlan(
   }
   return null
 }
+
+export function getComposerPlaceholder(permMode: string, running: boolean): string {
+  if (running) {
+    return '回复中，输入补充要求按回车可实时调整...'
+  }
+  switch (permMode) {
+    case 'plan_only':
+      return '[只读规划模式] 描述目标，助手将输出可执行方案而不改动文件或数据（输入 /auto 切回默认）...'
+    case 'confirm_writes':
+      return '[写入确认模式] 执行脚本、改写文件或写文档前将弹出确认卡，支持改参后放行...'
+    case 'full_access':
+      return '[全权托管模式] 直接描述目标，助手将自主完成工具调用与多步交付...'
+    default:
+      return '输入问题（Enter 发送 / Shift+Enter 换行），支持拖拽文件、粘贴截图、@ 资料或 / 指令...'
+  }
+}
+
+export function countPendingApprovals(
+  blocks: Array<{ kind: string; meta?: Record<string, any> }>,
+  locallyResolvedIds: Iterable<string> = [],
+): number {
+  const resolved = new Set(locallyResolvedIds)
+  let count = 0
+  for (const b of blocks || []) {
+    if (b.kind !== 'approval') continue
+    const id = String(b.meta?.approval_id || '')
+    const st = String(b.meta?.status || 'pending').toLowerCase()
+    if (st === 'approved' || st === 'rejected' || (id && resolved.has(id))) {
+      continue
+    }
+    count++
+  }
+  return count
+}

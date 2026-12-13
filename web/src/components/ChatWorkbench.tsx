@@ -162,15 +162,18 @@ export default function ChatWorkbench({
   const defaultChatModel = chatModels.find((m) => m.is_default) || chatModels[0]
   const sessionUsage = (() => {
     let totalTokens = 0
+    let cachedTokens = 0
     let totalCredits = 0
     for (const ev of events) {
       if (ev.type === 'done' && ev.metadata) {
         totalTokens += Number(ev.metadata.total_tokens || 0)
+        cachedTokens += Number(ev.metadata.cached_tokens || 0)
         totalCredits += Number(ev.metadata.cost_credits || 0)
       }
     }
     return {
       totalTokens,
+      cachedTokens,
       estCNY: totalCredits * 0.1,
     }
   })()
@@ -579,7 +582,7 @@ export default function ChatWorkbench({
             {sessionUsage.totalTokens > 0 && (
               <span
                 className="hidden items-center gap-1 rounded-lg bg-[#F8F9FA] px-2 py-1 font-mono text-[10.5px] text-[#52525B] md:inline-flex"
-                title={`本会话累计消耗 ${sessionUsage.totalTokens.toLocaleString()} Tokens，约合人民币 ¥${sessionUsage.estCNY.toFixed(4)}`}
+                title={`本会话累计消耗 ${sessionUsage.totalTokens.toLocaleString()} Tokens${sessionUsage.cachedTokens > 0 ? `（含 KV 缓存命中 ${sessionUsage.cachedTokens.toLocaleString()} tok）` : ''}，约合人民币 ¥${sessionUsage.estCNY.toFixed(4)}`}
               >
                 <span>
                   {sessionUsage.totalTokens >= 1000

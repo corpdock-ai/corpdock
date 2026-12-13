@@ -86,10 +86,12 @@ import {
 import { OFFICE_PROMPT_CATEGORIES, OFFICE_PROMPT_TEMPLATES } from '../lib/promptTemplates'
 import { buildContextualFollowups, formatAnswerWithAttribution } from '../lib/chatFollowups'
 import {
+  countPendingApprovals,
   extractLatestTodoPlan,
   formatApprovalKindMeta,
   formatDurationMs,
   formatTokenCount,
+  getComposerPlaceholder,
   parseSlashCompactCommand,
   parseSlashMaxCommand,
   parseSlashPinCommand,
@@ -1130,6 +1132,11 @@ export default function AgentChatPanel({
   const [htmlPreviewTab, setHtmlPreviewTab] = useState<'render' | 'source'>('render')
   const [canvasRefineDraft, setCanvasRefineDraft] = useState('')
   const [canvasCopied, setCanvasCopied] = useState(false)
+  const [resolvedApprovalIds, setResolvedApprovalIds] = useState<string[]>([])
+
+  useEffect(() => {
+    setResolvedApprovalIds([])
+  }, [sessionId])
 
   useEffect(() => {
     const el = promptTextareaRef.current
@@ -2670,15 +2677,24 @@ export default function AgentChatPanel({
                   return <CompactionDividerCard key={idx} content={b.content} meta={b.meta} />
                 }
                 if (b.kind === 'approval') {
+                  const aprId = String(b.meta?.approval_id || '')
+                  const aprStatus = String(b.meta?.status || 'pending').toLowerCase()
+                  const isPending = aprStatus !== 'approved' && aprStatus !== 'rejected' && !(aprId && resolvedApprovalIds.includes(aprId))
                   return (
-                    <ApprovalCard
-                      key={idx}
-                      sessionId={sessionId}
-                      content={b.content}
-                      meta={b.meta}
-                      onResolved={onCompleted}
-                      onResume={(rp) => handleSend(rp)}
-                    />
+                    <div key={idx} data-pending-approval={isPending ? '1' : undefined}>
+                      <ApprovalCard
+                        sessionId={sessionId}
+                        content={b.content}
+                        meta={b.meta}
+                        onResolved={() => {
+                          if (aprId) {
+                            setResolvedApprovalIds((prev) => (prev.includes(aprId) ? prev : [...prev, aprId]))
+                          }
+                          onCompleted?.()
+                        }}
+                        onResume={(rp) => handleSend(rp)}
+                      />
+                    </div>
                   )
                 }
                 if (b.kind === 'error') {
@@ -3293,6 +3309,31 @@ export default function AgentChatPanel({
                 </div>
               </div>
             )}
+            {/* Pending Approval Reminder Strip (prevents user from missing a paused HITL gate) */}
+            {!compact && !running && (() => {
+              const pendingCnt = countPendingApprovals(blocks as any, resolvedApprovalIds)
+              if (pendingCnt <= 0) return null
+              return (
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-[11.5px] text-amber-900">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                    <span className="truncate font-medium">
+                      当前会话有 {pendingCnt} 项操作正等待人工确认（可在上方确认卡核对或修改参数后放行）
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = document.querySelector('[data-pending-approval="1"]')
+                      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                    }}
+                    className="shrink-0 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-medium text-amber-800 transition hover:bg-amber-100/70"
+                  >
+                    定位确认卡 ↑
+                  </button>
+                </div>
+              )
+            })()}
             {/* Sticky Live Task Plan Progress Bar (appears whenever Agent uses todo_write) */}
             {!compact && (() => {
               const plan = extractLatestTodoPlan(blocks as any)
@@ -3950,11 +3991,7 @@ export default function AgentChatPanel({
                       else handleSend()
                     }
                   }}
-                  placeholder={
-                    running
-                      ? '回复中，输入补充要求按回车可实时调整...'
-                      : '输入问题（Enter 发送 / Shift+Enter 换行），支持拖拽文件、粘贴截图、@ 资料或 / 指令...'
-                  }
+                  placeholder={getComposerPlaceholder(permMode, running)}
                   className="max-h-[168px] w-full resize-none overflow-y-auto bg-transparent text-[14.5px] leading-[1.55] text-[#18181B] placeholder-[#A1A1AA] outline-none"
                 />
               </div>

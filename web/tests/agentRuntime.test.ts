@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import {
   classifyContextHealth,
   computeContextSegments,
+  countPendingApprovals,
   extractLatestTodoPlan,
   formatApprovalKindMeta,
   formatDurationMs,
   formatTokenCount,
+  getComposerPlaceholder,
   parseSlashCompactCommand,
   parseSlashMaxCommand,
   parseSlashPinCommand,
@@ -145,4 +147,24 @@ test('parseSlashPinCommand parses rule pinning and clearing cleanly', () => {
   assert.deepEqual(parseSlashPinCommand('/pin clear'), { isPin: true, clear: true, rule: '' })
   assert.deepEqual(parseSlashPinCommand('/pin 清空'), { isPin: true, clear: true, rule: '' })
   assert.deepEqual(parseSlashPinCommand('普通对话'), { isPin: false, clear: false, rule: '' })
+})
+
+test('getComposerPlaceholder reflects active permission mode and running state', () => {
+  assert.match(getComposerPlaceholder('auto_safe', true), /回复中/)
+  assert.match(getComposerPlaceholder('plan_only', false), /只读规划模式/)
+  assert.match(getComposerPlaceholder('confirm_writes', false), /写入确认模式/)
+  assert.match(getComposerPlaceholder('full_access', false), /全权托管模式/)
+  assert.match(getComposerPlaceholder('auto_safe', false), /Enter 发送/)
+})
+
+test('countPendingApprovals ignores resolved and locally resolved approval blocks', () => {
+  const blocks = [
+    { kind: 'approval', meta: { approval_id: 'apr-1', status: 'approved' } },
+    { kind: 'approval', meta: { approval_id: 'apr-2', status: 'pending' } },
+    { kind: 'approval', meta: { approval_id: 'apr-3' } },
+    { kind: 'message', meta: {} },
+  ]
+  assert.equal(countPendingApprovals(blocks), 2)
+  assert.equal(countPendingApprovals(blocks, ['apr-2']), 1)
+  assert.equal(countPendingApprovals(blocks, ['apr-2', 'apr-3']), 0)
 })
