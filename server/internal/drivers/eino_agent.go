@@ -1547,7 +1547,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					"parallel":   true,
 					"batch_size": len(resp.ToolCalls),
 				})
-				outs[i].spanIdx = recorder.BeginSpan("TOOL", tc.Function.Name, tc.Function.Arguments)
+				spanKind := "TOOL"
+				if tc.Function.Name == "delegate_subagent" {
+					spanKind = "SUBAGENT"
+				}
+				outs[i].spanIdx = recorder.BeginSpan(spanKind, tc.Function.Name, tc.Function.Arguments)
 			}
 			sem := make(chan struct{}, 4)
 			var wg sync.WaitGroup
@@ -1557,7 +1561,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					defer wg.Done()
 					sem <- struct{}{}
 					defer func() { <-sem }()
-					tCtx, tCancel := context.WithTimeout(ctx, toolTimeout)
+					execTimeout := toolTimeout
+					if call.Function.Name == "delegate_subagent" && execTimeout < 75*time.Second {
+						execTimeout = 75 * time.Second
+					}
+					tCtx, tCancel := context.WithTimeout(ctx, execTimeout)
 					defer tCancel()
 					tStart := time.Now()
 					rStr, rMeta := e.executeTool(tCtx, req, ag, lm, priorHistory, userDepts, call.Function.Name, call.Function.Arguments, mcpTools)
@@ -1588,7 +1596,14 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 						resultMeta["output_truncated"] = true
 					}
 				}
-				recorder.EndSpan(outs[i].spanIdx, tStatus, resultStr, "", 0, 0, 0)
+				subModel, _ := resultMeta["model"].(string)
+				subPTok, subCTok, subCacheTok := 0, 0, 0
+				if toolName == "delegate_subagent" {
+					subPTok = intFromAny(resultMeta["prompt_tokens"], 0)
+					subCTok = intFromAny(resultMeta["completion_tokens"], 0)
+					subCacheTok = intFromAny(resultMeta["cached_tokens"], 0)
+				}
+				recorder.EndSpan(outs[i].spanIdx, tStatus, resultStr, subModel, subPTok, subCTok, subCacheTok)
 				emit(core.EventToolResult, resultStr, map[string]any{
 					"call_id":     callID,
 					"tool":        toolName,
@@ -1705,7 +1720,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				spanKind = "SUBAGENT"
 			}
 			tSpanIdx := recorder.BeginSpan(spanKind, toolName, argsJSON)
-			tCtx, tCancel := context.WithTimeout(ctx, toolTimeout)
+			execTimeout := toolTimeout
+			if toolName == "delegate_subagent" && execTimeout < 75*time.Second {
+				execTimeout = 75 * time.Second
+			}
+			tCtx, tCancel := context.WithTimeout(ctx, execTimeout)
 			tStart := time.Now()
 			resultStr, resultMeta := e.executeTool(tCtx, req, ag, lm, priorHistory, userDepts, toolName, argsJSON, mcpTools)
 			tDurMS := time.Since(tStart).Milliseconds()
@@ -1726,7 +1745,14 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					resultMeta["output_truncated"] = true
 				}
 			}
-			recorder.EndSpan(tSpanIdx, tStatus, resultStr, "", 0, 0, 0)
+			subModel, _ := resultMeta["model"].(string)
+			subPTok, subCTok, subCacheTok := 0, 0, 0
+			if toolName == "delegate_subagent" {
+				subPTok = intFromAny(resultMeta["prompt_tokens"], 0)
+				subCTok = intFromAny(resultMeta["completion_tokens"], 0)
+				subCacheTok = intFromAny(resultMeta["cached_tokens"], 0)
+			}
+			recorder.EndSpan(tSpanIdx, tStatus, resultStr, subModel, subPTok, subCTok, subCacheTok)
 
 			emit(core.EventToolResult, resultStr, map[string]any{
 				"call_id":     callID,

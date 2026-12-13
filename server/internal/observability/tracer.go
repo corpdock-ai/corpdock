@@ -173,6 +173,13 @@ func (r *RunRecorder) EndSpan(idx int, status, output string, modelID string, pT
 	r.spans[idx].CompletionTokens = cTok
 	r.spans[idx].CachedTokens = cacheTok
 	r.spans[idx].TotalTokens = pTok + cTok
+	// Sub-agent LLM turns run outside the parent Eino callback handler, so roll their usage into trace & billing totals here.
+	if r.spans[idx].Kind == "SUBAGENT" && (pTok > 0 || cTok > 0) {
+		r.promptToks += pTok
+		r.compToks += cTok
+		r.cachedToks += cacheTok
+		r.totalToks += pTok + cTok
+	}
 }
 
 func (r *RunRecorder) Snapshot() (spans []SpanRecord, durMs, ttftMs, promptToks, compToks, cachedToks, totalToks int) {

@@ -116,8 +116,20 @@ func (e *EinoAgentEngine) runIsolatedSubagent(
 	start := time.Now()
 	stepsUsed := 0
 	toolCalls := 0
+	subPTok := 0
+	subCTok := 0
+	subCacheTok := 0
 	finalAnswer := ""
 	guard := NewToolLoopGuard(true)
+	addUsage := func(msg *schema.Message) {
+		if msg == nil || msg.ResponseMeta == nil || msg.ResponseMeta.Usage == nil {
+			return
+		}
+		u := msg.ResponseMeta.Usage
+		subPTok += u.PromptTokens
+		subCTok += u.CompletionTokens
+		subCacheTok += u.PromptTokenDetails.CachedTokens
+	}
 
 	for step := 1; step <= maxSteps; step++ {
 		if subCtx.Err() != nil {
@@ -129,10 +141,12 @@ func (e *EinoAgentEngine) runIsolatedSubagent(
 			if finalAnswer == "" {
 				return fmt.Sprintf("子专家「%s」调研超时或中断: %v", role, err), map[string]any{
 					"ok": false, "role": role, "steps": stepsUsed, "tool_calls": toolCalls,
+					"model": lm.ModelID, "prompt_tokens": subPTok, "completion_tokens": subCTok, "cached_tokens": subCacheTok,
 				}
 			}
 			break
 		}
+		addUsage(resp)
 
 		cleanText, _ := StripOrphanThinkTags(resp.Content)
 		if len(resp.ToolCalls) == 0 {
@@ -172,6 +186,7 @@ func (e *EinoAgentEngine) runIsolatedSubagent(
 		}); sErr == nil {
 			synthMsgs := append(subMsgs, schema.UserMessage("请立即停止工具调用，直接基于以上检索到的证据输出精炼结构化调研结论。"))
 			if sResp, gErr := synthCM.Generate(subCtx, synthMsgs); gErr == nil && sResp != nil {
+				addUsage(sResp)
 				finalAnswer, _ = StripOrphanThinkTags(sResp.Content)
 				finalAnswer = strings.TrimSpace(finalAnswer)
 			}
@@ -188,11 +203,15 @@ func (e *EinoAgentEngine) runIsolatedSubagent(
 	out := fmt.Sprintf("【子专家调研汇报 · %s】（独立只读上下文 · %d 轮 · 调用 %d 次工具 · %dms）\n\n%s",
 		role, stepsUsed, toolCalls, durMS, finalAnswer)
 	return out, map[string]any{
-		"ok":          true,
-		"role":        role,
-		"steps":       stepsUsed,
-		"tool_calls":  toolCalls,
-		"duration_ms": durMS,
+		"ok":                true,
+		"role":              role,
+		"model":             lm.ModelID,
+		"steps":             stepsUsed,
+		"tool_calls":        toolCalls,
+		"duration_ms":       durMS,
+		"prompt_tokens":     subPTok,
+		"completion_tokens": subCTok,
+		"cached_tokens":     subCacheTok,
 	}
 }
 

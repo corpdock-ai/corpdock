@@ -69,3 +69,23 @@ func TestRunRecorderStreamCallbackAccountingAndRaceSafety(t *testing.T) {
 		t.Fatalf("expected LLM span in snapshot, got %+v", spans)
 	}
 }
+
+func TestRunRecorderSubagentSpanUsageRollup(t *testing.T) {
+	rec := NewRunRecorder("trc-sub-1", "sess-sub-1")
+	toolIdx := rec.BeginSpan("TOOL", "kb_search", `{"query":"差旅"}`)
+	rec.EndSpan(toolIdx, "ok", "命中 2 条", "", 0, 0, 0)
+
+	subIdx := rec.BeginSpan("SUBAGENT", "delegate_subagent", `{"role":"财务审计"}`)
+	rec.EndSpan(subIdx, "ok", "调研结论", "deepseek-v4.1-flash", 850, 210, 600)
+
+	spans, _, _, pTok, cTok, cacheTok, totTok := rec.Snapshot()
+	if subIdx < 0 || subIdx >= len(spans) {
+		t.Fatalf("invalid subagent span index %d (total=%d)", subIdx, len(spans))
+	}
+	if pTok != 850 || cTok != 210 || cacheTok != 600 || totTok != 1060 {
+		t.Fatalf("expected subagent tokens to roll into totals (850/210/600/1060), got %d/%d/%d/%d", pTok, cTok, cacheTok, totTok)
+	}
+	if spans[subIdx].Kind != "SUBAGENT" || spans[subIdx].Model != "deepseek-v4.1-flash" || spans[subIdx].CachedTokens != 600 {
+		t.Fatalf("expected SUBAGENT span metadata populated, got %+v", spans[subIdx])
+	}
+}
