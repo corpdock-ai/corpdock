@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.106] - 2026-12-13
+### Settings Panel Visual Bugfixes — Billing Trend Chart Height, Storage Preset Overflow & Full Audit Localization
+- **Fixed Collapsed 14-Day Token Trend Bars (`BillingPage.tsx`)**: Replaced percentage height inside auto-height flex items (which collapsed bars to `0px`) with deterministic pixel bar heights and live `K` token labels above each day.
+- **Fixed Storage Provider Preset Overflow (`StorageCenterPage.tsx`)**: Added `min-w-0 overflow-hidden` and icon `shrink-0` on provider preset tiles so long names (`AWS S3 / 通用 S3 兼容`) truncate cleanly without bleeding across neighboring tiles.
+- **Completed Audit Action Localization (`EnterprisePage.tsx`, `SettingsModal.tsx`)**: Added Chinese labels for `create_api_key`, `revoke_api_key`, `delete_api_key`, `upload_storage_object`, `delete_storage_object`, and `update_workspace_announcement`, and humanized `对话记录与调用明细`.
+
 ## [0.1.105] - 2026-12-13
 ### Enterprise Workspace Announcement Banner & Interactive 10–100 Seat SMB Savings Calculator
 - **Workspace Announcement Banner (`GET/PUT /api/v1/workspace/announcement`, `SettingsModal.tsx`, `App.tsx`)**: Admins can broadcast dismissible top-bar notices (`常规通知 / 新功能上线 / 重要提醒`) with optional 1-click navigation links to all employees; writes are RBAC-gated (`dept_admin`/`super_admin`) and audited.

@@ -331,24 +331,23 @@ export default function StorageCenterPage() {
                 <button
                   key={p.id}
                   type="button"
+                  title={p.name}
                   onClick={() => selectPreset(p)}
-                  className={`rounded-xl border p-2.5 text-left transition ${
+                  className={`min-w-0 overflow-hidden rounded-xl border p-2.5 text-left transition ${
                     selected
                       ? 'border-[#0D9468] bg-[#EEF7F3]/60 shadow-2xs'
                       : 'border-[#E5E7EB] bg-white hover:border-[#0D9468]/40 hover:bg-[#F7F8FA]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D2129]">
-                      {p.category === 'local_s3' || p.category === 'local_fs' ? (
-                        <Server className="h-3 w-3 text-[#0B7A56]" />
-                      ) : (
-                        <Cloud className="h-3 w-3 text-sky-600" />
-                      )}
-                      <span className="truncate">{p.name.split(' (')[0]}</span>
-                    </span>
+                  <div className="flex min-w-0 items-center gap-1">
+                    {p.category === 'local_s3' || p.category === 'local_fs' ? (
+                      <Server className="h-3 w-3 shrink-0 text-[#0B7A56]" />
+                    ) : (
+                      <Cloud className="h-3 w-3 shrink-0 text-sky-600" />
+                    )}
+                    <span className="truncate text-xs font-semibold text-[#1D2129]">{p.name.split(' (')[0]}</span>
                   </div>
-                  <div className="mt-1 text-[10px] text-[#86909C]">{p.license_or_vendor}</div>
+                  <div className="mt-1 truncate text-[10px] text-[#86909C]">{p.license_or_vendor}</div>
                 </button>
               )
             })}

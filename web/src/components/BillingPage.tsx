@@ -255,17 +255,20 @@ export default function BillingPage() {
                 const trend = data?.daily_trend || []
                 const maxTok = Math.max(1, ...trend.map((x) => x.total_tokens))
                 return (
-                  <div className="flex h-32 items-end gap-1.5 pt-2">
+                  <div className="flex h-36 items-end gap-2 pt-3">
                     {trend.map((t) => {
-                      const hPct = Math.max(8, Math.round((t.total_tokens / maxTok) * 100))
+                      const barPx = Math.max(10, Math.round((t.total_tokens / maxTok) * 96))
                       return (
-                        <div key={t.day} className="group flex flex-1 flex-col items-center gap-1">
+                        <div key={t.day} className="group flex flex-1 flex-col items-center justify-end gap-1">
+                          <span className="font-mono text-[9.5px] text-[#71717A]">
+                            {t.total_tokens >= 1000 ? `${(t.total_tokens / 1000).toFixed(0)}K` : t.total_tokens}
+                          </span>
                           <div
-                            className="w-full max-w-[36px] rounded-t-md bg-[#0D9468]/85 transition hover:bg-[#0B7A56]"
-                            style={{ height: `${hPct}%` }}
+                            className="w-full max-w-[40px] rounded-t-md bg-[#0D9468]/85 transition hover:bg-[#0B7A56]"
+                            style={{ height: `${barPx}px` }}
                             title={`${t.day}: ${t.calls} 次调用 · ${t.total_tokens.toLocaleString()} Tokens · $${t.cost_usd.toFixed(5)}`}
                           />
-                          <span className="font-mono text-[9px] text-[#86909C]">{t.day.slice(5)}</span>
+                          <span className="font-mono text-[9.5px] text-[#86909C]">{t.day.slice(5)}</span>
                         </div>
                       )
                     })}
