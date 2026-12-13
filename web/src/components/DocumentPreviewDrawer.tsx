@@ -8,17 +8,20 @@ import {
   Edit3,
   Eye,
   FileText,
+  History,
   Image as ImageIcon,
   Layers,
   ListTree,
+  RotateCcw,
   Save,
   Scissors,
   Sparkles,
   UserCheck,
   X,
 } from 'lucide-react'
-import { KBDocDetailItem, apiJSON } from '../lib/api'
+import { KBDocDetailItem, KBDocRevisionItem, apiJSON } from '../lib/api'
 import { humanizeParserLabel } from '../lib/parserLabel'
+import { computeLineDiff } from '../lib/textDiff'
 import RichMarkdown from './RichMarkdown'
 
 interface Props {
@@ -42,12 +45,18 @@ export default function DocumentPreviewDrawer({
 }: Props) {
   const [doc, setDoc] = useState<KBDocDetailItem | null>(null)
   const [loading, setLoading] = useState(false)
-  const [tab, setTab] = useState<'markdown' | 'images'>('markdown')
+  const [tab, setTab] = useState<'markdown' | 'images' | 'revisions'>('markdown')
   const [copied, setCopied] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editDraft, setEditDraft] = useState('')
+  const [editChangeNote, setEditChangeNote] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
   const [editNotice, setEditNotice] = useState('')
+  const [revisions, setRevisions] = useState<KBDocRevisionItem[]>([])
+  const [loadingRevisions, setLoadingRevisions] = useState(false)
+  const [selectedRevId, setSelectedRevId] = useState<string>('')
+  const [revViewMode, setRevViewMode] = useState<'diff' | 'preview'>('diff')
+  const [rollingBack, setRollingBack] = useState(false)
   const [showGovBar, setShowGovBar] = useState(false)
   const [govOwner, setGovOwner] = useState('')
   const [govCycleDays, setGovCycleDays] = useState(180)
@@ -65,9 +74,12 @@ export default function DocumentPreviewDrawer({
     }
     setLoading(true)
     setEditing(false)
+    setEditChangeNote('')
     setEditNotice('')
     setTab('markdown')
     setActiveHeadingIdx(null)
+    setRevisions([])
+    setSelectedRevId('')
     apiJSON<KBDocDetailItem>(`/api/v1/knowledge-bases/${kbId}/documents/${docId}`)
       .then((res) => {
         setDoc(res)
@@ -75,7 +87,33 @@ export default function DocumentPreviewDrawer({
       })
       .catch(() => setDoc(null))
       .finally(() => setLoading(false))
+    setLoadingRevisions(true)
+    apiJSON<{ items: KBDocRevisionItem[] }>(`/api/v1/knowledge-bases/${kbId}/documents/${docId}/revisions`)
+      .then((res) => {
+        const list = res.items || []
+        setRevisions(list)
+        if (list.length > 0) setSelectedRevId(list[0].id)
+      })
+      .catch(() => setRevisions([]))
+      .finally(() => setLoadingRevisions(false))
   }, [kbId, docId])
+
+  async function reloadRevisions() {
+    if (!docId) return
+    setLoadingRevisions(true)
+    try {
+      const res = await apiJSON<{ items: KBDocRevisionItem[] }>(
+        `/api/v1/knowledge-bases/${kbId}/documents/${docId}/revisions`,
+      )
+      const list = res.items || []
+      setRevisions(list)
+      if (list.length > 0) setSelectedRevId(list[0].id)
+    } catch {
+      setRevisions([])
+    } finally {
+      setLoadingRevisions(false)
+    }
+  }
 
   useEffect(() => {
     if (!docId) return
@@ -417,6 +455,21 @@ export default function DocumentPreviewDrawer({
             <ImageIcon className="h-3.5 w-3.5" />
             多模态归档图集 ({images.length})
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              setTab('revisions')
+              if (revisions.length === 0 && !loadingRevisions) reloadRevisions()
+            }}
+            className={`inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition ${
+              tab === 'revisions'
+                ? 'border-[#0D9468] text-[#0B7A56]'
+                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
+            }`}
+          >
+            <History className="h-3.5 w-3.5" />
+            历史版本 ({revisions.length})
+          </button>
         </div>
 
         {/* Main Reader Body */}
@@ -427,6 +480,181 @@ export default function DocumentPreviewDrawer({
         ) : !doc ? (
           <div className="flex flex-1 items-center justify-center text-xs text-[#86909C]">
             未能加载文档内容
+          </div>
+        ) : tab === 'revisions' ? (
+          <div className="flex min-h-0 flex-1 bg-[#FAFAFA]">
+            {loadingRevisions ? (
+              <div className="flex flex-1 items-center justify-center text-xs text-[#86909C]">
+                正在加载历史版本记录...
+              </div>
+            ) : revisions.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
+                <History className="h-8 w-8 text-[#C9CDD4]" />
+                <div className="text-sm font-medium text-[#1D2129]">暂无历史修订快照</div>
+                <p className="max-w-md text-xs leading-relaxed text-[#86909C]">
+                  每次点击右上角「在线编辑」修改制度正文后，系统都会自动保留上一版本快照，支持逐行红绿差异对比与一键回滚重索引。
+                </p>
+              </div>
+            ) : (() => {
+              const selectedRev = revisions.find((r) => r.id === selectedRevId) || revisions[0]
+              const diff = computeLineDiff(selectedRev.content || '', doc.raw_markdown || '')
+              return (
+                <>
+                  <aside className="w-64 shrink-0 overflow-y-auto border-r border-[#EAECEF] bg-white p-3.5">
+                    <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold text-[#4E5969]">
+                      <span>历史快照时间线</span>
+                      <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] font-normal text-[#86909C]">
+                        共 {revisions.length} 版
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {revisions.map((rev) => {
+                        const active = rev.id === selectedRev.id
+                        return (
+                          <button
+                            key={rev.id}
+                            type="button"
+                            onClick={() => setSelectedRevId(rev.id)}
+                            className={`w-full rounded-xl border p-2.5 text-left transition ${
+                              active
+                                ? 'border-[#0D9468] bg-[#F5FBF8]'
+                                : 'border-[#EAECEF] bg-white hover:border-[#C5E6D8]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B7A56]">
+                                v{rev.version_num}
+                              </span>
+                              <span className="text-[10px] text-[#86909C]">
+                                {(rev.created_at || '').slice(0, 16).replace('T', ' ')}
+                              </span>
+                            </div>
+                            <div className="mt-1 truncate text-[11.5px] font-medium text-[#1D2129]">
+                              {rev.change_note || '在线修订前自动快照'}
+                            </div>
+                            <div className="mt-0.5 flex items-center justify-between text-[10px] text-[#86909C]">
+                              <span className="truncate">{rev.edited_by_name || rev.edited_by || '管理员'}</span>
+                              <span>{rev.char_count} 字</span>
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </aside>
+
+                  <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#FAFAFA] px-5 py-3">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-semibold text-[#1D2129]">
+                          历史快照 v{selectedRev.version_num} → 当前生效版
+                        </span>
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-emerald-700">
+                          +{diff.added} 行
+                        </span>
+                        <span className="rounded bg-rose-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-rose-600">
+                          -{diff.removed} 行
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="inline-flex rounded-lg border border-[#EAECEF] bg-white p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => setRevViewMode('diff')}
+                            className={`rounded-md px-2.5 py-1 font-medium ${
+                              revViewMode === 'diff' ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969]'
+                            }`}
+                          >
+                            逐行对比
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRevViewMode('preview')}
+                            className={`rounded-md px-2.5 py-1 font-medium ${
+                              revViewMode === 'preview' ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969]'
+                            }`}
+                          >
+                            历史全文
+                          </button>
+                        </div>
+                        {canManageDocs && (
+                          <button
+                            type="button"
+                            disabled={rollingBack}
+                            onClick={async () => {
+                              setRollingBack(true)
+                              setEditNotice('')
+                              try {
+                                const res = await apiJSON<{
+                                  restored_version: number
+                                  char_count: number
+                                  chunk_count: number
+                                  raw_markdown: string
+                                }>(
+                                  `/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/documents/${encodeURIComponent(doc.id)}/revisions/${encodeURIComponent(selectedRev.id)}/rollback`,
+                                  { method: 'POST' },
+                                )
+                                setDoc({
+                                  ...doc,
+                                  raw_markdown: res.raw_markdown,
+                                  char_count: res.char_count,
+                                  chunk_count: res.chunk_count || doc.chunk_count,
+                                })
+                                setEditNotice(
+                                  `已回滚至历史版本 v${res.restored_version} 并自动重切为 ${res.chunk_count} 个语义切片`,
+                                )
+                                setTab('markdown')
+                                reloadRevisions()
+                                onUpdated?.()
+                              } catch (e: any) {
+                                setEditNotice('回滚失败：' + (e?.message || '权限不足'))
+                              } finally {
+                                setRollingBack(false)
+                              }
+                            }}
+                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            {rollingBack ? '回滚中...' : `回滚至 v${selectedRev.version_num}`}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex-1 overflow-y-auto p-5">
+                      {revViewMode === 'preview' ? (
+                        <RichMarkdown content={selectedRev.content || '*（无内容）*'} />
+                      ) : (
+                        <div className="overflow-x-auto rounded-xl border border-[#EAECEF] font-mono text-[11.5px] leading-relaxed">
+                          {diff.rows.map((row, idx) => (
+                            <div
+                              key={idx}
+                              className={`flex gap-3 px-3 py-0.5 ${
+                                row.kind === 'add'
+                                  ? 'bg-emerald-50/90 text-emerald-900'
+                                  : row.kind === 'del'
+                                    ? 'bg-rose-50/90 text-rose-900'
+                                    : 'bg-white text-[#4E5969]'
+                              }`}
+                            >
+                              <span className="w-8 shrink-0 select-none text-right text-[10px] text-[#A1A1AA]">
+                                {row.oldLine ?? ''}
+                              </span>
+                              <span className="w-8 shrink-0 select-none text-right text-[10px] text-[#A1A1AA]">
+                                {row.newLine ?? ''}
+                              </span>
+                              <span className="w-3 shrink-0 select-none font-bold">
+                                {row.kind === 'add' ? '+' : row.kind === 'del' ? '-' : ' '}
+                              </span>
+                              <span className="min-w-0 flex-1 whitespace-pre-wrap break-all">{row.text || ' '}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )
+            })()}
           </div>
         ) : tab === 'images' ? (
           <div className="flex-1 overflow-y-auto bg-[#FAFAFA] p-6">
@@ -516,8 +744,17 @@ export default function DocumentPreviewDrawer({
               {editing ? (
                 <div className="flex h-full flex-col space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#18181B]">在线修改文档正文（保存后自动重切并更新向量索引）</span>
-                    <div className="flex items-center gap-2">
+                    <span className="font-semibold text-[#18181B]">在线修改文档正文（自动留存历史快照并重索引）</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        id="doc-edit-change-note"
+                        name="doc_change_note"
+                        aria-label="本次修订说明"
+                        value={editChangeNote}
+                        onChange={(e) => setEditChangeNote(e.target.value)}
+                        placeholder="修订说明（可选，如：更新2026差旅标准）"
+                        className="h-8 w-56 rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                      />
                       <button
                         type="button"
                         onClick={() => setEditing(false)}
@@ -533,9 +770,19 @@ export default function DocumentPreviewDrawer({
                           setSavingEdit(true)
                           setEditNotice('')
                           try {
-                            const res = await apiJSON<{ char_count: number; chunk_count: number }>(
+                            const res = await apiJSON<{
+                              char_count: number
+                              chunk_count: number
+                              snapshot_version?: number
+                            }>(
                               `/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/documents/${encodeURIComponent(doc.id)}/content`,
-                              { method: 'PUT', body: JSON.stringify({ content: editDraft }) },
+                              {
+                                method: 'PUT',
+                                body: JSON.stringify({
+                                  content: editDraft,
+                                  change_note: editChangeNote.trim(),
+                                }),
+                              },
                             )
                             setDoc({
                               ...doc,
@@ -544,7 +791,13 @@ export default function DocumentPreviewDrawer({
                               chunk_count: res.chunk_count || doc.chunk_count,
                             })
                             setEditing(false)
-                            setEditNotice(`已保存更新并自动重切为 ${res.chunk_count} 个语义切片`)
+                            setEditChangeNote('')
+                            setEditNotice(
+                              res.snapshot_version
+                                ? `已保存更新并重切为 ${res.chunk_count} 个语义切片（旧版已留存为 v${res.snapshot_version}）`
+                                : `已保存更新并自动重切为 ${res.chunk_count} 个语义切片`,
+                            )
+                            reloadRevisions()
                             onUpdated?.()
                           } catch (e: any) {
                             setEditNotice('保存失败：' + (e?.message || '请确认拥有管理员或部门主管权限'))

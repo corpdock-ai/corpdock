@@ -635,6 +635,51 @@ check("artifacts batch-zip rejects empty selection -> 400", c == 400, f"got {c}"
 c, b, _ = http_req("POST", "/api/v1/artifacts/batch-zip", token=t_admin, body={"artifact_ids": [f"a-{i}" for i in range(55)]})
 check("artifacts batch-zip rejects >50 items -> 400", c == 400, f"got {c}")
 
+# 16b. Sprint 62: KB Policy Version History, Diff Snapshot & 1-Click Rollback (Zero-Residue)
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-finance/documents/doc-fake/revisions", token=t_sales)
+check("sales blocked listing kb-finance doc revisions -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-company/documents/doc-fake/revisions/rev-fake/rollback", token=t_fin)
+check("member blocked rolling back KB doc revision -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/knowledge-bases/kb-finance/documents/doc-fake/revisions/rev-fake/rollback", token=t_sales)
+check("sales blocked rolling back kb-finance doc revision -> 403", c == 403, f"got {c}")
+
+c_up, b_up, _ = http_req(
+    "POST",
+    "/api/v1/knowledge-bases/kb-company/documents",
+    token=t_admin,
+    body={"filename": "smoke-rev-policy.md", "content": "# 2026 临时制度 v1\n\n差旅住宿标准：一线城市 500 元/晚。"},
+)
+rev_doc_id = (json.loads(b_up).get("document_id") or json.loads(b_up).get("id") or "") if c_up in (200, 201) else ""
+rev_roundtrip_ok = False
+rev_detail = f"upload={c_up}"
+if rev_doc_id:
+    try:
+        c_ed, b_ed, _ = http_req(
+            "PUT",
+            f"/api/v1/knowledge-bases/kb-company/documents/{rev_doc_id}/content",
+            token=t_admin,
+            body={"content": "# 2026 临时制度 v2\n\n差旅住宿标准：一线城市 650 元/晚。", "change_note": "提高差旅标准"},
+        )
+        c_ls, b_ls, _ = http_req("GET", f"/api/v1/knowledge-bases/kb-company/documents/{rev_doc_id}/revisions", token=t_admin)
+        revs = (json.loads(b_ls).get("items") or []) if c_ls == 200 else []
+        if c_ed == 200 and len(revs) >= 1:
+            rev_id = revs[0]["id"]
+            c_rb, b_rb, _ = http_req(
+                "POST",
+                f"/api/v1/knowledge-bases/kb-company/documents/{rev_doc_id}/revisions/{rev_id}/rollback",
+                token=t_admin,
+            )
+            rb_data = json.loads(b_rb) if c_rb == 200 else {}
+            rev_roundtrip_ok = c_rb == 200 and "500 元/晚" in str(rb_data.get("raw_markdown", ""))
+            rev_detail = f"ed={c_ed} revs={len(revs)} rb={c_rb}"
+        else:
+            rev_detail = f"ed={c_ed} ls={c_ls} revs={len(revs)}"
+    finally:
+        http_req("DELETE", f"/api/v1/knowledge-bases/kb-company/documents/{rev_doc_id}", token=t_admin)
+check("KB doc online-edit -> snapshot revision -> 1-click rollback restores v1 content (zero-residue)", rev_roundtrip_ok, rev_detail)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

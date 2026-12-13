@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -802,8 +803,43 @@ func (s *Server) handleAutoTagKBDoc(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// snapshotKBDocRevision records a historical snapshot of a KB document before an online edit or rollback.
+func (s *Server) snapshotKBDocRevision(ctx context.Context, kbID, docID, content, summary, changeNote string) int {
+	if s.store == nil || s.store.Pool == nil || strings.TrimSpace(content) == "" {
+		return 0
+	}
+	p := PrincipalFromContext(ctx)
+	editorName := strings.TrimSpace(p.DisplayName)
+	if editorName == "" {
+		editorName = p.Username
+	}
+	if editorName == "" {
+		editorName = p.UserID
+	}
+	var nextVer int
+	_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(version_num), 0) + 1 FROM kb_doc_revisions WHERE doc_id = $1`, docID).Scan(&nextVer)
+	if nextVer <= 0 {
+		nextVer = 1
+	}
+	revID := "rev-" + uuid.NewString()[:12]
+	if _, err := s.store.Pool.Exec(ctx, `
+		INSERT INTO kb_doc_revisions (id, kb_id, doc_id, version_num, content, summary, edited_by, edited_by_name, change_note)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+	`, revID, kbID, docID, nextVer, content, summary, p.UserID, editorName, strings.TrimSpace(changeNote)); err != nil {
+		return 0
+	}
+	// Keep at most 50 revisions per document to bound DB footprint
+	_, _ = s.store.Pool.Exec(ctx, `
+		DELETE FROM kb_doc_revisions
+		WHERE doc_id = $1 AND id NOT IN (
+			SELECT id FROM kb_doc_revisions WHERE doc_id = $1 ORDER BY version_num DESC LIMIT 50
+		)
+	`, docID)
+	return nextVer
+}
+
 // handleUpdateKBDocContent allows authorized admins to quick-edit a KB document's Markdown online
-// and automatically re-chunk + re-embed it in place without re-uploading.
+// and automatically snapshot the prior version + re-chunk + re-embed in place without re-uploading.
 func (s *Server) handleUpdateKBDocContent(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	kbID := strings.TrimSpace(r.PathValue("id"))
@@ -813,7 +849,8 @@ func (s *Server) handleUpdateKBDocContent(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var body struct {
-		Content string `json:"content"`
+		Content    string `json:"content"`
+		ChangeNote string `json:"change_note"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的请求格式"})
@@ -827,6 +864,24 @@ func (s *Server) handleUpdateKBDocContent(w http.ResponseWriter, r *http.Request
 	if len(content) > 512*1024 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "在线编辑正文不能超过 512 KiB"})
 		return
+	}
+
+	var prevContent, prevSummary string
+	if err := s.store.Pool.QueryRow(ctx, `
+		SELECT COALESCE(raw_markdown,''), COALESCE(summary,'')
+		FROM kb_documents WHERE id = $1 AND kb_id = $2
+	`, docID, kbID).Scan(&prevContent, &prevSummary); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到目标文档"})
+		return
+	}
+
+	savedRev := 0
+	if strings.TrimSpace(prevContent) != "" && strings.TrimSpace(prevContent) != content {
+		note := strings.TrimSpace(body.ChangeNote)
+		if note == "" {
+			note = "在线修订前自动快照"
+		}
+		savedRev = s.snapshotKBDocRevision(ctx, kbID, docID, prevContent, prevSummary, note)
 	}
 
 	tag, err := s.store.Pool.Exec(ctx, `
@@ -851,12 +906,132 @@ func (s *Server) handleUpdateKBDocContent(w http.ResponseWriter, r *http.Request
 	}
 	s.audit(ctx, r, "edit_kb_doc_content", "kb_document", docID, map[string]any{
 		"kb_id": kbID, "char_count": len([]rune(content)), "chunk_count": chunkCnt,
+		"snapshot_version": savedRev, "change_note": strings.TrimSpace(body.ChangeNote),
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":          true,
-		"id":          docID,
-		"char_count":  len([]rune(content)),
-		"chunk_count": chunkCnt,
+		"ok":               true,
+		"id":               docID,
+		"char_count":       len([]rune(content)),
+		"chunk_count":      chunkCnt,
+		"snapshot_version": savedRev,
+	})
+}
+
+// handleListKBDocRevisions lists historical policy snapshots for a KB document (department ACL enforced).
+func (s *Server) handleListKBDocRevisions(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	docID := strings.TrimSpace(r.PathValue("docId"))
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库文档的历史版本"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"items": []any{}})
+		return
+	}
+	rows, err := s.store.Pool.Query(ctx, `
+		SELECT id, kb_id, doc_id, version_num, content, COALESCE(summary,''),
+		       COALESCE(edited_by,''), COALESCE(edited_by_name,''), COALESCE(change_note,''), created_at
+		FROM kb_doc_revisions
+		WHERE kb_id = $1 AND doc_id = $2
+		ORDER BY version_num DESC
+		LIMIT 50
+	`, kbID, docID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "查询文档历史版本失败：" + err.Error()})
+		return
+	}
+	defer rows.Close()
+	items := make([]map[string]any, 0)
+	for rows.Next() {
+		var id, kID, dID, content, summary, editedBy, editedByName, note string
+		var ver int
+		var ts time.Time
+		if rows.Scan(&id, &kID, &dID, &ver, &content, &summary, &editedBy, &editedByName, &note, &ts) == nil {
+			items = append(items, map[string]any{
+				"id":             id,
+				"kb_id":          kID,
+				"doc_id":         dID,
+				"version_num":    ver,
+				"content":        content,
+				"summary":        summary,
+				"char_count":     len([]rune(content)),
+				"edited_by":      editedBy,
+				"edited_by_name": editedByName,
+				"change_note":    note,
+				"created_at":     ts,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": len(items)})
+}
+
+// handleRollbackKBDocRevision restores a prior KB document snapshot, saves a safety backup of the current
+// content first, and re-chunks + re-indexes vectors in place.
+func (s *Server) handleRollbackKBDocRevision(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	docID := strings.TrimSpace(r.PathValue("docId"))
+	revID := strings.TrimSpace(r.PathValue("revId"))
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权回滚该知识库文档"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		return
+	}
+	var targetVer int
+	var targetContent, targetSummary string
+	if err := s.store.Pool.QueryRow(ctx, `
+		SELECT version_num, content, COALESCE(summary,'')
+		FROM kb_doc_revisions
+		WHERE id = $1 AND kb_id = $2 AND doc_id = $3
+	`, revID, kbID, docID).Scan(&targetVer, &targetContent, &targetSummary); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到指定的历史版本快照"})
+		return
+	}
+	var curContent, curSummary string
+	if err := s.store.Pool.QueryRow(ctx, `
+		SELECT COALESCE(raw_markdown,''), COALESCE(summary,'')
+		FROM kb_documents WHERE id = $1 AND kb_id = $2
+	`, docID, kbID).Scan(&curContent, &curSummary); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到目标文档"})
+		return
+	}
+
+	backupVer := 0
+	if strings.TrimSpace(curContent) != "" && strings.TrimSpace(curContent) != strings.TrimSpace(targetContent) {
+		backupVer = s.snapshotKBDocRevision(ctx, kbID, docID, curContent, curSummary, fmt.Sprintf("回滚至 v%d 前自动留存", targetVer))
+	}
+
+	if _, err := s.store.Pool.Exec(ctx, `
+		UPDATE kb_documents SET raw_markdown = $1, char_count = $2 WHERE id = $3 AND kb_id = $4
+	`, targetContent, len([]rune(targetContent)), docID, kbID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "回滚文档正文失败：" + err.Error()})
+		return
+	}
+
+	chunkCnt := 0
+	if s.registry != nil {
+		if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
+			if cnt, err := pgk.RechunkDocument(ctx, kbID, docID, 0, 0, ""); err == nil {
+				chunkCnt = cnt
+			}
+		}
+	}
+	s.audit(ctx, r, "rollback_kb_doc_revision", "kb_document", docID, map[string]any{
+		"kb_id": kbID, "restored_version": targetVer, "backup_version": backupVer, "chunk_count": chunkCnt,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":               true,
+		"id":               docID,
+		"restored_version": targetVer,
+		"backup_version":   backupVer,
+		"char_count":       len([]rune(targetContent)),
+		"chunk_count":      chunkCnt,
+		"raw_markdown":     targetContent,
 	})
 }
 

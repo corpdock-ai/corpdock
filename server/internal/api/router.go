@@ -234,6 +234,8 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/documents/{docId}/tags", s.handleUpdateDocTags)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/rechunk", s.handleRechunkDoc)
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/documents/{docId}/content", s.handleUpdateKBDocContent)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents/{docId}/revisions", s.handleListKBDocRevisions)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/revisions/{revId}/rollback", s.handleRollbackKBDocRevision)
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/documents/{docId}/governance", s.handleUpdateKBDocGovernance)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/auto-tag", s.handleAutoTagKBDoc)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/reparse", s.handleReparseKBDoc)
@@ -457,7 +459,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.151",
+		"version":        "0.1.152",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

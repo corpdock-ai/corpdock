@@ -97,6 +97,20 @@ export interface KBDocDetailItem {
   }>
 }
 
+export interface KBDocRevisionItem {
+  id: string
+  kb_id: string
+  doc_id: string
+  version_num: number
+  content: string
+  summary: string
+  char_count: number
+  edited_by: string
+  edited_by_name: string
+  change_note: string
+  created_at: string
+}
+
 export interface AgentVersionItem {
   id: string
   version_tag: string
