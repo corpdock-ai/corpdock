@@ -335,7 +335,7 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 			var enabledChatModels int
 			_ = s.store.Pool.QueryRow(ctx, `
 				SELECT COUNT(*) FROM model_providers
-				WHERE enabled = TRUE AND COALESCE(LOWER(model_type),'chat') NOT IN ('embedding','rerank','vlm','vision')
+				WHERE enabled = TRUE AND COALESCE(LOWER(model_type),'chat') IN ('','chat','llm','reasoning','text')
 			`).Scan(&enabledChatModels)
 			if enabledChatModels == 1 {
 				items = append(items, NotificationItem{

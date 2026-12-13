@@ -15,6 +15,15 @@ type modelPoolReadiness struct {
 	ReadinessScore    int  `json:"readiness_score"`
 }
 
+func isChatModelType(mtype string) bool {
+	switch strings.ToLower(strings.TrimSpace(mtype)) {
+	case "", "chat", "llm", "reasoning", "text":
+		return true
+	default:
+		return false
+	}
+}
+
 func evaluateModelPoolReadiness(chatCount, embedCount, vlmCount, rerankCount int) modelPoolReadiness {
 	score := 0
 	if chatCount >= 1 {
@@ -105,8 +114,12 @@ func (s *Server) handleModelHealthSummary(w http.ResponseWriter, r *http.Request
 							vlmCnt++
 						case "rerank":
 							rerankCnt++
+						case "audio", "asr", "stt", "tts", "speech":
+							// Speech/ASR models are tracked separately and never counted as chat failover models
 						default:
-							chatCnt++
+							if isChatModelType(mt) {
+								chatCnt++
+							}
 							if supportsVision {
 								vlmCnt++
 							}

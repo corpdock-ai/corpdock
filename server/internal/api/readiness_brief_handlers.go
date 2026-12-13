@@ -188,7 +188,7 @@ func (s *Server) handleEnterpriseReadinessBrief(w http.ResponseWriter, r *http.R
 		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE status='active'`).Scan(&in.ActiveUsers)
 		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM departments`).Scan(&in.Departments)
 		_ = s.store.Pool.QueryRow(ctx, `
-			SELECT COUNT(*) FILTER (WHERE enabled=TRUE AND COALESCE(LOWER(model_type),'chat') NOT IN ('embedding','rerank','vlm','vision')),
+			SELECT COUNT(*) FILTER (WHERE enabled=TRUE AND COALESCE(LOWER(model_type),'chat') IN ('','chat','llm','reasoning','text')),
 			       COUNT(*) FILTER (WHERE enabled=TRUE AND LOWER(COALESCE(model_type,''))='embedding')
 			FROM model_providers
 		`).Scan(&in.ChatModels, &in.EmbedModels)

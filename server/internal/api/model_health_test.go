@@ -21,6 +21,10 @@ func TestEvaluateModelPoolReadinessAndRBAC(t *testing.T) {
 		t.Fatalf("expected 0 readiness for empty pool, got %+v", empty)
 	}
 
+	if !isChatModelType("chat") || !isChatModelType("") || isChatModelType("audio") || isChatModelType("asr") || isChatModelType("embedding") || isChatModelType("vlm") {
+		t.Fatalf("isChatModelType misclassified audio/asr/embedding/vlm types")
+	}
+
 	if ok, _, _ := EvaluateRouteRBAC(http.MethodGet, "/api/v1/models/health-summary", RequestPrincipal{Role: "member"}); ok {
 		t.Fatalf("member must be denied GET /api/v1/models/health-summary")
 	}
