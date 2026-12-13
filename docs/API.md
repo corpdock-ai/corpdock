@@ -1,4 +1,4 @@
-# CorpDock REST & SSE API 参考（v0.1.146）
+# CorpDock REST & SSE API 参考（v0.1.147）
 
 所有接口均以 `/api/v1` 为前缀；生产环境通过 Nginx 无缓冲转发（`proxy_buffering off; gzip off`），保障 SSE 思考、逐字流式回复与工具调用推送实时到达。
 
@@ -218,9 +218,9 @@
 - **部门主管跨部门硬隔离**：`dept_admin` 调用 `GET /api/v1/audit/logs`、`/audit/export`、`GET /api/v1/billing/summary`、`/billing/export` 严格锁定本部门数据；新建/编辑 Agent、KB、MCP Connector 或发布范围时通过 `resolveManagedDeptScope` 禁止跨部门授权或越权广播至 `dept-root` / `publish_scope: "all"`
 - **对话与嵌入渠道防劫持**：`POST /api/v1/chat/stream` 强制校验 `canAccessSession` / `canAccessAgent` / `canAccessKB`；普通 `member` 无法通过 `PATCH /api/v1/sessions/{id}` 或 `/chat/stream` 私自切入 `full_access` 免审批模式；公开 `POST /api/v1/embed/{id}/chat` 锁定渠道专属 `sess-emb-<id>-` 会话前缀并限制单次输入 8,000 字；`POST /api/v1/memories/import` 限制单次 128 KiB / 200 条
 - **对象存储与沙箱资源边界**：存储配置保存/探测/迁移拦截云元数据 SSRF（`169.254.169.254` / `100.100.100.200` / `metadata.google.internal`）、平台内网容器与越界 `local_root`（如 `/etc`），上传/删除校验 `SanitizeObjectKey` 且单对象上限 128 MiB；KB ZIP 导入防跨平台反斜杠 Zip-Slip 并设 32 MiB 解压上限；Docker 沙箱单流输出 2 MiB 截断防 OOM + 50 MiB 上传上限
-- **查询向量 Singleflight 缓存与 123 项自动化烟测**：`drivers/embedding_cache.go` 提供 512 条 15m TTL LRU + Singleflight 合并；`make smoke` 0.30s 一键覆盖 123 项活体权限、SSRF、CSV、防篡改举证包、跨部门隔离与企业治理验收
+- **查询向量 Singleflight 缓存与 125 项自动化烟测**：`drivers/embedding_cache.go` 提供 512 条 15m TTL LRU + Singleflight 合并；`make smoke` 0.30s 一键覆盖 125 项活体权限、SSRF、CSV、防篡改举证包、跨部门隔离与企业治理验收
 
-## 22. 中小企业专属企业治理、合规举证与效率飞轮（`v0.1.91`–`v0.1.146`）
+## 22. 中小企业专属企业治理、合规举证与效率飞轮（`v0.1.91`–`v0.1.147`）
 
 - **经营驾驶舱与管理群推送**：
   - `GET /api/v1/enterprise/executive-summary`（`dept_admin`+）：单 CTE 聚合 + 10s 部门隔离微缓存，返回 API 实耗 vs 商业席位省钱 ROI、近 30 天团队采用率、满意度、越权拦截数、部门活跃度与 14 天使用曲线
@@ -243,7 +243,7 @@
   - `GET /api/v1/knowledge-bases/gaps`（`dept_admin`+）：知识盲区雷达（自动聚合同事点踩、报错与未命中问题，支持 1 键沉淀为 FAQ）
   - `GET /api/v1/knowledge-bases/{id}/health` & `GET /api/v1/knowledge-bases/{id}/images`：知识库健康体检（重复版本与空洞检测）与多模态归档图集
   - `PUT /api/v1/knowledge-bases/{id}/documents/{docId}/content`、`PUT .../governance`、`POST .../auto-tag`、`POST /api/v1/knowledge-bases/{id}/documents/move`：制度文档在线编辑重索引、制度责任人与到期复核提醒、零成本智能打标摘要、零重嵌入跨库事务移动/复制
-  - `POST /api/v1/artifacts/{id}/archive-to-kb`：双重 RBAC 校验，将沙箱生成的报告/表格/文档一键归档至企业知识库并自动切片向量化
+  - `POST /api/v1/artifacts/{id}/archive-to-kb` & `POST /api/v1/artifacts/batch-zip`：双重 RBAC 校验一键归档沙箱文件入知识库，以及多选批量安全打包下载 ZIP（64 MB 上限 + 逐文件会话权鉴）
   - `POST /api/v1/models/compare`（`super_admin`）：多模型同题并发横向对比（可选实时注入知识库 RAG 与 DLP 脱敏，自动标出最快 ⚡ 与最省 💰 模型）
 - **三端 IM、部门开箱包与全员协作**：
   - `GET /api/v1/portal/starter-packs` & `POST /api/v1/portal/starter-packs/{id}/install`（`dept_admin`+）：4 套中小企业部门开箱包（人事行政 / 财务报销 / 销售拓客 / 研发效能）幂等一键安装

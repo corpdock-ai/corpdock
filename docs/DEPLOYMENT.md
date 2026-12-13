@@ -1,4 +1,4 @@
-# CorpDock（企坞）生产自部署与运维指南（v0.1.146）
+# CorpDock（企坞）生产自部署与运维指南（v0.1.147）
 
 CorpDock 专为 **10～100 人中小企业**设计：无需 Kubernetes 集群，单台 Linux / macOS 主机 3 分钟即可启动完整的 6 容器企业 AI 工作台（PostgreSQL 17 + RustFS + 独立多格式文档解析引擎 + SearXNG + Go Eino Server + React/Nginx Web，6/6 容器自带原生 `(healthy)` 健康检查），80 并发 4,000 请求持续混合耐力压测实测可达 **`4,419 – 7,036 req/s` · P50 `8.9–16.0ms` · 0 错误 · 零协程泄漏**，`corpdock-server` 仅占 **`19.5 MiB`**，6 容器常驻总内存约 **`677 MiB`**。
 
@@ -34,7 +34,7 @@ docker build -t corpdock/sandbox:latest ./sandbox
 make up
 # 等价于：docker compose up -d --build
 
-# 5. 一键中文健康体检与 123 项全栈安全冒烟（0.3s 零残留验收）
+# 5. 一键中文健康体检与 125 项全栈安全冒烟（0.3s 零残留验收）
 make doctor
 make smoke
 ```

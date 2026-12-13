@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.147] - 2026-12-13
+
+### Added
+- **文件中心批量勾选 + 一键安全打包下载 ZIP（`POST /api/v1/artifacts/batch-zip`）**：在「文件」页支持多选沙箱产物一键打包下载为 ZIP（逐文件强制校验会话归属 RBAC、单次上限 50 个文件 / 64 MB 防 OOM、重名自动加序号并写入审计日志），端到端零残留冒烟扩充至 **125 项**。
+
 ## [0.1.146] - 2026-12-13
 
 ### Changed

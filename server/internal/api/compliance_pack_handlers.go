@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -207,4 +209,120 @@ func (s *Server) handleDownloadCompliancePack(w http.ResponseWriter, r *http.Req
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(zipBytes)
+}
+
+// handleBatchZipArtifacts bundles up to 50 authorized sandbox/storage artifacts into a single ZIP download.
+// Enforces per-artifact session ownership RBAC (canAccessSession) and a strict 64 MiB total uncompressed cap.
+func (s *Server) handleBatchZipArtifacts(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var body struct {
+		ArtifactIDs []string `json:"artifact_ids"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数格式错误"})
+		return
+	}
+	cleanIDs := make([]string, 0, len(body.ArtifactIDs))
+	seenID := map[string]bool{}
+	for _, raw := range body.ArtifactIDs {
+		id := strings.TrimSpace(raw)
+		if id != "" && !seenID[id] {
+			seenID[id] = true
+			cleanIDs = append(cleanIDs, id)
+		}
+	}
+	if len(cleanIDs) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请至少选择 1 个文件打包下载"})
+		return
+	}
+	if len(cleanIDs) > 50 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单次最多批量打包 50 个文件"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "storage unavailable"})
+		return
+	}
+
+	const maxTotalBytes int64 = 64 << 20 // 64 MiB
+	var totalBytes int64
+	var out bytes.Buffer
+	zw := zip.NewWriter(&out)
+	usedNames := map[string]int{}
+	added := 0
+
+	for _, artID := range cleanIDs {
+		var sid, fn, rp, objKey string
+		err := s.store.Pool.QueryRow(ctx,
+			`SELECT session_id, filename, rel_path, COALESCE(object_key,'') FROM artifacts WHERE id=$1`, artID).
+			Scan(&sid, &fn, &rp, &objKey)
+		if err != nil {
+			continue
+		}
+		if !s.canAccessSession(ctx, sid) {
+			_ = zw.Close()
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "包含无权访问的其他员工私密文件，已拦截打包"})
+			return
+		}
+		var rc io.ReadCloser
+		if s.registry != nil && s.registry.Sandbox != nil {
+			rc, err = s.registry.Sandbox.DownloadFile(ctx, sid, rp)
+		} else {
+			err = fmt.Errorf("sandbox unavailable")
+		}
+		if err != nil && objKey != "" && s.registry != nil && s.registry.Storage != nil {
+			rc, _, err = s.registry.Storage.Get(ctx, objKey)
+		}
+		if err != nil || rc == nil {
+			continue
+		}
+		remaining := maxTotalBytes - totalBytes
+		if remaining <= 0 {
+			_ = rc.Close()
+			break
+		}
+		data, rErr := io.ReadAll(io.LimitReader(rc, remaining+1))
+		_ = rc.Close()
+		if rErr != nil || int64(len(data)) > remaining {
+			_ = zw.Close()
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "所选文件总大小超过 64 MB 打包上限，请分批下载"})
+			return
+		}
+		totalBytes += int64(len(data))
+
+		safe := sanitizeDownloadFilename(fn)
+		if safe == "" {
+			safe = artID
+		}
+		count := usedNames[safe]
+		usedNames[safe] = count + 1
+		if count > 0 {
+			ext := filepath.Ext(safe)
+			base := strings.TrimSuffix(safe, ext)
+			safe = fmt.Sprintf("%s(%d)%s", base, count+1, ext)
+		}
+		fw, err := zw.Create(safe)
+		if err != nil {
+			continue
+		}
+		_, _ = fw.Write(data)
+		added++
+	}
+	_ = zw.Close()
+
+	if added == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "所选文件不存在或已被清理"})
+		return
+	}
+
+	s.audit(ctx, r, "batch_download_artifacts", "artifact", "batch_zip", map[string]any{
+		"file_count": added,
+		"bytes":      out.Len(),
+	})
+	filename := fmt.Sprintf("corpdock-files-%s.zip", time.Now().Format("20060102"))
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(out.Bytes())
 }

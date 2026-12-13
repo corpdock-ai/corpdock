@@ -2830,6 +2830,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           revoke_all_shares: '紧急一键作废全公司外链分享',
           export_compliance_pack: '导出企业合规举证打包 ZIP',
           update_billing_policy: '调整月度额度自动降级经济模型策略',
+          batch_download_artifacts: '批量打包下载文件中心产物 ZIP',
           update_security_center: '安全策略调整',
           agent_dispatch: '三端办公群下发',
           executive_report_push: '经营简报推送',

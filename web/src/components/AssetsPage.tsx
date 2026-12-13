@@ -98,6 +98,8 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
   const [previewDocxBlob, setPreviewDocxBlob] = useState<Blob | null>(null)
   const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string; downloadUrl: string; filename: string } | null>(null)
   const [deletingArtifactId, setDeletingArtifactId] = useState('')
+  const [selectedArtIds, setSelectedArtIds] = useState<string[]>([])
+  const [batchZipping, setBatchZipping] = useState(false)
   const [artTypeFilter, setArtTypeFilter] = useState<'all' | 'office' | 'code' | 'web'>('all')
   const [rotateTarget, setRotateTarget] = useState<CredentialItem | null>(null)
   const [rotateSecret, setRotateSecret] = useState('')
@@ -738,32 +740,98 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
       {/* ==================== ARTIFACTS ==================== */}
       {section === 'artifacts' && (
         <div className="space-y-3">
-          {/* Multi-filter strip (File type pills) */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-black/[0.07] bg-white px-4 py-2.5 text-xs">
-            {[
-              { id: 'all' as const, label: '全部文件' },
-              { id: 'office' as const, label: '表格与文档' },
-              { id: 'web' as const, label: '报告与图片' },
-              { id: 'code' as const, label: '文本与代码' },
-            ].map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setArtTypeFilter(t.id)}
-                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                  artTypeFilter === t.id
-                    ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                    : 'text-[#52525B] hover:bg-[#F4F5F7]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
+          {/* Multi-filter strip (File type pills) + Batch ZIP download bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-white px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all' as const, label: '全部文件' },
+                { id: 'office' as const, label: '表格与文档' },
+                { id: 'web' as const, label: '报告与图片' },
+                { id: 'code' as const, label: '文本与代码' },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => setArtTypeFilter(t.id)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    artTypeFilter === t.id
+                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                      : 'text-[#52525B] hover:bg-[#F4F5F7]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            {selectedArtIds.length > 0 && (
+              <div className="flex items-center gap-2 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3]/80 px-2.5 py-1">
+                <span className="font-medium text-[#0B7A56]">已选 {selectedArtIds.length} 个文件</span>
+                <button
+                  type="button"
+                  disabled={batchZipping}
+                  onClick={async () => {
+                    setBatchZipping(true)
+                    try {
+                      const resp = await fetch('/api/v1/artifacts/batch-zip', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json', ...apiHeaders() },
+                        body: JSON.stringify({ artifact_ids: selectedArtIds }),
+                      })
+                      if (!resp.ok) {
+                        const err = await resp.json().catch(() => ({ error: `HTTP ${resp.status}` }))
+                        throw new Error(err.error || `HTTP ${resp.status}`)
+                      }
+                      const blob = await resp.blob()
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = `corpdock-files-${new Date().toISOString().slice(0, 10)}.zip`
+                      a.click()
+                      URL.revokeObjectURL(url)
+                      notify(`已打包下载 ${selectedArtIds.length} 个文件 (.zip)`)
+                      setSelectedArtIds([])
+                    } catch (e: any) {
+                      notify('打包下载失败：' + (e?.message || '请稍后重试'))
+                    } finally {
+                      setBatchZipping(false)
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-[#0D9468] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                >
+                  <Download className="h-3 w-3" />
+                  {batchZipping ? '打包中...' : '打包下载 ZIP'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedArtIds([])}
+                  className="text-[11px] text-[#52525B] hover:text-[#18181B]"
+                >
+                  取消
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-black/[0.07] bg-white">
             <table className="w-full min-w-[720px] text-left text-xs">
               <thead className="border-b border-black/[0.06] bg-[#F8F9FA] text-[#71717A]">
                 <tr>
+                  <th className="w-9 px-3 py-3">
+                    <input
+                      id="art-select-all"
+                      name="art_select_all"
+                      type="checkbox"
+                      aria-label="全选当前文件"
+                      checked={filteredArtifacts.length > 0 && filteredArtifacts.every((a) => selectedArtIds.includes(a.id))}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedArtIds(filteredArtifacts.slice(0, 50).map((a) => a.id))
+                        } else {
+                          setSelectedArtIds([])
+                        }
+                      }}
+                      className="accent-[#0D9468]"
+                    />
+                  </th>
                   <th className="px-4 py-3 font-medium">文件名</th>
                   <th className="px-4 py-3 font-medium">类型与大小</th>
                   <th className="px-4 py-3 font-medium">生成时间</th>
@@ -782,13 +850,14 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                   if (list.length === 0) {
                     return (
                       <tr>
-                        <td colSpan={4} className="py-12 text-center text-xs text-[#8E95A2]">
+                        <td colSpan={5} className="py-12 text-center text-xs text-[#8E95A2]">
                           暂无文件
                         </td>
                       </tr>
                     )
                   }
                   return list.map((a) => {
+                    const isChecked = selectedArtIds.includes(a.id)
                     const isImg = isPreviewableImage(a.filename) || Boolean(a.mime_type?.startsWith('image/'))
                     const canPreview =
                       isImg ||
@@ -797,7 +866,22 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                       isHtmlFile(a.filename) ||
                       /\.(md|txt|json|csv|xlsx|py|go|ts|js|yaml|yml|sql|sh)$/i.test(a.filename)
                     return (
-                      <tr key={a.id} className="hover:bg-[#F8F9FA]/80">
+                      <tr key={a.id} className={`hover:bg-[#F8F9FA]/80 ${isChecked ? 'bg-[#EEF7F3]/35' : ''}`}>
+                        <td className="px-3 py-3">
+                          <input
+                            id={`art-sel-${a.id}`}
+                            name={`art_sel_${a.id}`}
+                            type="checkbox"
+                            aria-label={`选择文件 ${a.filename}`}
+                            checked={isChecked}
+                            onChange={(e) =>
+                              setSelectedArtIds((prev) =>
+                                e.target.checked ? [...prev, a.id] : prev.filter((id) => id !== a.id),
+                              )
+                            }
+                            className="accent-[#0D9468]"
+                          />
+                        </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-3">
                             <ArtifactFileIcon filename={a.filename} size="sm" />

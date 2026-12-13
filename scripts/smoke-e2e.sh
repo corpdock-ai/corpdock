@@ -629,6 +629,12 @@ c, b, _ = http_req("GET", "/api/v1/billing/policy", token=t_admin)
 bpol = json.loads(b) if c == 200 else {}
 check("admin GET /api/v1/billing/policy returns budget soft-fallback policy -> 200", c == 200 and "threshold_pct" in bpol and "enabled" in bpol, f"status={c}")
 
+c, b, _ = http_req("POST", "/api/v1/artifacts/batch-zip", token=t_admin, body={"artifact_ids": []})
+check("artifacts batch-zip rejects empty selection -> 400", c == 400, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/artifacts/batch-zip", token=t_admin, body={"artifact_ids": [f"a-{i}" for i in range(55)]})
+check("artifacts batch-zip rejects >50 items -> 400", c == 400, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

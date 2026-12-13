@@ -68,3 +68,28 @@ func TestDownloadCompliancePackRBAC(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchZipArtifactsValidation(t *testing.T) {
+	srv := &Server{}
+	ctx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{UserID: "user-admin", Role: "super_admin"})
+
+	// Empty list -> 400
+	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/artifacts/batch-zip", strings.NewReader(`{"artifact_ids":[]}`)).WithContext(ctx)
+	rec1 := httptest.NewRecorder()
+	srv.handleBatchZipArtifacts(rec1, req1)
+	if rec1.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty artifact_ids, got %d", rec1.Code)
+	}
+
+	// >50 IDs -> 400
+	ids := make([]string, 55)
+	for i := range ids {
+		ids[i] = `"art-` + string(rune('a'+i%26)) + `-` + string(rune('0'+i/10)) + string(rune('0'+i%10)) + `"`
+	}
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/artifacts/batch-zip", strings.NewReader(`{"artifact_ids":[`+strings.Join(ids, ",")+`]}`)).WithContext(ctx)
+	rec2 := httptest.NewRecorder()
+	srv.handleBatchZipArtifacts(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for >50 artifact_ids, got %d", rec2.Code)
+	}
+}
