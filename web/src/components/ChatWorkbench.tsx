@@ -859,6 +859,51 @@ export default function ChatWorkbench({
                 </button>
               </div>
               <div className="flex-1 space-y-4 overflow-y-auto p-3.5 text-xs">
+                {/* Active Agent Runtime Guardrails & Quick Slash Commands */}
+                {currentAgent && (
+                  <div className="space-y-2 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9]/80 p-3">
+                    <div className="text-[11px] font-semibold text-[#0B7A56]">当前助手运行守卫</div>
+                    <div className="flex flex-wrap gap-1.5 text-[10.5px]">
+                      <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[#18181B] ring-1 ring-black/[0.05]">
+                        上限 {currentAgent.max_iterations || 12} 轮
+                      </span>
+                      <span className="rounded-md bg-white px-2 py-0.5 text-[#18181B] ring-1 ring-black/[0.05]">
+                        {currentAgent.approval_policy === 'confirm_writes'
+                          ? '写入全确认'
+                          : currentAgent.approval_policy === 'auto_all'
+                            ? '高效全自动'
+                            : '智能安全'}
+                      </span>
+                      <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[#52525B] ring-1 ring-black/[0.05]">
+                        {currentAgent.compaction_threshold_pct || 75}% 自动压缩
+                      </span>
+                      {currentAgent.enable_loop_guard !== false && (
+                        <span className="rounded-md bg-[#EEF7F3] px-2 py-0.5 text-[#0B7A56]">
+                          防死循环护航
+                        </span>
+                      )}
+                    </div>
+                    <div className="border-t border-[#C5E6D8]/70 pt-2">
+                      <div className="mb-1 text-[10.5px] text-[#52525B]">快捷对话指令（点按填入）：</div>
+                      <div className="flex flex-wrap gap-1">
+                        {['/compact', '/uncompact', '/pin ', '/max 20 ', '/plan', '/ask'].map((cmd) => (
+                          <button
+                            key={cmd}
+                            type="button"
+                            onClick={() => {
+                              setPrefill({ prompt: cmd })
+                              setShowCapDrawer(false)
+                            }}
+                            className="rounded-md border border-[#C5E6D8] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3]"
+                          >
+                            {cmd.trim()}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Mounted KBs & Skills */}
                 <div className="space-y-1.5 rounded-xl border border-black/[0.06] bg-white p-3">
                   <div className="text-[11px] font-semibold text-[#52525B]">已关联知识库与技能</div>
@@ -884,6 +929,9 @@ export default function ChatWorkbench({
                         >
                           <Sparkles className="h-2.5 w-2.5" />
                           {sk?.name || sid}
+                          {sk?.require_approval && (
+                            <span className="rounded bg-rose-100 px-1 text-[9px] text-rose-700">需确认</span>
+                          )}
                         </span>
                       )
                     })}

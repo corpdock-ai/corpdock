@@ -941,9 +941,37 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
               {copied ? '已复制' : '复制'}
             </button>
           </div>
-          <pre className="max-h-60 overflow-auto bg-white p-3 font-mono text-[11.5px] leading-relaxed text-[#3F3F46]">
-            {tab === 'result' ? block.result || '等待结果...' : formattedArgs}
-          </pre>
+          {tab === 'result' && block.tool === 'delegate_subagent' && block.result ? (
+            <div className="max-h-72 overflow-auto bg-white px-3.5 py-2.5 text-[12px] leading-relaxed text-[#27272A]">
+              <RichMarkdown content={block.result} />
+            </div>
+          ) : tab === 'result' &&
+            block.result &&
+            (block.tool === 'sandbox_edit_file' ||
+              block.tool === 'wiki_replace_text' ||
+              (block.result.includes('\n@@') && (block.result.includes('\n+') || block.result.includes('\n-')))) ? (
+            <div className="max-h-64 overflow-auto bg-white p-2 font-mono text-[11px] leading-relaxed">
+              {block.result.split('\n').map((line, li) => {
+                const cls =
+                  line.startsWith('+') && !line.startsWith('+++')
+                    ? 'bg-emerald-50/90 text-emerald-900'
+                    : line.startsWith('-') && !line.startsWith('---')
+                      ? 'bg-rose-50/90 text-rose-900'
+                      : line.startsWith('@@')
+                        ? 'bg-sky-50 text-sky-800 font-semibold'
+                        : 'text-[#3F3F46]'
+                return (
+                  <div key={li} className={`whitespace-pre-wrap break-all px-2 py-0.2 ${cls}`}>
+                    {line || ' '}
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <pre className="max-h-60 overflow-auto bg-white p-3 font-mono text-[11.5px] leading-relaxed text-[#3F3F46]">
+              {tab === 'result' ? block.result || '等待结果...' : formattedArgs}
+            </pre>
+          )}
         </div>
       )}
     </div>
