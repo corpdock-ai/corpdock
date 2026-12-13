@@ -52,7 +52,7 @@ export function summarizeSpanBreakdown(totalMs: number, spans: TraceSpanLite[]):
     const kind = (sp.kind || '').toUpperCase()
     if (kind === 'LLM' || kind === 'MODEL' || kind === 'THINKING') {
       llmMs += dur
-    } else if (kind === 'TOOL' || kind === 'RAG' || kind === 'MCP' || kind === 'SANDBOX') {
+    } else if (kind === 'TOOL' || kind === 'RAG' || kind === 'MCP' || kind === 'SANDBOX' || kind === 'SUBAGENT') {
       toolMs += dur
     }
     if (!slowest || dur > slowest.duration_ms) {
@@ -79,6 +79,23 @@ export const SLOW_TRACE_THRESHOLD_MS = 5000
 
 export function isSlowTrace(durationMs: number, thresholdMs = SLOW_TRACE_THRESHOLD_MS): boolean {
   return Number.isFinite(durationMs) && durationMs >= thresholdMs
+}
+
+export interface CacheHitSummary {
+  cachedTokens: number
+  hitPct: number
+}
+
+export function computeCacheHitSummary(promptTokens?: number, cachedTokens?: number): CacheHitSummary {
+  const cached = Math.max(0, Math.round(Number(cachedTokens || 0)))
+  const prompt = Math.max(0, Math.round(Number(promptTokens || 0)))
+  if (cached <= 0 || prompt <= 0) {
+    return { cachedTokens: cached, hitPct: 0 }
+  }
+  return {
+    cachedTokens: cached,
+    hitPct: Math.min(100, Math.round((cached / prompt) * 100)),
+  }
 }
 
 /**

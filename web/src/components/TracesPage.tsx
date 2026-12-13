@@ -31,7 +31,7 @@ import {
   apiJSON,
   formatMs,
 } from '../lib/api'
-import { buildTracesExportCSV, isSlowTrace, summarizeSpanBreakdown } from '../lib/traceAnalytics'
+import { buildTracesExportCSV, computeCacheHitSummary, isSlowTrace, summarizeSpanBreakdown } from '../lib/traceAnalytics'
 
 interface Props {
   agents: AgentItem[]
@@ -93,6 +93,8 @@ export default function TracesPage({
   const [statusFilter, setStatusFilter] = useState<'' | 'success' | 'error'>('')
   const [feedbackFilter, setFeedbackFilter] = useState<'' | 'up' | 'down'>('')
   const [slowOnly, setSlowOnly] = useState(false)
+  const [hitlOnly, setHitlOnly] = useState(false)
+  const [subagentOnly, setSubagentOnly] = useState(false)
   const [keyword, setKeyword] = useState('')
 
   // Promote Trace -> Eval Suite Case modal (Trace -> Regression Flywheel)
@@ -259,6 +261,8 @@ export default function TracesPage({
     setStatusFilter('')
     setFeedbackFilter('')
     setSlowOnly(false)
+    setHitlOnly(false)
+    setSubagentOnly(false)
     setKeyword('')
     fetchTraces({ agent_id: '', user_id: '', session_id: '', trace_id: '' })
   }
@@ -325,6 +329,8 @@ export default function TracesPage({
     if (statusFilter === 'error' && tr.status === 'success') return false
     if (feedbackFilter && tr.feedback_rating !== feedbackFilter) return false
     if (slowOnly && !isSlowTrace(tr.duration_ms)) return false
+    if (hitlOnly && !tr.has_approval) return false
+    if (subagentOnly && !tr.has_subagent) return false
     if (keyword.trim()) {
       const q = keyword.trim().toLowerCase()
       const hay = `${tr.input_text || ''} ${tr.output_text || ''} ${tr.id || ''} ${tr.model_id || ''} ${tr.agent_name || ''}`.toLowerCase()
@@ -461,6 +467,17 @@ export default function TracesPage({
                 </span>
               ) : null}
             </span>
+            {(() => {
+              const spanCached = rawSpans.reduce((acc, s) => acc + Number(s.cached_tokens || 0), 0)
+              const cacheInfo = computeCacheHitSummary(detail.prompt_tokens, detail.cached_tokens || spanCached)
+              if (cacheInfo.cachedTokens <= 0) return null
+              return (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 font-mono text-[11px] font-medium text-[#0B7A56]">
+                  ⚡ KV 缓存 {cacheInfo.cachedTokens.toLocaleString()} tok
+                  {cacheInfo.hitPct > 0 ? ` (${cacheInfo.hitPct}%)` : ''}
+                </span>
+              )
+            })()}
             <span>
               积分消耗：<strong className="font-mono text-[#0B7A56]">{detail.cost_credits.toFixed(4)}</strong>
             </span>
@@ -1132,6 +1149,30 @@ export default function TracesPage({
           <Clock className="h-3 w-3" />
           慢响应 (&gt;5s)
         </button>
+        <button
+          type="button"
+          onClick={() => setHitlOnly((v) => !v)}
+          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+            hitlOnly
+              ? 'border-rose-300 bg-rose-50 text-rose-700'
+              : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-rose-300 hover:text-rose-700'
+          }`}
+          title="筛选触发了人工确认或高危审批的调用记录"
+        >
+          含人工确认
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubagentOnly((v) => !v)}
+          className={`inline-flex h-8 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+            subagentOnly
+              ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+              : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-indigo-300 hover:text-indigo-700'
+          }`}
+          title="筛选触发了隔离只读子专家委派的调用记录"
+        >
+          含子专家委派
+        </button>
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
@@ -1249,10 +1290,25 @@ export default function TracesPage({
                           </span>
                           <span className="line-clamp-1 text-[#4E5969]">{tr.output_text}</span>
                         </div>
-                        <div className="mt-1 flex items-center gap-2 font-mono text-[10px] text-[#86909C]">
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[#86909C]">
                           <span>
                             {tr.id} · {tr.session_id}
                           </span>
+                          {tr.has_approval && (
+                            <span className="rounded bg-rose-50 px-1.5 py-0.5 font-sans font-medium text-rose-700">
+                              人工确认
+                            </span>
+                          )}
+                          {tr.has_subagent && (
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-sans font-medium text-indigo-700">
+                              子专家
+                            </span>
+                          )}
+                          {Number(tr.cached_tokens || 0) > 0 && (
+                            <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-sans font-medium text-[#0B7A56]">
+                              ⚡ 缓存 {computeCacheHitSummary(tr.prompt_tokens, tr.cached_tokens).hitPct}%
+                            </span>
+                          )}
                           {tr.feedback_rating === 'up' && (
                             <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-sans font-medium text-emerald-700">
                               👍 员工点赞

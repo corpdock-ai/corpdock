@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   applyCanaryPreset,
   buildTracesExportCSV,
+  computeCacheHitSummary,
   computeTrafficSum,
   isSlowTrace,
   neutralizeCSVFormulaCell,
@@ -78,4 +79,11 @@ test('buildTracesExportCSV emits UTF-8 BOM and neutralizes malicious prompt/outp
   assert.ok(csv.startsWith('\uFEFF"TraceID",'))
   assert.match(csv, /"'=HYPERLINK/)
   assert.match(csv, /"'-2\+3"/)
+})
+
+test('computeCacheHitSummary calculates bounded KV-cache hit percentage cleanly', () => {
+  assert.deepEqual(computeCacheHitSummary(1000, 680), { cachedTokens: 680, hitPct: 68 })
+  assert.deepEqual(computeCacheHitSummary(500, 999), { cachedTokens: 999, hitPct: 100 })
+  assert.deepEqual(computeCacheHitSummary(0, 0), { cachedTokens: 0, hitPct: 0 })
+  assert.deepEqual(computeCacheHitSummary(undefined, -10), { cachedTokens: 0, hitPct: 0 })
 })

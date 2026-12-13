@@ -676,7 +676,11 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(t.version_tag,'V1.0'), COALESCE(t.model_id,''),
 		       t.user_id, t.channel, t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms,
 		       t.prompt_tokens, t.completion_tokens, t.tokens_used, t.cost_usd, t.cost_credits,
-		       COALESCE(t.feedback_rating,''), COALESCE(t.feedback_note,''), t.created_at
+		       COALESCE(t.feedback_rating,''), COALESCE(t.feedback_note,''),
+		       CASE WHEN jsonb_typeof(t.spans)='array' THEN EXISTS (SELECT 1 FROM jsonb_array_elements(t.spans) sp WHERE sp->>'kind'='APPROVAL') ELSE FALSE END,
+		       CASE WHEN jsonb_typeof(t.spans)='array' THEN EXISTS (SELECT 1 FROM jsonb_array_elements(t.spans) sp WHERE sp->>'kind'='SUBAGENT') ELSE FALSE END,
+		       CASE WHEN jsonb_typeof(t.spans)='array' THEN COALESCE((SELECT SUM(COALESCE((sp->>'cached_tokens')::int, 0)) FROM jsonb_array_elements(t.spans) sp), 0) ELSE 0 END,
+		       t.created_at
 		FROM traces t
 		LEFT JOIN agents a ON a.id = t.agent_id
 		WHERE 1=1
@@ -721,10 +725,11 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 	var totalCredits float64
 	for rows.Next() {
 		var id, sID, aID, aName, aColor, vTag, mID, uID, ch, inp, out, st, fbRate, fbNote string
-		var durMs, ftMs, pTok, cTok, toks int
+		var durMs, ftMs, pTok, cTok, toks, cachedTok int
+		var hasApproval, hasSubagent bool
 		var costUSD, cred float64
 		var ts time.Time
-		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &fbRate, &fbNote, &ts) == nil {
+		if rows.Scan(&id, &sID, &aID, &aName, &aColor, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &fbRate, &fbNote, &hasApproval, &hasSubagent, &cachedTok, &ts) == nil {
 			ttft = append(ttft, ftMs)
 			dur = append(dur, durMs)
 			totalCredits += cred
@@ -733,7 +738,8 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 				"version_tag": vTag, "model_id": mID,
 				"user_id": uID, "channel": ch, "input_text": inp, "output_text": out, "status": st,
 				"duration_ms": durMs, "first_token_ms": ftMs,
-				"prompt_tokens": pTok, "completion_tokens": cTok, "tokens_used": toks,
+				"prompt_tokens": pTok, "completion_tokens": cTok, "cached_tokens": cachedTok, "tokens_used": toks,
+				"has_approval": hasApproval, "has_subagent": hasSubagent,
 				"cost_usd": costUSD, "cost_credits": cred,
 				"feedback_rating": fbRate, "feedback_note": fbNote, "created_at": ts,
 			})
@@ -758,7 +764,7 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetTraceDetail(w http.ResponseWriter, r *http.Request) {
 	tid := r.PathValue("id")
 	var id, sID, aID, aName, vTag, mID, uID, ch, inp, out, st string
-	var durMs, ftMs, pTok, cTok, toks int
+	var durMs, ftMs, pTok, cTok, toks, cachedTok int
 	var costUSD, cred float64
 	var spans json.RawMessage
 	var ts time.Time
@@ -766,11 +772,13 @@ func (s *Server) handleGetTraceDetail(w http.ResponseWriter, r *http.Request) {
 		SELECT t.id, t.session_id, COALESCE(t.agent_id,''), COALESCE(a.name,''),
 		       COALESCE(t.version_tag,'V1.0'), COALESCE(t.model_id,''),
 		       t.user_id, t.channel, t.input_text, t.output_text, t.status, t.duration_ms, t.first_token_ms,
-		       t.prompt_tokens, t.completion_tokens, t.tokens_used, t.cost_usd, t.cost_credits, t.spans, t.created_at
+		       t.prompt_tokens, t.completion_tokens, t.tokens_used,
+		       CASE WHEN jsonb_typeof(t.spans)='array' THEN COALESCE((SELECT SUM(COALESCE((sp->>'cached_tokens')::int, 0)) FROM jsonb_array_elements(t.spans) sp), 0) ELSE 0 END,
+		       t.cost_usd, t.cost_credits, t.spans, t.created_at
 		FROM traces t
 		LEFT JOIN agents a ON a.id = t.agent_id
 		WHERE t.id=$1
-	`, tid).Scan(&id, &sID, &aID, &aName, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &costUSD, &cred, &spans, &ts)
+	`, tid).Scan(&id, &sID, &aID, &aName, &vTag, &mID, &uID, &ch, &inp, &out, &st, &durMs, &ftMs, &pTok, &cTok, &toks, &cachedTok, &costUSD, &cred, &spans, &ts)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "trace not found"})
 		return
@@ -785,7 +793,7 @@ func (s *Server) handleGetTraceDetail(w http.ResponseWriter, r *http.Request) {
 		"version_tag": vTag, "model_id": mID,
 		"user_id": uID, "channel": ch, "input_text": inp, "output_text": out, "status": st,
 		"duration_ms": durMs, "first_token_ms": ftMs,
-		"prompt_tokens": pTok, "completion_tokens": cTok, "tokens_used": toks,
+		"prompt_tokens": pTok, "completion_tokens": cTok, "cached_tokens": cachedTok, "tokens_used": toks,
 		"cost_usd": costUSD, "cost_credits": cred, "spans": spans, "created_at": ts,
 	})
 }

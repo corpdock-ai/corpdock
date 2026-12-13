@@ -202,6 +202,7 @@ export interface TraceSpan {
   model?: string
   prompt_tokens?: number
   completion_tokens?: number
+  cached_tokens?: number
   total_tokens?: number
 }
 
@@ -222,7 +223,10 @@ export interface TraceItem {
   first_token_ms: number
   prompt_tokens?: number
   completion_tokens?: number
+  cached_tokens?: number
   tokens_used: number
+  has_approval?: boolean
+  has_subagent?: boolean
   cost_usd?: number
   cost_credits: number
   feedback_rating?: 'up' | 'down' | '' | string
