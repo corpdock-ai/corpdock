@@ -407,9 +407,13 @@ export default function ExecutiveDashboardPage({
         )}
       </div>
 
-      {/* 4 Core KPI Cards */}
+      {/* 4 Core KPI Cards (Interactive Drill-Downs) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
+        <button
+          type="button"
+          onClick={() => onJumpSection?.('billing')}
+          className="group rounded-2xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-left transition hover:border-[#0D9468] hover:shadow-xs"
+        >
           <div className="flex items-center justify-between text-xs text-[#0B7A56]">
             <span className="font-medium">本月预计立省费用</span>
             <Coins className="h-4 w-4 text-[#0D9468]" />
@@ -422,12 +426,19 @@ export default function ExecutiveDashboardPage({
               省 {sav?.savings_pct ?? 0}%
             </span>
           </div>
-          <div className="mt-1.5 text-[11px] text-[#52525B]">
-            实耗 ¥{(sav?.actual_monthly_cny ?? 0).toFixed(2)} vs 商业版 ¥{(sav?.saas_monthly_cny ?? 0).toLocaleString()}/月（年省 ¥{(sav?.saved_annual_cny ?? 0).toLocaleString()}）
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[#52525B]">
+            <span className="truncate">
+              实耗 ¥{(sav?.actual_monthly_cny ?? 0).toFixed(2)} vs 商业版 ¥{(sav?.saas_monthly_cny ?? 0).toLocaleString()}/月
+            </span>
+            <span className="shrink-0 font-medium text-[#0B7A56] opacity-70 transition group-hover:opacity-100">计费 →</span>
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-black/[0.08] bg-white p-4">
+        <button
+          type="button"
+          onClick={() => onJumpSection?.('org')}
+          className="group rounded-2xl border border-black/[0.08] bg-white p-4 text-left transition hover:border-[#0D9468]/50 hover:shadow-xs"
+        >
           <div className="flex items-center justify-between text-xs text-[#71717A]">
             <span className="font-medium">近 30 天团队采用率</span>
             <Users className="h-4 w-4 text-[#52525B]" />
@@ -438,12 +449,19 @@ export default function ExecutiveDashboardPage({
               {adp?.active_employees_30d ?? 0} / {adp?.total_employees ?? 0} 人活跃
             </span>
           </div>
-          <div className="mt-1.5 text-[11px] text-[#71717A]">
-            累计处理 {adp?.total_queries_30d ?? 0} 次任务 · 消耗 {((sav?.total_tokens_30d ?? 0) / 1000).toFixed(1)}K Tokens
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[#71717A]">
+            <span className="truncate">
+              累计 {adp?.total_queries_30d ?? 0} 次任务 · {((sav?.total_tokens_30d ?? 0) / 1000).toFixed(1)}K Tokens
+            </span>
+            <span className="shrink-0 font-medium text-[#0B7A56] opacity-70 transition group-hover:opacity-100">组织 →</span>
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-black/[0.08] bg-white p-4">
+        <button
+          type="button"
+          onClick={() => onJumpSection?.('traces')}
+          className="group rounded-2xl border border-black/[0.08] bg-white p-4 text-left transition hover:border-[#0D9468]/50 hover:shadow-xs"
+        >
           <div className="flex items-center justify-between text-xs text-[#71717A]">
             <span className="font-medium">回答满意度与响应</span>
             <TrendingUp className="h-4 w-4 text-[#0D9468]" />
@@ -454,12 +472,17 @@ export default function ExecutiveDashboardPage({
               👍 {adp?.thumbs_up ?? 0} / 👎 {adp?.thumbs_down ?? 0}
             </span>
           </div>
-          <div className="mt-1.5 text-[11px] text-[#71717A]">
-            平均响应耗时 {((adp?.avg_duration_ms ?? 0) / 1000).toFixed(1)} 秒
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[#71717A]">
+            <span>平均响应耗时 {((adp?.avg_duration_ms ?? 0) / 1000).toFixed(1)} 秒</span>
+            <span className="shrink-0 font-medium text-[#0B7A56] opacity-70 transition group-hover:opacity-100">追踪 →</span>
           </div>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-black/[0.08] bg-white p-4">
+        <button
+          type="button"
+          onClick={() => onJumpSection?.('security')}
+          className="group rounded-2xl border border-black/[0.08] bg-white p-4 text-left transition hover:border-[#0D9468]/50 hover:shadow-xs"
+        >
           <div className="flex items-center justify-between text-xs text-[#71717A]">
             <span className="font-medium">企业安全防护简报</span>
             <ShieldCheck className="h-4 w-4 text-[#0D9468]" />
@@ -468,10 +491,13 @@ export default function ExecutiveDashboardPage({
             <span className="text-2xl font-bold text-[#18181B]">{sec?.rbac_blocks_30d ?? 0}</span>
             <span className="text-xs text-[#71717A]">次越权拦截</span>
           </div>
-          <div className="mt-1.5 text-[11px] text-[#71717A]">
-            待审批 {sec?.pending_approvals ?? 0} · 脱敏 {sec?.dlp_redactions_30d ?? 0} · 已停权离职 {sec?.disabled_accounts ?? 0} 人
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-[#71717A]">
+            <span className="truncate">
+              待审批 {sec?.pending_approvals ?? 0} · 脱敏 {sec?.dlp_redactions_30d ?? 0} · 离职停权 {sec?.disabled_accounts ?? 0}
+            </span>
+            <span className="shrink-0 font-medium text-[#0B7A56] opacity-70 transition group-hover:opacity-100">安全 →</span>
           </div>
-        </div>
+        </button>
       </div>
 
       {/* Trend Chart + Top Agents */}

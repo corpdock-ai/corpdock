@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Ban, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, EyeOff, FlaskConical, Globe, Link2, Lock, Plus, Printer, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
-import { apiJSON } from '../lib/api'
+import { Ban, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, EyeOff, FileArchive, FlaskConical, Globe, Link2, Lock, Plus, Printer, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { apiJSON, downloadWithAuth } from '../lib/api'
 
 export default function SecurityCenterPage() {
   const [cfg, setCfg] = useState<any>({
@@ -276,6 +276,22 @@ export default function SecurityCenterPage() {
               >
                 <Download className="h-3.5 w-3.5" />
                 导出报告 (.md)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  downloadWithAuth(
+                    '/api/v1/security/compliance-pack',
+                    `corpdock-compliance-pack-${new Date().toISOString().slice(0, 10)}.zip`,
+                  )
+                    .then(() => notify('企业合规举证打包 ZIP（含 5 份报告台账与 SHA-256 校验清单）已导出'))
+                    .catch((e) => notify('导出举证包失败：' + (e?.message || '仅超管可执行')))
+                }
+                title="一键打包 7 维合规报告、30 天审计日志、计费对账、外链台账、零密钥配置备份与 SHA256SUMS.txt"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-white px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+              >
+                <FileArchive className="h-3.5 w-3.5" />
+                打包举证 ZIP
               </button>
               <button
                 type="button"

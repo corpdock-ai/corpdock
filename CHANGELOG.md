@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.138] - 2026-12-13
+
+### Added
+- **一键企业合规举证打包 ZIP（`GET /api/v1/security/compliance-pack`）**：超管在「安全与权限策略」页点击「打包举证 ZIP」，即时流式生成包含 **7 维合规报告、30 天审计日志 CSV、计费积分台账 CSV、外链分享台账 CSV、零密钥配置备份 JSON** 及防篡改 **`SHA256SUMS.txt`** 校验清单的 6 文件审厂举证包（ISO27001 / 等保 / 大客户审厂 10 秒交卷）。
+- **经营驾驶舱 KPI 交互式下钻**：将 4 张核心经营 KPI 卡片（立省费用 / 团队采用率 / 回答满意度 / 安全防护）升级为可点击跳转卡，一键直达计费、组织、追踪与安全中心；端到端冒烟扩充至 **119 项**，新增 `compliance_pack_test.go` SHA-256 与 RBAC 单测。
+
 ## [0.1.137] - 2026-12-13
 
 ### Added

@@ -60,7 +60,8 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 			path == "/api/v1/storage/objects" ||
 			path == "/api/v1/storage/download" ||
 			path == "/api/v1/observability/settings" ||
-			path == "/api/v1/enterprise/backup/export" {
+			path == "/api/v1/enterprise/backup/export" ||
+			path == "/api/v1/security/compliance-pack" {
 			return false, "super_admin", "凭据保险库、API 密钥、私有对象存储与底层连接配置仅限企业超级管理员查看"
 		}
 	}

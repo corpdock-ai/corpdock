@@ -597,6 +597,24 @@ c, b, _ = http_req("GET", "/api/v1/shares", token=t_admin)
 sh_all = json.loads(b) if c == 200 else {}
 check("admin enterprise share governance ledger returns structured counts -> 200", c == 200 and isinstance(sh_all.get("items"), list) and "active_count" in sh_all, f"status={c}")
 
+c, b, _ = http_req("GET", "/api/v1/security/compliance-pack", token=t_fin)
+check("member blocked downloading enterprise compliance pack ZIP -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/security/compliance-pack", token=t_sales)
+check("dept_admin blocked downloading enterprise compliance pack ZIP -> 403", c == 403, f"got {c}")
+
+import io, zipfile
+req_zip = urllib.request.Request(BASE + "/api/v1/security/compliance-pack", headers={"Authorization": f"Bearer {t_admin}"})
+try:
+    with urllib.request.urlopen(req_zip, timeout=15) as resp:
+        zbytes = resp.read()
+        with zipfile.ZipFile(io.BytesIO(zbytes)) as zf:
+            znames = set(zf.namelist())
+            has_all = {"01-ai-compliance-report.md", "02-audit-log-30d.csv", "03-billing-ledger.csv", "04-external-share-links.csv", "05-enterprise-config-backup-zero-secret.json", "SHA256SUMS.txt"}.issubset(znames)
+        check("admin downloads tamper-evident compliance pack ZIP (5 files + SHA256SUMS.txt) -> 200", resp.status == 200 and has_all, f"files={sorted(znames)}")
+except Exception as e:
+    check("admin downloads tamper-evident compliance pack ZIP (5 files + SHA256SUMS.txt) -> 200", False, str(e))
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:
