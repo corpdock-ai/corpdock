@@ -12,6 +12,7 @@ import {
   ListTree,
   Save,
   Scissors,
+  Sparkles,
   UserCheck,
   X,
 } from 'lucide-react'
@@ -49,6 +50,7 @@ export default function DocumentPreviewDrawer({
   const [govOwner, setGovOwner] = useState('')
   const [govCycleDays, setGovCycleDays] = useState(180)
   const [savingGov, setSavingGov] = useState(false)
+  const [autoTagging, setAutoTagging] = useState(false)
   const [activeHeadingIdx, setActiveHeadingIdx] = useState<number | null>(null)
   const readerScrollRef = useRef<HTMLDivElement>(null)
 
@@ -185,6 +187,37 @@ export default function DocumentPreviewDrawer({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {canManageDocs && doc && !editing && (
+              <button
+                type="button"
+                disabled={autoTagging}
+                onClick={async () => {
+                  setAutoTagging(true)
+                  try {
+                    const res = await apiJSON<{ tags: string[]; added_tags: string[]; summary: string }>(
+                      `/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/auto-tag`,
+                      { method: 'POST' },
+                    )
+                    setDoc((prev) => (prev ? { ...prev, tags: res.tags, summary: res.summary } : prev))
+                    setEditNotice(
+                      res.added_tags.length > 0
+                        ? `智能打标完成：新增标签 ${res.added_tags.map((t) => `#${t}`).join(' ')}`
+                        : `标签已是最新（${res.tags.map((t) => `#${t}`).join(' ')}）`,
+                    )
+                    onUpdated?.()
+                  } catch (e: any) {
+                    setEditNotice('智能打标失败：' + (e?.message || '权限不足'))
+                  } finally {
+                    setAutoTagging(false)
+                  }
+                }}
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
+                title="自动提取文档业务领域标签与摘要（零 Token 费用）"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
+                {autoTagging ? '打标中...' : '智能打标'}
+              </button>
+            )}
             {canManageDocs && doc && !editing && (
               <button
                 type="button"

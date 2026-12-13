@@ -2,13 +2,37 @@ import { useEffect, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
+  Download,
   RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   X,
   XCircle,
 } from 'lucide-react'
 import { apiJSON } from '../lib/api'
+
+const DECISION_NOTE_PRESETS = [
+  '符合流程已核准',
+  '金额超标需总经理复核',
+  '请补充业务单号后重提',
+  '临时测试允许放行',
+]
+
+function formatWaitSLA(createdAt: string): { label: string; urgent: boolean } {
+  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000))
+  if (diffMin < 1) return { label: '刚刚发起', urgent: false }
+  if (diffMin < 30) return { label: `已等待 ${diffMin} 分钟`, urgent: false }
+  if (diffMin < 60) return { label: `超时等待 ${diffMin} 分钟`, urgent: true }
+  const hrs = Math.floor(diffMin / 60)
+  return { label: `超时等待 ${hrs} 小时+`, urgent: true }
+}
+
+function escapeCSVCell(raw: string): string {
+  const s = String(raw ?? '')
+  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+  return `"${safe.replace(/"/g, '""')}"`
+}
 
 interface ApprovalRecord {
   id: string
@@ -39,6 +63,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
   const [loading, setLoading] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [filter, setFilter] = useState<'all' | 'pending'>('pending')
+  const [searchQ, setSearchQ] = useState('')
   const [notesById, setNotesById] = useState<Record<string, string>>({})
   const [toast, setToast] = useState('')
 
@@ -93,7 +118,48 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
   if (!open) return null
 
   const pendingItems = items.filter((a) => a.status === 'pending')
-  const visible = filter === 'pending' ? pendingItems : items
+  const q = searchQ.trim().toLowerCase()
+  const visible = (filter === 'pending' ? pendingItems : items).filter((a) => {
+    if (!q) return true
+    return (
+      (a.tool_name || '').toLowerCase().includes(q) ||
+      (a.connector_name || '').toLowerCase().includes(q) ||
+      (a.requester_name || a.user_id || '').toLowerCase().includes(q) ||
+      (a.department_name || '').toLowerCase().includes(q)
+    )
+  })
+
+  function exportApprovalsCSV() {
+    if (items.length === 0) {
+      notify('暂无审批记录可导出')
+      return
+    }
+    const headers = ['审批单号', '状态', '工具名称', '所属连接器', '申请人', '部门', '发起时间', '处理时间', '请求参数']
+    const rows = items.map((a) =>
+      [
+        a.id,
+        a.status === 'pending' ? '待审批' : a.status === 'approved' ? '已批准' : '已拒绝',
+        a.tool_name,
+        a.connector_name || a.connector_id || '',
+        a.requester_name || a.user_id,
+        a.department_name || '全员',
+        a.created_at,
+        a.resolved_at || '',
+        a.tool_args || '{}',
+      ]
+        .map(escapeCSVCell)
+        .join(','),
+    )
+    const csv = '\uFEFF' + [headers.map(escapeCSVCell).join(','), ...rows].join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-approvals-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify(`已导出 ${items.length} 条合规审批台账 CSV`)
+  }
 
   function formatArgs(raw: string) {
     try {
@@ -129,6 +195,15 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
           <div className="flex items-center gap-1">
             <button
               type="button"
+              onClick={exportApprovalsCSV}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+              title="导出全部审批台账 CSV（合规留痕）"
+            >
+              <Download className="h-3.5 w-3.5" />
+              导出台账
+            </button>
+            <button
+              type="button"
               onClick={loadApprovals}
               className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
               title="刷新审批列表"
@@ -148,28 +223,42 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
         </div>
 
         {/* Filter Bar */}
-        <div className="flex items-center justify-between border-b border-[#F2F3F5] bg-[#FAFAFB] px-5 py-2.5">
-          <div className="inline-flex rounded-lg border border-[#EAECEF] bg-white p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setFilter('pending')}
-              className={`rounded-md px-3 py-1 font-medium transition ${
-                filter === 'pending' ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
-              }`}
-            >
-              待审批 ({pendingItems.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter('all')}
-              className={`rounded-md px-3 py-1 font-medium transition ${
-                filter === 'all' ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
-              }`}
-            >
-              全部记录 ({items.length})
-            </button>
+        <div className="space-y-2 border-b border-[#F2F3F5] bg-[#FAFAFB] px-5 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex rounded-lg border border-[#EAECEF] bg-white p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setFilter('pending')}
+                className={`rounded-md px-3 py-1 font-medium transition ${
+                  filter === 'pending' ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
+                }`}
+              >
+                待审批 ({pendingItems.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilter('all')}
+                className={`rounded-md px-3 py-1 font-medium transition ${
+                  filter === 'all' ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
+                }`}
+              >
+                全部记录 ({items.length})
+              </button>
+            </div>
+            <div className="relative flex-1 max-w-[200px]">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#86909C]" />
+              <input
+                id="approvals-search-input"
+                name="approvals_search"
+                aria-label="搜索审批记录"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="搜申请人/工具..."
+                className="h-7 w-full rounded-lg border border-[#EAECEF] bg-white pl-7 pr-2 text-[11px] text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
+              />
+            </div>
           </div>
-          {toast && <span className="truncate text-[11px] font-medium text-[#0B7A56]">{toast}</span>}
+          {toast && <div className="truncate text-[11px] font-medium text-[#0B7A56]">{toast}</div>}
         </div>
 
         {/* Body */}
@@ -214,17 +303,31 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                         </span>
                       </div>
                     </div>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                        isPending
-                          ? 'bg-amber-100 text-amber-800'
-                          : isApproved
-                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                            : 'bg-rose-50 text-rose-700'
-                      }`}
-                    >
-                      {isPending ? '待审批' : isApproved ? '已批准' : '已拒绝'}
-                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          isPending
+                            ? 'bg-amber-100 text-amber-800'
+                            : isApproved
+                              ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                              : 'bg-rose-50 text-rose-700'
+                        }`}
+                      >
+                        {isPending ? '待审批' : isApproved ? '已批准' : '已拒绝'}
+                      </span>
+                      {isPending && (() => {
+                        const sla = formatWaitSLA(ap.created_at)
+                        return (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              sla.urgent ? 'bg-rose-100 text-rose-700' : 'bg-white/80 text-[#86909C]'
+                            }`}
+                          >
+                            {sla.label}
+                          </span>
+                        )
+                      })()}
+                    </div>
                   </div>
 
                   <pre className="max-h-32 overflow-auto rounded-lg border border-[#EAECEF] bg-[#FAFAFB] p-2.5 font-mono text-[11px] text-[#1D2129]">
@@ -233,6 +336,18 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
 
                   {isPending ? (
                     <div className="space-y-2 pt-0.5">
+                      <div className="flex flex-wrap gap-1">
+                        {DECISION_NOTE_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setNotesById((prev) => ({ ...prev, [ap.id]: preset }))}
+                            className="rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
                       <input
                         id={`approval-note-${ap.id}`}
                         name={`approval_note_${ap.id}`}

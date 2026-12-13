@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.119] - 2026-12-13
+
+### 新增功能
+- **企业敏感审批中心 SLA 时效提醒 + 快捷批语 + 合规台账导出**：审批收件箱自动计算待审等待时长（超过 30 分钟红色超时告警）、提供 4 组常用企业批语一键填入、支持按申请人/工具名搜索过滤以及一键导出防公式注入的审批台账 CSV。
+- **知识库文档零成本智能打标（`POST /api/v1/knowledge-bases/{id}/documents/{docId}/auto-tag`）**：在文档阅读抽屉新增「✨ 智能打标」按钮（仅主管/超管可见），毫秒级自动抽取中文业务领域标签与文档摘要（零模型 Token 费用，离线可用），冒烟验收扩充至 **96 项**。
+
 ## [0.1.118] - 2026-12-13
 
 ### 对话工作台效率升级

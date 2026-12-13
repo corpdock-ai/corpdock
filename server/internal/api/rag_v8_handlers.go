@@ -696,6 +696,112 @@ func (s *Server) handleUpdateKBDocGovernance(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleAutoTagKBDoc extracts crisp Chinese enterprise domain tags and a clean 1-sentence summary
+// from a KB document's filename, headings, and body (zero LLM token cost, deterministic & offline-safe).
+func (s *Server) handleAutoTagKBDoc(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	docID := strings.TrimSpace(r.PathValue("docId"))
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权为该文档智能打标"})
+		return
+	}
+	var filename, rawMD, curSummary string
+	var curTags []string
+	if err := s.store.Pool.QueryRow(ctx, `
+		SELECT filename, COALESCE(raw_markdown,''), COALESCE(summary,''), COALESCE(tags,'{}')
+		FROM kb_documents WHERE id=$1 AND kb_id=$2
+	`, docID, kbID).Scan(&filename, &rawMD, &curSummary, &curTags); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "文档不存在"})
+		return
+	}
+
+	corpus := strings.ToLower(filename + "\n" + string([]rune(rawMD)[:min(len([]rune(rawMD)), 2400)]))
+	domainRules := []struct {
+		tag string
+		kws []string
+	}{
+		{"差旅报销", []string{"差旅", "报销", "住宿", "餐补", "机票", "高铁"}},
+		{"财务合规", []string{"财务", "发票", "税号", "对账", "付款", "预算", "账期"}},
+		{"采购管理", []string{"采购", "供应商", "招标", "询价", "比价"}},
+		{"人事行政", []string{"考勤", "年假", "请假", "入职", "离职", "试用期", "员工手册"}},
+		{"法务合同", []string{"合同", "违约", "法务", "保密", "nda", "协议"}},
+		{"审批规范", []string{"审批", "权限", "签字", "复核", "总经理"}},
+		{"IT运维", []string{"wifi", "vpn", "邮箱", "账号", "服务器", "密码", "安全"}},
+		{"销售与客户", []string{"销售", "客户", "报价", "商机", "回款", "crm"}},
+		{"研发技术", []string{"架构", "接口", "api", "部署", "代码", "发布", "故障"}},
+		{"2026新规", []string{"2026"}},
+		{"2025版本", []string{"2025"}},
+	}
+
+	tagSet := make(map[string]bool)
+	merged := make([]string, 0, len(curTags)+6)
+	for _, t := range curTags {
+		t = strings.TrimSpace(t)
+		if t != "" && !tagSet[t] {
+			tagSet[t] = true
+			merged = append(merged, t)
+		}
+	}
+	added := make([]string, 0, 5)
+	for _, rule := range domainRules {
+		if len(added) >= 5 {
+			break
+		}
+		for _, kw := range rule.kws {
+			if strings.Contains(corpus, kw) {
+				if !tagSet[rule.tag] {
+					tagSet[rule.tag] = true
+					merged = append(merged, rule.tag)
+					added = append(added, rule.tag)
+				}
+				break
+			}
+		}
+	}
+	if len(merged) == 0 {
+		merged = []string{"企业资料"}
+		added = []string{"企业资料"}
+	}
+
+	// Build concise summary if currently empty
+	newSummary := strings.TrimSpace(curSummary)
+	if newSummary == "" {
+		headings := make([]string, 0, 4)
+		for _, ln := range strings.Split(rawMD, "\n") {
+			t := strings.TrimSpace(ln)
+			if strings.HasPrefix(t, "#") {
+				clean := strings.TrimSpace(strings.TrimLeft(t, "#"))
+				if clean != "" && len(headings) < 4 {
+					headings = append(headings, clean)
+				}
+			}
+		}
+		if len(headings) > 0 {
+			newSummary = "核心章节涵盖：" + strings.Join(headings, " / ")
+		} else {
+			runes := []rune(strings.TrimSpace(strings.ReplaceAll(rawMD, "\n", " ")))
+			if len(runes) > 90 {
+				runes = runes[:90]
+			}
+			newSummary = string(runes)
+		}
+	}
+
+	if _, err := s.store.Pool.Exec(ctx, `
+		UPDATE kb_documents SET tags=$3, summary=$4 WHERE id=$1 AND kb_id=$2
+	`, docID, kbID, merged, newSummary); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(ctx, r, "auto_tag_kb_doc", "kb_document", docID, map[string]any{
+		"kb_id": kbID, "added_tags": added, "total_tags": len(merged),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"id": docID, "kb_id": kbID, "tags": merged, "added_tags": added, "summary": newSummary,
+	})
+}
+
 // handleUpdateKBDocContent allows authorized admins to quick-edit a KB document's Markdown online
 // and automatically re-chunk + re-embed it in place without re-uploading.
 func (s *Server) handleUpdateKBDocContent(w http.ResponseWriter, r *http.Request) {

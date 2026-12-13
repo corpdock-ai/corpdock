@@ -85,8 +85,8 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				}
 			}
 			if path == "/api/v1/knowledge-bases/reindex" ||
-				(strings.HasPrefix(path, "/api/v1/knowledge-bases/") && (method == http.MethodDelete || strings.HasSuffix(path, "/documents/batch-delete") || strings.HasSuffix(path, "/documents/move") || strings.HasSuffix(path, "/content") || strings.HasSuffix(path, "/governance") || (method == http.MethodPut && strings.Count(strings.TrimPrefix(path, "/api/v1/knowledge-bases/"), "/") == 0))) {
-				return false, "dept_admin", "知识库配置修改、正文编辑、复核治理、跨库移动、删除与全库向量重索引仅限部门主管或企业超级管理员执行"
+				(strings.HasPrefix(path, "/api/v1/knowledge-bases/") && (method == http.MethodDelete || strings.HasSuffix(path, "/documents/batch-delete") || strings.HasSuffix(path, "/documents/move") || strings.HasSuffix(path, "/content") || strings.HasSuffix(path, "/governance") || strings.HasSuffix(path, "/auto-tag") || (method == http.MethodPut && strings.Count(strings.TrimPrefix(path, "/api/v1/knowledge-bases/"), "/") == 0))) {
+				return false, "dept_admin", "知识库配置修改、正文编辑、复核治理、智能打标、跨库移动、删除与全库向量重索引仅限部门主管或企业超级管理员执行"
 			}
 			if strings.HasPrefix(path, "/api/v1/channels/") &&
 				(strings.HasSuffix(path, "/simulate") || strings.HasSuffix(path, "/card-callback") || strings.HasSuffix(path, "/test-connection") || strings.HasSuffix(path, "/send-test")) {

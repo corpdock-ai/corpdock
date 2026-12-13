@@ -2760,6 +2760,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           reject_request: '驳回敏感操作申请',
           edit_kb_doc_content: '在线编辑知识库正文',
           update_kb_doc_governance: '更新知识库制度复核期',
+          auto_tag_kb_doc: '知识库文档智能打标',
           move_kb_documents: '跨知识库移动文档',
           copy_kb_documents: '跨知识库复制文档',
           batch_delete_kb_docs: '批量删除知识库文档',
