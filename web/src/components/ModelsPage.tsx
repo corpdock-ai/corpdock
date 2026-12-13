@@ -810,7 +810,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     API Key {editingModel?.has_api_key ? '（留空保持原密钥）' : ''}
                   </label>
                   <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-                    <input type="text" autoComplete="username" value={mName || mModelId || 'model'} readOnly hidden aria-hidden="true" tabIndex={-1} />
+                    <input type="text" name="hidden_username" autoComplete="username" value={mName || mModelId || 'model'} readOnly hidden aria-hidden="true" tabIndex={-1} />
                     <input
                       id="model-modal-key"
                       name="model_api_key"

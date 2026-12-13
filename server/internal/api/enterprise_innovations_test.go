@@ -255,3 +255,25 @@ func TestUpdateDepartmentBudgetValidation(t *testing.T) {
 		t.Fatalf("expected 400 for >10000 budget, got %d", rec3.Code)
 	}
 }
+
+func TestShareGovernanceRBAC(t *testing.T) {
+	srv := &Server{}
+	for _, role := range []string{"member", "dept_admin"} {
+		p := RequestPrincipal{UserID: "u-1", Role: role, DepartmentID: "dept-sales"}
+		ok, reqRole, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/shares/revoke-all", p)
+		if ok || reqRole != "super_admin" {
+			t.Fatalf("expected role=%s blocked on revoke-all, got ok=%v reqRole=%s", role, ok, reqRole)
+		}
+		ctx := context.WithValue(context.Background(), principalCtxKey{}, p)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/shares/revoke-all", nil).WithContext(ctx)
+		rec := httptest.NewRecorder()
+		srv.handleRevokeAllShares(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 handler response for role=%s, got %d", role, rec.Code)
+		}
+	}
+	adminOk, _, _ := EvaluateRouteRBAC(http.MethodPost, "/api/v1/shares/revoke-all", RequestPrincipal{UserID: "user-admin", Role: "super_admin"})
+	if !adminOk {
+		t.Fatal("expected super_admin allowed on /api/v1/shares/revoke-all")
+	}
+}

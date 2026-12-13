@@ -49,6 +49,9 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		if strings.HasPrefix(path, "/api/v1/skills/") && strings.HasSuffix(path, "/override-risk") {
 			return false, "super_admin", "高危安全扫描阻断技能的特批放行仅限企业超级管理员执行"
 		}
+		if path == "/api/v1/shares/revoke-all" {
+			return false, "super_admin", "一键作废全公司外链分享仅限企业超级管理员执行"
+		}
 	}
 	if method == http.MethodGet {
 		if strings.HasPrefix(path, "/api/v1/credentials") ||

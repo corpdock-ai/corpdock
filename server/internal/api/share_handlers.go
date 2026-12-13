@@ -225,16 +225,120 @@ func (s *Server) handleListSessionShares(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+func (s *Server) handleListAllShares(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	query := `
+		SELECT sh.id, sh.token, sh.session_id, sh.title, sh.agent_name,
+		       sh.created_by, COALESCE(u.display_name, sh.created_by), COALESCE(d.name, '总公司（全员）'),
+		       sh.include_tools, sh.view_count, sh.expires_at, sh.revoked, sh.created_at
+		FROM session_shares sh
+		LEFT JOIN users u ON u.id = sh.created_by
+		LEFT JOIN departments d ON d.id = u.department_id
+	`
+	var args []any
+	if p.IsSuperAdmin() {
+		query += ` ORDER BY sh.created_at DESC LIMIT 100`
+	} else if p.Role == "dept_admin" && p.DepartmentID != "" {
+		query += ` WHERE (u.department_id = $1 OR sh.created_by = $2) ORDER BY sh.created_at DESC LIMIT 100`
+		args = append(args, p.DepartmentID, p.UserID)
+	} else {
+		query += ` WHERE sh.created_by = $1 ORDER BY sh.created_at DESC LIMIT 100`
+		args = append(args, p.UserID)
+	}
+	rows, err := s.store.Pool.Query(r.Context(), query, args...)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	now := time.Now()
+	items := make([]map[string]any, 0)
+	var activeCount, revokedCount, expiredCount int
+	var totalViews int64
+	for rows.Next() {
+		var id, token, sid, title, agentName, createdBy, creatorName, deptName string
+		var incTools, revoked bool
+		var views int64
+		var exp *time.Time
+		var created time.Time
+		if rows.Scan(&id, &token, &sid, &title, &agentName, &createdBy, &creatorName, &deptName, &incTools, &views, &exp, &revoked, &created) == nil {
+			isExpired := exp != nil && exp.Before(now)
+			status := "active"
+			if revoked {
+				status = "revoked"
+				revokedCount++
+			} else if isExpired {
+				status = "expired"
+				expiredCount++
+			} else {
+				activeCount++
+			}
+			totalViews += views
+			items = append(items, map[string]any{
+				"id":            id,
+				"token":         token,
+				"session_id":    sid,
+				"share_path":    "/share/" + token,
+				"title":         title,
+				"agent_name":    agentName,
+				"created_by":    createdBy,
+				"creator_name":  creatorName,
+				"dept_name":     deptName,
+				"include_tools": incTools,
+				"view_count":    views,
+				"expires_at":    exp,
+				"revoked":       revoked,
+				"status":        status,
+				"created_at":    created,
+			})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"active_count":  activeCount,
+		"revoked_count": revokedCount,
+		"expired_count": expiredCount,
+		"total_views":   totalViews,
+		"items":         items,
+	})
+}
+
+func (s *Server) handleRevokeAllShares(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "一键作废全公司外链仅限企业超级管理员执行"})
+		return
+	}
+	tag, err := s.store.Pool.Exec(r.Context(), `UPDATE session_shares SET revoked=TRUE WHERE revoked=FALSE`)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "revoke_all_shares", "session_share", "all", map[string]any{
+		"revoked_count": tag.RowsAffected(),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":            true,
+		"revoked_count": tag.RowsAffected(),
+	})
+}
+
 func (s *Server) handleRevokeSessionShare(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(r.PathValue("token"))
 	p := PrincipalFromContext(r.Context())
-	var creator string
-	if err := s.store.Pool.QueryRow(r.Context(), `SELECT created_by FROM session_shares WHERE token=$1`, token).Scan(&creator); err != nil {
+	var creator, creatorDept string
+	if err := s.store.Pool.QueryRow(r.Context(), `
+		SELECT sh.created_by, COALESCE(u.department_id, '')
+		FROM session_shares sh
+		LEFT JOIN users u ON u.id = sh.created_by
+		WHERE sh.token=$1
+	`, token).Scan(&creator, &creatorDept); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "分享链接不存在"})
 		return
 	}
-	if !p.IsSuperAdmin() && creator != p.UserID {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅分享创建者或企业超管可吊销该链接"})
+	sameDeptAdmin := p.Role == "dept_admin" && p.DepartmentID != "" && creatorDept == p.DepartmentID
+	if !p.IsSuperAdmin() && !sameDeptAdmin && creator != p.UserID {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅分享创建者、同部门主管或企业超管可吊销该链接"})
 		return
 	}
 	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE session_shares SET revoked=TRUE WHERE token=$1`, token)

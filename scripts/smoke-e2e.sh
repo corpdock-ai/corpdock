@@ -587,6 +587,16 @@ check("dept_admin blocked updating department batch budget -> 403", c == 403, f"
 c, b, _ = http_req("POST", "/api/v1/billing/departments/dept-sales/budget", token=t_admin, body={"per_member_budget_usd": -5})
 check("admin department batch budget rejects negative amount -> 400", c == 400, f"got {c}")
 
+c, b, _ = http_req("POST", "/api/v1/shares/revoke-all", token=t_fin)
+check("member blocked revoking all enterprise share links -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/shares/revoke-all", token=t_sales)
+check("dept_admin blocked revoking all enterprise share links -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/shares", token=t_admin)
+sh_all = json.loads(b) if c == 200 else {}
+check("admin enterprise share governance ledger returns structured counts -> 200", c == 200 and isinstance(sh_all.get("items"), list) and "active_count" in sh_all, f"status={c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

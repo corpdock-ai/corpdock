@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ChevronDown, ChevronUp, Download, EyeOff, FlaskConical, Globe, Lock, Plus, Printer, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { Ban, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, EyeOff, FlaskConical, Globe, Link2, Lock, Plus, Printer, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { apiJSON } from '../lib/api'
 
 export default function SecurityCenterPage() {
@@ -42,6 +42,63 @@ export default function SecurityCenterPage() {
     report_markdown: string
   } | null>(null)
   const [showComplianceMatrix, setShowComplianceMatrix] = useState(false)
+  const [sharesData, setSharesData] = useState<{
+    active_count: number
+    revoked_count: number
+    expired_count: number
+    total_views: number
+    items: Array<{
+      id: string
+      token: string
+      share_path: string
+      title: string
+      creator_name: string
+      dept_name: string
+      view_count: number
+      expires_at?: string | null
+      status: string
+      created_at: string
+    }>
+  } | null>(null)
+  const [loadingShares, setLoadingShares] = useState(false)
+  const [confirmRevokeAll, setConfirmRevokeAll] = useState(false)
+  const [revokingToken, setRevokingToken] = useState('')
+
+  async function loadShares() {
+    setLoadingShares(true)
+    try {
+      const res = await apiJSON<any>('/api/v1/shares')
+      if (res && Array.isArray(res.items)) setSharesData(res)
+    } catch {
+      // ignore
+    } finally {
+      setLoadingShares(false)
+    }
+  }
+
+  async function revokeSingleShare(token: string) {
+    setRevokingToken(token)
+    try {
+      await apiJSON(`/api/v1/shares/${encodeURIComponent(token)}`, { method: 'DELETE' })
+      notify('该对外分享链接已即时作废')
+      await loadShares()
+    } catch (e: any) {
+      notify('作废失败：' + (e?.message || '请稍后重试'))
+    } finally {
+      setRevokingToken('')
+    }
+  }
+
+  async function revokeAllShares() {
+    try {
+      const res = await apiJSON<{ revoked_count: number }>('/api/v1/shares/revoke-all', { method: 'POST' })
+      setConfirmRevokeAll(false)
+      notify(`已一键作废全公司 ${res.revoked_count || 0} 条生效外链并记录审计日志`)
+      await loadShares()
+    } catch (e: any) {
+      notify('一键作废失败：' + (e?.message || '仅超管可执行'))
+    }
+  }
 
   async function loadCompliance() {
     try {
@@ -152,6 +209,7 @@ export default function SecurityCenterPage() {
       .then((res) => setCfg((prev: any) => ({ ...prev, ...res })))
       .catch(() => {})
     loadCompliance()
+    loadShares()
   }, [])
 
   async function save(patch: Record<string, any>, msg = '安全中心全局策略已即时生效并写入审计日志') {
@@ -628,6 +686,133 @@ export default function SecurityCenterPage() {
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Section 3.5: Enterprise External Share Links Governance Console */}
+      <div className="rounded-xl border border-[#EAECEF] bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Link2 className="h-4 w-4 text-[#0D9468]" />
+            <div>
+              <div className="text-sm font-semibold text-[#1D2129]">企业外链分享管控台</div>
+              <div className="text-[11px] text-[#86909C]">
+                统一查看全公司对外分享的只读脱敏报告链接、访问次数与有效期，支持单条作废或紧急熔断。
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-[#C5E6D8] bg-[#EEF7F3] px-2.5 py-0.5 text-[11px] font-medium text-[#0B7A56]">
+              生效中 {sharesData?.active_count ?? 0} 条 · 累计浏览 {sharesData?.total_views ?? 0} 次
+            </span>
+            <button
+              type="button"
+              onClick={loadShares}
+              disabled={loadingShares}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingShares ? 'animate-spin' : ''}`} />
+              刷新
+            </button>
+            {(sharesData?.active_count ?? 0) > 0 && !confirmRevokeAll && (
+              <button
+                type="button"
+                onClick={() => setConfirmRevokeAll(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+              >
+                <Ban className="h-3.5 w-3.5" />
+                一键作废全部外链
+              </button>
+            )}
+            {confirmRevokeAll && (
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs text-rose-800">
+                <span>确认作废全部 {sharesData?.active_count ?? 0} 条外链？</span>
+                <button
+                  type="button"
+                  onClick={revokeAllShares}
+                  className="rounded bg-rose-600 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-rose-700"
+                >
+                  确认作废
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRevokeAll(false)}
+                  className="rounded border border-rose-200 bg-white px-2 py-0.5 text-[11px] text-[#4E5969]"
+                >
+                  取消
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="mt-3 overflow-x-auto rounded-lg border border-[#EAECEF]">
+          {!sharesData || sharesData.items.length === 0 ? (
+            <div className="px-4 py-6 text-center text-xs text-[#86909C]">
+              当前暂无对外分享链接。员工在对话页点击「分享」生成的脱敏只读外链会自动汇聚于此受控审计。
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#EAECEF] bg-[#F7F8FA] text-[11px] text-[#86909C]">
+                <tr>
+                  <th className="px-3 py-2 font-medium">分享报告标题</th>
+                  <th className="px-3 py-2 font-medium whitespace-nowrap">创建人 / 部门</th>
+                  <th className="px-3 py-2 font-medium whitespace-nowrap">浏览 / 有效期</th>
+                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">状态 / 操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F2F3F5]">
+                {sharesData.items.slice(0, 15).map((sh) => (
+                  <tr key={sh.id} className="hover:bg-[#FAFAFB]">
+                    <td className="max-w-xs truncate px-3 py-2 font-medium text-[#1D2129]" title={sh.title}>
+                      {sh.title}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-[#4E5969]">
+                      {sh.creator_name}
+                      <span className="ml-1.5 text-[10px] text-[#86909C]">{sh.dept_name}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-[#4E5969]">
+                      {sh.view_count} 次 · {sh.expires_at ? new Date(sh.expires_at).toLocaleDateString() : '长期有效'}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        {sh.status === 'active' ? (
+                          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">生效中</span>
+                        ) : sh.status === 'expired' ? (
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">已过期</span>
+                        ) : (
+                          <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] font-medium text-[#86909C]">已作废</span>
+                        )}
+                        {sh.status === 'active' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(`${window.location.origin}${sh.share_path}`)
+                                notify('已复制脱敏只读外链地址')
+                              }}
+                              className="inline-flex items-center gap-0.5 text-[11px] text-[#4E5969] hover:text-[#0B7A56]"
+                            >
+                              <Copy className="h-3 w-3" />
+                              复制
+                            </button>
+                            <button
+                              type="button"
+                              disabled={revokingToken === sh.token}
+                              onClick={() => revokeSingleShare(sh.token)}
+                              className="text-[11px] font-medium text-rose-600 hover:underline disabled:opacity-50"
+                            >
+                              {revokingToken === sh.token ? '作废中...' : '作废'}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
 

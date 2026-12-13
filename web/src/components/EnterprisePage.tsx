@@ -650,7 +650,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
               className="h-9 rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs text-[#1D2129]"
             />
             <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-              <input type="text" autoComplete="username" value={mModelId || 'model'} readOnly hidden aria-hidden="true" tabIndex={-1} />
+              <input type="text" name="hidden_username" autoComplete="username" value={mModelId || 'model'} readOnly hidden aria-hidden="true" tabIndex={-1} />
               <input
                 id="ent-model-api-key"
                 name="model_api_key"
@@ -952,7 +952,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                         应用密钥 / 验签密钥（加密托管）
                       </label>
                       <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-                        <input type="text" autoComplete="username" value={ch.platform} readOnly hidden aria-hidden="true" tabIndex={-1} />
+                        <input type="text" name="hidden_username" autoComplete="username" value={ch.platform} readOnly hidden aria-hidden="true" tabIndex={-1} />
                         <input
                           id={`ch-${ch.platform}-secret`}
                           name={`ch_${ch.platform}_secret`}
@@ -1000,7 +1000,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                           群机器人加签密钥 Sign Secret（可选 · HMAC-SHA256）
                         </label>
                         <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-                          <input type="text" autoComplete="username" value={`${ch.platform}-sign`} readOnly hidden aria-hidden="true" tabIndex={-1} />
+                          <input type="text" name="hidden_username" autoComplete="username" value={`${ch.platform}-sign`} readOnly hidden aria-hidden="true" tabIndex={-1} />
                           <input
                             id={`ch-${ch.platform}-outbound-sign`}
                             name={`ch_${ch.platform}_outbound_sign`}
@@ -2014,7 +2014,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                               {pwUserId === u.id ? (
                                 <div className="inline-flex items-center gap-1">
                                   <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-                                    <input type="text" autoComplete="username" value={u.email || u.id} readOnly hidden aria-hidden="true" tabIndex={-1} />
+                                    <input type="text" name="hidden_username" autoComplete="username" value={u.email || u.id} readOnly hidden aria-hidden="true" tabIndex={-1} />
                                     <input
                                       id={`org-pw-input-${u.id}`}
                                       name="new_password"
@@ -2647,7 +2647,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
                       初始登录密码（可选，填写时至少 8 位）
                     </label>
                     <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-                      <input type="text" autoComplete="username" value={nuEmail || 'new-user'} readOnly hidden aria-hidden="true" tabIndex={-1} />
+                      <input type="text" name="hidden_username" autoComplete="username" value={nuEmail || 'new-user'} readOnly hidden aria-hidden="true" tabIndex={-1} />
                       <input
                         id="org-add-password"
                         name="new_user_password"
@@ -2827,6 +2827,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           tri_im_health_check: '三端 IM 连通性一键巡检',
           export_kb_governance_csv: '导出知识库制度治理台账 CSV',
           update_department_budget: '按部门批量调整月度 AI 额度',
+          revoke_all_shares: '紧急一键作废全公司外链分享',
           update_security_center: '安全策略调整',
           agent_dispatch: '三端办公群下发',
           executive_report_push: '经营简报推送',

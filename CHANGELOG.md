@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.137] - 2026-12-13
+
+### Added
+- **企业外链分享管控台（`GET /api/v1/shares` & `POST /api/v1/shares/revoke-all`）**：在「安全与权限策略」页新增全公司脱敏外链统一审计与管控台，支持按角色三级隔离查看生效中/已过期/已作废外链与浏览次数，支持单条链接一键作废（同部门主管亦可吊销本部门外链）及超管「一键作废全部外链」紧急熔断开关。
+- **端到端冒烟扩充至 116 项 & DevTools 零表单警告**：新增外链熔断 RBAC 越权与治理台账校验（`116/116` 全绿），补充 `TestShareGovernanceRBAC` Go 并发单测，并完善隐藏表单字段 `name` 属性。
+
 ## [0.1.136] - 2026-12-13
 
 ### Changed
