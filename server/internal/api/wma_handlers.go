@@ -74,6 +74,26 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
+	type apprLive struct {
+		status       string
+		resultOutput string
+		trustSession bool
+	}
+	apprMap := make(map[string]apprLive)
+	if aRows, aErr := s.store.Pool.Query(r.Context(), `
+		SELECT id, COALESCE(status,'pending'), COALESCE(tool_output,''), COALESCE(trust_session, FALSE)
+		FROM approval_requests WHERE session_id=$1
+	`, sid); aErr == nil {
+		defer aRows.Close()
+		for aRows.Next() {
+			var aid, st, out string
+			var tr bool
+			if aRows.Scan(&aid, &st, &out, &tr) == nil {
+				apprMap[aid] = apprLive{status: st, resultOutput: out, trustSession: tr}
+			}
+		}
+	}
+
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, etype, content string
@@ -81,8 +101,24 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 		var meta json.RawMessage
 		var ts time.Time
 		if rows.Scan(&id, &seq, &etype, &content, &meta, &ts) == nil {
+			var metaVal any = meta
+			if etype == "approval_required" && len(apprMap) > 0 {
+				var m map[string]any
+				if json.Unmarshal(meta, &m) == nil {
+					if aid, _ := m["approval_id"].(string); aid != "" {
+						if live, ok := apprMap[aid]; ok {
+							m["approval_status"] = live.status
+							if live.resultOutput != "" {
+								m["result_output"] = live.resultOutput
+							}
+							m["trust_session"] = live.trustSession
+							metaVal = m
+						}
+					}
+				}
+			}
 			items = append(items, map[string]any{
-				"id": id, "seq": seq, "type": etype, "content": content, "metadata": meta, "timestamp": ts,
+				"id": id, "seq": seq, "type": etype, "content": content, "metadata": metaVal, "timestamp": ts,
 			})
 		}
 	}

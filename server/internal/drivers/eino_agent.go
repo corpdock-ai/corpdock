@@ -1221,6 +1221,12 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		if step >= 2 {
 			injectSteers(step)
 		}
+		// Proactive Cline-style anti-context-rot pruning of stale oversized tool outputs
+		// (keeps latest 4 tool outputs 100% verbatim while folding older huge payloads)
+		callMsgs, prunedStale := PruneStaleToolMessages(messages, 4)
+		if prunedStale > 0 {
+			messages = callMsgs
+		}
 		// Pre-flight token-aware context compaction (Stage 1 tool micro-pruning + Stage 2 history folding)
 		if compacted, cStats := CompactInLoopMessages(messages, compactTriggerTokens); cStats.Applied {
 			messages = compacted
@@ -1383,9 +1389,10 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		}
 		if !batchNeedsConfirm && CanExecuteTurnInParallel(tcNames) {
 			type parOut struct {
-				resStr  string
-				resMeta map[string]any
-				spanIdx int
+				resStr     string
+				resMeta    map[string]any
+				spanIdx    int
+				durationMS int64
 			}
 			outs := make([]parOut, len(resp.ToolCalls))
 			for i, tc := range resp.ToolCalls {
@@ -1410,9 +1417,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					defer func() { <-sem }()
 					tCtx, tCancel := context.WithTimeout(ctx, toolTimeout)
 					defer tCancel()
+					tStart := time.Now()
 					rStr, rMeta := e.executeTool(tCtx, req, ag, lm, priorHistory, userDepts, call.Function.Name, call.Function.Arguments, mcpTools)
 					outs[idx].resStr = rStr
 					outs[idx].resMeta = rMeta
+					outs[idx].durationMS = time.Since(tStart).Milliseconds()
 				}(i, tc)
 			}
 			wg.Wait()
@@ -1439,10 +1448,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				}
 				recorder.EndSpan(outs[i].spanIdx, tStatus, resultStr, "", 0, 0, 0)
 				emit(core.EventToolResult, resultStr, map[string]any{
-					"call_id":  callID,
-					"tool":     toolName,
-					"meta":     resultMeta,
-					"parallel": true,
+					"call_id":     callID,
+					"tool":        toolName,
+					"meta":        resultMeta,
+					"parallel":    true,
+					"duration_ms": outs[i].durationMS,
 				})
 				if lg := loopGuard.Record(toolName, argsJSON, toolOK); lg.Triggered {
 					emit(core.EventThinking, lg.Hint, map[string]any{"loop_guard": true, "severity": lg.Severity, "tool": toolName, "repeat_count": lg.RepeatCount})
@@ -1552,7 +1562,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			}
 			tSpanIdx := recorder.BeginSpan(spanKind, toolName, argsJSON)
 			tCtx, tCancel := context.WithTimeout(ctx, toolTimeout)
+			tStart := time.Now()
 			resultStr, resultMeta := e.executeTool(tCtx, req, ag, lm, priorHistory, userDepts, toolName, argsJSON, mcpTools)
+			tDurMS := time.Since(tStart).Milliseconds()
 			tCancel()
 			if cits, ok := resultMeta["citations"].([]map[string]any); ok && len(cits) > 0 {
 				turnCitations = cits
@@ -1573,9 +1585,10 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			recorder.EndSpan(tSpanIdx, tStatus, resultStr, "", 0, 0, 0)
 
 			emit(core.EventToolResult, resultStr, map[string]any{
-				"call_id": callID,
-				"tool":    toolName,
-				"meta":    resultMeta,
+				"call_id":     callID,
+				"tool":        toolName,
+				"meta":        resultMeta,
+				"duration_ms": tDurMS,
 			})
 
 			// Interactive ask_user clarification gate: pause cleanly and surface clickable card in UI

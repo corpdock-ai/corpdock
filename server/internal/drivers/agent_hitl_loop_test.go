@@ -3,6 +3,8 @@ package drivers
 import (
 	"strings"
 	"testing"
+
+	"github.com/cloudwego/eino/schema"
 )
 
 func TestEvaluateBuiltinConfirmationPrecedence(t *testing.T) {
@@ -89,5 +91,34 @@ func TestToolLoopGuardCanonicalIdenticalAndFailureBreaking(t *testing.T) {
 		if gOff.Record("kb_search", `{"query":"x"}`, false).Triggered {
 			t.Fatal("disabled loop guard must never trigger")
 		}
+	}
+}
+
+func TestPruneStaleToolMessages(t *testing.T) {
+	big := strings.Repeat("这是很长的工具返回数据内容。", 120)
+	msgs := []*schema.Message{
+		schema.SystemMessage("sys"),
+		schema.UserMessage("hello"),
+		schema.ToolMessage(big, "c1", schema.WithToolName("kb_search")),
+		schema.ToolMessage("short output", "c2", schema.WithToolName("kb_list_docs")),
+		schema.ToolMessage(big, "c3", schema.WithToolName("sandbox_read_file")),
+		schema.ToolMessage(big, "c4", schema.WithToolName("sandbox_bash")),
+		schema.ToolMessage(big, "c5", schema.WithToolName("kb_read_doc")),
+		schema.ToolMessage(big, "c6", schema.WithToolName("web_fetch")),
+	}
+	pruned, count := PruneStaleToolMessages(msgs, 4)
+	if count != 1 {
+		t.Fatalf("expected exactly 1 stale oversized tool msg pruned (c1), got %d", count)
+	}
+	if !strings.Contains(pruned[2].Content, "上下文裁剪已折叠较早工具输出") {
+		t.Fatalf("expected c1 to be folded, got len=%d", len(pruned[2].Content))
+	}
+	// Latest 4 tool outputs (c3..c6) must remain 100% verbatim
+	if pruned[4].Content != big || pruned[7].Content != big {
+		t.Fatal("recent tool outputs must remain verbatim")
+	}
+	// Original message must not be mutated
+	if msgs[2].Content != big {
+		t.Fatal("original message slice must not be mutated")
 	}
 }

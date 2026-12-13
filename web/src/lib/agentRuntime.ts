@@ -142,3 +142,86 @@ export const MUTATING_TOOL_OPTIONS = [
   { id: 'wiki_rename_page', label: '重命名文档', desc: '修改标题与双向链接' },
   { id: 'memory_save', label: '保存长期记忆', desc: '写入个人偏好记忆' },
 ] as const
+
+export function formatDurationMs(ms?: number): string {
+  const v = Number(ms || 0)
+  if (!Number.isFinite(v) || v <= 0) return ''
+  if (v < 1000) return `${Math.round(v)}ms`
+  if (v < 60_000) return `${(v / 1000).toFixed(1)}s`
+  const mins = Math.floor(v / 60_000)
+  const secs = Math.round((v % 60_000) / 1000)
+  return `${mins}m${secs}s`
+}
+
+export function summarizeToolArgs(tool: string, rawArgs: string): string {
+  if (!rawArgs) return ''
+  let obj: Record<string, any> | null = null
+  try {
+    const parsed = JSON.parse(rawArgs)
+    if (parsed && typeof parsed === 'object') obj = parsed
+  } catch {
+    return ''
+  }
+  if (!obj) return ''
+
+  const clip = (val: unknown, maxLen = 48): string => {
+    const s = String(val ?? '').replace(/\s+/g, ' ').trim()
+    if (!s) return ''
+    return s.length > maxLen ? `${s.slice(0, maxLen)}…` : s
+  }
+
+  switch (tool) {
+    case 'kb_search':
+    case 'kb_graph_query':
+    case 'kb_grep_chunks':
+    case 'web_search':
+    case 'wiki_search':
+    case 'memory_search':
+    case 'search_conversations':
+    case 'sandbox_code_search':
+      return clip(obj.query || obj.pattern || obj.keyword || obj.q)
+    case 'web_fetch':
+    case 'browser_browse':
+      return clip(obj.url, 52)
+    case 'sandbox_bash':
+    case 'sandbox_exec': {
+      const cmd = String(obj.command || obj.cmd || '').trim()
+      const firstLine = cmd.split('\n').find((l) => l.trim() && !l.trim().startsWith('#')) || cmd
+      return clip(firstLine, 54)
+    }
+    case 'sandbox_write_file':
+    case 'sandbox_read_file':
+    case 'sandbox_edit_file':
+    case 'read_artifact':
+      return clip(obj.path || obj.filename || obj.file_path, 50)
+    case 'skill_read_file':
+    case 'skill_read':
+    case 'skill_run_script': {
+      const slug = clip(obj.slug || obj.skill_slug, 26)
+      const p = clip(obj.path || obj.script_path, 28)
+      return [slug, p].filter(Boolean).join(' / ')
+    }
+    case 'wiki_read_page':
+    case 'wiki_write_page':
+    case 'wiki_replace_text':
+    case 'wiki_rename_page':
+      return clip(obj.title || obj.new_title || obj.page_id, 44)
+    case 'database_query':
+    case 'data_analysis':
+      return clip(obj.sql || obj.query || obj.filename, 50)
+    case 'kb_read_doc':
+      return clip(obj.filename || obj.doc_id, 44)
+    case 'todo_write': {
+      const todos = Array.isArray(obj.todos) ? obj.todos : []
+      return todos.length > 0 ? `${todos.length} 项计划` : ''
+    }
+    default: {
+      for (const k of ['query', 'path', 'filename', 'title', 'url', 'command', 'name', 'slug']) {
+        if (typeof obj[k] === 'string' && obj[k].trim()) {
+          return clip(obj[k], 46)
+        }
+      }
+      return ''
+    }
+  }
+}

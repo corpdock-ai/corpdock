@@ -4,8 +4,10 @@ import {
   classifyContextHealth,
   computeContextSegments,
   formatApprovalKindMeta,
+  formatDurationMs,
   formatTokenCount,
   parseSlashCompactCommand,
+  summarizeToolArgs,
 } from '../src/lib/agentRuntime.ts'
 
 test('formatTokenCount formats tokens cleanly across raw, K, and M ranges', () => {
@@ -57,4 +59,28 @@ test('formatApprovalKindMeta distinguishes skill, builtin_tool, and mcp approval
   assert.match(sk.badge, /财务核验/)
   assert.equal(formatApprovalKindMeta('builtin_tool').tone, 'amber')
   assert.equal(formatApprovalKindMeta('mcp').tone, 'rose')
+})
+
+test('formatDurationMs formats milliseconds, seconds, and minutes cleanly', () => {
+  assert.equal(formatDurationMs(0), '')
+  assert.equal(formatDurationMs(340), '340ms')
+  assert.equal(formatDurationMs(1840), '1.8s')
+  assert.equal(formatDurationMs(75000), '1m15s')
+})
+
+test('summarizeToolArgs extracts concise human-readable summaries across tools', () => {
+  assert.equal(summarizeToolArgs('kb_search', JSON.stringify({ query: '2026 北京出差住宿标准' })), '2026 北京出差住宿标准')
+  assert.equal(
+    summarizeToolArgs('sandbox_bash', JSON.stringify({ command: '# comment\npython3 scripts/report.py --month 12' })),
+    'python3 scripts/report.py --month 12',
+  )
+  assert.equal(
+    summarizeToolArgs('sandbox_write_file', JSON.stringify({ path: 'outputs/周报模板.html', content: '<html>' })),
+    'outputs/周报模板.html',
+  )
+  assert.equal(
+    summarizeToolArgs('skill_run_script', JSON.stringify({ slug: 'excel-data-report', script_path: 'scripts/analyze.py' })),
+    'excel-data-report / scripts/analyze.py',
+  )
+  assert.equal(summarizeToolArgs('kb_search', '{not json'), '')
 })

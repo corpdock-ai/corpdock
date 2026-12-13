@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/cloudwego/eino/schema"
 )
 
 // IsMutatingBuiltinTool returns true for built-in tools that execute code, modify sandbox files,
@@ -257,4 +259,45 @@ func (g *ToolLoopGuard) Record(toolName, argsJSON string, ok bool) LoopGuardResu
 		}
 	}
 	return LoopGuardResult{}
+}
+
+// PruneStaleToolMessages proactively folds oversized tool outputs older than the most recent
+// keepRecentToolMsgs tool messages (Cline/Claude-Code style anti-context-rot pruning).
+// It returns a shallow copy of the slice without mutating the original messages.
+func PruneStaleToolMessages(msgs []*schema.Message, keepRecentToolMsgs int) ([]*schema.Message, int) {
+	if keepRecentToolMsgs < 2 {
+		keepRecentToolMsgs = 2
+	}
+	toolIndices := make([]int, 0, 8)
+	for i, m := range msgs {
+		if m != nil && m.Role == schema.Tool {
+			toolIndices = append(toolIndices, i)
+		}
+	}
+	if len(toolIndices) <= keepRecentToolMsgs {
+		return msgs, 0
+	}
+	pruneCut := len(toolIndices) - keepRecentToolMsgs
+	pruneSet := make(map[int]bool, pruneCut)
+	for _, idx := range toolIndices[:pruneCut] {
+		pruneSet[idx] = true
+	}
+
+	out := make([]*schema.Message, len(msgs))
+	pruned := 0
+	for i, m := range msgs {
+		if m != nil && pruneSet[i] {
+			runes := []rune(m.Content)
+			if len(runes) > 950 {
+				cp := *m
+				head := strings.TrimSpace(string(runes[:340]))
+				cp.Content = fmt.Sprintf("%s\n\n…[上下文裁剪已折叠较早工具输出，原长 %d 字符；关键信息已在后续推理中消化，如需复核请重新调用]", head, len(runes))
+				out[i] = &cp
+				pruned++
+				continue
+			}
+		}
+		out[i] = m
+	}
+	return out, pruned
 }

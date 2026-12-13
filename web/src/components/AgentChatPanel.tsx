@@ -86,8 +86,10 @@ import { OFFICE_PROMPT_CATEGORIES, OFFICE_PROMPT_TEMPLATES } from '../lib/prompt
 import { buildContextualFollowups, formatAnswerWithAttribution } from '../lib/chatFollowups'
 import {
   formatApprovalKindMeta,
+  formatDurationMs,
   formatTokenCount,
   parseSlashCompactCommand,
+  summarizeToolArgs,
 } from '../lib/agentRuntime'
 
 interface Props {
@@ -283,13 +285,19 @@ function ApprovalCard({
   onResolved?: () => void
   onResume?: (resumePrompt: string) => void
 }) {
-  const [status, setStatus] = useState<'pending' | 'approved' | 'rejected'>('pending')
+  const initialStatus =
+    meta.approval_status === 'approved'
+      ? 'approved'
+      : meta.approval_status === 'rejected'
+        ? 'rejected'
+        : 'pending'
+  const [status, setStatus] = useState<'pending' | 'approved' | 'rejected'>(initialStatus)
   const [busy, setBusy] = useState(false)
-  const [resultText, setResultText] = useState('')
+  const [resultText, setResultText] = useState(String(meta.result_output || ''))
   const [errorText, setErrorText] = useState('')
   const [rejectOpen, setRejectOpen] = useState(false)
   const [guidance, setGuidance] = useState('')
-  const [trustedApplied, setTrustedApplied] = useState(false)
+  const [trustedApplied, setTrustedApplied] = useState(Boolean(meta.trust_session))
 
   const approvalId = String(meta.approval_id || '')
   const approvalKind = String(meta.approval_kind || 'mcp')
@@ -480,7 +488,7 @@ function CompactionDividerCard({ content, meta }: { content: string; meta: Recor
   const [open, setOpen] = useState(false)
   const turns = Number(meta.compacted_turns || 0)
   const saved = Number(meta.saved_tokens || 0)
-  const trigger = String(meta.trigger || 'auto')
+  const isManual = String(meta.trigger || meta.mode || 'auto') === 'manual'
   return (
     <div className="my-2">
       <div className="flex items-center gap-2">
@@ -492,7 +500,7 @@ function CompactionDividerCard({ content, meta }: { content: string; meta: Recor
         >
           <Archive className="h-3 w-3 text-indigo-600" />
           <span>
-            {trigger === 'manual' ? '已手动整理' : '已自动压缩'}较早历史
+            {isManual ? '已手动整理' : '已自动压缩'}较早历史
             {turns > 0 ? `（${turns} 轮` : ''}
             {saved > 0 ? `${turns > 0 ? ' · ' : '（'}节省约 ${formatTokenCount(saved)} tok` : ''}
             {turns > 0 || saved > 0 ? '）' : ''}
@@ -502,13 +510,13 @@ function CompactionDividerCard({ content, meta }: { content: string; meta: Recor
         <div className="h-px flex-1 bg-indigo-200/70" />
       </div>
       {open && content && (
-        <div className="mt-2 rounded-xl border border-indigo-200/70 bg-indigo-50/30 p-3 text-xs text-[#3F3F46]">
-          <div className="mb-1.5 text-[11px] font-medium text-indigo-900">
+        <div className="mt-2 rounded-xl border border-indigo-200/70 bg-indigo-50/30 p-3.5 text-xs text-[#3F3F46]">
+          <div className="mb-2 text-[11px] font-medium text-indigo-900">
             四段式上下文记忆检查点（后续对话将携带此摘要并保留近期原文）
           </div>
-          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap font-sans text-[11.5px] leading-relaxed text-[#3F3F46]">
-            {content}
-          </pre>
+          <div className="max-h-64 overflow-y-auto rounded-lg bg-white/80 p-3 text-[12px] leading-relaxed">
+            <RichMarkdown content={content} />
+          </div>
         </div>
       )}
     </div>
@@ -637,6 +645,10 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
     icon: Terminal,
   }
   const ToolIcon = toolMeta.icon
+  const argSummary = summarizeToolArgs(block.tool, block.args)
+  const durLabel = formatDurationMs(Number(block.meta?.duration_ms || 0))
+  const truncated = Boolean(block.meta?.meta?.output_truncated)
+  const planBlocked = Boolean(block.meta?.meta?.plan_only_blocked)
 
   let formattedArgs = block.args
   try {
@@ -652,33 +664,68 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-black/[0.06] bg-[#F8F9FA]/80 text-xs">
+    <div className="overflow-hidden rounded-xl border border-black/[0.06] bg-[#F8F9FA]/85 text-xs">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-3 py-2 text-left transition hover:bg-black/[0.03]"
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-black/[0.03]"
       >
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <ToolIcon className="h-3.5 w-3.5 shrink-0 text-[#71717A]" />
-          <span className="truncate font-medium text-[#3F3F46]">{toolMeta.label}</span>
+          <span className="shrink-0 font-medium text-[#27272A]">{toolMeta.label}</span>
+          {argSummary && (
+            <span
+              className="min-w-0 truncate rounded bg-white/90 px-1.5 py-0.5 font-mono text-[10.5px] text-[#71717A]"
+              title={argSummary}
+            >
+              {argSummary}
+            </span>
+          )}
           {!done ? (
-            <span className="inline-flex items-center gap-1 text-[11px] text-[#71717A]">
+            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-[#0B7A56]">
               <Loader2 className="h-3 w-3 animate-spin" />
               进行中
             </span>
           ) : ok ? (
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+          ) : planBlocked ? (
+            <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+              规划模式拦截
+            </span>
           ) : (
-            <span className="rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-600">
+            <span className="shrink-0 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-600">
               未完成
             </span>
           )}
         </div>
-        {open ? (
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" />
-        ) : (
-          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" />
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {block.parallel && (
+            <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[9.5px] font-medium text-[#0B7A56]">
+              并行
+            </span>
+          )}
+          {truncated && (
+            <span
+              className="rounded bg-amber-50 px-1.5 py-0.5 text-[9.5px] font-medium text-amber-800"
+              title="输出过长已自动头尾折叠保护上下文窗口"
+            >
+              已折叠
+            </span>
+          )}
+          {durLabel && (
+            <span className="font-mono text-[10.5px] text-[#8E95A2]">{durLabel}</span>
+          )}
+          {block.step && block.step > 0 && (
+            <span className="hidden rounded bg-black/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-[#71717A] sm:inline">
+              #{block.step}
+            </span>
+          )}
+          {open ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#A1A1AA]" />
+          )}
+        </div>
       </button>
 
       {block.tool === 'todo_write' && <TodoChecklistInline args={block.args} />}
@@ -725,6 +772,88 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
           </pre>
         </div>
       )}
+    </div>
+  )
+}
+
+function ExecutionTraceGroup({
+  items,
+  defaultOpen,
+}: {
+  items: Array<Extract<DisplayBlock, { kind: 'thinking' | 'tool' }>>
+  defaultOpen: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen)
+  useEffect(() => {
+    if (defaultOpen) setOpen(true)
+  }, [defaultOpen])
+
+  const toolItems = items.filter((it): it is ToolBlock => it.kind === 'tool')
+  const thinkCount = items.filter((it) => it.kind === 'thinking').length
+  const totalDurMs = toolItems.reduce((acc, t) => acc + Number(t.meta?.duration_ms || 0), 0)
+  const totalDurLabel = formatDurationMs(totalDurMs)
+  const hasLoopGuard = items.some(
+    (it) => it.kind === 'thinking' && (it.content.includes('循环守卫') || it.content.includes('上下文预算自愈')),
+  )
+  const uniqueLabels = Array.from(
+    new Set(
+      toolItems.map(
+        (t) => TOOL_BADGE_MAP[t.tool]?.label || (t.tool.startsWith('mcp_') ? '外部工具' : t.tool),
+      ),
+    ),
+  )
+  const latestTodo = [...toolItems].reverse().find((t) => t.tool === 'todo_write')
+
+  return (
+    <div className="space-y-1.5">
+      <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-[#FAFAFB] text-xs">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-black/[0.025]"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Zap className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+            <span className="shrink-0 font-medium text-[#27272A]">
+              {toolItems.length > 0
+                ? `已完成 ${toolItems.length} 次工具调用`
+                : `已完成 ${thinkCount} 段自主思考`}
+            </span>
+            {uniqueLabels.length > 0 && (
+              <span className="truncate text-[11px] text-[#71717A]">
+                {uniqueLabels.slice(0, 3).join(' · ')}
+                {uniqueLabels.length > 3 ? ` 等 ${uniqueLabels.length} 项` : ''}
+              </span>
+            )}
+            {hasLoopGuard && (
+              <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                守卫已介入
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-[#8E95A2]">
+            {totalDurLabel && <span className="font-mono">{totalDurLabel}</span>}
+            <span>{open ? '收起过程' : '查看过程'}</span>
+            {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </div>
+        </button>
+
+        {!open && latestTodo && <TodoChecklistInline args={latestTodo.args} />}
+
+        {open && (
+          <div className="border-t border-black/[0.06] bg-white px-3 py-2.5">
+            <div className="ml-1.5 space-y-2 border-l-2 border-[#E5E7EB] pl-3">
+              {items.map((it, i) =>
+                it.kind === 'thinking' ? (
+                  <ThinkingCard key={i} content={it.content} />
+                ) : (
+                  <ToolInspectorCard key={i} block={it} />
+                ),
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
@@ -2063,7 +2192,42 @@ export default function AgentChatPanel({
                     break
                   }
                 }
+                const traceGroups = new Map<
+                  number,
+                  {
+                    items: Array<Extract<DisplayBlock, { kind: 'thinking' | 'tool' }>>
+                    defaultOpen: boolean
+                  }
+                >()
+                const skipTraceIndices = new Set<number>()
+                for (let i = 0; i < blocks.length; ) {
+                  if (blocks[i].kind === 'thinking' || blocks[i].kind === 'tool') {
+                    const start = i
+                    const items: Array<Extract<DisplayBlock, { kind: 'thinking' | 'tool' }>> = []
+                    while (i < blocks.length && (blocks[i].kind === 'thinking' || blocks[i].kind === 'tool')) {
+                      items.push(blocks[i] as Extract<DisplayBlock, { kind: 'thinking' | 'tool' }>)
+                      i++
+                    }
+                    if (items.length >= 2) {
+                      const hasPending = items.some((it) => it.kind === 'tool' && it.result === undefined)
+                      const nextBlock = blocks[i]
+                      const followedByReply = Boolean(nextBlock && (nextBlock.kind === 'message' || nextBlock.kind === 'artifact'))
+                      traceGroups.set(start, {
+                        items,
+                        defaultOpen: hasPending || !followedByReply,
+                      })
+                      for (let j = start + 1; j < i; j++) skipTraceIndices.add(j)
+                    }
+                  } else {
+                    i++
+                  }
+                }
                 return blocks.map((b, idx) => {
+                if (skipTraceIndices.has(idx)) return null
+                const traceGrp = traceGroups.get(idx)
+                if (traceGrp) {
+                  return <ExecutionTraceGroup key={idx} items={traceGrp.items} defaultOpen={traceGrp.defaultOpen} />
+                }
                 if (b.kind === 'user') {
                   const parsed = parseUserAttachments(b.content)
                   const isEditingThis = editingUserIdx === idx
