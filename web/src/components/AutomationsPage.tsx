@@ -10,6 +10,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Search,
   Send,
   Trash2,
   Webhook,
@@ -111,6 +112,8 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
   const [items, setItems] = useState<AutomationItem[]>([])
   const [toast, setToast] = useState('')
   const [runningId, setRunningId] = useState('')
+  const [autoSearch, setAutoSearch] = useState('')
+  const [autoStatusFilter, setAutoStatusFilter] = useState<'all' | 'enabled' | 'paused' | 'failed'>('all')
 
   // Modal create/edit
   const [modalOpen, setModalOpen] = useState(false)
@@ -328,7 +331,53 @@ export default function AutomationsPage({ agents, onJumpToSessionTrace }: Props)
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {items.map((a) => (
+        {items.length > 0 && (
+          <div className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-white px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all' as const, label: `全部 (${items.length})` },
+                { id: 'enabled' as const, label: `调度中 (${items.filter((x) => x.enabled).length})` },
+                { id: 'paused' as const, label: `已暂停 (${items.filter((x) => !x.enabled).length})` },
+                { id: 'failed' as const, label: `最近异常 (${items.filter((x) => x.last_status === 'failed').length})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setAutoStatusFilter(t.id)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    autoStatusFilter === t.id
+                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                      : 'text-[#52525B] hover:bg-[#F4F5F7]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
+              <input
+                id="auto-list-search"
+                name="auto_list_search"
+                aria-label="搜索定时任务"
+                value={autoSearch}
+                onChange={(e) => setAutoSearch(e.target.value)}
+                placeholder="搜索任务名或指令..."
+                className="h-8 w-52 rounded-lg border border-black/[0.09] bg-[#FAFAFB] pl-8 pr-2.5 text-xs text-[#18181B] outline-none focus:border-[#0D9468] focus:bg-white"
+              />
+            </div>
+          </div>
+        )}
+        {items
+          .filter((a) => {
+            if (autoStatusFilter === 'enabled' && !a.enabled) return false
+            if (autoStatusFilter === 'paused' && a.enabled) return false
+            if (autoStatusFilter === 'failed' && a.last_status !== 'failed') return false
+            const kw = autoSearch.trim().toLowerCase()
+            if (kw && !a.name.toLowerCase().includes(kw) && !a.prompt.toLowerCase().includes(kw)) return false
+            return true
+          })
+          .map((a) => (
           <div
             key={a.id}
             className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5"

@@ -173,6 +173,20 @@ export default function ChatWorkbench({
     return Math.round(fallbackChars * 0.65)
   })()
   const contextPct = Math.min(100, Math.round((estimatedContextTokens / Math.max(1000, maxContextTokens)) * 100))
+  const sessionUsage = (() => {
+    let totalTokens = 0
+    let totalCredits = 0
+    for (const ev of events) {
+      if (ev.type === 'done' && ev.metadata) {
+        totalTokens += Number(ev.metadata.total_tokens || 0)
+        totalCredits += Number(ev.metadata.cost_credits || 0)
+      }
+    }
+    return {
+      totalTokens,
+      estCNY: totalCredits * 0.1,
+    }
+  })()
   const activeAgentTools = toolCatalog.filter((t) => {
     if (t.requires_sandbox && currentAgent && !currentAgent.sandbox_enabled) return false
     const wl = currentAgent?.enabled_tools || []
@@ -572,6 +586,21 @@ export default function ChatWorkbench({
           </div>
 
           <div className="flex items-center gap-1 text-xs text-[#71717A]">
+            {sessionUsage.totalTokens > 0 && (
+              <span
+                className="hidden items-center gap-1 rounded-lg bg-[#F8F9FA] px-2 py-1 font-mono text-[10.5px] text-[#52525B] md:inline-flex"
+                title={`本会话累计消耗 ${sessionUsage.totalTokens.toLocaleString()} Tokens，约合人民币 ¥${sessionUsage.estCNY.toFixed(4)}`}
+              >
+                <span>
+                  {sessionUsage.totalTokens >= 1000
+                    ? `${(sessionUsage.totalTokens / 1000).toFixed(1)}K`
+                    : sessionUsage.totalTokens}{' '}
+                  tok
+                </span>
+                <span className="text-[#A1A1AA]">·</span>
+                <span className="text-[#0B7A56]">¥{sessionUsage.estCNY.toFixed(3)}</span>
+              </span>
+            )}
             {estimatedContextTokens > 0 && contextPct >= 40 && (
               <div
                 className="hidden items-center gap-1.5 rounded-lg bg-[#F8F9FA] px-2 py-1 sm:inline-flex"

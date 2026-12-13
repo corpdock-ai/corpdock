@@ -1005,12 +1005,13 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 
 	sysPrompt := ag.SystemPrompt
-	// Inject WeKnora-grade dynamic grounding & anti-prompt-injection guardrails tailored strictly to registered tools
+	// Inject dynamic grounding & anti-prompt-injection guardrails tailored strictly to registered tools
 	registeredNames := make([]string, 0, len(tools))
 	for _, ti := range tools {
 		registeredNames = append(registeredNames, ti.Name)
 	}
 	sysPrompt += FormatGroundingGuidance(registeredNames)
+	sysPrompt += "\n\n## 语言一致性规范\n始终使用与用户提问一致的语言作答（用户用中文提问时全程保持中文，包括调用工具前的简短说明，避免突然输出英文过渡语）。"
 	// Inject department-scoped authorized KB & Wiki routing profile so Step 1 routes with zero wasted turns
 	if kbProfile := e.buildAuthorizedKnowledgeProfile(ctx, userDepts, ag.KBIDs); kbProfile != "" {
 		sysPrompt += kbProfile
