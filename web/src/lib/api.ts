@@ -83,6 +83,9 @@ export interface KBDocDetailItem {
   object_key?: string
   object_size?: number
   storage_provider?: string
+  owner_name?: string
+  review_due_at?: string
+  last_reviewed_at?: string
   status: string
   created_at: string
   images: Array<{
@@ -516,6 +519,9 @@ export interface KBDocItem {
   object_key?: string
   object_size?: number
   storage_provider?: string
+  owner_name?: string
+  review_due_at?: string
+  last_reviewed_at?: string
   status: string
   created_at: string
 }

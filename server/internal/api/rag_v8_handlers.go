@@ -629,6 +629,73 @@ func (s *Server) handleRechunkDoc(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"id": docID, "chunk_count": cnt})
 }
 
+// handleUpdateKBDocGovernance sets a policy document's responsible owner and periodic review due date
+// (or stamps "mark_reviewed" to advance review_due_at by review_cycle_days, default 180 days).
+func (s *Server) handleUpdateKBDocGovernance(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := strings.TrimSpace(r.PathValue("id"))
+	docID := strings.TrimSpace(r.PathValue("docId"))
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该文档责任人与复核周期"})
+		return
+	}
+	var body struct {
+		OwnerName       *string `json:"owner_name"`
+		ReviewCycleDays int     `json:"review_cycle_days"`
+		MarkReviewed    bool    `json:"mark_reviewed"`
+		ClearReviewDue  bool    `json:"clear_review_due"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的治理参数"})
+		return
+	}
+	var exists bool
+	if err := s.store.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM kb_documents WHERE id=$1 AND kb_id=$2)`, docID, kbID).Scan(&exists); err != nil || !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "文档不存在"})
+		return
+	}
+
+	if body.OwnerName != nil {
+		owner := strings.TrimSpace(*body.OwnerName)
+		if len([]rune(owner)) > 64 {
+			owner = string([]rune(owner)[:64])
+		}
+		_, _ = s.store.Pool.Exec(ctx, `UPDATE kb_documents SET owner_name=$3 WHERE id=$1 AND kb_id=$2`, docID, kbID, owner)
+	}
+	if body.ClearReviewDue {
+		_, _ = s.store.Pool.Exec(ctx, `UPDATE kb_documents SET review_due_at=NULL WHERE id=$1 AND kb_id=$2`, docID, kbID)
+	} else if body.MarkReviewed {
+		days := body.ReviewCycleDays
+		if days <= 0 || days > 1095 {
+			days = 180
+		}
+		due := time.Now().AddDate(0, 0, days)
+		_, _ = s.store.Pool.Exec(ctx, `UPDATE kb_documents SET last_reviewed_at=NOW(), review_due_at=$3 WHERE id=$1 AND kb_id=$2`, docID, kbID, due)
+	} else if body.ReviewCycleDays > 0 && body.ReviewCycleDays <= 1095 {
+		due := time.Now().AddDate(0, 0, body.ReviewCycleDays)
+		_, _ = s.store.Pool.Exec(ctx, `UPDATE kb_documents SET review_due_at=$3 WHERE id=$1 AND kb_id=$2`, docID, kbID, due)
+	}
+
+	var curOwner string
+	var curDue, curLast *time.Time
+	_ = s.store.Pool.QueryRow(ctx, `
+		SELECT COALESCE(owner_name,''), review_due_at, last_reviewed_at
+		FROM kb_documents WHERE id=$1 AND kb_id=$2
+	`, docID, kbID).Scan(&curOwner, &curDue, &curLast)
+
+	s.audit(ctx, r, "update_kb_doc_governance", "kb_document", docID, map[string]any{
+		"kb_id": kbID, "owner_name": curOwner, "mark_reviewed": body.MarkReviewed, "review_cycle_days": body.ReviewCycleDays,
+	})
+	resp := map[string]any{"id": docID, "kb_id": kbID, "owner_name": curOwner}
+	if curDue != nil {
+		resp["review_due_at"] = curDue.Format(time.RFC3339)
+	}
+	if curLast != nil {
+		resp["last_reviewed_at"] = curLast.Format(time.RFC3339)
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
 // handleUpdateKBDocContent allows authorized admins to quick-edit a KB document's Markdown online
 // and automatically re-chunk + re-embed it in place without re-uploading.
 func (s *Server) handleUpdateKBDocContent(w http.ResponseWriter, r *http.Request) {

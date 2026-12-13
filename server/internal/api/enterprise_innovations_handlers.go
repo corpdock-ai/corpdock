@@ -1654,8 +1654,8 @@ func (s *Server) handleCompareModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maxTok := body.MaxTokens
-	if maxTok <= 0 || maxTok > 2048 {
-		maxTok = 800
+	if maxTok <= 0 || maxTok > 4096 {
+		maxTok = 2048
 	}
 
 	// Optional RAG context injection from a selected authorized KB

@@ -136,23 +136,23 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 			var bArgs []any
 			if p.IsSuperAdmin() {
 				bQ = `
-					SELECT d.id, d.name, COALESCE(SUM(u.monthly_budget_usd),0), COALESCE(SUM(u.monthly_used_usd),0)
+					SELECT d.id, d.name, COALESCE(SUM(u.monthly_budget_usd),0), COALESCE(SUM(u.used_budget_usd),0)
 					FROM departments d
 					LEFT JOIN users u ON u.department_id = d.id AND u.status='active'
 					GROUP BY d.id, d.name
 					HAVING COALESCE(SUM(u.monthly_budget_usd),0) > 0
-					   AND COALESCE(SUM(u.monthly_used_usd),0) / COALESCE(SUM(u.monthly_budget_usd),0) >= 0.80
+					   AND COALESCE(SUM(u.used_budget_usd),0) / COALESCE(SUM(u.monthly_budget_usd),0) >= 0.80
 					LIMIT 4
 				`
 			} else {
 				bQ = `
-					SELECT d.id, d.name, COALESCE(SUM(u.monthly_budget_usd),0), COALESCE(SUM(u.monthly_used_usd),0)
+					SELECT d.id, d.name, COALESCE(SUM(u.monthly_budget_usd),0), COALESCE(SUM(u.used_budget_usd),0)
 					FROM departments d
 					LEFT JOIN users u ON u.department_id = d.id AND u.status='active'
 					WHERE d.id = ANY($1::text[])
 					GROUP BY d.id, d.name
 					HAVING COALESCE(SUM(u.monthly_budget_usd),0) > 0
-					   AND COALESCE(SUM(u.monthly_used_usd),0) / COALESCE(SUM(u.monthly_budget_usd),0) >= 0.80
+					   AND COALESCE(SUM(u.used_budget_usd),0) / COALESCE(SUM(u.monthly_budget_usd),0) >= 0.80
 					LIMIT 4
 				`
 				bArgs = []any{p.DeptChain}
@@ -173,6 +173,59 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 							CreatedAt: time.Now(),
 							TargetNav: "executive",
 							TargetID:  did,
+						})
+					}
+				}
+				rows.Close()
+			}
+		}
+
+		// 2c. Proactive Policy Document Review Expiry Alerts (due within 14 days or overdue)
+		if p.IsDeptOrSuperAdmin() {
+			var revQ string
+			var revArgs []any
+			if p.IsSuperAdmin() {
+				revQ = `
+					SELECT d.id, d.kb_id, COALESCE(k.name,'知识库'), d.filename, COALESCE(d.owner_name,''), d.review_due_at
+					FROM kb_documents d
+					JOIN knowledge_bases k ON k.id = d.kb_id
+					WHERE d.review_due_at IS NOT NULL AND d.review_due_at <= NOW() + INTERVAL '14 days'
+					ORDER BY d.review_due_at ASC LIMIT 4
+				`
+			} else {
+				revQ = `
+					SELECT d.id, d.kb_id, COALESCE(k.name,'知识库'), d.filename, COALESCE(d.owner_name,''), d.review_due_at
+					FROM kb_documents d
+					JOIN knowledge_bases k ON k.id = d.kb_id
+					WHERE d.review_due_at IS NOT NULL AND d.review_due_at <= NOW() + INTERVAL '14 days'
+					  AND k.allowed_dept_ids && $1::text[]
+					ORDER BY d.review_due_at ASC LIMIT 4
+				`
+				revArgs = []any{p.DeptChain}
+			}
+			if rows, err := s.store.Pool.Query(ctx, revQ, revArgs...); err == nil {
+				for rows.Next() {
+					var did, kbid, kname, fn, owner string
+					var due time.Time
+					if rows.Scan(&did, &kbid, &kname, &fn, &owner, &due) == nil {
+						overdue := time.Now().After(due)
+						prefix := "制度临期复核"
+						if overdue {
+							prefix = "制度已过复核期"
+						}
+						ownerTxt := ""
+						if owner != "" {
+							ownerTxt = " · 责任人：" + owner
+						}
+						items = append(items, NotificationItem{
+							ID:        "notif-review-" + did,
+							Kind:      "knowledge",
+							Level:     "warning",
+							Title:     fmt.Sprintf("%s · %s", prefix, fn),
+							Summary:   fmt.Sprintf("所属「%s」· 复核截止 %s%s", kname, due.Format("2006-01-02"), ownerTxt),
+							CreatedAt: due,
+							TargetNav: "knowledge",
+							TargetID:  kbid,
 						})
 					}
 				}

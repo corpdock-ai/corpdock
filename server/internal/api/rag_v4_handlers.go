@@ -211,6 +211,7 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
 		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), COALESCE(d.custom_separator,''),
 		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
+		       COALESCE(d.owner_name,''), d.review_due_at, d.last_reviewed_at,
 		       d.status, d.created_at
 		FROM kb_documents d
 		WHERE d.kb_id=$1
@@ -224,21 +225,29 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, kID, fn, dt, parser, sum, srcURL, customSep, objKey, objProv, st string
+		var id, kID, fn, dt, parser, sum, srcURL, customSep, objKey, objProv, ownerName, st string
 		var cCnt, vCnt, chars int
 		var objSize int64
 		var hRaw json.RawMessage
 		var tags []string
+		var reviewDue, lastRev *time.Time
 		var ts time.Time
-		if rows.Scan(&id, &kID, &fn, &dt, &parser, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &st, &ts) == nil {
-			items = append(items, map[string]any{
+		if rows.Scan(&id, &kID, &fn, &dt, &parser, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
+			item := map[string]any{
 				"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser,
 				"chunk_count": cCnt, "vector_count": vCnt, "char_count": chars,
 				"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
 				"source_url": srcURL, "custom_separator": customSep,
 				"object_key": objKey, "object_size": objSize, "storage_provider": objProv,
-				"status": st, "created_at": ts,
-			})
+				"owner_name": ownerName, "status": st, "created_at": ts,
+			}
+			if reviewDue != nil {
+				item["review_due_at"] = reviewDue.Format(time.RFC3339)
+			}
+			if lastRev != nil {
+				item["last_reviewed_at"] = lastRev.Format(time.RFC3339)
+			}
+			items = append(items, item)
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
@@ -251,11 +260,12 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库文档"})
 		return
 	}
-	var id, kID, fn, dt, parser, rawMD, sum, srcURL, customSep, objKey, objProv, st string
+	var id, kID, fn, dt, parser, rawMD, sum, srcURL, customSep, objKey, objProv, ownerName, st string
 	var cCnt, vCnt, chars int
 	var objSize int64
 	var hRaw json.RawMessage
 	var tags []string
+	var reviewDue, lastRev *time.Time
 	var ts time.Time
 	err := s.store.Pool.QueryRow(r.Context(), `
 		SELECT d.id, d.kb_id, d.filename, COALESCE(d.doc_type,'document'), d.parser_used,
@@ -265,10 +275,11 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
 		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), COALESCE(d.custom_separator,''),
 		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
+		       COALESCE(d.owner_name,''), d.review_due_at, d.last_reviewed_at,
 		       d.status, d.created_at
 		FROM kb_documents d
 		WHERE d.id=$1 AND d.kb_id=$2
-	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &rawMD, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &st, &ts)
+	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &rawMD, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "document not found"})
 		return
@@ -295,14 +306,21 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		irows.Close()
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	out := map[string]any{
 		"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser,
 		"raw_markdown": rawMD, "chunk_count": cCnt, "vector_count": vCnt, "char_count": chars,
 		"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
 		"source_url": srcURL, "custom_separator": customSep,
 		"object_key": objKey, "object_size": objSize, "storage_provider": objProv,
-		"status": st, "created_at": ts, "images": images,
-	})
+		"owner_name": ownerName, "status": st, "created_at": ts, "images": images,
+	}
+	if reviewDue != nil {
+		out["review_due_at"] = reviewDue.Format(time.RFC3339)
+	}
+	if lastRev != nil {
+		out["last_reviewed_at"] = lastRev.Format(time.RFC3339)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) handleDeleteKBDoc(w http.ResponseWriter, r *http.Request) {

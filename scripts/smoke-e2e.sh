@@ -510,6 +510,12 @@ check("dept_admin blocked on multi-model arena compare -> 403", c == 403, f"got 
 c, b, _ = http_req("POST", "/api/v1/models/compare", token=t_admin, body={"model_ids": ["m1"], "prompt": ""})
 check("admin model arena rejects empty prompt -> 400", c == 400, f"got {c}")
 
+c, b, _ = http_req("PUT", "/api/v1/knowledge-bases/kb-company/documents/doc-nonexistent/governance", token=t_fin, body={"owner_name": "spoof", "mark_reviewed": True})
+check("member blocked updating KB doc governance -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("PUT", "/api/v1/knowledge-bases/kb-finance/documents/doc-nonexistent/governance", token=t_sales, body={"owner_name": "spoof", "mark_reviewed": True})
+check("sales blocked updating kb-finance doc governance -> 403", c == 403, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

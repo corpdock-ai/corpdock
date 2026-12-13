@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   BookOpen,
+  CalendarClock,
   Check,
   Copy,
   Edit3,
@@ -11,6 +12,7 @@ import {
   ListTree,
   Save,
   Scissors,
+  UserCheck,
   X,
 } from 'lucide-react'
 import { KBDocDetailItem, apiJSON } from '../lib/api'
@@ -41,6 +43,10 @@ export default function DocumentPreviewDrawer({
   const [editDraft, setEditDraft] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
   const [editNotice, setEditNotice] = useState('')
+  const [showGovBar, setShowGovBar] = useState(false)
+  const [govOwner, setGovOwner] = useState('')
+  const [govCycleDays, setGovCycleDays] = useState(180)
+  const [savingGov, setSavingGov] = useState(false)
   const [activeHeadingIdx, setActiveHeadingIdx] = useState<number | null>(null)
   const readerScrollRef = useRef<HTMLDivElement>(null)
 
@@ -57,7 +63,10 @@ export default function DocumentPreviewDrawer({
     setTab('markdown')
     setActiveHeadingIdx(null)
     apiJSON<KBDocDetailItem>(`/api/v1/knowledge-bases/${kbId}/documents/${docId}`)
-      .then((res) => setDoc(res))
+      .then((res) => {
+        setDoc(res)
+        setGovOwner(res.owner_name || '')
+      })
       .catch(() => setDoc(null))
       .finally(() => setLoading(false))
   }, [kbId, docId])
@@ -147,12 +156,50 @@ export default function DocumentPreviewDrawer({
                       <span className="font-mono text-[10px]">RustFS 原件已归档</span>
                     </>
                   )}
+                  {doc.owner_name && (
+                    <>
+                      <span>·</span>
+                      <span className="text-[#4E5969]">责任人：{doc.owner_name}</span>
+                    </>
+                  )}
+                  {doc.review_due_at && (
+                    <>
+                      <span>·</span>
+                      <span
+                        className={
+                          new Date(doc.review_due_at).getTime() <= Date.now()
+                            ? 'font-medium text-rose-600'
+                            : 'text-[#0B7A56]'
+                        }
+                      >
+                        {new Date(doc.review_due_at).getTime() <= Date.now() ? '⚠️ 已过复核期' : '下次复核'}{' '}
+                        {doc.review_due_at.slice(0, 10)}
+                      </span>
+                    </>
+                  )}
                 </div>
               )}
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {doc && !editing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGovOwner(doc.owner_name || '')
+                  setShowGovBar((v) => !v)
+                }}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium ${
+                  showGovBar
+                    ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                    : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]'
+                }`}
+              >
+                <CalendarClock className="h-3.5 w-3.5" />
+                制度复核
+              </button>
+            )}
             {doc && tab === 'markdown' && !editing && (
               <button
                 type="button"
@@ -205,6 +252,84 @@ export default function DocumentPreviewDrawer({
             </button>
           </div>
         </div>
+
+        {/* Policy Owner & Review Expiry Governance Bar */}
+        {doc && showGovBar && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#C5E6D8] bg-[#F5FBF8] px-6 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <UserCheck className="h-3.5 w-3.5 text-[#0D9468]" />
+              <span className="font-medium text-[#1D2129]">制度治理：</span>
+              <input
+                id="doc-gov-owner"
+                name="doc_gov_owner"
+                aria-label="制度责任人"
+                value={govOwner}
+                onChange={(e) => setGovOwner(e.target.value)}
+                placeholder="责任人（如：行政部-王琳）"
+                className="h-7 w-44 rounded-lg border border-[#D1D5DB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
+              />
+              <select
+                id="doc-gov-cycle"
+                name="doc_gov_cycle"
+                aria-label="复核周期"
+                value={govCycleDays}
+                onChange={(e) => setGovCycleDays(Number(e.target.value))}
+                className="h-7 rounded-lg border border-[#D1D5DB] bg-white px-2 text-xs text-[#1D2129]"
+              >
+                <option value={90}>每 90 天复核</option>
+                <option value={180}>每 180 天复核</option>
+                <option value={365}>每 365 天复核</option>
+              </select>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={savingGov}
+                onClick={async () => {
+                  setSavingGov(true)
+                  try {
+                    const updated = await apiJSON<any>(`/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/governance`, {
+                      method: 'PUT',
+                      body: JSON.stringify({
+                        owner_name: govOwner.trim(),
+                        review_cycle_days: govCycleDays,
+                        mark_reviewed: true,
+                      }),
+                    })
+                    setDoc((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            owner_name: updated.owner_name,
+                            review_due_at: updated.review_due_at,
+                            last_reviewed_at: updated.last_reviewed_at,
+                          }
+                        : prev,
+                    )
+                    setEditNotice(`已记录责任人并标记复核有效，下次复核提醒：${(updated.review_due_at || '').slice(0, 10)}`)
+                    setShowGovBar(false)
+                    onUpdated?.()
+                  } catch (e: any) {
+                    setEditNotice('更新失败：' + (e?.message || '仅限部门主管或管理员'))
+                  } finally {
+                    setSavingGov(false)
+                  }
+                }}
+                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+              >
+                <Check className="h-3 w-3" />
+                {savingGov ? '保存中...' : `标记已复核（+${govCycleDays} 天）`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGovBar(false)}
+                className="text-[11px] text-[#4E5969] hover:text-[#1D2129]"
+              >
+                收起
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Sub-Navigation Tabs */}
         <div className="flex items-center gap-5 border-b border-[#EAECEF] bg-[#FAFAFA] px-6">

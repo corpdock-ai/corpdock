@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.114] - 2026-12-13
+
+### 新增功能与缺陷修复
+- **知识库制度责任人与过期复核提醒（`PUT /api/v1/knowledge-bases/{id}/documents/{docId}/governance`）**：为知识库文档扩展 `owner_name`、`review_due_at`、`last_reviewed_at` 字段；在文档阅读抽屉上线「制度复核」治理条，支持指派责任人、设置 90/180/365 天复核周期并一键「标记已复核」；临期（14 天内）及超期制度自动推送至顶部消息铃铛。
+- **修复部门预算 ≥80% 预警 SQL 列名偏差**：将 `workspace_ux_handlers.go` 中的 `monthly_used_usd` 修正为 `used_budget_usd`，使部门预算软预警实时生效；并将多模型对比台默认 `max_tokens` 提升至 `2048`，避免推理模型尾句截断。
+
 ## [0.1.113] - 2026-12-13
 
 ### 新增功能
