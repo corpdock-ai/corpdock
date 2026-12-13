@@ -4,6 +4,7 @@ import {
   Cpu,
   Database,
   Download,
+  FolderOpen,
   GitFork,
   Keyboard,
   MessageSquare,
@@ -86,6 +87,71 @@ export default function ChatWorkbench({
   const [renamingSid, setRenamingSid] = useState('')
   const [renameDraft, setRenameDraft] = useState('')
   const [toolCatalog, setToolCatalog] = useState<RightPathToolSpec[]>([])
+  const [sandboxFiles, setSandboxFiles] = useState<
+    Array<{ path: string; name: string; group: string; size_bytes: number; modified_at: string }>
+  >([])
+  const [sandboxTotalBytes, setSandboxTotalBytes] = useState(0)
+  const [sandboxLoading, setSandboxLoading] = useState(false)
+  const [sandboxCleaning, setSandboxCleaning] = useState(false)
+
+  const loadSandboxFiles = async (sid: string) => {
+    if (!sid) {
+      setSandboxFiles([])
+      setSandboxTotalBytes(0)
+      return
+    }
+    setSandboxLoading(true)
+    try {
+      const res = await apiJSON<{
+        files: Array<{ path: string; name: string; group: string; size_bytes: number; modified_at: string }>
+        total_bytes: number
+      }>(`/api/v1/sessions/${encodeURIComponent(sid)}/sandbox/files`)
+      setSandboxFiles(res.files || [])
+      setSandboxTotalBytes(res.total_bytes || 0)
+    } catch {
+      setSandboxFiles([])
+      setSandboxTotalBytes(0)
+    } finally {
+      setSandboxLoading(false)
+    }
+  }
+
+  const handleCleanSandbox = async () => {
+    if (!activeSessionId || sandboxCleaning) return
+    if (!window.confirm('确认清空当前会话沙箱中的临时文件与上传副本？（已保存的产件历史不受影响）')) return
+    setSandboxCleaning(true)
+    try {
+      const res = await apiJSON<{ removed_files: number; freed_bytes: number }>(
+        `/api/v1/sessions/${encodeURIComponent(activeSessionId)}/sandbox/files`,
+        { method: 'DELETE' }
+      )
+      setSandboxFiles([])
+      setSandboxTotalBytes(0)
+      setArchiveToast(`已清理沙箱 ${res.removed_files || 0} 个文件`)
+      setTimeout(() => setArchiveToast(''), 3000)
+    } catch (e: any) {
+      setArchiveToast(`清理失败：${e?.message || '未知错误'}`)
+      setTimeout(() => setArchiveToast(''), 3000)
+    } finally {
+      setSandboxCleaning(false)
+    }
+  }
+
+  const formatBytes = (b: number) => {
+    if (!b || b <= 0) return '0 B'
+    if (b < 1024) return `${b} B`
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`
+  }
+
+  useEffect(() => {
+    if (showCapDrawer && activeSessionId) {
+      loadSandboxFiles(activeSessionId)
+    } else if (!activeSessionId) {
+      setSandboxFiles([])
+      setSandboxTotalBytes(0)
+    }
+  }, [showCapDrawer, activeSessionId])
 
   const currentAgent = selectedAgentId ? agents.find((a) => a.id === selectedAgentId) : agents[0]
   const chatModels = models.filter((m) => !m.model_type || m.model_type === 'chat')
@@ -654,6 +720,9 @@ export default function ChatWorkbench({
                 loadSessions()
                 onSessionsChanged?.()
                 onArtifactsUpdated?.()
+                if (showCapDrawer && activeSessionId) {
+                  loadSandboxFiles(activeSessionId)
+                }
               }}
             />
           </div>
@@ -704,6 +773,95 @@ export default function ChatWorkbench({
                       )
                     })}
                   </div>
+                </div>
+
+                {/* Live Sandbox Workspace Files Inspector (Sprint 73) */}
+                <div className="space-y-2 rounded-xl border border-black/[0.06] bg-white p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#18181B]">
+                      <FolderOpen className="h-3.5 w-3.5 text-[#0D9468]" />
+                      <span>会话沙箱文件</span>
+                      <span className="rounded-full bg-[#F4F5F7] px-1.5 py-0.5 text-[10px] font-normal text-[#71717A]">
+                        {sandboxFiles.length} 个 · {formatBytes(sandboxTotalBytes)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => activeSessionId && loadSandboxFiles(activeSessionId)}
+                        disabled={!activeSessionId || sandboxLoading}
+                        title="刷新沙箱文件列表"
+                        className="rounded-md p-1 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B] disabled:opacity-40"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${sandboxLoading ? 'animate-spin' : ''}`} />
+                      </button>
+                      {sandboxFiles.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleCleanSandbox}
+                          disabled={sandboxCleaning}
+                          title="清空当前会话沙箱临时文件"
+                          className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10.5px] text-rose-600 transition hover:bg-rose-50 disabled:opacity-40"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          清空
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {!activeSessionId ? (
+                    <div className="text-[11px] text-[#8E95A2]">发起对话后可实时查看沙箱中的上传与产件文件。</div>
+                  ) : sandboxLoading && sandboxFiles.length === 0 ? (
+                    <div className="text-[11px] text-[#8E95A2]">正在读取沙箱目录...</div>
+                  ) : sandboxFiles.length === 0 ? (
+                    <div className="text-[11px] text-[#8E95A2]">当前沙箱工作区为空（上传附件或生成图表后将显示在此）。</div>
+                  ) : (
+                    <div className="max-h-48 space-y-1 overflow-y-auto pr-0.5">
+                      {sandboxFiles.map((f) => {
+                        const grpLabel =
+                          f.group === 'outputs' ? '产件' : f.group === 'uploads' ? '上传' : '临时'
+                        const grpCls =
+                          f.group === 'outputs'
+                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                            : f.group === 'uploads'
+                            ? 'bg-sky-50 text-sky-700'
+                            : 'bg-black/[0.05] text-[#52525B]'
+                        return (
+                          <div
+                            key={f.path}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-black/[0.05] bg-[#FAFAFB] px-2 py-1.5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className={`shrink-0 rounded px-1 py-0.2 text-[9.5px] font-medium ${grpCls}`}>
+                                  {grpLabel}
+                                </span>
+                                <span className="truncate text-[11px] font-medium text-[#18181B]" title={f.path}>
+                                  {f.name}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 truncate text-[10px] text-[#8E95A2]">
+                                {formatBytes(f.size_bytes)} · {f.path}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                downloadWithAuth(
+                                  `/api/v1/sessions/${encodeURIComponent(activeSessionId)}/sandbox/download?path=${encodeURIComponent(f.path)}`,
+                                  f.name
+                                )
+                              }
+                              title={`下载 ${f.name}`}
+                              className="shrink-0 rounded-md border border-black/[0.08] bg-white p-1 text-[#52525B] transition hover:border-[#0D9468]/40 hover:text-[#0D9468]"
+                            >
+                              <Download className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Grouped Active Tools */}

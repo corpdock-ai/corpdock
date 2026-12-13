@@ -3136,6 +3136,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           delete_prompt_preset: '删除团队共享提示词模板',
           update_workspace_branding: '更新企业专属品牌与主题色',
           batch_transfer_users: '员工批量调岗与批量额度调整',
+          clean_session_sandbox: '清理会话沙箱文件',
         }
         const QUICK_FILTERS = [
           { label: '全部记录', kw: '', sec: false },

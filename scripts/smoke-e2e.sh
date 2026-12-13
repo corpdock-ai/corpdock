@@ -788,6 +788,17 @@ check("dept_admin blocked on bulk user department transfer -> 403", c == 403, f"
 c, b, _ = http_req("POST", "/api/v1/users/batch-transfer", token=t_admin, body={"user_ids": [], "department_id": "dept-sales"})
 check("admin bulk user transfer rejects empty selection cleanly -> 400", c == 400, f"got {c}")
 
+# 16k. Sprint 73: Live Sandbox Workspace File Inspector & Cleanup
+c, b, _ = http_req("GET", "/api/v1/sessions/sess-smoke-nonexistent/sandbox/files", token=t_admin)
+sf = json.loads(b) if c == 200 else {}
+check("admin GET session sandbox files returns files array & total_bytes -> 200", c == 200 and isinstance(sf.get("files"), list) and "total_bytes" in sf, f"status={c}")
+
+c, b, _ = http_req("GET", "/api/v1/sessions/sess-smoke-nonexistent/sandbox/download?path=../../etc/passwd", token=t_admin)
+check("sandbox download rejects path traversal -> 400", c == 400, f"got {c}")
+
+c, b, _ = http_req("DELETE", "/api/v1/sessions/sess-smoke-nonexistent/sandbox/files", token=t_admin)
+check("admin DELETE session sandbox files cleans workspace safely -> 200", c == 200 and "cleaned" in b, f"status={c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

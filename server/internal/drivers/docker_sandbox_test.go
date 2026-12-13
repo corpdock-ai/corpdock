@@ -198,3 +198,55 @@ func TestDockerSandboxFileOpsCapsAndConcurrency(t *testing.T) {
 		t.Fatalf("lastActiveAt grew to %d, exceeding cap %d", tracked, maxTrackedSandboxes)
 	}
 }
+
+func TestDockerSandboxListAndCleanWorkspaceFiles(t *testing.T) {
+	sb := &DockerSandbox{
+		workspaceRoot: t.TempDir(),
+		lastActiveAt:  make(map[string]time.Time),
+	}
+	ctx := context.Background()
+	sessID := "sess-list-clean"
+
+	// Non-existent workspace returns empty cleanly
+	files, bytes, err := sb.ListWorkspaceFiles(ctx, sessID)
+	if err != nil || len(files) != 0 || bytes != 0 {
+		t.Fatalf("empty ListWorkspaceFiles = (%v, %d, %v)", files, bytes, err)
+	}
+
+	ws := sb.WorkspaceDir(sessID)
+	_ = os.MkdirAll(filepath.Join(ws, "uploads"), 0o755)
+	_ = os.MkdirAll(filepath.Join(ws, "outputs"), 0o755)
+	_ = os.MkdirAll(filepath.Join(ws, ".hidden"), 0o755)
+	_ = os.WriteFile(filepath.Join(ws, "uploads", "input.csv"), []byte("a,b\n1,2\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(ws, "outputs", "chart.png"), []byte("pngbytes"), 0o644)
+	_ = os.WriteFile(filepath.Join(ws, "scratch.py"), []byte("print(1)\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(ws, ".hidden", "secret.txt"), []byte("skip-me"), 0o644)
+	_ = os.Symlink("/etc/hosts", filepath.Join(ws, "outputs", "symlink.txt"))
+
+	files, bytes, err = sb.ListWorkspaceFiles(ctx, sessID)
+	if err != nil {
+		t.Fatalf("ListWorkspaceFiles err: %v", err)
+	}
+	if len(files) != 3 {
+		t.Fatalf("expected 3 regular non-hidden files, got %d: %+v", len(files), files)
+	}
+	if bytes != int64(len("a,b\n1,2\n")+len("pngbytes")+len("print(1)\n")) {
+		t.Fatalf("unexpected total bytes: %d", bytes)
+	}
+	groups := map[string]bool{}
+	for _, f := range files {
+		groups[f.Group] = true
+	}
+	if !groups["uploads"] || !groups["outputs"] || !groups["workspace"] {
+		t.Fatalf("expected all 3 groups, got %v", groups)
+	}
+
+	removed, freed, err := sb.CleanWorkspaceDir(ctx, sessID)
+	if err != nil || removed != 3 || freed != bytes {
+		t.Fatalf("CleanWorkspaceDir = (%d, %d, %v), want (3, %d, nil)", removed, freed, err, bytes)
+	}
+	after, afterBytes, err := sb.ListWorkspaceFiles(ctx, sessID)
+	if err != nil || len(after) != 0 || afterBytes != 0 {
+		t.Fatalf("post-clean ListWorkspaceFiles = (%v, %d, %v)", after, afterBytes, err)
+	}
+}
