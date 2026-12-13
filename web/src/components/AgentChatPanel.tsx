@@ -39,7 +39,9 @@ import {
   Info,
   ListTodo,
   Loader2,
+  Maximize2,
   Network,
+  PanelRight,
   Paperclip,
   RefreshCw,
   RotateCcw,
@@ -597,6 +599,7 @@ function AuthImageThumb({
 }
 
 type PreviewPayload = {
+  artId?: string
   title: string
   kind: 'html' | 'image' | 'xlsx' | 'docx' | 'pdf' | 'text'
   url?: string
@@ -636,6 +639,10 @@ export default function AgentChatPanel({
   const [uploadedFiles, setUploadedFiles] = useState<string[]>([])
   const [uploadedImages, setUploadedImages] = useState<Array<{ filename: string; object_key: string; image_url: string }>>([])
   const [previewUrl, setPreviewUrl] = useState<PreviewPayload | null>(null)
+  const [previewMode, setPreviewMode] = useState<'split' | 'modal'>('split')
+  const [canvasArchiveOpen, setCanvasArchiveOpen] = useState(false)
+  const [canvasArchiveKbId, setCanvasArchiveKbId] = useState('')
+  const [canvasArchiving, setCanvasArchiving] = useState(false)
   const [lightbox, setLightbox] = useState<{ src: string; alt?: string; downloadUrl?: string; filename?: string } | null>(null)
   const [openInfoIdx, setOpenInfoIdx] = useState<number | null>(null)
   const [actionToast, setActionToast] = useState('')
@@ -1099,25 +1106,67 @@ export default function AgentChatPanel({
     showToast(`已保存到知识库：${fn}`)
   }
 
+  function closeArtifactPreview() {
+    setPreviewUrl((prev) => {
+      if (prev?.revokeOnClose && prev.url) URL.revokeObjectURL(prev.url)
+      return null
+    })
+    setCanvasArchiveOpen(false)
+  }
+
+  async function archivePreviewArtifactToKB() {
+    if (!previewUrl?.artId) return
+    const targetKbId = canvasArchiveKbId || allKBs[0]?.id || ''
+    if (!targetKbId) {
+      showToast('请先选择目标知识库')
+      return
+    }
+    setCanvasArchiving(true)
+    try {
+      await apiJSON(`/api/v1/artifacts/${encodeURIComponent(previewUrl.artId)}/archive-to-kb`, {
+        method: 'POST',
+        body: JSON.stringify({ kb_id: targetKbId }),
+      })
+      const kbName = allKBs.find((k) => k.id === targetKbId)?.name || '知识库'
+      setCanvasArchiveOpen(false)
+      showToast(`已归档「${previewUrl.title}」到「${kbName}」并触发向量索引`)
+    } catch (e: any) {
+      showToast('归档入库失败：' + (e?.message || '请确认知识库权限'))
+    } finally {
+      setCanvasArchiving(false)
+    }
+  }
+
   async function openArtifactPreview(fn: string, artId: string, downloadUrl: string) {
     try {
+      if (previewUrl?.revokeOnClose && previewUrl.url) {
+        URL.revokeObjectURL(previewUrl.url)
+      }
+      setActiveCitations(null)
+      setCanvasArchiveOpen(false)
+      if (!canvasArchiveKbId && allKBs.length > 0) setCanvasArchiveKbId(allKBs[0].id)
+      const defaultMode: 'split' | 'modal' = compact ? 'modal' : 'split'
       if (isHtmlFile(fn)) {
         const blobUrl = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
-        setPreviewUrl({ title: fn, kind: 'html', url: blobUrl, revokeOnClose: true, downloadUrl })
+        setPreviewMode(defaultMode)
+        setPreviewUrl({ artId, title: fn, kind: 'html', url: blobUrl, revokeOnClose: true, downloadUrl })
       } else if (isPdfFile(fn)) {
         const blobUrl = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
-        setPreviewUrl({ title: fn, kind: 'pdf', url: blobUrl, revokeOnClose: true, downloadUrl })
+        setPreviewMode(defaultMode)
+        setPreviewUrl({ artId, title: fn, kind: 'pdf', url: blobUrl, revokeOnClose: true, downloadUrl })
       } else if (isDocxFile(fn)) {
         const res = await fetch(`${downloadUrl}?inline=1`, { headers: apiHeaders() })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const blob = await res.blob()
-        setPreviewUrl({ title: fn, kind: 'docx', blob, downloadUrl })
+        setPreviewMode(defaultMode)
+        setPreviewUrl({ artId, title: fn, kind: 'docx', blob, downloadUrl })
       } else if (isExcelFile(fn) && artId) {
         const data = await apiJSON<{ previewable: boolean; sheets?: XLSXSheetPreview[] }>(
           `/api/v1/artifacts/${artId}/preview`,
         )
         if (data.sheets && data.sheets.length > 0) {
-          setPreviewUrl({ title: fn, kind: 'xlsx', sheets: data.sheets, activeSheet: 0, downloadUrl })
+          setPreviewMode(defaultMode)
+          setPreviewUrl({ artId, title: fn, kind: 'xlsx', sheets: data.sheets, activeSheet: 0, downloadUrl })
         } else {
           showToast('该表格暂不支持在线预览，请下载查看')
         }
@@ -1125,7 +1174,9 @@ export default function AgentChatPanel({
         const res = await fetch(`${downloadUrl}?inline=1`, { headers: apiHeaders() })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const text = await res.text()
+        setPreviewMode(defaultMode)
         setPreviewUrl({
+          artId,
           title: fn,
           kind: 'text',
           text: text.slice(0, 150000),
@@ -1134,7 +1185,8 @@ export default function AgentChatPanel({
         })
       } else if (isPreviewableImage(fn)) {
         const blobUrl = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
-        setLightbox({ src: blobUrl, alt: fn, downloadUrl, filename: fn })
+        setPreviewMode(defaultMode)
+        setPreviewUrl({ artId, title: fn, kind: 'image', url: blobUrl, revokeOnClose: true, downloadUrl })
       }
     } catch {
       showToast('预览加载失败，请直接下载查看')
@@ -1167,6 +1219,213 @@ export default function AgentChatPanel({
           s.includes('沙箱') ? '整理一份 Q4 销售汇总表并生成可视化趋势报告' : s,
         )
       : defaultStarters
+
+  function renderPreviewHeader(p: PreviewPayload, isSplit: boolean) {
+    return (
+      <div className="border-b border-black/[0.07] bg-white">
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <ArtifactFileIcon filename={p.title} size="sm" />
+            <span className="truncate text-[13.5px] font-semibold text-[#18181B]" title={p.title}>
+              {p.title}
+            </span>
+            {isSplit && (
+              <span className="hidden shrink-0 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56] xl:inline-flex">
+                分屏画布
+              </span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {p.artId && allKBs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!canvasArchiveKbId && allKBs[0]) setCanvasArchiveKbId(allKBs[0].id)
+                  setCanvasArchiveOpen((v) => !v)
+                }}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                  canvasArchiveOpen
+                    ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                    : 'border-black/[0.08] bg-white text-[#52525B] hover:bg-[#F4F5F7]'
+                }`}
+                title="将此生成文件直接归档到企业知识库并建向量索引"
+              >
+                <BookMarked className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">入知识库</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setPreviewMode(isSplit ? 'modal' : 'split')}
+              className="hidden items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1.5 text-xs font-medium text-[#52525B] transition hover:bg-[#F4F5F7] lg:inline-flex"
+              title={isSplit ? '展开为宽屏居中弹窗' : '切回右侧分屏画布（边看边聊）'}
+            >
+              {isSplit ? <Maximize2 className="h-3.5 w-3.5" /> : <PanelRight className="h-3.5 w-3.5" />}
+              <span>{isSplit ? '宽屏' : '分屏'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                downloadWithAuth(p.downloadUrl, p.title).catch(() => showToast('文件下载失败'))
+              }
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              下载
+            </button>
+            <button
+              type="button"
+              aria-label="关闭文件预览"
+              onClick={closeArtifactPreview}
+              className="rounded-lg p-1.5 text-[#71717A] hover:bg-black/[0.05] hover:text-[#18181B]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+        {canvasArchiveOpen && p.artId && allKBs.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#C5E6D8] bg-[#F6FBF9] px-4 py-2 text-xs">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="shrink-0 font-medium text-[#0B7A56]">归档到：</span>
+              <select
+                aria-label="选择目标知识库"
+                value={canvasArchiveKbId || allKBs[0]?.id || ''}
+                onChange={(e) => setCanvasArchiveKbId(e.target.value)}
+                className="h-7 min-w-0 flex-1 rounded-lg border border-[#C5E6D8] bg-white px-2 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+              >
+                {allKBs.map((kb) => (
+                  <option key={kb.id} value={kb.id}>
+                    {kb.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              disabled={canvasArchiving}
+              onClick={archivePreviewArtifactToKB}
+              className="rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+            >
+              {canvasArchiving ? '归档中...' : '确认入库'}
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  function renderPreviewBody(p: PreviewPayload) {
+    if (p.kind === 'image' && p.url) {
+      return (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-[#F8F9FA] p-5">
+          <img
+            src={p.url}
+            alt={p.title}
+            onClick={() => setLightbox({ src: p.url!, alt: p.title, downloadUrl: p.downloadUrl, filename: p.title })}
+            className="max-h-full max-w-full cursor-zoom-in rounded-xl border border-black/[0.06] bg-white object-contain shadow-xs"
+          />
+          <button
+            type="button"
+            onClick={() => setLightbox({ src: p.url!, alt: p.title, downloadUrl: p.downloadUrl, filename: p.title })}
+            className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F5F7]"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            全屏缩放查看
+          </button>
+        </div>
+      )
+    }
+    if (p.kind === 'docx' && p.blob) {
+      return (
+        <div className="flex-1 overflow-hidden">
+          <DocxPreviewPane data={p.blob} filename={p.title} />
+        </div>
+      )
+    }
+    if (p.kind === 'pdf' && p.url) {
+      return <iframe src={p.url} title={p.title} className="flex-1 bg-[#F4F5F7]" />
+    }
+    if (p.kind === 'text' && p.text !== undefined) {
+      return (
+        <div className="flex-1 overflow-auto bg-white p-5">
+          {p.language === 'md' || p.language === 'markdown' ? (
+            <div className="mx-auto max-w-3xl">
+              <RichMarkdown content={p.text} />
+            </div>
+          ) : (
+            <HighlightedCodeBlock lang={p.language || ''} code={p.text} />
+          )}
+        </div>
+      )
+    }
+    if (p.kind === 'xlsx' && p.sheets) {
+      return (
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] bg-[#F8F9FA] px-4 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {p.sheets.map((sh, i) => (
+                <button
+                  key={sh.name + i}
+                  type="button"
+                  onClick={() => setPreviewUrl((prev) => (prev ? { ...prev, activeSheet: i } : prev))}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                    (p.activeSheet || 0) === i
+                      ? 'bg-[#18181B] text-white'
+                      : 'border border-black/[0.08] bg-white text-[#52525B] hover:bg-[#F4F5F7]'
+                  }`}
+                >
+                  {sh.name} ({sh.total_rows} 行)
+                </button>
+              ))}
+            </div>
+            {p.sheets[p.activeSheet || 0]?.truncated && (
+              <span className="text-[11px] text-[#71717A]">当前预览前 120 行，完整数据请下载查看</span>
+            )}
+          </div>
+          <div className="flex-1 overflow-auto bg-white p-4">
+            {(() => {
+              const sheet = p.sheets[p.activeSheet || 0]
+              if (!sheet || sheet.rows.length === 0) {
+                return <div className="py-12 text-center text-xs text-[#8E95A2]">该工作表暂无数据</div>
+              }
+              const [header, ...bodyRows] = sheet.rows
+              return (
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="bg-[#F8F9FA] text-[#18181B]">
+                      <th className="w-10 border border-black/[0.08] px-2 py-2 text-center font-mono text-[10px] text-[#8E95A2]">
+                        #
+                      </th>
+                      {header.map((cell, ci) => (
+                        <th key={ci} className="whitespace-nowrap border border-black/[0.08] px-3 py-2 font-semibold">
+                          {cell || `列 ${ci + 1}`}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bodyRows.map((row, ri) => (
+                      <tr key={ri} className={ri % 2 === 1 ? 'bg-[#FAFAFA]' : 'bg-white'}>
+                        <td className="border border-black/[0.06] px-2 py-1.5 text-center font-mono text-[10px] text-[#A1A1AA]">
+                          {ri + 2}
+                        </td>
+                        {header.map((_, ci) => (
+                          <td key={ci} className="whitespace-nowrap border border-black/[0.06] px-3 py-1.5 text-[#27272A]">
+                            {row[ci] ?? ''}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            })()}
+          </div>
+        </div>
+      )
+    }
+    return <iframe src={p.url} title={p.title} sandbox="allow-scripts" className="flex-1 bg-white" />
+  }
 
   return (
     <div
@@ -1531,14 +1790,15 @@ export default function AgentChatPanel({
                           </div>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
-                          {canPreview && (
+                          {(canPreview || isImage) && (
                             <button
                               type="button"
                               onClick={() => openArtifactPreview(fn, artId, downloadUrl)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 py-1.5 text-xs font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1.5 text-xs font-medium text-[#0B7A56] transition hover:bg-[#E7F5EE]"
+                              title="在对话右侧分屏画布中打开预览，方便边看边改"
                             >
-                              <Eye className="h-3.5 w-3.5 text-[#52525B]" />
-                              预览
+                              <PanelRight className="h-3.5 w-3.5" />
+                              分屏预览
                             </button>
                           )}
                           <button
@@ -2498,6 +2758,14 @@ export default function AgentChatPanel({
         </div>
       </div>
 
+      {/* Docked Side-by-Side Split-Screen Artifact Canvas (Desktop >= lg) */}
+      {previewUrl && previewMode === 'split' && (
+        <aside className="hidden w-[48%] min-w-[420px] max-w-[760px] shrink-0 flex-col border-l border-black/[0.08] bg-white shadow-sm lg:flex">
+          {renderPreviewHeader(previewUrl, true)}
+          {renderPreviewBody(previewUrl)}
+        </aside>
+      )}
+
       {/* Right-Side Clean Reference Source Drawer */}
       {activeCitations && (
         <aside className="flex w-96 shrink-0 flex-col border-l border-black/[0.07] bg-white shadow-lg">
@@ -2808,129 +3076,20 @@ export default function AgentChatPanel({
         </div>
       )}
 
-      {/* Universal Inline Document & File Preview Modal (Word / PDF / Excel / HTML / Code) */}
+      {/* Universal Inline Document & File Preview Modal (Wide Modal mode OR mobile/tablet fallback) */}
       {previewUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 sm:p-6 backdrop-blur-[2px]">
-          <div className="flex h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-black/[0.07] px-5 py-3">
-              <div className="flex min-w-0 items-center gap-2.5">
-                <ArtifactFileIcon filename={previewUrl.title} size="sm" />
-                <span className="truncate text-sm font-semibold text-[#18181B]">{previewUrl.title}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    downloadWithAuth(previewUrl.downloadUrl, previewUrl.title).catch(() =>
-                      showToast('文件下载失败'),
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  下载
-                </button>
-                <button
-                  type="button"
-                  aria-label="关闭文件预览"
-                  onClick={() => {
-                    if (previewUrl.revokeOnClose && previewUrl.url) URL.revokeObjectURL(previewUrl.url)
-                    setPreviewUrl(null)
-                  }}
-                  className="rounded-lg p-1.5 text-[#71717A] hover:bg-black/[0.05] hover:text-[#18181B]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            {previewUrl.kind === 'docx' && previewUrl.blob ? (
-              <div className="flex-1 overflow-hidden">
-                <DocxPreviewPane data={previewUrl.blob} filename={previewUrl.title} />
-              </div>
-            ) : previewUrl.kind === 'pdf' && previewUrl.url ? (
-              <iframe src={previewUrl.url} title={previewUrl.title} className="flex-1 bg-[#F4F5F7]" />
-            ) : previewUrl.kind === 'text' && previewUrl.text !== undefined ? (
-              <div className="flex-1 overflow-auto bg-white p-5">
-                {previewUrl.language === 'md' || previewUrl.language === 'markdown' ? (
-                  <div className="mx-auto max-w-3xl">
-                    <RichMarkdown content={previewUrl.text} />
-                  </div>
-                ) : (
-                  <HighlightedCodeBlock lang={previewUrl.language || ''} code={previewUrl.text} />
-                )}
-              </div>
-            ) : previewUrl.kind === 'xlsx' && previewUrl.sheets ? (
-              <div className="flex flex-1 flex-col overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.07] bg-[#F8F9FA] px-4 py-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {previewUrl.sheets.map((sh, i) => (
-                      <button
-                        key={sh.name + i}
-                        type="button"
-                        onClick={() => setPreviewUrl((p) => (p ? { ...p, activeSheet: i } : p))}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                          (previewUrl.activeSheet || 0) === i
-                            ? 'bg-[#18181B] text-white'
-                            : 'border border-black/[0.08] bg-white text-[#52525B] hover:bg-[#F4F5F7]'
-                        }`}
-                      >
-                        {sh.name} ({sh.total_rows} 行)
-                      </button>
-                    ))}
-                  </div>
-                  {previewUrl.sheets[previewUrl.activeSheet || 0]?.truncated && (
-                    <span className="text-[11px] text-[#71717A]">当前预览前 120 行，完整数据请下载查看</span>
-                  )}
-                </div>
-                <div className="flex-1 overflow-auto bg-white p-4">
-                  {(() => {
-                    const sheet = previewUrl.sheets[previewUrl.activeSheet || 0]
-                    if (!sheet || sheet.rows.length === 0) {
-                      return <div className="py-12 text-center text-xs text-[#8E95A2]">该工作表暂无数据</div>
-                    }
-                    const [header, ...bodyRows] = sheet.rows
-                    return (
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="bg-[#F8F9FA] text-[#18181B]">
-                            <th className="w-10 border border-black/[0.08] px-2 py-2 text-center font-mono text-[10px] text-[#8E95A2]">
-                              #
-                            </th>
-                            {header.map((cell, ci) => (
-                              <th key={ci} className="whitespace-nowrap border border-black/[0.08] px-3 py-2 font-semibold">
-                                {cell || `列 ${ci + 1}`}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {bodyRows.map((row, ri) => (
-                            <tr key={ri} className={ri % 2 === 1 ? 'bg-[#FAFAFA]' : 'bg-white'}>
-                              <td className="border border-black/[0.06] px-2 py-1.5 text-center font-mono text-[10px] text-[#A1A1AA]">
-                                {ri + 2}
-                              </td>
-                              {header.map((_, ci) => (
-                                <td key={ci} className="whitespace-nowrap border border-black/[0.06] px-3 py-1.5 text-[#27272A]">
-                                  {row[ci] ?? ''}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )
-                  })()}
-                </div>
-              </div>
-            ) : (
-              <iframe
-                src={previewUrl.url}
-                title={previewUrl.title}
-                sandbox="allow-scripts"
-                className="flex-1 bg-white"
-              />
-            )}
+        <div
+          className={`fixed inset-0 z-50 items-center justify-center bg-black/45 p-4 sm:p-6 backdrop-blur-[2px] ${
+            previewMode === 'split' ? 'flex lg:hidden' : 'flex'
+          }`}
+          onClick={closeArtifactPreview}
+        >
+          <div
+            className="flex h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderPreviewHeader(previewUrl, false)}
+            {renderPreviewBody(previewUrl)}
           </div>
         </div>
       )}
