@@ -557,6 +557,55 @@ func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// Runtime Experience Telemetry: loop depth, max-steps hits, context compaction savings,
+	// loop guard interventions, sub-agent delegations, and HITL confirmation breakdown.
+	var avgSteps float64
+	var maxStepsHits, compactionCount, compactionSavedTokens, loopGuardHits, subagentCalls int
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT
+			COALESCE(AVG(NULLIF((e.metadata->>'steps')::int, 0)), 0),
+			COUNT(*) FILTER (WHERE COALESCE((e.metadata->>'max_steps_reached')::boolean, FALSE) = TRUE)
+		FROM session_events e
+		JOIN sessions s ON s.id = e.session_id
+		WHERE s.agent_id=$1 AND e.event_type='message' AND e.created_at >= $2
+	`, aid, since).Scan(&avgSteps, &maxStepsHits)
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT
+			COUNT(*),
+			COALESCE(SUM(COALESCE((e.metadata->>'saved_tokens')::int, 0)), 0)
+		FROM session_events e
+		JOIN sessions s ON s.id = e.session_id
+		WHERE s.agent_id=$1 AND e.event_type='compaction' AND e.created_at >= $2
+	`, aid, since).Scan(&compactionCount, &compactionSavedTokens)
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT COUNT(*)
+		FROM session_events e
+		JOIN sessions s ON s.id = e.session_id
+		WHERE s.agent_id=$1 AND e.event_type='thinking'
+		  AND COALESCE((e.metadata->>'loop_guard')::boolean, FALSE) = TRUE
+		  AND e.created_at >= $2
+	`, aid, since).Scan(&loopGuardHits)
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT COUNT(*)
+		FROM session_events e
+		JOIN sessions s ON s.id = e.session_id
+		WHERE s.agent_id=$1 AND e.event_type='tool_call' AND e.content='delegate_subagent' AND e.created_at >= $2
+	`, aid, since).Scan(&subagentCalls)
+
+	var hitlTotal, hitlApproved, hitlRejected, hitlPending, hitlSkill, hitlBuiltin, hitlMCP int
+	_ = s.store.Pool.QueryRow(r.Context(), `
+		SELECT
+			COUNT(*),
+			COUNT(*) FILTER (WHERE status='approved'),
+			COUNT(*) FILTER (WHERE status='rejected'),
+			COUNT(*) FILTER (WHERE status='pending'),
+			COUNT(*) FILTER (WHERE approval_kind='skill'),
+			COUNT(*) FILTER (WHERE approval_kind='builtin_tool'),
+			COUNT(*) FILTER (WHERE approval_kind='mcp')
+		FROM approval_requests
+		WHERE agent_id=$1 AND created_at >= $2
+	`, aid, since).Scan(&hitlTotal, &hitlApproved, &hitlRejected, &hitlPending, &hitlSkill, &hitlBuiltin, &hitlMCP)
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"agent_id": aid,
 		"range":    win.Key,
@@ -578,6 +627,21 @@ func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 			"duration_p50_ms":  percentile(dur, 50),
 			"duration_p90_ms":  percentile(dur, 90),
 			"duration_p99_ms":  percentile(dur, 99),
+		},
+		"runtime_health": map[string]any{
+			"avg_steps_per_turn":        float64(int(avgSteps*10+0.5)) / 10,
+			"max_steps_hits":            maxStepsHits,
+			"compaction_count":          compactionCount,
+			"compaction_saved_tokens":   compactionSavedTokens,
+			"loop_guard_interventions":  loopGuardHits,
+			"subagent_delegations":      subagentCalls,
+			"hitl_total":                hitlTotal,
+			"hitl_approved":             hitlApproved,
+			"hitl_rejected":             hitlRejected,
+			"hitl_pending":              hitlPending,
+			"hitl_skill_count":          hitlSkill,
+			"hitl_builtin_count":        hitlBuiltin,
+			"hitl_mcp_count":            hitlMCP,
 		},
 		"trend":     trend,
 		"top_tools": topTools,

@@ -1168,6 +1168,19 @@ check(
     f"status={c_ag111} keys={list(ag111_first.keys())[:10]}",
 )
 
+if ag111_first.get("id"):
+    c_am111, b_am111, _ = http_req("GET", f"/api/v1/agents/{ag111_first['id']}/metrics?range=7d", token=t_admin)
+    am111 = json.loads(b_am111) if c_am111 == 200 else {}
+    rh111 = am111.get("runtime_health") or {}
+    check(
+        "GET /api/v1/agents/{id}/metrics exposes runtime_health (loop depth, HITL, compaction, subagent) -> 200",
+        c_am111 == 200
+        and isinstance(rh111.get("compaction_count"), int)
+        and isinstance(rh111.get("hitl_total"), int)
+        and isinstance(rh111.get("subagent_delegations"), int),
+        f"status={c_am111} rh={rh111}",
+    )
+
 c_sk111, b_sk111, _ = http_req("GET", "/api/v1/skills", token=t_admin)
 sk111_items = (json.loads(b_sk111).get("items") or []) if c_sk111 == 200 else []
 check(

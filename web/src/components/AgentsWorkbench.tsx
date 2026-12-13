@@ -55,6 +55,7 @@ import {
   APPROVAL_POLICY_PRESETS,
   MAX_ITERATION_PRESETS,
   MUTATING_TOOL_OPTIONS,
+  formatTokenCount,
 } from '../lib/agentRuntime'
 import { applyCanaryPreset, computeTrafficSum } from '../lib/traceAnalytics'
 import { ENTERPRISE_PROMPT_SNIPPETS, appendGuardrailSnippet } from '../lib/promptGuardrails'
@@ -2567,6 +2568,88 @@ export default function AgentsWorkbench({
                 </div>
               </div>
             </div>
+
+            {/* Agent Runtime Experience Telemetry Strip (Loop Depth · HITL · Context Compaction · Loop Guard) */}
+            {metrics?.runtime_health && (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-3.5 text-xs">
+                  <div className="flex items-center justify-between text-[#86909C]">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <Gauge className="h-3.5 w-3.5 text-[#0D9468]" />
+                      平均自主循环深度
+                    </span>
+                    <span className="font-mono text-[10.5px] text-[#0B7A56]">上限 {selectedAgent.max_iterations || 12} 轮</span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="font-mono text-lg font-bold text-[#1D2129]">
+                      {metrics.runtime_health.avg_steps_per_turn.toFixed(1)} 轮
+                    </span>
+                    <span className="text-[11px] text-[#86909C]">
+                      触顶 {metrics.runtime_health.max_steps_hits} 次 · 子专家 {metrics.runtime_health.subagent_delegations} 次
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-3.5 text-xs">
+                  <div className="flex items-center justify-between text-[#86909C]">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <Hand className="h-3.5 w-3.5 text-amber-600" />
+                      人工确认 (HITL)
+                    </span>
+                    <span className="text-[10.5px] text-[#4E5969]">
+                      技能 {metrics.runtime_health.hitl_skill_count} · 写入 {metrics.runtime_health.hitl_builtin_count} · MCP {metrics.runtime_health.hitl_mcp_count}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="font-mono text-lg font-bold text-[#1D2129]">
+                      {metrics.runtime_health.hitl_total} 次
+                    </span>
+                    <span className="text-[11px] text-[#86909C]">
+                      批准 {metrics.runtime_health.hitl_approved} / 拒绝 {metrics.runtime_health.hitl_rejected} / 待处理 {metrics.runtime_health.hitl_pending}
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-3.5 text-xs">
+                  <div className="flex items-center justify-between text-[#86909C]">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <Archive className="h-3.5 w-3.5 text-indigo-600" />
+                      上下文压缩节流
+                    </span>
+                    <span className="font-mono text-[10.5px] text-indigo-700">
+                      阈值 {selectedAgent.compaction_threshold_pct || 75}%
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="font-mono text-lg font-bold text-[#1D2129]">
+                      {metrics.runtime_health.compaction_count} 次
+                    </span>
+                    <span className="text-[11px] text-[#86909C]">
+                      累计节省 {formatTokenCount(metrics.runtime_health.compaction_saved_tokens)} tok
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-3.5 text-xs">
+                  <div className="flex items-center justify-between text-[#86909C]">
+                    <span className="inline-flex items-center gap-1 font-medium">
+                      <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
+                      防死循环守卫干预
+                    </span>
+                    <span className="text-[10.5px] text-[#0B7A56]">
+                      {selectedAgent.enable_loop_guard === false ? '未开启' : '实时护航中'}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="font-mono text-lg font-bold text-[#1D2129]">
+                      {metrics.runtime_health.loop_guard_interventions} 次
+                    </span>
+                    <span className="text-[11px] text-[#86909C]">
+                      {metrics.runtime_health.loop_guard_interventions === 0
+                        ? '本周期零死循环空转'
+                        : '已自动介入纠偏省 Token'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Trend Charts — Dynamically Driven by Active Monitor Category Pill */}
             {(() => {

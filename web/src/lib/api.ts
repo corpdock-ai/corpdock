@@ -159,6 +159,21 @@ export interface AgentMetricsResp {
     duration_p90_ms: number
     duration_p99_ms: number
   }
+  runtime_health?: {
+    avg_steps_per_turn: number
+    max_steps_hits: number
+    compaction_count: number
+    compaction_saved_tokens: number
+    loop_guard_interventions: number
+    subagent_delegations: number
+    hitl_total: number
+    hitl_approved: number
+    hitl_rejected: number
+    hitl_pending: number
+    hitl_skill_count: number
+    hitl_builtin_count: number
+    hitl_mcp_count: number
+  }
   trend: Array<{
     time: string
     sessions: number
