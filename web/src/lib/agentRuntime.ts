@@ -215,6 +215,11 @@ export function summarizeToolArgs(tool: string, rawArgs: string): string {
       const todos = Array.isArray(obj.todos) ? obj.todos : []
       return todos.length > 0 ? `${todos.length} 项计划` : ''
     }
+    case 'delegate_subagent': {
+      const role = clip(obj.role, 24)
+      const task = clip(obj.task, 34)
+      return [role, task].filter(Boolean).join(' · ')
+    }
     default: {
       for (const k of ['query', 'path', 'filename', 'title', 'url', 'command', 'name', 'slug']) {
         if (typeof obj[k] === 'string' && obj[k].trim()) {

@@ -271,8 +271,8 @@ check(
 c, b, _ = http_req("GET", "/api/v1/tools/catalog", token=t_admin)
 tcat = json.loads(b) if c == 200 else {}
 check(
-    "Right-Path tool catalog exposes exact 33 built-in tools",
-    c == 200 and tcat.get("count") == 33 and len(tcat.get("items") or []) == 33,
+    "Right-Path tool catalog exposes exact 34 built-in tools",
+    c == 200 and tcat.get("count") == 34 and len(tcat.get("items") or []) == 34,
     f"status={c} count={tcat.get('count')}",
 )
 

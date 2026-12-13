@@ -63,6 +63,7 @@ import {
   ThumbsUp,
   Trash2,
   Unlock,
+  Users,
   X,
   Zap,
 } from 'lucide-react'
@@ -573,6 +574,7 @@ const TOOL_BADGE_MAP: Record<string, { label: string; icon: any }> = {
   read_artifact: { label: '读取附件内容', icon: FileText },
   todo_write: { label: '规划处理步骤', icon: ListTodo },
   ask_user: { label: '等待你的确认', icon: Sparkles },
+  delegate_subagent: { label: '委派子专家调研', icon: Users },
   sandbox_bash: { label: '处理数据与文件', icon: Terminal },
   sandbox_write_file: { label: '生成文件', icon: FileText },
   sandbox_edit_file: { label: '更新文件内容', icon: FileText },
@@ -1006,9 +1008,28 @@ export default function AgentChatPanel({
   const [thinkingEffort, setThinkingEffort] = useState<'low' | 'auto' | 'high'>('auto')
   const [webSearchEnabled, setWebSearchEnabled] = useState(true)
   const [outlineOpen, setOutlineOpen] = useState(false)
-  const [liveStep, setLiveStep] = useState<{ step: number; maxSteps: number; activeTool?: string } | null>(null)
+  const [liveStep, setLiveStep] = useState<{
+    step: number
+    maxSteps: number
+    activeTool?: string
+    estTokens?: number
+    maxCtxTokens?: number
+    startedAt: number
+  } | null>(null)
+  const [elapsedMs, setElapsedMs] = useState(0)
   const [askCustomDrafts, setAskCustomDrafts] = useState<Record<number, string>>({})
   const [pinnedPlanOpen, setPinnedPlanOpen] = useState(false)
+
+  useEffect(() => {
+    if (!running || !liveStep?.startedAt) {
+      setElapsedMs(0)
+      return
+    }
+    const id = setInterval(() => {
+      setElapsedMs(Date.now() - liveStep.startedAt)
+    }, 200)
+    return () => clearInterval(id)
+  }, [running, liveStep?.startedAt])
 
   // Citation Drawer, Feedback, Save-to-KB modal
   const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
@@ -1184,11 +1205,15 @@ export default function AgentChatPanel({
         setActiveCitations(null)
       } else if (openInfoIdx !== null) {
         setOpenInfoIdx(null)
+      } else if (pickerMode !== 'none') {
+        setPickerMode('none')
+      } else if (running && !compact) {
+        stopStreaming()
       }
     }
     window.addEventListener('keydown', onEsc)
     return () => window.removeEventListener('keydown', onEsc)
-  }, [lightbox, citationDocReader, previewUrl, activeCitations, openInfoIdx])
+  }, [lightbox, citationDocReader, previewUrl, activeCitations, openInfoIdx, pickerMode, running, compact])
 
   useEffect(() => {
     if (propKBs) setAllKBs(propKBs)
@@ -1380,7 +1405,8 @@ export default function AgentChatPanel({
 
     const effectiveText = text || '请帮我解读这张图片里的关键信息。'
     setRunning(true)
-    setLiveStep({ step: 1, maxSteps: maxStepsOverride || agent?.max_iterations || 12 })
+    const runStartedAt = Date.now()
+    setLiveStep({ step: 1, maxSteps: maxStepsOverride || agent?.max_iterations || 12, startedAt: runStartedAt })
     setPickerMode('none')
     setRetryModelIdx(null)
     if (!overridePrompt) setPrompt('')
@@ -1463,8 +1489,24 @@ export default function AgentChatPanel({
             onSessionChange(parsed.content)
           } else if ((parsed.type as string) === 'message_delta' && parsed.content) {
             setStreamingText((prev) => prev + parsed.content)
-          } else if ((parsed.type as string) === 'thinking_delta' && parsed.content) {
-            setStreamingThinking((prev) => prev + parsed.content)
+          } else if ((parsed.type as string) === 'thinking_delta') {
+            if (parsed.content) {
+              setStreamingThinking((prev) => prev + parsed.content)
+            }
+            const evStep = Number(parsed.metadata?.step || 0)
+            const evMax = Number(parsed.metadata?.max_steps || 0)
+            const evEst = Number(parsed.metadata?.estimated_tokens || 0)
+            const evMaxCtx = Number(parsed.metadata?.max_context_tokens || 0)
+            if (evStep > 0 || evEst > 0) {
+              setLiveStep((prev) => ({
+                step: evStep || prev?.step || 1,
+                maxSteps: evMax || prev?.maxSteps || maxStepsOverride || agent?.max_iterations || 12,
+                activeTool: prev?.activeTool,
+                estTokens: evEst || prev?.estTokens,
+                maxCtxTokens: evMaxCtx || prev?.maxCtxTokens,
+                startedAt: prev?.startedAt || runStartedAt,
+              }))
+            }
           } else if (parsed.type === 'user' && parsed.metadata?.steered) {
             setPendingSteers((prev) => prev.filter((s) => s !== parsed.content))
             onEventsChange((prev) => [...prev, parsed])
@@ -1477,6 +1519,9 @@ export default function AgentChatPanel({
                 step: evStep || prev?.step || 1,
                 maxSteps: evMax || prev?.maxSteps || maxStepsOverride || agent?.max_iterations || 12,
                 activeTool: tName,
+                estTokens: prev?.estTokens,
+                maxCtxTokens: prev?.maxCtxTokens,
+                startedAt: prev?.startedAt || runStartedAt,
               }))
             } else if (parsed.type === 'tool_result') {
               setLiveStep((prev) => (prev ? { ...prev, activeTool: undefined } : prev))
@@ -1485,6 +1530,9 @@ export default function AgentChatPanel({
                 step: evStep,
                 maxSteps: evMax || prev?.maxSteps || maxStepsOverride || agent?.max_iterations || 12,
                 activeTool: undefined,
+                estTokens: prev?.estTokens,
+                maxCtxTokens: prev?.maxCtxTokens,
+                startedAt: prev?.startedAt || runStartedAt,
               }))
             }
             if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
@@ -2142,6 +2190,11 @@ export default function AgentChatPanel({
                     <div className="max-h-60 space-y-0.5 overflow-y-auto">
                       {userTurns.map((t, ti) => {
                         const txt = parseUserAttachments((t.b as any).content).text || '图片/附件消息'
+                        const nextTurnIdx = ti + 1 < userTurns.length ? userTurns[ti + 1].idx : blocks.length
+                        const slice = blocks.slice(t.idx + 1, nextTurnIdx)
+                        const hasArt = slice.some((x) => x.kind === 'artifact')
+                        const hasAppr = slice.some((x) => x.kind === 'approval')
+                        const hasComp = slice.some((x) => x.kind === 'compaction')
                         return (
                           <button
                             key={t.idx}
@@ -2150,10 +2203,31 @@ export default function AgentChatPanel({
                               document.getElementById(`chat-turn-${t.idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
                               setOutlineOpen(false)
                             }}
-                            className="flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left text-[11.5px] text-[#3F3F46] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
+                            className="flex w-full flex-col gap-1 rounded-lg px-2 py-1.5 text-left text-[11.5px] text-[#3F3F46] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
                           >
-                            <span className="mt-0.5 shrink-0 font-mono text-[10px] text-[#0D9468]">{ti + 1}.</span>
-                            <span className="line-clamp-2">{txt}</span>
+                            <div className="flex items-start gap-2">
+                              <span className="mt-0.5 shrink-0 font-mono text-[10px] text-[#0D9468]">{ti + 1}.</span>
+                              <span className="line-clamp-2">{txt}</span>
+                            </div>
+                            {(hasArt || hasAppr || hasComp) && (
+                              <div className="flex flex-wrap gap-1 pl-4">
+                                {hasArt && (
+                                  <span className="rounded bg-[#EEF7F3] px-1.5 py-0.2 text-[9.5px] font-medium text-[#0B7A56]">
+                                    含文件
+                                  </span>
+                                )}
+                                {hasAppr && (
+                                  <span className="rounded bg-amber-50 px-1.5 py-0.2 text-[9.5px] font-medium text-amber-800">
+                                    人工确认
+                                  </span>
+                                )}
+                                {hasComp && (
+                                  <span className="rounded bg-indigo-50 px-1.5 py-0.2 text-[9.5px] font-medium text-indigo-700">
+                                    已压缩
+                                  </span>
+                                )}
+                              </div>
+                            )}
                           </button>
                         )
                       })}
@@ -2977,6 +3051,41 @@ export default function AgentChatPanel({
         {/* Modern Floating Composer */}
         <div className="relative bg-white px-4 pt-1 pb-4">
           <div className={`mx-auto ${compact ? 'max-w-full' : 'max-w-[780px]'}`}>
+            {/* Persistent Live Execution Status Strip (visible across thinking, tool calls & streaming) */}
+            {running && liveStep && !compact && (
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-1.5 text-[11.5px]">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#0D9468]" />
+                  <span className="shrink-0 rounded-md bg-white px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#0B7A56] shadow-2xs">
+                    第 {liveStep.step} / {liveStep.maxSteps} 轮
+                  </span>
+                  <span className="truncate text-[#27272A]">
+                    {liveStep.activeTool
+                      ? `正在${TOOL_BADGE_MAP[liveStep.activeTool]?.label || liveStep.activeTool}...`
+                      : streamingText
+                        ? '正在流式生成最终回复...'
+                        : streamingThinking
+                          ? '正在深度思考与推理...'
+                          : '正在规划下一步操作...'}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2 text-[10.5px] text-[#71717A]">
+                  {liveStep.estTokens && liveStep.maxCtxTokens ? (
+                    <span className="hidden font-mono sm:inline">
+                      上下文 ~{formatTokenCount(liveStep.estTokens)}/{formatTokenCount(liveStep.maxCtxTokens)}
+                    </span>
+                  ) : null}
+                  {elapsedMs > 0 && (
+                    <span className="font-mono font-medium text-[#0B7A56]">
+                      {(elapsedMs / 1000).toFixed(1)}s
+                    </span>
+                  )}
+                  <span className="hidden rounded bg-white/90 px-1.5 py-0.5 text-[10px] text-[#8E95A2] sm:inline">
+                    Esc 停止
+                  </span>
+                </div>
+              </div>
+            )}
             {/* Sticky Live Task Plan Progress Bar (appears whenever Agent uses todo_write) */}
             {!compact && (() => {
               const plan = extractLatestTodoPlan(blocks as any)

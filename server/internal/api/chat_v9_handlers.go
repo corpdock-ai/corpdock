@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -266,6 +267,7 @@ func (s *Server) handleForkSession(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
+	s.reconcileSessionCompactionState(r.Context(), newID)
 	s.audit(r.Context(), r, "fork_session", "session", newID, map[string]any{"parent_session_id": srcID, "copied_events": copied})
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"id":                newID,
@@ -297,9 +299,30 @@ func (s *Server) handleRewindSession(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE sessions SET updated_at=NOW() WHERE id=$1`, sid)
+	s.reconcileSessionCompactionState(r.Context(), sid)
 	s.audit(r.Context(), r, "rewind_session", "session", sid, map[string]any{"up_to_seq": body.UpToSeq, "removed": tag.RowsAffected()})
 	writeJSON(w, http.StatusOK, map[string]any{"id": sid, "up_to_seq": body.UpToSeq, "removed": tag.RowsAffected()})
+}
+
+// reconcileSessionCompactionState keeps sessions.compacted_until_seq and context_summary
+// strictly consistent with the surviving session_events after fork or rewind.
+func (s *Server) reconcileSessionCompactionState(ctx context.Context, sid string) {
+	if s.store == nil || s.store.Pool == nil || sid == "" {
+		return
+	}
+	var summary string
+	var untilSeq int
+	err := s.store.Pool.QueryRow(ctx, `
+		SELECT COALESCE(content, ''), COALESCE((metadata->>'compacted_until_seq')::int, 0)
+		FROM session_events
+		WHERE session_id=$1 AND event_type='compaction'
+		ORDER BY seq DESC LIMIT 1
+	`, sid).Scan(&summary, &untilSeq)
+	if err != nil {
+		_, _ = s.store.Pool.Exec(ctx, `UPDATE sessions SET compacted_until_seq=0, context_summary='', updated_at=NOW() WHERE id=$1`, sid)
+		return
+	}
+	_, _ = s.store.Pool.Exec(ctx, `UPDATE sessions SET compacted_until_seq=$2, context_summary=$3, updated_at=NOW() WHERE id=$1`, sid, untilSeq, summary)
 }
 
 // ==================== 2. TRACE FEEDBACK (THUMBS UP / DOWN) ====================

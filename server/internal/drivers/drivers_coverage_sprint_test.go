@@ -13,8 +13,8 @@ import (
 
 func TestRightPathToolsCatalogAndHelpers(t *testing.T) {
 	cat := RightPathToolsCatalog()
-	if len(cat) != 33 {
-		t.Fatalf("expected exactly 33 built-in Right-Path tools, got %d", len(cat))
+	if len(cat) != 34 {
+		t.Fatalf("expected exactly 34 built-in Right-Path tools, got %d", len(cat))
 	}
 	seen := map[string]bool{}
 	for _, spec := range cat {

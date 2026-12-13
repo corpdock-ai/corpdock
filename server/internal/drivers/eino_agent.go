@@ -2410,6 +2410,10 @@ func (e *EinoAgentEngine) executeTool(
 		}
 		return fmt.Sprintf("已将长期记忆存入企业记忆库（id=%s, 分类=%s）：%s", memID, cat, content), map[string]any{"ok": true, "memory_id": memID, "category": cat}
 
+	case "delegate_subagent":
+		role, task, subSteps := parseSubagentArgs(argsJSON)
+		return e.runIsolatedSubagent(ctx, req, ag, lm, userDepts, role, task, subSteps)
+
 	case "skill_read_file":
 		slug, _ := args["slug"].(string)
 		fpath, _ := args["path"].(string)

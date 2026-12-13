@@ -460,7 +460,7 @@ func IsParallelSafeTool(name string) bool {
 		"wiki_list_spaces", "wiki_search", "wiki_read_page",
 		"memory_search", "search_conversations",
 		"web_search", "web_fetch", "browser_browse",
-		"read_artifact", "skill_read_file", "database_query":
+		"read_artifact", "skill_read_file", "database_query", "delegate_subagent":
 		return true
 	default:
 		return false
