@@ -51,20 +51,26 @@ func (s *Server) handleBillingSummary(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var totPrompt, totComp, totTok int
+	var totPrompt, totComp, totCached, totTok int
 	var totUSD, totCred float64
 	if deptScope == "" {
 		_ = s.store.Pool.QueryRow(r.Context(), `
-			SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(completion_tokens),0), COALESCE(SUM(total_tokens),0),
+			SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(completion_tokens),0),
+			       COALESCE(SUM(cached_tokens),0), COALESCE(SUM(total_tokens),0),
 			       COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
 			FROM billing_ledger WHERE tx_type='consumption'
-		`).Scan(&totPrompt, &totComp, &totTok, &totUSD, &totCred)
+		`).Scan(&totPrompt, &totComp, &totCached, &totTok, &totUSD, &totCred)
 	} else {
 		_ = s.store.Pool.QueryRow(r.Context(), `
-			SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(completion_tokens),0), COALESCE(SUM(total_tokens),0),
+			SELECT COALESCE(SUM(prompt_tokens),0), COALESCE(SUM(completion_tokens),0),
+			       COALESCE(SUM(cached_tokens),0), COALESCE(SUM(total_tokens),0),
 			       COALESCE(SUM(cost_usd),0), COALESCE(SUM(-credits_delta),0)
 			FROM billing_ledger WHERE tx_type='consumption' AND department_id=$1
-		`, deptScope).Scan(&totPrompt, &totComp, &totTok, &totUSD, &totCred)
+		`, deptScope).Scan(&totPrompt, &totComp, &totCached, &totTok, &totUSD, &totCred)
+	}
+	cacheHitPct := 0
+	if totPrompt > 0 && totCached > 0 {
+		cacheHitPct = min(100, (totCached*100)/totPrompt)
 	}
 
 	// Breakdown by User
@@ -240,6 +246,8 @@ func (s *Server) handleBillingSummary(w http.ResponseWriter, r *http.Request) {
 		"totals": map[string]any{
 			"prompt_tokens":     totPrompt,
 			"completion_tokens": totComp,
+			"cached_tokens":     totCached,
+			"cache_hit_pct":     cacheHitPct,
 			"total_tokens":      totTok,
 			"cost_usd":          totUSD,
 			"credits_consumed":  totCred,

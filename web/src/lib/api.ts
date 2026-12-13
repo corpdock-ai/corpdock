@@ -391,6 +391,8 @@ export interface BillingSummaryResp {
   totals: {
     prompt_tokens: number
     completion_tokens: number
+    cached_tokens?: number
+    cache_hit_pct?: number
     total_tokens: number
     cost_usd: number
     credits_consumed: number

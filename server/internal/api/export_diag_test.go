@@ -33,3 +33,23 @@ func TestFormatSessionExportMarkdownFrontmatterAndDLP(t *testing.T) {
 		t.Fatalf("expected unredacted content when redactDLP is false")
 	}
 }
+
+func TestFormatSessionExportMarkdownIncludesCompactionAndHITL(t *testing.T) {
+	ts := time.Date(2026, 12, 14, 1, 0, 0, 0, time.UTC)
+	events := []sessionExportEvent{
+		{Seq: 1, Type: "user", Content: "执行年度核算", CreatedAt: ts},
+		{Seq: 2, Type: "approval_required", Content: "等待确认 sandbox_bash", CreatedAt: ts},
+		{Seq: 3, Type: "compaction", Content: "### 核心结论\n预算 18 万，联系人 13900001234", CreatedAt: ts},
+		{Seq: 4, Type: "message", Content: "核算完成", CreatedAt: ts},
+	}
+	md := formatSessionExportMarkdown("sess-hitl-1", "年度核算", "web", "user-admin", events, true, ts)
+	if !strings.Contains(md, "人工确认门控 (HITL)") {
+		t.Fatalf("expected HITL approval record in markdown export:\n%s", md)
+	}
+	if !strings.Contains(md, "上下文压缩摘要") {
+		t.Fatalf("expected compaction summary section in markdown export:\n%s", md)
+	}
+	if strings.Contains(md, "13900001234") {
+		t.Fatalf("expected phone in compaction summary to be redacted when DLP enabled:\n%s", md)
+	}
+}

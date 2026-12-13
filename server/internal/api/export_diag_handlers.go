@@ -260,7 +260,7 @@ func formatSessionExportMarkdown(sid, title, channel, ownerID string, events []s
 		displayTitle, sid, channel, msgCount, exportedAt.Format("2006-01-02 15:04:05"))
 	for _, ev := range events {
 		content := ev.Content
-		if redactDLP && (ev.Type == "user" || ev.Type == "message") {
+		if redactDLP && (ev.Type == "user" || ev.Type == "message" || ev.Type == "compaction") {
 			content, _ = gov.RedactSensitiveText(content)
 		}
 		switch ev.Type {
@@ -268,6 +268,10 @@ func formatSessionExportMarkdown(sid, title, channel, ownerID string, events []s
 			fmt.Fprintf(&md, "## 👤 员工提问 (%s)\n\n%s\n\n", ev.CreatedAt.Format("15:04:05"), content)
 		case "tool_call":
 			fmt.Fprintf(&md, "> 🔧 调用工具 `%s`\n\n", ev.Content)
+		case "approval_required":
+			fmt.Fprintf(&md, "> 🛡️ **人工确认门控 (HITL)** (%s)：%s\n\n", ev.CreatedAt.Format("15:04:05"), strings.TrimSpace(content))
+		case "compaction":
+			fmt.Fprintf(&md, "### 📦 上下文压缩摘要 (%s)\n\n%s\n\n", ev.CreatedAt.Format("15:04:05"), strings.TrimSpace(content))
 		case "artifact":
 			fmt.Fprintf(&md, "> 📎 生成交付产物：`%s`\n\n", ev.Content)
 		case "message":

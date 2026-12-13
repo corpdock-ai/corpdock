@@ -55,17 +55,43 @@ func (e *EinoAgentEngine) addSessionTrustedTool(ctx context.Context, sessionID, 
 // For built-in tools and skills, approval executes the tool in the session workspace, syncs artifacts, optionally remembers
 // the trust allowlist for this session, and returns a clean resume_prompt so the UI can seamlessly resume the Agent loop.
 func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approvalID string, opts ApprovalDecisionOptions) (map[string]any, error) {
-	var sessID, agentID, userID, connID, toolName, toolArgs, curStatus, apprKind, skillSlug string
-	err := e.store.Pool.QueryRow(ctx, `
-		SELECT session_id, COALESCE(agent_id,''), COALESCE(user_id,''), COALESCE(connector_id,''),
-		       tool_name, tool_args, status, COALESCE(approval_kind,'mcp'), COALESCE(skill_slug,'')
-		FROM approval_requests WHERE id=$1
-	`, approvalID).Scan(&sessID, &agentID, &userID, &connID, &toolName, &toolArgs, &curStatus, &apprKind, &skillSlug)
-	if err != nil {
-		return nil, fmt.Errorf("approval request not found")
+	// Pre-validate human-edited JSON arguments BEFORE atomically claiming the approval row
+	// so malformed JSON returns 400 and leaves the pending approval intact for retry.
+	var normalizedEditedArgs string
+	if ea := strings.TrimSpace(opts.EditedArgs); ea != "" && opts.Approved {
+		var tmp map[string]any
+		if uErr := json.Unmarshal([]byte(ea), &tmp); uErr != nil {
+			return nil, fmt.Errorf("修改后的工具参数不是合法 JSON 对象: %w", uErr)
+		}
+		normBytes, _ := json.Marshal(tmp)
+		normalizedEditedArgs = string(normBytes)
 	}
-	if curStatus != "pending" {
-		return map[string]any{"id": approvalID, "status": curStatus, "approval_kind": apprKind, "message": "该审批单已处理"}, nil
+
+	// Atomic CAS claim (pending -> processing) prevents double-click / multi-admin race from executing a tool twice!
+	var sessID, agentID, userID, connID, toolName, toolArgs, apprKind, skillSlug string
+	err := e.store.Pool.QueryRow(ctx, `
+		UPDATE approval_requests
+		SET status = 'processing', reviewer_id = $2
+		WHERE id = $1 AND status = 'pending'
+		RETURNING session_id, COALESCE(agent_id,''), COALESCE(user_id,''), COALESCE(connector_id,''),
+		          tool_name, tool_args, COALESCE(approval_kind,'mcp'), COALESCE(skill_slug,'')
+	`, approvalID, opts.ReviewerID).Scan(&sessID, &agentID, &userID, &connID, &toolName, &toolArgs, &apprKind, &skillSlug)
+	if err != nil {
+		var curStatus, existingOut string
+		if qErr := e.store.Pool.QueryRow(ctx, `
+			SELECT status, COALESCE(approval_kind,'mcp'), COALESCE(tool_output,'')
+			FROM approval_requests WHERE id=$1
+		`, approvalID).Scan(&curStatus, &apprKind, &existingOut); qErr != nil {
+			return nil, fmt.Errorf("approval request not found")
+		}
+		return map[string]any{
+			"id":              approvalID,
+			"status":          curStatus,
+			"approval_kind":   apprKind,
+			"output":          existingOut,
+			"already_handled": true,
+			"message":         "该审批单正在处理或已完成",
+		}, nil
 	}
 
 	guidance := strings.TrimSpace(opts.Guidance)
@@ -118,6 +144,7 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 			WHERE id = $1
 			RETURNING monthly_budget_usd
 		`, userID, addUSD).Scan(&newBudget); updErr != nil {
+			_, _ = e.store.Pool.Exec(ctx, `UPDATE approval_requests SET status='pending' WHERE id=$1 AND status='processing'`, approvalID)
 			return nil, fmt.Errorf("apply quota top-up failed: %w", updErr)
 		}
 		output := fmt.Sprintf("已批准临时提额 +$%.2f，当前月度额度上限已自动提升至 $%.2f", addUSD, newBudget)
@@ -134,19 +161,12 @@ func (e *EinoAgentEngine) ResolveApprovalWithOptions(ctx context.Context, approv
 		}, nil
 	}
 
-	// 2. Optionally accept LangGraph-style human-edited tool JSON arguments before executing
+	// 2. Apply pre-validated LangGraph-style human-edited tool JSON arguments before executing
 	argsEdited := false
-	if ea := strings.TrimSpace(opts.EditedArgs); ea != "" && toolName != "quota_topup_request" {
-		var tmp map[string]any
-		if uErr := json.Unmarshal([]byte(ea), &tmp); uErr != nil {
-			return nil, fmt.Errorf("修改后的工具参数不是合法 JSON 对象: %w", uErr)
-		}
-		normBytes, _ := json.Marshal(tmp)
-		if string(normBytes) != strings.TrimSpace(toolArgs) {
-			toolArgs = string(normBytes)
-			argsEdited = true
-			_, _ = e.store.Pool.Exec(ctx, `UPDATE approval_requests SET tool_args=$2 WHERE id=$1`, approvalID, toolArgs)
-		}
+	if normalizedEditedArgs != "" && normalizedEditedArgs != strings.TrimSpace(toolArgs) {
+		toolArgs = normalizedEditedArgs
+		argsEdited = true
+		_, _ = e.store.Pool.Exec(ctx, `UPDATE approval_requests SET tool_args=$2 WHERE id=$1`, approvalID, toolArgs)
 	}
 
 	// 3. Optionally trust this tool or skill for the rest of the session

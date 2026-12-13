@@ -266,6 +266,11 @@ export default function BillingPage() {
           <div className="mt-1 font-mono text-[11px] text-[#86909C]">
             输入 {(totals?.prompt_tokens ?? 0).toLocaleString()} / 输出 {(totals?.completion_tokens ?? 0).toLocaleString()}
           </div>
+          {Number(totals?.cached_tokens || 0) > 0 && (
+            <div className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 font-mono text-[10.5px] font-medium text-[#0B7A56]">
+              ⚡ KV 缓存命中 {Number(totals?.cached_tokens || 0).toLocaleString()} tok ({totals?.cache_hit_pct || 0}%)
+            </div>
+          )}
         </div>
 
         <div className="rounded-xl border border-[#E5E7EB] bg-white p-5">
