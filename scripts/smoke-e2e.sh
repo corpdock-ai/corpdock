@@ -578,6 +578,15 @@ check("sales blocked exporting kb-finance governance ledger CSV -> 403", c == 40
 c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-company/documents/export-csv", token=t_admin)
 check("admin exports kb-company governance ledger CSV with UTF-8 BOM -> 200", c == 200 and "制度责任人" in b and "复核状态" in b, f"status={c}")
 
+c, b, _ = http_req("POST", "/api/v1/billing/departments/dept-sales/budget", token=t_fin, body={"per_member_budget_usd": 40})
+check("member blocked updating department batch budget -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/billing/departments/dept-sales/budget", token=t_sales, body={"per_member_budget_usd": 40})
+check("dept_admin blocked updating department batch budget -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/billing/departments/dept-sales/budget", token=t_admin, body={"per_member_budget_usd": -5})
+check("admin department batch budget rejects negative amount -> 400", c == 400, f"got {c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:

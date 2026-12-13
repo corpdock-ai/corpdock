@@ -28,6 +28,8 @@ export default function BillingPage() {
   const [alertInput, setAlertInput] = useState('500')
   const [editingBudgetUid, setEditingBudgetUid] = useState<string>('')
   const [editingBudgetVal, setEditingBudgetVal] = useState<string>('')
+  const [editingDeptId, setEditingDeptId] = useState<string>('')
+  const [editingDeptBudget, setEditingDeptBudget] = useState<string>('')
 
   function notify(msg: string) {
     setToast(msg)
@@ -73,6 +75,25 @@ export default function BillingPage() {
     setShowSettings(false)
     notify('积分兑换汇率与预警阈值已更新')
     load()
+  }
+
+  async function handleSaveDeptBudget(deptId: string, deptName: string) {
+    const val = parseFloat(editingDeptBudget)
+    if (isNaN(val) || val < 0 || val > 10000) {
+      notify('单人月度额度须在 $0 ～ $10,000 之间')
+      return
+    }
+    try {
+      const res = await apiJSON<any>(`/api/v1/billing/departments/${deptId}/budget`, {
+        method: 'POST',
+        body: JSON.stringify({ per_member_budget_usd: val }),
+      })
+      setEditingDeptId('')
+      notify(`已将「${deptName}」${res.updated_members ?? 0} 位在职成员月度额度统一调为 $${val}`)
+      load()
+    } catch (e: any) {
+      notify('批量调额失败：' + (e?.message || '仅限企业超级管理员'))
+    }
   }
 
   async function handleSaveUserBudget(uid: string) {
@@ -220,14 +241,62 @@ export default function BillingPage() {
                 const pct = Math.min(100, (d.used_budget_usd / Math.max(d.monthly_budget_usd, 0.01)) * 100)
                 return (
                   <div key={d.department_id} className="space-y-1 text-xs">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-[#1D2129]">
                         {d.department_name}{' '}
                         <span className="text-[11px] font-normal text-[#86909C]">({d.member_count} 人)</span>
                       </span>
-                      <span className="font-mono text-[11px] text-[#4E5969]">
-                        {d.credits_used.toFixed(2)} 积分 · ${d.used_budget_usd.toFixed(4)} / ${d.monthly_budget_usd.toFixed(0)}
-                      </span>
+                      {editingDeptId === d.department_id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <span className="text-[10.5px] text-[#86909C]">人均 $</span>
+                          <input
+                            id={`dept-budget-${d.department_id}`}
+                            name="dept_per_member_budget"
+                            aria-label={`设置 ${d.department_name} 人均月度额度`}
+                            type="number"
+                            min={0}
+                            max={10000}
+                            value={editingDeptBudget}
+                            onChange={(e) => setEditingDeptBudget(e.target.value)}
+                            className="h-6 w-16 rounded border border-[#0D9468] px-1.5 font-mono text-[11px] focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleSaveDeptBudget(d.department_id, d.department_name)}
+                            className="rounded bg-[#0D9468] px-2 py-0.5 text-[10.5px] font-medium text-white hover:bg-[#0B7A56]"
+                          >
+                            应用
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingDeptId('')}
+                            className="rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[10.5px] text-[#4E5969]"
+                          >
+                            取消
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="font-mono text-[11px] text-[#4E5969]">
+                            {d.credits_used.toFixed(2)} 积分 · ${d.used_budget_usd.toFixed(4)} / ${d.monthly_budget_usd.toFixed(0)}
+                          </span>
+                          {d.member_count > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDeptId(d.department_id)
+                                setEditingDeptBudget(
+                                  String(Math.round(d.monthly_budget_usd / Math.max(d.member_count, 1))),
+                                )
+                              }}
+                              title="一键统一调整该部门全员人均月度额度"
+                              className="rounded border border-[#E5E7EB] px-1.5 py-0 text-[10px] font-medium text-[#0B7A56] hover:border-[#0D9468] hover:bg-[#F6FBF9]"
+                            >
+                              批量调额
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-[#F2F3F5]">
                       <div

@@ -11,6 +11,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.135] - 2026-12-13
+
+### Added
+- **部门级 AI 月度额度一键批量调额（`POST /api/v1/billing/departments/{id}/budget`）**：支持超管在「计费与企业积分」页直接按部门统一调整该部门全体在职员工的人均月度额度（自动校验 `$0～$10,000` 边界、即时失效驾驶舱缓存并写入审计日志）。
+- **端到端冒烟扩充至 113 项**：新增普通员工与部门主管越权拦截以及负额度参数校验，并补充 `TestUpdateDepartmentBudgetValidation` Go 并发单测。
+
 ## [0.1.134] - 2026-12-13
 
 ### Added

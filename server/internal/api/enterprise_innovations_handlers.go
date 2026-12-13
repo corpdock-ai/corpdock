@@ -1882,7 +1882,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":      "corpdock-enterprise-config-backup-v1",
-		"version":     "0.1.134",
+		"version":     "0.1.135",
 		"exported_at": time.Now().Format(time.RFC3339),
 		"exported_by": p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",
@@ -2880,4 +2880,62 @@ func (s *Server) handleExportKBGovernanceCSV(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fname))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(buf.Bytes())
+}
+
+// ==================== 16. DEPARTMENT-WIDE BATCH MONTHLY BUDGET ADJUSTMENT ====================
+
+// handleUpdateDepartmentBudget updates the per-member monthly AI budget (USD) for all active members
+// in a given department in one atomic SQL operation, invalidating the executive summary cache.
+func (s *Server) handleUpdateDepartmentBudget(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p := PrincipalFromContext(ctx)
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅限企业超级管理员按部门批量调整月度额度"})
+		return
+	}
+	deptID := strings.TrimSpace(r.PathValue("id"))
+	if deptID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少部门 ID"})
+		return
+	}
+	var body struct {
+		PerMemberBudgetUSD float64 `json:"per_member_budget_usd"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求参数格式错误"})
+		return
+	}
+	if body.PerMemberBudgetUSD < 0 || body.PerMemberBudgetUSD > 10000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单人月度额度须在 $0 ～ $10,000 之间"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "department_id": deptID, "updated_members": 0, "per_member_budget_usd": body.PerMemberBudgetUSD})
+		return
+	}
+
+	tag, err := s.store.Pool.Exec(ctx, `
+		UPDATE users SET monthly_budget_usd=$2, updated_at=NOW()
+		WHERE department_id=$1 AND status='active'
+	`, deptID, body.PerMemberBudgetUSD)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "更新部门额度失败: " + err.Error()})
+		return
+	}
+
+	// Clear executive summary micro-cache so cockpit reflects updated budgets immediately
+	execSummaryCacheMu.Lock()
+	clear(execSummaryCache)
+	execSummaryCacheMu.Unlock()
+
+	s.audit(ctx, r, "update_department_budget", "department", deptID, map[string]any{
+		"per_member_budget_usd": body.PerMemberBudgetUSD,
+		"updated_members":       tag.RowsAffected(),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                    true,
+		"department_id":         deptID,
+		"updated_members":       tag.RowsAffected(),
+		"per_member_budget_usd": body.PerMemberBudgetUSD,
+	})
 }

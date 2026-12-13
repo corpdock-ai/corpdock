@@ -222,3 +222,36 @@ func TestArchiveArtifactToKBValidation(t *testing.T) {
 		t.Fatalf("expected 400 for empty kb_id, got %d", rec2.Code)
 	}
 }
+
+func TestUpdateDepartmentBudgetValidation(t *testing.T) {
+	srv := &Server{}
+	memberCtx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{
+		UserID: "u-m", Role: "member", DisplayName: "小李",
+	})
+	req1 := httptest.NewRequest(http.MethodPost, "/api/v1/billing/departments/dept-sales/budget", strings.NewReader(`{"per_member_budget_usd":40}`)).WithContext(memberCtx)
+	req1.SetPathValue("id", "dept-sales")
+	rec1 := httptest.NewRecorder()
+	srv.handleUpdateDepartmentBudget(rec1, req1)
+	if rec1.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for member, got %d", rec1.Code)
+	}
+
+	adminCtx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{
+		UserID: "u-admin", Role: "super_admin", DisplayName: "Leo",
+	})
+	req2 := httptest.NewRequest(http.MethodPost, "/api/v1/billing/departments/dept-sales/budget", strings.NewReader(`{"per_member_budget_usd":-10}`)).WithContext(adminCtx)
+	req2.SetPathValue("id", "dept-sales")
+	rec2 := httptest.NewRecorder()
+	srv.handleUpdateDepartmentBudget(rec2, req2)
+	if rec2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for negative budget, got %d", rec2.Code)
+	}
+
+	req3 := httptest.NewRequest(http.MethodPost, "/api/v1/billing/departments/dept-sales/budget", strings.NewReader(`{"per_member_budget_usd":99999}`)).WithContext(adminCtx)
+	req3.SetPathValue("id", "dept-sales")
+	rec3 := httptest.NewRecorder()
+	srv.handleUpdateDepartmentBudget(rec3, req3)
+	if rec3.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for >10000 budget, got %d", rec3.Code)
+	}
+}
