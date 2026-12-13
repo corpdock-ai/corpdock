@@ -850,6 +850,14 @@ check(
     f"create={c_qr} dup={c_dup} rej={c_rej}",
 )
 
+# 16p. Sprint 78: KB 30-Day Citation Popularity & Zero-Hit Analytics (Strict Dept ACL)
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-company/analytics", token=t_admin)
+ka78 = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/knowledge-bases/kb-company/analytics returns citation metrics -> 200", c == 200 and isinstance(ka78.get("top_cited_docs"), list) and "utilization_pct" in ka78, f"status={c}")
+
+c, b, _ = http_req("GET", "/api/v1/knowledge-bases/kb-finance/analytics", token=t_sales)
+check("sales blocked viewing cross-dept kb-finance citation analytics -> 403", c == 403, f"got {c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

@@ -1,6 +1,27 @@
 import { useEffect, useState } from 'react'
-import { Activity, AlertTriangle, CheckCircle2, Copy, RefreshCw, Sparkles, X } from 'lucide-react'
+import { Activity, AlertTriangle, CheckCircle2, Copy, Flame, RefreshCw, Sparkles, X } from 'lucide-react'
 import { apiJSON } from '../lib/api'
+
+interface KBAnalyticsDoc {
+  id: string
+  filename: string
+  owner_name: string
+  chunk_count: number
+  char_count: number
+  citations_30d: number
+  age_days: number
+}
+
+interface KBAnalyticsData {
+  kb_id: string
+  total_docs: number
+  cited_docs_count: number
+  zero_hit_docs_count: number
+  utilization_pct: number
+  total_citations_30d: number
+  top_cited_docs: KBAnalyticsDoc[]
+  zero_hit_docs: KBAnalyticsDoc[]
+}
 
 interface KBHealthData {
   kb_id: string
@@ -26,6 +47,7 @@ interface Props {
 
 export default function KBHealthModal({ kbId, kbName, open, onClose, onReindex }: Props) {
   const [data, setData] = useState<KBHealthData | null>(null)
+  const [analytics, setAnalytics] = useState<KBAnalyticsData | null>(null)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
 
@@ -33,8 +55,12 @@ export default function KBHealthModal({ kbId, kbName, open, onClose, onReindex }
     setLoading(true)
     setErr('')
     try {
-      const res = await apiJSON<KBHealthData>(`/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/health`)
+      const [res, ana] = await Promise.all([
+        apiJSON<KBHealthData>(`/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/health`),
+        apiJSON<KBAnalyticsData>(`/api/v1/knowledge-bases/${encodeURIComponent(kbId)}/analytics`).catch(() => null),
+      ])
       setData(res)
+      setAnalytics(ana)
     } catch (e: any) {
       setErr(e?.message || '加载体检报告失败')
     } finally {
@@ -182,6 +208,69 @@ export default function KBHealthModal({ kbId, kbName, open, onClose, onReindex }
                       </span>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* 30-Day Citation Popularity & Zero-Hit Analytics (Sprint 78) */}
+              {analytics && analytics.total_docs > 0 && (
+                <div className="space-y-3 rounded-xl border border-black/[0.08] bg-white p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#18181B]">
+                      <Flame className="h-3.5 w-3.5 text-[#0D9468]" />
+                      <span>近 30 日制度引用热度与利用率</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 font-medium text-[#0B7A56]">
+                        利用率 {analytics.utilization_pct}%（{analytics.cited_docs_count}/{analytics.total_docs} 篇）
+                      </span>
+                      <span className="text-[#71717A]">累计命中 {analytics.total_citations_30d} 次</span>
+                    </div>
+                  </div>
+
+                  {analytics.top_cited_docs.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-medium text-[#52525B]">高频引用核心制度 TOP {analytics.top_cited_docs.length}</div>
+                      {analytics.top_cited_docs.map((doc) => {
+                        const maxHits = Math.max(1, analytics.top_cited_docs[0]?.citations_30d || 1)
+                        const pct = Math.max(8, Math.round((doc.citations_30d / maxHits) * 100))
+                        return (
+                          <div key={doc.id} className="space-y-1 rounded-lg bg-[#FAFAFB] px-3 py-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="truncate font-medium text-[#18181B]">{doc.filename}</span>
+                              <span className="shrink-0 font-mono text-[11px] font-semibold text-[#0B7A56]">
+                                {doc.citations_30d} 次引用
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/[0.06]">
+                              <div className="h-full rounded-full bg-[#0D9468]" style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-[#FAFAFB] px-3 py-2.5 text-[11px] text-[#8E95A2]">
+                      近 30 日暂无对话引用该知识库文档，可在工作台测试提问或关联至部门助手。
+                    </div>
+                  )}
+
+                  {analytics.zero_hit_docs.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="text-[11px] font-medium text-[#71717A]">
+                        近 30 日零引用文档（{analytics.zero_hit_docs_count} 篇，可检查标题清晰度或清理过期归档）
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {analytics.zero_hit_docs.slice(0, 10).map((doc) => (
+                          <span
+                            key={doc.id}
+                            className="rounded-md border border-black/[0.07] bg-[#F8F9FA] px-2 py-0.5 text-[10.5px] text-[#52525B]"
+                          >
+                            {doc.filename}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </>
