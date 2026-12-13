@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { ModelItem, apiJSON } from '../lib/api'
+import { computeEvalRunDiff } from '../lib/evalDiff'
 
 interface EvalCase {
   id: string
@@ -733,14 +734,65 @@ export default function EvalWorkbench() {
                       </button>
                     )
                   })}
-                  {latestRun && prevRun && (
-                    <span className="ml-auto rounded-full bg-[#EEF7F3] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#0B7A56]">
-                      较上次耗时：
-                      {latestRun.avg_latency_ms <= prevRun.avg_latency_ms
-                        ? `提速 ${((prevRun.avg_latency_ms - latestRun.avg_latency_ms) / 1000).toFixed(1)}s`
-                        : `+${((latestRun.avg_latency_ms - prevRun.avg_latency_ms) / 1000).toFixed(1)}s`}
-                    </span>
-                  )}
+                  {latestRun && prevRun && (() => {
+                    const diff = computeEvalRunDiff(prevRun, latestRun)
+                    return (
+                      <div className="mt-2 w-full space-y-2 border-t border-[#F2F3F5] pt-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-[#1D2129]">双轮回归对比（较上次）</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                                diff.pass_rate_delta >= 0
+                                  ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              通过率 {diff.pass_rate_delta >= 0 ? `+${diff.pass_rate_delta}%` : `${diff.pass_rate_delta}%`}
+                            </span>
+                            {diff.regressed_count > 0 && (
+                              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+                                ⚠ 退化 {diff.regressed_count} 条
+                              </span>
+                            )}
+                            {diff.fixed_count > 0 && (
+                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                ✓ 修复 {diff.fixed_count} 条
+                              </span>
+                            )}
+                          </div>
+                          <span className="rounded-full bg-[#F5F6F8] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#4E5969]">
+                            均耗变化：
+                            {diff.latency_delta_ms <= 0
+                              ? `提速 ${Math.abs(diff.latency_delta_ms / 1000).toFixed(1)}s`
+                              : `+${(diff.latency_delta_ms / 1000).toFixed(1)}s`}
+                          </span>
+                        </div>
+                        {(diff.regressed_count > 0 || diff.fixed_count > 0) && (
+                          <div className="flex flex-wrap gap-1.5 text-[10.5px]">
+                            {diff.cases
+                              .filter((c) => c.status === 'regressed' || c.status === 'fixed')
+                              .map((c) => (
+                                <span
+                                  key={c.case_id || c.name}
+                                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
+                                    c.status === 'regressed'
+                                      ? 'border-rose-200 bg-rose-50 text-rose-700'
+                                      : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                  }`}
+                                >
+                                  <span>{c.status === 'regressed' ? '退化' : '修复'}</span>
+                                  <span className="font-medium">{c.name}</span>
+                                  <span className="font-mono">
+                                    ({c.score_delta >= 0 ? `+${c.score_delta}` : c.score_delta}分)
+                                  </span>
+                                </span>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })()}
                 </div>
               )}
 
