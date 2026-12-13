@@ -31,6 +31,7 @@ import {
   apiJSON,
   formatMs,
 } from '../lib/api'
+import { summarizeSpanBreakdown } from '../lib/traceAnalytics'
 
 interface Props {
   agents: AgentItem[]
@@ -485,8 +486,61 @@ export default function TracesPage({
                 在工作台打开会话
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => {
+                const blob = new Blob([JSON.stringify(detail, null, 2)], { type: 'application/json;charset=utf-8;' })
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = url
+                a.download = `corpdock-trace-${detail.id}.json`
+                a.click()
+                URL.revokeObjectURL(url)
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+              title="导出完整 Trace 诊断 JSON（含全部 Span 与耗时明细）"
+            >
+              <Download className="h-3 w-3" />
+              导出 JSON
+            </button>
           </div>
         </div>
+
+        {/* Span Category Latency Attribution Bar (Sprint 79) */}
+        {(() => {
+          const bd = summarizeSpanBreakdown(totalMs, rawSpans)
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F2F3F5] bg-[#FAFAFB] px-5 py-2.5 text-[11px]">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="font-medium text-[#4E5969]">耗时归因：</span>
+                <span className="inline-flex items-center gap-1 text-[#1D2129]">
+                  <span className="h-2 w-2 rounded-full bg-[#0D9468]" />
+                  LLM 推理 <strong>{formatMs(bd.llmMs)}</strong> ({bd.llmPct}%)
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#1D2129]">
+                  <span className="h-2 w-2 rounded-full bg-[#4F46E5]" />
+                  工具/RAG <strong>{formatMs(bd.toolMs)}</strong> ({bd.toolPct}%)
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#71717A]">
+                  <span className="h-2 w-2 rounded-full bg-[#CBD5E1]" />
+                  调度与网络 {formatMs(bd.otherMs)} ({bd.otherPct}%)
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {bd.slowestSpan && (
+                  <span className="rounded bg-amber-50 px-2 py-0.5 text-[10.5px] text-amber-800">
+                    最慢节点：{bd.slowestSpan.name} ({formatMs(bd.slowestSpan.duration_ms)})
+                  </span>
+                )}
+                <div className="hidden h-2 w-32 overflow-hidden rounded-full bg-[#E5E7EB] sm:flex">
+                  <div className="h-full bg-[#0D9468]" style={{ width: `${bd.llmPct}%` }} />
+                  <div className="h-full bg-[#4F46E5]" style={{ width: `${bd.toolPct}%` }} />
+                  <div className="h-full bg-[#CBD5E1]" style={{ width: `${bd.otherPct}%` }} />
+                </div>
+              </div>
+            </div>
+          )
+        })()}
 
         {/* 2-pane Waterfall + Inspector */}
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden p-5 lg:grid-cols-12">

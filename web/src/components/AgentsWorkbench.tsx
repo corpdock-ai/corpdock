@@ -46,6 +46,7 @@ import {
   formatMs,
 } from '../lib/api'
 import { parseAgentBlueprint, serializeAgentBlueprint } from '../lib/agentBlueprint'
+import { applyCanaryPreset, computeTrafficSum } from '../lib/traceAnalytics'
 import AgentChatPanel from './AgentChatPanel'
 import { computeLineDiff } from '../lib/textDiff'
 
@@ -2324,51 +2325,134 @@ export default function AgentsWorkbench({
       )}
 
       {/* Modal: Canary Traffic Routing */}
-      {showTrafficModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <h3 className="text-base font-semibold text-[#1D2129]">配置灰度流量路由</h3>
-            <p className="mt-1 text-xs text-[#86909C]">设置各版本的线上流量占比，所有版本之和必须等于 100%。</p>
-            <div className="mt-4 space-y-3">
-              {versions.map((v) => (
-                <div key={v.id} className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-semibold text-[#0B7A56]">{v.version_tag}</span>
-                  <div className="flex items-center gap-1.5">
+      {showTrafficModal && (() => {
+        const totalPct = computeTrafficSum(trafficWeights)
+        const palette = ['#0D9468', '#4F46E5', '#D97706', '#64748B']
+        const verIds = versions.map((v) => v.id)
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+            <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-[#1D2129]">配置灰度流量路由</h3>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+                    totalPct === 100
+                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                      : 'bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  合计 {totalPct}% {totalPct === 100 ? '✓' : '≠ 100%'}
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-[#86909C]">设置各版本的线上流量占比，所有版本之和必须等于 100%。</p>
+
+              {/* Stacked Traffic Bar */}
+              <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-[#F2F3F5]">
+                {versions.map((v, idx) => {
+                  const pct = Math.max(0, Number(trafficWeights[v.id] ?? 0))
+                  if (pct <= 0) return null
+                  return (
+                    <div
+                      key={v.id}
+                      style={{ width: `${Math.min(100, pct)}%`, backgroundColor: palette[idx % palette.length] }}
+                      title={`${v.version_tag}: ${pct}%`}
+                      className="h-full transition-all"
+                    />
+                  )
+                })}
+              </div>
+
+              {/* 1-Click Canary Presets */}
+              {versions.length >= 2 && (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-[#71717A]">快捷灰度：</span>
+                  {[
+                    { label: '10% 灰度', pct: 10 },
+                    { label: '30% 放量', pct: 30 },
+                    { label: '50% A/B 均分', pct: 50 },
+                    { label: '100% 全量最新', pct: 100 },
+                  ].map((pr) => (
+                    <button
+                      key={pr.pct}
+                      type="button"
+                      onClick={() => setTrafficWeights(applyCanaryPreset(verIds, pr.pct))}
+                      className="rounded-md border border-[#E5E7EB] bg-[#F8F9FA] px-2 py-0.5 font-medium text-[#3F3F46] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                    >
+                      {pr.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-4 space-y-3">
+                {versions.map((v, idx) => (
+                  <div key={v.id} className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: palette[idx % palette.length] }}
+                        />
+                        <span className="font-mono font-semibold text-[#0B7A56]">{v.version_tag}</span>
+                        {idx === 0 && (
+                          <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] text-[#0B7A56]">最新</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          id={`ag-traffic-${v.id}`}
+                          name={`agent_traffic_${v.id}`}
+                          aria-label={`版本 ${v.version_tag} 流量权重百分比`}
+                          type="number"
+                          min={0}
+                          max={100}
+                          value={trafficWeights[v.id] ?? 0}
+                          onChange={(e) =>
+                            setTrafficWeights((p) => ({ ...p, [v.id]: Math.max(0, Math.min(100, Number(e.target.value) || 0)) }))
+                          }
+                          className="w-20 rounded-lg border border-[#D9DEE8] px-2.5 py-1 text-right font-mono"
+                        />
+                        <span>%</span>
+                      </div>
+                    </div>
                     <input
-                      id={`ag-traffic-${v.id}`}
-                      name={`agent_traffic_${v.id}`}
-                      aria-label={`版本 ${v.version_tag} 流量权重百分比`}
-                      type="number"
+                      id={`ag-traffic-slider-${v.id}`}
+                      name={`agent_traffic_slider_${v.id}`}
+                      aria-label={`拖动调整 ${v.version_tag} 流量占比`}
+                      type="range"
                       min={0}
                       max={100}
+                      step={5}
                       value={trafficWeights[v.id] ?? 0}
                       onChange={(e) =>
                         setTrafficWeights((p) => ({ ...p, [v.id]: Number(e.target.value) }))
                       }
-                      className="w-20 rounded-lg border border-[#D9DEE8] px-2.5 py-1 text-right font-mono"
+                      className="h-1.5 w-full cursor-pointer accent-[#0D9468]"
                     />
-                    <span>%</span>
                   </div>
-                </div>
-              ))}
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                onClick={() => setShowTrafficModal(false)}
-                className="rounded-lg border border-[#D9DEE8] px-4 py-2 text-xs text-[#4E5969]"
-              >
-                取消
-              </button>
-              <button
-                onClick={handleSaveTraffic}
-                className="rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white"
-              >
-                保存路由
-              </button>
+                ))}
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTrafficModal(false)}
+                  className="rounded-lg border border-[#D9DEE8] px-4 py-2 text-xs text-[#4E5969]"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  disabled={totalPct !== 100}
+                  onClick={handleSaveTraffic}
+                  className="rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-40"
+                >
+                  保存路由
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Modal: Manifest v2.0 & Prompt LCS Line Diff + 1-Click Rollback */}
       {diffVersion && selectedAgent && (() => {
