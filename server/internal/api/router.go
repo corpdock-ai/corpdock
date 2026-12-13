@@ -420,6 +420,7 @@ func NewServer(
 
 	mux.HandleFunc("GET /api/v1/audit/logs", s.handleListAuditLogs)
 	mux.HandleFunc("GET /api/v1/audit/anomalies", s.handleAuditAnomalies)
+	mux.HandleFunc("GET /api/v1/audit/retention-summary", s.handleAuditRetentionSummary)
 	mux.HandleFunc("GET /api/v1/audit/export", s.handleExportAuditLogs)
 
 	// v1.1.0 Pluggable S3 Object Storage Center (RustFS / MinIO / AWS S3 / Aliyun OSS / Tencent COS / R2 / Local)
@@ -497,7 +498,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.193",
+		"version":        "0.1.194",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

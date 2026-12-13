@@ -1052,6 +1052,18 @@ check(
     f"status={c_pm103_c}",
 )
 
+# 16ag. Sprint 104: Audit Log Retention & Compliance Integrity Summary
+c_ar104_m, _, _ = http_req("GET", "/api/v1/audit/retention-summary", token=t_fin)
+check("member blocked viewing audit retention summary -> 403", c_ar104_m == 403, f"got {c_ar104_m}")
+
+c_ar104, b_ar104, _ = http_req("GET", "/api/v1/audit/retention-summary", token=t_admin)
+ar104 = json.loads(b_ar104) if c_ar104 == 200 else {}
+check(
+    "admin GET /api/v1/audit/retention-summary returns total_logs & retention_days -> 200",
+    c_ar104 == 200 and isinstance(ar104.get("total_logs"), int) and isinstance(ar104.get("retention_days"), int),
+    f"status={c_ar104}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

@@ -68,6 +68,13 @@ export default function EnterprisePage({ section, agents, models, departments, o
     total_alerts: number
     breakdown: Array<{ action: string; label: string; count: number; severity: string }>
   } | null>(null)
+  const [auditRetention, setAuditRetention] = useState<{
+    total_logs: number
+    logs_30d: number
+    retention_days: number
+    distinct_actions: number
+    top_actors: Array<{ actor: string; count: number }>
+  } | null>(null)
 
   // New Embed channel form
   const [embName, setEmbName] = useState('')
@@ -257,6 +264,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
         apiJSON<any>('/api/v1/audit/anomalies')
           .then((an) => setAuditAnomalies(an))
           .catch(() => setAuditAnomalies(null)),
+        apiJSON<any>('/api/v1/audit/retention-summary')
+          .then((rt) => setAuditRetention(rt))
+          .catch(() => setAuditRetention(null)),
       )
     }
     if (section === 'modules') {
@@ -3485,6 +3495,31 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   导出风控周报
                 </button>
               </div>
+            </div>
+          )}
+          {auditRetention && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] px-4 py-2 text-[11px] text-[#4E5969]">
+              <div className="flex flex-wrap items-center gap-3">
+                <span>
+                  审计台账累计留存：<strong className="font-mono text-[#1D2129]">{auditRetention.total_logs.toLocaleString()}</strong> 条
+                </span>
+                <span>
+                  覆盖周期：<strong className="font-mono text-[#0B7A56]">{auditRetention.retention_days} 天</strong>
+                </span>
+                <span>
+                  近 30 天新增：<strong className="font-mono text-[#1D2129]">{auditRetention.logs_30d.toLocaleString()}</strong> 条（{auditRetention.distinct_actions} 类事件）
+                </span>
+              </div>
+              {auditRetention.top_actors && auditRetention.top_actors.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#71717A]">
+                  <span>活跃操作人：</span>
+                  {auditRetention.top_actors.map((a) => (
+                    <span key={a.actor} className="rounded bg-white px-1.5 py-0.5 font-mono text-[#1D2129]">
+                      {a.actor} ({a.count})
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">

@@ -38,6 +38,8 @@ func TestEvaluateRouteRBACComprehensiveMatrix(t *testing.T) {
 		{http.MethodPost, "/api/v1/enterprise/backup/import", true, false, false},
 		{http.MethodPost, "/api/v1/shares/revoke-all", true, false, false},
 		{http.MethodPost, "/api/v1/skills/sk-1/override-risk", true, false, false},
+		{http.MethodPost, "/api/v1/skills/rescan-all", true, false, false},
+		{http.MethodGet, "/api/v1/system/config-snapshot", true, false, false},
 		{http.MethodPut, "/api/v1/billing/policy", true, false, false},
 		{http.MethodPost, "/api/v1/models/compare", true, false, false},
 
@@ -45,8 +47,13 @@ func TestEvaluateRouteRBACComprehensiveMatrix(t *testing.T) {
 		{http.MethodGet, "/api/v1/enterprise/executive-summary", true, true, false},
 		{http.MethodGet, "/api/v1/system/telemetry", true, true, false},
 		{http.MethodGet, "/api/v1/audit/anomalies", true, true, false},
+		{http.MethodGet, "/api/v1/audit/retention-summary", true, true, false},
 		{http.MethodGet, "/api/v1/approvals/policy", true, true, false},
+		{http.MethodGet, "/api/v1/approvals/export", true, true, false},
 		{http.MethodPost, "/api/v1/approvals/batch-decide", true, true, false},
+		{http.MethodPost, "/api/v1/connectors/health-sweep", true, true, false},
+		{http.MethodGet, "/api/v1/models/health-summary", true, true, false},
+		{http.MethodGet, "/api/v1/knowledge-bases/permission-matrix", true, true, false},
 		{http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/batch-review", true, true, false},
 		{http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/doc-1/refresh-url", true, true, false},
 		{http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/doc-1/revisions/rev-1/rollback", true, true, false},
@@ -54,10 +61,12 @@ func TestEvaluateRouteRBACComprehensiveMatrix(t *testing.T) {
 
 		// All-employee self-service & daily workspace routes
 		{http.MethodGet, "/api/v1/me/summary", true, true, true},
+		{http.MethodGet, "/api/v1/me/usage-summary", true, true, true},
 		{http.MethodPost, "/api/v1/me/quota-request", true, true, true},
 		{http.MethodPost, "/api/v1/auth/revoke-my-sessions", true, true, true},
 		{http.MethodGet, "/api/v1/search/global", true, true, true},
 		{http.MethodGet, "/api/v1/knowledge-bases/review-radar", true, true, true},
+		{http.MethodGet, "/api/v1/automations/health", true, true, true},
 	}
 
 	for _, tc := range matrix {
