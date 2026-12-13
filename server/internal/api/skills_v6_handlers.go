@@ -137,7 +137,8 @@ func (s *Server) handleListSkillsV6(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(sk.package_sha256,''), COALESCE(sk.status,'published'), sk.enabled, sk.updated_at,
 		       (SELECT COUNT(*) FROM skill_files f WHERE f.skill_id = sk.id) AS file_count,
 		       (SELECT COUNT(*) FROM agents a WHERE sk.id = ANY(a.skill_ids)) AS bound_agent_count,
-		       (SELECT COUNT(*) FROM skill_usage_logs u WHERE u.skill_id = sk.id) AS invoke_count
+		       (SELECT COUNT(*) FROM skill_usage_logs u WHERE u.skill_id = sk.id) AS invoke_count,
+		       COALESCE(sk.require_approval, FALSE), COALESCE(sk.approval_prompt, '')
 		FROM skills sk
 		LEFT JOIN skill_categories c ON c.id = sk.category_id
 		WHERE 1=1
@@ -166,16 +167,16 @@ func (s *Server) handleListSkillsV6(w http.ResponseWriter, r *http.Request) {
 	p := PrincipalFromContext(r.Context())
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, slug, name, cat, catID, catName, src, ver, author, desc, md, manYAML, pmode, scanSt, scanRisk, overrideBy, sha, status string
+		var id, slug, name, cat, catID, catName, src, ver, author, desc, md, manYAML, pmode, scanSt, scanRisk, overrideBy, sha, status, apprPrompt string
 		var depts, users []string
 		var scanRep json.RawMessage
 		var scannedAt *time.Time
-		var featured, enabled bool
+		var featured, enabled, reqAppr bool
 		var fOrder, fileCnt, agentCnt, invCnt int
 		var ts time.Time
 		if rows.Scan(&id, &slug, &name, &cat, &catID, &catName, &src, &ver, &author, &desc, &md, &manYAML, &pmode, &depts, &users,
 			&scanSt, &scanRisk, &scanRep, &overrideBy, &scannedAt, &featured, &fOrder, &sha, &status, &enabled, &ts,
-			&fileCnt, &agentCnt, &invCnt) == nil {
+			&fileCnt, &agentCnt, &invCnt, &reqAppr, &apprPrompt) == nil {
 			if depts == nil {
 				depts = []string{"dept-root"}
 			}
@@ -195,6 +196,7 @@ func (s *Server) handleListSkillsV6(w http.ResponseWriter, r *http.Request) {
 				"is_featured": featured, "featured_order": fOrder,
 				"package_sha256": sha, "status": status, "enabled": enabled, "updated_at": ts,
 				"file_count": fileCnt, "bound_agent_count": agentCnt, "invoke_count": invCnt,
+				"require_approval": reqAppr, "approval_prompt": apprPrompt,
 			})
 		}
 	}
@@ -203,21 +205,22 @@ func (s *Server) handleListSkillsV6(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleGetSkillDetail(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	var slug, name, cat, catID, src, ver, author, desc, md, manYAML, pmode, scanSt, scanRisk, overrideBy, sha, status string
+	var slug, name, cat, catID, src, ver, author, desc, md, manYAML, pmode, scanSt, scanRisk, overrideBy, sha, status, apprPrompt string
 	var depts, users []string
 	var scanRep, envEnc json.RawMessage
 	var scannedAt, overrideAt *time.Time
-	var featured, enabled bool
+	var featured, enabled, reqAppr bool
 	var ts time.Time
 	err := s.store.Pool.QueryRow(r.Context(), `
 		SELECT slug, name, category, COALESCE(category_id,''), COALESCE(source,'custom'), version, COALESCE(author,'enterprise-admin'),
 		       description, content_md, COALESCE(manifest_yaml,''), policy_mode, allowed_dept_ids, COALESCE(allowed_user_ids,'{}'),
 		       COALESCE(scan_status,'passed'), COALESCE(scan_risk_level,'low'), COALESCE(scan_report,'{}'::jsonb),
 		       COALESCE(scan_override_by,''), scan_override_at, scanned_at, COALESCE(is_featured,FALSE),
-		       COALESCE(env_vars_encrypted,'{}'::jsonb), COALESCE(package_sha256,''), COALESCE(status,'published'), enabled, updated_at
+		       COALESCE(env_vars_encrypted,'{}'::jsonb), COALESCE(package_sha256,''), COALESCE(status,'published'), enabled, updated_at,
+		       COALESCE(require_approval, FALSE), COALESCE(approval_prompt, '')
 		FROM skills WHERE id=$1
 	`, id).Scan(&slug, &name, &cat, &catID, &src, &ver, &author, &desc, &md, &manYAML, &pmode, &depts, &users,
-		&scanSt, &scanRisk, &scanRep, &overrideBy, &overrideAt, &scannedAt, &featured, &envEnc, &sha, &status, &enabled, &ts)
+		&scanSt, &scanRisk, &scanRep, &overrideBy, &overrideAt, &scannedAt, &featured, &envEnc, &sha, &status, &enabled, &ts, &reqAppr, &apprPrompt)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "skill not found"})
 		return
@@ -253,6 +256,7 @@ func (s *Server) handleGetSkillDetail(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id": id, "slug": slug, "name": name, "category": cat, "category_id": catID,
+		"require_approval": reqAppr, "approval_prompt": apprPrompt,
 		"source": src, "version": ver, "author": author, "description": desc,
 		"content_md": md, "manifest_yaml": manYAML, "policy_mode": pmode,
 		"allowed_dept_ids": depts, "allowed_user_ids": users,
@@ -366,17 +370,19 @@ func (s *Server) handleUpdateSkillV6(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name           string            `json:"name"`
-		CategoryID     *string           `json:"category_id"`
-		Category       string            `json:"category"`
-		Version        string            `json:"version"`
-		Description    *string           `json:"description"`
-		AllowedDeptIDs []string          `json:"allowed_dept_ids"`
-		AllowedUserIDs []string          `json:"allowed_user_ids"`
-		IsFeatured     *bool             `json:"is_featured"`
-		FeaturedOrder  *int              `json:"featured_order"`
-		Enabled        *bool             `json:"enabled"`
-		EnvVars        map[string]string `json:"env_vars"`
+		Name            string            `json:"name"`
+		CategoryID      *string           `json:"category_id"`
+		Category        string            `json:"category"`
+		Version         string            `json:"version"`
+		Description     *string           `json:"description"`
+		AllowedDeptIDs  []string          `json:"allowed_dept_ids"`
+		AllowedUserIDs  []string          `json:"allowed_user_ids"`
+		IsFeatured      *bool             `json:"is_featured"`
+		FeaturedOrder   *int              `json:"featured_order"`
+		Enabled         *bool             `json:"enabled"`
+		EnvVars         map[string]string `json:"env_vars"`
+		RequireApproval *bool             `json:"require_approval"`
+		ApprovalPrompt  *string           `json:"approval_prompt"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -435,9 +441,11 @@ func (s *Server) handleUpdateSkillV6(w http.ResponseWriter, r *http.Request) {
 		    featured_order=COALESCE($10, featured_order),
 		    enabled=COALESCE($11, enabled),
 		    env_vars_encrypted=COALESCE($12::jsonb, env_vars_encrypted),
+		    require_approval=COALESCE($13, require_approval),
+		    approval_prompt=COALESCE($14, approval_prompt),
 		    updated_at=NOW()
 		WHERE id=$1
-	`, id, body.Name, body.CategoryID, body.Category, body.Version, body.Description, body.AllowedDeptIDs, body.AllowedUserIDs, body.IsFeatured, body.FeaturedOrder, body.Enabled, envJSONPtr)
+	`, id, body.Name, body.CategoryID, body.Category, body.Version, body.Description, body.AllowedDeptIDs, body.AllowedUserIDs, body.IsFeatured, body.FeaturedOrder, body.Enabled, envJSONPtr, body.RequireApproval, body.ApprovalPrompt)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

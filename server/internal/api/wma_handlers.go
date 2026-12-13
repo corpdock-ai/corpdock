@@ -97,8 +97,12 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 		       a.connector_ids, a.kb_ids, a.channels, a.sandbox_enabled, a.network_policy, a.version,
 		       a.publish_scope, a.access_config, a.allowed_dept_ids, a.enabled, a.updated_at,
 		       (SELECT COUNT(*) FROM sessions s WHERE s.agent_id = a.id) AS session_count,
-		       COALESCE(a.enabled_tools, ARRAY[]::TEXT[]), COALESCE(a.max_iterations, 10),
-		       COALESCE(a.rag_top_k, 6), COALESCE(a.rerank_mode, 'auto'), COALESCE(a.enable_hyde, FALSE)
+		       COALESCE(a.enabled_tools, ARRAY[]::TEXT[]), COALESCE(a.max_iterations, 12),
+		       COALESCE(a.rag_top_k, 6), COALESCE(a.rerank_mode, 'auto'), COALESCE(a.enable_hyde, FALSE),
+		       COALESCE(a.approval_policy, 'auto_safe'), COALESCE(a.require_approval_tools, ARRAY[]::TEXT[]),
+		       COALESCE(a.compaction_threshold_pct, 75), COALESCE(a.keep_recent_turns, 4),
+		       COALESCE(a.tool_output_max_chars, 6000), COALESCE(a.tool_timeout_sec, 60),
+		       COALESCE(a.enable_loop_guard, TRUE)
 		FROM agents a
 		LEFT JOIN model_providers m ON m.id = a.model_provider_id
 	`
@@ -117,15 +121,18 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, slug, name, avatar, color, desc, welcome, mid, mname, sysPrompt, netPol, ver, pubScope, rerankMode string
+		var id, slug, name, avatar, color, desc, welcome, mid, mname, sysPrompt, netPol, ver, pubScope, rerankMode, apprPolicy string
 		var starters, channels, accessCfg json.RawMessage
-		var skills, conns, kbs, depts, enabledTools []string
-		var sbEnabled, enabled, enableHyDE bool
+		var skills, conns, kbs, depts, enabledTools, reqApprTools []string
+		var sbEnabled, enabled, enableHyDE, enableLoopGuard bool
 		var updated time.Time
-		var sessCnt, maxIter, ragTopK int
-		if rows.Scan(&id, &slug, &name, &avatar, &color, &desc, &welcome, &starters, &mid, &mname, &sysPrompt, &skills, &conns, &kbs, &channels, &sbEnabled, &netPol, &ver, &pubScope, &accessCfg, &depts, &enabled, &updated, &sessCnt, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE) == nil {
+		var sessCnt, maxIter, ragTopK, compactPct, keepTurns, toolMaxChars, toolTimeout int
+		if rows.Scan(&id, &slug, &name, &avatar, &color, &desc, &welcome, &starters, &mid, &mname, &sysPrompt, &skills, &conns, &kbs, &channels, &sbEnabled, &netPol, &ver, &pubScope, &accessCfg, &depts, &enabled, &updated, &sessCnt, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE, &apprPolicy, &reqApprTools, &compactPct, &keepTurns, &toolMaxChars, &toolTimeout, &enableLoopGuard) == nil {
 			if enabledTools == nil {
 				enabledTools = []string{}
+			}
+			if reqApprTools == nil {
+				reqApprTools = []string{}
 			}
 			items = append(items, map[string]any{
 				"id": id, "slug": slug, "name": name, "avatar": avatar, "avatar_color": color, "description": desc,
@@ -136,6 +143,10 @@ func (s *Server) handleListAgents(w http.ResponseWriter, r *http.Request) {
 				"allowed_dept_ids": depts, "enabled": enabled, "updated_at": updated, "session_count": sessCnt,
 				"enabled_tools": enabledTools, "max_iterations": maxIter, "rag_top_k": ragTopK,
 				"rerank_mode": rerankMode, "enable_hyde": enableHyDE,
+				"approval_policy": apprPolicy, "require_approval_tools": reqApprTools,
+				"compaction_threshold_pct": compactPct, "keep_recent_turns": keepTurns,
+				"tool_output_max_chars": toolMaxChars, "tool_timeout_sec": toolTimeout,
+				"enable_loop_guard": enableLoopGuard,
 			})
 		}
 	}
@@ -256,24 +267,31 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Name            string   `json:"name"`
-		Description     string   `json:"description"`
-		WelcomeMessage  string   `json:"welcome_message"`
-		StarterPrompts  []string `json:"starter_prompts"`
-		SystemPrompt    string   `json:"system_prompt"`
-		ModelProviderID string   `json:"model_provider_id"`
-		SandboxEnabled  bool     `json:"sandbox_enabled"`
-		NetworkPolicy   string   `json:"network_policy"`
-		Enabled         bool     `json:"enabled"`
-		SkillIDs        []string `json:"skill_ids"`
-		ConnectorIDs    []string `json:"connector_ids"`
-		KBIDs           []string `json:"kb_ids"`
-		Channels        []string `json:"channels"`
-		EnabledTools    []string `json:"enabled_tools"`
-		MaxIterations   int      `json:"max_iterations"`
-		RAGTopK         int      `json:"rag_top_k"`
-		RerankMode      string   `json:"rerank_mode"`
-		EnableHyDE      bool     `json:"enable_hyde"`
+		Name                   string   `json:"name"`
+		Description            string   `json:"description"`
+		WelcomeMessage         string   `json:"welcome_message"`
+		StarterPrompts         []string `json:"starter_prompts"`
+		SystemPrompt           string   `json:"system_prompt"`
+		ModelProviderID        string   `json:"model_provider_id"`
+		SandboxEnabled         bool     `json:"sandbox_enabled"`
+		NetworkPolicy          string   `json:"network_policy"`
+		Enabled                bool     `json:"enabled"`
+		SkillIDs               []string `json:"skill_ids"`
+		ConnectorIDs           []string `json:"connector_ids"`
+		KBIDs                  []string `json:"kb_ids"`
+		Channels               []string `json:"channels"`
+		EnabledTools           []string `json:"enabled_tools"`
+		MaxIterations          int      `json:"max_iterations"`
+		RAGTopK                int      `json:"rag_top_k"`
+		RerankMode             string   `json:"rerank_mode"`
+		EnableHyDE             bool     `json:"enable_hyde"`
+		ApprovalPolicy         string   `json:"approval_policy"`
+		RequireApprovalTools   []string `json:"require_approval_tools"`
+		CompactionThresholdPct int      `json:"compaction_threshold_pct"`
+		KeepRecentTurns        int      `json:"keep_recent_turns"`
+		ToolOutputMaxChars     int      `json:"tool_output_max_chars"`
+		ToolTimeoutSec         int      `json:"tool_timeout_sec"`
+		EnableLoopGuard        *bool    `json:"enable_loop_guard"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -290,8 +308,8 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	if body.NetworkPolicy == "" {
 		body.NetworkPolicy = "none"
 	}
-	if body.MaxIterations < 2 || body.MaxIterations > 20 {
-		body.MaxIterations = 10
+	if body.MaxIterations < 2 || body.MaxIterations > 30 {
+		body.MaxIterations = 12
 	}
 	if body.RAGTopK < 1 || body.RAGTopK > 20 {
 		body.RAGTopK = 6
@@ -299,8 +317,30 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 	if body.RerankMode == "" {
 		body.RerankMode = "auto"
 	}
+	if body.ApprovalPolicy != "auto_safe" && body.ApprovalPolicy != "confirm_writes" && body.ApprovalPolicy != "auto_all" {
+		body.ApprovalPolicy = "auto_safe"
+	}
+	if body.CompactionThresholdPct < 50 || body.CompactionThresholdPct > 95 {
+		body.CompactionThresholdPct = 75
+	}
+	if body.KeepRecentTurns < 2 || body.KeepRecentTurns > 12 {
+		body.KeepRecentTurns = 4
+	}
+	if body.ToolOutputMaxChars < 1500 || body.ToolOutputMaxChars > 24000 {
+		body.ToolOutputMaxChars = 6000
+	}
+	if body.ToolTimeoutSec < 10 || body.ToolTimeoutSec > 300 {
+		body.ToolTimeoutSec = 60
+	}
+	enableLoopGuard := true
+	if body.EnableLoopGuard != nil {
+		enableLoopGuard = *body.EnableLoopGuard
+	}
 	if body.EnabledTools == nil {
 		body.EnabledTools = []string{}
+	}
+	if body.RequireApprovalTools == nil {
+		body.RequireApprovalTools = []string{}
 	}
 	startersJSON, _ := json.Marshal(body.StarterPrompts)
 	if len(body.StarterPrompts) == 0 {
@@ -316,9 +356,11 @@ func (s *Server) handleUpdateAgent(w http.ResponseWriter, r *http.Request) {
 		    model_provider_id=$7, sandbox_enabled=$8, network_policy=$9, enabled=$10,
 		    skill_ids=$11, connector_ids=$12, kb_ids=$13, channels=$14::jsonb,
 		    enabled_tools=$15, max_iterations=$16, rag_top_k=$17, rerank_mode=$18, enable_hyde=$19,
+		    approval_policy=$20, require_approval_tools=$21, compaction_threshold_pct=$22,
+		    keep_recent_turns=$23, tool_output_max_chars=$24, tool_timeout_sec=$25, enable_loop_guard=$26,
 		    updated_at=NOW()
 		WHERE id=$1
-	`, id, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), body.SystemPrompt, mid, body.SandboxEnabled, body.NetworkPolicy, body.Enabled, nonNilSlice(body.SkillIDs), nonNilSlice(body.ConnectorIDs), nonNilSlice(body.KBIDs), string(chJSON), nonNilSlice(body.EnabledTools), body.MaxIterations, body.RAGTopK, body.RerankMode, body.EnableHyDE)
+	`, id, body.Name, body.Description, body.WelcomeMessage, string(startersJSON), body.SystemPrompt, mid, body.SandboxEnabled, body.NetworkPolicy, body.Enabled, nonNilSlice(body.SkillIDs), nonNilSlice(body.ConnectorIDs), nonNilSlice(body.KBIDs), string(chJSON), nonNilSlice(body.EnabledTools), body.MaxIterations, body.RAGTopK, body.RerankMode, body.EnableHyDE, body.ApprovalPolicy, nonNilSlice(body.RequireApprovalTools), body.CompactionThresholdPct, body.KeepRecentTurns, body.ToolOutputMaxChars, body.ToolTimeoutSec, enableLoopGuard)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return

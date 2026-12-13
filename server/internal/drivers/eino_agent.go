@@ -96,32 +96,41 @@ type loadedConnector struct {
 }
 
 type loadedSkill struct {
-	ID        string
-	Slug      string
-	Name      string
-	ContentMD string
-	Files     []gov.SkillFileEntry
+	ID              string
+	Slug            string
+	Name            string
+	ContentMD       string
+	RequireApproval bool
+	ApprovalPrompt  string
+	Files           []gov.SkillFileEntry
 }
 
 type loadedAgent struct {
-	ID             string
-	FromDB         bool
-	Name           string
-	VersionTag     string
-	SystemPrompt   string
-	ModelID        string
-	SandboxEnabled bool
-	NetworkPolicy  string
-	Skills         []loadedSkill
-	SkillMDs       []string
-	KBIDs          []string
-	ConnectorIDs   []string
-	Connectors     []loadedConnector
-	EnabledTools   []string
-	MaxIterations  int
-	RAGTopK        int
-	RerankMode     string
-	EnableHyDE     bool
+	ID                     string
+	FromDB                 bool
+	Name                   string
+	VersionTag             string
+	SystemPrompt           string
+	ModelID                string
+	SandboxEnabled         bool
+	NetworkPolicy          string
+	Skills                 []loadedSkill
+	SkillMDs               []string
+	KBIDs                  []string
+	ConnectorIDs           []string
+	Connectors             []loadedConnector
+	EnabledTools           []string
+	MaxIterations          int
+	RAGTopK                int
+	RerankMode             string
+	EnableHyDE             bool
+	ApprovalPolicy         string
+	RequireApprovalTools   []string
+	CompactionThresholdPct int
+	KeepRecentTurns        int
+	ToolOutputMaxChars     int
+	ToolTimeoutSec         int
+	EnableLoopGuard        bool
 }
 
 // dbID returns a nullable foreign-key pointer so sessions/traces/artifacts/runtimes never violate FK constraints
@@ -151,53 +160,55 @@ type boundMCPTool struct {
 
 func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overrideModelID, userID string) (loadedAgent, loadedModel) {
 	ag := loadedAgent{
-		ID:             "",
-		FromDB:         false,
-		Name:           "CorpDock 企业全能助手",
-		VersionTag:     "V1.0",
-		SystemPrompt:   "你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用沙箱、DuckDB 数据分析、知识库与 MCP 工具交付真实结果；如果末尾调用了 memory_save 等辅助工具，最终回复仍需完整交付用户所需的结论与关键数据。",
-		SandboxEnabled: true,
-		NetworkPolicy:  "none",
-		MaxIterations:  10,
-		RAGTopK:        6,
-		RerankMode:     "auto",
+		ID:                     "",
+		FromDB:                 false,
+		Name:                   "CorpDock 企业全能助手",
+		VersionTag:             "V1.0",
+		SystemPrompt:           "你是 CorpDock 企业级自主智能体（大脑在外、沙盒在内）。请善用沙箱、DuckDB 数据分析、知识库与 MCP 工具交付真实结果；如果末尾调用了 memory_save 等辅助工具，最终回复仍需完整交付用户所需的结论与关键数据。",
+		SandboxEnabled:         true,
+		NetworkPolicy:          "none",
+		MaxIterations:          12,
+		RAGTopK:                6,
+		RerankMode:             "auto",
+		ApprovalPolicy:         "auto_safe",
+		CompactionThresholdPct: 75,
+		KeepRecentTurns:        4,
+		ToolOutputMaxChars:     DefaultToolOutputMaxRunes,
+		ToolTimeoutSec:         60,
+		EnableLoopGuard:        true,
 	}
 
 	var dbModelID *string
-	var skillIDs, connIDs, kbIDs, enabledTools []string
-	var baseVer, rerankMode string
-	var maxIter, ragTopK int
-	var enableHyDE bool
+	var skillIDs, connIDs, kbIDs, enabledTools, reqApprTools []string
+	var baseVer, rerankMode, apprPolicy string
+	var maxIter, ragTopK, compactPct, keepTurns, toolMaxChars, toolTimeout int
+	var enableHyDE, enableLoopGuard bool
 	scanAgent := func(row interface{ Scan(...any) error }) error {
-		return row.Scan(&ag.ID, &ag.Name, &baseVer, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &ag.NetworkPolicy, &skillIDs, &connIDs, &kbIDs, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE)
+		return row.Scan(
+			&ag.ID, &ag.Name, &baseVer, &ag.SystemPrompt, &dbModelID, &ag.SandboxEnabled, &ag.NetworkPolicy,
+			&skillIDs, &connIDs, &kbIDs, &enabledTools, &maxIter, &ragTopK, &rerankMode, &enableHyDE,
+			&apprPolicy, &reqApprTools, &compactPct, &keepTurns, &toolMaxChars, &toolTimeout, &enableLoopGuard,
+		)
 	}
+	const agentSelectCols = `
+			SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
+			       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
+			       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 12),
+			       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE),
+			       COALESCE(approval_policy, 'auto_safe'), COALESCE(require_approval_tools, ARRAY[]::TEXT[]),
+			       COALESCE(compaction_threshold_pct, 75), COALESCE(keep_recent_turns, 4),
+			       COALESCE(tool_output_max_chars, 6000), COALESCE(tool_timeout_sec, 60),
+			       COALESCE(enable_loop_guard, TRUE)
+			FROM agents`
 	var err error
 	if strings.TrimSpace(agentID) != "" {
-		err = scanAgent(e.store.Pool.QueryRow(ctx, `
-			SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
-			       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
-			       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 10),
-			       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE)
-			FROM agents WHERE id=$1
-		`, agentID))
+		err = scanAgent(e.store.Pool.QueryRow(ctx, agentSelectCols+` WHERE id=$1`, agentID))
 	} else {
-		err = scanAgent(e.store.Pool.QueryRow(ctx, `
-			SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
-			       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
-			       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 10),
-			       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE)
-			FROM agents ORDER BY created_at ASC LIMIT 1
-		`))
+		err = scanAgent(e.store.Pool.QueryRow(ctx, agentSelectCols+` ORDER BY created_at ASC LIMIT 1`))
 	}
 	if err != nil && strings.TrimSpace(agentID) != "" {
 		// If requested agent was deleted, fall back cleanly to first remaining agent if any
-		err = scanAgent(e.store.Pool.QueryRow(ctx, `
-			SELECT id, name, COALESCE(version,'V1.0'), system_prompt, model_provider_id,
-			       sandbox_enabled, COALESCE(network_policy,'none'), skill_ids, connector_ids, kb_ids,
-			       COALESCE(enabled_tools, ARRAY[]::TEXT[]), COALESCE(max_iterations, 10),
-			       COALESCE(rag_top_k, 6), COALESCE(rerank_mode, 'auto'), COALESCE(enable_hyde, FALSE)
-			FROM agents ORDER BY created_at ASC LIMIT 1
-		`))
+		err = scanAgent(e.store.Pool.QueryRow(ctx, agentSelectCols+` ORDER BY created_at ASC LIMIT 1`))
 	}
 	if err == nil {
 		ag.FromDB = true
@@ -205,7 +216,7 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 		ag.KBIDs = kbIDs
 		ag.ConnectorIDs = connIDs
 		ag.EnabledTools = enabledTools
-		if maxIter >= 2 && maxIter <= 20 {
+		if maxIter >= 2 && maxIter <= 30 {
 			ag.MaxIterations = maxIter
 		}
 		if ragTopK >= 1 && ragTopK <= 20 {
@@ -215,6 +226,23 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 			ag.RerankMode = rerankMode
 		}
 		ag.EnableHyDE = enableHyDE
+		if apprPolicy == "auto_safe" || apprPolicy == "confirm_writes" || apprPolicy == "auto_all" {
+			ag.ApprovalPolicy = apprPolicy
+		}
+		ag.RequireApprovalTools = reqApprTools
+		if compactPct >= 50 && compactPct <= 95 {
+			ag.CompactionThresholdPct = compactPct
+		}
+		if keepTurns >= 2 && keepTurns <= 12 {
+			ag.KeepRecentTurns = keepTurns
+		}
+		if toolMaxChars >= 1500 && toolMaxChars <= 24000 {
+			ag.ToolOutputMaxChars = toolMaxChars
+		}
+		if toolTimeout >= 10 && toolTimeout <= 300 {
+			ag.ToolTimeoutSec = toolTimeout
+		}
+		ag.EnableLoopGuard = enableLoopGuard
 
 		// Weighted Traffic Version Routing across agent_versions (if traffic_weight > 0)
 		type verCand struct {
@@ -415,24 +443,44 @@ func (e *EinoAgentEngine) loadConnectors(ctx context.Context, connIDs []string) 
 	return out
 }
 
-// loadRecentHistory loads conversation turns since the latest compaction checkpoint and
-// automatically compacts long histories (>10 turns or >10,000 runes) to prevent context overflow & save tokens.
-func (e *EinoAgentEngine) loadRecentHistory(ctx context.Context, sessionID string, lm loadedModel) ([]*schema.Message, string) {
-	// 1. Check latest compaction checkpoint seq & summary
-	var compSeq int
+// loadRecentHistory loads conversation turns after compacted_until_seq (preserving the verbatim recent tail
+// without ever dropping kept turns!) and automatically runs OpenHands/Claude-Code structured LLM compaction
+// based on the model's real context window & Agent compaction_threshold_pct.
+func (e *EinoAgentEngine) loadRecentHistory(ctx context.Context, sessionID string, ag loadedAgent, lm loadedModel) ([]*schema.Message, string) {
+	// 1. Prefer durable sessions.compacted_until_seq & sessions.context_summary; fall back to legacy compaction event
+	var compactedUntilSeq int
 	var compSummary string
 	_ = e.store.Pool.QueryRow(ctx, `
-		SELECT seq, content FROM session_events
-		WHERE session_id=$1 AND event_type='compaction'
-		ORDER BY seq DESC LIMIT 1
-	`, sessionID).Scan(&compSeq, &compSummary)
+		SELECT COALESCE(compacted_until_seq, 0), COALESCE(context_summary, '')
+		FROM sessions WHERE id=$1
+	`, sessionID).Scan(&compactedUntilSeq, &compSummary)
+	if compactedUntilSeq == 0 && compSummary == "" {
+		var evSeq int
+		var metaRaw []byte
+		if err := e.store.Pool.QueryRow(ctx, `
+			SELECT seq, content, COALESCE(metadata, '{}'::jsonb) FROM session_events
+			WHERE session_id=$1 AND event_type='compaction'
+			ORDER BY seq DESC LIMIT 1
+		`, sessionID).Scan(&evSeq, &compSummary, &metaRaw); err == nil {
+			var meta map[string]any
+			if json.Unmarshal(metaRaw, &meta) == nil {
+				if v, ok := meta["compacted_until_seq"].(float64); ok && int(v) > 0 {
+					compactedUntilSeq = int(v)
+				} else {
+					compactedUntilSeq = evSeq
+				}
+			} else {
+				compactedUntilSeq = evSeq
+			}
+		}
+	}
 
-	// 2. Load turns after the compaction checkpoint
+	// 2. Load turns strictly after compactedUntilSeq (keeps recent verbatim tail intact!)
 	rows, err := e.store.Pool.Query(ctx, `
 		SELECT seq, event_type, content FROM session_events
 		WHERE session_id=$1 AND seq > $2 AND event_type IN ('user', 'message')
-		ORDER BY seq ASC LIMIT 40
-	`, sessionID, compSeq)
+		ORDER BY seq ASC LIMIT 60
+	`, sessionID, compactedUntilSeq)
 	if err != nil {
 		return nil, ""
 	}
@@ -444,25 +492,43 @@ func (e *EinoAgentEngine) loadRecentHistory(ctx context.Context, sessionID strin
 		content string
 	}
 	var turns []turn
-	totalRunes := len([]rune(compSummary))
+	totalTokens := EstimateTextTokens(compSummary)
 	for rows.Next() {
 		var t turn
 		if rows.Scan(&t.seq, &t.role, &t.content) == nil && strings.TrimSpace(t.content) != "" {
 			turns = append(turns, t)
-			totalRunes += len([]rune(t.content))
+			totalTokens += EstimateTextTokens(t.content) + 6
 		}
 	}
 
+	keepTail := ag.KeepRecentTurns
+	if keepTail < 2 || keepTail > 12 {
+		keepTail = 4
+	}
+	maxCtx := lm.MaxContextTokens
+	if maxCtx < 16000 {
+		maxCtx = 128000
+	}
+	pct := ag.CompactionThresholdPct
+	if pct < 50 || pct > 95 {
+		pct = 75
+	}
+	// History budget is ~55% of the model compaction trigger so system prompt + RAG + tools have ample headroom
+	historyTriggerTokens := int(float64(maxCtx) * (float64(pct) / 100.0) * 0.55)
+	if historyTriggerTokens < 6000 {
+		historyTriggerTokens = 6000
+	}
+
 	var notice string
-	// 3. Auto-compact when >10 uncompacted turns OR >10,000 runes (keep last 4 verbatim)
-	if len(turns) > 10 || (len(turns) > 4 && totalRunes > 10000) {
-		keepTail := 4
+	// 3. Auto-compact when history exceeds token budget OR exceeds keepTail+10 turns
+	if len(turns) > keepTail && (totalTokens > historyTriggerTokens || len(turns) > keepTail+10) {
 		older := turns[:len(turns)-keepTail]
 		recent := turns[len(turns)-keepTail:]
+		newUntilSeq := older[len(older)-1].seq
 
 		var transcript strings.Builder
 		if compSummary != "" {
-			transcript.WriteString("【此前摘要】\n" + compSummary + "\n\n")
+			transcript.WriteString("【此前记忆摘要】\n" + compSummary + "\n\n")
 		}
 		for _, t := range older {
 			label := "用户"
@@ -470,34 +536,50 @@ func (e *EinoAgentEngine) loadRecentHistory(ctx context.Context, sessionID strin
 				label = "助手"
 			}
 			c := t.content
-			if r := []rune(c); len(r) > 400 {
-				c = string(r[:400]) + "..."
+			if r := []rune(c); len(r) > 500 {
+				c = string(r[:500]) + "..."
 			}
 			fmt.Fprintf(&transcript, "%s: %s\n", label, c)
 		}
 
 		newSummary := e.summarizeTurns(ctx, lm, transcript.String())
 		if newSummary != "" {
-			// Persist compaction checkpoint right after the last compacted turn's seq
+			beforeTok := EstimateTextTokens(transcript.String())
+			afterTok := EstimateTextTokens(newSummary)
+			savedTok := max(0, beforeTok-afterTok)
+			savedRunes := max(0, len([]rune(transcript.String()))-len([]rune(newSummary)))
+
+			// Persist durable checkpoint on sessions table (so kept tail is NEVER lost!) + timeline event
+			_, _ = e.store.Pool.Exec(context.Background(), `
+				UPDATE sessions SET compacted_until_seq=$2, context_summary=$3, updated_at=NOW() WHERE id=$1
+			`, sessionID, newUntilSeq, newSummary)
+
 			var nextSeq int
 			_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq),0)+1 FROM session_events WHERE session_id=$1`, sessionID).Scan(&nextSeq)
-			savedRunes := max(0, len([]rune(transcript.String()))-len([]rune(newSummary)))
-			metaB, _ := json.Marshal(map[string]any{"compacted_turns": len(older), "saved_chars": savedRunes})
+			metaB, _ := json.Marshal(map[string]any{
+				"compacted_turns":     len(older),
+				"kept_recent_turns":   len(recent),
+				"compacted_until_seq": newUntilSeq,
+				"before_tokens":       beforeTok,
+				"after_tokens":        afterTok,
+				"saved_tokens":        savedTok,
+				"saved_chars":         savedRunes,
+				"mode":                "auto",
+			})
 			_, _ = e.store.Pool.Exec(context.Background(), `
 				INSERT INTO session_events (id, session_id, seq, event_type, content, metadata)
 				VALUES ($1,$2,$3,'compaction',$4,$5::jsonb)
 			`, "ev-"+uuid.NewString()[:8], sessionID, nextSeq, newSummary, string(metaB))
 
-			// Re-append kept tail references in memory; checkpoint only summarizes older turns
 			compSummary = newSummary
 			turns = recent
-			notice = fmt.Sprintf("长对话自动压缩（Compaction）：已将前 %d 条历史消息压缩为精炼记忆，节省约 %d 字符上下文成本。", len(older), savedRunes)
+			notice = fmt.Sprintf("上下文已自动结构化压缩：合并前 %d 条历史消息（保留最近 %d 条原文），节省约 %d Tokens。", len(older), len(recent), savedTok)
 		}
 	}
 
 	var msgs []*schema.Message
 	if strings.TrimSpace(compSummary) != "" {
-		msgs = append(msgs, schema.SystemMessage("【本会话历史记忆摘要（已自动压缩）】\n"+compSummary))
+		msgs = append(msgs, schema.SystemMessage("<compacted_session_memory>\n以下是本会话较早轮次的结构化压缩记忆（近期完整对话紧随其后，请保持任务连续性）：\n"+compSummary+"\n</compacted_session_memory>"))
 	}
 	for _, t := range turns {
 		if t.role == "user" {
@@ -511,13 +593,17 @@ func (e *EinoAgentEngine) loadRecentHistory(ctx context.Context, sessionID strin
 
 func (e *EinoAgentEngine) summarizeTurns(ctx context.Context, lm loadedModel, transcript string) string {
 	if strings.TrimSpace(lm.APIKey) != "" {
-		sCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		sCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 		defer cancel()
 		if cm, err := openai.NewChatModel(sCtx, &openai.ChatModelConfig{
-			BaseURL: lm.BaseURL, APIKey: lm.APIKey, Model: lm.ModelID, Timeout: 20 * time.Second,
+			BaseURL: lm.BaseURL, APIKey: lm.APIKey, Model: lm.ModelID, Timeout: 25 * time.Second,
 		}); err == nil {
 			resp, err := cm.Generate(sCtx, []*schema.Message{
-				schema.SystemMessage("你是对话上下文压缩助手。请把以下多轮历史对话压缩为 200 字以内的中文要点摘要，必须保留关键数字、已确认事实、产物文件名与未完成待办。"),
+				schema.SystemMessage(`你是企业级 AI Agent 上下文压缩引擎（Condenser）。请将以下多轮历史对话压缩为结构化中文记忆检查点（控制在 450 字以内），严格按以下 4 节输出，不得丢失关键数字、文件名、路径或用户约束：
+1. **核心目标与约束**：用户最终想达成什么、明确提出的格式/范围要求
+2. **已确认事实与关键数据**：已查证的制度条款、金额、表格口径或结论
+3. **已产出文件与路径**：沙箱/知识库/Wiki 中已生成或引用的文件名与路径
+4. **当前进度与下一步待办**：已完成项与尚未解决的事项`),
 				schema.UserMessage(transcript),
 			})
 			if err == nil && strings.TrimSpace(resp.Content) != "" {
@@ -527,8 +613,8 @@ func (e *EinoAgentEngine) summarizeTurns(ctx context.Context, lm loadedModel, tr
 	}
 	// Deterministic fallback if offline
 	r := []rune(transcript)
-	if len(r) > 600 {
-		return string(r[:600]) + "\n...(历史已自动压缩)"
+	if len(r) > 700 {
+		return string(r[:700]) + "\n...(更早历史已按预算自动压缩)"
 	}
 	return transcript
 }
@@ -583,7 +669,7 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 	}
 
 	// Load prior turns (with auto-compaction if long) BEFORE inserting current user prompt!
-	priorHistory, compactionNotice := e.loadRecentHistory(ctx, req.SessionID, lm)
+	priorHistory, compactionNotice := e.loadRecentHistory(ctx, req.SessionID, ag, lm)
 
 	// Ensure session exists in PostgreSQL
 	title := req.Prompt
@@ -1062,17 +1148,46 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 
 	var turnCitations []map[string]any
 	var lastSubstantialDraft string
-	failureTracker := NewToolFailureTracker()
-	maxSteps := ag.MaxIterations
-	if maxSteps < 2 || maxSteps > 20 {
-		maxSteps = 10
+	loopGuard := NewToolLoopGuard(ag.EnableLoopGuard)
+	sessionTrusted := e.loadSessionTrustedTools(ctx, req.SessionID)
+	skillApprMetas := make([]SkillApprovalMeta, 0, len(ag.Skills))
+	for _, sk := range ag.Skills {
+		skillApprMetas = append(skillApprMetas, SkillApprovalMeta{
+			Slug:            sk.Slug,
+			Name:            sk.Name,
+			RequireApproval: sk.RequireApproval,
+			ApprovalPrompt:  sk.ApprovalPrompt,
+		})
 	}
-	compactTriggerTokens := 72000
-	if lm.MaxContextTokens > 0 {
-		compactTriggerTokens = int(float64(lm.MaxContextTokens) * 0.72)
-		if compactTriggerTokens < 16000 {
-			compactTriggerTokens = 16000
-		}
+	maxSteps := ag.MaxIterations
+	if req.MaxStepsOverride >= 2 && req.MaxStepsOverride <= 30 {
+		maxSteps = req.MaxStepsOverride
+	}
+	if maxSteps < 2 || maxSteps > 30 {
+		maxSteps = 12
+	}
+	toolMaxChars := ag.ToolOutputMaxChars
+	if toolMaxChars < 1500 || toolMaxChars > 24000 {
+		toolMaxChars = DefaultToolOutputMaxRunes
+	}
+	toolTimeout := time.Duration(ag.ToolTimeoutSec) * time.Second
+	if toolTimeout < 10*time.Second || toolTimeout > 300*time.Second {
+		toolTimeout = 60 * time.Second
+	}
+	maxCtxBudget := lm.MaxContextTokens
+	if maxCtxBudget < 16000 {
+		maxCtxBudget = 128000
+	}
+	compactPct := ag.CompactionThresholdPct
+	if compactPct < 50 || compactPct > 95 {
+		compactPct = 75
+	}
+	compactTriggerTokens := int(float64(maxCtxBudget) * (float64(compactPct) / 100.0))
+	if compactTriggerTokens < 16000 {
+		compactTriggerTokens = 16000
+	}
+	if req.PermissionMode == "plan_only" {
+		messages[0] = schema.SystemMessage(messages[0].Content + "\n\n## 当前处于「只读规划模式 (Plan Mode)」\n请仅使用只读检索工具分析现状，然后输出清晰的分步执行计划与风险说明，**不要调用任何写入/沙箱执行/外部变更工具**；待用户确认后切换至执行模式再动手。")
 	}
 	injectSteers := func(stepNum int) bool {
 		steers := e.drainPendingSteers(req.SessionID)
@@ -1114,6 +1229,13 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				"compaction": true, "stage": cStats.Stage, "tokens_before": cStats.TokensBefore, "tokens_after": cStats.TokensAfter,
 			})
 		}
+		estTokens := EstimateMessagesTokens(messages)
+		emit(core.EventThinkingDelta, "", map[string]any{
+			"step":               step,
+			"max_steps":          maxSteps,
+			"estimated_tokens":   estTokens,
+			"max_context_tokens": maxCtxBudget,
+		})
 
 		// TRUE Token-by-Token SSE Streaming via CloudWeGo Eino chatModel.Stream() with overflow auto-compaction & context-aware exponential backoff retry!
 		streamReader, err := RetryWithBackoff(cbCtx, 3, 800*time.Millisecond, func(_ int) (*schema.StreamReader[*schema.Message], error) {
@@ -1252,7 +1374,14 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		for _, tc := range resp.ToolCalls {
 			tcNames = append(tcNames, tc.Function.Name)
 		}
-		if CanExecuteTurnInParallel(tcNames) {
+		batchNeedsConfirm := false
+		for _, tc := range resp.ToolCalls {
+			if EvaluateBuiltinConfirmation(ag.ApprovalPolicy, req.PermissionMode, ag.RequireApprovalTools, sessionTrusted, tc.Function.Name, tc.Function.Arguments, skillApprMetas).Required {
+				batchNeedsConfirm = true
+				break
+			}
+		}
+		if !batchNeedsConfirm && CanExecuteTurnInParallel(tcNames) {
 			type parOut struct {
 				resStr  string
 				resMeta map[string]any
@@ -1265,6 +1394,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					"tool":       tc.Function.Name,
 					"args":       tc.Function.Arguments,
 					"step":       step,
+					"max_steps":  maxSteps,
 					"parallel":   true,
 					"batch_size": len(resp.ToolCalls),
 				})
@@ -1278,7 +1408,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					defer wg.Done()
 					sem <- struct{}{}
 					defer func() { <-sem }()
-					rStr, rMeta := e.executeTool(ctx, req, ag, lm, priorHistory, userDepts, call.Function.Name, call.Function.Arguments, mcpTools)
+					tCtx, tCancel := context.WithTimeout(ctx, toolTimeout)
+					defer tCancel()
+					rStr, rMeta := e.executeTool(tCtx, req, ag, lm, priorHistory, userDepts, call.Function.Name, call.Function.Arguments, mcpTools)
 					outs[idx].resStr = rStr
 					outs[idx].resMeta = rMeta
 				}(i, tc)
@@ -1299,7 +1431,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					tStatus = "error"
 					toolOK = false
 				}
-				if budgeted, wasTrunc := TruncateToolOutput(resultStr, DefaultToolOutputMaxRunes); wasTrunc {
+				if budgeted, wasTrunc := TruncateToolOutput(resultStr, toolMaxChars); wasTrunc {
 					resultStr = budgeted
 					if resultMeta != nil {
 						resultMeta["output_truncated"] = true
@@ -1312,8 +1444,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					"meta":     resultMeta,
 					"parallel": true,
 				})
-				if hint, shouldBreak := failureTracker.Record(toolName, argsJSON, toolOK); shouldBreak {
-					resultStr = resultStr + "\n\n" + hint
+				if lg := loopGuard.Record(toolName, argsJSON, toolOK); lg.Triggered {
+					emit(core.EventThinking, lg.Hint, map[string]any{"loop_guard": true, "severity": lg.Severity, "tool": toolName, "repeat_count": lg.RepeatCount})
+					resultStr = resultStr + "\n\n" + lg.Hint
 				}
 				messages = append(messages, schema.ToolMessage(resultStr, callID, schema.WithToolName(toolName)))
 			}
@@ -1325,12 +1458,20 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			argsJSON := tc.Function.Arguments
 			callID := tc.ID
 
+			// Plan-Only Mode Guard: prevent mutating tools and instruct LLM to output a plan instead
+			if req.PermissionMode == "plan_only" && (IsMutatingBuiltinTool(toolName) || mcpTools[toolName].ToolName != "") {
+				planMsg := fmt.Sprintf("【只读规划模式拦截】当前处于「Plan 只读规划模式」，禁止执行变更工具 `%s`。请直接向用户输出清晰的执行步骤、风险点与预计产出，待用户切换到执行模式后再动手。", toolName)
+				emit(core.EventToolResult, planMsg, map[string]any{"call_id": callID, "tool": toolName, "meta": map[string]any{"ok": false, "plan_only_blocked": true}})
+				messages = append(messages, schema.ToolMessage(planMsg, callID, schema.WithToolName(toolName)))
+				continue
+			}
+
 			// Real HITL High-Risk MCP Tool Approval Gate!
 			if bm, isMCP := mcpTools[toolName]; isMCP && bm.Connector.RequireApprovalTools[bm.ToolName] {
 				apprID := "appr-" + uuid.NewString()[:8]
 				_, _ = e.store.Pool.Exec(context.Background(), `
-					INSERT INTO approval_requests (id, session_id, agent_id, user_id, connector_id, tool_name, tool_args, status)
-					VALUES ($1,$2,$3,$4,$5,$6,$7,'pending')
+					INSERT INTO approval_requests (id, session_id, agent_id, user_id, connector_id, tool_name, tool_args, status, approval_kind, reason)
+					VALUES ($1,$2,$3,$4,$5,$6,$7,'pending','mcp','高危外部系统写入操作需管理员审批')
 				`, apprID, req.SessionID, ag.dbID(), req.UserID, bm.Connector.ID, bm.ToolName, argsJSON)
 
 				// Push real-time HITL warning card to all configured Feishu / DingTalk / WeCom group robots
@@ -1354,25 +1495,55 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				spIdx := recorder.BeginSpan("APPROVAL", "hitl.gate:"+bm.ToolName, argsJSON)
 				recorder.EndSpan(spIdx, "ok", "已挂起等待人工审批 ("+apprID+")", "", 0, 0, 0)
 
-				emit(core.EventApprovalRequired, fmt.Sprintf("高危写入工具 `%s`（连接器：%s）已触发企业审批拦截，等待管理员批准后执行。", bm.ToolName, bm.Connector.Name), map[string]any{
-					"approval_id":    apprID,
-					"connector_id":   bm.Connector.ID,
-					"connector_name": bm.Connector.Name,
-					"tool_name":      bm.ToolName,
-					"args":           argsJSON,
+				emit(core.EventApprovalRequired, fmt.Sprintf("高危写入工具 `%s`（连接器：%s）已触发企业审批拦截，等待管理员批准后自动续跑。", bm.ToolName, bm.Connector.Name), map[string]any{
+					"approval_id":      apprID,
+					"approval_kind":    "mcp",
+					"connector_id":     bm.Connector.ID,
+					"connector_name":   bm.Connector.Name,
+					"tool_name":        bm.ToolName,
+					"args":             argsJSON,
+					"can_self_confirm": false,
 				})
-				emit(core.EventMessage, fmt.Sprintf("⚠️ **已触发企业高危操作审批拦截（HITL）**\n\n智能体请求调用 `%s`（所属连接器：**%s**），参数：`%s`。\n\n请在上方审批卡片点击 **「批准执行」** 或 **「拒绝」**，批准后系统将立即执行并记录完整审计日志。", bm.ToolName, bm.Connector.Name, argsJSON), map[string]any{
+				emit(core.EventMessage, fmt.Sprintf("⚠️ **已暂停等待企业审批（HITL）**\n\n智能体请求调用外部系统工具 `%s`（连接器：**%s**）。请在上方审批卡片点击 **「批准并继续」** 或 **「拒绝」**，处理后助手将自动接续完成任务。", bm.ToolName, bm.Connector.Name), map[string]any{
 					"approval_id": apprID,
 				})
 				emit(core.EventDone, "", nil)
 				return
 			}
 
+			// Universal Built-in Tool & Skill Human-in-the-Loop Confirmation Gate (Claude Code / Cline / OpenHands model)
+			if conf := EvaluateBuiltinConfirmation(ag.ApprovalPolicy, req.PermissionMode, ag.RequireApprovalTools, sessionTrusted, toolName, argsJSON, skillApprMetas); conf.Required {
+				apprID := "appr-" + uuid.NewString()[:8]
+				_, _ = e.store.Pool.Exec(context.Background(), `
+					INSERT INTO approval_requests (id, session_id, agent_id, user_id, connector_id, tool_name, tool_args, status, approval_kind, skill_slug, reason)
+					VALUES ($1,$2,$3,$4,'',$5,$6,'pending',$7,$8,$9)
+				`, apprID, req.SessionID, ag.dbID(), req.UserID, toolName, argsJSON, conf.Kind, conf.SkillSlug, conf.Reason)
+
+				spIdx := recorder.BeginSpan("APPROVAL", "hitl.confirm:"+toolName, argsJSON)
+				recorder.EndSpan(spIdx, "ok", "已挂起等待用户确认 ("+apprID+")", "", 0, 0, 0)
+
+				emit(core.EventApprovalRequired, conf.Reason, map[string]any{
+					"approval_id":      apprID,
+					"approval_kind":    conf.Kind,
+					"tool_name":        toolName,
+					"skill_slug":       conf.SkillSlug,
+					"skill_name":       conf.SkillName,
+					"trust_key":        conf.TrustKey,
+					"args":             argsJSON,
+					"reason":           conf.Reason,
+					"action_hint":      conf.ActionHint,
+					"can_self_confirm": true,
+				})
+				emit(core.EventDone, "", nil)
+				return
+			}
+
 			emit(core.EventToolCall, toolName, map[string]any{
-				"call_id": callID,
-				"tool":    toolName,
-				"args":    argsJSON,
-				"step":    step,
+				"call_id":   callID,
+				"tool":      toolName,
+				"args":      argsJSON,
+				"step":      step,
+				"max_steps": maxSteps,
 			})
 
 			spanKind := "TOOL"
@@ -1380,7 +1551,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				spanKind = "MCP"
 			}
 			tSpanIdx := recorder.BeginSpan(spanKind, toolName, argsJSON)
-			resultStr, resultMeta := e.executeTool(ctx, req, ag, lm, priorHistory, userDepts, toolName, argsJSON, mcpTools)
+			tCtx, tCancel := context.WithTimeout(ctx, toolTimeout)
+			resultStr, resultMeta := e.executeTool(tCtx, req, ag, lm, priorHistory, userDepts, toolName, argsJSON, mcpTools)
+			tCancel()
 			if cits, ok := resultMeta["citations"].([]map[string]any); ok && len(cits) > 0 {
 				turnCitations = cits
 			}
@@ -1391,7 +1564,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				toolOK = false
 			}
 			// Smart Head+Tail Output Budgeter (protects context window from huge outputs)
-			if budgeted, wasTrunc := TruncateToolOutput(resultStr, DefaultToolOutputMaxRunes); wasTrunc {
+			if budgeted, wasTrunc := TruncateToolOutput(resultStr, toolMaxChars); wasTrunc {
 				resultStr = budgeted
 				if resultMeta != nil {
 					resultMeta["output_truncated"] = true
@@ -1423,9 +1596,10 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				}
 			}
 
-			// Loop-breaker on repeated identical failing tool invocations
-			if hint, shouldBreak := failureTracker.Record(toolName, argsJSON, toolOK); shouldBreak {
-				resultStr = resultStr + "\n\n" + hint
+			// OpenClaw-style Loop Guard (identical succeeding calls + repeated failing calls)
+			if lg := loopGuard.Record(toolName, argsJSON, toolOK); lg.Triggered {
+				emit(core.EventThinking, lg.Hint, map[string]any{"loop_guard": true, "severity": lg.Severity, "tool": toolName, "repeat_count": lg.RepeatCount})
+				resultStr = resultStr + "\n\n" + lg.Hint
 			}
 
 			messages = append(messages, schema.ToolMessage(resultStr, callID, schema.WithToolName(toolName)))
@@ -1451,9 +1625,12 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 	finalMeta := map[string]any{
 		"steps":                 maxSteps,
+		"max_steps":             maxSteps,
 		"model":                 lm.ModelID,
 		"version":               ag.VersionTag,
 		"max_steps_synthesized": true,
+		"max_steps_reached":     true,
+		"suggested_extra_steps": 5,
 	}
 	if len(turnCitations) > 0 {
 		finalMeta["citations"] = turnCitations
@@ -2331,93 +2508,10 @@ func (e *EinoAgentEngine) executeTool(
 
 // ResolveApproval executes or rejects a pending HITL high-risk tool approval request (or self-service quota top-up).
 func (e *EinoAgentEngine) ResolveApproval(ctx context.Context, approvalID string, approved bool, reviewerID string) (map[string]any, error) {
-	var sessID, userID, connID, toolName, toolArgs, curStatus string
-	err := e.store.Pool.QueryRow(ctx, `
-		SELECT session_id, COALESCE(user_id,''), connector_id, tool_name, tool_args, status
-		FROM approval_requests WHERE id=$1
-	`, approvalID).Scan(&sessID, &userID, &connID, &toolName, &toolArgs, &curStatus)
-	if err != nil {
-		return nil, fmt.Errorf("approval request not found")
-	}
-	if curStatus != "pending" {
-		return map[string]any{"id": approvalID, "status": curStatus, "message": "该审批单已处理"}, nil
-	}
-
-	if !approved {
-		rejectMsg := "审批人已拒绝执行高危工具 " + toolName
-		if toolName == "quota_topup_request" {
-			rejectMsg = "审批人已拒绝临时提额申请"
-		}
-		_, _ = e.store.Pool.Exec(ctx, `
-			UPDATE approval_requests SET status='rejected', reviewer_id=$2, tool_output=$3, resolved_at=NOW() WHERE id=$1
-		`, approvalID, reviewerID, rejectMsg)
-		return map[string]any{"id": approvalID, "status": "rejected", "output": rejectMsg}, nil
-	}
-
-	// Self-service employee quota top-up approval: automatically increment users.monthly_budget_usd in PG17!
-	if toolName == "quota_topup_request" {
-		var payload struct {
-			RequestedAddUSD float64 `json:"requested_add_usd"`
-		}
-		_ = json.Unmarshal([]byte(toolArgs), &payload)
-		addUSD := payload.RequestedAddUSD
-		if addUSD < 1 {
-			addUSD = 1
-		}
-		if addUSD > 500 {
-			addUSD = 500
-		}
-		var newBudget float64
-		if updErr := e.store.Pool.QueryRow(ctx, `
-			UPDATE users SET monthly_budget_usd = COALESCE(monthly_budget_usd, 10) + $2
-			WHERE id = $1
-			RETURNING monthly_budget_usd
-		`, userID, addUSD).Scan(&newBudget); updErr != nil {
-			return nil, fmt.Errorf("apply quota top-up failed: %w", updErr)
-		}
-		output := fmt.Sprintf("已批准临时提额 +$%.2f，当前月度额度上限已自动提升至 $%.2f", addUSD, newBudget)
-		_, _ = e.store.Pool.Exec(ctx, `
-			UPDATE approval_requests SET status='approved', reviewer_id=$2, tool_output=$3, resolved_at=NOW() WHERE id=$1
-		`, approvalID, reviewerID, output)
-		return map[string]any{
-			"id":                     approvalID,
-			"status":                 "approved",
-			"output":                 output,
-			"applied_add_usd":        addUSD,
-			"new_monthly_budget_usd": newBudget,
-		}, nil
-	}
-
-	// Approved -> execute the real MCP tool!
-	conns := e.loadConnectors(ctx, []string{connID})
-	output := ""
-	if len(conns) > 0 {
-		var args map[string]any
-		_ = json.Unmarshal([]byte(toolArgs), &args)
-		out, callErr := NewMCPClient(conns[0].EndpointURL, conns[0].AuthToken).CallTool(ctx, toolName, args)
-		if callErr != nil {
-			output = fmt.Sprintf("已批准并尝试调用 %s（端点 %s），返回：%v", toolName, conns[0].EndpointURL, callErr)
-		} else {
-			output = out
-		}
-	} else {
-		output = fmt.Sprintf("审批已通过，工具 %s 执行完成", toolName)
-	}
-
-	_, _ = e.store.Pool.Exec(ctx, `
-		UPDATE approval_requests SET status='approved', reviewer_id=$2, tool_output=$3, resolved_at=NOW() WHERE id=$1
-	`, approvalID, reviewerID, output)
-
-	// Append result to session_events so Session replay shows approval resolution
-	var seq int
-	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq),0)+1 FROM session_events WHERE session_id=$1`, sessID).Scan(&seq)
-	metaJSON, _ := json.Marshal(map[string]any{"approval_id": approvalID, "tool": toolName, "approved_by": reviewerID})
-	_, _ = e.store.Pool.Exec(ctx, `
-		INSERT INTO session_events (id, session_id, seq, event_type, content, metadata)
-		VALUES ($1,$2,$3,'tool_result',$4,$5::jsonb)
-	`, "ev-"+uuid.NewString()[:8], sessID, seq, output, string(metaJSON))
-
-	return map[string]any{"id": approvalID, "status": "approved", "output": output}, nil
+	return e.ResolveApprovalWithOptions(ctx, approvalID, ApprovalDecisionOptions{
+		Approved:   approved,
+		ReviewerID: reviewerID,
+	})
 }
 
 func (e *EinoAgentEngine) Resume(ctx context.Context, checkpointID string, approved bool, reviewerID string) (<-chan core.AgentEvent, error) {
@@ -2470,7 +2564,8 @@ func (e *EinoAgentEngine) loadAuthorizedSkills(ctx context.Context, skillIDs []s
 		SELECT s.id, s.slug, s.name, s.content_md, s.enabled,
 		       s.allowed_dept_ids, COALESCE(s.allowed_user_ids,'{}'),
 		       COALESCE(c.allowed_dept_ids,'{}'), COALESCE(c.allowed_user_ids,'{}'),
-		       (COALESCE(s.scan_status,'passed') = 'blocked' AND COALESCE(s.scan_override_by,'') = '') AS scan_blocked
+		       (COALESCE(s.scan_status,'passed') = 'blocked' AND COALESCE(s.scan_override_by,'') = '') AS scan_blocked,
+		       COALESCE(s.require_approval, FALSE), COALESCE(s.approval_prompt, '')
 		FROM skills s
 		LEFT JOIN skill_categories c ON c.id = s.category_id
 		WHERE s.id = ANY($1)
@@ -2485,7 +2580,7 @@ func (e *EinoAgentEngine) loadAuthorizedSkills(ctx context.Context, skillIDs []s
 	for rows.Next() {
 		var sk loadedSkill
 		var d gov.ResourceDescriptor
-		if rows.Scan(&sk.ID, &sk.Slug, &sk.Name, &sk.ContentMD, &d.Enabled, &d.AllowedDeptIDs, &d.AllowedUserIDs, &d.CategoryAllowedDeptIDs, &d.CategoryAllowedUserIDs, &d.ScanBlocked) == nil {
+		if rows.Scan(&sk.ID, &sk.Slug, &sk.Name, &sk.ContentMD, &d.Enabled, &d.AllowedDeptIDs, &d.AllowedUserIDs, &d.CategoryAllowedDeptIDs, &d.CategoryAllowedUserIDs, &d.ScanBlocked, &sk.RequireApproval, &sk.ApprovalPrompt) == nil {
 			d.ID, d.Name = sk.ID, sk.Name
 			descs = append(descs, d)
 			byID[sk.ID] = sk

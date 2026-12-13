@@ -1,0 +1,93 @@
+package drivers
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestEvaluateBuiltinConfirmationPrecedence(t *testing.T) {
+	skills := []SkillApprovalMeta{
+		{Slug: "finance-audit", Name: "财务报销核验", RequireApproval: true, ApprovalPrompt: "涉及财务敏感核验，请确认后继续。"},
+		{Slug: "daily-brief", Name: "日常简报", RequireApproval: false},
+	}
+
+	// 1. Skill requiring approval triggers confirmation on skill_read_file
+	d1 := EvaluateBuiltinConfirmation("auto_safe", "default_safe", nil, nil, "skill_read_file", `{"slug":"finance-audit","path":"SKILL.md"}`, skills)
+	if !d1.Required || d1.Kind != "skill" || d1.TrustKey != "skill:finance-audit" || !strings.Contains(d1.Reason, "财务敏感核验") {
+		t.Fatalf("expected skill confirmation, got %+v", d1)
+	}
+
+	// 2. Skill confirmation skipped once trusted for session
+	d2 := EvaluateBuiltinConfirmation("auto_safe", "default_safe", nil, []string{"skill:finance-audit"}, "skill_read_file", `{"slug":"finance-audit","path":"SKILL.md"}`, skills)
+	if d2.Required {
+		t.Fatalf("trusted skill should not prompt again, got %+v", d2)
+	}
+
+	// 3. Skill script executed via sandbox_bash triggers skill confirmation
+	d3 := EvaluateBuiltinConfirmation("auto_safe", "default_safe", nil, nil, "sandbox_bash", `{"command":"python3 /workspace/skills/finance-audit/scripts/run.py"}`, skills)
+	if !d3.Required || d3.Kind != "skill" || d3.SkillSlug != "finance-audit" {
+		t.Fatalf("expected sandbox_bash skill script confirmation, got %+v", d3)
+	}
+
+	// 4. confirm_writes mode blocks mutating tools but allows read-only tools
+	d4 := EvaluateBuiltinConfirmation("confirm_writes", "default_safe", nil, nil, "sandbox_bash", `{"command":"ls -la"}`, nil)
+	if !d4.Required || d4.Kind != "builtin_tool" || d4.TrustKey != "sandbox_bash" {
+		t.Fatalf("confirm_writes should require confirmation on sandbox_bash, got %+v", d4)
+	}
+	d5 := EvaluateBuiltinConfirmation("confirm_writes", "default_safe", nil, nil, "kb_search", `{"query":"报销"}`, nil)
+	if d5.Required {
+		t.Fatalf("read-only kb_search must NOT trigger confirmation in confirm_writes, got %+v", d5)
+	}
+
+	// 5. Explicit per-Agent require_approval_tools always prompts until session-trusted
+	d6 := EvaluateBuiltinConfirmation("auto_safe", "default_safe", []string{"wiki_write_page"}, nil, "wiki_write_page", `{"slug":"ops"}`, nil)
+	if !d6.Required || d6.Kind != "builtin_tool" {
+		t.Fatalf("explicit require_approval_tools should require confirmation, got %+v", d6)
+	}
+	d7 := EvaluateBuiltinConfirmation("auto_safe", "default_safe", []string{"wiki_write_page"}, []string{"wiki_write_page"}, "wiki_write_page", `{"slug":"ops"}`, nil)
+	if d7.Required {
+		t.Fatalf("session-trusted builtin tool should not prompt again, got %+v", d7)
+	}
+
+	// 6. Runtime confirm_writes override in chat composer works even when agent policy is auto_safe
+	d8 := EvaluateBuiltinConfirmation("auto_safe", "confirm_writes", nil, nil, "sandbox_write_file", `{"path":"a.py"}`, nil)
+	if !d8.Required || d8.Kind != "builtin_tool" {
+		t.Fatalf("chat confirm_writes mode should require confirmation on sandbox_write_file, got %+v", d8)
+	}
+}
+
+func TestToolLoopGuardCanonicalIdenticalAndFailureBreaking(t *testing.T) {
+	g := NewToolLoopGuard(true)
+
+	// Identical JSON args with different key ordering must be canonicalized
+	r1 := g.Record("kb_search", `{"query":"北京住宿","top_k":5}`, true)
+	if r1.Triggered {
+		t.Fatalf("first call must not trigger guard: %+v", r1)
+	}
+	r2 := g.Record("kb_search", `{"top_k":5,"query":"北京住宿"}`, true)
+	if !r2.Triggered || r2.Severity != "warn" || r2.RepeatCount != 2 {
+		t.Fatalf("second identical canonical call should warn, got %+v", r2)
+	}
+	r3 := g.Record("kb_search", `{"query":"北京住宿","top_k":5}`, true)
+	if !r3.Triggered || r3.Severity != "break" || r3.RepeatCount != 3 {
+		t.Fatalf("third consecutive identical call should circuit-break, got %+v", r3)
+	}
+
+	// Repeated failing calls break on 2nd failure
+	g2 := NewToolLoopGuard(true)
+	if g2.Record("database_query", `{"sql":"SELECT * FROM bad"}`, false).Triggered {
+		t.Fatal("first failure should not break")
+	}
+	rf2 := g2.Record("database_query", `{"sql":"SELECT * FROM bad"}`, false)
+	if !rf2.Triggered || rf2.Severity != "break" {
+		t.Fatalf("second identical failure should break, got %+v", rf2)
+	}
+
+	// Disabled guard never triggers
+	gOff := NewToolLoopGuard(false)
+	for i := 0; i < 6; i++ {
+		if gOff.Record("kb_search", `{"query":"x"}`, false).Triggered {
+			t.Fatal("disabled loop guard must never trigger")
+		}
+	}
+}

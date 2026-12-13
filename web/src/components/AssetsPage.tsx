@@ -49,6 +49,7 @@ import {
   apiJSON,
   downloadWithAuth,
   fetchBlobUrlWithAuth,
+  fetchTextWithAuth,
   formatBytes,
 } from '../lib/api'
 
@@ -96,6 +97,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
   const [previewSheetIdx, setPreviewSheetIdx] = useState(0)
   const [previewTableSearch, setPreviewTableSearch] = useState('')
   const [previewBlobUrl, setPreviewBlobUrl] = useState('')
+  const [previewHtmlContent, setPreviewHtmlContent] = useState<string | null>(null)
   const [previewDocxBlob, setPreviewDocxBlob] = useState<Blob | null>(null)
   const [lightboxImg, setLightboxImg] = useState<{ src: string; alt: string; downloadUrl: string; filename: string } | null>(null)
   const [deletingArtifactId, setDeletingArtifactId] = useState('')
@@ -141,6 +143,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
     }
     setPreviewArtifact(null)
     setPreviewTextData(null)
+    setPreviewHtmlContent(null)
     setPreviewDocxBlob(null)
     setPreviewSheetIdx(0)
   }
@@ -980,6 +983,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                                     setPreviewBlobUrl('')
                                   }
                                   setPreviewTextData(null)
+                                  setPreviewHtmlContent(null)
                                   setPreviewDocxBlob(null)
                                   setPreviewSheetIdx(0)
                                   if (isImg) {
@@ -1005,7 +1009,14 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                                     } catch {
                                       notify('Word 预览加载失败，请直接下载')
                                     }
-                                  } else if (isHtmlFile(a.filename) || isPdfFile(a.filename)) {
+                                  } else if (isHtmlFile(a.filename)) {
+                                    try {
+                                      const html = await fetchTextWithAuth(`${a.download_url}?inline=1`)
+                                      setPreviewHtmlContent(html)
+                                    } catch {
+                                      notify('HTML 预览加载失败，请直接下载')
+                                    }
+                                  } else if (isPdfFile(a.filename)) {
                                     try {
                                       const blob = await fetchBlobUrlWithAuth(`${a.download_url}?inline=1`)
                                       setPreviewBlobUrl(blob)
@@ -1824,12 +1835,19 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                   />
                 )}
               </div>
+            ) : previewHtmlContent !== null ? (
+              <iframe
+                srcDoc={previewHtmlContent}
+                title={previewArtifact.filename}
+                sandbox="allow-scripts allow-forms"
+                className="h-full min-h-0 w-full flex-1 border-0 bg-white"
+              />
             ) : (
               <iframe
                 src={previewBlobUrl || `${previewArtifact.download_url}?inline=1`}
                 title={previewArtifact.filename}
                 sandbox="allow-scripts"
-                className="flex-1 w-full bg-white"
+                className="h-full min-h-0 w-full flex-1 border-0 bg-white"
               />
             )}
           </div>

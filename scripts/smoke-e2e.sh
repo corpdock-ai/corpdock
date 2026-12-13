@@ -1155,6 +1155,68 @@ check(
     f"status={c_rb110} pillars={len(rb110.get('pillars') or [])} grade={rb110.get('grade')}",
 )
 
+# 16am. Sprint 111: Agent Runtime Guardrails, Context Window Stats, /compact & Universal HITL Confirm API
+c_ag111, b_ag111, _ = http_req("GET", "/api/v1/agents", token=t_admin)
+ag111_items = (json.loads(b_ag111).get("items") or []) if c_ag111 == 200 else []
+ag111_first = ag111_items[0] if ag111_items else {}
+check(
+    "GET /api/v1/agents exposes runtime guardrails (approval_policy, compaction_threshold_pct, enable_loop_guard) -> 200",
+    c_ag111 == 200
+    and bool(ag111_first.get("approval_policy"))
+    and int(ag111_first.get("compaction_threshold_pct", 0)) >= 50
+    and isinstance(ag111_first.get("enable_loop_guard"), bool),
+    f"status={c_ag111} keys={list(ag111_first.keys())[:10]}",
+)
+
+c_sk111, b_sk111, _ = http_req("GET", "/api/v1/skills", token=t_admin)
+sk111_items = (json.loads(b_sk111).get("items") or []) if c_sk111 == 200 else []
+check(
+    "GET /api/v1/skills exposes require_approval & approval_prompt fields -> 200",
+    c_sk111 == 200 and (len(sk111_items) == 0 or "require_approval" in sk111_items[0]),
+    f"status={c_sk111} count={len(sk111_items)}",
+)
+
+# Check context-stats, manual compact (safe no-op on empty session), trusted-tools reset, and cross-user isolation
+c_s111, b_s111, _ = http_req("GET", "/api/v1/sessions", token=t_admin)
+s111_items = (json.loads(b_s111).get("items") or []) if c_s111 == 200 else []
+s111_id = s111_items[0]["id"] if s111_items else ""
+if s111_id:
+    c_cs111, b_cs111, _ = http_req("GET", f"/api/v1/sessions/{s111_id}/context-stats", token=t_admin)
+    cs111 = json.loads(b_cs111) if c_cs111 == 200 else {}
+    check(
+        "GET /api/v1/sessions/{id}/context-stats returns real token breakdown & guardrails -> 200",
+        c_cs111 == 200
+        and int(cs111.get("max_context_tokens", 0)) >= 1000
+        and isinstance(cs111.get("trusted_tools"), list)
+        and int(cs111.get("max_iterations", 0)) >= 2,
+        f"status={c_cs111} body={b_cs111[:140]}",
+    )
+    c_cs_forb, _, _ = http_req("GET", f"/api/v1/sessions/{s111_id}/context-stats", token=t_fin)
+    check(
+        "cross-user GET /api/v1/sessions/{id}/context-stats is blocked -> 403",
+        c_cs_forb == 403,
+        f"got {c_cs_forb}",
+    )
+    c_tt111, b_tt111, _ = http_req("DELETE", f"/api/v1/sessions/{s111_id}/trusted-tools", token=t_admin)
+    check(
+        "DELETE /api/v1/sessions/{id}/trusted-tools resets session trust cleanly -> 200",
+        c_tt111 == 200 and '"status":"cleared"' in b_tt111.replace(" ", ""),
+        f"status={c_tt111} body={b_tt111[:100]}",
+    )
+    c_ca_bad, _, _ = http_req(
+        "POST",
+        f"/api/v1/sessions/{s111_id}/confirm-action",
+        token=t_admin,
+        body={"approval_id": "nonexistent-ap-111", "approved": True},
+    )
+    check(
+        "POST /api/v1/sessions/{id}/confirm-action rejects unknown approval cleanly -> 404",
+        c_ca_bad == 404,
+        f"got {c_ca_bad}",
+    )
+else:
+    check("context-stats smoke skipped (no admin sessions)", True)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

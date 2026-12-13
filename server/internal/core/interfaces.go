@@ -45,9 +45,10 @@ type RunRequest struct {
 	ScopedKBIDs         []string
 	ScopedDocIDs        []string
 	PreferredSkillSlugs []string
-	PermissionMode      string // default_safe | full_access
+	PermissionMode      string // default_safe | confirm_writes | plan_only | full_access
 	ThinkingEffort      string // auto | low | high
 	EnableWebSearch     *bool
+	MaxStepsOverride    int // optional per-run iteration ceiling override (e.g. "continue +5 steps", clamped 2..30)
 }
 
 // 1. AgentEngine abstracts the autonomous Agent Loop (default: CloudWeGo Eino; swappable: ADK-Go, ACP).

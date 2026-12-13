@@ -8,6 +8,7 @@ export interface AgentEvent {
     | 'tool_call'
     | 'tool_result'
     | 'approval_required'
+    | 'compaction'
     | 'artifact'
     | 'message'
     | 'error'
@@ -54,6 +55,13 @@ export interface AgentItem {
   rag_top_k?: number
   rerank_mode?: string
   enable_hyde?: boolean
+  approval_policy?: 'auto_safe' | 'confirm_writes' | 'auto_all' | string
+  require_approval_tools?: string[]
+  compaction_threshold_pct?: number
+  keep_recent_turns?: number
+  tool_output_max_chars?: number
+  tool_timeout_sec?: number
+  enable_loop_guard?: boolean
 }
 
 export interface RightPathToolSpec {
@@ -316,6 +324,8 @@ export interface SkillItem {
   file_count?: number
   bound_agent_count?: number
   invoke_count?: number
+  require_approval?: boolean
+  approval_prompt?: string
   enabled: boolean
   updated_at: string
 }
@@ -1033,6 +1043,16 @@ export async function fetchBlobUrlWithAuth(url: string): Promise<string> {
   }
   const blob = await res.blob()
   return URL.createObjectURL(blob)
+}
+
+export async function fetchTextWithAuth(url: string): Promise<string> {
+  const res = await fetch(url, { headers: apiHeaders() })
+  if (!res.ok) {
+    const text = await res.text()
+    throw new Error(text || `HTTP ${res.status}`)
+  }
+  const buf = await res.arrayBuffer()
+  return new TextDecoder('utf-8').decode(buf)
 }
 
 export async function downloadWithAuth(url: string, fallbackFilename: string): Promise<void> {

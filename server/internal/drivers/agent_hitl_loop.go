@@ -1,0 +1,260 @@
+package drivers
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// IsMutatingBuiltinTool returns true for built-in tools that execute code, modify sandbox files,
+// mutate Living Wiki pages, or persist long-term user memories.
+func IsMutatingBuiltinTool(toolName string) bool {
+	switch strings.TrimSpace(toolName) {
+	case "sandbox_bash", "sandbox_write_file", "sandbox_edit_file",
+		"wiki_write_page", "wiki_replace_text", "wiki_rename_page",
+		"memory_save":
+		return true
+	default:
+		return false
+	}
+}
+
+// ConfirmationDecision describes whether a tool or skill invocation must pause for human confirmation.
+type ConfirmationDecision struct {
+	Required   bool
+	Kind       string // "builtin_tool" | "skill"
+	TrustKey   string // key stored in sessions.trusted_tools when user clicks "Allow for this session"
+	SkillSlug  string
+	SkillName  string
+	Reason     string
+	ActionHint string
+}
+
+// SkillApprovalMeta is the minimal skill metadata needed to evaluate skill-level HITL confirmation.
+type SkillApprovalMeta struct {
+	Slug            string
+	Name            string
+	RequireApproval bool
+	ApprovalPrompt  string
+}
+
+// EvaluateBuiltinConfirmation determines whether a built-in tool or skill invocation should pause
+// for in-chat human confirmation before execution (Claude Code / Cline / OpenHands HITL model).
+func EvaluateBuiltinConfirmation(
+	agentPolicy string,
+	runPermMode string,
+	agentRequireTools []string,
+	sessionTrusted []string,
+	toolName string,
+	argsJSON string,
+	skills []SkillApprovalMeta,
+) ConfirmationDecision {
+	name := strings.TrimSpace(toolName)
+	if name == "" || name == "ask_user" || name == "todo_write" {
+		return ConfirmationDecision{}
+	}
+
+	// 1. Check Skill-level confirmation first (e.g., finance/production skills marked require_approval=true)
+	if matchedSkill := matchApprovalSkill(name, argsJSON, skills); matchedSkill != nil {
+		trustKey := "skill:" + matchedSkill.Slug
+		if !slices.Contains(sessionTrusted, trustKey) {
+			reason := strings.TrimSpace(matchedSkill.ApprovalPrompt)
+			if reason == "" {
+				reason = fmt.Sprintf("技能「%s」已配置执行前人工确认，请核对调用意图与参数后放行。", matchedSkill.Name)
+			}
+			return ConfirmationDecision{
+				Required:   true,
+				Kind:       "skill",
+				TrustKey:   trustKey,
+				SkillSlug:  matchedSkill.Slug,
+				SkillName:  matchedSkill.Name,
+				Reason:     reason,
+				ActionHint: fmt.Sprintf("即将调用技能「%s」(%s)", matchedSkill.Name, name),
+			}
+		}
+	}
+
+	// Already whitelisted for this session -> skip confirmation
+	if slices.Contains(sessionTrusted, name) {
+		return ConfirmationDecision{}
+	}
+
+	// 2. Explicit per-Agent require_approval_tools checklist always pauses unless session-trusted
+	if slices.Contains(agentRequireTools, name) {
+		return ConfirmationDecision{
+			Required:   true,
+			Kind:       "builtin_tool",
+			TrustKey:   name,
+			Reason:     fmt.Sprintf("当前助手配置了工具 `%s` 执行前需人工确认。", name),
+			ActionHint: fmt.Sprintf("等待确认执行工具 `%s`", name),
+		}
+	}
+
+	// 3. Policy / session permission mode: confirm_writes pauses on all mutating built-in tools
+	effectiveConfirmWrites := strings.EqualFold(strings.TrimSpace(runPermMode), "confirm_writes") ||
+		(strings.EqualFold(strings.TrimSpace(agentPolicy), "confirm_writes") && !strings.EqualFold(strings.TrimSpace(runPermMode), "full_access"))
+
+	if effectiveConfirmWrites && IsMutatingBuiltinTool(name) {
+		return ConfirmationDecision{
+			Required:   true,
+			Kind:       "builtin_tool",
+			TrustKey:   name,
+			Reason:     fmt.Sprintf("当前处于「写入需确认」模式，执行变更类工具 `%s` 前需由你确认参数与影响。", name),
+			ActionHint: fmt.Sprintf("等待确认写入操作 `%s`", name),
+		}
+	}
+
+	return ConfirmationDecision{}
+}
+
+func matchApprovalSkill(toolName, argsJSON string, skills []SkillApprovalMeta) *SkillApprovalMeta {
+	if len(skills) == 0 {
+		return nil
+	}
+	if toolName == "skill_read_file" {
+		var parsed struct {
+			Slug string `json:"slug"`
+		}
+		if json.Unmarshal([]byte(argsJSON), &parsed) == nil && parsed.Slug != "" {
+			for i := range skills {
+				if skills[i].RequireApproval && strings.EqualFold(skills[i].Slug, strings.TrimSpace(parsed.Slug)) {
+					return &skills[i]
+				}
+			}
+		}
+	}
+	if toolName == "sandbox_bash" || toolName == "sandbox_read_file" {
+		lowArgs := strings.ToLower(argsJSON)
+		for i := range skills {
+			if !skills[i].RequireApproval || skills[i].Slug == "" {
+				continue
+			}
+			needle := "/skills/" + strings.ToLower(skills[i].Slug)
+			if strings.Contains(lowArgs, needle) {
+				return &skills[i]
+			}
+		}
+	}
+	return nil
+}
+
+// CanonicalJSONArgs normalizes JSON object key ordering so identical tool calls with differently
+// ordered keys produce the exact same fingerprint (OpenClaw canonical tool-loop guard).
+func CanonicalJSONArgs(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "{}"
+	}
+	var parsed any
+	if err := json.Unmarshal([]byte(trimmed), &parsed); err != nil {
+		return trimmed
+	}
+	canon, err := json.Marshal(parsed)
+	if err != nil {
+		return trimmed
+	}
+	return string(canon)
+}
+
+// ToolLoopGuard prevents both failing retry loops AND succeeding identical-call infinite loops
+// (combining OpenClaw's canonical identical-call guard with consecutive failure circuit breaking).
+type ToolLoopGuard struct {
+	enabled           bool
+	sameSigTotal      map[string]int
+	sameSigFailures   map[string]int
+	consecutiveFailTn string
+	consecutiveFailN  int
+	lastSig           string
+	consecutiveSameN  int
+}
+
+func NewToolLoopGuard(enabled bool) *ToolLoopGuard {
+	return &ToolLoopGuard{
+		enabled:         enabled,
+		sameSigTotal:    map[string]int{},
+		sameSigFailures: map[string]int{},
+	}
+}
+
+type LoopGuardResult struct {
+	Triggered   bool
+	Severity    string // "" | "warn" | "break"
+	RepeatCount int
+	Hint        string
+}
+
+// Record inspects a completed tool call and returns a structured pivot/breaker hint if looping is detected.
+func (g *ToolLoopGuard) Record(toolName, argsJSON string, ok bool) LoopGuardResult {
+	if g == nil || !g.enabled {
+		return LoopGuardResult{}
+	}
+	name := strings.TrimSpace(toolName)
+	// Benign progress/interactive tools may legitimately be updated repeatedly
+	if name == "todo_write" || name == "ask_user" {
+		return LoopGuardResult{}
+	}
+
+	canon := CanonicalJSONArgs(argsJSON)
+	sum := sha256.Sum256([]byte(name + "|" + canon))
+	sig := hex.EncodeToString(sum[:8])
+
+	g.sameSigTotal[sig]++
+	if g.lastSig == sig {
+		g.consecutiveSameN++
+	} else {
+		g.lastSig = sig
+		g.consecutiveSameN = 1
+	}
+
+	if !ok {
+		g.sameSigFailures[sig]++
+		if g.consecutiveFailTn == name {
+			g.consecutiveFailN++
+		} else {
+			g.consecutiveFailTn = name
+			g.consecutiveFailN = 1
+		}
+		if g.sameSigFailures[sig] >= 2 {
+			return LoopGuardResult{
+				Triggered:   true,
+				Severity:    "break",
+				RepeatCount: g.sameSigFailures[sig],
+				Hint:        fmt.Sprintf("【循环守卫熔断】工具 `%s` 使用相同参数已连续失败 %d 次，请立即停止重复相同调用；请调整参数、切换替代工具，或直接向用户说明当前限制。", name, g.sameSigFailures[sig]),
+			}
+		}
+		if g.consecutiveFailN >= 4 {
+			return LoopGuardResult{
+				Triggered:   true,
+				Severity:    "break",
+				RepeatCount: g.consecutiveFailN,
+				Hint:        fmt.Sprintf("【循环守卫熔断】工具 `%s` 已连续失败 %d 次，请停止重试并基于已有证据直接总结回答用户。", name, g.consecutiveFailN),
+			}
+		}
+		return LoopGuardResult{}
+	}
+
+	// Reset failure streak on success, while still guarding against identical succeeding calls!
+	g.consecutiveFailTn = ""
+	g.consecutiveFailN = 0
+
+	if g.sameSigTotal[sig] >= 4 || g.consecutiveSameN >= 3 {
+		return LoopGuardResult{
+			Triggered:   true,
+			Severity:    "break",
+			RepeatCount: max(g.sameSigTotal[sig], g.consecutiveSameN),
+			Hint:        fmt.Sprintf("【循环守卫熔断】工具 `%s` 已被完全相同参数重复调用 %d 次且均已返回结果，禁止继续空转！请立即基于已有信息推进下一步或直接作答。", name, max(g.sameSigTotal[sig], g.consecutiveSameN)),
+		}
+	}
+	if g.sameSigTotal[sig] == 2 {
+		return LoopGuardResult{
+			Triggered:   true,
+			Severity:    "warn",
+			RepeatCount: 2,
+			Hint:        fmt.Sprintf("【循环守卫提示】工具 `%s` 已使用相同参数调用 2 次，结果已在上文返回；除非数据已更新，否则请切换参数或直接进入结论阶段。", name),
+		}
+	}
+	return LoopGuardResult{}
+}

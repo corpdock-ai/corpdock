@@ -15,6 +15,7 @@ import ImageLightbox from './ImageLightbox'
 import DocxPreviewPane from './DocxPreviewPane'
 import {
   AlertCircle,
+  Archive,
   AtSign,
   BookMarked,
   BookOpen,
@@ -24,6 +25,7 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  ClipboardList,
   Code2,
   Copy,
   Cpu,
@@ -35,6 +37,7 @@ import {
   FolderOpen,
   GitFork,
   Globe,
+  Hand,
   History,
   Info,
   ListTodo,
@@ -44,6 +47,7 @@ import {
   PanelRight,
   Paperclip,
   Pencil,
+  Play,
   RefreshCw,
   RotateCcw,
   Search,
@@ -58,6 +62,7 @@ import {
   ThumbsDown,
   ThumbsUp,
   Trash2,
+  Unlock,
   X,
   Zap,
 } from 'lucide-react'
@@ -74,10 +79,16 @@ import {
   apiJSON,
   downloadWithAuth,
   fetchBlobUrlWithAuth,
+  fetchTextWithAuth,
   formatBytes,
 } from '../lib/api'
 import { OFFICE_PROMPT_CATEGORIES, OFFICE_PROMPT_TEMPLATES } from '../lib/promptTemplates'
 import { buildContextualFollowups, formatAnswerWithAttribution } from '../lib/chatFollowups'
+import {
+  formatApprovalKindMeta,
+  formatTokenCount,
+  parseSlashCompactCommand,
+} from '../lib/agentRuntime'
 
 interface Props {
   agent?: AgentItem
@@ -118,6 +129,7 @@ type DisplayBlock =
   | { kind: 'thinking'; content: string }
   | ToolBlock
   | { kind: 'approval'; content: string; meta: Record<string, any> }
+  | { kind: 'compaction'; content: string; meta: Record<string, any> }
   | { kind: 'artifact'; artifact: Record<string, any> }
   | {
       kind: 'message'
@@ -150,6 +162,8 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
       }
     } else if (ev.type === 'approval_required') {
       blocks.push({ kind: 'approval', content: ev.content || '', meta: ev.metadata || {} })
+    } else if (ev.type === 'compaction') {
+      blocks.push({ kind: 'compaction', content: ev.content || '', meta: ev.metadata || {} })
     } else if (ev.type === 'tool_call') {
       blocks.push({
         kind: 'tool',
@@ -257,81 +271,244 @@ function parseUserAttachments(content: string): { text: string; files: string[] 
 }
 
 function ApprovalCard({
+  sessionId,
   content,
   meta,
   onResolved,
+  onResume,
 }: {
+  sessionId?: string
   content: string
   meta: Record<string, any>
   onResolved?: () => void
+  onResume?: (resumePrompt: string) => void
 }) {
   const [status, setStatus] = useState<'pending' | 'approved' | 'rejected'>('pending')
   const [busy, setBusy] = useState(false)
   const [resultText, setResultText] = useState('')
-  const approvalId = String(meta.approval_id || '')
+  const [errorText, setErrorText] = useState('')
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [guidance, setGuidance] = useState('')
+  const [trustedApplied, setTrustedApplied] = useState(false)
 
-  async function decide(approved: boolean) {
+  const approvalId = String(meta.approval_id || '')
+  const approvalKind = String(meta.approval_kind || 'mcp')
+  const canSelfConfirm = Boolean(meta.can_self_confirm && sessionId && approvalKind !== 'mcp' && approvalKind !== 'quota_topup_request')
+  const kindMeta = formatApprovalKindMeta(approvalKind, meta.skill_name ? String(meta.skill_name) : undefined)
+  const reason = meta.reason ? String(meta.reason) : ''
+
+  async function decide(approved: boolean, trustSession = false) {
     if (!approvalId || busy) return
     setBusy(true)
+    setErrorText('')
     try {
-      const res = await fetch(`/api/v1/approvals/${approvalId}/decision`, {
+      const endpoint = canSelfConfirm
+        ? `/api/v1/sessions/${encodeURIComponent(sessionId!)}/confirm-action`
+        : `/api/v1/approvals/${encodeURIComponent(approvalId)}/decision`
+      const payload = canSelfConfirm
+        ? {
+            approval_id: approvalId,
+            approved,
+            trust_session: approved && trustSession,
+            guidance: guidance.trim(),
+          }
+        : {
+            approved,
+            reviewer_id: '当前审批人',
+            guidance: guidance.trim(),
+          }
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: apiHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ approved, reviewer_id: '当前审批人' }),
+        body: JSON.stringify(payload),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setErrorText(String(data?.error || `确认失败 (${res.status})`))
+        return
+      }
       setStatus(approved ? 'approved' : 'rejected')
-      setResultText(String(data.output || data.message || '已处理'))
+      setTrustedApplied(approved && trustSession)
+      setResultText(String(data.output || data.message || (approved ? '已确认执行' : '已取消操作')))
       onResolved?.()
+      if (data.resume_prompt && onResume) {
+        onResume(String(data.resume_prompt))
+      }
     } finally {
       setBusy(false)
     }
   }
 
+  const cardTone =
+    kindMeta.tone === 'indigo'
+      ? 'border-indigo-200/80 bg-indigo-50/45'
+      : kindMeta.tone === 'rose'
+        ? 'border-rose-200/80 bg-rose-50/45'
+        : 'border-amber-200/80 bg-amber-50/50'
+  const titleTone =
+    kindMeta.tone === 'indigo'
+      ? 'text-indigo-950'
+      : kindMeta.tone === 'rose'
+        ? 'text-rose-950'
+        : 'text-amber-900'
+  const badgeTone =
+    kindMeta.tone === 'indigo'
+      ? 'bg-indigo-100/80 text-indigo-800'
+      : kindMeta.tone === 'rose'
+        ? 'bg-rose-100/80 text-rose-800'
+        : 'bg-amber-100/80 text-amber-800'
+
   return (
-    <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-4 text-xs">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 font-medium text-amber-900">
-          <ShieldAlert className="h-4 w-4 text-amber-600" />
-          需要确认后继续执行
+    <div className={`rounded-xl border p-4 text-xs ${cardTone}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className={`flex items-center gap-2 font-medium ${titleTone}`}>
+          <Hand className="h-4 w-4 shrink-0" />
+          <span>{kindMeta.title}</span>
+          <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${badgeTone}`}>
+            {kindMeta.badge}
+          </span>
         </div>
-        <span className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] text-amber-700">
+        <span className="rounded-full bg-white/90 px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
           {String(meta.tool_name || '外部操作')}
         </span>
       </div>
-      <p className="mt-1.5 text-[#52525B]">{content}</p>
+
+      <p className="mt-1.5 text-[12.5px] text-[#27272A]">{content}</p>
+      {reason && reason !== content && (
+        <div className="mt-1.5 rounded-lg bg-white/75 px-2.5 py-1.5 text-[11.5px] text-[#52525B]">
+          确认提示：{reason}
+        </div>
+      )}
       {meta.args && (
-        <pre className="mt-2 max-h-28 overflow-auto rounded-lg border border-black/[0.06] bg-white p-2.5 font-mono text-[11px] text-[#27272A]">
+        <pre className="mt-2 max-h-32 overflow-auto rounded-lg border border-black/[0.06] bg-white p-2.5 font-mono text-[11px] text-[#27272A]">
           {String(meta.args)}
         </pre>
       )}
+      {errorText && (
+        <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
+          {errorText}
+        </div>
+      )}
+
       {status === 'pending' ? (
-        <div className="mt-3 flex items-center gap-2">
-          <button
-            onClick={() => decide(true)}
-            disabled={busy}
-            className="rounded-lg bg-[#0D9468] px-3.5 py-1.5 font-medium text-white transition hover:bg-[#0A7C57] disabled:opacity-50"
-          >
-            {busy ? '处理中...' : '同意并继续'}
-          </button>
-          <button
-            onClick={() => decide(false)}
-            disabled={busy}
-            className="rounded-lg border border-black/[0.1] bg-white px-3.5 py-1.5 font-medium text-[#52525B] transition hover:bg-[#F4F5F7] disabled:opacity-50"
-          >
-            取消操作
-          </button>
+        <div className="mt-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => decide(true, false)}
+              disabled={busy}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3.5 py-1.5 font-medium text-white transition hover:bg-[#0A7C57] disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+              {busy ? '正在执行...' : '同意并继续'}
+            </button>
+            {canSelfConfirm && (
+              <button
+                type="button"
+                onClick={() => decide(true, true)}
+                disabled={busy}
+                title="本次放行，并在当前会话内记住此工具/技能免再次确认"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#0D9468]/35 bg-white px-3 py-1.5 font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3] disabled:opacity-50"
+              >
+                <Unlock className="h-3.5 w-3.5" />
+                本会话免确认
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => (rejectOpen ? decide(false, false) : setRejectOpen(true))}
+              disabled={busy}
+              className="rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 font-medium text-[#52525B] transition hover:bg-[#F4F5F7] disabled:opacity-50"
+            >
+              {rejectOpen ? '确认拒绝' : '拒绝并给建议'}
+            </button>
+          </div>
+          {rejectOpen && (
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                aria-label="拒绝原因或修改建议"
+                value={guidance}
+                onChange={(e) => setGuidance(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    decide(false, false)
+                  }
+                }}
+                placeholder="告诉助手为什么拒绝或改用什么方案（可选，直接回车提交）..."
+                className="h-8 flex-1 rounded-lg border border-black/[0.12] bg-white px-2.5 text-xs text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => decide(false, false)}
+                disabled={busy}
+                className="h-8 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                提交拒绝
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="mt-2.5 rounded-lg border border-black/[0.06] bg-white p-2.5">
-          <div className={`font-medium ${status === 'approved' ? 'text-[#0B7A56]' : 'text-rose-600'}`}>
-            {status === 'approved' ? '已同意并完成执行' : '已取消该操作'}
+          <div className={`flex items-center gap-1.5 font-medium ${status === 'approved' ? 'text-[#0B7A56]' : 'text-rose-600'}`}>
+            {status === 'approved' ? (
+              <>
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>已同意并完成执行{trustedApplied ? '（本会话后续免确认）' : ''}</span>
+              </>
+            ) : (
+              <>
+                <X className="h-3.5 w-3.5" />
+                <span>已取消该操作并通知助手调整策略</span>
+              </>
+            )}
           </div>
           {resultText && (
             <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#52525B]">
               {resultText}
             </pre>
           )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CompactionDividerCard({ content, meta }: { content: string; meta: Record<string, any> }) {
+  const [open, setOpen] = useState(false)
+  const turns = Number(meta.compacted_turns || 0)
+  const saved = Number(meta.saved_tokens || 0)
+  const trigger = String(meta.trigger || 'auto')
+  return (
+    <div className="my-2">
+      <div className="flex items-center gap-2">
+        <div className="h-px flex-1 bg-indigo-200/70" />
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/60 px-3 py-1 text-[11px] font-medium text-indigo-800 transition hover:bg-indigo-50"
+        >
+          <Archive className="h-3 w-3 text-indigo-600" />
+          <span>
+            {trigger === 'manual' ? '已手动整理' : '已自动压缩'}较早历史
+            {turns > 0 ? `（${turns} 轮` : ''}
+            {saved > 0 ? `${turns > 0 ? ' · ' : '（'}节省约 ${formatTokenCount(saved)} tok` : ''}
+            {turns > 0 || saved > 0 ? '）' : ''}
+          </span>
+          {open ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+        </button>
+        <div className="h-px flex-1 bg-indigo-200/70" />
+      </div>
+      {open && content && (
+        <div className="mt-2 rounded-xl border border-indigo-200/70 bg-indigo-50/30 p-3 text-xs text-[#3F3F46]">
+          <div className="mb-1.5 text-[11px] font-medium text-indigo-900">
+            四段式上下文记忆检查点（后续对话将携带此摘要并保留近期原文）
+          </div>
+          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap font-sans text-[11.5px] leading-relaxed text-[#3F3F46]">
+            {content}
+          </pre>
         </div>
       )}
     </div>
@@ -689,13 +866,15 @@ export default function AgentChatPanel({
   const [templateCat, setTemplateCat] = useState<string>('全部')
   const [pickerFilter, setPickerFilter] = useState('')
 
-  // Permission Mode, Web Search & 3-Level Thinking Effort
+  // Permission Mode, Web Search, 3-Level Thinking Effort & Live Agent Loop Telemetry
   const canEnableFullAccess = currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
-  const [permMode, setPermMode] = useState<'default_safe' | 'full_access'>('default_safe')
+  const [permMode, setPermMode] = useState<'plan_only' | 'confirm_writes' | 'default_safe' | 'full_access'>('default_safe')
   const [confirmFullModal, setConfirmFullModal] = useState(false)
   const [thinkingEffort, setThinkingEffort] = useState<'low' | 'auto' | 'high'>('auto')
   const [webSearchEnabled, setWebSearchEnabled] = useState(true)
   const [outlineOpen, setOutlineOpen] = useState(false)
+  const [liveStep, setLiveStep] = useState<{ step: number; maxSteps: number; activeTool?: string } | null>(null)
+  const [askCustomDrafts, setAskCustomDrafts] = useState<Record<number, string>>({})
 
   // Citation Drawer, Feedback, Save-to-KB modal
   const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
@@ -718,6 +897,7 @@ export default function AgentChatPanel({
   const [inChatSearchOpen, setInChatSearchOpen] = useState(false)
   const [inChatQuery, setInChatQuery] = useState('')
   const [inChatHitCursor, setInChatHitCursor] = useState(0)
+  const [htmlPreviewTab, setHtmlPreviewTab] = useState<'render' | 'source'>('render')
 
   useEffect(() => {
     const el = promptTextareaRef.current
@@ -822,6 +1002,7 @@ export default function AgentChatPanel({
       }
       setStreamingText('')
       setStreamingThinking('')
+      setLiveStep(null)
       showToast('已停止生成')
     }
   }
@@ -973,11 +1154,76 @@ export default function AgentChatPanel({
     }
   }
 
-  async function handleSend(overridePrompt?: string, overrideModelId?: string) {
+  async function handleSend(overridePrompt?: string, overrideModelId?: string, maxStepsOverride?: number) {
     const text = (overridePrompt ?? prompt).trim()
     if ((!text && uploadedImages.length === 0) || running) return
+
+    // Built-in client-side runtime slash commands (/compact, /plan, /ask, /auto)
+    if (!overridePrompt && uploadedImages.length === 0 && uploadedFiles.length === 0) {
+      const compactCmd = parseSlashCompactCommand(text)
+      if (compactCmd.isCompact) {
+        setPrompt('')
+        setPickerMode('none')
+        if (!sessionId) {
+          showToast('当前尚未开始对话，暂无历史上下文可压缩')
+          return
+        }
+        setRunning(true)
+        try {
+          const res = await apiJSON<{
+            compacted: boolean
+            message?: string
+            compacted_turns: number
+            saved_tokens: number
+          }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/compact`, {
+            method: 'POST',
+            body: JSON.stringify({
+              agent_id: agent?.id || '',
+              model_provider_id: modelProviderId || '',
+              focus: compactCmd.focus,
+            }),
+          })
+          if (!res.compacted) {
+            showToast(res.message || '当前历史对话较短，无需压缩')
+          } else {
+            const evRes = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/events`)
+            onEventsChange(evRes.items || [])
+            showToast(`已压缩 ${res.compacted_turns} 轮较早历史，节省约 ${formatTokenCount(res.saved_tokens)} Tokens`)
+            onCompleted?.()
+          }
+        } catch (e: any) {
+          showToast('上下文压缩失败：' + (e?.message || '请稍后重试'))
+        } finally {
+          setRunning(false)
+        }
+        return
+      }
+      if (/^\/plan$/i.test(text)) {
+        setPrompt('')
+        setPickerMode('none')
+        setPermMode('plan_only')
+        showToast('已切换为「只读规划」模式：助手仅查阅分析与制定方案，不执行写入')
+        return
+      }
+      if (/^\/ask$/i.test(text)) {
+        setPrompt('')
+        setPickerMode('none')
+        setPermMode('confirm_writes')
+        showToast('已切换为「写入确认」模式：运行脚本、修改文件或文档前均会弹出确认卡')
+        return
+      }
+      if (/^\/auto$/i.test(text)) {
+        setPrompt('')
+        setPickerMode('none')
+        setPermMode('default_safe')
+        showToast('已切换为「智能安全」模式：常规只读与沙箱自动执行，标记需确认的技能与高危操作暂停')
+        return
+      }
+    }
+
     const effectiveText = text || '请帮我解读这张图片里的关键信息。'
     setRunning(true)
+    setLiveStep({ step: 1, maxSteps: maxStepsOverride || agent?.max_iterations || 12 })
     setPickerMode('none')
     setRetryModelIdx(null)
     if (!overridePrompt) setPrompt('')
@@ -1027,6 +1273,7 @@ export default function AgentChatPanel({
           permission_mode: permMode,
           thinking_effort: thinkingEffort,
           enable_web_search: webSearchEnabled,
+          max_steps_override: maxStepsOverride || 0,
         }),
       })
       if (!res.ok) {
@@ -1065,6 +1312,24 @@ export default function AgentChatPanel({
             setPendingSteers((prev) => prev.filter((s) => s !== parsed.content))
             onEventsChange((prev) => [...prev, parsed])
           } else if (parsed.type !== 'user') {
+            const evStep = Number(parsed.metadata?.step || 0)
+            const evMax = Number(parsed.metadata?.max_steps || 0)
+            if (parsed.type === 'tool_call') {
+              const tName = parsed.content || String(parsed.metadata?.tool || '')
+              setLiveStep((prev) => ({
+                step: evStep || prev?.step || 1,
+                maxSteps: evMax || prev?.maxSteps || maxStepsOverride || agent?.max_iterations || 12,
+                activeTool: tName,
+              }))
+            } else if (parsed.type === 'tool_result') {
+              setLiveStep((prev) => (prev ? { ...prev, activeTool: undefined } : prev))
+            } else if (evStep > 0) {
+              setLiveStep((prev) => ({
+                step: evStep,
+                maxSteps: evMax || prev?.maxSteps || maxStepsOverride || agent?.max_iterations || 12,
+                activeTool: undefined,
+              }))
+            }
             if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
               setStreamingText('')
             }
@@ -1077,10 +1342,12 @@ export default function AgentChatPanel({
       }
       setStreamingText('')
       setStreamingThinking('')
+      setLiveStep(null)
       onCompleted?.()
     } catch (err: any) {
       setStreamingText('')
       setStreamingThinking('')
+      setLiveStep(null)
       if (err?.name !== 'AbortError') {
         onEventsChange((prev) => [
           ...prev,
@@ -1091,6 +1358,7 @@ export default function AgentChatPanel({
       abortRef.current = null
       streamingSessionRef.current = null
       setPendingSteers([])
+      setLiveStep(null)
       setRunning(false)
     }
   }
@@ -1201,9 +1469,10 @@ export default function AgentChatPanel({
       if (!canvasArchiveKbId && allKBs.length > 0) setCanvasArchiveKbId(allKBs[0].id)
       const defaultMode: 'split' | 'modal' = compact ? 'modal' : 'split'
       if (isHtmlFile(fn)) {
-        const blobUrl = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
+        const htmlText = await fetchTextWithAuth(`${downloadUrl}?inline=1`)
+        setHtmlPreviewTab('render')
         setPreviewMode(defaultMode)
-        setPreviewUrl({ artId, title: fn, kind: 'html', url: blobUrl, revokeOnClose: true, downloadUrl })
+        setPreviewUrl({ artId, title: fn, kind: 'html', text: htmlText, downloadUrl })
       } else if (isPdfFile(fn)) {
         const blobUrl = await fetchBlobUrlWithAuth(`${downloadUrl}?inline=1`)
         setPreviewMode(defaultMode)
@@ -1290,6 +1559,28 @@ export default function AgentChatPanel({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            {p.kind === 'html' && (
+              <div className="inline-flex rounded-lg border border-black/[0.08] bg-[#F4F5F7] p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setHtmlPreviewTab('render')}
+                  className={`rounded-md px-2 py-1 font-medium transition ${
+                    htmlPreviewTab === 'render' ? 'bg-white text-[#18181B] shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                  }`}
+                >
+                  网页
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHtmlPreviewTab('source')}
+                  className={`rounded-md px-2 py-1 font-medium transition ${
+                    htmlPreviewTab === 'source' ? 'bg-white text-[#18181B] shadow-2xs' : 'text-[#71717A] hover:text-[#18181B]'
+                  }`}
+                >
+                  源码
+                </button>
+              </div>
+            )}
             {p.artId && allKBs.length > 0 && (
               <button
                 type="button"
@@ -1480,7 +1771,24 @@ export default function AgentChatPanel({
         </div>
       )
     }
-    return <iframe src={p.url} title={p.title} sandbox="allow-scripts" className="flex-1 bg-white" />
+    if (p.kind === 'html') {
+      if (htmlPreviewTab === 'source') {
+        return (
+          <div className="min-h-0 flex-1 overflow-auto bg-white p-4">
+            <HighlightedCodeBlock lang="html" code={p.text || ''} />
+          </div>
+        )
+      }
+      return (
+        <iframe
+          srcDoc={p.text || ''}
+          title={p.title}
+          sandbox="allow-scripts allow-forms"
+          className="h-full min-h-0 w-full flex-1 border-0 bg-white"
+        />
+      )
+    }
+    return <iframe src={p.url} title={p.title} sandbox="allow-scripts" className="h-full min-h-0 w-full flex-1 border-0 bg-white" />
   }
 
   return (
@@ -1944,8 +2252,20 @@ export default function AgentChatPanel({
                     </div>
                   )
                 }
+                if (b.kind === 'compaction') {
+                  return <CompactionDividerCard key={idx} content={b.content} meta={b.meta} />
+                }
                 if (b.kind === 'approval') {
-                  return <ApprovalCard key={idx} content={b.content} meta={b.meta} onResolved={onCompleted} />
+                  return (
+                    <ApprovalCard
+                      key={idx}
+                      sessionId={sessionId}
+                      content={b.content}
+                      meta={b.meta}
+                      onResolved={onCompleted}
+                      onResume={(rp) => handleSend(rp)}
+                    />
+                  )
                 }
                 if (b.kind === 'error') {
                   return (
@@ -1996,24 +2316,105 @@ export default function AgentChatPanel({
                         onImageClick={(src, alt) => setLightbox({ src, alt })}
                       />
 
-                      {/* Interactive Clarification Quick-Reply Chips */}
-                      {b.meta?.ask_user && Array.isArray(b.meta.ask_user.options) && b.meta.ask_user.options.length > 0 && (
-                        <div className="mt-3 rounded-xl border border-black/[0.08] bg-[#F8F9FA] p-3">
-                          <div className="mb-2 text-[12px] font-medium text-[#52525B]">
-                            你可以直接点选，或在下方补充说明：
+                      {/* Interactive Clarification Quick-Reply Chips + Inline Custom Answer */}
+                      {b.meta?.ask_user && (
+                        <div className="mt-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-3">
+                          <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-[#0B7A56]">
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>你可以直接点选，或在下方输入自定义补充：</span>
                           </div>
-                          <div className="flex flex-wrap gap-2">
-                            {(b.meta.ask_user.options as string[]).map((opt, oi) => (
-                              <button
-                                key={oi}
-                                type="button"
-                                disabled={running}
-                                onClick={() => handleSend(`我选择：${opt}`)}
-                                className="rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
-                              >
-                                {opt}
-                              </button>
-                            ))}
+                          {Array.isArray(b.meta.ask_user.options) && b.meta.ask_user.options.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              {(b.meta.ask_user.options as string[]).map((opt, oi) => (
+                                <button
+                                  key={oi}
+                                  type="button"
+                                  disabled={running}
+                                  onClick={() => handleSend(`我选择：${opt}`)}
+                                  className="rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] transition hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
+                                >
+                                  {opt}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <div className="mt-2.5 flex items-center gap-2">
+                            <input
+                              type="text"
+                              aria-label="输入自定义补充回复"
+                              disabled={running}
+                              value={askCustomDrafts[idx] || ''}
+                              onChange={(e) =>
+                                setAskCustomDrafts((prev) => ({ ...prev, [idx]: e.target.value }))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && (askCustomDrafts[idx] || '').trim()) {
+                                  e.preventDefault()
+                                  const reply = (askCustomDrafts[idx] || '').trim()
+                                  setAskCustomDrafts((prev) => ({ ...prev, [idx]: '' }))
+                                  handleSend(reply)
+                                }
+                              }}
+                              placeholder="或直接输入你的要求，回车继续..."
+                              className="h-8 flex-1 rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none disabled:opacity-50"
+                            />
+                            <button
+                              type="button"
+                              disabled={running || !(askCustomDrafts[idx] || '').trim()}
+                              onClick={() => {
+                                const reply = (askCustomDrafts[idx] || '').trim()
+                                if (!reply) return
+                                setAskCustomDrafts((prev) => ({ ...prev, [idx]: '' }))
+                                handleSend(reply)
+                              }}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-xs font-medium text-white transition hover:bg-[#0A7C57] disabled:bg-black/[0.08] disabled:text-[#A1A1AA]"
+                            >
+                              <Send className="h-3 w-3" />
+                              回复
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Max Iterations Reached — One-Click Continue Bar */}
+                      {Boolean(b.meta?.max_steps_reached) && !compact && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/55 px-3.5 py-2.5 text-xs">
+                          <div className="flex items-center gap-2 text-amber-900">
+                            <Zap className="h-4 w-4 shrink-0 text-amber-600" />
+                            <span>
+                              已达到本次最大循环轮数上限（{Number(b.meta?.steps || agent?.max_iterations || 12)} 轮），以上为当前阶段进展。
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={running}
+                              onClick={() =>
+                                handleSend(
+                                  '请承接上面的阶段性成果，继续推进尚未完成的步骤，直到给出最终结果。',
+                                  undefined,
+                                  Number(b.meta?.suggested_extra_steps || 5),
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0A7C57] disabled:opacity-50"
+                            >
+                              <Play className="h-3 w-3 fill-current" />
+                              继续执行 +{Number(b.meta?.suggested_extra_steps || 5)} 轮
+                            </button>
+                            <button
+                              type="button"
+                              disabled={running}
+                              onClick={() =>
+                                handleSend(
+                                  '请承接上面的阶段性成果，继续推进尚未完成的步骤，直到给出最终结果。',
+                                  undefined,
+                                  10,
+                                )
+                              }
+                              className="rounded-lg border border-amber-300/80 bg-white px-2.5 py-1.5 text-xs font-medium text-amber-900 transition hover:bg-amber-50 disabled:opacity-50"
+                            >
+                              +10 轮
+                            </button>
                           </div>
                         </div>
                       )}
@@ -2281,6 +2682,14 @@ export default function AgentChatPanel({
                                       <span className="text-[#8E95A2]">积分消耗</span>
                                       <span>{Number(b.doneMeta.cost_credits || 0).toFixed(4)}</span>
                                     </div>
+                                    {Number(b.doneMeta.steps || 0) > 0 && (
+                                      <div className="flex justify-between gap-2">
+                                        <span className="text-[#8E95A2]">自主轮次</span>
+                                        <span className="font-mono">
+                                          {Number(b.doneMeta.steps)} / {Number(b.doneMeta.max_steps || agent?.max_iterations || 12)} 轮
+                                        </span>
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
                               )}
@@ -2350,9 +2759,22 @@ export default function AgentChatPanel({
             )}
 
             {running && !streamingText && !streamingThinking && (
-              <div className="flex items-center gap-2 pl-8 text-[12.5px] text-[#71717A]">
+              <div className="flex flex-wrap items-center gap-2 pl-8 text-[12.5px] text-[#71717A]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9468]" />
-                <span>思考中...</span>
+                {liveStep ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-0.5 font-mono text-[11px] font-medium text-[#0B7A56]">
+                      第 {liveStep.step} / {liveStep.maxSteps} 轮
+                    </span>
+                    <span>
+                      {liveStep.activeTool
+                        ? `正在${TOOL_BADGE_MAP[liveStep.activeTool]?.label || liveStep.activeTool}...`
+                        : '正在自主规划与分析...'}
+                    </span>
+                  </>
+                ) : (
+                  <span>思考中...</span>
+                )}
               </div>
             )}
 
@@ -2678,6 +3100,41 @@ export default function AgentChatPanel({
                   })()
                 ) : pickerMode === 'command' ? (
                   <div className="space-y-1">
+                    {[
+                      { cmd: '/compact', desc: '手动四段式压缩较早对话历史，释放上下文窗口（可附保留重点）', tag: '上下文' },
+                      { cmd: '/plan', desc: '切到只读规划模式：仅检索与分析方案，禁止写入与改文件', tag: '模式' },
+                      { cmd: '/ask', desc: '切到写入确认模式：运行脚本、改文件、写文档前均弹窗确认', tag: '模式' },
+                      { cmd: '/auto', desc: '切到智能安全模式：默认平衡放行，高危与受控技能需确认', tag: '模式' },
+                    ]
+                      .filter((item) => {
+                        const kw = pickerFilter.trim().toLowerCase()
+                        return !kw || item.cmd.includes(kw) || item.desc.toLowerCase().includes(kw)
+                      })
+                      .map((item) => (
+                        <button
+                          key={item.cmd}
+                          type="button"
+                          onClick={() => {
+                            if (item.cmd === '/compact') {
+                              setPrompt('/compact ')
+                            } else {
+                              setPrompt(item.cmd)
+                            }
+                            setPickerMode('none')
+                            setPickerFilter('')
+                            promptTextareaRef.current?.focus()
+                          }}
+                          className="flex w-full items-center justify-between rounded-lg bg-[#F6FBF9]/70 px-2.5 py-2 text-left transition hover:bg-[#EEF7F3]"
+                        >
+                          <div className="min-w-0 pr-2">
+                            <span className="font-mono font-semibold text-[#0B7A56]">{item.cmd}</span>
+                            <span className="ml-2 text-[#52525B]">{item.desc}</span>
+                          </div>
+                          <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                            {item.tag}
+                          </span>
+                        </button>
+                      ))}
                     {allCommands
                       .filter((c) => {
                         const kw = pickerFilter.trim().toLowerCase()
@@ -3029,42 +3486,71 @@ export default function AgentChatPanel({
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  {!compact &&
-                    (canEnableFullAccess ? (
+                  {!compact && (
+                    <div
+                      className="inline-flex items-center rounded-lg border border-black/[0.08] bg-[#F8F9FA] p-0.5 text-[11px]"
+                      role="group"
+                      aria-label="助手执行确认模式"
+                    >
                       <button
                         type="button"
-                        onClick={() => {
-                          if (permMode === 'default_safe') setConfirmFullModal(true)
-                          else setPermMode('default_safe')
-                        }}
-                        title={permMode === 'full_access' ? '点击切回安全模式' : '当前为默认安全模式，重要操作需确认'}
-                        className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] transition ${
-                          permMode === 'full_access'
-                            ? 'bg-amber-50 font-medium text-amber-800 hover:bg-amber-100'
-                            : 'text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#52525B]'
+                        onClick={() => setPermMode('plan_only')}
+                        title="只读规划模式（/plan）：只检索分析与出方案，不运行脚本也不改文件"
+                        className={`inline-flex h-6 items-center gap-1 rounded-md px-2 transition ${
+                          permMode === 'plan_only'
+                            ? 'bg-white font-medium text-indigo-700 shadow-xs'
+                            : 'text-[#71717A] hover:text-[#18181B]'
                         }`}
                       >
-                        {permMode === 'full_access' ? (
-                          <>
-                            <ShieldAlert className="h-3.5 w-3.5" />
-                            <span>完全访问</span>
-                          </>
-                        ) : (
-                          <>
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">安全模式</span>
-                          </>
-                        )}
+                        <ClipboardList className="h-3 w-3" />
+                        <span className="hidden sm:inline">规划</span>
                       </button>
-                    ) : (
-                      <span
-                        title="默认安全模式（重要操作需管理员确认）"
-                        className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] text-[#A1A1AA]"
+                      <button
+                        type="button"
+                        onClick={() => setPermMode('confirm_writes')}
+                        title="写入确认模式（/ask）：运行脚本、改文件、写文档前均暂停弹出确认卡"
+                        className={`inline-flex h-6 items-center gap-1 rounded-md px-2 transition ${
+                          permMode === 'confirm_writes'
+                            ? 'bg-white font-medium text-amber-800 shadow-xs'
+                            : 'text-[#71717A] hover:text-[#18181B]'
+                        }`}
                       >
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        <span className="hidden sm:inline">安全模式</span>
-                      </span>
-                    ))}
+                        <Hand className="h-3 w-3" />
+                        <span className="hidden sm:inline">确认</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPermMode('default_safe')}
+                        title="智能安全模式（/auto）：默认平衡放行，标记需确认的技能与高危 MCP 暂停"
+                        className={`inline-flex h-6 items-center gap-1 rounded-md px-2 transition ${
+                          permMode === 'default_safe'
+                            ? 'bg-white font-medium text-[#0B7A56] shadow-xs'
+                            : 'text-[#71717A] hover:text-[#18181B]'
+                        }`}
+                      >
+                        <ShieldCheck className="h-3 w-3" />
+                        <span className="hidden sm:inline">智能</span>
+                      </button>
+                      {canEnableFullAccess && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (permMode === 'full_access') setPermMode('default_safe')
+                            else setConfirmFullModal(true)
+                          }}
+                          title="管理员完全访问模式：减少常规确认拦截（谨慎开启）"
+                          className={`inline-flex h-6 items-center gap-1 rounded-md px-2 transition ${
+                            permMode === 'full_access'
+                              ? 'bg-amber-100 font-medium text-amber-900 shadow-xs'
+                              : 'text-[#8E95A2] hover:text-amber-700'
+                          }`}
+                        >
+                          <ShieldAlert className="h-3 w-3" />
+                          <span className="hidden md:inline">全权</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {running ? (
                     <div className="flex shrink-0 items-center gap-1.5">
@@ -3109,7 +3595,7 @@ export default function AgentChatPanel({
 
       {/* Docked Side-by-Side Split-Screen Artifact Canvas (Desktop >= lg) */}
       {previewUrl && previewMode === 'split' && (
-        <aside className="hidden w-[48%] min-w-[420px] max-w-[760px] shrink-0 flex-col border-l border-black/[0.08] bg-white shadow-sm lg:flex">
+        <aside className="hidden min-h-0 w-[48%] min-w-[420px] max-w-[760px] shrink-0 flex-col overflow-hidden border-l border-black/[0.08] bg-white shadow-sm lg:flex">
           {renderPreviewHeader(previewUrl, true)}
           {renderPreviewBody(previewUrl)}
         </aside>

@@ -524,9 +524,11 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
-		Approved   bool   `json:"approved"`
-		ReviewerID string `json:"reviewer_id"`
-		ReviewNote string `json:"review_note"`
+		Approved     bool   `json:"approved"`
+		ReviewerID   string `json:"reviewer_id"`
+		ReviewNote   string `json:"review_note"`
+		TrustSession bool   `json:"trust_session"`
+		Guidance     string `json:"guidance"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -544,7 +546,16 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "agent engine does not support approvals"})
 		return
 	}
-	res, err := eino.ResolveApproval(r.Context(), id, body.Approved, body.ReviewerID)
+	guidance := strings.TrimSpace(body.Guidance)
+	if guidance == "" {
+		guidance = strings.TrimSpace(body.ReviewNote)
+	}
+	res, err := eino.ResolveApprovalWithOptions(r.Context(), id, drivers.ApprovalDecisionOptions{
+		Approved:     body.Approved,
+		ReviewerID:   body.ReviewerID,
+		TrustSession: body.TrustSession,
+		Guidance:     guidance,
+	})
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return

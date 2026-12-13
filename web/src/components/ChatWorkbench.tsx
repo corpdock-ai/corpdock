@@ -31,6 +31,7 @@ import {
   downloadWithAuth,
 } from '../lib/api'
 import AgentChatPanel from './AgentChatPanel'
+import ContextInspectorPopover from './ContextInspectorPopover'
 import SessionShareModal from './SessionShareModal'
 import { filterSessionEventsByQuery } from '../lib/sessionEventFilter'
 
@@ -159,23 +160,6 @@ export default function ChatWorkbench({
   const currentAgent = selectedAgentId ? agents.find((a) => a.id === selectedAgentId) : agents[0]
   const chatModels = models.filter((m) => !m.model_type || m.model_type === 'chat')
   const defaultChatModel = chatModels.find((m) => m.is_default) || chatModels[0]
-  const activeChatModel = chatModels.find((m) => m.id === selectedModelId) || defaultChatModel
-  const maxContextTokens = activeChatModel?.capabilities?.max_context_tokens || 128000
-  const estimatedContextTokens = (() => {
-    let lastPrompt = 0
-    let fallbackChars = 0
-    for (const ev of events) {
-      if (ev.type === 'done' && ev.metadata) {
-        const pt = Number(ev.metadata.prompt_tokens || 0)
-        const ct = Number(ev.metadata.completion_tokens || 0)
-        if (pt + ct > lastPrompt) lastPrompt = pt + ct
-      }
-      if (ev.content) fallbackChars += ev.content.length
-    }
-    if (lastPrompt > 0) return lastPrompt
-    return Math.round(fallbackChars * 0.65)
-  })()
-  const contextPct = Math.min(100, Math.round((estimatedContextTokens / Math.max(1000, maxContextTokens)) * 100))
   const sessionUsage = (() => {
     let totalTokens = 0
     let totalCredits = 0
@@ -607,21 +591,18 @@ export default function ChatWorkbench({
                 <span className="text-[#0B7A56]">¥{sessionUsage.estCNY.toFixed(3)}</span>
               </span>
             )}
-            {estimatedContextTokens > 0 && contextPct >= 40 && (
-              <div
-                className="hidden items-center gap-1.5 rounded-lg bg-[#F8F9FA] px-2 py-1 sm:inline-flex"
-                title={`当前对话长度占用约 ${contextPct}%，接近上限时会自动整理压缩`}
-              >
-                <span className="h-1.5 w-10 overflow-hidden rounded-full bg-black/[0.08]">
-                  <span
-                    className={`block h-full rounded-full transition-all ${
-                      contextPct >= 80 ? 'bg-rose-500' : contextPct >= 60 ? 'bg-amber-500' : 'bg-[#0D9468]'
-                    }`}
-                    style={{ width: `${Math.max(4, contextPct)}%` }}
-                  />
-                </span>
-                <span className="text-[10.5px] text-[#71717A]">{contextPct}%</span>
-              </div>
+            {activeSessionId && (
+              <ContextInspectorPopover
+                sessionId={activeSessionId}
+                agentId={currentAgent?.id}
+                modelProviderId={selectedModelId}
+                refreshKey={events.length}
+                onCompacted={() => {
+                  if (activeSessionId) {
+                    openSession(activeSessionId, currentAgent?.id)
+                  }
+                }}
+              />
             )}
             {(events.length > 0 || activeSessionId) && (
               <>

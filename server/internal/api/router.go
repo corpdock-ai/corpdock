@@ -115,6 +115,10 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/sessions/{id}/fork", s.handleForkSession)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/rewind", s.handleRewindSession)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/events", s.handleSessionEvents)
+	mux.HandleFunc("GET /api/v1/sessions/{id}/context-stats", s.handleGetSessionContextStats)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/compact", s.handleCompactSession)
+	mux.HandleFunc("POST /api/v1/sessions/{id}/confirm-action", s.handleConfirmSessionAction)
+	mux.HandleFunc("DELETE /api/v1/sessions/{id}/trusted-tools", s.handleResetSessionTrustedTools)
 	mux.HandleFunc("GET /api/v1/sessions/{id}/export", s.handleExportSession)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/archive-to-kb", s.handleArchiveSessionToKB)
 	mux.HandleFunc("POST /api/v1/sessions/{id}/share", s.handleCreateSessionShare)
@@ -562,6 +566,7 @@ type chatStreamReq struct {
 	PermissionMode      string   `json:"permission_mode"`
 	ThinkingEffort      string   `json:"thinking_effort"`
 	EnableWebSearch     *bool    `json:"enable_web_search"`
+	MaxStepsOverride    int      `json:"max_steps_override"`
 }
 
 func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
@@ -641,6 +646,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		PermissionMode:      req.PermissionMode,
 		ThinkingEffort:      req.ThinkingEffort,
 		EnableWebSearch:     req.EnableWebSearch,
+		MaxStepsOverride:    req.MaxStepsOverride,
 	})
 	if err != nil {
 		runCancel()
