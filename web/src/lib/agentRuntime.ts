@@ -123,7 +123,7 @@ export const APPROVAL_POLICY_PRESETS = [
   },
   {
     id: 'confirm_writes',
-    label: '写入全确认（类 Claude Code）',
+    label: '写入全确认（严格受控）',
     desc: '所有沙箱脚本执行、文件写入、团队文档修改前均暂停并弹出交互确认卡，支持「本会话免确认」。',
   },
   {

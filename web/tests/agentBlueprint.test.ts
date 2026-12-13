@@ -28,14 +28,28 @@ test('parseAgentBlueprint round-trips serialized blueprint cleanly', () => {
     sandbox_enabled: false,
     avatar_color: '#1D4ED8',
     temperature: 0.4,
-    max_steps: 8,
+    max_steps: 20,
+    approval_policy: 'confirm_writes',
+    require_approval_tools: ['sandbox_bash', 'wiki_write_page'],
+    compaction_threshold_pct: 80,
+    keep_recent_turns: 6,
+    tool_output_max_chars: 12000,
+    tool_timeout_sec: 120,
+    enable_loop_guard: true,
   })
   const res = parseAgentBlueprint(JSON.stringify(bp))
   assert.equal(res.ok, true)
   if (res.ok) {
     assert.equal(res.payload.name, '销售标书助手')
     assert.equal(res.payload.avatar_color, '#1D4ED8')
-    assert.equal(res.payload.max_steps, 8)
+    assert.equal(res.payload.max_steps, 20)
+    assert.equal(res.payload.approval_policy, 'confirm_writes')
+    assert.deepEqual(res.payload.require_approval_tools, ['sandbox_bash', 'wiki_write_page'])
+    assert.equal(res.payload.compaction_threshold_pct, 80)
+    assert.equal(res.payload.keep_recent_turns, 6)
+    assert.equal(res.payload.tool_output_max_chars, 12000)
+    assert.equal(res.payload.tool_timeout_sec, 120)
+    assert.equal(res.payload.enable_loop_guard, true)
   }
 })
 

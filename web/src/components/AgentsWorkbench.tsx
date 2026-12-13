@@ -9,14 +9,18 @@ import {
   YAxis,
 } from 'recharts'
 import {
+  Archive,
   ArrowLeft,
   Bot,
   Check,
+  Clock,
   Copy,
   Download,
+  Gauge,
   GitBranch,
   GitCompare,
   Globe,
+  Hand,
   Info,
   Loader2,
   Plus,
@@ -24,6 +28,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Star,
@@ -46,6 +51,11 @@ import {
   formatMs,
 } from '../lib/api'
 import { parseAgentBlueprint, serializeAgentBlueprint } from '../lib/agentBlueprint'
+import {
+  APPROVAL_POLICY_PRESETS,
+  MAX_ITERATION_PRESETS,
+  MUTATING_TOOL_OPTIONS,
+} from '../lib/agentRuntime'
 import { applyCanaryPreset, computeTrafficSum } from '../lib/traceAnalytics'
 import { ENTERPRISE_PROMPT_SNIPPETS, appendGuardrailSnippet } from '../lib/promptGuardrails'
 import AgentChatPanel from './AgentChatPanel'
@@ -202,7 +212,7 @@ export default function AgentsWorkbench({
 
   // Detail View state
   const [detailTab, setDetailTab] = useState<'config' | 'versions' | 'channels' | 'access' | 'monitor'>('config')
-  const [configSubTab, setConfigSubTab] = useState<'basic' | 'caps' | 'tools' | 'sandbox'>('basic')
+  const [configSubTab, setConfigSubTab] = useState<'basic' | 'caps' | 'tools' | 'runtime' | 'sandbox'>('basic')
 
   // Editable agent form
   const selectedAgent = agents.find((a) => a.id === selectedId) || null
@@ -216,7 +226,14 @@ export default function AgentsWorkbench({
   const [editKBs, setEditKBs] = useState<string[]>([])
   const [editChannels, setEditChannels] = useState<string[]>([])
   const [editEnabledTools, setEditEnabledTools] = useState<string[]>([])
-  const [editMaxIter, setEditMaxIter] = useState(10)
+  const [editMaxIter, setEditMaxIter] = useState(12)
+  const [editApprovalPolicy, setEditApprovalPolicy] = useState<'auto_safe' | 'confirm_writes' | 'auto_all'>('auto_safe')
+  const [editRequireApprovalTools, setEditRequireApprovalTools] = useState<string[]>([])
+  const [editCompactionThreshold, setEditCompactionThreshold] = useState(75)
+  const [editKeepRecentTurns, setEditKeepRecentTurns] = useState(4)
+  const [editToolOutputMaxChars, setEditToolOutputMaxChars] = useState(6000)
+  const [editToolTimeoutSec, setEditToolTimeoutSec] = useState(60)
+  const [editEnableLoopGuard, setEditEnableLoopGuard] = useState(true)
   const [editRAGTopK, setEditRAGTopK] = useState(6)
   const [editRerankMode, setEditRerankMode] = useState('auto')
   const [editEnableHyDE, setEditEnableHyDE] = useState(false)
@@ -273,7 +290,14 @@ export default function AgentsWorkbench({
     setEditKBs(selectedAgent.kb_ids || [])
     setEditChannels(selectedAgent.channels || ['web'])
     setEditEnabledTools(selectedAgent.enabled_tools || [])
-    setEditMaxIter(selectedAgent.max_iterations || 10)
+    setEditMaxIter(selectedAgent.max_iterations || 12)
+    setEditApprovalPolicy((selectedAgent.approval_policy as any) || 'auto_safe')
+    setEditRequireApprovalTools(selectedAgent.require_approval_tools || [])
+    setEditCompactionThreshold(selectedAgent.compaction_threshold_pct || 75)
+    setEditKeepRecentTurns(selectedAgent.keep_recent_turns || 4)
+    setEditToolOutputMaxChars(selectedAgent.tool_output_max_chars || 6000)
+    setEditToolTimeoutSec(selectedAgent.tool_timeout_sec || 60)
+    setEditEnableLoopGuard(selectedAgent.enable_loop_guard !== false)
     setEditRAGTopK(selectedAgent.rag_top_k || 6)
     setEditRerankMode(selectedAgent.rerank_mode || 'auto')
     setEditEnableHyDE(!!selectedAgent.enable_hyde)
@@ -363,13 +387,20 @@ export default function AgentsWorkbench({
         channels: editChannels,
         enabled_tools: editEnabledTools,
         max_iterations: editMaxIter,
+        approval_policy: editApprovalPolicy,
+        require_approval_tools: editRequireApprovalTools,
+        compaction_threshold_pct: editCompactionThreshold,
+        keep_recent_turns: editKeepRecentTurns,
+        tool_output_max_chars: editToolOutputMaxChars,
+        tool_timeout_sec: editToolTimeoutSec,
+        enable_loop_guard: editEnableLoopGuard,
         rag_top_k: editRAGTopK,
         rerank_mode: editRerankMode,
         enable_hyde: editEnableHyDE,
       }),
     })
     onReload()
-    flash(`Agent 配置、${toolCatalog.length || 33} 工具白名单与 RAG 参数已保存并实时生效`)
+    flash('助手配置、运行与人工确认策略及上下文参数已保存并实时生效')
   }
 
   async function handlePublishVersion() {
@@ -526,6 +557,7 @@ export default function AgentsWorkbench({
                     method: 'POST',
                     body: JSON.stringify({
                       ...parsed.payload,
+                      max_iterations: parsed.payload.max_steps || 12,
                       allowed_dept_ids: ['dept-root'],
                     }),
                   })
@@ -805,7 +837,10 @@ export default function AgentsWorkbench({
                         <button
                           type="button"
                           onClick={() => {
-                            const bp = serializeAgentBlueprint(ag)
+                            const bp = serializeAgentBlueprint({
+                              ...ag,
+                              max_steps: ag.max_iterations,
+                            })
                             const blob = new Blob([JSON.stringify(bp, null, 2)], { type: 'application/json;charset=utf-8' })
                             const url = URL.createObjectURL(blob)
                             const a = document.createElement('a')
@@ -1245,6 +1280,7 @@ export default function AgentsWorkbench({
                   { id: 'basic', label: '基础配置' },
                   { id: 'caps', label: '技能与知识库' },
                   { id: 'tools', label: `内置工具 (${editEnabledTools.length === 0 ? '全放行' : editEnabledTools.length})` },
+                  { id: 'runtime', label: '运行与上下文' },
                   { id: 'sandbox', label: '网络与沙箱' },
                 ].map((st) => (
                   <button
@@ -1465,16 +1501,16 @@ export default function AgentsWorkbench({
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                       <label htmlFor="ag-max-iter" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-                        最大自主步数（2–20）
+                        最大自主步数（2–30）
                       </label>
                       <input
                         id="ag-max-iter"
                         name="agent_max_iter"
                         type="number"
                         min={2}
-                        max={20}
+                        max={30}
                         value={editMaxIter}
-                        onChange={(e) => setEditMaxIter(Math.min(20, Math.max(2, Number(e.target.value) || 10)))}
+                        onChange={(e) => setEditMaxIter(Math.min(30, Math.max(2, Number(e.target.value) || 12)))}
                         className="h-8 w-full rounded-lg border border-[#EAECEF] bg-white px-2.5 font-mono text-xs"
                       />
                     </div>
@@ -1660,6 +1696,253 @@ export default function AgentsWorkbench({
                     </div>
                   )
                 })}
+              </div>
+            )}
+
+            {configSubTab === 'runtime' && (
+              <div className="space-y-4 text-xs">
+                {/* 1. Max Iterations & Continuation */}
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                      <Gauge className="h-4 w-4 text-[#0D9468]" />
+                      <span>最大自主循环轮数</span>
+                    </div>
+                    <span className="rounded-full bg-[#EEF7F3] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#0B7A56]">
+                      当前上限：{editMaxIter} 轮
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#86909C]">
+                    控制单次对话中助手最多可连续思考并调用工具的轮次。达到上限不会报错中断，而是自动总结阶段性成果并在对话内提供「一键继续 +5 轮」按钮。
+                  </p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-4">
+                    {MAX_ITERATION_PRESETS.map((p) => {
+                      const active = editMaxIter === p.value
+                      return (
+                        <button
+                          key={p.value}
+                          type="button"
+                          onClick={() => setEditMaxIter(p.value)}
+                          className={`rounded-xl border p-2.5 text-left transition ${
+                            active
+                              ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                              : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#0D9468]/50'
+                          }`}
+                        >
+                          <div className="font-semibold">{p.label}</div>
+                          <div className="mt-0.5 text-[10.5px] opacity-80">{p.desc}</div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <div className="mt-3 flex items-center gap-3">
+                    <input
+                      id="ag-runtime-max-iter-slider"
+                      name="agent_runtime_max_iter"
+                      aria-label="最大自主循环轮数滑块"
+                      type="range"
+                      min={2}
+                      max={30}
+                      step={1}
+                      value={editMaxIter}
+                      onChange={(e) => setEditMaxIter(Number(e.target.value))}
+                      className="h-1.5 flex-1 cursor-pointer accent-[#0D9468]"
+                    />
+                    <span className="w-12 text-right font-mono text-xs font-semibold text-[#1D2129]">
+                      {editMaxIter} 轮
+                    </span>
+                  </div>
+                </div>
+
+                {/* 2. Human-in-the-Loop (HITL) Confirmation Policy */}
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                    <Hand className="h-4 w-4 text-amber-600" />
+                    <span>人工确认策略 (Human-in-the-Loop)</span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#86909C]">
+                    决定助手执行变更操作前何时暂停并弹出对话内确认卡（支持「同意并继续 / 本会话免确认 / 拒绝并给建议」）。在技能中心勾选「需人工确认」的技能始终优先暂停。
+                  </p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                    {APPROVAL_POLICY_PRESETS.map((pol) => {
+                      const active = editApprovalPolicy === pol.id
+                      return (
+                        <button
+                          key={pol.id}
+                          type="button"
+                          onClick={() => setEditApprovalPolicy(pol.id as any)}
+                          className={`rounded-xl border p-3 text-left transition ${
+                            active
+                              ? 'border-[#0D9468] bg-[#EEF7F3]'
+                              : 'border-[#EAECEF] bg-white hover:border-[#0D9468]/50'
+                          }`}
+                        >
+                          <div className={`font-semibold ${active ? 'text-[#0B7A56]' : 'text-[#1D2129]'}`}>
+                            {pol.label}
+                          </div>
+                          <div className="mt-1 text-[10.5px] leading-relaxed text-[#4E5969]">
+                            {pol.desc}
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  <div className="mt-3 border-t border-[#EAECEF] pt-3">
+                    <div className="mb-1.5 font-medium text-[#1D2129]">
+                      指定必须人工确认的内置工具（可选 · 已选 {editRequireApprovalTools.length} 项）
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {MUTATING_TOOL_OPTIONS.map((t) => {
+                        const checked = editRequireApprovalTools.includes(t.id)
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() =>
+                              setEditRequireApprovalTools(
+                                checked
+                                  ? editRequireApprovalTools.filter((x) => x !== t.id)
+                                  : [...editRequireApprovalTools, t.id],
+                              )
+                            }
+                            title={t.desc}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] transition ${
+                              checked
+                                ? 'border-amber-400 bg-amber-50 font-medium text-amber-900'
+                                : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-amber-300'
+                            }`}
+                          >
+                            <span>{t.label}</span>
+                            <span className="font-mono text-[9.5px] opacity-65">{t.id}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 3. Loop Guard & Tool Protections */}
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                    <ShieldCheck className="h-4 w-4 text-[#0D9468]" />
+                    <span>防死循环守卫与单步执行保护</span>
+                  </div>
+                  <label className="mt-2.5 flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-3.5 py-2.5">
+                    <div>
+                      <div className="font-medium text-[#1D2129]">开启智能循环守卫（推荐）</div>
+                      <div className="text-[11px] text-[#86909C]">
+                        自动检测完全相同参数反复调用或连续报错，先注入策略切换提示，多次无效后自动熔断，防止空烧 Token
+                      </div>
+                    </div>
+                    <input
+                      id="ag-enable-loop-guard"
+                      name="agent_enable_loop_guard"
+                      type="checkbox"
+                      checked={editEnableLoopGuard}
+                      onChange={(e) => setEditEnableLoopGuard(e.target.checked)}
+                      className="h-4 w-4 accent-[#0D9468]"
+                    />
+                  </label>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor="ag-tool-timeout" className="mb-1 flex items-center gap-1 text-[11px] font-medium text-[#4E5969]">
+                        <Clock className="h-3 w-3" />
+                        单次工具调用超时（秒）
+                      </label>
+                      <select
+                        id="ag-tool-timeout"
+                        name="agent_tool_timeout"
+                        value={editToolTimeoutSec}
+                        onChange={(e) => setEditToolTimeoutSec(Number(e.target.value))}
+                        className="h-8 w-full rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#1D2129]"
+                      >
+                        <option value={30}>30 秒（快速响应）</option>
+                        <option value={60}>60 秒（标准推荐）</option>
+                        <option value={120}>120 秒（大表格/复杂脚本）</option>
+                        <option value={180}>180 秒（深度数据处理）</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="ag-tool-max-chars" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
+                        单次工具输出截断上限（防撑爆上下文）
+                      </label>
+                      <select
+                        id="ag-tool-max-chars"
+                        name="agent_tool_max_chars"
+                        value={editToolOutputMaxChars}
+                        onChange={(e) => setEditToolOutputMaxChars(Number(e.target.value))}
+                        className="h-8 w-full rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs text-[#1D2129]"
+                      >
+                        <option value={3000}>3,000 字符（极简省 Token）</option>
+                        <option value={6000}>6,000 字符（标准平衡推荐）</option>
+                        <option value={12000}>12,000 字符（长文档与代码阅读）</option>
+                        <option value={20000}>20,000 字符（大上下文模型专用）</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 4. 3-Tier Context Window Compaction */}
+                <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-[#1D2129]">
+                      <Archive className="h-4 w-4 text-indigo-600" />
+                      <span>上下文窗口超限管理（三层渐进压缩）</span>
+                    </div>
+                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 font-mono text-[11px] font-medium text-indigo-700">
+                      达到 {editCompactionThreshold}% 自动压缩 · 保留近 {editKeepRecentTurns} 轮
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#86909C]">
+                    参考业界长程 Agent 最佳实践：1）超大工具输出先折叠截断；2）达到阈值时自动把较早对话提炼为「核心目标 / 关键决策 / 产物文件 / 待办事项」四段式记忆检查点；3）员工也可随时输入 <code className="rounded bg-white px-1">/compact</code> 手动整理。
+                  </p>
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <div className="mb-1 flex items-center justify-between text-[11px] font-medium text-[#4E5969]">
+                        <label htmlFor="ag-compaction-threshold">自动压缩触发阈值</label>
+                        <span className="font-mono font-semibold text-[#0B7A56]">{editCompactionThreshold}%</span>
+                      </div>
+                      <input
+                        id="ag-compaction-threshold"
+                        name="agent_compaction_threshold"
+                        type="range"
+                        min={55}
+                        max={90}
+                        step={5}
+                        value={editCompactionThreshold}
+                        onChange={(e) => setEditCompactionThreshold(Number(e.target.value))}
+                        className="h-1.5 w-full cursor-pointer accent-[#0D9468]"
+                      />
+                      <div className="mt-1 flex justify-between text-[10px] text-[#86909C]">
+                        <span>55%（更省钱）</span>
+                        <span>75%（推荐）</span>
+                        <span>90%（最大化原文）</span>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-medium text-[#4E5969]">
+                        压缩时完整保留的近期对话轮次
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[2, 4, 6, 8, 12].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => setEditKeepRecentTurns(n)}
+                            className={`rounded-lg border px-3 py-1 font-mono text-xs transition ${
+                              editKeepRecentTurns === n
+                                ? 'border-[#0D9468] bg-[#EEF7F3] font-semibold text-[#0B7A56]'
+                                : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#0D9468]/50'
+                            }`}
+                          >
+                            {n} 轮
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 

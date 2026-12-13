@@ -8,6 +8,7 @@ import {
   Download,
   FileCode2,
   FolderOpen,
+  Hand,
   Lock,
   Plus,
   RefreshCw,
@@ -138,6 +139,8 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
   const [envKey, setEnvKey] = useState('')
   const [envVal, setEnvVal] = useState('')
   const [ideDepts, setIdeDepts] = useState<string[]>(['dept-root'])
+  const [ideRequireApproval, setIdeRequireApproval] = useState(false)
+  const [ideApprovalPrompt, setIdeApprovalPrompt] = useState('')
 
   // Scan Report Modal
   const [scanModalSkill, setScanModalSkill] = useState<SkillItem | null>(null)
@@ -190,6 +193,8 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
     setActiveFilePath(first?.path || 'SKILL.md')
     setEditorText(first?.content || '')
     setIdeDepts(detail.allowed_dept_ids || ['dept-root'])
+    setIdeRequireApproval(Boolean(detail.require_approval))
+    setIdeApprovalPrompt(detail.approval_prompt || '')
   }
 
   function selectIDEFile(f: SkillFile) {
@@ -242,7 +247,11 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
 
   async function saveIDEScopeAndEnv() {
     if (!ideSkill) return
-    const payload: any = { allowed_dept_ids: ideDepts }
+    const payload: any = {
+      allowed_dept_ids: ideDepts,
+      require_approval: ideRequireApproval,
+      approval_prompt: ideApprovalPrompt.trim(),
+    }
     if (envKey.trim() && envVal.trim()) {
       payload.env_vars = { [envKey.trim()]: envVal.trim() }
     }
@@ -252,7 +261,11 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
     })
     setEnvKey('')
     setEnvVal('')
-    notify('技能可见范围与加密环境变量已更新')
+    notify(
+      ideRequireApproval
+        ? '技能可见范围、人工确认门禁（已开启）与加密变量已更新'
+        : '技能可见范围、人工确认门禁与加密变量已更新',
+    )
     await openSkillIDE(ideSkill)
     await loadAll()
     onReloadGlobal()
@@ -711,6 +724,15 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                                 {sk.name}
                               </button>
                               {sk.is_featured && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />}
+                              {sk.require_approval && (
+                                <span
+                                  title={sk.approval_prompt || '执行该技能前会暂停并等待用户人工确认'}
+                                  className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700"
+                                >
+                                  <Hand className="h-2.5 w-2.5" />
+                                  需确认
+                                </span>
+                              )}
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#86909C]">
                               <span>{sk.slug}</span>
@@ -1317,11 +1339,49 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                     </div>
                   </div>
 
+                  {/* Human-in-the-Loop Skill Confirmation Gate */}
+                  <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/35 p-3">
+                    <label className="flex cursor-pointer items-start justify-between gap-2">
+                      <div>
+                        <div className="flex items-center gap-1 font-semibold text-indigo-950">
+                          <Hand className="h-3.5 w-3.5 text-indigo-600" />
+                          <span>执行前需人工确认 (HITL)</span>
+                        </div>
+                        <div className="mt-0.5 text-[10.5px] leading-relaxed text-[#4E5969]">
+                          开启后，助手加载并执行此技能时会在对话中暂停，等待用户点「同意并继续」或「本会话免确认」。
+                        </div>
+                      </div>
+                      <input
+                        id="skills-ide-require-approval"
+                        name="ide_require_approval"
+                        type="checkbox"
+                        checked={ideRequireApproval}
+                        onChange={(e) => setIdeRequireApproval(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-[#0D9468]"
+                      />
+                    </label>
+                    {ideRequireApproval && (
+                      <div className="mt-2">
+                        <label htmlFor="skills-ide-approval-prompt" className="mb-1 block text-[10.5px] font-medium text-indigo-900">
+                          自定义确认卡片提示语（可选）
+                        </label>
+                        <input
+                          id="skills-ide-approval-prompt"
+                          name="ide_approval_prompt"
+                          value={ideApprovalPrompt}
+                          onChange={(e) => setIdeApprovalPrompt(e.target.value)}
+                          placeholder="如：该技能涉及对外报价或批量脚本，请核对参数后放行"
+                          className="h-8 w-full rounded-lg border border-indigo-200 bg-white px-2.5 text-[11px] text-[#1D2129] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none"
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     onClick={saveIDEScopeAndEnv}
                     className="w-full rounded-lg border border-[#0D9468] bg-white py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                   >
-                    保存权限范围与环境变量
+                    保存范围、确认门禁与环境变量
                   </button>
                 </div>
               </div>
