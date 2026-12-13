@@ -122,6 +122,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				path == "/api/v1/system/telemetry" ||
 				path == "/api/v1/enterprise/executive-summary" ||
 				path == "/api/v1/knowledge-bases/gaps" ||
+				path == "/api/v1/knowledge-bases/permission-matrix" ||
 				path == "/api/v1/security/compliance-report" ||
 				path == "/metrics" {
 				return false, "dept_admin", "企业审计、计费明细、技能统计、监控指标与系统诊断仅限部门主管或企业超级管理员查看"

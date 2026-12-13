@@ -96,6 +96,35 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
   const [toast, setToast] = useState('')
   const [reindexing, setReindexing] = useState(false)
   const [gapDrawerOpen, setGapDrawerOpen] = useState(false)
+  const [permMatrixOpen, setPermMatrixOpen] = useState(false)
+  const [permMatrixLoading, setPermMatrixLoading] = useState(false)
+  const [permMatrixData, setPermMatrixData] = useState<{
+    departments: Array<{ id: string; name: string }>
+    knowledge_bases: Array<{
+      id: string
+      name: string
+      kb_type: string
+      doc_count: number
+      chunk_count: number
+      is_company_wide: boolean
+      dept_access: Record<string, boolean>
+    }>
+    company_wide_count: number
+    isolated_count: number
+  } | null>(null)
+
+  async function openPermissionMatrix() {
+    setPermMatrixOpen(true)
+    setPermMatrixLoading(true)
+    try {
+      const res = await apiJSON<any>('/api/v1/knowledge-bases/permission-matrix')
+      setPermMatrixData(res)
+    } catch (e: any) {
+      notify('加载权限矩阵失败：' + (e?.message || '仅管理员可查看'))
+    } finally {
+      setPermMatrixLoading(false)
+    }
+  }
   const [healthModalOpen, setHealthModalOpen] = useState(false)
   const [gapCount, setGapCount] = useState(0)
   const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
@@ -3170,6 +3199,16 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
           {isAdmin && (
             <button
               type="button"
+              onClick={openPermissionMatrix}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 py-2 text-xs font-medium text-[#27272A] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+            >
+              <Lock className="h-3.5 w-3.5 text-[#0D9468]" />
+              权限矩阵
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
               onClick={() => setGapDrawerOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 py-2 text-xs font-medium text-[#27272A] transition hover:border-amber-300 hover:bg-amber-50/60"
             >
@@ -3488,6 +3527,125 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             }}
           />
         </Suspense>
+      )}
+
+      {/* Enterprise KB x Department RBAC Permission Audit Matrix Modal (Sprint 103) */}
+      {permMatrixOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
+          onClick={() => setPermMatrixOpen(false)}
+        >
+          <div
+            className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.06] px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0D9468]">
+                  <Lock className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="text-sm font-semibold text-[#18181B]">知识库 × 部门权限审计矩阵</div>
+                  <div className="text-[11px] text-[#71717A]">
+                    核验全员共享与部门硬隔离边界，支持一键导出合规审计 CSV
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadWithAuth(
+                      '/api/v1/knowledge-bases/permission-matrix?format=csv',
+                      `corpdock-kb-permissions-${new Date().toISOString().slice(0, 10)}.csv`,
+                    ).catch((e) => notify('导出失败：' + (e?.message || '')))
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  导出权限矩阵 CSV
+                </button>
+                <button
+                  type="button"
+                  aria-label="关闭权限审计矩阵"
+                  onClick={() => setPermMatrixOpen(false)}
+                  className="rounded-lg p-1.5 text-[#71717A] hover:bg-black/[0.04]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-auto p-5 text-xs">
+              {permMatrixLoading ? (
+                <div className="py-12 text-center text-[#8E95A2]">正在聚合知识库与部门权限矩阵...</div>
+              ) : !permMatrixData ? (
+                <div className="py-12 text-center text-[#8E95A2]">暂无权限矩阵数据</div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-[#EEF7F3] px-2.5 py-0.5 font-medium text-[#0B7A56]">
+                      全员共享：{permMatrixData.company_wide_count} 个库
+                    </span>
+                    <span className="rounded-full bg-amber-50 px-2.5 py-0.5 font-medium text-amber-800">
+                      部门隔离：{permMatrixData.isolated_count} 个库
+                    </span>
+                    <span className="text-[11px] text-[#71717A]">
+                      覆盖 {permMatrixData.departments.length} 个组织部门 · {permMatrixData.knowledge_bases.length} 个知识库
+                    </span>
+                  </div>
+                  <div className="overflow-x-auto rounded-xl border border-[#EAECEF]">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-[#EAECEF] bg-[#F8F9FA] text-[#52525B]">
+                        <tr>
+                          <th className="whitespace-nowrap px-3.5 py-2.5 font-medium">知识库</th>
+                          <th className="whitespace-nowrap px-3 py-2.5 font-medium">文档 / 切片</th>
+                          <th className="whitespace-nowrap px-3 py-2.5 font-medium">范围</th>
+                          {permMatrixData.departments.map((d) => (
+                            <th key={d.id} className="whitespace-nowrap px-3 py-2.5 text-center font-medium">
+                              {d.name}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F2F3F5]">
+                        {permMatrixData.knowledge_bases.map((kb) => (
+                          <tr key={kb.id} className="hover:bg-[#FAFAFB]">
+                            <td className="px-3.5 py-2.5 font-medium text-[#18181B]">{kb.name}</td>
+                            <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] text-[#71717A]">
+                              {kb.doc_count} 篇 · {kb.chunk_count} 片
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2.5">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                                  kb.is_company_wide
+                                    ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                                    : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {kb.is_company_wide ? '全员共享' : '部门隔离'}
+                              </span>
+                            </td>
+                            {permMatrixData.departments.map((d) => (
+                              <td key={d.id} className="px-3 py-2.5 text-center">
+                                {kb.dept_access?.[d.id] ? (
+                                  <span className="inline-flex rounded-md bg-[#EEF7F3] px-2 py-0.5 text-[10.5px] font-semibold text-[#0B7A56]">
+                                    ✓ 可读
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-[#C4C8D0]">— 隔离</span>
+                                )}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 10-Tab Knowledge Base Create / Edit Wizard Modal */}

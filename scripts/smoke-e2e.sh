@@ -1033,6 +1033,25 @@ check(
     f"status={c_mh102}",
 )
 
+# 16af. Sprint 103: Enterprise KB x Department RBAC Permission Audit Matrix (JSON & CSV)
+c_pm103_m, _, _ = http_req("GET", "/api/v1/knowledge-bases/permission-matrix", token=t_fin)
+check("member blocked viewing KB permission audit matrix -> 403", c_pm103_m == 403, f"got {c_pm103_m}")
+
+c_pm103_j, b_pm103_j, _ = http_req("GET", "/api/v1/knowledge-bases/permission-matrix", token=t_admin)
+pm103 = json.loads(b_pm103_j) if c_pm103_j == 200 else {}
+check(
+    "admin GET /api/v1/knowledge-bases/permission-matrix returns depts & KBs matrix -> 200",
+    c_pm103_j == 200 and isinstance(pm103.get("departments"), list) and isinstance(pm103.get("knowledge_bases"), list),
+    f"status={c_pm103_j}",
+)
+
+c_pm103_c, b_pm103_c, _ = http_req("GET", "/api/v1/knowledge-bases/permission-matrix?format=csv", token=t_admin)
+check(
+    "admin GET /api/v1/knowledge-bases/permission-matrix?format=csv returns UTF-8 BOM CSV -> 200",
+    c_pm103_c == 200 and "知识库名称" in b_pm103_c,
+    f"status={c_pm103_c}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
