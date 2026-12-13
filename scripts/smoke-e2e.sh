@@ -966,6 +966,25 @@ check(
     f"status={c_me97}",
 )
 
+# 16aa. Sprint 98: Server-Side Auditable Approvals Compliance Export (CSV & JSON)
+c_ap98_m, _, _ = http_req("GET", "/api/v1/approvals/export?format=json", token=t_fin)
+check("member blocked exporting approvals compliance log -> 403", c_ap98_m == 403, f"got {c_ap98_m}")
+
+c_ap98_j, b_ap98_j, _ = http_req("GET", "/api/v1/approvals/export?format=json", token=t_admin)
+ap98_j = json.loads(b_ap98_j) if c_ap98_j == 200 else {}
+check(
+    "admin GET /api/v1/approvals/export?format=json returns overdue_count & items -> 200",
+    c_ap98_j == 200 and isinstance(ap98_j.get("overdue_count"), int) and isinstance(ap98_j.get("items"), list),
+    f"status={c_ap98_j}",
+)
+
+c_ap98_c, b_ap98_c, _ = http_req("GET", "/api/v1/approvals/export?format=csv", token=t_admin)
+check(
+    "admin GET /api/v1/approvals/export?format=csv returns UTF-8 BOM CSV -> 200",
+    c_ap98_c == 200 and "审批单号" in b_ap98_c,
+    f"status={c_ap98_c}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

@@ -11,7 +11,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react'
-import { apiJSON } from '../lib/api'
+import { apiJSON, downloadWithAuth } from '../lib/api'
 
 interface ApprovalPolicyState {
   auto_approve_read_only: boolean
@@ -194,6 +194,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
   if (!open) return null
 
   const pendingItems = items.filter((a) => a.status === 'pending')
+  const overduePendingCount = pendingItems.filter((a) => formatWaitSLA(a.created_at, policy.sla_warning_minutes).urgent).length
   const q = searchQ.trim().toLowerCase()
   const visible = (filter === 'pending' ? pendingItems : items).filter((a) => {
     if (!q) return true
@@ -205,7 +206,15 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
     )
   })
 
-  function exportApprovalsCSV() {
+  async function exportApprovalsCSV() {
+    const fname = `corpdock-approvals-${new Date().toISOString().slice(0, 10)}.csv`
+    try {
+      await downloadWithAuth('/api/v1/approvals/export?format=csv', fname)
+      notify('已从服务端导出全量合规审批台账 CSV 并写入审计日志')
+      return
+    } catch {
+      // Fallback to client-side visible snapshot when running as member
+    }
     if (items.length === 0) {
       notify('暂无审批记录可导出')
       return
@@ -231,7 +240,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `corpdock-approvals-${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = fname
     a.click()
     URL.revokeObjectURL(url)
     notify(`已导出 ${items.length} 条合规审批台账 CSV`)
@@ -310,6 +319,16 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
             </button>
           </div>
         </div>
+
+        {/* SLA Overdue Escalation Banner */}
+        {overduePendingCount > 0 && (
+          <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-[11.5px] text-amber-900">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Clock className="h-3.5 w-3.5 text-amber-600" />
+              当前有 <strong>{overduePendingCount}</strong> 条审批已等待超过 {policy.sla_warning_minutes} 分钟 SLA 预警线，请尽快核准或驳回。
+            </span>
+          </div>
+        )}
 
         {/* Filter Bar */}
         <div className="space-y-2 border-b border-[#F2F3F5] bg-[#FAFAFB] px-5 py-2.5">
