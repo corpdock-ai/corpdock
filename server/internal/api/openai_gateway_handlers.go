@@ -276,6 +276,141 @@ func (s *Server) authenticateAPIKey(w http.ResponseWriter, r *http.Request) (*au
 	return &rec, http.StatusOK, "", "", ""
 }
 
+func readMetaInt(meta map[string]any, key string) int {
+	if meta == nil {
+		return 0
+	}
+	if v, ok := meta[key].(int); ok {
+		return v
+	}
+	if v, ok := meta[key].(float64); ok {
+		return int(v)
+	}
+	return 0
+}
+
+type openAINonStreamOutcome struct {
+	FinalContent      string
+	ErrText           string
+	PendingApprovalID string
+	PromptToks        int
+	CompToks          int
+	CachedToks        int
+	ToolsUsed         []string
+	CitationsCount    int
+}
+
+func collectOpenAINonStreamOutcome(evCh <-chan core.AgentEvent) openAINonStreamOutcome {
+	out := openAINonStreamOutcome{ToolsUsed: make([]string, 0)}
+	seenTools := map[string]bool{}
+	for ev := range evCh {
+		switch ev.Type {
+		case core.EventToolCall:
+			if ev.Content != "" && !seenTools[ev.Content] {
+				seenTools[ev.Content] = true
+				out.ToolsUsed = append(out.ToolsUsed, ev.Content)
+			}
+		case core.EventApprovalRequired:
+			aid, _ := ev.Metadata["approval_id"].(string)
+			out.PendingApprovalID = aid
+			if out.FinalContent == "" {
+				out.FinalContent = fmt.Sprintf("操作已触发企业人工确认门控（审批单 `%s`）：%s。请在 CorpDock 企坞控制台或审批卡片放行后重试。", aid, ev.Content)
+			}
+		case core.EventMessage:
+			out.FinalContent = ev.Content
+			if cits, ok := ev.Metadata["citations"].([]map[string]any); ok {
+				out.CitationsCount = len(cits)
+			} else if citsAny, ok := ev.Metadata["citations"].([]any); ok {
+				out.CitationsCount = len(citsAny)
+			}
+		case core.EventDone:
+			out.PromptToks = readMetaInt(ev.Metadata, "prompt_tokens")
+			out.CompToks = readMetaInt(ev.Metadata, "completion_tokens")
+			out.CachedToks = readMetaInt(ev.Metadata, "cached_tokens")
+		case core.EventError:
+			out.ErrText = ev.Content
+		}
+	}
+	return out
+}
+
+func streamOpenAICompletionEvents(
+	evCh <-chan core.AgentEvent,
+	completionID string,
+	createdUnix int64,
+	modelLabel string,
+	includeUsage bool,
+	sendChunk func(map[string]any),
+) {
+	// Initial role announcement chunk per OpenAI SSE spec
+	sendChunk(map[string]any{
+		"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+		"choices": []map[string]any{{"index": 0, "delta": map[string]any{"role": "assistant", "content": ""}, "finish_reason": nil}},
+	})
+
+	streamedAny := false
+	var finalContent string
+	var promptToks, compToks, cachedToks int
+	for ev := range evCh {
+		switch ev.Type {
+		case core.EventMessageDelta:
+			if ev.Content != "" {
+				streamedAny = true
+				sendChunk(map[string]any{
+					"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+					"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": ev.Content}, "finish_reason": nil}},
+				})
+			}
+		case core.EventApprovalRequired:
+			aid, _ := ev.Metadata["approval_id"].(string)
+			msg := fmt.Sprintf("操作已触发企业人工确认门控（审批单 `%s`）：%s。请在 CorpDock 企坞控制台或审批卡片放行后重试。", aid, ev.Content)
+			if !streamedAny {
+				streamedAny = true
+				sendChunk(map[string]any{
+					"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+					"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": msg}, "finish_reason": nil}},
+				})
+			}
+		case core.EventMessage:
+			finalContent = ev.Content
+		case core.EventDone:
+			promptToks = readMetaInt(ev.Metadata, "prompt_tokens")
+			compToks = readMetaInt(ev.Metadata, "completion_tokens")
+			cachedToks = readMetaInt(ev.Metadata, "cached_tokens")
+		case core.EventError:
+			if !streamedAny && ev.Content != "" {
+				streamedAny = true
+				sendChunk(map[string]any{
+					"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+					"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": "执行错误: " + ev.Content}, "finish_reason": nil}},
+				})
+			}
+		}
+	}
+	if !streamedAny && finalContent != "" {
+		sendChunk(map[string]any{
+			"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+			"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": finalContent}, "finish_reason": nil}},
+		})
+	}
+	sendChunk(map[string]any{
+		"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+		"choices": []map[string]any{{"index": 0, "delta": map[string]any{}, "finish_reason": "stop"}},
+	})
+	if includeUsage {
+		sendChunk(map[string]any{
+			"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
+			"choices": []map[string]any{},
+			"usage": map[string]any{
+				"prompt_tokens":         promptToks,
+				"completion_tokens":     compToks,
+				"total_tokens":          promptToks + compToks,
+				"prompt_tokens_details": map[string]any{"cached_tokens": cachedToks},
+			},
+		})
+	}
+}
+
 func evaluateAPIKeyExpiry(expires *time.Time, revoked bool, now time.Time) (*int, bool, bool) {
 	if expires == nil {
 		return nil, false, false
@@ -610,87 +745,8 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 			}
 		}
 
-		// Initial role announcement chunk per OpenAI SSE spec
-		sendChunk(map[string]any{
-			"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
-			"choices": []map[string]any{{"index": 0, "delta": map[string]any{"role": "assistant", "content": ""}, "finish_reason": nil}},
-		})
-
-		streamedAny := false
-		var finalContent string
-		var promptToks, compToks, cachedToks int
-		for ev := range evCh {
-			switch ev.Type {
-			case core.EventMessageDelta:
-				if ev.Content != "" {
-					streamedAny = true
-					sendChunk(map[string]any{
-						"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
-						"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": ev.Content}, "finish_reason": nil}},
-					})
-				}
-			case core.EventApprovalRequired:
-				aid, _ := ev.Metadata["approval_id"].(string)
-				msg := fmt.Sprintf("操作已触发企业人工确认门控（审批单 `%s`）：%s。请在 CorpDock 企坞控制台或审批卡片放行后重试。", aid, ev.Content)
-				if !streamedAny {
-					streamedAny = true
-					sendChunk(map[string]any{
-						"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
-						"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": msg}, "finish_reason": nil}},
-					})
-				}
-			case core.EventMessage:
-				finalContent = ev.Content
-			case core.EventDone:
-				if v, ok := ev.Metadata["prompt_tokens"].(int); ok {
-					promptToks = v
-				} else if v, ok := ev.Metadata["prompt_tokens"].(float64); ok {
-					promptToks = int(v)
-				}
-				if v, ok := ev.Metadata["completion_tokens"].(int); ok {
-					compToks = v
-				} else if v, ok := ev.Metadata["completion_tokens"].(float64); ok {
-					compToks = int(v)
-				}
-				if v, ok := ev.Metadata["cached_tokens"].(int); ok {
-					cachedToks = v
-				} else if v, ok := ev.Metadata["cached_tokens"].(float64); ok {
-					cachedToks = int(v)
-				}
-			case core.EventError:
-				if !streamedAny && ev.Content != "" {
-					streamedAny = true
-					sendChunk(map[string]any{
-						"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
-						"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": "执行错误: " + ev.Content}, "finish_reason": nil}},
-					})
-				}
-			}
-		}
-		if !streamedAny && finalContent != "" {
-			sendChunk(map[string]any{
-				"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
-				"choices": []map[string]any{{"index": 0, "delta": map[string]any{"content": finalContent}, "finish_reason": nil}},
-			})
-		}
-		stopChunk := map[string]any{
-			"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
-			"choices": []map[string]any{{"index": 0, "delta": map[string]any{}, "finish_reason": "stop"}},
-		}
-		sendChunk(stopChunk)
-		// Per OpenAI SSE spec, emit a dedicated final usage chunk with empty choices[] when include_usage=true
-		if body.StreamOptions != nil && body.StreamOptions.IncludeUsage {
-			sendChunk(map[string]any{
-				"id": completionID, "object": "chat.completion.chunk", "created": createdUnix, "model": modelLabel,
-				"choices": []map[string]any{},
-				"usage": map[string]any{
-					"prompt_tokens":        promptToks,
-					"completion_tokens":    compToks,
-					"total_tokens":         promptToks + compToks,
-					"prompt_tokens_details": map[string]any{"cached_tokens": cachedToks},
-				},
-			})
-		}
+		includeUsage := body.StreamOptions != nil && body.StreamOptions.IncludeUsage
+		streamOpenAICompletionEvents(evCh, completionID, createdUnix, modelLabel, includeUsage, sendChunk)
 		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
 		if flusher != nil {
 			flusher.Flush()
@@ -699,64 +755,20 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Non-streaming OpenAI JSON response
-	var finalContent, errText, pendingApprovalID string
-	var promptToks, compToks, cachedToks int
-	toolsUsed := make([]string, 0)
-	seenTools := map[string]bool{}
-	citationsCount := 0
-	for ev := range evCh {
-		switch ev.Type {
-		case core.EventToolCall:
-			if ev.Content != "" && !seenTools[ev.Content] {
-				seenTools[ev.Content] = true
-				toolsUsed = append(toolsUsed, ev.Content)
-			}
-		case core.EventApprovalRequired:
-			aid, _ := ev.Metadata["approval_id"].(string)
-			pendingApprovalID = aid
-			if finalContent == "" {
-				finalContent = fmt.Sprintf("操作已触发企业人工确认门控（审批单 `%s`）：%s。请在 CorpDock 企坞控制台或审批卡片放行后重试。", aid, ev.Content)
-			}
-		case core.EventMessage:
-			finalContent = ev.Content
-			if cits, ok := ev.Metadata["citations"].([]map[string]any); ok {
-				citationsCount = len(cits)
-			} else if citsAny, ok := ev.Metadata["citations"].([]any); ok {
-				citationsCount = len(citsAny)
-			}
-		case core.EventDone:
-			if v, ok := ev.Metadata["prompt_tokens"].(int); ok {
-				promptToks = v
-			} else if v, ok := ev.Metadata["prompt_tokens"].(float64); ok {
-				promptToks = int(v)
-			}
-			if v, ok := ev.Metadata["completion_tokens"].(int); ok {
-				compToks = v
-			} else if v, ok := ev.Metadata["completion_tokens"].(float64); ok {
-				compToks = int(v)
-			}
-			if v, ok := ev.Metadata["cached_tokens"].(int); ok {
-				cachedToks = v
-			} else if v, ok := ev.Metadata["cached_tokens"].(float64); ok {
-				cachedToks = int(v)
-			}
-		case core.EventError:
-			errText = ev.Content
-		}
-	}
-	if finalContent == "" && errText != "" {
-		writeOpenAIError(w, http.StatusBadGateway, errText, "server_error", "agent_error")
+	out := collectOpenAINonStreamOutcome(evCh)
+	if out.FinalContent == "" && out.ErrText != "" {
+		writeOpenAIError(w, http.StatusBadGateway, out.ErrText, "server_error", "agent_error")
 		return
 	}
 	cdMeta := map[string]any{
 		"session_id":      sessionID,
 		"user_id":         authKey.UserID,
 		"department":      authKey.Principal.DepartmentName,
-		"tools_used":      toolsUsed,
-		"citations_count": citationsCount,
+		"tools_used":      out.ToolsUsed,
+		"citations_count": out.CitationsCount,
 	}
-	if pendingApprovalID != "" {
-		cdMeta["pending_approval_id"] = pendingApprovalID
+	if out.PendingApprovalID != "" {
+		cdMeta["pending_approval_id"] = out.PendingApprovalID
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"id":      completionID,
@@ -766,15 +778,15 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 		"choices": []map[string]any{
 			{
 				"index":         0,
-				"message":       map[string]any{"role": "assistant", "content": finalContent},
+				"message":       map[string]any{"role": "assistant", "content": out.FinalContent},
 				"finish_reason": "stop",
 			},
 		},
 		"usage": map[string]any{
-			"prompt_tokens":         promptToks,
-			"completion_tokens":     compToks,
-			"total_tokens":          promptToks + compToks,
-			"prompt_tokens_details": map[string]any{"cached_tokens": cachedToks},
+			"prompt_tokens":         out.PromptToks,
+			"completion_tokens":     out.CompToks,
+			"total_tokens":          out.PromptToks + out.CompToks,
+			"prompt_tokens_details": map[string]any{"cached_tokens": out.CachedToks},
 		},
 		"corpdock_meta": cdMeta,
 	})

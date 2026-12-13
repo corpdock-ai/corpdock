@@ -135,31 +135,7 @@ func (s *AutomationScheduler) RunTaskBackgroundWithTrigger(taskID, agentID, prom
 			status = "failed"
 			errMsg = err.Error()
 		} else {
-			for ev := range ch {
-				switch ev.Type {
-				case core.EventMessage:
-					finalMsg = ev.Content
-				case core.EventApprovalRequired:
-					status = "awaiting_approval"
-					aid, _ := ev.Metadata["approval_id"].(string)
-					if aid != "" {
-						finalMsg = fmt.Sprintf("定时任务触发了人工确认门控（审批单 %s）：%s — 请管理员在「待审批队列」或三端群审批卡片中批准后继续。", aid, ev.Content)
-					} else {
-						finalMsg = fmt.Sprintf("定时任务触发了人工确认门控：%s — 请管理员在「待审批队列」中处理。", ev.Content)
-					}
-				case core.EventError:
-					status = "failed"
-					errMsg = ev.Content
-				case core.EventDone:
-					if tid, ok := ev.Metadata["trace_id"].(string); ok {
-						traceID = tid
-					}
-				}
-			}
-			if bgCtx.Err() == context.DeadlineExceeded {
-				status = "timeout"
-				errMsg = "automation execution exceeded 3m timeout"
-			}
+			status, finalMsg, errMsg, traceID = collectAutomationRunEvents(ch, bgCtx)
 		}
 
 		durMs := time.Since(started).Milliseconds()
@@ -270,4 +246,36 @@ func (s *AutomationScheduler) RunTaskBackgroundWithTrigger(taskID, agentID, prom
 		`, taskID, status)
 	}()
 	return sid
+}
+
+// collectAutomationRunEvents aggregates an AgentEvent stream from a scheduled automation task
+// into terminal run status (success / awaiting_approval / failed / timeout), summary, error, and trace_id.
+func collectAutomationRunEvents(ch <-chan core.AgentEvent, runCtx context.Context) (status, finalMsg, errMsg, traceID string) {
+	status = "success"
+	for ev := range ch {
+		switch ev.Type {
+		case core.EventMessage:
+			finalMsg = ev.Content
+		case core.EventApprovalRequired:
+			status = "awaiting_approval"
+			aid, _ := ev.Metadata["approval_id"].(string)
+			if aid != "" {
+				finalMsg = fmt.Sprintf("定时任务触发了人工确认门控（审批单 %s）：%s — 请管理员在「待审批队列」或三端群审批卡片中批准后继续。", aid, ev.Content)
+			} else {
+				finalMsg = fmt.Sprintf("定时任务触发了人工确认门控：%s — 请管理员在「待审批队列」中处理。", ev.Content)
+			}
+		case core.EventError:
+			status = "failed"
+			errMsg = ev.Content
+		case core.EventDone:
+			if tid, ok := ev.Metadata["trace_id"].(string); ok {
+				traceID = tid
+			}
+		}
+	}
+	if runCtx != nil && runCtx.Err() == context.DeadlineExceeded {
+		status = "timeout"
+		errMsg = "automation execution exceeded 3m timeout"
+	}
+	return status, finalMsg, errMsg, traceID
 }

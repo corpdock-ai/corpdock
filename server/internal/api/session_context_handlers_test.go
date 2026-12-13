@@ -16,8 +16,11 @@ func TestSessionContextAndConfirmRoutesRBAC(t *testing.T) {
 	}{
 		{http.MethodGet, "/api/v1/sessions/sess-1/context-stats"},
 		{http.MethodPost, "/api/v1/sessions/sess-1/compact"},
+		{http.MethodPost, "/api/v1/sessions/sess-1/uncompact"},
 		{http.MethodPost, "/api/v1/sessions/sess-1/confirm-action"},
 		{http.MethodDelete, "/api/v1/sessions/sess-1/trusted-tools"},
+		{http.MethodPut, "/api/v1/sessions/sess-1/pinned-instructions"},
+		{http.MethodGet, "/api/v1/sessions/sess-1/debug-bundle"},
 	}
 	for _, rt := range routes {
 		if ok, _, reason := EvaluateRouteRBAC(rt.method, rt.path, member); !ok {

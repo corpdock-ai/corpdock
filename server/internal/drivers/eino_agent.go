@@ -1314,9 +1314,12 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		}
 		// Pre-flight token-aware context compaction (Stage 1 tool micro-pruning + Stage 2 history folding)
 		if compacted, cStats := CompactInLoopMessages(messages, compactTriggerTokens); cStats.Applied {
+			cSpan := recorder.BeginSpan("COMPACTION", "context.compact:"+cStats.Stage, fmt.Sprintf("before=%d trigger=%d", cStats.TokensBefore, compactTriggerTokens))
 			messages = compacted
-			emit(core.EventThinking, fmt.Sprintf("上下文预算自愈压缩（%s）：估算 Token 由 %d 降至 %d（剪枝旧工具 %d 条 / 折叠旧消息 %d 条）",
-				cStats.Stage, cStats.TokensBefore, cStats.TokensAfter, cStats.PrunedTools, cStats.FoldedMsgs), map[string]any{
+			cSummary := fmt.Sprintf("上下文预算自愈压缩（%s）：估算 Token 由 %d 降至 %d（剪枝旧工具 %d 条 / 折叠旧消息 %d 条）",
+				cStats.Stage, cStats.TokensBefore, cStats.TokensAfter, cStats.PrunedTools, cStats.FoldedMsgs)
+			recorder.EndSpan(cSpan, "success", cSummary, "", 0, 0, 0)
+			emit(core.EventThinking, cSummary, map[string]any{
 				"compaction": true, "stage": cStats.Stage, "tokens_before": cStats.TokensBefore, "tokens_after": cStats.TokensAfter,
 			})
 		}
@@ -1336,8 +1339,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		})
 		if err != nil && ctx.Err() == nil && IsContextOverflowError(err) {
 			if emergency, cStats := CompactInLoopMessages(messages, compactTriggerTokens/2); cStats.Applied {
+				cSpan := recorder.BeginSpan("COMPACTION", "context.overflow_recover", fmt.Sprintf("before=%d err=%s", cStats.TokensBefore, truncateRuneStr(err.Error(), 120)))
 				messages = emergency
-				emit(core.EventThinking, fmt.Sprintf("检测到模型上下文窗口溢出，已自动紧急压缩（%d → %d tokens）并重试本轮推理", cStats.TokensBefore, cStats.TokensAfter), map[string]any{"compaction_overflow": true})
+				cSummary := fmt.Sprintf("检测到模型上下文窗口溢出，已自动紧急压缩（%d → %d tokens）并重试本轮推理", cStats.TokensBefore, cStats.TokensAfter)
+				recorder.EndSpan(cSpan, "success", cSummary, "", 0, 0, 0)
+				emit(core.EventThinking, cSummary, map[string]any{"compaction_overflow": true})
 				streamReader, err = RetryWithBackoff(cbCtx, 2, 800*time.Millisecond, func(_ int) (*schema.StreamReader[*schema.Message], error) {
 					return chatModel.Stream(cbCtx, messages)
 				}, nil)
@@ -1351,6 +1357,12 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					oldName := lm.Name
 					lm = backupLM
 					chatModel = backupCM
+					cbHandler = recorder.EinoCallbackHandler(lm.ModelID)
+					cbCtx = callbacks.InitCallbacks(ctx, &callbacks.RunInfo{
+						Name:      "chat_model",
+						Type:      lm.ModelID,
+						Component: "ChatModel",
+					}, cbHandler)
 					emit(core.EventThinking, fmt.Sprintf("主模型「%s」临时不可用，已自动无缝故障转移至备用模型「%s (%s)」继续本轮推理", oldName, backupLM.Name, backupLM.ModelID), map[string]any{
 						"model_failover": true, "from_model": oldName, "to_model": backupLM.ModelID,
 					})

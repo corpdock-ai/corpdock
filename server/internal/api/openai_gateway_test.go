@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 )
 
 func TestGenerateEnterpriseAPIKeyAndHash(t *testing.T) {
@@ -117,5 +119,77 @@ func TestRateLimitersBoundedEviction(t *testing.T) {
 	loginLim.mu.Unlock()
 	if nIPs > 4096 {
 		t.Fatalf("loginRateLimiter exceeded bounded bucket cap: %d > 4096", nIPs)
+	}
+}
+
+func TestOpenAIGatewayCachedTokensAndApprovalPause_NonStream(t *testing.T) {
+	ch := make(chan core.AgentEvent, 4)
+	ch <- core.AgentEvent{Type: core.EventToolCall, Content: "erp_update_price"}
+	ch <- core.AgentEvent{
+		Type:     core.EventApprovalRequired,
+		Content:  "修改 ERP 价格前须人工批准",
+		Metadata: map[string]any{"approval_id": "appr-gw-01"},
+	}
+	ch <- core.AgentEvent{
+		Type: core.EventDone,
+		Metadata: map[string]any{
+			"prompt_tokens":     12000,
+			"completion_tokens": 180,
+			"cached_tokens":     9600,
+		},
+	}
+	close(ch)
+
+	out := collectOpenAINonStreamOutcome(ch)
+	if out.PendingApprovalID != "appr-gw-01" {
+		t.Fatalf("expected pending_approval_id=appr-gw-01, got %q", out.PendingApprovalID)
+	}
+	if !strings.Contains(out.FinalContent, "appr-gw-01") || !strings.Contains(out.FinalContent, "人工确认门控") {
+		t.Fatalf("expected approval notice in final content, got %q", out.FinalContent)
+	}
+	if out.PromptToks != 12000 || out.CompToks != 180 || out.CachedToks != 9600 {
+		t.Fatalf("unexpected usage tokens: %+v", out)
+	}
+	if len(out.ToolsUsed) != 1 || out.ToolsUsed[0] != "erp_update_price" {
+		t.Fatalf("unexpected tools_used: %+v", out.ToolsUsed)
+	}
+}
+
+func TestOpenAIGatewayCachedTokensAndApprovalPause_Stream(t *testing.T) {
+	ch := make(chan core.AgentEvent, 3)
+	ch <- core.AgentEvent{
+		Type:     core.EventApprovalRequired,
+		Content:  "技能执行需二次确认",
+		Metadata: map[string]any{"approval_id": "appr-gw-stream-02"},
+	}
+	ch <- core.AgentEvent{
+		Type: core.EventDone,
+		Metadata: map[string]any{
+			"prompt_tokens":     float64(8000),
+			"completion_tokens": float64(120),
+			"cached_tokens":     float64(6400),
+		},
+	}
+	close(ch)
+
+	var chunks []map[string]any
+	streamOpenAICompletionEvents(ch, "chatcmpl-test", 1700000000, "corpdock-default", true, func(p map[string]any) {
+		chunks = append(chunks, p)
+	})
+	if len(chunks) != 4 {
+		t.Fatalf("expected 4 chunks (role, approval notice, stop, usage), got %d", len(chunks))
+	}
+	usage, ok := chunks[3]["usage"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing final usage chunk: %+v", chunks[3])
+	}
+	details, _ := usage["prompt_tokens_details"].(map[string]any)
+	if details["cached_tokens"] != 6400 || usage["total_tokens"] != 8120 {
+		t.Fatalf("unexpected streaming usage details: %+v", usage)
+	}
+	noticeChoices, _ := chunks[1]["choices"].([]map[string]any)
+	delta, _ := noticeChoices[0]["delta"].(map[string]any)
+	if !strings.Contains(fmt.Sprint(delta["content"]), "appr-gw-stream-02") {
+		t.Fatalf("expected approval ID in streamed delta, got %+v", delta)
 	}
 }
