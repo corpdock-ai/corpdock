@@ -43,6 +43,7 @@ import {
   ListTodo,
   Loader2,
   Maximize2,
+  Pin,
   Network,
   PanelRight,
   Paperclip,
@@ -1187,6 +1188,23 @@ export default function AgentChatPanel({
   const [elapsedMs, setElapsedMs] = useState(0)
   const [askCustomDrafts, setAskCustomDrafts] = useState<Record<number, string>>({})
   const [pinnedPlanOpen, setPinnedPlanOpen] = useState(false)
+  const [activePinnedRule, setActivePinnedRule] = useState('')
+
+  useEffect(() => {
+    if (!sessionId) {
+      setActivePinnedRule('')
+      return
+    }
+    let cancelled = false
+    apiJSON<{ pinned_instructions?: string }>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/context-stats`)
+      .then((res) => {
+        if (!cancelled) setActivePinnedRule((res?.pinned_instructions || '').trim())
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [sessionId])
 
   useEffect(() => {
     if (!running || !liveStep?.startedAt) {
@@ -1600,6 +1618,7 @@ export default function AgentChatPanel({
             method: 'PUT',
             body: JSON.stringify({ pinned_instructions: pinCmd.clear ? '' : pinCmd.rule }),
           })
+          setActivePinnedRule(pinCmd.clear ? '' : pinCmd.rule)
           showToast(
             pinCmd.clear
               ? '已清空本会话固定规则（/pin clear）'
@@ -4062,6 +4081,49 @@ export default function AgentChatPanel({
                     </div>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Active Session Pinned Rule Ribbon (/pin) */}
+            {activePinnedRule && !compact && (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-1.5 text-[11.5px] text-[#0B7A56]">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Pin className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
+                  <span className="shrink-0 font-medium">本会话固定规则：</span>
+                  <span className="truncate text-[#1D2129]" title={activePinnedRule}>
+                    {activePinnedRule}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrompt(`/pin ${activePinnedRule}`)
+                      promptTextareaRef.current?.focus()
+                    }}
+                    className="rounded px-1.5 py-0.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#E6F4EE]"
+                  >
+                    编辑
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!sessionId) return
+                      try {
+                        await apiJSON(`/api/v1/sessions/${encodeURIComponent(sessionId)}/pinned-instructions`, {
+                          method: 'PUT',
+                          body: JSON.stringify({ pinned_instructions: '' }),
+                        })
+                        setActivePinnedRule('')
+                        showToast('已清空本会话固定规则')
+                        onCompleted?.()
+                      } catch {}
+                    }}
+                    className="rounded px-1.5 py-0.5 text-[11px] text-[#71717A] hover:bg-black/[0.05] hover:text-rose-600"
+                  >
+                    清除
+                  </button>
+                </div>
               </div>
             )}
 

@@ -2260,7 +2260,26 @@ export default function AgentsWorkbench({
                       <td className="px-4 py-3.5 font-mono font-semibold text-[#0B7A56]">
                         {v.traffic_weight > 0 ? `${v.traffic_weight}%` : '-'}
                       </td>
-                      <td className="px-4 py-3.5 text-[#1D2129]">{v.description}</td>
+                      <td className="px-4 py-3.5 text-[#1D2129]">
+                        <div>{v.description || '—'}</div>
+                        {v.manifest?.runtime_config && (
+                          <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-[#71717A]">
+                            <span className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono">
+                              {v.manifest.runtime_config.max_iterations || 12} 轮
+                            </span>
+                            <span className="rounded bg-[#F4F5F7] px-1.5 py-0.5">
+                              {v.manifest.runtime_config.approval_policy === 'confirm_writes'
+                                ? '写入确认'
+                                : v.manifest.runtime_config.approval_policy === 'auto_all'
+                                  ? '高效全自动'
+                                  : '智能安全'}
+                            </span>
+                            <span className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono">
+                              {v.manifest.runtime_config.compaction_threshold_pct || 75}% 压缩
+                            </span>
+                          </div>
+                        )}
+                      </td>
                       <td className="px-4 py-3.5 text-[#4E5969]">{v.published_by}</td>
                       <td className="px-4 py-3.5 text-[#4E5969]">{v.model_name}</td>
                       <td className="px-4 py-3.5 font-mono text-[11px] text-[#86909C]">

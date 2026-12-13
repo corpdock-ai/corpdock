@@ -254,15 +254,22 @@ func (s *Server) handleCreateAgentVersion(w http.ResponseWriter, r *http.Request
 	}
 	vid := "ver-" + uuid.NewString()[:8]
 
-	// Snapshot current agent state into immutable Manifest v2.0 version record
+	// Snapshot current agent state (including runtime/HITL/context guardrails) into immutable Manifest v2.0 version record
 	var mid *string
-	var sys, wel string
+	var sys, wel, apprPolicy string
 	var starters json.RawMessage
-	var skills, conns, kbs []string
+	var skills, conns, kbs, reqApprTools []string
+	var maxIter, compactPct, keepTurns, toolMaxChars, toolTimeout, maxOutTokens int
+	var enableLoopGuard bool
+	var temperature float32
 	if err := s.store.Pool.QueryRow(r.Context(), `
-		SELECT model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids
+		SELECT model_provider_id, system_prompt, welcome_message, starter_prompts, skill_ids, connector_ids, kb_ids,
+		       COALESCE(max_iterations, 12), COALESCE(approval_policy, 'auto_safe'), COALESCE(require_approval_tools, ARRAY[]::TEXT[]),
+		       COALESCE(compaction_threshold_pct, 75), COALESCE(keep_recent_turns, 4), COALESCE(tool_output_max_chars, 6000),
+		       COALESCE(tool_timeout_sec, 60), COALESCE(enable_loop_guard, TRUE), COALESCE(temperature, 0.3), COALESCE(max_output_tokens, 4096)
 		FROM agents WHERE id=$1
-	`, aid).Scan(&mid, &sys, &wel, &starters, &skills, &conns, &kbs); err != nil {
+	`, aid).Scan(&mid, &sys, &wel, &starters, &skills, &conns, &kbs,
+		&maxIter, &apprPolicy, &reqApprTools, &compactPct, &keepTurns, &toolMaxChars, &toolTimeout, &enableLoopGuard, &temperature, &maxOutTokens); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "agent not found"})
 		return
 	}
@@ -281,6 +288,18 @@ func (s *Server) handleCreateAgentVersion(w http.ResponseWriter, r *http.Request
 		"skills":        skillRefs,
 		"mcp_servers":   mcpRefs,
 		"metadata":      map[string]any{"welcome_message": wel},
+		"runtime_config": versionRuntimeConfig{
+			MaxIterations:          maxIter,
+			ApprovalPolicy:         apprPolicy,
+			RequireApprovalTools:   nonNilSlice(reqApprTools),
+			CompactionThresholdPct: compactPct,
+			KeepRecentTurns:        keepTurns,
+			ToolOutputMaxChars:     toolMaxChars,
+			ToolTimeoutSec:         toolTimeout,
+			EnableLoopGuard:        enableLoopGuard,
+			Temperature:            float64(int(float64(temperature)*100+0.5)) / 100,
+			MaxOutputTokens:        maxOutTokens,
+		},
 	}
 	manifestJSON, _ := json.Marshal(manifestObj)
 
@@ -378,24 +397,40 @@ func (s *Server) handleRollbackAgentVersion(w http.ResponseWriter, r *http.Reque
 	}
 	var vTag, sys, wel string
 	var mid *string
-	var starters json.RawMessage
+	var starters, manifestRaw json.RawMessage
 	var skills, conns, kbs []string
 	err := s.store.Pool.QueryRow(r.Context(), `
 		SELECT version_tag, model_provider_id, system_prompt, welcome_message, COALESCE(starter_prompts,'[]'::jsonb),
-		       COALESCE(skill_ids,'{}'), COALESCE(connector_ids,'{}'), COALESCE(kb_ids,'{}')
+		       COALESCE(skill_ids,'{}'), COALESCE(connector_ids,'{}'), COALESCE(kb_ids,'{}'), COALESCE(manifest,'{}'::jsonb)
 		FROM agent_versions
 		WHERE id=$1 AND agent_id=$2
-	`, vid, aid).Scan(&vTag, &mid, &sys, &wel, &starters, &skills, &conns, &kbs)
+	`, vid, aid).Scan(&vTag, &mid, &sys, &wel, &starters, &skills, &conns, &kbs, &manifestRaw)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "目标版本快照不存在"})
 		return
 	}
-	_, err = s.store.Pool.Exec(r.Context(), `
-		UPDATE agents
-		SET model_provider_id=$2, system_prompt=$3, welcome_message=$4, starter_prompts=$5::jsonb,
-		    skill_ids=$6, connector_ids=$7, kb_ids=$8, version=$9, updated_at=NOW()
-		WHERE id=$1
-	`, aid, mid, sys, wel, string(starters), nonNilSlice(skills), nonNilSlice(conns), nonNilSlice(kbs), vTag)
+	if rt := extractVersionRuntimeConfig(manifestRaw); rt != nil {
+		_, err = s.store.Pool.Exec(r.Context(), `
+			UPDATE agents
+			SET model_provider_id=$2, system_prompt=$3, welcome_message=$4, starter_prompts=$5::jsonb,
+			    skill_ids=$6, connector_ids=$7, kb_ids=$8, version=$9,
+			    max_iterations=$10, approval_policy=$11, require_approval_tools=$12,
+			    compaction_threshold_pct=$13, keep_recent_turns=$14, tool_output_max_chars=$15,
+			    tool_timeout_sec=$16, enable_loop_guard=$17, temperature=$18, max_output_tokens=$19,
+			    updated_at=NOW()
+			WHERE id=$1
+		`, aid, mid, sys, wel, string(starters), nonNilSlice(skills), nonNilSlice(conns), nonNilSlice(kbs), vTag,
+			rt.MaxIterations, rt.ApprovalPolicy, nonNilSlice(rt.RequireApprovalTools),
+			rt.CompactionThresholdPct, rt.KeepRecentTurns, rt.ToolOutputMaxChars,
+			rt.ToolTimeoutSec, rt.EnableLoopGuard, float32(rt.Temperature), rt.MaxOutputTokens)
+	} else {
+		_, err = s.store.Pool.Exec(r.Context(), `
+			UPDATE agents
+			SET model_provider_id=$2, system_prompt=$3, welcome_message=$4, starter_prompts=$5::jsonb,
+			    skill_ids=$6, connector_ids=$7, kb_ids=$8, version=$9, updated_at=NOW()
+			WHERE id=$1
+		`, aid, mid, sys, wel, string(starters), nonNilSlice(skills), nonNilSlice(conns), nonNilSlice(kbs), vTag)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -408,6 +443,60 @@ func (s *Server) handleRollbackAgentVersion(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "agent_id": aid, "version_id": vid, "version_tag": vTag, "traffic_weight": 100,
 	})
+}
+
+type versionRuntimeConfig struct {
+	MaxIterations          int      `json:"max_iterations"`
+	ApprovalPolicy         string   `json:"approval_policy"`
+	RequireApprovalTools   []string `json:"require_approval_tools"`
+	CompactionThresholdPct int      `json:"compaction_threshold_pct"`
+	KeepRecentTurns        int      `json:"keep_recent_turns"`
+	ToolOutputMaxChars     int      `json:"tool_output_max_chars"`
+	ToolTimeoutSec         int      `json:"tool_timeout_sec"`
+	EnableLoopGuard        bool     `json:"enable_loop_guard"`
+	Temperature            float64  `json:"temperature"`
+	MaxOutputTokens        int      `json:"max_output_tokens"`
+}
+
+func extractVersionRuntimeConfig(manifestRaw json.RawMessage) *versionRuntimeConfig {
+	if len(manifestRaw) == 0 {
+		return nil
+	}
+	var env struct {
+		RuntimeConfig *versionRuntimeConfig `json:"runtime_config"`
+	}
+	if err := json.Unmarshal(manifestRaw, &env); err != nil || env.RuntimeConfig == nil {
+		return nil
+	}
+	rt := *env.RuntimeConfig
+	if rt.MaxIterations < 2 || rt.MaxIterations > 30 {
+		rt.MaxIterations = 12
+	}
+	if rt.ApprovalPolicy != "auto_safe" && rt.ApprovalPolicy != "confirm_writes" && rt.ApprovalPolicy != "auto_all" {
+		rt.ApprovalPolicy = "auto_safe"
+	}
+	if rt.CompactionThresholdPct < 50 || rt.CompactionThresholdPct > 95 {
+		rt.CompactionThresholdPct = 75
+	}
+	if rt.KeepRecentTurns < 2 || rt.KeepRecentTurns > 12 {
+		rt.KeepRecentTurns = 4
+	}
+	if rt.ToolOutputMaxChars < 1500 || rt.ToolOutputMaxChars > 24000 {
+		rt.ToolOutputMaxChars = 6000
+	}
+	if rt.ToolTimeoutSec < 10 || rt.ToolTimeoutSec > 300 {
+		rt.ToolTimeoutSec = 60
+	}
+	if rt.Temperature < 0 || rt.Temperature > 1.5 {
+		rt.Temperature = 0.3
+	}
+	if rt.MaxOutputTokens < 512 || rt.MaxOutputTokens > 32768 {
+		rt.MaxOutputTokens = 4096
+	}
+	if rt.RequireApprovalTools == nil {
+		rt.RequireApprovalTools = []string{}
+	}
+	return &rt
 }
 
 type metricsWindowSpec struct {
