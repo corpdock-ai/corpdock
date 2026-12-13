@@ -1049,6 +1049,11 @@ export default function App() {
               kbs={kbs}
               initialPageId={jumpTarget?.wikiPageId}
               onConsumedInitial={() => setJumpTarget(null)}
+              onAskAboutPage={(_title, prompt) => {
+                setActiveSidebarSessionId('')
+                setJumpChatCtx({ prompt })
+                setNav('chat')
+              }}
               onReloadGlobal={loadGlobal}
             />
           )}
@@ -1063,6 +1068,11 @@ export default function App() {
               channels={channels}
               initialAgentId={jumpTarget?.agentId}
               onConsumedInitial={() => setJumpTarget(null)}
+              onStartChatWithAgent={(agentId) => {
+                setActiveSidebarSessionId('')
+                setJumpChatCtx({ agentId })
+                setNav('chat')
+              }}
               onReload={loadGlobal}
             />
           )}

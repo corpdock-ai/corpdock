@@ -1010,7 +1010,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.114'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.115'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>

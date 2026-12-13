@@ -58,6 +58,10 @@ export function describeCronCN(expr: string): string {
   if (hour === '*' && dom === '*' && mon === '*' && dow === '*' && /^\d+$/.test(min)) {
     return `每小时第 ${pad2(Number(min))} 分执行`
   }
+  if (/^\d+$/.test(min) && /^\d+$/.test(hour) && /^\d+$/.test(dom) && mon === '*' && dow === '*') {
+    const hhmm = `${pad2(Number(hour))}:${pad2(Number(min))}`
+    return `每月 ${Number(dom)} 日 ${hhmm} 执行`
+  }
   if (/^\d+$/.test(min) && /^\d+$/.test(hour) && dom === '*' && mon === '*') {
     const hhmm = `${pad2(Number(hour))}:${pad2(Number(min))}`
     if (dow === '*') return `每天 ${hhmm} 执行`

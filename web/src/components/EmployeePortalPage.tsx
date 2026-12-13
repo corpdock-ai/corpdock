@@ -143,10 +143,13 @@ export default function EmployeePortalPage({
     )
   })
 
-  const shownFeatured =
+  const explicitFeatured =
     featuredSkills.length > 0
       ? featuredSkills
       : skills.filter((s) => s.enabled && s.is_featured)
+  const shownFeatured =
+    explicitFeatured.length > 0 ? explicitFeatured : skills.filter((s) => s.enabled).slice(0, 4)
+  const usingFallbackSkills = explicitFeatured.length === 0 && shownFeatured.length > 0
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-6 p-6">
@@ -428,7 +431,9 @@ export default function EmployeePortalPage({
               <Star className="h-4 w-4 shrink-0 text-amber-500" />
               企业精选技能推荐（一键 @ 挂载）
             </h2>
-            <span className="text-[11px] text-[#86909C]">{shownFeatured.length} 项精选</span>
+            <span className="text-[11px] text-[#86909C]">
+              {usingFallbackSkills ? `${shownFeatured.length} 项推荐可用` : `${shownFeatured.length} 项精选`}
+            </span>
           </div>
           <div className="space-y-2.5">
             {shownFeatured.map((sk: any) => (

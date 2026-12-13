@@ -27,6 +27,7 @@ test('cronPreview parses valid 5-field expressions and computes deterministic ne
   assert.equal(describeCronCN('30 18 * * *'), '每天 18:30 执行')
   assert.equal(describeCronCN('0 10 * * 0,6'), '每周末 10:00 执行')
   assert.equal(describeCronCN('15 * * * *'), '每小时第 15 分执行')
+  assert.equal(describeCronCN('0 9 1 * *'), '每月 1 日 09:00 执行')
 })
 
 test('cronPreview rejects invalid field counts, out-of-range bounds, and malformed ranges', () => {

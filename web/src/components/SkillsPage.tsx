@@ -718,7 +718,7 @@ export default function SkillsPage({ departments, onReloadGlobal }: Props) {
                         )}
                       </td>
                       <td className="px-3 py-3 font-mono text-[11px] text-[#4E5969]">
-                        {sk.bound_agent_count ?? 0} Agent · {sk.invoke_count ?? 0} 次
+                        {sk.bound_agent_count ?? 0} 个助手 · {sk.invoke_count ?? 0} 次调用
                       </td>
                       <td className="px-3 py-3">
                         <input

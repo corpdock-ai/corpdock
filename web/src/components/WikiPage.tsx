@@ -19,7 +19,9 @@ import {
   History,
   Link2,
   Lock,
+  MessageSquare,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Save,
@@ -48,6 +50,7 @@ interface Props {
   kbs: KBItem[]
   initialPageId?: string
   onConsumedInitial?: () => void
+  onAskAboutPage?: (title: string, prompt: string) => void
   onReloadGlobal: () => void
 }
 
@@ -70,7 +73,7 @@ function preprocessWikiLinks(md: string): string {
   })
 }
 
-export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onReloadGlobal }: Props) {
+export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onAskAboutPage, onReloadGlobal }: Props) {
   const [spaces, setSpaces] = useState<WikiSpaceItem[]>([])
   const [activeSpaceId, setActiveSpaceId] = useState('')
   const [pages, setPages] = useState<WikiPageItem[]>([])
@@ -757,7 +760,7 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onRelo
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-base font-bold text-[#1D2129]">{activePage.title}</h2>
                     <span className="rounded-full bg-[#F2F3F5] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                      v{activePage.revision} · {activePage.last_edit_source}
+                      v{activePage.revision} · {activePage.last_edit_source === 'human' ? '人工修订' : activePage.last_edit_source === 'chat' ? '对话沉淀' : 'AI 生成'}
                     </span>
                     {activePage.is_human_edited && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-800">
@@ -789,13 +792,47 @@ export default function WikiPage({ kbs, initialPageId, onConsumedInitial, onRelo
                       </button>
                     </>
                   ) : (
-                    <button
-                      onClick={startEdit}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                      在线编辑
-                    </button>
+                    <>
+                      {onAskAboutPage && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onAskAboutPage(
+                              activePage.title,
+                              `请结合团队文档《${activePage.title}》的内容，帮我用通俗易懂的要点解答实操注意事项：`,
+                            )
+                          }
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#0D9468]/35 bg-[#EEF7F3] px-3 text-xs font-medium text-[#0B7A56] hover:bg-[#DCF1E8]"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          基于本页提问
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const win = window.open('', '_blank', 'width=900,height=720')
+                          if (!win) return
+                          const esc = (s: string) =>
+                            s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                          win.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>${esc(activePage.title)} - 企坞团队文档</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:780px;margin:32px auto;padding:0 24px;color:#1D2129;line-height:1.75}h1{font-size:22px;border-bottom:2px solid #0D9468;padding-bottom:8px}pre{white-space:pre-wrap;font-family:inherit;font-size:13px;background:#F8F9FA;padding:16px;border-radius:10px;border:1px solid #EAECEF}.meta{font-size:12px;color:#86909C;margin-bottom:18px}@media print{body{margin:12mm auto}}</style></head><body><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 团队文档 · v${activePage.revision} · 最近更新：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><pre>${esc(activePage.content_md || '')}</pre><script>setTimeout(()=>window.print(),250)</script></body></html>`)
+                          win.document.close()
+                        }}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                        title="打印或另存为 PDF 文档"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        打印/PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={startEdit}
+                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" />
+                        在线编辑
+                      </button>
+                    </>
                   )}
                 </div>
               </div>

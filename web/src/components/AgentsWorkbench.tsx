@@ -55,7 +55,15 @@ interface Props {
   channels: ChannelConfigItem[]
   initialAgentId?: string
   onConsumedInitial?: () => void
+  onStartChatWithAgent?: (agentId: string) => void
   onReload: () => void
+}
+
+const CHANNEL_LABEL_MAP: Record<string, string> = {
+  web: '网页工作台',
+  feishu: '飞书',
+  dingtalk: '钉钉',
+  wecom: '企微',
 }
 
 const AVATAR_COLORS = ['#0D9468', '#0EA5E9', '#059669', '#7C3AED', '#F59E0B', '#EC4899']
@@ -69,6 +77,7 @@ export default function AgentsWorkbench({
   channels,
   initialAgentId,
   onConsumedInitial,
+  onStartChatWithAgent,
   onReload,
 }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -702,9 +711,9 @@ export default function AgentsWorkbench({
                         {(ag.channels || []).slice(0, 3).map((ch) => (
                           <span
                             key={ch}
-                            className="rounded border border-[#E5E7EB] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] uppercase text-[#4E5969]"
+                            className="rounded border border-[#E5E7EB] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] text-[#4E5969]"
                           >
-                            {ch}
+                            {CHANNEL_LABEL_MAP[ch.toLowerCase()] || ch}
                           </span>
                         ))}
                       </div>
@@ -726,12 +735,22 @@ export default function AgentsWorkbench({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <div className="inline-flex items-center gap-3 whitespace-nowrap text-xs">
+                        {onStartChatWithAgent && (
+                          <button
+                            type="button"
+                            onClick={() => onStartChatWithAgent(ag.id)}
+                            className="whitespace-nowrap font-medium text-[#0B7A56] hover:underline"
+                          >
+                            立即对话
+                          </button>
+                        )}
                         <button
+                          type="button"
                           onClick={() => {
                             setSelectedId(ag.id)
                             setDetailTab('config')
                           }}
-                          className="whitespace-nowrap font-medium text-[#0B7A56] hover:underline"
+                          className="whitespace-nowrap font-medium text-[#1D2129] hover:text-[#0B7A56] hover:underline"
                         >
                           配置与监控
                         </button>
