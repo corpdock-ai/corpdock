@@ -912,6 +912,20 @@ check(
     f"status={c} hits={len(sr90_items)}",
 )
 
+# 16w. Sprint 91: Session Markdown Export YAML Frontmatter & DLP Metadata
+c_ls91, b_ls91, _ = http_req("GET", "/api/v1/sessions", token=t_admin)
+sess91_items = (json.loads(b_ls91).get("items") or []) if c_ls91 == 200 else []
+if sess91_items:
+    sid91 = sess91_items[0]["id"]
+    c_md91, b_md91, _ = http_req("GET", f"/api/v1/sessions/{sid91}/export?format=md", token=t_admin)
+    check(
+        "session markdown export includes YAML frontmatter (session_id & dlp_redacted) -> 200",
+        c_md91 == 200 and b_md91.startswith("---") and f'session_id: "{sid91}"' in b_md91 and "dlp_redacted:" in b_md91,
+        f"status={c_md91} head={b_md91[:60]}",
+    )
+else:
+    check("session markdown export skipped cleanly (no sessions yet)", True)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

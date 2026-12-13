@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/gov"
 )
 
 // sanitizeCSVCell neutralizes OWASP CSV/Excel Formula Injection (DDE/macro triggers starting with
@@ -234,6 +236,47 @@ func (s *Server) handleExportBillingLedger(w http.ResponseWriter, r *http.Reques
 	_, _ = w.Write(buf.Bytes())
 }
 
+type sessionExportEvent struct {
+	Seq       int             `json:"seq"`
+	Type      string          `json:"type"`
+	Content   string          `json:"content"`
+	Metadata  json.RawMessage `json:"metadata"`
+	CreatedAt time.Time       `json:"created_at"`
+}
+
+func formatSessionExportMarkdown(sid, title, channel, ownerID string, events []sessionExportEvent, redactDLP bool, exportedAt time.Time) string {
+	displayTitle := firstNonEmptyLocal(title, sid)
+	safeTitle := strings.ReplaceAll(strings.ReplaceAll(displayTitle, "\"", "'"), "\n", " ")
+	msgCount := 0
+	for _, ev := range events {
+		if ev.Type == "user" || ev.Type == "message" {
+			msgCount++
+		}
+	}
+	var md strings.Builder
+	fmt.Fprintf(&md, "---\nsession_id: %q\ntitle: %q\nchannel: %q\nowner_id: %q\nmessage_count: %d\ndlp_redacted: %t\nexported_at: %q\n---\n\n",
+		sid, safeTitle, channel, ownerID, msgCount, redactDLP, exportedAt.Format(time.RFC3339))
+	fmt.Fprintf(&md, "# %s\n\n- **Session ID**: `%s`\n- **渠道**: `%s`\n- **消息轮次**: %d\n- **导出时间**: %s\n\n",
+		displayTitle, sid, channel, msgCount, exportedAt.Format("2006-01-02 15:04:05"))
+	for _, ev := range events {
+		content := ev.Content
+		if redactDLP && (ev.Type == "user" || ev.Type == "message") {
+			content, _ = gov.RedactSensitiveText(content)
+		}
+		switch ev.Type {
+		case "user":
+			fmt.Fprintf(&md, "## 👤 员工提问 (%s)\n\n%s\n\n", ev.CreatedAt.Format("15:04:05"), content)
+		case "tool_call":
+			fmt.Fprintf(&md, "> 🔧 调用工具 `%s`\n\n", ev.Content)
+		case "artifact":
+			fmt.Fprintf(&md, "> 📎 生成交付产物：`%s`\n\n", ev.Content)
+		case "message":
+			fmt.Fprintf(&md, "## 🤖 智能体回复 (%s)\n\n%s\n\n", ev.CreatedAt.Format("15:04:05"), content)
+		}
+	}
+	return md.String()
+}
+
 func (s *Server) handleExportSession(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
 	p := PrincipalFromContext(r.Context())
@@ -257,50 +300,48 @@ func (s *Server) handleExportSession(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
-	type evRow struct {
-		Seq       int             `json:"seq"`
-		Type      string          `json:"type"`
-		Content   string          `json:"content"`
-		Metadata  json.RawMessage `json:"metadata"`
-		CreatedAt time.Time       `json:"created_at"`
-	}
-	events := make([]evRow, 0)
+	events := make([]sessionExportEvent, 0)
 	for rows.Next() {
-		var it evRow
+		var it sessionExportEvent
 		if rows.Scan(&it.Seq, &it.Type, &it.Content, &it.Metadata, &it.CreatedAt) == nil {
 			events = append(events, it)
+		}
+	}
+
+	// Enforce enterprise DLP redaction policy consistently on exported transcripts
+	redactDLP := false
+	var secRaw []byte
+	if s.store.Pool.QueryRow(r.Context(), `SELECT value_json FROM platform_settings WHERE key='security_center'`).Scan(&secRaw) == nil && len(secRaw) > 0 {
+		var secMap map[string]any
+		if json.Unmarshal(secRaw, &secMap) == nil {
+			if b, ok := secMap["sensitive_data_redaction"].(bool); ok {
+				redactDLP = b
+			}
 		}
 	}
 
 	safeSID := sanitizeDownloadFilename(sid)
 	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
 	if format == "json" {
+		if redactDLP {
+			for i := range events {
+				if events[i].Type == "user" || events[i].Type == "message" {
+					events[i].Content, _ = gov.RedactSensitiveText(events[i].Content)
+				}
+			}
+		}
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.json\"", safeSID))
 		writeJSON(w, http.StatusOK, map[string]any{
-			"session_id": sid, "title": title, "channel": channel, "owner_id": ownerID, "events": events,
+			"session_id": sid, "title": title, "channel": channel, "owner_id": ownerID, "dlp_redacted": redactDLP, "events": events,
 		})
 		return
 	}
 
-	var md strings.Builder
-	fmt.Fprintf(&md, "# %s\n\n- **Session ID**: `%s`\n- **渠道**: `%s`\n- **导出时间**: %s\n\n",
-		firstNonEmptyLocal(title, sid), sid, channel, time.Now().Format("2006-01-02 15:04:05"))
-	for _, ev := range events {
-		switch ev.Type {
-		case "user":
-			fmt.Fprintf(&md, "## 👤 员工提问 (%s)\n\n%s\n\n", ev.CreatedAt.Format("15:04:05"), ev.Content)
-		case "tool_call":
-			fmt.Fprintf(&md, "> 🔧 调用工具 `%s`\n\n", ev.Content)
-		case "artifact":
-			fmt.Fprintf(&md, "> 📎 生成交付产物：`%s`\n\n", ev.Content)
-		case "message":
-			fmt.Fprintf(&md, "## 🤖 智能体回复 (%s)\n\n%s\n\n", ev.CreatedAt.Format("15:04:05"), ev.Content)
-		}
-	}
+	md := formatSessionExportMarkdown(sid, title, channel, ownerID, events, redactDLP, time.Now())
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s.md\"", safeSID))
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(md.String()))
+	_, _ = w.Write([]byte(md))
 }
 
 // ==================== SYSTEM RUNTIME & POSTGRESQL 17 DIAGNOSTICS ====================

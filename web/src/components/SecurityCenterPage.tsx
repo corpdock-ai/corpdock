@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Ban, CheckCircle2, ChevronDown, ChevronUp, Copy, Download, EyeOff, FileArchive, FlaskConical, Globe, Link2, Lock, Plus, Printer, RefreshCw, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { apiJSON, downloadWithAuth } from '../lib/api'
+import { ENTERPRISE_DLP_PRESET_PACKS, mergeDLPTerms } from '../lib/dlpPresets'
 
 export default function SecurityCenterPage() {
   const [cfg, setCfg] = useState<any>({
@@ -539,18 +540,40 @@ export default function SecurityCenterPage() {
                   添加
                 </button>
               </div>
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="text-[10.5px] font-medium text-[#71717A]">行业词库一键导入：</span>
+                {ENTERPRISE_DLP_PRESET_PACKS.map((pack) => (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    title={pack.description}
+                    onClick={() => {
+                      const cur: string[] = Array.isArray(cfg.custom_dlp_terms) ? cfg.custom_dlp_terms : []
+                      const { next, addedCount } = mergeDLPTerms(cur, pack.terms)
+                      if (addedCount === 0) {
+                        notify(`「${pack.label}」词条已全部在保密词库中`)
+                        return
+                      }
+                      save({ custom_dlp_terms: next }, `已一键导入「${pack.label}」新增 ${addedCount} 个保密词条`)
+                    }}
+                    className="rounded-md border border-[#C5E6D8] bg-white px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3]"
+                  >
+                    + {pack.label} ({pack.terms.length})
+                  </button>
+                ))}
+                {(Array.isArray(cfg.custom_dlp_terms) ? cfg.custom_dlp_terms : []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => save({ custom_dlp_terms: [] }, '已清空企业自定义保密词库')}
+                    className="ml-auto rounded-md border border-rose-200 bg-white px-2 py-0.5 text-[10.5px] font-medium text-rose-600 hover:bg-rose-50"
+                  >
+                    清空词库
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {(Array.isArray(cfg.custom_dlp_terms) ? cfg.custom_dlp_terms : []).length === 0 ? (
-                  ['核心客户底价', '高管薪资明细', '未公开财报'].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => save({ custom_dlp_terms: [preset] }, `已添加示例保密词「${preset}」`)}
-                      className="rounded-md border border-dashed border-black/[0.15] bg-white px-2 py-0.5 text-[10.5px] text-[#71717A] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                    >
-                      + 试加：{preset}
-                    </button>
-                  ))
+                  <span className="text-[11px] text-[#86909C]">当前尚未配置自定义词条，可手动录入或点击上方行业词库一键导入。</span>
                 ) : (
                   (cfg.custom_dlp_terms as string[]).map((term) => (
                     <span
