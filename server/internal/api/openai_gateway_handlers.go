@@ -296,6 +296,8 @@ func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 	items := make([]map[string]any, 0)
+	now := time.Now()
+	expiringSoonCount := 0
 	for rows.Next() {
 		var id, name, prefix, uid, uname, dname, ustat, aid, aname string
 		var rpm int
@@ -304,16 +306,32 @@ func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
 		var revoked bool
 		var created time.Time
 		if rows.Scan(&id, &name, &prefix, &uid, &uname, &dname, &ustat, &aid, &aname, &rpm, &usage, &lastUsed, &expires, &revoked, &created) == nil {
+			var daysUntil *int
+			expiringSoon := false
+			isExpired := false
+			if expires != nil {
+				d := int(expires.Sub(now).Hours() / 24)
+				daysUntil = &d
+				if !revoked {
+					if expires.Before(now) {
+						isExpired = true
+					} else if d <= 14 {
+						expiringSoon = true
+						expiringSoonCount++
+					}
+				}
+			}
 			items = append(items, map[string]any{
 				"id": id, "name": name, "key_prefix": prefix,
 				"user_id": uid, "user_display_name": uname, "department_name": dname, "user_status": ustat,
 				"agent_id": aid, "agent_name": aname, "rate_limit_rpm": rpm,
 				"usage_count": usage, "last_used_at": lastUsed, "expires_at": expires,
+				"days_until_expiry": daysUntil, "expiring_soon": expiringSoon, "expired": isExpired,
 				"revoked": revoked, "created_at": created,
 			})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "expiring_soon_count": expiringSoonCount})
 }
 
 func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {

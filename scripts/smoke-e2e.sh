@@ -890,6 +890,11 @@ c, b, _ = http_req("POST", "/api/v1/sessions/batch-delete", token=t_admin, body=
 bs86 = json.loads(b) if c == 200 else {}
 check("sessions batch-delete handles non-existent IDs idempotently -> 200", c == 200 and bs86.get("deleted_count") == 0, f"status={c}")
 
+# 16u. Sprint 89: Enterprise API Key Expiration Radar (expiring_soon_count)
+c, b, _ = http_req("GET", "/api/v1/api-keys", token=t_admin)
+ak89 = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/api-keys exposes expiring_soon_count -> 200", c == 200 and isinstance(ak89.get("expiring_soon_count"), int) and isinstance(ak89.get("items"), list), f"status={c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

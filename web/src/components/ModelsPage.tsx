@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { DepartmentItem, KBItem, ModelItem, UserItem, apiJSON } from '../lib/api'
 import { formatArenaMarkdownReport } from '../lib/arenaReport'
+import { estimateSMBMonthlyCost } from '../lib/teamCostEstimator'
 import PolicyManagerPanel from './PolicyManagerPanel'
 import RichMarkdown from './RichMarkdown'
 
@@ -79,6 +80,9 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
 
   // Model Debug / Batch Test Drawer
   const [showTestDrawer, setShowTestDrawer] = useState(false)
+  const [showCostCalc, setShowCostCalc] = useState(false)
+  const [calcHeadcount, setCalcHeadcount] = useState(50)
+  const [calcDailyQ, setCalcDailyQ] = useState(15)
   const [testingId, setTestingId] = useState('')
   const [testingAll, setTestingAll] = useState(false)
   const [testResults, setTestResults] = useState<
@@ -410,6 +414,17 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
           </button>
           <button
             type="button"
+            onClick={() => setShowCostCalc((v) => !v)}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+              showCostCalc
+                ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
+                : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468]/60 hover:text-[#0B7A56]'
+            }`}
+          >
+            成本估算
+          </button>
+          <button
+            type="button"
             onClick={() => {
               const chatIds = models.filter((m) => (m.model_type || 'chat') === 'chat').slice(0, 2).map((m) => m.id)
               setArenaModelIds(chatIds)
@@ -442,6 +457,85 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
           </button>
         </div>
       </div>
+
+      {showCostCalc && (() => {
+        const refModel =
+          models.find((m) => (m.model_type || 'chat') === 'chat' && m.is_default) ||
+          models.find((m) => (m.model_type || 'chat') === 'chat')
+        const est = estimateSMBMonthlyCost({
+          headcount: calcHeadcount,
+          dailyQueriesPerUser: calcDailyQ,
+          inputPricePerMUSD: Number(refModel?.input_price_per_1m ?? 0.14),
+          outputPricePerMUSD: Number(refModel?.output_price_per_1m ?? 0.28),
+        })
+        return (
+          <div className="mt-4 space-y-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="font-semibold text-[#18181B]">
+                  中小企业月度 AI 成本估算器 · 基准模型：{refModel?.name || 'DeepSeek V4.1 Flash'}
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#52525B]">
+                  按每工作日 22 天、单次平均 2.2K 输入 / 0.6K 输出 Token 估算，对比 ¥198/人/月企业 SaaS 席位费
+                </div>
+              </div>
+              <span className="rounded-full bg-[#0D9468] px-3 py-1 font-mono text-xs font-semibold text-white">
+                预计月省 ¥{est.savedMonthlyCNY.toLocaleString()}（省 {est.savingsPct}%）
+              </span>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-lg border border-black/[0.06] bg-white p-3">
+                <div className="flex items-center justify-between text-[11px] text-[#52525B]">
+                  <label htmlFor="calc-headcount">团队人数</label>
+                  <strong className="font-mono text-[#18181B]">{calcHeadcount} 人</strong>
+                </div>
+                <input
+                  id="calc-headcount"
+                  name="calc_headcount"
+                  type="range"
+                  min={5}
+                  max={100}
+                  step={5}
+                  value={calcHeadcount}
+                  onChange={(e) => setCalcHeadcount(Number(e.target.value))}
+                  className="mt-2 h-1.5 w-full cursor-pointer accent-[#0D9468]"
+                />
+              </div>
+              <div className="rounded-lg border border-black/[0.06] bg-white p-3">
+                <div className="flex items-center justify-between text-[11px] text-[#52525B]">
+                  <label htmlFor="calc-daily-q">人均日提问</label>
+                  <strong className="font-mono text-[#18181B]">{calcDailyQ} 次/天</strong>
+                </div>
+                <input
+                  id="calc-daily-q"
+                  name="calc_daily_queries"
+                  type="range"
+                  min={5}
+                  max={50}
+                  step={5}
+                  value={calcDailyQ}
+                  onChange={(e) => setCalcDailyQ(Number(e.target.value))}
+                  className="mt-2 h-1.5 w-full cursor-pointer accent-[#0D9468]"
+                />
+              </div>
+              <div className="rounded-lg border border-black/[0.06] bg-white p-3">
+                <div className="text-[11px] text-[#71717A]">企坞 BYOK 月估算费用</div>
+                <div className="mt-1 font-mono text-lg font-bold text-[#0B7A56]">¥{est.monthlyApiCNY.toLocaleString()}</div>
+                <div className="text-[10.5px] text-[#8E95A2]">
+                  约 ${est.monthlyApiUSD} · {est.monthlyQueries.toLocaleString()} 次/月
+                </div>
+              </div>
+              <div className="rounded-lg border border-black/[0.06] bg-white p-3">
+                <div className="text-[11px] text-[#71717A]">对比大厂年度节省</div>
+                <div className="mt-1 font-mono text-lg font-bold text-[#18181B]">¥{est.savedAnnualCNY.toLocaleString()}/年</div>
+                <div className="text-[10.5px] text-[#8E95A2]">
+                  大厂席位费 ¥{est.saasMonthlyCNY.toLocaleString()}/月
+                </div>
+              </div>
+            </div>
+          </div>
+        )
+      })()}
 
       {viewMode === 'policies' ? (
         <div className="mt-5">

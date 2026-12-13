@@ -998,6 +998,8 @@ export default function App() {
                   openSettings('executive')
                 } else if (targetNav === 'credentials') {
                   openSettings('credentials')
+                } else if (targetNav === 'api_gateway') {
+                  openSettings('api_gateway')
                 } else if (targetNav === 'automations' || targetNav === 'knowledge') {
                   setActiveSidebarSessionId('')
                   setNav(targetNav as DailyNavId)

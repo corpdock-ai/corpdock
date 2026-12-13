@@ -270,6 +270,40 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 			}
 		}
 
+		// 2e. Expiring Enterprise API Gateway Keys (<=14 days, super_admin only)
+		if p.IsSuperAdmin() {
+			if rows, err := s.store.Pool.Query(ctx, `
+				SELECT id, name, key_prefix, expires_at
+				FROM api_keys
+				WHERE revoked = FALSE AND expires_at IS NOT NULL
+				  AND expires_at >= NOW() AND expires_at <= NOW() + INTERVAL '14 days'
+				ORDER BY expires_at ASC LIMIT 4
+			`); err == nil {
+				for rows.Next() {
+					var kid, kname, kprefix string
+					var expAt time.Time
+					if rows.Scan(&kid, &kname, &kprefix, &expAt) == nil {
+						daysLeft := int(time.Until(expAt).Hours() / 24)
+						if daysLeft < 0 {
+							daysLeft = 0
+						}
+						pendingApprovals++
+						items = append(items, NotificationItem{
+							ID:        "notif-apikey-" + kid,
+							Kind:      "credential_stale",
+							Level:     "warning",
+							Title:     fmt.Sprintf("API 密钥即将过期 · %s", kname),
+							Summary:   fmt.Sprintf("前缀 %s 将在 %d 天后（%s）失效，请提前续签避免外部系统中断", kprefix, daysLeft, expAt.Format("01-02")),
+							CreatedAt: expAt,
+							TargetNav: "api_gateway",
+							TargetID:  kid,
+						})
+					}
+				}
+				rows.Close()
+			}
+		}
+
 		// 3. Recently indexed documents visible to this employee
 		var qDocs string
 		var docArgs []any

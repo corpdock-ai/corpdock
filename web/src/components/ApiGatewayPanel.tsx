@@ -468,15 +468,24 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                         {k.rate_limit_rpm} RPM · {k.usage_count} 次
                       </td>
                       <td className="px-4 py-2.5">
-                        {k.revoked ? (
-                          <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-700">已吊销</span>
-                        ) : k.user_status === 'disabled' ? (
-                          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">员工已停权</span>
-                        ) : expired ? (
-                          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">已过期</span>
-                        ) : (
-                          <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">生效中</span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1">
+                          {k.revoked ? (
+                            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-700">已吊销</span>
+                          ) : k.user_status === 'disabled' ? (
+                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">员工已停权</span>
+                          ) : expired ? (
+                            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">已过期</span>
+                          ) : (
+                            <>
+                              <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">生效中</span>
+                              {(k as any).expiring_soon && typeof (k as any).days_until_expiry === 'number' && (
+                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">
+                                  剩 {(k as any).days_until_expiry} 天到期
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
