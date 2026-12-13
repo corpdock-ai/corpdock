@@ -799,6 +799,15 @@ check("sandbox download rejects path traversal -> 400", c == 400, f"got {c}")
 c, b, _ = http_req("DELETE", "/api/v1/sessions/sess-smoke-nonexistent/sandbox/files", token=t_admin)
 check("admin DELETE session sandbox files cleans workspace safely -> 200", c == 200 and "cleaned" in b, f"status={c}")
 
+# 16l. Sprint 74: Global Search 7-Bucket Coverage (incl. Team Prompt Presets & KB Tags)
+c, b, _ = http_req("GET", f"/api/v1/search/global?q={urllib.parse.quote('报销')}", token=t_admin)
+gs7 = json.loads(b) if c == 200 else {}
+check("admin GET /api/v1/search/global scans all 7 buckets & returns structured hits -> 200", c == 200 and gs7.get("total_buckets") == 7 and isinstance(gs7.get("items"), list), f"status={c} buckets={gs7.get('total_buckets')}")
+
+c, b, _ = http_req("GET", f"/api/v1/search/global?q={urllib.parse.quote('财务薪资')}", token=t_sales)
+gs7s = json.loads(b) if c == 200 else {}
+check("sales global search stays strictly dept-isolated (zero kb-finance leakage) -> 200", c == 200 and all(it.get("meta", {}).get("kb_id") != "kb-finance" for it in gs7s.get("items", [])), f"status={c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

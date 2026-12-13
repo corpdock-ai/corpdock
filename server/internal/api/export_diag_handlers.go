@@ -423,9 +423,9 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	p := PrincipalFromContext(r.Context())
 	ctx := r.Context()
-	var buckets [6][]map[string]any
+	var buckets [7][]map[string]any
 	var wg sync.WaitGroup
-	wg.Add(6)
+	wg.Add(7)
 
 	// 1. Sessions (strict user isolation for non-admins)
 	go func() {
@@ -466,7 +466,13 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 			SELECT d.id, d.kb_id, kb.name, d.filename, COALESCE(d.summary,'')
 			FROM kb_documents d
 			JOIN knowledge_bases kb ON kb.id = d.kb_id
-			WHERE (d.filename ILIKE '%' || $1 || '%' OR COALESCE(d.summary,'') ILIKE '%' || $1 || '%' OR kb.name ILIKE '%' || $1 || '%')
+			WHERE (
+				d.filename ILIKE '%' || $1 || '%'
+				OR COALESCE(d.summary,'') ILIKE '%' || $1 || '%'
+				OR kb.name ILIKE '%' || $1 || '%'
+				OR COALESCE(d.owner_name,'') ILIKE '%' || $1 || '%'
+				OR EXISTS (SELECT 1 FROM unnest(COALESCE(d.tags,'{}')) t WHERE t ILIKE '%' || $1 || '%')
+			)
 		`
 		docArgs := []any{q}
 		if !p.IsSuperAdmin() {
@@ -598,16 +604,51 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
+	// 7. Team Prompt Presets (strict dept RBAC)
+	go func() {
+		defer wg.Done()
+		prSQL := `
+			SELECT id, title, COALESCE(category,'常用'), prompt, scope, COALESCE(department_id,'')
+			FROM team_prompt_presets
+			WHERE (title ILIKE '%' || $1 || '%' OR prompt ILIKE '%' || $1 || '%' OR COALESCE(category,'') ILIKE '%' || $1 || '%')
+		`
+		prArgs := []any{q}
+		if !p.IsSuperAdmin() {
+			prSQL += ` AND (scope = 'all' OR department_id = ANY($2::text[]) OR created_by = $3)`
+			prArgs = append(prArgs, p.DeptChain, p.UserID)
+		}
+		prSQL += ` ORDER BY usage_count DESC, updated_at DESC LIMIT 5`
+		if rows, err := s.store.Pool.Query(ctx, prSQL, prArgs...); err == nil {
+			for rows.Next() {
+				var id, title, cat, prompt, scope, deptID string
+				if rows.Scan(&id, &title, &cat, &prompt, &scope, &deptID) == nil {
+					scopeLabel := "全员共享"
+					if scope == "dept" {
+						scopeLabel = "部门共享"
+					}
+					buckets[6] = append(buckets[6], map[string]any{
+						"kind": "prompt_preset", "group": "团队模板库", "id": id,
+						"label": title,
+						"hint":  fmt.Sprintf("%s · %s", scopeLabel, cat),
+						"meta":  map[string]any{"preset_id": id, "prompt": prompt, "category": cat, "department_id": deptID},
+					})
+				}
+			}
+			rows.Close()
+		}
+	}()
+
 	wg.Wait()
-	items := make([]map[string]any, 0, 24)
+	items := make([]map[string]any, 0, 28)
 	for i := range buckets {
 		items = append(items, buckets[i]...)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"query":      q,
-		"count":      len(items),
-		"items":      items,
-		"elapsed_ms": time.Since(t0).Milliseconds(),
+		"query":         q,
+		"count":         len(items),
+		"total_buckets": len(buckets),
+		"items":         items,
+		"elapsed_ms":    time.Since(t0).Milliseconds(),
 	})
 }

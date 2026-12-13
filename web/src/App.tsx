@@ -1326,6 +1326,10 @@ export default function App() {
                 setNav('toolbox')
               } else if (hit.kind === 'artifact') {
                 setNav('artifacts')
+              } else if (hit.kind === 'prompt_preset') {
+                const prompt = String(hit.meta?.prompt || '')
+                setJumpChatCtx(prompt ? { prompt } : null)
+                setNav('chat')
               }
             }}
           />
