@@ -276,3 +276,46 @@ func TestStepBudgetSoftLandingNotice(t *testing.T) {
 		t.Fatalf("unexpected budget notice: %q", notice)
 	}
 }
+
+func TestHITLConfirmationAndCanonicalArgsEdgeCases(t *testing.T) {
+	// Empty / planning tools never require confirmation
+	if EvaluateBuiltinConfirmation("confirm_writes", "confirm_writes", []string{"todo_write"}, nil, "todo_write", "{}", nil).Required {
+		t.Fatalf("todo_write must never block on confirmation")
+	}
+	if EvaluateBuiltinConfirmation("confirm_writes", "confirm_writes", nil, nil, "", "{}", nil).Required {
+		t.Fatalf("empty tool name must not require confirmation")
+	}
+	// full_access overrides agent confirm_writes policy (when tool is not in explicit require list)
+	if EvaluateBuiltinConfirmation("confirm_writes", "full_access", nil, nil, "sandbox_bash", `{"command":"ls"}`, nil).Required {
+		t.Fatalf("full_access run mode should bypass agent confirm_writes policy")
+	}
+	// Default skill prompt fallback when ApprovalPrompt is blank, triggered via sandbox_bash path
+	skills := []SkillApprovalMeta{
+		{Slug: "ignored-off", Name: "免确认技能", RequireApproval: false},
+		{Slug: "finance-close", Name: "财务月结技能", RequireApproval: true, ApprovalPrompt: ""},
+	}
+	dec := EvaluateBuiltinConfirmation("auto_safe", "default_safe", nil, nil, "sandbox_bash", `{"command":"python3 /skills/finance-close/run.py"}`, skills)
+	if !dec.Required || dec.Kind != "skill" || !strings.Contains(dec.Reason, "财务月结技能") {
+		t.Fatalf("expected skill confirmation via sandbox_bash /skills/ path with default prompt, got %+v", dec)
+	}
+	// CanonicalJSONArgs edge cases: empty & malformed JSON
+	if CanonicalJSONArgs("   ") != "{}" {
+		t.Fatalf("expected {} for blank args")
+	}
+	if CanonicalJSONArgs("{not-json") != "{not-json" {
+		t.Fatalf("expected raw trimmed fallback for malformed JSON")
+	}
+	if CanonicalJSONArgs(`{"b":2,"a":1}`) != CanonicalJSONArgs(`{"a":1,"b":2}`) {
+		t.Fatalf("expected canonical JSON key sorting")
+	}
+	// PruneStaleToolMessages with keepLastN <= 0 falls back safely without panic
+	msgs := []*schema.Message{
+		schema.SystemMessage("sys"),
+		schema.ToolMessage(strings.Repeat("甲", 1200), "c1", schema.WithToolName("kb_search")),
+		schema.ToolMessage("short", "c2", schema.WithToolName("kb_search")),
+	}
+	pruned, cnt := PruneStaleToolMessages(msgs, 0)
+	if len(pruned) != len(msgs) || cnt < 0 {
+		t.Fatalf("unexpected prune result len=%d cnt=%d", len(pruned), cnt)
+	}
+}
