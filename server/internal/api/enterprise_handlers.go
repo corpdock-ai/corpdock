@@ -1032,3 +1032,98 @@ func (s *Server) handleAuditAnomalies(w http.ResponseWriter, r *http.Request) {
 		"breakdown":    breakdown,
 	})
 }
+
+// handleBatchTransferUsers lets a super_admin transfer multiple employees to a target department
+// and/or adjust their monthly AI budget in a single atomic transaction.
+func (s *Server) handleBatchTransferUsers(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var body struct {
+		UserIDs          []string `json:"user_ids"`
+		DepartmentID     string   `json:"department_id"`
+		MonthlyBudgetUSD *float64 `json:"monthly_budget_usd"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "无效的批量调岗参数"})
+		return
+	}
+	seen := make(map[string]bool)
+	uids := make([]string, 0, len(body.UserIDs))
+	for _, raw := range body.UserIDs {
+		id := strings.TrimSpace(raw)
+		if id != "" && !seen[id] {
+			seen[id] = true
+			uids = append(uids, id)
+		}
+	}
+	if len(uids) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请至少勾选 1 位员工"})
+		return
+	}
+	if len(uids) > 100 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单次批量调整最多支持 100 位员工"})
+		return
+	}
+	deptID := strings.TrimSpace(body.DepartmentID)
+	if deptID == "" && body.MonthlyBudgetUSD == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请至少指定目标部门或月度额度"})
+		return
+	}
+	if body.MonthlyBudgetUSD != nil && *body.MonthlyBudgetUSD < 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "月度 AI 额度不能为负数"})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "updated_count": len(uids)})
+		return
+	}
+	if deptID != "" {
+		var exists bool
+		if err := s.store.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM departments WHERE id=$1)`, deptID).Scan(&exists); err != nil || !exists {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "目标部门不存在"})
+			return
+		}
+	}
+	tx, err := s.store.Pool.Begin(ctx)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "开启批量事务失败"})
+		return
+	}
+	defer tx.Rollback(ctx)
+
+	var updated int64
+	if deptID != "" && body.MonthlyBudgetUSD != nil {
+		tag, err := tx.Exec(ctx, `UPDATE users SET department_id=$1, monthly_budget_usd=$2, updated_at=NOW() WHERE id = ANY($3::text[])`, deptID, *body.MonthlyBudgetUSD, uids)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		updated = tag.RowsAffected()
+	} else if deptID != "" {
+		tag, err := tx.Exec(ctx, `UPDATE users SET department_id=$1, updated_at=NOW() WHERE id = ANY($2::text[])`, deptID, uids)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		updated = tag.RowsAffected()
+	} else if body.MonthlyBudgetUSD != nil {
+		tag, err := tx.Exec(ctx, `UPDATE users SET monthly_budget_usd=$1, updated_at=NOW() WHERE id = ANY($2::text[])`, *body.MonthlyBudgetUSD, uids)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		updated = tag.RowsAffected()
+	}
+	if err := tx.Commit(ctx); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "提交事务失败：" + err.Error()})
+		return
+	}
+	s.audit(ctx, r, "batch_transfer_users", "user", strings.Join(uids, ","), map[string]any{
+		"updated_count": updated, "department_id": deptID, "monthly_budget_usd": body.MonthlyBudgetUSD,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":                 true,
+		"updated_count":      updated,
+		"department_id":      deptID,
+		"monthly_budget_usd": body.MonthlyBudgetUSD,
+	})
+}

@@ -778,6 +778,16 @@ check("member blocked editing enterprise workspace branding -> 403", c == 403, f
 c, b, _ = http_req("PUT", "/api/v1/workspace/branding", token=t_sales, body={"company_name": "hacked"})
 check("dept_admin blocked editing enterprise workspace branding -> 403", c == 403, f"got {c}")
 
+# 16j. Sprint 71: Organization Bulk Department Transfer & Budget Update
+c, b, _ = http_req("POST", "/api/v1/users/batch-transfer", token=t_fin, body={"user_ids": ["user-fin1"], "department_id": "dept-sales"})
+check("member blocked on bulk user department transfer -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/users/batch-transfer", token=t_sales, body={"user_ids": ["user-fin1"], "department_id": "dept-sales"})
+check("dept_admin blocked on bulk user department transfer -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("POST", "/api/v1/users/batch-transfer", token=t_admin, body={"user_ids": [], "department_id": "dept-sales"})
+check("admin bulk user transfer rejects empty selection cleanly -> 400", c == 400, f"got {c}")
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")

@@ -156,6 +156,23 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [editDeptId, setEditDeptId] = useState('')
   const [editRole, setEditRole] = useState('member')
   const [editBudget, setEditBudget] = useState(30)
+  const [orgDeptFilter, setOrgDeptFilter] = useState('')
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
+  const [batchDeptId, setBatchDeptId] = useState('')
+  const [batchBudgetStr, setBatchBudgetStr] = useState('')
+  const [batchTransferBusy, setBatchTransferBusy] = useState(false)
+
+  const filteredOrgUsers = users.filter((u) => {
+    if (orgDeptFilter && u.department_id !== orgDeptFilter) return false
+    if (!orgKeyword.trim()) return true
+    const kw = orgKeyword.toLowerCase()
+    return (
+      u.display_name.toLowerCase().includes(kw) ||
+      u.username.toLowerCase().includes(kw) ||
+      (u.email || '').toLowerCase().includes(kw) ||
+      (u.department_name || '').toLowerCase().includes(kw)
+    )
+  })
   const [showImportCSV, setShowImportCSV] = useState(false)
   const [offboardUser, setOffboardUser] = useState<UserItem | null>(null)
   const [offboardPreview, setOffboardPreview] = useState<{
@@ -1786,6 +1803,50 @@ export default function EnterprisePage({ section, agents, models, departments, o
       {/* ==================== ORG & 3-IM ==================== */}
       {section === 'org' && (
         <div className="space-y-4">
+          {/* Department Hierarchy & Budget Watermark Summary Cards */}
+          {departments.length > 0 && (
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {departments.map((d) => {
+                const members = users.filter((u) => u.department_id === d.id)
+                const activeCnt = members.filter((u) => u.status === 'active').length
+                const totalBudget = members.reduce((acc, u) => acc + (u.monthly_budget_usd || 0), 0)
+                const usedBudget = members.reduce((acc, u) => acc + (u.used_budget_usd || 0), 0)
+                const usedPct = totalBudget > 0 ? Math.min(100, Math.round((usedBudget / totalBudget) * 100)) : 0
+                const isSelected = orgDeptFilter === d.id
+                return (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setOrgDeptFilter(isSelected ? '' : d.id)}
+                    className={`rounded-xl border p-3.5 text-left transition ${
+                      isSelected
+                        ? 'border-[#0D9468] bg-[#F6FBF9] ring-1 ring-[#0D9468]/30'
+                        : 'border-[#E5E7EB] bg-white hover:border-[#C5E6D8]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-[#1D2129]">{d.name}</span>
+                      <span className="shrink-0 rounded-full bg-[#F2F3F5] px-2 py-0.5 text-[10px] font-medium text-[#4E5969]">
+                        {activeCnt}/{members.length} 人
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-[10.5px] text-[#86909C]">
+                      <span>月度额度水位</span>
+                      <span className="font-mono text-[#1D2129]">
+                        ${usedBudget.toFixed(1)} / ${totalBudget.toFixed(0)} ({usedPct}%)
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#F2F3F5]">
+                      <div
+                        className={`h-full rounded-full ${usedPct >= 80 ? 'bg-amber-500' : 'bg-[#0D9468]'}`}
+                        style={{ width: `${Math.max(usedPct, members.length > 0 ? 3 : 0)}%` }}
+                      />
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white p-4">
             <span className="text-xs font-medium text-[#4E5969]">绑定三端 IM 身份：</span>
             <select
@@ -1956,10 +2017,98 @@ export default function EnterprisePage({ section, agents, models, departments, o
                 </button>
               </div>
             </div>
+            {selectedUserIds.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C5E6D8] bg-[#F6FBF9] px-5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-[#0B7A56]">已勾选 {selectedUserIds.length} 位员工</span>
+                  <select
+                    id="org-batch-dept"
+                    name="batch_dept_id"
+                    aria-label="批量调岗目标部门"
+                    value={batchDeptId}
+                    onChange={(e) => setBatchDeptId(e.target.value)}
+                    className="h-7 rounded-lg border border-[#C5E6D8] bg-white px-2 text-xs text-[#1D2129]"
+                  >
+                    <option value="">保持原部门</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        调至：{d.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    id="org-batch-budget"
+                    name="batch_budget_usd"
+                    aria-label="批量调整月度额度美元"
+                    type="number"
+                    min={0}
+                    step={5}
+                    value={batchBudgetStr}
+                    onChange={(e) => setBatchBudgetStr(e.target.value)}
+                    placeholder="统一月度额度($，留空不变)"
+                    className="h-7 w-44 rounded-lg border border-[#C5E6D8] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={batchTransferBusy || (!batchDeptId && batchBudgetStr.trim() === '')}
+                    onClick={async () => {
+                      setBatchTransferBusy(true)
+                      try {
+                        const payload: any = { user_ids: selectedUserIds }
+                        if (batchDeptId) payload.department_id = batchDeptId
+                        if (batchBudgetStr.trim() !== '') payload.monthly_budget_usd = Number(batchBudgetStr)
+                        const res = await apiJSON<{ updated_count: number }>('/api/v1/users/batch-transfer', {
+                          method: 'POST',
+                          body: JSON.stringify(payload),
+                        })
+                        notify(`批量组织调整完成：已更新 ${res.updated_count} 位员工`)
+                        setSelectedUserIds([])
+                        setBatchDeptId('')
+                        setBatchBudgetStr('')
+                        loadEnterpriseData()
+                        onReloadGlobal()
+                      } catch (e: any) {
+                        notify('批量调整失败：' + (e?.message || e))
+                      } finally {
+                        setBatchTransferBusy(false)
+                      }
+                    }}
+                    className="rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                  >
+                    {batchTransferBusy ? '执行中...' : '确认批量生效'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedUserIds([])}
+                    className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] text-[#4E5969]"
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-[#E5E7EB] bg-[#F7F8FA] text-[#4E5969]">
                   <tr>
+                    <th className="w-8 px-3 py-3">
+                      <input
+                        id="org-select-all-users"
+                        name="org_select_all_users"
+                        aria-label="全选当前列表员工"
+                        type="checkbox"
+                        checked={
+                          filteredOrgUsers.length > 0 &&
+                          filteredOrgUsers.every((u) => selectedUserIds.includes(u.id))
+                        }
+                        onChange={(e) =>
+                          setSelectedUserIds(e.target.checked ? filteredOrgUsers.map((u) => u.id) : [])
+                        }
+                        className="h-3.5 w-3.5 rounded accent-[#0D9468]"
+                      />
+                    </th>
                     <th className="whitespace-nowrap px-3 py-3 font-medium">员工姓名</th>
                     <th className="whitespace-nowrap px-3 py-3 font-medium">部门 / 角色</th>
                     <th className="whitespace-nowrap px-3 py-3 font-medium">月度额度</th>
@@ -1968,20 +2117,26 @@ export default function EnterprisePage({ section, agents, models, departments, o
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F2F3F5]">
-                  {users
-                    .filter(
-                      (u) =>
-                        !orgKeyword.trim() ||
-                        u.display_name.toLowerCase().includes(orgKeyword.toLowerCase()) ||
-                        u.username.toLowerCase().includes(orgKeyword.toLowerCase()) ||
-                        (u.email || '').toLowerCase().includes(orgKeyword.toLowerCase()) ||
-                        (u.department_name || '').toLowerCase().includes(orgKeyword.toLowerCase()),
-                    )
-                    .map((u) => {
+                  {filteredOrgUsers.map((u) => {
                       const pct = Math.min(100, (u.used_budget_usd / Math.max(u.monthly_budget_usd, 1)) * 100)
                       const isEditingRow = editUserId === u.id
                       return (
                         <tr key={u.id} className="hover:bg-[#F7F8FA]/80">
+                          <td className="px-3 py-3">
+                            <input
+                              id={`org-chk-${u.id}`}
+                              name={`org_chk_${u.id}`}
+                              aria-label={`勾选员工 ${u.display_name}`}
+                              type="checkbox"
+                              checked={selectedUserIds.includes(u.id)}
+                              onChange={(e) =>
+                                setSelectedUserIds((prev) =>
+                                  e.target.checked ? [...prev, u.id] : prev.filter((x) => x !== u.id),
+                                )
+                              }
+                              className="h-3.5 w-3.5 rounded accent-[#0D9468]"
+                            />
+                          </td>
                           <td className="px-3 py-3">
                             <div className="font-semibold text-[#1D2129]">{u.display_name}</div>
                             <div className="max-w-[165px] truncate text-[11px] text-[#86909C]" title={`@${u.username} ${u.email || ''}`}>
@@ -2979,6 +3134,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
           archive_session_to_kb: '整组对话沉淀入知识库',
           create_prompt_preset: '新建团队共享提示词模板',
           delete_prompt_preset: '删除团队共享提示词模板',
+          update_workspace_branding: '更新企业专属品牌与主题色',
+          batch_transfer_users: '员工批量调岗与批量额度调整',
         }
         const QUICK_FILTERS = [
           { label: '全部记录', kw: '', sec: false },
