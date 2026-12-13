@@ -55,6 +55,7 @@ import {
   APPROVAL_POLICY_PRESETS,
   MAX_ITERATION_PRESETS,
   MUTATING_TOOL_OPTIONS,
+  RUNTIME_SCENARIO_PRESETS,
   estimateAgentStaticContextBudget,
   estimateApproxTokens,
   formatTokenCount,
@@ -1781,6 +1782,51 @@ export default function AgentsWorkbench({
                     </div>
                   )
                 })()}
+
+                {/* 0.5. One-Click Enterprise Runtime Scenario Presets */}
+                <div className="rounded-xl border border-[#EAECEF] bg-white p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#1D2129]">一键应用企业场景策略（免逐项调参）</span>
+                    <span className="text-[10.5px] text-[#86909C]">点击自动填充循环、确认、压缩与温度参数</span>
+                  </div>
+                  <div className="mt-2.5 grid gap-2 sm:grid-cols-3">
+                    {RUNTIME_SCENARIO_PRESETS.map((preset) => {
+                      const active =
+                        editMaxIter === preset.maxIterations &&
+                        editApprovalPolicy === preset.approvalPolicy &&
+                        editCompactionThreshold === preset.compactionThresholdPct
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            setEditMaxIter(preset.maxIterations)
+                            setEditApprovalPolicy(preset.approvalPolicy)
+                            setEditCompactionThreshold(preset.compactionThresholdPct)
+                            setEditKeepRecentTurns(preset.keepRecentTurns)
+                            setEditEnableLoopGuard(preset.enableLoopGuard)
+                            setEditTemperature(preset.temperature)
+                            setEditMaxOutputTokens(preset.maxOutputTokens)
+                            flash(`已应用「${preset.label}」运行策略（记得点击右上角保存生效）`)
+                          }}
+                          className={`rounded-xl border p-2.5 text-left transition ${
+                            active
+                              ? 'border-[#0D9468] bg-[#EEF7F3]/75'
+                              : 'border-[#EAECEF] bg-[#FAFAFB] hover:border-[#0D9468]/45 hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-semibold text-[#1D2129]">{preset.label}</span>
+                            <span className="rounded bg-white px-1.5 py-0.5 text-[9.5px] text-[#0B7A56] shadow-2xs">
+                              {preset.badge}
+                            </span>
+                          </div>
+                          <div className="mt-1 text-[10.5px] leading-snug text-[#52525B]">{preset.desc}</div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
 
                 {/* 1. Max Iterations & Continuation */}
                 <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFB] p-4">

@@ -112,6 +112,7 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
   const [keyword, setKeyword] = useState('')
   const [sourceFilter, setSourceFilter] = useState<'all' | 'custom' | 'builtin'>('all')
   const [scanFilter, setScanFilter] = useState<'all' | 'passed' | 'blocked' | 'builtin_exempt'>('all')
+  const [approvalOnly, setApprovalOnly] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [showBatchScope, setShowBatchScope] = useState(false)
   const [batchDepts, setBatchDepts] = useState<string[]>(['dept-root'])
@@ -488,6 +489,7 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
   const filteredSkills = skills.filter((sk) => {
     if (sourceFilter !== 'all' && (sk.source || 'custom') !== sourceFilter) return false
     if (scanFilter !== 'all' && (sk.scan_status || 'passed') !== scanFilter) return false
+    if (approvalOnly && !sk.require_approval) return false
     if (keyword.trim()) {
       const kw = keyword.trim().toLowerCase()
       if (!sk.name.toLowerCase().includes(kw) && !sk.slug.toLowerCase().includes(kw) && !(sk.description || '').toLowerCase().includes(kw)) {
@@ -648,6 +650,22 @@ export default function SkillsPage({ departments, onReloadGlobal, onTrySkill }: 
                 <option value="blocked">风险阻断</option>
                 <option value="builtin_exempt">内置免扫</option>
               </select>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setApprovalOnly((v) => !v)
+                  setSelectedIds([])
+                }}
+                className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-medium transition ${
+                  approvalOnly
+                    ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
+                    : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-indigo-300 hover:text-indigo-700'
+                }`}
+                title="筛选开启了「执行前需人工确认 (HITL)」的受控技能"
+              >
+                需人工确认 ({skills.filter((s) => s.require_approval).length})
+              </button>
             </div>
 
             {selectedIds.length > 0 && (

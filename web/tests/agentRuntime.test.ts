@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  RUNTIME_SCENARIO_PRESETS,
   classifyAutoResumePrompt,
   classifyContextHealth,
   computeContextSegments,
@@ -230,4 +231,15 @@ test('classifyAutoResumePrompt identifies HITL approve, arg-edited approve, and 
   const rej = classifyAutoResumePrompt('我拒绝了你刚刚申请执行的工具 `sandbox_bash`')
   assert.equal(rej?.approved, false)
   assert.equal(classifyAutoResumePrompt('帮我查一下北京出差标准'), null)
+})
+
+test('RUNTIME_SCENARIO_PRESETS provides 3 bounded enterprise runtime profiles', () => {
+  assert.equal(RUNTIME_SCENARIO_PRESETS.length, 3)
+  for (const p of RUNTIME_SCENARIO_PRESETS) {
+    assert.ok(p.maxIterations >= 2 && p.maxIterations <= 30)
+    assert.ok(p.compactionThresholdPct >= 50 && p.compactionThresholdPct <= 95)
+    assert.ok(p.temperature >= 0 && p.temperature <= 1)
+    assert.equal(p.enableLoopGuard, true)
+  }
+  assert.equal(RUNTIME_SCENARIO_PRESETS[0].approvalPolicy, 'confirm_writes')
 })

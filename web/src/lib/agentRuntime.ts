@@ -540,3 +540,59 @@ export function classifyAutoResumePrompt(text: string): AutoResumeSummary | null
   }
   return null
 }
+
+export interface RuntimeScenarioPreset {
+  id: string
+  label: string
+  badge: string
+  desc: string
+  maxIterations: number
+  approvalPolicy: 'auto_safe' | 'confirm_writes' | 'auto_all'
+  compactionThresholdPct: number
+  keepRecentTurns: number
+  enableLoopGuard: boolean
+  temperature: number
+  maxOutputTokens: number
+}
+
+export const RUNTIME_SCENARIO_PRESETS: RuntimeScenarioPreset[] = [
+  {
+    id: 'compliance_strict',
+    label: '合规审慎型',
+    badge: '财务 / 法务 / 人事',
+    desc: '写入前一律人工确认、低温防幻觉、较早压缩省 Token',
+    maxIterations: 8,
+    approvalPolicy: 'confirm_writes',
+    compactionThresholdPct: 70,
+    keepRecentTurns: 4,
+    enableLoopGuard: true,
+    temperature: 0.1,
+    maxOutputTokens: 4096,
+  },
+  {
+    id: 'office_balanced',
+    label: '日常办公均衡型',
+    badge: '通用 / 行政 / 销售',
+    desc: '智能安全放行、12 轮多步分析、平衡响应速度与稳定性',
+    maxIterations: 12,
+    approvalPolicy: 'auto_safe',
+    compactionThresholdPct: 75,
+    keepRecentTurns: 4,
+    enableLoopGuard: true,
+    temperature: 0.3,
+    maxOutputTokens: 4096,
+  },
+  {
+    id: 'deep_research',
+    label: '深度攻坚分析型',
+    badge: '研发 / 数据 / 项目',
+    desc: '24 轮长任务、高输出上限与 6 轮近尾保真，适合复杂出表与研报',
+    maxIterations: 24,
+    approvalPolicy: 'auto_safe',
+    compactionThresholdPct: 80,
+    keepRecentTurns: 6,
+    enableLoopGuard: true,
+    temperature: 0.4,
+    maxOutputTokens: 8192,
+  },
+]
