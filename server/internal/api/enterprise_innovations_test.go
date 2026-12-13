@@ -47,6 +47,10 @@ func TestEvaluateRouteRBAC_NewEnterpriseRoutes(t *testing.T) {
 		{"member blocked KB auto-tag", http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/doc-1/auto-tag", member, false},
 		{"dept_admin allowed KB auto-tag route", http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/doc-1/auto-tag", deptAdmin, true},
 
+		{"member blocked compliance report", http.MethodGet, "/api/v1/security/compliance-report", member, false},
+		{"dept_admin allowed compliance report", http.MethodGet, "/api/v1/security/compliance-report", deptAdmin, true},
+		{"super_admin allowed compliance report", http.MethodGet, "/api/v1/security/compliance-report", superAdmin, true},
+
 		{"member blocked cross-KB doc move", http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/move", member, false},
 		{"dept_admin allowed cross-KB doc move route", http.MethodPost, "/api/v1/knowledge-bases/kb-company/documents/move", deptAdmin, true},
 
@@ -159,5 +163,38 @@ func TestValidateEnterpriseBackup_SecretDetectionAndFormat(t *testing.T) {
 	_ = json.Unmarshal(rec4.Body.Bytes(), &out4)
 	if ok, _ := out4["zero_secret_ok"].(bool); ok {
 		t.Fatalf("expected zero_secret_ok=false when password_hash present, got %v", out4)
+	}
+}
+
+func TestSecurityComplianceReportHandler(t *testing.T) {
+	srv := &Server{}
+	memberCtx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{
+		UserID: "u-member", Role: "member", DisplayName: "小李",
+	})
+	req1 := httptest.NewRequest(http.MethodGet, "/api/v1/security/compliance-report", nil).WithContext(memberCtx)
+	rec1 := httptest.NewRecorder()
+	srv.handleSecurityComplianceReport(rec1, req1)
+	if rec1.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for member, got %d", rec1.Code)
+	}
+
+	adminCtx := context.WithValue(context.Background(), principalCtxKey{}, RequestPrincipal{
+		UserID: "u-admin", Role: "super_admin", DisplayName: "Leo",
+	})
+	req2 := httptest.NewRequest(http.MethodGet, "/api/v1/security/compliance-report", nil).WithContext(adminCtx)
+	rec2 := httptest.NewRecorder()
+	srv.handleSecurityComplianceReport(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected 200 for super_admin, got %d: %s", rec2.Code, rec2.Body.String())
+	}
+	var out map[string]any
+	if err := json.Unmarshal(rec2.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	if score, _ := out["score"].(float64); score < 60 || score > 100 {
+		t.Fatalf("expected score in [60,100], got %v", score)
+	}
+	if md, _ := out["report_markdown"].(string); !strings.Contains(md, "企业 AI 安全与合规自检证明报告") {
+		t.Fatalf("missing markdown report title: %q", md)
 	}
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, EyeOff, FlaskConical, Globe, Lock, Plus, ShieldAlert, ShieldCheck, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, ChevronUp, Download, EyeOff, FlaskConical, Globe, Lock, Plus, Printer, ShieldAlert, ShieldCheck, X } from 'lucide-react'
 import { apiJSON } from '../lib/api'
 
 export default function SecurityCenterPage() {
@@ -32,6 +32,98 @@ export default function SecurityCenterPage() {
     service_endpoint_message: string
   } | null>(null)
   const [testingSec, setTestingSec] = useState(false)
+  const [compliance, setCompliance] = useState<{
+    generated_at: string
+    generated_by: string
+    score: number
+    grade: string
+    checks: Array<{ id: string; name: string; passed: boolean; score: number; max: number; detail: string }>
+    metrics: Record<string, number>
+    report_markdown: string
+  } | null>(null)
+  const [showComplianceMatrix, setShowComplianceMatrix] = useState(false)
+
+  async function loadCompliance() {
+    try {
+      const res = await apiJSON<any>('/api/v1/security/compliance-report')
+      if (res && typeof res.score === 'number') setCompliance(res)
+    } catch {}
+  }
+
+  function exportComplianceMarkdown() {
+    if (!compliance?.report_markdown) return
+    const blob = new Blob([compliance.report_markdown], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-ai-compliance-report-${new Date().toISOString().slice(0, 10)}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify('企业 AI 安全合规自检报告（Markdown）已导出')
+  }
+
+  function printComplianceCertificate() {
+    if (!compliance) return
+    const esc = (s: string) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+    const rows = (compliance.checks || [])
+      .map(
+        (c) => `<tr>
+          <td>${esc(c.name)}</td>
+          <td style="color:${c.passed ? '#0B7A56' : '#B45309'};font-weight:600">${c.passed ? '✓ 已达标' : '△ 建议加固'}</td>
+          <td style="text-align:center">${c.score} / ${c.max}</td>
+          <td>${esc(c.detail)}</td>
+        </tr>`,
+      )
+      .join('')
+    const m = compliance.metrics || {}
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>企业 AI 安全合规自检证明 - 企坞 CorpDock</title>
+<style>
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:#18181B;margin:32px auto;max-width:860px;line-height:1.6}
+  .hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #0D9468;padding-bottom:16px;margin-bottom:20px}
+  .badge{background:#EEF7F3;color:#0B7A56;border:1px solid #C5E6D8;border-radius:12px;padding:10px 18px;text-align:center}
+  .badge strong{display:block;font-size:26px;line-height:1.1}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+  .kpi{border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px;background:#FAFAFA}
+  .kpi small{color:#71717A;font-size:11px;display:block}
+  .kpi b{font-size:18px;color:#18181B}
+  table{width:100%;border-collapse:collapse;margin-top:12px;font-size:12.5px}
+  th,td{border:1px solid #E5E7EB;padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#F8FAFC;color:#3F3F46}
+  .foot{margin-top:28px;display:flex;justify-content:space-between;font-size:12px;color:#71717A;border-top:1px dashed #D4D4D8;padding-top:14px}
+  @media print{body{margin:12mm}}
+</style></head><body>
+  <div class="hdr">
+    <div>
+      <div style="font-size:12px;color:#0B7A56;font-weight:600">企坞 CorpDock · 企业级 AI 安全合规自检证明</div>
+      <h1 style="margin:4px 0 6px;font-size:22px">企业内部 AI 系统安全与防泄密合规报告</h1>
+      <div style="font-size:12px;color:#52525B">生成时间：${esc(compliance.generated_at)} ｜ 核验人：${esc(compliance.generated_by)}</div>
+    </div>
+    <div class="badge"><small>综合合规评级</small><strong>${esc(compliance.grade)} · ${compliance.score}分</strong></div>
+  </div>
+  <div class="grid">
+    <div class="kpi"><small>近 30 天审计留痕</small><b>${m.audit_logs_30d ?? 0} 条</b></div>
+    <div class="kpi"><small>越权访问拦截</small><b>${m.rbac_blocks_30d ?? 0} 次</b></div>
+    <div class="kpi"><small>在册 / 离职秒停</small><b>${m.total_users ?? 0} / ${m.disabled_users ?? 0}</b></div>
+    <div class="kpi"><small>密文托管凭据</small><b>${m.credentials_count ?? 0} 项</b></div>
+  </div>
+  <h2 style="font-size:15px;margin:18px 0 8px">7 维安全与合规防线核验明细</h2>
+  <table><thead><tr><th style="width:22%">核验维度</th><th style="width:13%">状态</th><th style="width:10%;text-align:center">得分</th><th>实时核验说明</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="foot"><span>本报告由企坞（CorpDock）根据实时策略与近 30 天审计库自动签发，可用于客户审厂与内部合规归档。</span><span>企业确认签章：_______________</span></div>
+  <script>window.onload=function(){window.print();}</script>
+</body></html>`
+    const win = window.open('', '_blank', 'width=960,height=780')
+    if (win) {
+      win.document.open()
+      win.document.write(html)
+      win.document.close()
+    } else {
+      notify('请允许浏览器弹出打印窗口，或改用「导出合规报告 (.md)」')
+    }
+  }
 
   async function runSecurityTest(kind: 'dlp' | 'ssrf', overrideUrl?: string) {
     setTestingSec(true)
@@ -59,6 +151,7 @@ export default function SecurityCenterPage() {
     apiJSON<any>('/api/v1/security/settings')
       .then((res) => setCfg((prev: any) => ({ ...prev, ...res })))
       .catch(() => {})
+    loadCompliance()
   }, [])
 
   async function save(patch: Record<string, any>, msg = '安全中心全局策略已即时生效并写入审计日志') {
@@ -68,6 +161,7 @@ export default function SecurityCenterPage() {
     })
     setCfg(updated)
     notify(msg)
+    loadCompliance()
   }
 
   return (
@@ -86,6 +180,83 @@ export default function SecurityCenterPage() {
           </span>
         )}
       </div>
+
+      {/* Section 0: Enterprise AI Compliance Self-Assessment & Printable Certificate */}
+      {compliance && (
+        <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-14 flex-col items-center justify-center rounded-xl bg-[#0D9468] text-white">
+                <span className="text-base font-bold leading-none">{compliance.grade}</span>
+                <span className="mt-0.5 text-[10px] opacity-90">{compliance.score}/100</span>
+              </div>
+              <div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
+                  <span>企业 AI 安全合规自检评级</span>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-[#0B7A56] shadow-2xs">
+                    {compliance.checks.filter((c) => c.passed).length} / {compliance.checks.length} 项达标
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11.5px] text-[#4E5969]">
+                  实时汇总 DLP 脱敏、SSRF 防护、AES-256-GCM 密文托管与近 30 天审计实绩，一键导出客户审厂/招投标合规证明。
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowComplianceMatrix((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+              >
+                {showComplianceMatrix ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                {showComplianceMatrix ? '收起明细' : '查看 7 维核验'}
+              </button>
+              <button
+                type="button"
+                onClick={exportComplianceMarkdown}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-xs font-medium text-[#1D2129] hover:bg-[#F4F5F7]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                导出报告 (.md)
+              </button>
+              <button
+                type="button"
+                onClick={printComplianceCertificate}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                打印 / 存 PDF 证明
+              </button>
+            </div>
+          </div>
+
+          {showComplianceMatrix && (
+            <div className="mt-3 grid gap-2 border-t border-[#C5E6D8] pt-3 sm:grid-cols-2">
+              {compliance.checks.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-start justify-between gap-2 rounded-lg border border-black/[0.06] bg-white px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 font-medium text-[#1D2129]">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.passed ? 'bg-[#0D9468]' : 'bg-amber-500'}`} />
+                      <span>{c.name}</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[#4E5969]">{c.detail}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${
+                      c.passed ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'bg-amber-50 text-amber-700'
+                    }`}
+                  >
+                    {c.score}/{c.max}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Section 1: AI 资产安装安全 */}
       <div className="space-y-4 rounded-xl border border-[#E5E7EB] bg-white p-5">

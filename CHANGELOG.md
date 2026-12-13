@@ -11,6 +11,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - Native Feishu WebSocket & DingTalk Stream daemon runners alongside Webhook/OpenAPI integration
 
+## [0.1.123] - 2026-12-13
+
+### Added
+- **企业 AI 安全合规自检证明（7 维量化评级 + A4 可打印 PDF + Markdown 导出）**：新增 `GET /api/v1/security/compliance-report`（仅限部门主管与企业超管），实时汇总高风险技能拦截、审批护栏、DLP 脱敏与企业机密词库、AES-256-GCM 凭据库、SSRF/SVG 防护、近 30 天越权拦截/审计日志与知识库制度复核健康度，在安全中心顶部呈现 0～100 实时合规评级并支持一键打印 PDF 盖章证明（方便中小企业招投标与客户审厂）。
+- **端到端冒烟扩充至 104 项**：新增普通员工越权拦截与管理员 7 维合规报告签发验证。
+
+### Fixed
+- **新员工入职 IM 欢迎推送表名笔误**：修正 `handleOnboardUser` 中查询群机器人 Webhook 密钥误写 `FROM channels` 的隐藏问题，统一改为 `FROM channel_configs`。
+
 ## [0.1.122] - 2026-12-13
 
 ### Added

@@ -2752,6 +2752,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
           compare_models_arena: '多模型并排实测对比',
           export_enterprise_backup: '导出企业配置容灾备份',
           import_enterprise_backup: '安全合并导入企业备份',
+          export_compliance_report: '签发 AI 安全合规自检报告',
           update_security_center: '安全策略调整',
           agent_dispatch: '三端办公群下发',
           executive_report_push: '经营简报推送',

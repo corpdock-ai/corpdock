@@ -552,6 +552,13 @@ c, b, _ = http_req("POST", "/api/v1/enterprise/backup/import", token=t_admin, bo
 imp_res = json.loads(b) if c == 200 else {}
 check("admin idempotent backup merge-import skips existing safely -> 200", c == 200 and imp_res.get("ok") is True and imp_res.get("imported_total") == 0, f"status={c} body={b[:120]}")
 
+c, b, _ = http_req("GET", "/api/v1/security/compliance-report", token=t_fin)
+check("member blocked on security compliance report -> 403", c == 403, f"got {c}")
+
+c, b, _ = http_req("GET", "/api/v1/security/compliance-report", token=t_admin)
+comp = json.loads(b) if c == 200 else {}
+check("admin security compliance report returns 7-dim score & markdown -> 200", c == 200 and isinstance(comp.get("score"), int) and len(comp.get("checks", [])) == 7 and "企业 AI 安全与合规自检证明报告" in comp.get("report_markdown", ""), f"status={c}")
+
 elapsed = time.time() - t0
 print(f"\n=== Summary: {passed} passed, {len(failed)} failed ({elapsed:.2f}s) ===")
 if failed:
