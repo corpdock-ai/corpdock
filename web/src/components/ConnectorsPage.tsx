@@ -105,6 +105,28 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
   const [testToolArgs, setTestToolArgs] = useState('{}')
   const [testToolOut, setTestToolOut] = useState('')
   const [callingTool, setCallingTool] = useState(false)
+  const [sweepingFleet, setSweepingFleet] = useState(false)
+  const [fleetSweep, setFleetSweep] = useState<{
+    total_checked: number
+    healthy_count: number
+    degraded_count: number
+    avg_latency_ms: number
+    items: Array<{ id: string; name: string; ok: boolean; tool_count: number; latency_ms: number; error?: string }>
+  } | null>(null)
+
+  async function runFleetHealthSweep() {
+    setSweepingFleet(true)
+    try {
+      const res = await apiJSON<any>('/api/v1/connectors/health-sweep', { method: 'POST' })
+      setFleetSweep(res)
+      notify(`集群巡检完成：在线 ${res.healthy_count} / ${res.total_checked}，异常 ${res.degraded_count}`)
+      loadAll()
+    } catch (e: any) {
+      notify('集群巡检失败：' + (e?.message || '仅管理员可执行'))
+    } finally {
+      setSweepingFleet(false)
+    }
+  }
 
   function notify(msg: string) {
     setToast(msg)
@@ -381,6 +403,15 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
             </span>
           )}
           <button
+            type="button"
+            disabled={sweepingFleet || connectors.length === 0}
+            onClick={runFleetHealthSweep}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-45"
+          >
+            <Activity className={`h-3.5 w-3.5 ${sweepingFleet ? 'animate-pulse' : ''}`} />
+            {sweepingFleet ? '正在并发巡检...' : '一键巡检全部连接器'}
+          </button>
+          <button
             onClick={openCreateWizard}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white shadow-xs hover:bg-[#0B7A56]"
           >
@@ -389,6 +420,60 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
           </button>
         </div>
       </div>
+
+      {/* Fleet Health Sweep Banner (Milestone Sprint 100) */}
+      {fleetSweep && (
+        <div
+          className={`rounded-xl border p-4 text-xs ${
+            fleetSweep.degraded_count === 0
+              ? 'border-[#C5E6D8] bg-[#F6FBF9]'
+              : 'border-amber-200 bg-amber-50/70'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-[#1D2129]">
+                MCP 连接器集群巡检结果：在线 {fleetSweep.healthy_count} / {fleetSweep.total_checked}
+              </span>
+              {fleetSweep.degraded_count > 0 && (
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10.5px] font-medium text-rose-700">
+                  异常 {fleetSweep.degraded_count} 个
+                </span>
+              )}
+              <span className="font-mono text-[11px] text-[#71717A]">平均耗时 {fleetSweep.avg_latency_ms}ms</span>
+            </div>
+            <button
+              type="button"
+              aria-label="关闭巡检结果"
+              onClick={() => setFleetSweep(null)}
+              className="rounded-md p-1 text-[#71717A] hover:bg-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {fleetSweep.items.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {fleetSweep.items.map((it) => (
+                <div
+                  key={it.id}
+                  title={it.error || `${it.tool_count} 个工具可用`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] ${
+                    it.ok
+                      ? 'border-[#C5E6D8] bg-white text-[#0B7A56]'
+                      : 'border-rose-200 bg-white text-rose-700'
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${it.ok ? 'bg-[#0D9468]' : 'bg-rose-500'}`} />
+                  <span className="font-medium">{it.name}</span>
+                  <span className="font-mono text-[10px] opacity-80">
+                    {it.ok ? `${it.tool_count} 工具 · ${it.latency_ms}ms` : '连接异常'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB]">

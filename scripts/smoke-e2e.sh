@@ -994,6 +994,18 @@ check(
     f"status={c_ah99}",
 )
 
+# 16ac. Sprint 100 (Milestone): MCP Connector Fleet Health Sweep
+c_sw100_m, _, _ = http_req("POST", "/api/v1/connectors/health-sweep", token=t_fin)
+check("member blocked running connector fleet health sweep -> 403", c_sw100_m == 403, f"got {c_sw100_m}")
+
+c_sw100, b_sw100, _ = http_req("POST", "/api/v1/connectors/health-sweep", token=t_admin, timeout=20)
+sw100 = json.loads(b_sw100) if c_sw100 == 200 else {}
+check(
+    "admin POST /api/v1/connectors/health-sweep returns fleet summary -> 200",
+    c_sw100 == 200 and isinstance(sw100.get("total_checked"), int) and isinstance(sw100.get("items"), list),
+    f"status={c_sw100}",
+)
+
 # 17. Sprint 61: Zero-Trust Instant JWT Revocation (token_version) & Self-Service Sign-Out
 c, b, _ = http_req("POST", "/api/v1/users/user-sales1/revoke-sessions", token=t_fin)
 check("member blocked force-revoking user sessions -> 403", c == 403, f"got {c}")
