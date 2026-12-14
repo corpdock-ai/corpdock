@@ -485,6 +485,25 @@ func (s *Server) handleSyncWikiToKB(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权同步写入目标知识库"})
 		return
 	}
+	// Prevent visibility-widening exfiltration: non-super_admin cannot sync a dept-restricted Wiki into a wider KB (e.g. dept-root).
+	if p := PrincipalFromContext(r.Context()); !p.IsSuperAdmin() {
+		var wikiDepts, kbDepts []string
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(allowed_dept_ids, ARRAY['dept-root']::text[]) FROM wiki_spaces WHERE id=$1`, spaceID).Scan(&wikiDepts)
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(allowed_dept_ids, ARRAY['dept-root']::text[]) FROM knowledge_bases WHERE id=$1`, body.KBID).Scan(&kbDepts)
+		wikiSet := make(map[string]bool, len(wikiDepts))
+		for _, d := range wikiDepts {
+			wikiSet[d] = true
+		}
+		if !wikiSet["dept-root"] {
+			for _, td := range kbDepts {
+				if td == "dept-root" || !wikiSet[td] {
+					s.audit(r.Context(), r, "rbac_denied", "wiki_space", spaceID, map[string]any{"action": "sync_wiki_widening", "target_kb": body.KBID})
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "禁止将部门受限 Wiki 同步至可见范围更广的知识库（防止跨部门越权泄密）"})
+					return
+				}
+			}
+		}
+	}
 	cnt, err := s.wikiEngine().SyncWikiToKB(r.Context(), spaceID, body.KBID)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

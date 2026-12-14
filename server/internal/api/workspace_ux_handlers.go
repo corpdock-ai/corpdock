@@ -50,10 +50,10 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 				FROM approval_requests a
 				LEFT JOIN users u ON u.id = a.user_id
 				WHERE a.status = 'pending'
-				  AND (u.department_id = ANY($1::text[]) OR a.user_id = $2)
+				  AND (u.department_id = $1 OR a.user_id = $2)
 				ORDER BY a.created_at DESC LIMIT 8
 			`
-			appArgs = []any{p.DeptChain, p.UserID}
+			appArgs = []any{p.DepartmentID, p.UserID}
 		} else {
 			qApp = `
 				SELECT a.id, COALESCE(u.display_name, a.user_id), a.tool_name, a.created_at
@@ -91,18 +91,31 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 			rows.Close()
 		}
 
-		// 2. Recent automation runs (dept_admin & super_admin)
+		// 2. Recent automation runs (dept_admin & super_admin, scoped by agent visibility)
 		if p.IsDeptOrSuperAdmin() {
 			if rows, err := s.store.Pool.Query(ctx, `
-				SELECT r.id, COALESCE(t.name, r.automation_id), r.status, COALESCE(r.result_summary,''), COALESCE(r.error_msg,''), r.created_at
+				SELECT r.id, COALESCE(t.name, r.automation_id), COALESCE(t.agent_id,''), r.status, COALESCE(r.result_summary,''), COALESCE(r.error_msg,''), r.created_at
 				FROM automation_runs r
 				LEFT JOIN automation_tasks t ON t.id = r.automation_id
-				ORDER BY r.created_at DESC LIMIT 6
+				ORDER BY r.created_at DESC LIMIT 12
 			`); err == nil {
+				addedAuto := 0
 				for rows.Next() {
-					var id, name, st, summary, errMsg string
+					if addedAuto >= 6 {
+						break
+					}
+					var id, name, aid, st, summary, errMsg string
 					var ts time.Time
-					if rows.Scan(&id, &name, &st, &summary, &errMsg, &ts) == nil {
+					if rows.Scan(&id, &name, &aid, &st, &summary, &errMsg, &ts) == nil {
+						if !p.IsSuperAdmin() {
+							if aid == "" {
+								continue
+							}
+							if agExists, agAllowed := s.canAccessAgent(ctx, aid); agExists && !agAllowed {
+								continue
+							}
+						}
+						addedAuto++
 						lvl := "info"
 						title := fmt.Sprintf("定时任务「%s」已完成", name)
 						body := strings.TrimSpace(summary)
@@ -156,13 +169,13 @@ func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request)
 					SELECT d.id, d.name, COALESCE(SUM(u.monthly_budget_usd),0), COALESCE(SUM(u.used_budget_usd),0)
 					FROM departments d
 					LEFT JOIN users u ON u.department_id = d.id AND u.status='active'
-					WHERE d.id = ANY($1::text[])
+					WHERE d.id = $1
 					GROUP BY d.id, d.name
 					HAVING COALESCE(SUM(u.monthly_budget_usd),0) > 0
 					   AND COALESCE(SUM(u.used_budget_usd),0) / COALESCE(SUM(u.monthly_budget_usd),0) >= 0.80
 					LIMIT 4
 				`
-				bArgs = []any{p.DeptChain}
+				bArgs = []any{p.DepartmentID}
 			}
 			creditsPerUSD := 1000.0
 			_ = s.store.Pool.QueryRow(ctx, `SELECT COALESCE(NULLIF(credits_per_usd, 0), 1000) FROM enterprise_wallets WHERE id='wallet-default'`).Scan(&creditsPerUSD)

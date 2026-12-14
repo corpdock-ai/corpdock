@@ -419,14 +419,17 @@ func (s *Server) handleDeleteConnectorV7(w http.ResponseWriter, r *http.Request)
 }
 
 func (s *Server) handleConnectorStats(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT c.id, c.name, COALESCE(c.source,'custom'), c.auth_type,
+		       COALESCE(c.allowed_dept_ids, ARRAY['dept-root']::text[]),
+		       COALESCE(c.owner_user_id, ''),
 		       COUNT(u.id) AS call_count,
 		       COUNT(DISTINCT u.user_id) AS unique_users,
 		       COALESCE(AVG(u.duration_ms)::int, 0) AS avg_ms
 		FROM connectors c
 		LEFT JOIN connector_usage_logs u ON u.connector_id = c.id
-		GROUP BY c.id, c.name, c.source, c.auth_type
+		GROUP BY c.id, c.name, c.source, c.auth_type, c.allowed_dept_ids, c.owner_user_id
 		ORDER BY call_count DESC
 	`)
 	if err != nil {
@@ -437,9 +440,18 @@ func (s *Server) handleConnectorStats(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 	totalCalls := 0
 	for rows.Next() {
-		var id, name, src, at string
+		var id, name, src, at, ownerID string
+		var allowedDepts []string
 		var cnt, uniq, avgMs int
-		if rows.Scan(&id, &name, &src, &at, &cnt, &uniq, &avgMs) == nil {
+		if rows.Scan(&id, &name, &src, &at, &allowedDepts, &ownerID, &cnt, &uniq, &avgMs) == nil {
+			if !p.IsSuperAdmin() {
+				if ownerID != "" && ownerID != p.UserID {
+					continue
+				}
+				if !canAccessSkillPrincipal(p, allowedDepts, nil) {
+					continue
+				}
+			}
 			totalCalls += cnt
 			items = append(items, map[string]any{
 				"connector_id": id, "connector_name": name, "source": src, "auth_type": at,
@@ -902,8 +914,34 @@ func (s *Server) handleCreateCommand(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": name})
 }
 
+func (s *Server) canManageCommand(ctx context.Context, cmdID string) (exists bool, allowed bool) {
+	p := PrincipalFromContext(ctx)
+	if s.store == nil || s.store.Pool == nil {
+		return false, false
+	}
+	var existingKBs []string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(kb_ids, '{}'::text[]) FROM custom_commands WHERE id=$1`, cmdID).Scan(&existingKBs); err != nil {
+		return false, false
+	}
+	if p.IsSuperAdmin() {
+		return true, true
+	}
+	for _, kbID := range existingKBs {
+		kbID = strings.TrimSpace(kbID)
+		if kbID != "" && !s.canAccessKB(ctx, kbID) {
+			return true, false
+		}
+	}
+	return true, true
+}
+
 func (s *Server) handleUpdateCommand(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canManageCommand(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "custom_command", id, map[string]any{"action": "update_command"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改绑定其他部门受限知识库的快捷指令"})
+		return
+	}
 	var body struct {
 		Name           string   `json:"name"`
 		Description    *string  `json:"description"`
@@ -944,6 +982,11 @@ func (s *Server) handleUpdateCommand(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteCommand(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canManageCommand(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "custom_command", id, map[string]any{"action": "delete_command"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除绑定其他部门受限知识库的快捷指令"})
+		return
+	}
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM custom_commands WHERE id=$1`, id)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
 }
