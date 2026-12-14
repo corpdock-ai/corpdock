@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -13,6 +15,36 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 )
+
+var kbImageKeyPattern = regexp.MustCompile(`kb-images(?:/|%2[fF])[a-zA-Z0-9._%\-/]+`)
+
+// extractKBImageStorageKeys parses all unique, traversal-free kb-images/... object keys referenced
+// in document markdown or chunk text (both raw and URL-encoded query links) so RustFS GC cleans
+// up extracted multimodal images written under kb-images/{batchID}/{file}.
+func extractKBImageStorageKeys(texts ...string) []string {
+	seen := make(map[string]struct{})
+	var out []string
+	for _, txt := range texts {
+		if !strings.Contains(txt, "kb-images") {
+			continue
+		}
+		for _, raw := range kbImageKeyPattern.FindAllString(txt, -1) {
+			decoded := raw
+			if u, err := url.QueryUnescape(raw); err == nil {
+				decoded = u
+			}
+			decoded = strings.TrimRight(decoded, ").],\"'&;:")
+			if !strings.HasPrefix(decoded, "kb-images/") || strings.Contains(decoded, "..") {
+				continue
+			}
+			if _, ok := seen[decoded]; !ok {
+				seen[decoded] = struct{}{}
+				out = append(out, decoded)
+			}
+		}
+	}
+	return out
+}
 
 func (s *Server) gcStoragePrefix(ctx context.Context, prefix string) int {
 	if s.registry == nil || s.registry.Storage == nil || strings.TrimSpace(prefix) == "" {
@@ -31,13 +63,25 @@ func (s *Server) gcStoragePrefix(ctx context.Context, prefix string) int {
 	return deleted
 }
 
-func (s *Server) gcKBDocumentObjects(ctx context.Context, kbID, docID, objKey string) int {
+func (s *Server) gcKBDocumentObjects(ctx context.Context, kbID, docID, objKey string, extraKeys ...string) int {
 	if s.registry == nil || s.registry.Storage == nil {
 		return 0
 	}
 	gc := 0
-	if objKey != "" && s.registry.Storage.Delete(ctx, objKey) == nil {
-		gc++
+	seen := make(map[string]bool, 1+len(extraKeys))
+	deleteKey := func(k string) {
+		k = strings.TrimSpace(k)
+		if k == "" || seen[k] || strings.Contains(k, "..") {
+			return
+		}
+		seen[k] = true
+		if s.registry.Storage.Delete(ctx, k) == nil {
+			gc++
+		}
+	}
+	deleteKey(objKey)
+	for _, k := range extraKeys {
+		deleteKey(k)
 	}
 	if kbID != "" && docID != "" {
 		gc += s.gcStoragePrefix(ctx, fmt.Sprintf("kb-images/%s/%s/", kbID, docID))
@@ -108,9 +152,12 @@ func (s *Server) handleUpdateKB(w http.ResponseWriter, r *http.Request) {
 	if body.FAQScoreBoost < 1.0 {
 		body.FAQScoreBoost = 1.25
 	}
-	if len(body.AllowedDeptIDs) == 0 {
-		body.AllowedDeptIDs = []string{"dept-root"}
+	scopedDepts, scopeErr := resolveManagedDeptScope(PrincipalFromContext(r.Context()), body.AllowedDeptIDs)
+	if scopeErr != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+		return
 	}
+	body.AllowedDeptIDs = scopedDepts
 	_, err := s.store.Pool.Exec(r.Context(), `
 		UPDATE knowledge_bases
 		SET name=COALESCE(NULLIF($2,''), name),
@@ -165,13 +212,25 @@ func (s *Server) handleDeleteKB(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权删除该知识库"})
 		return
 	}
-	// Collect stored document object keys before cascade delete
+	// Collect stored document object keys & embedded kb-images/... refs before cascade delete
 	var objKeys []string
-	if rows, err := s.store.Pool.Query(r.Context(), `SELECT COALESCE(object_key,'') FROM kb_documents WHERE kb_id=$1 AND COALESCE(object_key,'') <> ''`, id); err == nil {
+	if rows, err := s.store.Pool.Query(r.Context(), `SELECT COALESCE(object_key,''), COALESCE(raw_markdown,'') FROM kb_documents WHERE kb_id=$1`, id); err == nil {
 		for rows.Next() {
-			var k string
-			if rows.Scan(&k) == nil && k != "" {
-				objKeys = append(objKeys, k)
+			var k, rawMD string
+			if rows.Scan(&k, &rawMD) == nil {
+				if k != "" {
+					objKeys = append(objKeys, k)
+				}
+				objKeys = append(objKeys, extractKBImageStorageKeys(rawMD)...)
+			}
+		}
+		rows.Close()
+	}
+	if rows, err := s.store.Pool.Query(r.Context(), `SELECT DISTINCT COALESCE(image_object_key,'') FROM kb_chunks WHERE kb_id=$1 AND COALESCE(image_object_key,'') <> ''`, id); err == nil {
+		for rows.Next() {
+			var imgKey string
+			if rows.Scan(&imgKey) == nil && imgKey != "" {
+				objKeys = append(objKeys, imgKey)
 			}
 		}
 		rows.Close()
@@ -332,14 +391,24 @@ func (s *Server) handleDeleteKBDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	docID := r.PathValue("docId")
-	var objKey string
-	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(object_key,'') FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&objKey)
+	var objKey, rawMD string
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(object_key,''), COALESCE(raw_markdown,'') FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&objKey, &rawMD)
+	extraKeys := extractKBImageStorageKeys(rawMD)
+	if rows, err := s.store.Pool.Query(r.Context(), `SELECT DISTINCT COALESCE(image_object_key,'') FROM kb_chunks WHERE doc_id=$1 AND kb_id=$2 AND COALESCE(image_object_key,'') <> ''`, docID, kbID); err == nil {
+		for rows.Next() {
+			var imgKey string
+			if rows.Scan(&imgKey) == nil && imgKey != "" {
+				extraKeys = append(extraKeys, imgKey)
+			}
+		}
+		rows.Close()
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `DELETE FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	gcCount := s.gcKBDocumentObjects(r.Context(), kbID, docID, objKey)
+	gcCount := s.gcKBDocumentObjects(r.Context(), kbID, docID, objKey, extraKeys...)
 	s.audit(r.Context(), r, "delete_kb_doc", "kb_document", docID, map[string]any{"kb_id": kbID, "object_gc_count": gcCount})
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": docID, "object_gc_count": gcCount})
 }
@@ -643,27 +712,30 @@ func (s *Server) handleTestRerank(w http.ResponseWriter, r *http.Request) {
 
 	pgk, _ := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	cfg := pgk.LoadRAGPluginSettings(r.Context())
-	url := body.BaseURL
-	if url == "" {
-		url = cfg.RerankBaseURL
+	reqURL := strings.TrimSpace(body.BaseURL)
+	savedURL := strings.TrimSpace(cfg.RerankBaseURL)
+	targetURL := reqURL
+	if targetURL == "" {
+		targetURL = savedURL
 	}
 	modelName := body.Model
 	if modelName == "" {
 		modelName = cfg.RerankModel
 	}
-	key := body.APIKey
-	if key == "" {
+	key := strings.TrimSpace(body.APIKey)
+	// Never send saved enterprise secret to a different caller-supplied BaseURL (prevents credential exfiltration).
+	if key == "" && (reqURL == "" || strings.TrimRight(reqURL, "/") == strings.TrimRight(savedURL, "/")) {
 		key, _ = s.vault.Decrypt(cfg.RerankAPIKeyEncrypted)
 	}
 	if key == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "请先填入 Rerank API Key"})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "请先填入 Rerank API Key（更改服务地址时需重新输入 API Key）"})
 		return
 	}
-	if err := security.ValidateServiceEndpointURL(url); err != nil {
+	if err := security.ValidateServiceEndpointURL(targetURL); err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
-	reranker := &drivers.ExternalReranker{BaseURL: url, APIKey: key, Model: modelName}
+	reranker := &drivers.ExternalReranker{BaseURL: targetURL, APIKey: key, Model: modelName}
 	start := time.Now()
 	res, err := reranker.Rerank(r.Context(), "北京出差住宿标准", []drivers.RankedHit{
 		{ChunkID: "t1", Content: "一线城市北上广深出差住宿上限 550 元/晚"},
@@ -688,23 +760,26 @@ func (s *Server) handleTestRAGFlow(w http.ResponseWriter, r *http.Request) {
 
 	pgk, _ := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	cfg := pgk.LoadRAGPluginSettings(r.Context())
-	url := body.BaseURL
-	if url == "" {
-		url = cfg.RAGFlowBaseURL
+	reqURL := strings.TrimSpace(body.BaseURL)
+	savedURL := strings.TrimSpace(cfg.RAGFlowBaseURL)
+	targetURL := reqURL
+	if targetURL == "" {
+		targetURL = savedURL
 	}
-	key := body.APIKey
-	if key == "" {
+	key := strings.TrimSpace(body.APIKey)
+	// Never send saved enterprise secret to a different caller-supplied BaseURL.
+	if key == "" && (reqURL == "" || strings.TrimRight(reqURL, "/") == strings.TrimRight(savedURL, "/")) {
 		key, _ = s.vault.Decrypt(cfg.RAGFlowAPIKeyEncrypted)
 	}
 	if key == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "请先填入 RAGFlow API Key", "datasets": []any{}})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "请先填入 RAGFlow API Key（更改服务地址时需重新输入 API Key）", "datasets": []any{}})
 		return
 	}
-	if err := security.ValidateServiceEndpointURL(url); err != nil {
+	if err := security.ValidateServiceEndpointURL(targetURL); err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error(), "datasets": []any{}})
 		return
 	}
-	ds, err := drivers.NewRAGFlowClient(url, key).ListDatasets(r.Context())
+	ds, err := drivers.NewRAGFlowClient(targetURL, key).ListDatasets(r.Context())
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error(), "datasets": []any{}})
 		return

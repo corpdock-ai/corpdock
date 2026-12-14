@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
+	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
 )
 
@@ -303,6 +304,12 @@ func (s *Server) handleUpdateGraphPlugins(w http.ResponseWriter, r *http.Request
 		LightRAGAPIKeyEnc: prev.LightRAGAPIKeyEnc,
 		LightRAGQueryMode: body.LightRAGQueryMode,
 	}
+	if next.LightRAGBaseURL != "" {
+		if err := security.ValidateServiceEndpointURL(next.LightRAGBaseURL); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
 	if next.DefaultMode == "" {
 		next.DefaultMode = "llm"
 	}
@@ -337,12 +344,20 @@ func (s *Server) handleTestLightRAG(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	pgk, _ := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	prev := pgk.LoadGraphPluginSettings(r.Context())
-	baseURL := strings.TrimSpace(body.BaseURL)
+	reqURL := strings.TrimSpace(body.BaseURL)
+	savedURL := strings.TrimSpace(prev.LightRAGBaseURL)
+	baseURL := reqURL
 	if baseURL == "" {
-		baseURL = prev.LightRAGBaseURL
+		baseURL = savedURL
+	}
+	if err := security.ValidateServiceEndpointURL(baseURL); err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": false, "base_url": baseURL, "error": err.Error(),
+		})
+		return
 	}
 	apiKey := strings.TrimSpace(body.APIKey)
-	if apiKey == "" && prev.LightRAGAPIKeyEnc != "" {
+	if apiKey == "" && prev.LightRAGAPIKeyEnc != "" && (reqURL == "" || strings.TrimRight(reqURL, "/") == strings.TrimRight(savedURL, "/")) {
 		apiKey, _ = s.vault.Decrypt(prev.LightRAGAPIKeyEnc)
 	}
 	start := time.Now()

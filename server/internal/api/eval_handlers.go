@@ -13,14 +13,51 @@ import (
 	"github.com/google/uuid"
 )
 
+// canAccessEvalSuite verifies a principal can view/mutate/run an eval suite.
+// Super admins can access all suites; dept admins can only access suites created by their own department
+// (or themselves) whose bound agent is accessible to their department.
+func (s *Server) canAccessEvalSuite(ctx context.Context, suiteID string) (exists bool, allowed bool) {
+	p := PrincipalFromContext(ctx)
+	if s.store == nil || s.store.Pool == nil {
+		return false, false
+	}
+	var creator, aid, creatorDept string
+	err := s.store.Pool.QueryRow(ctx, `
+		SELECT COALESCE(es.created_by,''), COALESCE(es.agent_id,''), COALESCE(u.department_id,'')
+		FROM eval_suites es
+		LEFT JOIN users u ON u.id = es.created_by
+		WHERE es.id = $1
+	`, suiteID).Scan(&creator, &aid, &creatorDept)
+	if err != nil {
+		return false, false
+	}
+	if p.IsSuperAdmin() {
+		return true, true
+	}
+	if !p.IsDeptOrSuperAdmin() {
+		return true, false
+	}
+	if creator != p.UserID && (creatorDept == "" || creatorDept != p.DepartmentID) {
+		return true, false
+	}
+	if aid != "" {
+		if agExists, agAllowed := s.canAccessAgent(ctx, aid); agExists && !agAllowed {
+			return true, false
+		}
+	}
+	return true, true
+}
+
 func (s *Server) handleListEvalSuites(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT es.id, es.name, es.description, COALESCE(es.agent_id,''), COALESCE(es.model_provider_id,''),
-		       es.cases, es.created_by, es.created_at, es.updated_at,
+		       es.cases, es.created_by, COALESCE(u.department_id,''), es.created_at, es.updated_at,
 		       (SELECT pass_rate FROM eval_runs er WHERE er.suite_id = es.id ORDER BY er.created_at DESC LIMIT 1),
 		       (SELECT avg_latency_ms FROM eval_runs er WHERE er.suite_id = es.id ORDER BY er.created_at DESC LIMIT 1),
 		       (SELECT COUNT(*) FROM eval_runs er WHERE er.suite_id = es.id)
 		FROM eval_suites es
+		LEFT JOIN users u ON u.id = es.created_by
 		ORDER BY es.updated_at DESC LIMIT 50
 	`)
 	if err != nil {
@@ -31,13 +68,23 @@ func (s *Server) handleListEvalSuites(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, name, desc, aid, mid, creator string
+		var id, name, desc, aid, mid, creator, creatorDept string
 		var casesRaw json.RawMessage
 		var created, updated time.Time
 		var lastPass *float64
 		var lastLat *int64
 		var runCnt int
-		if rows.Scan(&id, &name, &desc, &aid, &mid, &casesRaw, &creator, &created, &updated, &lastPass, &lastLat, &runCnt) == nil {
+		if rows.Scan(&id, &name, &desc, &aid, &mid, &casesRaw, &creator, &creatorDept, &created, &updated, &lastPass, &lastLat, &runCnt) == nil {
+			if !p.IsSuperAdmin() {
+				if creator != p.UserID && (creatorDept == "" || creatorDept != p.DepartmentID) {
+					continue
+				}
+				if aid != "" {
+					if agExists, agAllowed := s.canAccessAgent(r.Context(), aid); agExists && !agAllowed {
+						continue
+					}
+				}
+			}
 			var cases []drivers.EvalCase
 			_ = json.Unmarshal(casesRaw, &cases)
 			items = append(items, map[string]any{
@@ -92,11 +139,22 @@ func (s *Server) handleCreateEvalSuite(w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(body.Cases[i].Name) == "" {
 			body.Cases[i].Name = fmt.Sprintf("用例 #%d", i+1)
 		}
+		// Only super_admin may simulate another employee's identity in eval cases.
+		if !p.IsSuperAdmin() {
+			body.Cases[i].TestUserID = ""
+		}
 	}
 	casesB, _ := json.Marshal(body.Cases)
 	var agentPtr *string
 	if strings.TrimSpace(body.AgentID) != "" {
 		a := strings.TrimSpace(body.AgentID)
+		if !p.IsSuperAdmin() {
+			if agExists, agAllowed := s.canAccessAgent(r.Context(), a); agExists && !agAllowed {
+				s.audit(r.Context(), r, "rbac_denied", "eval_suite", a, map[string]any{"action": "create_eval_suite"})
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到回归评测集"})
+				return
+			}
+		}
 		agentPtr = &a
 	}
 	id := "evals-" + uuid.NewString()[:8]
@@ -132,6 +190,14 @@ func (s *Server) handleUpdateEvalSuite(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "评测集至少保留 1 条用例"})
 		return
 	}
+	if exists, allowed := s.canAccessEvalSuite(r.Context(), id); !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "eval suite not found"})
+		return
+	} else if !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "eval_suite", id, map[string]any{"action": "update_eval_suite"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门创建的评测集"})
+		return
+	}
 	if len(body.Cases) > 20 {
 		body.Cases = body.Cases[:20]
 	}
@@ -141,6 +207,9 @@ func (s *Server) handleUpdateEvalSuite(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.TrimSpace(body.Cases[i].Name) == "" {
 			body.Cases[i].Name = fmt.Sprintf("用例 #%d", i+1)
+		}
+		if !p.IsSuperAdmin() {
+			body.Cases[i].TestUserID = ""
 		}
 	}
 	casesB, _ := json.Marshal(body.Cases)
@@ -170,6 +239,11 @@ func (s *Server) handleDeleteEvalSuite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if exists, allowed := s.canAccessEvalSuite(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "eval_suite", id, map[string]any{"action": "delete_eval_suite"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门创建的评测集"})
+		return
+	}
 	if _, err := s.store.Pool.Exec(r.Context(), `DELETE FROM eval_suites WHERE id=$1`, id); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -180,6 +254,10 @@ func (s *Server) handleDeleteEvalSuite(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleListEvalRuns(w http.ResponseWriter, r *http.Request) {
 	suiteID := r.PathValue("id")
+	if exists, allowed := s.canAccessEvalSuite(r.Context(), suiteID); exists && !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他部门评测集的运行记录"})
+		return
+	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, suite_id, COALESCE(agent_id,''), model_id, status, total_cases, passed_cases,
 		       pass_rate, avg_latency_ms, results, triggered_by, created_at, finished_at
@@ -220,6 +298,14 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	suiteID := r.PathValue("id")
+	if exists, allowed := s.canAccessEvalSuite(r.Context(), suiteID); !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "eval suite not found"})
+		return
+	} else if !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "eval_suite", suiteID, map[string]any{"action": "run_eval_suite"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权执行其他部门的评测集"})
+		return
+	}
 	var override struct {
 		AgentID         string `json:"agent_id"`
 		ModelProviderID string `json:"model_provider_id"`
@@ -245,6 +331,13 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 	}
 	targetAgent := firstNonEmptyLocal(override.AgentID, suiteAgentID)
 	targetModel := firstNonEmptyLocal(override.ModelProviderID, suiteModelID)
+	if targetAgent != "" && !p.IsSuperAdmin() {
+		if agExists, agAllowed := s.canAccessAgent(r.Context(), targetAgent); agExists && !agAllowed {
+			s.audit(r.Context(), r, "rbac_denied", "eval_suite", suiteID, map[string]any{"action": "run_eval_suite_agent", "agent_id": targetAgent})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权使用其他部门专属智能体执行评测"})
+			return
+		}
+	}
 
 	runID := "evalr-" + uuid.NewString()[:8]
 	var agentPtr *string
@@ -262,7 +355,12 @@ func (s *Server) handleRunEvalSuite(w http.ResponseWriter, r *http.Request) {
 	resolvedModel := targetModel
 
 	for _, c := range cases {
-		uid := firstNonEmptyLocal(c.TestUserID, p.UserID)
+		// Prevent privilege escalation: only super_admin can impersonate c.TestUserID;
+		// dept_admin always runs under their own principal identity.
+		uid := p.UserID
+		if p.IsSuperAdmin() {
+			uid = firstNonEmptyLocal(c.TestUserID, p.UserID)
+		}
 		sid := fmt.Sprintf("eval-%s-%s", runID[6:], uuid.NewString()[:5])
 		start := time.Now()
 		caseCtx, cancel := context.WithTimeout(r.Context(), 90*time.Second)

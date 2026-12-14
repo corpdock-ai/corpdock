@@ -248,13 +248,17 @@ func (s *Server) handleUpdateFAQEntry(w http.ResponseWriter, r *http.Request) {
 		"answer":             strings.Join(body.Answers, "\n"),
 		"answer_strategy":    body.AnswerStrategy,
 	})
-	_, err := s.store.Pool.Exec(r.Context(), `
+	tag, err := s.store.Pool.Exec(r.Context(), `
 		UPDATE kb_chunks
 		SET heading_path=$2, content=$3, metadata=$4::jsonb, enabled=$5, content_hash=$6, is_recommended=$7, tag_name=$8
 		WHERE id=$1 AND kb_id=$9
 	`, entryID, "FAQ: "+body.StandardQuestion, content, string(metaB), en, hash, isRec, body.TagName, kbID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "FAQ 条目不存在或不属于当前知识库"})
 		return
 	}
 	if pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine); ok {
@@ -1283,12 +1287,22 @@ func (s *Server) handleBatchDeleteKBDocs(w http.ResponseWriter, r *http.Request)
 		if docID == "" {
 			continue
 		}
-		var objKey string
-		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(object_key,'') FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&objKey)
+		var objKey, rawMD string
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(object_key,''), COALESCE(raw_markdown,'') FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&objKey, &rawMD)
+		extraKeys := extractKBImageStorageKeys(rawMD)
+		if rows, qErr := s.store.Pool.Query(r.Context(), `SELECT DISTINCT COALESCE(image_object_key,'') FROM kb_chunks WHERE doc_id=$1 AND kb_id=$2 AND COALESCE(image_object_key,'') <> ''`, docID, kbID); qErr == nil {
+			for rows.Next() {
+				var imgKey string
+				if rows.Scan(&imgKey) == nil && imgKey != "" {
+					extraKeys = append(extraKeys, imgKey)
+				}
+			}
+			rows.Close()
+		}
 		tag, err := s.store.Pool.Exec(r.Context(), `DELETE FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID)
 		if err == nil && tag.RowsAffected() > 0 {
 			deletedIDs = append(deletedIDs, docID)
-			gcCount += s.gcKBDocumentObjects(r.Context(), kbID, docID, objKey)
+			gcCount += s.gcKBDocumentObjects(r.Context(), kbID, docID, objKey, extraKeys...)
 		}
 	}
 	s.audit(r.Context(), r, "batch_delete_kb_docs", "knowledge_base", kbID, map[string]any{

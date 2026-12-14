@@ -933,6 +933,11 @@ func (s *Server) handleRotateCredential(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canAccessAutomationTask(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "automation", id, map[string]any{"action": "run_automation"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权触发其他部门或超管专属的定时任务"})
+		return
+	}
 	var aid, prompt string
 	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(agent_id,''), prompt FROM automation_tasks WHERE id=$1`, id).Scan(&aid, &prompt); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "automation task not found"})

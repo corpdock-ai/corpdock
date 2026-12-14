@@ -517,6 +517,10 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 		q += fmt.Sprintf(" AND a.user_id = $%d", idx)
 		args = append(args, p.UserID)
 		idx++
+	} else if !p.IsSuperAdmin() {
+		q += fmt.Sprintf(" AND (u.department_id = $%d OR a.user_id = $%d)", idx, idx+1)
+		args = append(args, p.DepartmentID, p.UserID)
+		idx += 2
 	}
 	if statusFilter != "" {
 		q += fmt.Sprintf(" AND a.status = $%d", idx)
@@ -556,6 +560,41 @@ func (s *Server) handleListApprovals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "pending_count": pendingCnt})
 }
 
+// canDecideApproval enforces department scoping and anti-self-approval for HITL decisions.
+func (s *Server) canDecideApproval(ctx context.Context, approvalID string) (allowed bool, reason string) {
+	p := PrincipalFromContext(ctx)
+	if p.IsSuperAdmin() {
+		return true, ""
+	}
+	if !p.IsDeptOrSuperAdmin() {
+		return false, "仅部门主管或企业超级管理员可审批高危操作"
+	}
+	if s.store == nil || s.store.Pool == nil {
+		return false, "审批存储不可用"
+	}
+	var reqUserID, toolName, reqDept string
+	err := s.store.Pool.QueryRow(ctx, `
+		SELECT COALESCE(a.user_id,''), COALESCE(a.tool_name,''), COALESCE(u.department_id,'')
+		FROM approval_requests a
+		LEFT JOIN users u ON u.id = a.user_id
+		WHERE a.id = $1
+	`, approvalID).Scan(&reqUserID, &toolName, &reqDept)
+	if err != nil {
+		// Let ResolveApproval return standard 404 for unknown IDs.
+		return true, ""
+	}
+	if reqUserID != "" && reqUserID == p.UserID {
+		return false, "部门主管不可自行审批本人发起的申请，请交由企业超级管理员处理"
+	}
+	if reqDept == "" || reqDept != p.DepartmentID {
+		return false, "仅可审批本部门成员发起的待审批请求"
+	}
+	if toolName == "quota_topup_request" && reqDept != p.DepartmentID {
+		return false, "无权审批其他部门的额度扩容申请"
+	}
+	return true, ""
+}
+
 func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
@@ -568,6 +607,11 @@ func (s *Server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) 
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if allowed, reason := s.canDecideApproval(r.Context(), id); !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "approval", id, map[string]any{"reason": reason})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": reason})
 		return
 	}
 	p := PrincipalFromContext(r.Context())
@@ -743,6 +787,11 @@ func (s *Server) handleBatchApprovalDecision(w http.ResponseWriter, r *http.Requ
 	succeeded := make([]string, 0, len(ids))
 	failed := make([]map[string]string, 0)
 	for _, id := range ids {
+		if allowed, reason := s.canDecideApproval(r.Context(), id); !allowed {
+			s.audit(r.Context(), r, "rbac_denied", "approval", id, map[string]any{"reason": reason, "batch": true})
+			failed = append(failed, map[string]string{"id": id, "error": reason})
+			continue
+		}
 		if _, err := eino.ResolveApproval(r.Context(), id, body.Approved, reviewer); err != nil {
 			failed = append(failed, map[string]string{"id": id, "error": err.Error()})
 		} else {

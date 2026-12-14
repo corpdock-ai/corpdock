@@ -57,6 +57,11 @@ func (s *Server) handleListWikiSpaces(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCreateWikiSpace(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsDeptOrSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅部门主管或企业超级管理员可创建企业 Wiki 空间"})
+		return
+	}
 	var body struct {
 		Name           string   `json:"name"`
 		Slug           string   `json:"slug"`
@@ -77,9 +82,12 @@ func (s *Server) handleCreateWikiSpace(w http.ResponseWriter, r *http.Request) {
 	if body.Granularity == "" {
 		body.Granularity = "standard"
 	}
-	if len(body.AllowedDeptIDs) == 0 {
-		body.AllowedDeptIDs = []string{"dept-root"}
+	scopedDepts, scopeErr := resolveManagedDeptScope(p, body.AllowedDeptIDs)
+	if scopeErr != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+		return
 	}
+	body.AllowedDeptIDs = scopedDepts
 	id := "wiki-" + uuid.NewString()[:8]
 	slug := strings.TrimSpace(body.Slug)
 	if slug == "" {

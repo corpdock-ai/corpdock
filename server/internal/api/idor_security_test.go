@@ -94,3 +94,68 @@ func TestStorageDownloadAndObjectsRBACGuard(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractKBImageStorageKeys(t *testing.T) {
+	md := `
+![Page 1](/api/v1/storage/download?key=kb-images/6a7472eb/scanned_page_1.jpg&inline=1)
+![Encoded](/api/v1/storage/download?key=kb-images%2F9b11c200%2Ffig_2.png&inline=1)
+Duplicate: kb-images/6a7472eb/scanned_page_1.jpg
+Traversal attempt: kb-images/../artifacts/secret.xlsx
+`
+	keys := extractKBImageStorageKeys(md)
+	if len(keys) != 2 {
+		t.Fatalf("expected 2 unique safe kb-images keys, got %v", keys)
+	}
+	want := map[string]bool{
+		"kb-images/6a7472eb/scanned_page_1.jpg": true,
+		"kb-images/9b11c200/fig_2.png":          true,
+	}
+	for _, k := range keys {
+		if !want[k] {
+			t.Fatalf("unexpected extracted key: %q", k)
+		}
+	}
+}
+
+func TestEvaluateRouteRBAC_HardenedSecurityMatrix(t *testing.T) {
+	superAdmin := RequestPrincipal{UserID: "user-admin", Role: "super_admin", DepartmentID: "dept-root", DeptChain: []string{"dept-root"}}
+	deptAdmin := RequestPrincipal{UserID: "user-sales1", Role: "dept_admin", DepartmentID: "dept-sales", DeptChain: []string{"dept-sales", "dept-root"}}
+	member := RequestPrincipal{UserID: "user-fin1", Role: "member", DepartmentID: "dept-fin", DeptChain: []string{"dept-fin", "dept-root"}}
+
+	// Plugin /test endpoints must be strictly super_admin-only to prevent stored API key exfiltration.
+	for _, p := range []string{"/api/v1/rag/rerank/test", "/api/v1/rag/ragflow/test", "/api/v1/graph/lightrag/test"} {
+		if ok, _, _ := EvaluateRouteRBAC(http.MethodPost, p, member); ok {
+			t.Errorf("member must be blocked on POST %s", p)
+		}
+		if ok, _, _ := EvaluateRouteRBAC(http.MethodPost, p, deptAdmin); ok {
+			t.Errorf("dept_admin must be blocked on POST %s", p)
+		}
+		if ok, _, _ := EvaluateRouteRBAC(http.MethodPost, p, superAdmin); !ok {
+			t.Errorf("super_admin must be allowed on POST %s", p)
+		}
+	}
+
+	// Destructive KB/Wiki writes and sensitive automation/embed reads must be blocked for regular members.
+	memberBlocked := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/api/v1/knowledge-bases/kb-1/faq/batch"},
+		{http.MethodPost, "/api/v1/knowledge-bases/kb-1/documents/doc-1/rechunk"},
+		{http.MethodPost, "/api/v1/knowledge-bases/kb-1/documents/doc-1/reparse"},
+		{http.MethodPost, "/api/v1/knowledge-bases/kb-1/graph/extract"},
+		{http.MethodPost, "/api/v1/wikis"},
+		{http.MethodPost, "/api/v1/wikis/wiki-1/sync-to-kb"},
+		{http.MethodDelete, "/api/v1/wikis/wiki-1/pages/pg-1"},
+		{http.MethodGet, "/api/v1/embed-channels"},
+		{http.MethodGet, "/api/v1/automations/auto-1/runs"},
+	}
+	for _, tc := range memberBlocked {
+		if ok, _, _ := EvaluateRouteRBAC(tc.method, tc.path, member); ok {
+			t.Errorf("member must be blocked on %s %s", tc.method, tc.path)
+		}
+		if ok, _, _ := EvaluateRouteRBAC(tc.method, tc.path, deptAdmin); !ok {
+			t.Errorf("dept_admin should be allowed on %s %s", tc.method, tc.path)
+		}
+	}
+}

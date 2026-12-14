@@ -505,6 +505,50 @@ func maskWebhookTargetsJSON(raw json.RawMessage) json.RawMessage {
 	return json.RawMessage(b)
 }
 
+func (s *Server) canAccessAutomationTask(ctx context.Context, taskID string) (exists bool, allowed bool) {
+	p := PrincipalFromContext(ctx)
+	if s.store == nil || s.store.Pool == nil {
+		return false, false
+	}
+	var aid string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(agent_id,'') FROM automation_tasks WHERE id=$1`, taskID).Scan(&aid); err != nil {
+		return false, false
+	}
+	if p.IsSuperAdmin() {
+		return true, true
+	}
+	if aid == "" {
+		return true, false
+	}
+	agExists, agAllowed := s.canAccessAgent(ctx, aid)
+	if agExists && !agAllowed {
+		return true, false
+	}
+	return true, true
+}
+
+func (s *Server) canAccessEmbedChannel(ctx context.Context, channelID string) (exists bool, allowed bool) {
+	p := PrincipalFromContext(ctx)
+	if s.store == nil || s.store.Pool == nil {
+		return false, false
+	}
+	var aid string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(agent_id,'') FROM embed_channels WHERE id=$1`, channelID).Scan(&aid); err != nil {
+		return false, false
+	}
+	if p.IsSuperAdmin() {
+		return true, true
+	}
+	if aid == "" {
+		return true, false
+	}
+	agExists, agAllowed := s.canAccessAgent(ctx, aid)
+	if agExists && !agAllowed {
+		return true, false
+	}
+	return true, true
+}
+
 func (s *Server) handleListAutomationsV7(w http.ResponseWriter, r *http.Request) {
 	p := PrincipalFromContext(r.Context())
 	rows, err := s.store.Pool.Query(r.Context(), `
@@ -530,6 +574,14 @@ func (s *Server) handleListAutomationsV7(w http.ResponseWriter, r *http.Request)
 		var lrun, nrun *time.Time
 		var runCnt int
 		if rows.Scan(&id, &name, &aid, &aname, &expr, &preset, &prompt, &pushChRaw, &whRaw, &enabled, &lrun, &lstat, &nrun, &runCnt) == nil {
+			if !p.IsSuperAdmin() {
+				if aid == "" {
+					continue
+				}
+				if agExists, agAllowed := s.canAccessAgent(r.Context(), aid); agExists && !agAllowed {
+					continue
+				}
+			}
 			if !p.IsDeptOrSuperAdmin() {
 				whRaw = maskWebhookTargetsJSON(whRaw)
 			}
@@ -614,6 +666,11 @@ func (s *Server) handleCreateAutomationV7(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleUpdateAutomationV7(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canAccessAutomationTask(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "automation", id, map[string]any{"action": "update_automation"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门或超管专属的定时任务"})
+		return
+	}
 	var body struct {
 		Name           string              `json:"name"`
 		AgentID        string              `json:"agent_id"`
@@ -684,6 +741,11 @@ func (s *Server) handleUpdateAutomationV7(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleDeleteAutomationV7(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canAccessAutomationTask(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "automation", id, map[string]any{"action": "delete_automation"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门或超管专属的定时任务"})
+		return
+	}
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM automation_tasks WHERE id=$1`, id)
 	if s.scheduler != nil {
 		_ = s.scheduler.Reload(r.Context())
@@ -694,6 +756,10 @@ func (s *Server) handleDeleteAutomationV7(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleListAutomationRuns(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canAccessAutomationTask(r.Context(), id); exists && !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他部门定时任务的执行历史"})
+		return
+	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, automation_id, agent_id, session_id, trace_id, trigger_type, status, duration_ms,
 		       result_summary, error_msg, webhook_status, webhook_detail, created_at, finished_at
@@ -951,7 +1017,7 @@ func (s *Server) handleUpdateMemory(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !p.IsSuperAdmin() {
 		var ownerID string
-		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM user_memories WHERE id=$1`, id).Scan(&ownerID); err == nil && ownerID != "" && ownerID != p.UserID {
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM user_memories WHERE id=$1`, id).Scan(&ownerID); err == nil && ownerID != p.UserID {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他员工的个人记忆"})
 			return
 		}
@@ -965,14 +1031,25 @@ func (s *Server) handleUpdateMemory(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	_, _ = s.store.Pool.Exec(r.Context(), `
-		UPDATE user_memories
-		SET category=COALESCE(NULLIF($2,''), category),
-		    content=COALESCE(NULLIF($3,''), content),
-		    status=COALESCE(NULLIF($4,''), status),
-		    updated_at=NOW()
-		WHERE id=$1
-	`, id, body.Category, body.Content, body.Status)
+	if p.IsSuperAdmin() {
+		_, _ = s.store.Pool.Exec(r.Context(), `
+			UPDATE user_memories
+			SET category=COALESCE(NULLIF($2,''), category),
+			    content=COALESCE(NULLIF($3,''), content),
+			    status=COALESCE(NULLIF($4,''), status),
+			    updated_at=NOW()
+			WHERE id=$1
+		`, id, body.Category, body.Content, body.Status)
+	} else {
+		_, _ = s.store.Pool.Exec(r.Context(), `
+			UPDATE user_memories
+			SET category=COALESCE(NULLIF($2,''), category),
+			    content=COALESCE(NULLIF($3,''), content),
+			    status=COALESCE(NULLIF($4,''), status),
+			    updated_at=NOW()
+			WHERE id=$1 AND user_id=$5
+		`, id, body.Category, body.Content, body.Status, p.UserID)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
 }
 
@@ -981,12 +1058,14 @@ func (s *Server) handleDeleteMemory(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !p.IsSuperAdmin() {
 		var ownerID string
-		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM user_memories WHERE id=$1`, id).Scan(&ownerID); err == nil && ownerID != "" && ownerID != p.UserID {
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM user_memories WHERE id=$1`, id).Scan(&ownerID); err == nil && ownerID != p.UserID {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他员工的个人记忆"})
 			return
 		}
+		_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM user_memories WHERE id=$1 AND user_id=$2`, id, p.UserID)
+	} else {
+		_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM user_memories WHERE id=$1`, id)
 	}
-	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM user_memories WHERE id=$1`, id)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
 }
 
@@ -1134,6 +1213,14 @@ func (s *Server) handleListEmbedChannels(w http.ResponseWriter, r *http.Request)
 		var enabled bool
 		var ts time.Time
 		if rows.Scan(&id, &name, &aid, &aname, &tok, &origins, &color, &title, &welcome, &pos, &rlm, &enabled, &tsess, &tmsg, &ts) == nil {
+			if !p.IsSuperAdmin() {
+				if aid == "" {
+					continue
+				}
+				if agExists, agAllowed := s.canAccessAgent(r.Context(), aid); agExists && !agAllowed {
+					continue
+				}
+			}
 			displayTok := tok
 			if !p.IsDeptOrSuperAdmin() {
 				displayTok = maskEmbedToken(tok)
@@ -1217,6 +1304,11 @@ func (s *Server) handleCreateEmbedChannel(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleUpdateEmbedChannel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canAccessEmbedChannel(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"action": "update_embed_channel"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门或超管专属的网页嵌入渠道"})
+		return
+	}
 	var body struct {
 		Name            string   `json:"name"`
 		AgentID         string   `json:"agent_id"`
@@ -1268,6 +1360,11 @@ func (s *Server) handleUpdateEmbedChannel(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleRotateEmbedToken(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canAccessEmbedChannel(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"action": "rotate_embed_token"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权轮换其他部门或超管专属嵌入渠道的令牌"})
+		return
+	}
 	tok := "em_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE embed_channels SET publish_token=$2, updated_at=NOW() WHERE id=$1`, id, tok)
 	s.audit(r.Context(), r, "rotate_embed_token", "embed_channel", id, nil)
@@ -1276,6 +1373,11 @@ func (s *Server) handleRotateEmbedToken(w http.ResponseWriter, r *http.Request) 
 
 func (s *Server) handleDeleteEmbedChannel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if exists, allowed := s.canAccessEmbedChannel(r.Context(), id); exists && !allowed {
+		s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"action": "delete_embed_channel"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门或超管专属的网页嵌入渠道"})
+		return
+	}
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM embed_channels WHERE id=$1`, id)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})
 }
