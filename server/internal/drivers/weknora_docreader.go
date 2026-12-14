@@ -438,7 +438,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		switch ext {
 		case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
 			return &ParseRichResult{
-				Markdown:   string(data),
+				Markdown:   DecodeTextBytesToUTF8(data),
 				EngineUsed: "simple",
 				Trace: ParseTrace{
 					RequestedEngine: "simple",
@@ -447,7 +447,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				},
 			}, nil
 		case "html", "htm":
-			_, htmlMD := CleanHTMLToMarkdown(string(data))
+			_, htmlMD := CleanHTMLToMarkdown(DecodeTextBytesToUTF8(data))
 			return &ParseRichResult{
 				Markdown:   htmlMD,
 				EngineUsed: "simple",

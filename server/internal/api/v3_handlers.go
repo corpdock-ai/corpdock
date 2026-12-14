@@ -866,6 +866,10 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
 		return
 	}
+	if len(rawBytes) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "上传的文件内容为空（0 字节），无法解析入库"})
+		return
+	}
 	if err := security.ValidateUploadedFile(cleanName, rawBytes); err != nil {
 		s.audit(r.Context(), r, "kb_upload_blocked", "knowledge_base", kbID, map[string]any{"filename": cleanName, "reason": err.Error()})
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -910,6 +914,10 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		parseTrace = drivers.ParseTrace{RequestedEngine: parserUsed, ActualEngine: parserUsed}
+	}
+	if strings.TrimSpace(md) == "" && len(parsedImages) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "未能从该文件中提取到有效文本或图像内容，已取消入库"})
+		return
 	}
 
 	traceBytes, _ := json.Marshal(parseTrace)
