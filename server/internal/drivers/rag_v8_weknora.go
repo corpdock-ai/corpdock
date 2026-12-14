@@ -15,6 +15,7 @@ import (
 
 	"github.com/cloudwego/eino-ext/components/model/openai"
 	"github.com/cloudwego/eino/schema"
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/google/uuid"
 )
 
@@ -430,50 +431,148 @@ func RewriteFollowUpQuery(ctx context.Context, lm loadedModel, history []*schema
 
 // ==================== 6. PGKnowledgeEngine v0.8 DB METHODS ====================
 
-// RechunkDocument re-slices an existing document's raw_markdown with updated chunk_size/chunk_overlap/custom_separator & re-embeds.
+// RechunkDocument re-slices an existing document's raw_markdown using the full ChunkerV2 pipeline
+// (respecting KB Parent-Child, table/code/math preservation, custom separator, and KB-dedicated embeddings)
+// while strictly preserving all archived multimodal image chunks (chunk_type='image') and their VLM captions/vectors.
 func (p *PGKnowledgeEngine) RechunkDocument(ctx context.Context, kbID, docID string, chunkSize, chunkOverlap int, customSep string) (int, error) {
 	var filename, rawMD string
 	if err := p.store.Pool.QueryRow(ctx, `SELECT filename, raw_markdown FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&filename, &rawMD); err != nil {
 		return 0, fmt.Errorf("文档不存在")
 	}
-	if chunkSize < 120 {
-		chunkSize = 600
+	kbCfg := p.LoadKBConfig(ctx, kbID)
+	headings, summary := extractHeadingsAndSummary(rawMD)
+
+	opts := core.ChunkingOptions{
+		Strategy:            kbCfg.Chunking.Strategy,
+		ChunkSize:           kbCfg.Chunking.ChunkSize,
+		ChunkOverlap:        kbCfg.Chunking.ChunkOverlap,
+		Separators:          append([]string(nil), kbCfg.Chunking.Separators...),
+		EnableParentChild:   kbCfg.Chunking.EnableParentChild,
+		ParentChunkSize:     kbCfg.Chunking.ParentChunkSize,
+		ChildChunkSize:      kbCfg.Chunking.ChildChunkSize,
+		PreserveTables:      kbCfg.Chunking.PreserveTables,
+		EnableContextPrefix: kbCfg.Chunking.EnableContextPrefix,
+		DocTitle:            filename,
+		DocSummary:          summary,
 	}
-	if chunkOverlap < 0 {
-		chunkOverlap = 100
+	if chunkSize >= 120 {
+		opts.ChunkSize = chunkSize
+		if chunkOverlap >= 0 {
+			opts.ChunkOverlap = chunkOverlap
+		}
+	} else if chunkOverlap > 0 {
+		opts.ChunkOverlap = chunkOverlap
 	}
-	chunks, headings, summary := ChunkWithCustomSeparator(filename, rawMD, customSep, chunkSize, chunkOverlap)
-	if len(chunks) == 0 {
+	cleanSep := strings.TrimSpace(customSep)
+	if cleanSep != "" {
+		unescapedSep := strings.ReplaceAll(cleanSep, `\n`, "\n")
+		opts.Separators = append([]string{unescapedSep}, opts.Separators...)
+	}
+
+	chunker := NewAdaptiveChunker()
+	var units []core.ChunkUnit
+	if cleanSep != "" && !opts.EnableParentChild {
+		unescapedSep := strings.ReplaceAll(cleanSep, `\n`, "\n")
+		parts := strings.Split(strings.ReplaceAll(rawMD, "\r\n", "\n"), unescapedSep)
+		for _, part := range parts {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			units = append(units, chunker.Split(part, opts)...)
+		}
+	} else {
+		units = chunker.Split(rawMD, opts)
+	}
+	if len(units) == 0 {
 		return 0, fmt.Errorf("文档内容为空，无法切片")
 	}
 
-	_, _ = p.store.Pool.Exec(ctx, `DELETE FROM kb_chunks WHERE doc_id=$1`, docID)
+	// Pre-assign IDs so child chunks can reference parent DB IDs cleanly
+	ids := make([]string, len(units))
+	for i := range units {
+		ids[i] = "chk-" + uuid.NewString()[:8]
+	}
 
-	texts := make([]string, len(chunks))
-	for i, c := range chunks {
-		texts[i] = c.Content
+	// Build batched embedding inputs (skip parent container chunks in Parent-Child mode)
+	embedIndices := make([]int, 0, len(units))
+	embedTexts := make([]string, 0, len(units))
+	for i, u := range units {
+		if opts.EnableParentChild && u.ChunkType == "parent" {
+			continue
+		}
+		txt := u.Content
+		if u.ContextHeader != "" && !strings.HasPrefix(txt, u.ContextHeader) {
+			txt = u.ContextHeader + "\n" + txt
+		}
+		embedIndices = append(embedIndices, i)
+		embedTexts = append(embedTexts, txt)
 	}
-	var vectors [][]float32
-	if emb := p.resolveEmbedding(ctx); emb != nil {
-		if vecs, err := emb.Embed(ctx, texts); err == nil && len(vecs) == len(chunks) {
-			vectors = vecs
+
+	vecByUnit := map[int][]float32{}
+	if emb := p.resolveEmbeddingForKB(ctx, kbCfg); emb != nil && len(embedTexts) > 0 {
+		for start := 0; start < len(embedTexts); start += 24 {
+			end := min(len(embedTexts), start+24)
+			if vecs, err := emb.Embed(ctx, embedTexts[start:end]); err == nil && len(vecs) == (end-start) {
+				for j := range vecs {
+					if len(vecs[j]) == 1024 {
+						vecByUnit[embedIndices[start+j]] = vecs[j]
+					}
+				}
+			}
 		}
 	}
-	for i, c := range chunks {
-		chunkID := "chk-" + uuid.NewString()[:8]
-		metaJSON, _ := json.Marshal(c.Metadata)
-		if len(vectors) == len(chunks) && len(vectors[i]) == 1024 {
-			_, _ = p.store.Pool.Exec(ctx, `
-				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, embedding, metadata, enabled)
-				VALUES ($1,$2,$3,$4,$5,$6,$7::vector,$8::jsonb,TRUE)
-			`, chunkID, kbID, docID, i, c.HeadingPath, c.Content, formatVector(vectors[i]), string(metaJSON))
+
+	// Strictly preserve archived multimodal image chunks (chunk_type='image') and only replace text/parent/child chunks
+	if _, err := p.store.Pool.Exec(ctx, `DELETE FROM kb_chunks WHERE doc_id=$1 AND COALESCE(chunk_type,'text') <> 'image'`, docID); err != nil {
+		return 0, err
+	}
+
+	inserted := 0
+	for i, u := range units {
+		parentID := ""
+		if u.ParentIndex >= 0 && u.ParentIndex < len(ids) {
+			parentID = ids[u.ParentIndex]
+		}
+		metaJSON, _ := json.Marshal(u.Metadata)
+		if len(metaJSON) == 0 || string(metaJSON) == "null" {
+			metaJSON = []byte("{}")
+		}
+		vec, hasVec := vecByUnit[i]
+		var err error
+		if hasVec {
+			_, err = p.store.Pool.Exec(ctx, `
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, parent_chunk_id, content, embedding, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::vector,$11::jsonb,TRUE)
+			`, ids[i], kbID, docID, i, u.HeadingPath, u.ContextHeader, firstNonEmpty(u.ChunkType, "text"), parentID, u.Content, formatVector(vec), string(metaJSON))
 		} else {
-			_, _ = p.store.Pool.Exec(ctx, `
-				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled)
-				VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE)
-			`, chunkID, kbID, docID, i, c.HeadingPath, c.Content, string(metaJSON))
+			_, err = p.store.Pool.Exec(ctx, `
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, parent_chunk_id, content, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,TRUE)
+			`, ids[i], kbID, docID, i, u.HeadingPath, u.ContextHeader, firstNonEmpty(u.ChunkType, "text"), parentID, u.Content, string(metaJSON))
 		}
+		if err != nil {
+			return inserted, err
+		}
+		inserted++
 	}
+
+	// Re-number preserved multimodal image chunks contiguously right after the new text chunks
+	preservedImgIDs := []string{}
+	if imgRows, qErr := p.store.Pool.Query(ctx, `SELECT id FROM kb_chunks WHERE doc_id=$1 AND chunk_type='image' ORDER BY chunk_index ASC`, docID); qErr == nil {
+		for imgRows.Next() {
+			var imgID string
+			if imgRows.Scan(&imgID) == nil {
+				preservedImgIDs = append(preservedImgIDs, imgID)
+			}
+		}
+		imgRows.Close()
+	}
+	for idx, imgID := range preservedImgIDs {
+		_, _ = p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET chunk_index=$1 WHERE id=$2`, inserted+idx, imgID)
+	}
+
+	totalChunks := inserted + len(preservedImgIDs)
 	if headings == nil {
 		headings = []string{}
 	}
@@ -482,8 +581,8 @@ func (p *PGKnowledgeEngine) RechunkDocument(ctx context.Context, kbID, docID str
 		UPDATE kb_documents
 		SET chunk_count=$1, summary=$2, headings=$3::jsonb, custom_separator=$4, status='indexed'
 		WHERE id=$5
-	`, len(chunks), summary, string(headingsJSON), customSep, docID)
-	return len(chunks), err
+	`, totalChunks, summary, string(headingsJSON), customSep, docID)
+	return totalChunks, err
 }
 
 // ExtractKBGraph extracts lightweight PG17 Knowledge Graph entities & relations for all documents in a KB.

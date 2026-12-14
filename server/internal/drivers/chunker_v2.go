@@ -226,7 +226,8 @@ func isHeadingOnlyBlock(s string) bool {
 func isTableOrCodeLine(line string) bool {
 	t := strings.TrimSpace(line)
 	return (strings.HasPrefix(t, "|") && strings.Count(t, "|") >= 2) ||
-		strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~")
+		strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") ||
+		strings.HasPrefix(t, "$$") || strings.HasSuffix(t, "$$")
 }
 
 func endsWithTableOrCode(s string) bool {
@@ -349,11 +350,12 @@ func splitByHeadingStructure(text, defaultTitle string, maxChars, overlap int, s
 }
 
 type atomicBlock struct {
-	kind string // text | table | code
+	kind string // text | table | code | math
 	text string
 }
 
-// parseAtomicBlocks separates prose, Markdown tables, and fenced code blocks so tables/code are never broken mid-row.
+// parseAtomicBlocks separates prose, Markdown tables, fenced code blocks, and LaTeX $$ display-math blocks
+// so tables, code fences, and display equations are never broken mid-structure.
 func parseAtomicBlocks(text string, preserveTables bool) []atomicBlock {
 	lines := strings.Split(text, "\n")
 	var blocks []atomicBlock
@@ -387,11 +389,31 @@ func parseAtomicBlocks(text string, preserveTables bool) []atomicBlock {
 			}
 			continue
 		}
+		if mode == "math" {
+			buf = append(buf, line)
+			if strings.HasSuffix(trim, "$$") {
+				flush()
+				mode = "text"
+			}
+			continue
+		}
 		if strings.HasPrefix(trim, "```") || strings.HasPrefix(trim, "~~~") {
 			flush()
 			mode = "code"
 			fenceMarker = trim[:3]
 			buf = append(buf, line)
+			continue
+		}
+		if strings.HasPrefix(trim, "$$") {
+			flush()
+			if len(trim) > 4 && strings.HasSuffix(trim, "$$") {
+				// Single-line display equation: $$ ... $$
+				blocks = append(blocks, atomicBlock{kind: "math", text: trim})
+				mode = "text"
+			} else {
+				mode = "math"
+				buf = append(buf, line)
+			}
 			continue
 		}
 
@@ -543,6 +565,8 @@ func splitAtomicBlocks(text, heading string, maxChars, overlap int, seps []strin
 			pieces = append(pieces, splitLargeTable(b.text, maxChars)...)
 		} else if b.kind == "code" {
 			pieces = append(pieces, splitLargeCodeBlock(b.text, maxChars)...)
+		} else if b.kind == "math" {
+			pieces = append(pieces, b.text)
 		} else {
 			pieces = append(pieces, splitTextRecursive(b.text, maxChars, overlap, seps)...)
 		}
@@ -569,10 +593,13 @@ func splitAtomicBlocks(text, heading string, maxChars, overlap int, seps []strin
 			cur = cur + "\n\n" + p
 		} else {
 			merged = append(merged, cur)
-			// Carry tail overlap only between prose chunks (never chop tables or code fences).
+			// Carry tail overlap only between prose chunks (never chop tables, code fences, or $$ math blocks,
+			// and never double-prepend overlap already carried by splitTextRecursive).
 			if overlap > 0 && !endsWithTableOrCode(cur) && !isTableOrCodeLine(p) && !isHeadingOnlyBlock(cur) {
 				tail := tailRunes(cur, overlap)
-				if tail != "" && utf8.RuneCountInString(tail)+1+utf8.RuneCountInString(p) <= maxChars {
+				if tail != "" && strings.Count(tail, "$$")%2 == 0 && strings.Count(tail, "```")%2 == 0 &&
+					!strings.HasPrefix(p, tail) && !strings.Contains(p[:min(len(p), len(tail)+40)], tail) &&
+					utf8.RuneCountInString(tail)+1+utf8.RuneCountInString(p) <= maxChars {
 					cur = tail + "\n" + p
 					continue
 				}

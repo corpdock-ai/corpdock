@@ -156,4 +156,40 @@ Prepaid expenses and other consist of the following (in thousands).`
 			t.Fatalf("code split %d broke markdown fence:\n%s", i, cs)
 		}
 	}
+
+	// 5. LaTeX $$ display-math block must remain intact with balanced $$ across chunks (no mid-equation overlap chop)
+	mathDoc := strings.Join([]string{
+		"# RAG Method",
+		"",
+		"In the RAG-Sequence model, the generator produces the output sequence probability for each retrieved document and marginalizes over the top-K latent documents across the full generated sequence.",
+		"This formulation lets the retriever select a single document that explains the entire answer cleanly and consistently across every token step.",
+		"",
+		"$$",
+		`p_{\text{RAG-Sequence}}(y|x) \approx \sum_{z \in \text{top-}k(p(\cdot|x))} p_{\eta}(z|x) \prod_{i=1}^{N} p_{\theta}(y_i | x, z, y_{1:i-1})`,
+		"$$",
+		"",
+		"In the RAG-Token model, we draw a different latent document for each target token and marginalize accordingly so the model can synthesize facts from multiple retrieved passages seamlessly.",
+		"Concretely, the top K documents are retrieved using the dense retriever, and then the generator produces a distribution for the next output token for each document before marginalizing.",
+	}, "\n")
+	mathUnits := NewAdaptiveChunker().Split(mathDoc, core.ChunkingOptions{
+		Strategy:       "auto",
+		ChunkSize:      280,
+		ChunkOverlap:   90,
+		PreserveTables: true,
+	})
+	if len(mathUnits) < 2 {
+		t.Fatalf("expected >=2 chunks for mathDoc, got %d", len(mathUnits))
+	}
+	for i, u := range mathUnits {
+		if strings.Count(u.Content, "$$")%2 != 0 {
+			t.Fatalf("chunk %d has unbalanced LaTeX $$ display math block:\n%s", i, u.Content)
+		}
+		// Verify no immediate consecutive duplicate line from double-overlap
+		ls := strings.Split(u.Content, "\n")
+		for j := 1; j < len(ls); j++ {
+			if len(strings.TrimSpace(ls[j])) > 30 && strings.TrimSpace(ls[j]) == strings.TrimSpace(ls[j-1]) {
+				t.Fatalf("chunk %d has duplicate consecutive line from double-overlap:\n%s", i, u.Content)
+			}
+		}
+	}
 }
