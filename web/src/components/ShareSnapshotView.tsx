@@ -261,7 +261,22 @@ export default function ShareSnapshotView({ token }: Props) {
                     )}
 
                     <div className="text-sm leading-relaxed text-[#1D2129]">
-                      <RichMarkdown content={item.content} />
+                      <RichMarkdown
+                        content={item.content}
+                        citations={item.citations?.map((c, ci) => ({
+                          index: c.index ?? ci + 1,
+                          title: c.title || '企业文档',
+                          kb_name: c.kb_name,
+                        }))}
+                        onCitationClick={(citNum) => {
+                          const el = document.getElementById(`share-cit-${idx}-${citNum}`)
+                          if (el) {
+                            el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                            el.classList.add('ring-2', 'ring-[#0D9468]', 'bg-[#EEF7F3]')
+                            setTimeout(() => el.classList.remove('ring-2', 'ring-[#0D9468]', 'bg-[#EEF7F3]'), 1800)
+                          }
+                        }}
+                      />
                     </div>
 
                     {item.citations && item.citations.length > 0 && (
@@ -271,16 +286,20 @@ export default function ShareSnapshotView({ token }: Props) {
                           参考知识库出处 ({item.citations.length})
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {item.citations.map((c, ci) => (
+                          {item.citations.map((c, ci) => {
+                            const citNum = c.index ?? ci + 1
+                            return (
                             <span
                               key={ci}
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 py-1 text-[11px] text-[#4E5969]"
+                              id={`share-cit-${idx}-${citNum}`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 py-1 text-[11px] text-[#4E5969] transition"
                             >
-                              <span className="font-mono font-semibold text-[#0B7A56]">[{c.index ?? ci + 1}]</span>
+                              <span className="font-mono font-semibold text-[#0B7A56]">[{citNum}]</span>
                               <span>{c.title || '企业文档'}</span>
                               {c.kb_name && <span className="text-[#86909C]">· {c.kb_name}</span>}
                             </span>
-                          ))}
+                            )
+                          })}
                         </div>
                       </div>
                     )}

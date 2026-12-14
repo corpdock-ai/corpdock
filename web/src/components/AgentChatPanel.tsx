@@ -1247,7 +1247,18 @@ export default function AgentChatPanel({
 
   // Citation Drawer, Feedback, Save-to-KB modal
   const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
+  const citationCardRefs = useRef<Record<number, HTMLDivElement | null>>({})
   const [citationDocReader, setCitationDocReader] = useState<{ kbId: string; docId: string } | null>(null)
+
+  // Smooth-scroll the right-side reference drawer straight to the clicked citation card
+  useEffect(() => {
+    if (!activeCitations) return
+    const raf = requestAnimationFrame(() => {
+      const target = citationCardRefs.current[activeCitations.selectedIdx]
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [activeCitations?.selectedIdx, activeCitations?.list])
   const [feedbackMap, setFeedbackMap] = useState<Record<string, 'up' | 'down'>>({})
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [saveKbContent, setSaveKbContent] = useState<string | null>(null)
@@ -3017,6 +3028,19 @@ export default function AgentChatPanel({
                     <div className="pl-8">
                       <RichMarkdown
                         content={b.content}
+                        citations={b.citations}
+                        activeCitationIndex={
+                          activeCitations && activeCitations.list === b.citations
+                            ? activeCitations.list[activeCitations.selectedIdx]?.index ?? activeCitations.selectedIdx + 1
+                            : undefined
+                        }
+                        onCitationClick={(citNum) => {
+                          if (!b.citations || b.citations.length === 0) return
+                          const foundIdx = b.citations.findIndex((c, ci) => (c.index ?? ci + 1) === citNum)
+                          const targetIdx =
+                            foundIdx >= 0 ? foundIdx : Math.max(0, Math.min(b.citations.length - 1, citNum - 1))
+                          setActiveCitations({ list: b.citations, selectedIdx: targetIdx })
+                        }}
                         onImageClick={(src, alt) => setLightbox({ src, alt })}
                       />
 
@@ -3127,24 +3151,32 @@ export default function AgentChatPanel({
                       {b.citations && b.citations.length > 0 && (
                         <div className="mt-3 flex flex-wrap items-center gap-1.5">
                           <span className="mr-0.5 text-[11.5px] text-[#8E95A2]">参考来源</span>
-                          {b.citations.map((c, ci) => (
+                          {b.citations.map((c, ci) => {
+                            const isChipActive =
+                              activeCitations && activeCitations.list === b.citations && activeCitations.selectedIdx === ci
+                            return (
                             <button
                               key={c.chunk_id || ci}
                               type="button"
                               onClick={() => setActiveCitations({ list: b.citations!, selectedIdx: ci })}
-                              className="inline-flex items-center gap-1 rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11.5px] text-[#52525B] transition hover:bg-black/[0.09] hover:text-[#18181B]"
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] transition ${
+                                isChipActive
+                                  ? 'bg-[#EEF7F3] text-[#0B7A56] ring-1 ring-[#0D9468]/35'
+                                  : 'bg-black/[0.05] text-[#52525B] hover:bg-black/[0.09] hover:text-[#18181B]'
+                              }`}
                               title={
                                 c.content
                                   ? `${c.title}${c.heading_path ? ` · ${c.heading_path}` : ''}\n${c.content.replace(/\s+/g, ' ').slice(0, 110)}${c.content.length > 110 ? '…' : ''}`
                                   : `查看原文：${c.title}`
                               }
                             >
-                              <span className="font-mono text-[10.5px] font-semibold text-[#71717A]">
+                              <span className={`font-mono text-[10.5px] font-semibold ${isChipActive ? 'text-[#0B7A56]' : 'text-[#71717A]'}`}>
                                 {c.index}
                               </span>
                               <span className="max-w-[160px] truncate">{c.title}</span>
                             </button>
-                          ))}
+                            )
+                          })}
                         </div>
                       )}
 
@@ -4641,10 +4673,13 @@ export default function AgentChatPanel({
               return (
                 <div
                   key={c.chunk_id || i}
+                  ref={(el) => {
+                    citationCardRefs.current[i] = el
+                  }}
                   onClick={() => setActiveCitations({ ...activeCitations, selectedIdx: i })}
                   className={`cursor-pointer space-y-2 rounded-xl border p-3.5 transition ${
                     selected
-                      ? 'border-[#0D9468]/40 bg-[#F6FBF9]'
+                      ? 'border-[#0D9468] bg-[#F6FBF9] ring-2 ring-[#0D9468]/20'
                       : 'border-black/[0.07] bg-white hover:border-black/[0.15]'
                   }`}
                 >

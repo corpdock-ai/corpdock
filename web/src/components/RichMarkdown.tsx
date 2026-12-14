@@ -1,8 +1,9 @@
-import { Suspense, lazy, useMemo, useState } from 'react'
+import { Children, ReactNode, Suspense, cloneElement, isValidElement, lazy, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
+import { splitTextWithCitations } from '../lib/citations'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
 import css from 'highlight.js/lib/languages/css'
@@ -109,13 +110,102 @@ export function HighlightedCodeBlock({ lang, code }: { lang: string; code: strin
   )
 }
 
+export interface MarkdownCitation {
+  index: number
+  title: string
+  heading_path?: string
+  content?: string
+  kb_name?: string
+  score?: number
+}
+
 interface RichMarkdownProps {
   content: string
+  citations?: MarkdownCitation[]
+  activeCitationIndex?: number
+  onCitationClick?: (citationIndex: number) => void
   onImageClick?: (src: string, alt?: string) => void
 }
 
-export default function RichMarkdown({ content, onImageClick }: RichMarkdownProps) {
+export default function RichMarkdown({
+  content,
+  citations,
+  activeCitationIndex,
+  onCitationClick,
+  onImageClick,
+}: RichMarkdownProps) {
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt?: string } | null>(null)
+
+  const citationMap = useMemo(() => {
+    const map = new Map<number, MarkdownCitation>()
+    if (!citations || citations.length === 0) return map
+    citations.forEach((c, idx) => {
+      const n = typeof c.index === 'number' && c.index > 0 ? c.index : idx + 1
+      if (!map.has(n)) map.set(n, c)
+    })
+    return map
+  }, [citations])
+
+  const validCitationIndices = useMemo(() => new Set(citationMap.keys()), [citationMap])
+
+  const renderWithCitations = (node: ReactNode): ReactNode => {
+    if (validCitationIndices.size === 0 || node === null || node === undefined || typeof node === 'boolean') {
+      return node
+    }
+    if (typeof node === 'string') {
+      if (!node.includes('[')) return node
+      const tokens = splitTextWithCitations(node, validCitationIndices)
+      if (tokens.length === 1 && tokens[0].kind === 'text') return node
+      return tokens.map((tok, i) => {
+        if (tok.kind === 'text') return tok.value
+        const meta = citationMap.get(tok.index)
+        const isActive = activeCitationIndex === tok.index
+        const snippet = meta?.content ? meta.content.replace(/\s+/g, ' ').slice(0, 96) : ''
+        const tooltip = meta
+          ? `[${tok.index}] ${meta.title}${meta.heading_path ? ` · ${meta.heading_path}` : ''}${snippet ? `\n${snippet}${meta.content && meta.content.length > 96 ? '…' : ''}` : ''}\n点击定位原文片段`
+          : `查看参考来源 [${tok.index}]`
+        return (
+          <button
+            key={`cit-${tok.index}-${i}`}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onCitationClick?.(tok.index)
+            }}
+            title={tooltip}
+            aria-label={`定位参考来源 ${tok.index}${meta?.title ? `：${meta.title}` : ''}`}
+            className={`mx-[2px] inline-flex h-[18px] min-w-[18px] -translate-y-[1.5px] cursor-pointer items-center justify-center rounded-full px-1 align-baseline font-mono text-[10.5px] font-semibold leading-none transition ${
+              isActive
+                ? 'bg-[#0D9468] text-white ring-1 ring-[#0D9468] shadow-2xs'
+                : 'bg-[#EEF7F3] text-[#0B7A56] ring-1 ring-[#0D9468]/25 hover:bg-[#0D9468] hover:text-white hover:ring-[#0D9468]'
+            }`}
+          >
+            {tok.index}
+          </button>
+        )
+      })
+    }
+    if (Array.isArray(node)) {
+      return Children.map(node, (child) => renderWithCitations(child))
+    }
+    if (isValidElement(node)) {
+      // Never touch code blocks, links, images, or KaTeX math
+      if (
+        typeof node.type === 'string' &&
+        (node.type === 'code' || node.type === 'pre' || node.type === 'a' || node.type === 'img' || node.type === 'button')
+      ) {
+        return node
+      }
+      const props = node.props as { children?: ReactNode; className?: string }
+      if (props?.className && String(props.className).includes('katex')) {
+        return node
+      }
+      if (props?.children !== undefined) {
+        return cloneElement(node, undefined, renderWithCitations(props.children))
+      }
+    }
+    return node
+  }
 
   return (
     <>
@@ -127,36 +217,39 @@ export default function RichMarkdown({ content, onImageClick }: RichMarkdownProp
             h1({ children }) {
               return (
                 <h1 className="mt-5 mb-2.5 border-b border-black/[0.07] pb-1.5 text-[18px] font-semibold tracking-[-0.01em] text-[#18181B] first:mt-0">
-                  {children}
+                  {renderWithCitations(children)}
                 </h1>
               )
             },
             h2({ children }) {
               return (
                 <h2 className="mt-4 mb-2 text-[16px] font-semibold tracking-[-0.01em] text-[#18181B] first:mt-0">
-                  {children}
+                  {renderWithCitations(children)}
                 </h2>
               )
             },
             h3({ children }) {
               return (
                 <h3 className="mt-3.5 mb-1.5 text-[14.5px] font-semibold text-[#18181B] first:mt-0">
-                  {children}
+                  {renderWithCitations(children)}
                 </h3>
               )
             },
             h4({ children }) {
               return (
                 <h4 className="mt-3 mb-1 text-[13.5px] font-semibold text-[#27272A] first:mt-0">
-                  {children}
+                  {renderWithCitations(children)}
                 </h4>
               )
             },
             p({ children }) {
-              return <p className="my-2 leading-[1.72] text-[#27272A] first:mt-0 last:mb-0">{children}</p>
+              return <p className="my-2 leading-[1.72] text-[#27272A] first:mt-0 last:mb-0">{renderWithCitations(children)}</p>
             },
             strong({ children }) {
-              return <strong className="font-semibold text-[#18181B]">{children}</strong>
+              return <strong className="font-semibold text-[#18181B]">{renderWithCitations(children)}</strong>
+            },
+            em({ children }) {
+              return <em className="italic">{renderWithCitations(children)}</em>
             },
             ul({ children }) {
               return <ul className="my-2 list-disc space-y-1.5 pl-5 text-[#27272A]">{children}</ul>
@@ -165,12 +258,12 @@ export default function RichMarkdown({ content, onImageClick }: RichMarkdownProp
               return <ol className="my-2 list-decimal space-y-1.5 pl-5 text-[#27272A]">{children}</ol>
             },
             li({ children }) {
-              return <li className="leading-[1.68] marker:text-[#A1A1AA]">{children}</li>
+              return <li className="leading-[1.68] marker:text-[#A1A1AA]">{renderWithCitations(children)}</li>
             },
             blockquote({ children }) {
               return (
                 <blockquote className="my-3 rounded-r-lg border-l-[3px] border-[#D4D4D8] bg-[#FAFAFA] px-3.5 py-2 text-[13.5px] text-[#52525B]">
-                  {children}
+                  {renderWithCitations(children)}
                 </blockquote>
               )
             },
@@ -185,10 +278,10 @@ export default function RichMarkdown({ content, onImageClick }: RichMarkdownProp
               return <thead className="border-b border-black/[0.07] bg-[#F8F9FA] text-[#52525B]">{children}</thead>
             },
             th({ children }) {
-              return <th className="px-3.5 py-2 font-semibold whitespace-nowrap text-[#18181B]">{children}</th>
+              return <th className="px-3.5 py-2 font-semibold whitespace-nowrap text-[#18181B]">{renderWithCitations(children)}</th>
             },
             td({ children }) {
-              return <td className="border-t border-black/[0.05] px-3.5 py-2 text-[#3F3F46]">{children}</td>
+              return <td className="border-t border-black/[0.05] px-3.5 py-2 text-[#3F3F46]">{renderWithCitations(children)}</td>
             },
             a({ href, children }) {
               return (
