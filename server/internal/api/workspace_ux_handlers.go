@@ -765,8 +765,8 @@ func (s *Server) handleListKBImages(w http.ResponseWriter, r *http.Request) {
 				if rows.Scan(&it.ID, &it.DocumentID, &it.Filename, &it.HeadingPath, &it.ImageURL, &it.Caption, &it.CreatedAt) == nil {
 					if !seen[it.ImageURL] {
 						seen[it.ImageURL] = true
-						if len([]rune(it.Caption)) > 160 {
-							it.Caption = string([]rune(it.Caption)[:160]) + "…"
+						if len([]rune(it.Caption)) > 2000 {
+							it.Caption = string([]rune(it.Caption)[:2000]) + "…"
 						}
 						items = append(items, it)
 					}
