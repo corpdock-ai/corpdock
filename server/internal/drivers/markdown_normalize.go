@@ -10,7 +10,27 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 )
+
+const minEmbeddedDecorativeImageBytes = 1536
+
+// FilterTinyDecorativeImages strips sub-1.5KB decorative spacer bars, bullet icons, or solid-color
+// rectangles extracted from PDFs/DOCX before spending VLM tokens and polluting the Multimodal Gallery.
+func FilterTinyDecorativeImages(images []core.ParsedImageAsset) []core.ParsedImageAsset {
+	if len(images) == 0 {
+		return images
+	}
+	out := make([]core.ParsedImageAsset, 0, len(images))
+	for _, img := range images {
+		if len(img.Data) > 0 && len(img.Data) < minEmbeddedDecorativeImageBytes {
+			continue
+		}
+		out = append(out, img)
+	}
+	return out
+}
 
 var intrawordEscapedUnderscoreRe = regexp.MustCompile(`([A-Za-z0-9])\\_([A-Za-z0-9])`)
 

@@ -5,6 +5,8 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 )
 
 func TestUnescapeIntrawordMarkdownUnderscores(t *testing.T) {
@@ -100,5 +102,17 @@ func TestParseXLSXToMarkdown_MultiSheetAndSparseColumns(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Fatalf("expected %q in markdown:\n%s", want, md)
 		}
+	}
+}
+
+func TestFilterTinyDecorativeImages(t *testing.T) {
+	in := []core.ParsedImageAsset{
+		{Filename: "spacer.jpg", Data: make([]byte, 405)},
+		{Filename: "chart.png", Data: make([]byte, 86135)},
+		{Filename: "url_only.jpg", PublicURL: "/api/v1/storage/download?key=x"},
+	}
+	out := FilterTinyDecorativeImages(in)
+	if len(out) != 2 || out[0].Filename != "chart.png" || out[1].Filename != "url_only.jpg" {
+		t.Fatalf("expected tiny 405B decorative image filtered out, got %+v", out)
 	}
 }

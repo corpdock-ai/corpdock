@@ -619,6 +619,8 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 
 	// 3.5 Normalize over-escaped intra-word underscores (e.g. pg\_trgm -> pg_trgm) so literal keyword & grep search works
 	md = UnescapeIntrawordMarkdownUnderscores(md)
+	// 3.6 Filter tiny (<1.5KB) decorative solid-color PDF/DOCX spacer strips before VLM & Gallery indexing
+	images = FilterTinyDecorativeImages(images)
 
 	// 4. Optional VLM Multimodal enrichment for embedded PDF/DOCX/PPTX images (bounded 4-way concurrency)!
 	if opts.EnableVLM && w.Multimodal != nil && len(images) > 0 {
