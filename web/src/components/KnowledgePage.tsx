@@ -3531,19 +3531,19 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
     )
   }
 
-  // ==================== VIEW 1: KNOWLEDGE BASES LIST GRID ====================
+  // ==================== VIEW 1: KNOWLEDGE BASES LIST GRID (DESIGN_SYSTEM.md §4.3) ====================
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-[#18181B]">知识库</h1>
-          <p className="mt-0.5 max-w-2xl text-xs text-[#71717A]">
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 sm:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">知识库</h1>
+          <p className="max-w-2xl text-[13px] text-[#71717A]">
             上传并管理公司文档、制度与常见问题，按部门权限自动隔离。
           </p>
         </div>
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
@@ -3552,7 +3552,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             <button
               type="button"
               onClick={openPermissionMatrix}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 py-2 text-xs font-medium text-[#27272A] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
             >
               <Lock className="h-3.5 w-3.5 text-[#0D9468]" />
               权限矩阵
@@ -3562,7 +3562,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             <button
               type="button"
               onClick={() => setGapDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 py-2 text-xs font-medium text-[#27272A] transition hover:border-amber-300 hover:bg-amber-50/60"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-amber-300 hover:bg-amber-50/50"
             >
               <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
               知识盲区
@@ -3574,11 +3574,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             </button>
           )}
           <button
+            type="button"
             onClick={() => setShowGlobalPlugins((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition ${
+            className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-[12.5px] font-medium shadow-2xs transition ${
               showGlobalPlugins
-                ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
-                : 'border-black/[0.1] bg-white text-[#27272A] hover:bg-[#F4F5F7]'
+                ? 'border-[#0D9468]/40 bg-[#EEF7F3] text-[#0B7A56]'
+                : 'border-black/[0.09] bg-white text-[#3F3F46] hover:border-black/[0.16] hover:bg-[#FAFAFB]'
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
@@ -3586,17 +3587,19 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
           </button>
           {isAdmin && (
             <button
+              type="button"
               onClick={() => reindexVectors()}
               disabled={reindexing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${reindexing ? 'animate-spin' : ''}`} />
               {reindexing ? '向量化中...' : '全库重索引'}
             </button>
           )}
           <button
+            type="button"
             onClick={openCreateWizard}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
           >
             <Plus className="h-3.5 w-3.5" />
             新建知识库
@@ -3762,7 +3765,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                       setSelectedKbId(kb.id)
                       setDetailTab('docs')
                     }}
-                    className="group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-black/[0.08] bg-white p-4 transition hover:border-[#0D9468]/50 hover:shadow-[0_4px_16px_rgba(13,148,104,0.08)] sm:p-5"
+                    className="cd-card-interactive group relative flex min-w-0 cursor-pointer flex-col justify-between p-5"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">

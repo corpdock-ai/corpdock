@@ -2572,31 +2572,41 @@ export default function AgentChatPanel({
               ) : (
                 <div className="flex flex-col items-center justify-center py-8">
                   <div
-                    className="flex h-12 w-12 items-center justify-center rounded-2xl text-base font-semibold text-white shadow-sm"
-                    style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
+                    className="flex h-13 w-13 items-center justify-center rounded-2xl text-[18px] font-bold text-white shadow-[0_8px_20px_-8px_rgba(13,148,104,0.45)]"
+                    style={{
+                      background: `linear-gradient(135deg, ${agent?.avatar_color || '#0D9468'}, ${agent?.avatar_color || '#0D9468'}d8)`,
+                    }}
                   >
                     {(agent?.name || '企').slice(0, 1)}
                   </div>
-                  <h2 className="mt-4 text-center text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">
+                  <h2 className="mt-4 text-center text-[22px] font-semibold tracking-[-0.02em] text-[#18181B]">
                     {agent?.name ? `你好，我是${agent.name}` : '你好，今天想处理什么工作？'}
                   </h2>
-                  <p className="mt-1.5 max-w-md text-center text-[13px] leading-relaxed text-[#71717A]">
+                  <p className="mt-1.5 max-w-md text-center text-[13.5px] leading-relaxed text-[#71717A]">
                     {agent?.welcome_message && !agent.welcome_message.includes('RAG') && !agent.welcome_message.includes('沙箱')
                       ? agent.welcome_message
                       : '直接提问、上传文档或粘贴截图，我会结合公司资料为你整理答案与文件。'}
                   </p>
-                  <div className="mt-7 grid w-full gap-2.5 sm:grid-cols-2">
+                  <div className="mt-8 grid w-full gap-3 sm:grid-cols-2">
                     {starterList.slice(0, 4).map((sp, i) => {
                       const StarterIcon = [FileSearch, Table2, BookOpen, ClipboardList][i % 4]
+                      const iconTint = [
+                        'bg-[#ECFDF5] text-[#059669]',
+                        'bg-[#EFF6FF] text-[#2563EB]',
+                        'bg-[#F5F3FF] text-[#7C3AED]',
+                        'bg-[#FFFBEB] text-[#D97706]',
+                      ][i % 4]
                       return (
                         <button
                           key={i}
                           type="button"
                           onClick={() => handleSend(sp)}
-                          className="group flex items-start gap-2.5 rounded-xl border border-black/[0.08] bg-[#FAFAFA]/70 px-3.5 py-3 text-left text-[13px] leading-snug text-[#27272A] transition hover:border-[#0D9468]/40 hover:bg-[#F6FBF9]"
+                          className="cd-card-interactive group flex items-start gap-3 px-4 py-3.5 text-left text-[13px] leading-snug text-[#27272A]"
                         >
-                          <StarterIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#0D9468] opacity-75 transition group-hover:opacity-100" />
-                          <span>{sp}</span>
+                          <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${iconTint}`}>
+                            <StarterIcon className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="pt-0.5 group-hover:text-[#0B7A56] transition-colors">{sp}</span>
                         </button>
                       )
                     })}

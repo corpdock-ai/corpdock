@@ -11,6 +11,7 @@ import {
 import {
   Archive,
   ArrowLeft,
+  ArrowRight,
   Bot,
   Check,
   Clock,
@@ -22,6 +23,8 @@ import {
   Globe,
   Hand,
   Info,
+  LayoutGrid,
+  List,
   Loader2,
   Plus,
   RefreshCw,
@@ -115,6 +118,7 @@ export default function AgentsWorkbench({
 }: Props) {
   const canManageAgents = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [agentViewMode, setAgentViewMode] = useState<'grid' | 'list'>('grid')
   const [dispatchChannels, setDispatchChannels] = useState<string[]>(['feishu', 'dingtalk', 'wecom'])
   const [dispatchNote, setDispatchNote] = useState('')
   const [dispatchBusy, setDispatchBusy] = useState(false)
@@ -548,17 +552,17 @@ export default function AgentsWorkbench({
         return new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime()
       })
     return (
-      <div className="mx-auto max-w-[1380px] space-y-5 p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-semibold text-[#18181B]">助手管理</h1>
-            <p className="mt-0.5 text-xs text-[#71717A]">
+      <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 sm:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">助手管理</h1>
+            <p className="text-[13px] text-[#71717A]">
               为不同部门和业务场景创建专属助手，绑定知识库、技能和办公群渠道。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {toast && (
-              <span className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
+              <span className="rounded-xl bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
                 {toast}
               </span>
             )}
@@ -601,7 +605,7 @@ export default function AgentsWorkbench({
                 <button
                   type="button"
                   onClick={() => document.getElementById('agent-blueprint-import-input')?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
                   title="导入零密钥助手蓝图 JSON 快速复用提示词与工具配置"
                 >
                   <Upload className="h-3.5 w-3.5" />
@@ -613,15 +617,15 @@ export default function AgentsWorkbench({
                     setAiDraftResult(null)
                     setShowAiDraftModal(true)
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56] transition hover:bg-[#DFF0E8]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#18181B] shadow-2xs transition hover:border-[#0D9468]/45 hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
                 >
-                  <Sparkles className="h-3.5 w-3.5" />
+                  <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
                   一句话创建助手
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-[#0B7A56]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
                 >
                   <Plus className="h-4 w-4" />
                   新建助手
@@ -631,9 +635,9 @@ export default function AgentsWorkbench({
           </div>
         </div>
 
-        {/* Filter Tabs, Search & Sort */}
+        {/* Filter Tabs, Search, Sort & Grid/List Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-black/[0.07] bg-[#F8F9FA] p-1 text-xs">
+          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1 text-[12.5px]">
             {[
               { id: 'all' as const, label: '全部', count: agents.length },
               { id: 'fav' as const, label: '收藏', count: favCount },
@@ -644,20 +648,20 @@ export default function AgentsWorkbench({
                 key={t.id}
                 type="button"
                 onClick={() => setAgentScopeTab(t.id)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-medium transition ${
                   agentScopeTab === t.id
-                    ? 'bg-white text-[#0B7A56] shadow-2xs'
-                    : 'text-[#52525B] hover:text-[#18181B]'
+                    ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                    : 'text-[#6B7280] hover:text-[#18181B]'
                 }`}
               >
                 <span>{t.label}</span>
-                <span className="text-[10.5px] opacity-70">{t.count}</span>
+                <span className="text-[11px] opacity-65">{t.count}</span>
               </button>
             ))}
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <div className="relative flex-1 sm:flex-initial">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
               <input
                 id="agent-search-input"
                 name="agent_search"
@@ -665,7 +669,7 @@ export default function AgentsWorkbench({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="搜索助手名称或简介..."
-                className="h-8 w-full rounded-lg border border-black/[0.09] bg-white pl-8 pr-3 text-xs text-[#18181B] outline-none focus:border-[#0D9468] sm:w-52"
+                className="h-9 w-full rounded-xl border border-black/[0.08] bg-white pl-8.5 pr-3 text-[12.5px] text-[#18181B] outline-none shadow-2xs transition focus:border-[#0D9468] sm:w-56"
               />
             </div>
             <select
@@ -674,37 +678,283 @@ export default function AgentsWorkbench({
               aria-label="助手排序方式"
               value={agentSortBy}
               onChange={(e) => setAgentSortBy(e.target.value as any)}
-              className="h-8 rounded-lg border border-black/[0.09] bg-white px-2.5 text-xs text-[#52525B] outline-none focus:border-[#0D9468]"
+              className="h-9 rounded-xl border border-black/[0.08] bg-white px-3 text-[12.5px] text-[#52525B] outline-none shadow-2xs focus:border-[#0D9468]"
             >
               <option value="recent">排序 · 最近更新</option>
               <option value="sessions">排序 · 对话最多</option>
               <option value="name">排序 · 按名称</option>
             </select>
+            <div className="inline-flex h-9 items-center rounded-xl bg-[#F4F5F7] p-1">
+              <button
+                type="button"
+                onClick={() => setAgentViewMode('grid')}
+                title="卡片视图"
+                aria-label="卡片视图"
+                className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                  agentViewMode === 'grid'
+                    ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                    : 'text-[#71717A] hover:text-[#18181B]'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setAgentViewMode('list')}
+                title="列表视图"
+                aria-label="列表视图"
+                className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                  agentViewMode === 'list'
+                    ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                    : 'text-[#71717A] hover:text-[#18181B]'
+                }`}
+              >
+                <List className="h-3.5 w-3.5" />
+              </button>
+            </div>
             <button
               type="button"
               onClick={onReload}
               title="刷新助手列表"
               aria-label="刷新助手列表"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/[0.09] bg-white text-[#52525B] hover:bg-[#F4F5F7]"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-black/[0.08] bg-white text-[#52525B] shadow-2xs transition hover:bg-[#FAFAFB] hover:text-[#18181B]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
 
-        {/* Crisp Enterprise Table */}
-        <div className="overflow-hidden rounded-xl border border-black/[0.08] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.03)]">
+        {/* Dify Studio × LobeChat Tactile 3-Column Card Grid (Default) OR Crisp Table */}
+        {agentViewMode === 'grid' ? (
+          filtered.length === 0 ? (
+            <div className="cd-card px-6 py-14 text-center">
+              <div className="mx-auto max-w-md space-y-3">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF7F3] text-[#0B7A56]">
+                  <Bot className="h-5 w-5" />
+                </div>
+                <div className="text-[15px] font-semibold text-[#18181B]">
+                  {search.trim() ? '未搜索到匹配的智能体' : '尚未创建自定义企业智能体'}
+                </div>
+                <p className="text-[12.5px] leading-relaxed text-[#71717A]">
+                  {search.trim()
+                    ? '请尝试调整搜索关键词，或清空筛选查看全部托管智能体。'
+                    : '在「新对话」中可直接使用内置通用企业智能体；也可以按岗位创建专属智能体，或按需一键恢复示例模板。'}
+                </p>
+                {!search.trim() && (
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateModal(true)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      创建全新智能体
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await apiJSON('/api/v1/system/seed-demo', { method: 'POST' })
+                          onReload()
+                          flash('已按需恢复 2 个企业示例智能体与自动化模板')
+                        } catch (e: any) {
+                          flash('恢复失败：' + (e?.message || e))
+                        }
+                      }}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-4 text-[13px] font-medium text-[#18181B] transition hover:bg-[#FAFAFB]"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
+                      恢复示例模板
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {paginateItems(filtered, agentPage, agentPageSize).items.map((ag) => {
+                  const isFav = favAgentIds.includes(ag.id)
+                  const avatarBg = ag.avatar_color || '#0D9468'
+                  const scopeLabel =
+                    ag.publish_scope === 'all'
+                      ? '全员可见'
+                      : ag.publish_scope === 'none'
+                        ? '仅自测'
+                        : '指定部门'
+                  return (
+                    <div
+                      key={ag.id}
+                      onClick={() => {
+                        setSelectedId(ag.id)
+                        setDetailTab('config')
+                      }}
+                      className="cd-card-interactive group flex cursor-pointer flex-col justify-between p-5"
+                    >
+                      <div className="space-y-3.5">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div
+                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[15px] font-bold text-white shadow-xs"
+                              style={{ background: `linear-gradient(135deg, ${avatarBg}, ${avatarBg}dd)` }}
+                            >
+                              {ag.name.slice(0, 1)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <h3 className="truncate text-[14.5px] font-semibold text-[#18181B] transition-colors group-hover:text-[#0B7A56]">
+                                  {ag.name}
+                                </h3>
+                                <span className="shrink-0 rounded-md bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10px] text-[#71717A]">
+                                  {ag.version}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[#8E95A2]">
+                                <BrandIcon brand={detectModelBrand(ag.model_name)} size={13} />
+                                <span className="truncate">{ag.model_name || '默认模型'}</span>
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-0.5" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => toggleFavAgent(ag.id)}
+                              title={isFav ? '取消收藏' : '收藏助手'}
+                              aria-label={isFav ? `取消收藏 ${ag.name}` : `收藏 ${ag.name}`}
+                              className={`rounded-lg p-1.5 transition ${
+                                isFav ? 'text-amber-500' : 'text-[#C4C7CE] hover:bg-[#F4F5F7] hover:text-amber-500'
+                              }`}
+                            >
+                              <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                            </button>
+                            <ActionMenu
+                              ariaLabel={`更多操作 ${ag.name}`}
+                              items={[
+                                {
+                                  label: '导出零密钥蓝图',
+                                  icon: <Download className="h-3.5 w-3.5" />,
+                                  onClick: () => {
+                                    const bp = serializeAgentBlueprint({
+                                      ...ag,
+                                      allowed_tools: ag.enabled_tools || [],
+                                      max_steps: ag.max_iterations,
+                                    })
+                                    const blob = new Blob([JSON.stringify(bp, null, 2)], { type: 'application/json;charset=utf-8' })
+                                    const url = URL.createObjectURL(blob)
+                                    const a = document.createElement('a')
+                                    a.href = url
+                                    a.download = `${ag.slug || ag.id}.corpdock-agent.json`
+                                    a.click()
+                                    URL.revokeObjectURL(url)
+                                    flash(`已导出零密钥助手蓝图「${ag.name}」`)
+                                  },
+                                },
+                                {
+                                  label: '复制助手',
+                                  icon: <Copy className="h-3.5 w-3.5" />,
+                                  onClick: () => handleClone(ag.id),
+                                },
+                                {
+                                  label: '删除助手',
+                                  icon: <Trash2 className="h-3.5 w-3.5" />,
+                                  danger: true,
+                                  onClick: () => handleDelete(ag.id),
+                                },
+                              ]}
+                            />
+                          </div>
+                        </div>
+
+                        <p className="line-clamp-2 min-h-[38px] text-[12.5px] leading-relaxed text-[#52525B]">
+                          {ag.description || '企业专属智能体，支持知识库检索、技能编排与办公群下发。'}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="rounded-md bg-[#EEF7F3] px-2 py-0.5 font-medium text-[#0B7A56]">
+                            {scopeLabel}
+                          </span>
+                          {ag.sandbox_enabled && (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F5F7] px-2 py-0.5 text-[#52525B]">
+                              <BrandIcon brand="docker" size={11} />
+                              沙箱隔离
+                            </span>
+                          )}
+                          {(ag.channels || []).slice(0, 2).map((ch) => (
+                            <span
+                              key={ch}
+                              className="inline-flex items-center gap-1 rounded-md bg-[#F4F5F7] px-2 py-0.5 text-[#52525B]"
+                            >
+                              <BrandIcon brand={detectChannelBrand(ch)} size={11} />
+                              {CHANNEL_LABEL_MAP[ch.toLowerCase()] || ch}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div
+                        className="mt-4 flex items-center justify-between border-t border-black/[0.05] pt-3"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <span className="text-[11.5px] tabular-nums text-[#8E95A2]">
+                          已服务 <strong className="font-semibold text-[#52525B]">{ag.session_count ?? 0}</strong> 次对话
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedId(ag.id)
+                              setDetailTab('config')
+                            }}
+                            className="rounded-lg px-2.5 py-1 text-[12px] font-medium text-[#52525B] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
+                          >
+                            编排配置
+                          </button>
+                          {onStartChatWithAgent && (
+                            <button
+                              type="button"
+                              onClick={() => onStartChatWithAgent(ag.id)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#F4F5F7] px-2.5 py-1 text-[12px] font-medium text-[#18181B] transition group-hover:bg-[#0D9468] group-hover:text-white"
+                            >
+                              对话
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+              {filtered.length > agentPageSize && (
+                <div className="pt-1">
+                  <Pagination
+                    total={filtered.length}
+                    page={paginateItems(filtered, agentPage, agentPageSize).page}
+                    pageSize={agentPageSize}
+                    onPageChange={setAgentPage}
+                    onPageSizeChange={(sz) => {
+                      setAgentPageSize(sz)
+                      setAgentPage(1)
+                    }}
+                  />
+                </div>
+              )}
+            </>
+          )
+        ) : (
+        /* Crisp Enterprise Table */
+        <div className="cd-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-black/[0.07] bg-[#F8F9FA] text-[#71717A]">
                 <tr>
-                  <th className="px-4 py-3 font-medium">助手名称</th>
-                  <th className="px-4 py-3 font-medium">模型与版本</th>
-                  <th className="px-4 py-3 font-medium">已接入渠道</th>
-                  <th className="px-4 py-3 font-medium">发布范围</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">助手名称</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">模型与版本</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">已接入渠道</th>
+                  <th className="whitespace-nowrap px-4 py-3 font-medium">发布范围</th>
                   <th className="whitespace-nowrap px-4 py-3 font-medium">对话数</th>
-                  <th className="px-4 py-3 font-medium">更新时间</th>
-                  <th className="px-4 py-3 text-right font-medium">操作</th>
+                  <th className="hidden whitespace-nowrap px-4 py-3 font-medium 2xl:table-cell">更新时间</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-medium">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F1F5F9]">
@@ -776,18 +1026,18 @@ export default function AgentsWorkbench({
                         >
                           {ag.name.slice(0, 1)}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <button
                             onClick={() => {
                               setSelectedId(ag.id)
                               setDetailTab('config')
                             }}
-                            className="whitespace-nowrap font-semibold text-[#0B7A56] hover:underline"
+                            className="max-w-[180px] truncate font-semibold text-[#18181B] hover:text-[#0B7A56] hover:underline"
                           >
                             {ag.name}
                           </button>
-                          <div className="mt-0.5 flex items-center gap-1 whitespace-nowrap font-mono text-[11px] text-[#86909C]">
-                            <span>{ag.id}</span>
+                          <div className="mt-0.5 flex items-center gap-1 whitespace-nowrap font-mono text-[10.5px] text-[#8E95A2]">
+                            <span className="max-w-[140px] truncate">{ag.slug || ag.id}</span>
                             <button
                               onClick={() => copyText(ag.id)}
                               className="hover:text-[#0B7A56]"
@@ -806,7 +1056,7 @@ export default function AgentsWorkbench({
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-1.5 text-[#1D2129]">
                         <BrandIcon brand={detectModelBrand(ag.model_name)} size={14} />
-                        <span className="truncate font-medium">{ag.model_name || '默认模型'}</span>
+                        <span className="max-w-[150px] truncate font-medium">{ag.model_name || '默认模型'}</span>
                       </div>
                       <span className="mt-1 inline-block rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0B7A56]">
                         {ag.version}
@@ -815,7 +1065,7 @@ export default function AgentsWorkbench({
                     <td className="px-4 py-3.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
                             ag.sandbox_enabled
                               ? 'bg-[#EEF7F3] text-[#0B7A56]'
                               : 'bg-[#F2F3F5] text-[#4E5969]'
@@ -825,20 +1075,20 @@ export default function AgentsWorkbench({
                           {ag.sandbox_enabled ? '沙箱隔离' : '纯知识库'}
                         </span>
                         <span
-                          className="rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]"
+                          className="whitespace-nowrap rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]"
                           title={`单次最大自主循环 ${ag.max_iterations || 12} 轮 · 自动压缩阈值 ${ag.compaction_threshold_pct || 75}%`}
                         >
-                          {ag.max_iterations || 12} 轮
+                          {`${ag.max_iterations || 12} 轮`}
                         </span>
                         {ag.approval_policy === 'confirm_writes' && (
-                          <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                          <span className="whitespace-nowrap rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
                             写入确认
                           </span>
                         )}
                         {(ag.channels || []).slice(0, 3).map((ch) => (
                           <span
                             key={ch}
-                            className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] text-[#4E5969]"
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-[#E5E7EB] bg-[#F8FAFC] px-1.5 py-0.5 text-[10px] text-[#4E5969]"
                           >
                             <BrandIcon brand={detectChannelBrand(ch)} size={11} />
                             {CHANNEL_LABEL_MAP[ch.toLowerCase()] || ch}
@@ -847,7 +1097,7 @@ export default function AgentsWorkbench({
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5">
-                      <span className="inline-block whitespace-nowrap rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                      <span className="inline-block whitespace-nowrap rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56]">
                         {ag.publish_scope === 'all'
                           ? '全员可见'
                           : ag.publish_scope === 'none'
@@ -855,21 +1105,21 @@ export default function AgentsWorkbench({
                             : '指定部门'}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 font-medium text-[#0B7A56]">
-                      {ag.session_count ?? 0} 个
+                    <td className="whitespace-nowrap px-4 py-3.5 font-medium tabular-nums text-[#0B7A56]">
+                      {`${ag.session_count ?? 0} 个`}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-[#86909C]">
+                    <td className="hidden whitespace-nowrap px-4 py-3.5 font-mono text-[11px] text-[#86909C] 2xl:table-cell">
                       {ag.updated_at ? new Date(ag.updated_at).toLocaleString() : '-'}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-2 whitespace-nowrap text-xs">
+                      <div className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs">
                         {onStartChatWithAgent && (
                           <button
                             type="button"
                             onClick={() => onStartChatWithAgent(ag.id)}
-                            className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3]"
+                            className="rounded-lg bg-[#F4F5F7] px-2.5 py-1 text-[11.5px] font-medium text-[#18181B] transition hover:bg-[#0D9468] hover:text-white"
                           >
-                            立即对话
+                            对话
                           </button>
                         )}
                         <button
@@ -878,9 +1128,9 @@ export default function AgentsWorkbench({
                             setSelectedId(ag.id)
                             setDetailTab('config')
                           }}
-                          className="rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11px] font-medium text-[#1D2129] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+                          className="rounded-lg border border-black/[0.09] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#3F3F46] transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
                         >
-                          配置与监控
+                          配置
                         </button>
                         <ActionMenu
                           ariaLabel={`更多操作 ${ag.name}`}
@@ -935,6 +1185,7 @@ export default function AgentsWorkbench({
             }}
           />
         </div>
+        )}
 
         {/* AI Natural-Language Agent Builder Modal */}
         {showAiDraftModal && (

@@ -31,7 +31,7 @@ import { DepartmentItem, SkillItem, UserItem, apiHeaders, apiJSON, downloadWithA
 import { ENTERPRISE_SKILL_TEMPLATES, EnterpriseSkillTemplate } from '../lib/skillTemplates'
 import { buildSkillsHandbookMarkdown } from '../lib/skillsHandbook'
 import PolicyManagerPanel from './PolicyManagerPanel'
-import { Pagination, Switch, usePagination } from './ui'
+import { Pagination, SearchableSelect, Switch, usePagination } from './ui'
 
 interface SkillFile {
   path: string
@@ -552,18 +552,18 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
   }
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-[#18181B]">企业业务技能</h1>
-          <p className="mt-0.5 max-w-3xl text-xs text-[#71717A]">
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 sm:px-8">
+      {/* Header (Raycast Store — DESIGN_SYSTEM.md §4.8) */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">企业业务技能</h1>
+          <p className="max-w-3xl text-[13px] text-[#71717A]">
             上传或管理团队常用业务技能包，支持自动安全检查、按部门下发权限与一键调用。
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
@@ -573,7 +573,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
               type="button"
               disabled={rescanningAll || skills.length === 0}
               onClick={handleRescanAllSkills}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-45"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB] disabled:opacity-45"
             >
               <ShieldCheck className={`h-3.5 w-3.5 ${rescanningAll ? 'animate-pulse text-[#0D9468]' : ''}`} />
               {rescanningAll ? '复扫中...' : '全量安全复扫'}
@@ -594,7 +594,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
               URL.revokeObjectURL(url)
               notify('已导出《企业 AI 技能使用手册》Markdown，可直接发给全员')
             }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
           >
             <Download className="h-3.5 w-3.5" />
             导出技能手册
@@ -602,21 +602,23 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
           {canManageSkills && (
             <>
               <button
+                type="button"
                 onClick={() => {
                   setCreateMode('template')
                   setShowCreate(true)
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3.5 py-2 text-xs font-medium text-[#0B7A56] hover:bg-[#D1FAE5]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#18181B] shadow-2xs transition hover:border-[#0D9468]/45 hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
               >
-                <Sparkles className="h-3.5 w-3.5" />
+                <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
                 企业场景模板库
               </button>
               <button
+                type="button"
                 onClick={() => {
                   setCreateMode('zip')
                   setShowCreate(true)
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0B7A56]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
               >
                 <Upload className="h-3.5 w-3.5" />
                 上传 / 新建技能包
@@ -674,7 +676,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                 />
               </div>
 
-              <div className="flex rounded-lg border border-[#E5E7EB] bg-white p-0.5 text-xs">
+              <div className="inline-flex items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1 text-[12px]">
                 {[
                   { id: 'all', label: `全部 (${skills.length})` },
                   { id: 'custom', label: `企业自建 (${skills.filter((s) => s.source !== 'builtin').length})` },
@@ -682,12 +684,15 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                 ].map((s) => (
                   <button
                     key={s.id}
+                    type="button"
                     onClick={() => {
                       setSourceFilter(s.id as any)
                       setSelectedIds([])
                     }}
-                    className={`rounded-md px-3 py-1 font-medium transition ${
-                      sourceFilter === s.id ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969]'
+                    className={`rounded-lg px-3 py-1 font-medium transition ${
+                      sourceFilter === s.id
+                        ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                        : 'text-[#6B7280] hover:text-[#18181B]'
                     }`}
                   >
                     {s.label}
@@ -695,19 +700,22 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                 ))}
               </div>
 
-              <select
-                id="skill-scan-filter"
-                name="skill_scan_filter"
-                aria-label="按安全扫描状态筛选技能"
-                value={scanFilter}
-                onChange={(e) => setScanFilter(e.target.value as any)}
-                className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs text-[#4E5969]"
-              >
-                <option value="all">全部安全状态</option>
-                <option value="passed">已通过扫描</option>
-                <option value="blocked">风险阻断</option>
-                <option value="builtin_exempt">内置免扫</option>
-              </select>
+              <div className="w-36">
+                <SearchableSelect
+                  id="skill-scan-filter"
+                  ariaLabel="按安全扫描状态筛选技能"
+                  size="sm"
+                  searchable={false}
+                  value={scanFilter}
+                  onChange={(val) => setScanFilter(val as any)}
+                  options={[
+                    { value: 'all', label: '全部安全状态' },
+                    { value: 'passed', label: '已通过扫描' },
+                    { value: 'blocked', label: '风险阻断' },
+                    { value: 'builtin_exempt', label: '内置免扫' },
+                  ]}
+                />
+              </div>
 
               <button
                 type="button"

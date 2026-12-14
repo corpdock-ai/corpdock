@@ -331,16 +331,18 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
   const memsPager = usePagination(filteredMems, 10)
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-[#1D2129]">自定义指令（/）与跨会话长期记忆</h1>
-          <p className="mt-0.5 text-xs text-[#86909C]">
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 sm:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">
+            {hideTabs && tab === 'commands' ? '常用指令' : hideTabs && tab === 'memories' ? '我的长期记忆' : '自定义指令与长期记忆'}
+          </h1>
+          <p className="text-[13px] text-[#71717A]">
             沉淀团队高频 / 常用指令模板，管理助手记住的个人偏好，随时可查可删。
           </p>
         </div>
         {toast && (
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+          <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
             <CheckCircle2 className="h-3.5 w-3.5" />
             {toast}
           </span>

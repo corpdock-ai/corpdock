@@ -438,18 +438,18 @@ export default function WikiPage({ kbs, initialPageId, embeddedKbId, embeddedKbN
   }, [filteredPages])
 
   return (
-    <div className={embeddedKbId ? 'space-y-3' : 'mx-auto max-w-[1480px] space-y-3 p-5'}>
+    <div className={embeddedKbId ? 'space-y-3' : 'flex h-full flex-col bg-white'}>
       {toast && (
         <div className="fixed right-6 bottom-6 z-50 rounded-xl border border-[#0D9468]/30 bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
           {toast}
         </div>
       )}
 
-      {/* Standalone Slim Top Header Bar (hidden when embedded inside KB Wiki tab!) */}
+      {/* Standalone Full-Bleed Notion/Lark Header Bar (hidden when embedded inside KB Wiki tab!) */}
       {!embeddedKbId && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] pb-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-white px-5 py-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
               <BookOpen className="h-4 w-4" />
             </div>
             <SearchableSelect
@@ -471,7 +471,7 @@ export default function WikiPage({ kbs, initialPageId, embeddedKbId, embeddedKbN
             <button
               type="button"
               onClick={() => setShowCreateSpace((v) => !v)}
-              className="inline-flex h-8 items-center gap-1 rounded-lg border border-black/[0.09] bg-white px-2.5 text-xs font-medium text-[#27272A] hover:border-[#0D9468] hover:text-[#0B7A56]"
+              className="inline-flex h-8 items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-3 text-xs font-medium text-[#27272A] transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
             >
               <Plus className="h-3.5 w-3.5" />
               新建空间
@@ -481,7 +481,7 @@ export default function WikiPage({ kbs, initialPageId, embeddedKbId, embeddedKbN
           {activeSpace && (
             <div className="flex flex-wrap items-center gap-2">
               {activeSpace.source_type === 'code' && (
-                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3 text-xs font-medium text-violet-700 hover:bg-violet-100">
+                <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 text-xs font-medium text-violet-700 hover:bg-violet-100">
                   <Upload className="h-3.5 w-3.5" />
                   {activeSpace.code_object_key ? '更新代码仓 .zip' : '上传代码仓 .zip'}
                   <input
@@ -515,24 +515,24 @@ export default function WikiPage({ kbs, initialPageId, embeddedKbId, embeddedKbN
               />
               <button
                 type="button"
-                onClick={handleGenerateWiki}
-                disabled={generating}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white shadow-2xs hover:bg-[#0B7A56] disabled:opacity-50"
-              >
-                <Sparkles className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
-                {generating ? '整理生成中...' : '一键生成 / 更新'}
-              </button>
-              <button
-                type="button"
                 onClick={() => setCenterMode((m) => (m === 'graph' ? 'reader' : 'graph'))}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition ${
+                className={`inline-flex h-8 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition ${
                   centerMode === 'graph'
-                    ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
-                    : 'border-black/[0.09] bg-white text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]'
+                    ? 'border-[#0D9468]/40 bg-[#EEF7F3] text-[#0B7A56]'
+                    : 'border-black/[0.08] bg-white text-[#52525B] hover:border-black/[0.16] hover:text-[#18181B]'
                 }`}
               >
                 <GitBranch className="h-3.5 w-3.5" />
                 {centerMode === 'graph' ? '返回正文' : '双链图谱'}
+              </button>
+              <button
+                type="button"
+                onClick={handleGenerateWiki}
+                disabled={generating}
+                className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#0D9468] px-3.5 text-xs font-medium text-white shadow-2xs transition hover:bg-[#0A7C57] disabled:opacity-50"
+              >
+                <Sparkles className={`h-3.5 w-3.5 ${generating ? 'animate-spin' : ''}`} />
+                {generating ? '整理生成中...' : '一键生成 / 更新'}
               </button>
               <ActionMenu
                 ariaLabel="更多 Wiki 空间操作"
@@ -575,7 +575,7 @@ export default function WikiPage({ kbs, initialPageId, embeddedKbId, embeddedKbN
 
       {/* Create Space Drawer */}
       {showCreateSpace && (
-        <div className="space-y-3 rounded-2xl border border-[#0D9468]/30 bg-[#EEF7F3]/35 p-4">
+        <div className={`space-y-3 border-b border-black/[0.07] bg-[#F7F8FA] p-4 ${embeddedKbId ? 'rounded-2xl border' : 'px-6'}`}>
           <div className="text-xs font-semibold text-[#1D2129]">新建双源企业 Wiki 空间</div>
           <div className="grid gap-3 sm:grid-cols-4">
             <div>
@@ -689,10 +689,14 @@ export default function WikiPage({ kbs, initialPageId, embeddedKbId, embeddedKbN
           </div>
         </div>
       ) : (
-      /* SERENE SEAMLESS 2-PANE WIKI BROWSER (WeKnora wiki-browser.png aesthetic + on-demand inspector drawer) */
-      <div className="relative flex min-h-[calc(100vh-205px)] overflow-hidden rounded-2xl border border-black/[0.07] bg-white">
+      /* SERENE SEAMLESS 2-PANE WIKI BROWSER (Notion / Lark Docs borderless full-bleed canvas) */
+      <div className={`relative flex overflow-hidden bg-white ${
+        embeddedKbId
+          ? 'min-h-[calc(100vh-205px)] rounded-2xl border border-black/[0.07]'
+          : 'min-h-0 flex-1'
+      }`}>
         {/* LEFT SIDEBAR: Clean Borderless Tree */}
-        <aside className="flex w-[264px] shrink-0 flex-col border-r border-black/[0.06] bg-[#FAFAFB]/70">
+        <aside className="flex w-[264px] shrink-0 flex-col border-r border-black/[0.06] bg-[#FAFAFB]">
           <div className="space-y-2.5 border-b border-black/[0.05] p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />

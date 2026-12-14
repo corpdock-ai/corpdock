@@ -67,21 +67,31 @@ function applyTextNode(node: Text, locale: Locale, bundle: LocaleBundle | null) 
   if (!current.trim()) return
 
   const lastApplied = lastAppliedTextMap.get(node)
-  if (lastApplied !== undefined && current === lastApplied) {
-    // Node still holds our previously translated text; re-translate from canonical source
-  } else if (CJK_RE.test(current) || !origTextMap.has(node)) {
-    origTextMap.set(node, current)
-  }
-
-  const canonical = origTextMap.get(node) ?? current
   if (locale === 'zh-CN') {
-    if (current !== canonical) {
+    // Only restore nodes that WE actually translated AND React hasn't replaced with newer content
+    const canonical = origTextMap.get(node)
+    if (canonical !== undefined && lastApplied !== undefined && current === lastApplied && current !== canonical) {
       node.nodeValue = canonical
     }
     lastAppliedTextMap.delete(node)
+    origTextMap.delete(node)
     return
   }
-  if (!bundle || !CJK_RE.test(canonical)) return
+
+  // Non-Chinese locale: only cache canonical source when node contains CJK (never cache pure numbers like "0"!)
+  if (lastApplied !== undefined && current === lastApplied) {
+    // Node still holds our previously translated text; re-translate from canonical source
+  } else if (CJK_RE.test(current)) {
+    origTextMap.set(node, current)
+  } else {
+    // Pure ASCII/numeric node (e.g. dynamic counter 0 -> 35): clear stale cache & leave untouched
+    origTextMap.delete(node)
+    lastAppliedTextMap.delete(node)
+    return
+  }
+
+  const canonical = origTextMap.get(node)
+  if (!bundle || !canonical || !CJK_RE.test(canonical)) return
 
   const translated = translateText(canonical, locale, bundle)
   if (translated !== current) {
@@ -96,11 +106,23 @@ function applyElementAttrs(el: Element, locale: Locale, bundle: LocaleBundle | n
     const val = el.getAttribute(attr)
     if (!val) continue
     let origStore = origAttrMap.get(el)
+    let lastStore = lastAppliedAttrMap.get(el)
+
+    if (locale === 'zh-CN') {
+      const canonical = origStore?.[attr]
+      const last = lastStore?.[attr]
+      if (canonical !== undefined && last !== undefined && val === last && val !== canonical) {
+        el.setAttribute(attr, canonical)
+      }
+      if (lastStore) delete lastStore[attr]
+      if (origStore) delete origStore[attr]
+      continue
+    }
+
     if (!origStore) {
       origStore = {}
       origAttrMap.set(el, origStore)
     }
-    let lastStore = lastAppliedAttrMap.get(el)
     if (!lastStore) {
       lastStore = {}
       lastAppliedAttrMap.set(el, lastStore)
@@ -108,19 +130,16 @@ function applyElementAttrs(el: Element, locale: Locale, bundle: LocaleBundle | n
 
     if (lastStore[attr] !== undefined && val === lastStore[attr]) {
       // keep canonical
-    } else if (CJK_RE.test(val) || origStore[attr] === undefined) {
+    } else if (CJK_RE.test(val)) {
       origStore[attr] = val
-    }
-
-    const canonical = origStore[attr] ?? val
-    if (locale === 'zh-CN') {
-      if (val !== canonical) {
-        el.setAttribute(attr, canonical)
-      }
+    } else {
+      delete origStore[attr]
       delete lastStore[attr]
       continue
     }
-    if (!bundle || !CJK_RE.test(canonical)) continue
+
+    const canonical = origStore[attr]
+    if (!bundle || !canonical || !CJK_RE.test(canonical)) continue
     const translated = translateText(canonical, locale, bundle)
     if (translated !== val) {
       el.setAttribute(attr, translated)

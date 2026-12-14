@@ -26,6 +26,8 @@ Never reinvent pagination, searchable dropdowns, toggle switches, department/emp
 
 ## 3. Visual Craft & Anti-AI-Slop Standards
 
+> **Mandatory Reference**: Follow [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) ("Serene Precision × Tactile Warmth" — Linear/Notion calm skeleton + LobeChat/Raycast/Coze tactile polish) for all colors, typography, elevation, spacing, icon squircles, button hierarchy (max 1 primary solid CTA per viewport), and page-by-page layouts.
+
 1. **Generous Breathing Room & Scrollable Containers**:
    - Settings modal and configuration drawers MUST be spacious (`w-[95vw] max-w-[1380px] h-[90vh]` for Settings; `max-h-[88vh]` with scrollable body + sticky footer for config modals/drawers).
    - Every Settings content pane MUST fill the full width (`w-full`, adding `pr-10` to top header rows with right-aligned controls to clear the floating close button) — NEVER trap Settings tabs inside left-aligned narrow `max-w-3xl` / `max-w-4xl` boxes that leave blank whitespace on the right.

@@ -13,6 +13,8 @@ import {
   FileSpreadsheet,
   FileText,
   KeyRound,
+  LayoutGrid,
+  List,
   MessageSquare,
   Play,
   Plug,
@@ -38,7 +40,7 @@ import ImageLightbox from './ImageLightbox'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
 import { buildArtifactAnalysisPrompt, parseDelimitedTable } from '../lib/csvPreview'
 import { summarizeArtifactStorage } from '../lib/artifactSummary'
-import { Pagination, SearchableSelect, usePagination } from './ui'
+import { ActionMenu, Pagination, SearchableSelect, usePagination } from './ui'
 import {
   AgentItem,
   ArtifactItem,
@@ -111,6 +113,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
   const [batchZipping, setBatchZipping] = useState(false)
   const [batchDeleting, setBatchDeleting] = useState(false)
   const [artTypeFilter, setArtTypeFilter] = useState<'all' | 'office' | 'code' | 'web'>('all')
+  const [artViewMode, setArtViewMode] = useState<'grid' | 'list'>('grid')
   const [rotateTarget, setRotateTarget] = useState<CredentialItem | null>(null)
   const [rotateSecret, setRotateSecret] = useState('')
   const [runningAutoId, setRunningAutoId] = useState('')
@@ -440,32 +443,91 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
     (a) => !kw || a.name.toLowerCase().includes(kw) || a.prompt.toLowerCase().includes(kw)
   )
 
+  async function openArtifactPreview(a: ArtifactItem) {
+    const isImg = isPreviewableImage(a.filename) || Boolean(a.mime_type?.startsWith('image/'))
+    if (previewBlobUrl) {
+      URL.revokeObjectURL(previewBlobUrl)
+      setPreviewBlobUrl('')
+    }
+    setPreviewTextData(null)
+    setPreviewHtmlContent(null)
+    setPreviewDocxBlob(null)
+    setPreviewSheetIdx(0)
+    if (isImg) {
+      try {
+        const blobUrl = await fetchBlobUrlWithAuth(`${a.download_url}?inline=1`)
+        setLightboxImg({
+          src: blobUrl,
+          alt: a.filename,
+          downloadUrl: a.download_url,
+          filename: a.filename,
+        })
+      } catch {
+        notify('图片加载失败，请直接下载')
+      }
+      return
+    }
+    setPreviewArtifact(a)
+    if (isDocxFile(a.filename)) {
+      try {
+        const res = await fetch(`${a.download_url}?inline=1`, { headers: apiHeaders() })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        setPreviewDocxBlob(await res.blob())
+      } catch {
+        notify('Word 预览加载失败，请直接下载')
+      }
+    } else if (isHtmlFile(a.filename)) {
+      try {
+        const html = await fetchTextWithAuth(`${a.download_url}?inline=1`)
+        setPreviewHtmlContent(html)
+      } catch {
+        notify('HTML 预览加载失败，请直接下载')
+      }
+    } else if (isPdfFile(a.filename)) {
+      try {
+        const blob = await fetchBlobUrlWithAuth(`${a.download_url}?inline=1`)
+        setPreviewBlobUrl(blob)
+      } catch {
+        notify('预览加载失败，请直接下载')
+      }
+    } else {
+      try {
+        const data = await apiJSON<any>(`/api/v1/artifacts/${a.id}/preview`)
+        setPreviewTextData(data)
+      } catch {
+        notify('文件预览加载失败')
+      }
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-[#1D2129]">{currentMeta.title}</h1>
-          <p className="mt-0.5 text-xs text-[#86909C]">{currentMeta.subtitle}</p>
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 sm:px-8">
+      {/* Clean Borderless Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">{currentMeta.title}</h1>
+          <p className="text-[13px] text-[#71717A]">{currentMeta.subtitle}</p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
           )}
           <button
+            type="button"
             onClick={() => refreshAll()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             刷新
           </button>
           {section === 'runtimes' && (
             <button
+              type="button"
               onClick={sweepRuntimes}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-100"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 text-[12.5px] font-medium text-amber-700 hover:bg-amber-100"
             >
               <Trash2 className="h-3.5 w-3.5" />
               一键回收闲置沙箱
@@ -473,8 +535,9 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
           )}
           {currentMeta.createLabel && (
             <button
+              type="button"
               onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#0B7A56]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
             >
               <Plus className="h-3.5 w-3.5" />
               {currentMeta.createLabel}
@@ -483,11 +546,11 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
         </div>
       </div>
 
-      {/* Filter Bar */}
-      {section !== 'runtimes' && (
-        <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3">
+      {/* Filter Bar (non-artifacts sections; artifacts uses a single unified serene toolbar below) */}
+      {section !== 'runtimes' && section !== 'artifacts' && (
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
             <input
               id="assets-keyword-filter"
               name="assets_keyword_filter"
@@ -495,28 +558,9 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="输入关键词快速筛选..."
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129] placeholder:text-[#86909C] focus:border-[#0D9468] focus:outline-none"
+              className="h-9 w-full rounded-xl border border-black/[0.08] bg-white pl-8.5 pr-3 text-[12.5px] text-[#18181B] placeholder:text-[#9CA3AF] shadow-2xs focus:border-[#0D9468] focus:outline-none"
             />
           </div>
-          {section === 'artifacts' && (
-            <SearchableSelect
-              id="assets-agent-filter"
-              ariaLabel="按智能体筛选产物"
-              size="sm"
-              allowClear
-              clearLabel="全部助手"
-              placeholder="全部助手"
-              searchPlaceholder="搜索助手名称..."
-              className="w-48"
-              value={artifactAgentFilter}
-              onChange={(val) => setArtifactAgentFilter(val)}
-              options={agents.map((a) => ({
-                value: a.id,
-                label: a.name,
-                sublabel: a.slug,
-              }))}
-            />
-          )}
         </div>
       )}
 
@@ -786,49 +830,38 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
         </div>
       )}
 
-      {/* ==================== ARTIFACTS ==================== */}
+      {/* ==================== ARTIFACTS (Google Drive × Claude Artifacts — DESIGN_SYSTEM.md §4.6) ==================== */}
       {section === 'artifacts' && (
-        <div className="space-y-3">
-          {/* Storage Breakdown KPI Strip (Sprint 81) */}
+        <div className="space-y-4">
+          {/* Sleek Borderless Storage Summary Strip */}
           {artifacts.length > 0 && (() => {
             const st = summarizeArtifactStorage(artifacts)
             return (
-              <div className="grid grid-cols-2 gap-2.5 text-xs sm:grid-cols-4">
-                <div className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5">
-                  <div className="text-[11px] text-[#71717A]">产件总存储</div>
-                  <div className="mt-0.5 flex items-baseline gap-1.5">
-                    <span className="font-mono text-sm font-semibold text-[#18181B]">{formatBytes(st.totalBytes)}</span>
-                    <span className="text-[10.5px] text-[#8E95A2]">{st.totalCount} 份文件</span>
-                  </div>
-                </div>
-                <div className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5">
-                  <div className="text-[11px] text-[#71717A]">表格与 Office 文档</div>
-                  <div className="mt-0.5 flex items-baseline gap-1.5">
-                    <span className="font-mono text-sm font-semibold text-[#0B7A56]">{st.officeCount} 份</span>
-                    <span className="text-[10.5px] text-[#8E95A2]">{formatBytes(st.officeBytes)}</span>
-                  </div>
-                </div>
-                <div className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5">
-                  <div className="text-[11px] text-[#71717A]">图表与可视报告</div>
-                  <div className="mt-0.5 flex items-baseline gap-1.5">
-                    <span className="font-mono text-sm font-semibold text-indigo-700">{st.visualCount} 份</span>
-                    <span className="text-[10.5px] text-[#8E95A2]">{formatBytes(st.visualBytes)}</span>
-                  </div>
-                </div>
-                <div className="rounded-xl border border-black/[0.07] bg-white px-3.5 py-2.5">
-                  <div className="text-[11px] text-[#71717A]">文本与代码脚本</div>
-                  <div className="mt-0.5 flex items-baseline gap-1.5">
-                    <span className="font-mono text-sm font-semibold text-[#52525B]">{st.codeCount} 份</span>
-                    <span className="text-[10.5px] text-[#8E95A2]">{formatBytes(st.codeBytes)}</span>
-                  </div>
-                </div>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-[#F7F8FA] px-4 py-2.5 text-xs">
+                <span className="flex items-center gap-2 text-[#52525B]">
+                  <span>总存储</span>
+                  <strong className="font-mono font-semibold tabular-nums text-[#18181B]">
+                    {formatBytes(st.totalBytes)}
+                  </strong>
+                  <span className="text-[#8E95A2]">({st.totalCount} 份文件)</span>
+                </span>
+                <span className="h-3.5 w-px bg-black/[0.08]" />
+                <span className="text-[#52525B]">
+                  表格与文档 <strong className="font-mono font-semibold text-[#0B7A56]">{st.officeCount}</strong>
+                </span>
+                <span className="text-[#52525B]">
+                  图表与报告 <strong className="font-mono font-semibold text-[#2563EB]">{st.visualCount}</strong>
+                </span>
+                <span className="text-[#52525B]">
+                  文本与代码 <strong className="font-mono font-semibold text-[#52525B]">{st.codeCount}</strong>
+                </span>
               </div>
             )
           })()}
 
-          {/* Multi-filter strip (File type pills) + Batch ZIP & Delete bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-white px-4 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
+          {/* Single Unified Toolbar Row (Segmented Pills + Search + Agent Filter + Grid/List Toggle) */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex flex-wrap items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1 text-[12.5px]">
               {[
                 { id: 'all' as const, label: '全部文件' },
                 { id: 'office' as const, label: '表格与文档' },
@@ -837,20 +870,85 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               ].map((t) => (
                 <button
                   key={t.id}
+                  type="button"
                   onClick={() => setArtTypeFilter(t.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  className={`rounded-lg px-3 py-1 font-medium transition ${
                     artTypeFilter === t.id
-                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                      : 'text-[#52525B] hover:bg-[#F4F5F7]'
+                      ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                      : 'text-[#6B7280] hover:text-[#18181B]'
                   }`}
                 >
                   {t.label}
                 </button>
               ))}
             </div>
-            {selectedArtIds.length > 0 && (
-              <div className="flex items-center gap-2 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3]/80 px-2.5 py-1">
-                <span className="font-medium text-[#0B7A56]">已选 {selectedArtIds.length} 个文件</span>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-52">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
+                <input
+                  id="assets-keyword-filter"
+                  name="assets_keyword_filter"
+                  aria-label="搜索文件名"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  placeholder="搜索文件名..."
+                  className="h-9 w-full rounded-xl border border-black/[0.08] bg-white pl-8.5 pr-3 text-[12.5px] text-[#18181B] placeholder:text-[#9CA3AF] shadow-2xs focus:border-[#0D9468] focus:outline-none"
+                />
+              </div>
+              <SearchableSelect
+                id="assets-agent-filter"
+                ariaLabel="按智能体筛选产物"
+                size="sm"
+                allowClear
+                clearLabel="全部助手"
+                placeholder="全部助手"
+                searchPlaceholder="搜索助手名称..."
+                className="w-44"
+                value={artifactAgentFilter}
+                onChange={(val) => setArtifactAgentFilter(val)}
+                options={agents.map((a) => ({
+                  value: a.id,
+                  label: a.name,
+                  sublabel: a.slug,
+                }))}
+              />
+              <div className="inline-flex h-9 items-center rounded-xl bg-[#F4F5F7] p-1">
+                <button
+                  type="button"
+                  onClick={() => setArtViewMode('grid')}
+                  title="卡片网格"
+                  aria-label="卡片网格"
+                  className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                    artViewMode === 'grid'
+                      ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                      : 'text-[#71717A] hover:text-[#18181B]'
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setArtViewMode('list')}
+                  title="紧凑列表"
+                  aria-label="紧凑列表"
+                  className={`flex h-7 w-7 items-center justify-center rounded-lg transition ${
+                    artViewMode === 'list'
+                      ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                      : 'text-[#71717A] hover:text-[#18181B]'
+                  }`}
+                >
+                  <List className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Batch Selection Bar (only visible when items are checked) */}
+          {selectedArtIds.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#EEF7F3] px-4 py-2 text-xs">
+              <span className="font-medium text-[#0B7A56]">已勾选 {selectedArtIds.length} 个文件</span>
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   disabled={batchZipping}
@@ -881,7 +979,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                       setBatchZipping(false)
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded-md bg-[#0D9468] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1 text-[11.5px] font-medium text-white hover:bg-[#0A7C57] disabled:opacity-50"
                 >
                   <Download className="h-3 w-3" />
                   {batchZipping ? '打包中...' : '打包下载 ZIP'}
@@ -906,7 +1004,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                       setBatchDeleting(false)
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1 text-[11.5px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                 >
                   <Trash2 className="h-3 w-3" />
                   {batchDeleting ? '删除中...' : '批量删除'}
@@ -914,17 +1012,178 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                 <button
                   type="button"
                   onClick={() => setSelectedArtIds([])}
-                  className="text-[11px] text-[#52525B] hover:text-[#18181B]"
+                  className="px-2 py-1 text-[11.5px] text-[#52525B] hover:text-[#18181B]"
                 >
                   取消
                 </button>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
-          <div className="overflow-x-auto rounded-xl border border-black/[0.07] bg-white">
+          {artViewMode === 'grid' ? (
+            artifactsPager.items.length === 0 ? (
+              <div className="cd-card py-16 text-center text-xs text-[#8E95A2]">
+                暂无匹配文件，可在对话中让助手生成表格、报告或图表。
+              </div>
+            ) : (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {artifactsPager.items.map((a) => {
+                    const isChecked = selectedArtIds.includes(a.id)
+                    const isImg = isPreviewableImage(a.filename) || Boolean(a.mime_type?.startsWith('image/'))
+                    const canPreview =
+                      isImg ||
+                      isDocxFile(a.filename) ||
+                      isPdfFile(a.filename) ||
+                      isHtmlFile(a.filename) ||
+                      /\.(md|txt|json|csv|xlsx|py|go|ts|js|yaml|yml|sql|sh)$/i.test(a.filename)
+                    const ext = getFileExtension(a.filename).toUpperCase() || 'FILE'
+                    const tintBg = isHtmlFile(a.filename)
+                      ? 'bg-[#EEF2FF]'
+                      : isImg
+                        ? 'bg-[#F5F3FF]'
+                        : isPdfFile(a.filename)
+                          ? 'bg-[#FFF1F2]'
+                          : /\.(xlsx|csv|docx?)$/i.test(a.filename)
+                            ? 'bg-[#ECFDF5]'
+                            : 'bg-[#F4F5F7]'
+                    return (
+                      <div
+                        key={a.id}
+                        onClick={() => (canPreview ? openArtifactPreview(a) : undefined)}
+                        className={`cd-card-interactive group flex flex-col overflow-hidden ${
+                          canPreview ? 'cursor-pointer' : ''
+                        } ${isChecked ? 'ring-2 ring-[#0D9468]/45' : ''}`}
+                      >
+                        <div className={`relative flex h-28 items-center justify-center ${tintBg}`}>
+                          <div className="transition-transform duration-200 group-hover:scale-105">
+                            <ArtifactFileIcon filename={a.filename} size="md" />
+                          </div>
+                          <span className="absolute right-2.5 bottom-2 rounded-md bg-white/85 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#52525B] backdrop-blur-xs">
+                            {ext}
+                          </span>
+                          <label
+                            onClick={(e) => e.stopPropagation()}
+                            className={`absolute top-2.5 left-2.5 flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg bg-white/90 shadow-2xs transition ${
+                              isChecked ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                            }`}
+                          >
+                            <input
+                              id={`art-grid-sel-${a.id}`}
+                              name={`art_grid_sel_${a.id}`}
+                              type="checkbox"
+                              aria-label={`选择文件 ${a.filename}`}
+                              checked={isChecked}
+                              onChange={(e) =>
+                                setSelectedArtIds((prev) =>
+                                  e.target.checked ? [...prev, a.id] : prev.filter((id) => id !== a.id),
+                                )
+                              }
+                              className="accent-[#0D9468]"
+                            />
+                          </label>
+                        </div>
+
+                        <div className="flex flex-1 flex-col justify-between p-3.5">
+                          <div>
+                            <div
+                              className="truncate text-[13px] font-semibold text-[#18181B] group-hover:text-[#0B7A56]"
+                              title={a.filename}
+                            >
+                              {a.filename}
+                            </div>
+                            <div className="mt-1 flex items-center gap-2 text-[11px] text-[#8E95A2]">
+                              <span>{getFileCategoryLabel(a.filename)}</span>
+                              <span>·</span>
+                              <span className="tabular-nums">{formatBytes(a.size_bytes)}</span>
+                            </div>
+                          </div>
+
+                          <div
+                            className="mt-3 flex items-center justify-between border-t border-black/[0.05] pt-2.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <span className="text-[10.5px] text-[#9CA3AF]">
+                              {new Date(a.created_at).toLocaleDateString()}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {canPreview && (
+                                <button
+                                  type="button"
+                                  onClick={() => openArtifactPreview(a)}
+                                  className="rounded-lg bg-[#F4F5F7] px-2.5 py-1 text-[11.5px] font-medium text-[#27272A] transition hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
+                                >
+                                  预览
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="下载文件"
+                                aria-label={`下载 ${a.filename}`}
+                                onClick={() =>
+                                  downloadWithAuth(a.download_url, a.filename).catch((e) =>
+                                    notify('下载失败：' + (e?.message || '未知错误')),
+                                  )
+                                }
+                                className="rounded-lg p-1.5 text-[#52525B] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                              </button>
+                              <ActionMenu
+                                ariaLabel={`更多操作 ${a.filename}`}
+                                items={[
+                                  ...(onOpenSession && a.session_id
+                                    ? [
+                                        {
+                                          label: '查看来源对话',
+                                          icon: <MessageSquare className="h-3.5 w-3.5" />,
+                                          onClick: () => onOpenSession(a.session_id),
+                                        },
+                                      ]
+                                    : []),
+                                  ...(!isImg && availableKBs.length > 0
+                                    ? [
+                                        {
+                                          label: '归档入知识库',
+                                          icon: <BookMarked className="h-3.5 w-3.5" />,
+                                          onClick: () => {
+                                            setArchiveTarget(a)
+                                            setArchiveKBId(availableKBs[0]?.id || '')
+                                            setArchiveFilename(a.filename)
+                                          },
+                                        },
+                                      ]
+                                    : []),
+                                  {
+                                    label: '删除文件',
+                                    icon: <Trash2 className="h-3.5 w-3.5" />,
+                                    danger: true,
+                                    dividerBefore: true,
+                                    onClick: () => deleteArtifact(a),
+                                  },
+                                ]}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+                <Pagination
+                  total={artifactsPager.total}
+                  page={artifactsPager.page}
+                  pageSize={artifactsPager.pageSize}
+                  onPageChange={artifactsPager.setPage}
+                  onPageSizeChange={artifactsPager.setPageSize}
+                  pageSizeOptions={[12, 24, 50]}
+                />
+              </>
+            )
+          ) : (
+          <div className="cd-card overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-xs">
-              <thead className="border-b border-black/[0.06] bg-[#F8F9FA] text-[#71717A]">
+              <thead className="border-b border-black/[0.06] bg-[#FAFAFB] text-[#71717A]">
                 <tr>
                   <th className="w-9 px-3 py-3">
                     <input
@@ -971,7 +1230,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                       isHtmlFile(a.filename) ||
                       /\.(md|txt|json|csv|xlsx|py|go|ts|js|yaml|yml|sql|sh)$/i.test(a.filename)
                     return (
-                      <tr key={a.id} className={`hover:bg-[#F8F9FA]/80 ${isChecked ? 'bg-[#EEF7F3]/35' : ''}`}>
+                      <tr key={a.id} className={`transition hover:bg-[#FAFAFB] ${isChecked ? 'bg-[#EEF7F3]/35' : ''}`}>
                         <td className="px-3 py-3">
                           <input
                             id={`art-sel-${a.id}`}
@@ -996,7 +1255,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-[#52525B]">{formatBytes(a.size_bytes)}</td>
+                        <td className="px-4 py-3 tabular-nums text-[#52525B]">{formatBytes(a.size_bytes)}</td>
                         <td className="px-4 py-3 text-[11.5px] text-[#8E95A2]">
                           {new Date(a.created_at).toLocaleString()}
                         </td>
@@ -1004,91 +1263,12 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                           <div className="inline-flex items-center gap-1.5">
                             {canPreview && (
                               <button
-                                onClick={async () => {
-                                  if (previewBlobUrl) {
-                                    URL.revokeObjectURL(previewBlobUrl)
-                                    setPreviewBlobUrl('')
-                                  }
-                                  setPreviewTextData(null)
-                                  setPreviewHtmlContent(null)
-                                  setPreviewDocxBlob(null)
-                                  setPreviewSheetIdx(0)
-                                  if (isImg) {
-                                    try {
-                                      const blobUrl = await fetchBlobUrlWithAuth(`${a.download_url}?inline=1`)
-                                      setLightboxImg({
-                                        src: blobUrl,
-                                        alt: a.filename,
-                                        downloadUrl: a.download_url,
-                                        filename: a.filename,
-                                      })
-                                    } catch {
-                                      notify('图片加载失败，请直接下载')
-                                    }
-                                    return
-                                  }
-                                  setPreviewArtifact(a)
-                                  if (isDocxFile(a.filename)) {
-                                    try {
-                                      const res = await fetch(`${a.download_url}?inline=1`, { headers: apiHeaders() })
-                                      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                                      setPreviewDocxBlob(await res.blob())
-                                    } catch {
-                                      notify('Word 预览加载失败，请直接下载')
-                                    }
-                                  } else if (isHtmlFile(a.filename)) {
-                                    try {
-                                      const html = await fetchTextWithAuth(`${a.download_url}?inline=1`)
-                                      setPreviewHtmlContent(html)
-                                    } catch {
-                                      notify('HTML 预览加载失败，请直接下载')
-                                    }
-                                  } else if (isPdfFile(a.filename)) {
-                                    try {
-                                      const blob = await fetchBlobUrlWithAuth(`${a.download_url}?inline=1`)
-                                      setPreviewBlobUrl(blob)
-                                    } catch {
-                                      notify('预览加载失败，请直接下载')
-                                    }
-                                  } else {
-                                    try {
-                                      const data = await apiJSON<any>(`/api/v1/artifacts/${a.id}/preview`)
-                                      setPreviewTextData(data)
-                                    } catch {
-                                      notify('文件预览加载失败')
-                                    }
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 py-1 text-xs font-medium text-[#27272A] hover:bg-[#F4F5F7]"
+                                type="button"
+                                onClick={() => openArtifactPreview(a)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#F4F5F7] px-2.5 py-1 text-xs font-medium text-[#27272A] transition hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
                               >
                                 <Eye className="h-3 w-3" />
                                 预览
-                              </button>
-                            )}
-                            {onOpenSession && a.session_id && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenSession(a.session_id)}
-                                title="跳转到生成该文件的对话"
-                                className="inline-flex items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 py-1 text-xs font-medium text-[#52525B] hover:bg-[#F4F5F7] hover:text-[#18181B]"
-                              >
-                                <MessageSquare className="h-3 w-3" />
-                                对话
-                              </button>
-                            )}
-                            {!isImg && availableKBs.length > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setArchiveTarget(a)
-                                  setArchiveKBId(availableKBs[0]?.id || '')
-                                  setArchiveFilename(a.filename)
-                                }}
-                                title="将该文件一键归档至企业知识库并自动切片索引"
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 py-1 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
-                              >
-                                <BookMarked className="h-3 w-3" />
-                                入知识库
                               </button>
                             )}
                             <button
@@ -1098,21 +1278,45 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                                   notify('下载失败：' + (e?.message || '未知错误')),
                                 )
                               }
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-2.5 py-1 text-xs font-medium text-white hover:bg-[#0A7C57]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-xs font-medium text-[#27272A] transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
                             >
                               <Download className="h-3 w-3" />
                               下载
                             </button>
-                            <button
-                              type="button"
-                              disabled={deletingArtifactId === a.id}
-                              onClick={() => deleteArtifact(a)}
-                              title="删除文件"
-                              aria-label={`删除 ${a.filename}`}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                            </button>
+                            <ActionMenu
+                              ariaLabel={`更多操作 ${a.filename}`}
+                              items={[
+                                ...(onOpenSession && a.session_id
+                                  ? [
+                                      {
+                                        label: '查看来源对话',
+                                        icon: <MessageSquare className="h-3.5 w-3.5" />,
+                                        onClick: () => onOpenSession(a.session_id),
+                                      },
+                                    ]
+                                  : []),
+                                ...(!isImg && availableKBs.length > 0
+                                  ? [
+                                      {
+                                        label: '归档入知识库',
+                                        icon: <BookMarked className="h-3.5 w-3.5" />,
+                                        onClick: () => {
+                                          setArchiveTarget(a)
+                                          setArchiveKBId(availableKBs[0]?.id || '')
+                                          setArchiveFilename(a.filename)
+                                        },
+                                      },
+                                    ]
+                                  : []),
+                                {
+                                  label: '删除文件',
+                                  icon: <Trash2 className="h-3.5 w-3.5" />,
+                                  danger: true,
+                                  dividerBefore: true,
+                                  onClick: () => deleteArtifact(a),
+                                },
+                              ]}
+                            />
                           </div>
                         </td>
                       </tr>
@@ -1130,6 +1334,7 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
               pageSizeOptions={[12, 24, 50]}
             />
           </div>
+          )}
         </div>
       )}
 

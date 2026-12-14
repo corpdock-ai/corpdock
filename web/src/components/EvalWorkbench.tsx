@@ -446,25 +446,18 @@ export default function EvalWorkbench() {
   const prevRun = runs[activeRunIdx + 1] || null
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5 p-6 text-xs">
-      {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-5 py-3.5">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0D9468] text-white">
-            <FlaskConical className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-[#1D2129]">
-              智能体回归评测与上线前质量门禁（Enterprise Agent Evals）
-            </h2>
-            <p className="mt-0.5 text-xs text-[#4E5969]">
-              在切换模型、修改提示词或调整 RAG 分块前，自动跑一遍黄金基准集：同时校验<strong>事实必含、反幻觉禁词、工具调用、引用溯源与多部门 RBAC 防越权</strong>（不污染员工对话列表）。
-            </p>
-          </div>
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 text-xs sm:px-8">
+      {/* Clean Borderless Header (DESIGN_SYSTEM.md §4.8) */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">智能体效果评测</h1>
+          <p className="text-[13px] text-[#71717A]">
+            切换模型或修改提示词前自动回归验证：事实命中、反幻觉、工具调用、引用溯源与部门 RBAC 防越权。
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 font-medium text-[#0B7A56]">
+            <span className="inline-flex items-center gap-1 rounded-xl bg-[#EEF7F3] px-3 py-1.5 font-medium text-[#0B7A56]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
@@ -472,20 +465,20 @@ export default function EvalWorkbench() {
           <button
             type="button"
             onClick={() => createPresetSuite('core')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-white px-3 font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
           >
-            <Sparkles className="h-3.5 w-3.5" />
+            <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
             标准合规基准集
           </button>
           <button
             type="button"
             onClick={() => createPresetSuite('security')}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
-            防注入 + Wiki 进阶集
+            <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
+            防注入进阶集
           </button>
-          <label className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]">
+          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]">
             <Upload className="h-3.5 w-3.5" />
             导入 JSON
             <input
@@ -505,10 +498,10 @@ export default function EvalWorkbench() {
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 font-medium text-white hover:bg-[#0B7A56]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
           >
             <Plus className="h-3.5 w-3.5" />
-            新建自定义评测集
+            新建评测集
           </button>
         </div>
       </div>

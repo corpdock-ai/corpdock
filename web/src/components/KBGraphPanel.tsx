@@ -732,7 +732,11 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                 type="button"
                 onClick={extractGraph}
                 disabled={extracting}
-                className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-[#0D9468] text-xs font-medium text-white shadow-2xs transition hover:bg-[#0B7A56] disabled:opacity-50"
+                className={`inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-medium transition disabled:opacity-50 ${
+                  entities.length === 0
+                    ? 'border border-black/[0.09] bg-white text-[#3F3F46] hover:border-black/[0.16] hover:bg-[#FAFAFB]'
+                    : 'bg-[#0D9468] text-white shadow-2xs hover:bg-[#0B7A56]'
+                }`}
               >
                 <Sparkles className={`h-3.5 w-3.5 ${extracting ? 'animate-spin' : ''}`} />
                 {extracting ? '抽取构建中...' : '抽取构建图谱'}

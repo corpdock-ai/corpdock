@@ -11,12 +11,19 @@
   --brand-border: #C5E6D8;
 
   --surface-canvas: #FFFFFF;
-  --surface-subtle: #F8F9FA;
-  --surface-muted: #F3F4F6;
-  --border-hairline: #EBECEF;
+  --surface-rail: #FAFAFB;
+  --surface-subtle: #F7F8FA;
+  --surface-muted: #F1F2F5;
+  --border-hairline: rgba(0, 0, 0, 0.07);
+  --border-strong: rgba(0, 0, 0, 0.14);
   --text-primary: #18181B;
   --text-secondary: #52525B;
   --text-muted: #8E95A2;
+
+  /* Tactile elevation tokens (DESIGN_SYSTEM.md §2.4) */
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.03);
+  --shadow-card-hover: 0 10px 26px -14px rgba(16, 24, 40, 0.14), 0 2px 6px -2px rgba(16, 24, 40, 0.05);
+  --shadow-popover: 0 16px 40px -12px rgba(16, 24, 40, 0.16);
 
   /* CorpDock light syntax highlight palette */
   --chat-code-bg: #F7F8FA;
@@ -156,4 +163,30 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.24);
+}
+
+/* CorpDock Design System shared surface primitives (DESIGN_SYSTEM.md) */
+.cd-card {
+  background-color: var(--surface-canvas);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+.cd-card-interactive {
+  background-color: var(--surface-canvas);
+  border: 1px solid var(--border-hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 150ms ease, box-shadow 180ms ease, transform 160ms ease, background-color 150ms ease;
+}
+.cd-card-interactive:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-1px);
+}
+.cd-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
 }

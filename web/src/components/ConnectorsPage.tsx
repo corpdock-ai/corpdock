@@ -388,18 +388,18 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
       .replace(/^_|_$/g, '') || 'custom_mcp'}`
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-[#1D2129]">连接器管理 · MCP Connectors 2.0</h1>
-          <p className="mt-0.5 text-xs text-[#86909C]">
-            企业外部系统连接网关：支持 Streamable HTTP / SSE 协议、凭据保险库加密注入、高危写操作人工审批拦截与部门策略管控。
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 sm:px-8">
+      {/* Header (Raycast Store — DESIGN_SYSTEM.md §4.8) */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">连接器管理</h1>
+          <p className="text-[13px] text-[#71717A]">
+            企业外部系统 MCP 网关：支持 Streamable HTTP / SSE 协议、凭据保险库加密注入与高危写操作人工审批拦截。
           </p>
         </div>
         <div className="flex items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
@@ -408,17 +408,18 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
             type="button"
             disabled={sweepingFleet || connectors.length === 0}
             onClick={runFleetHealthSweep}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-45"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB] disabled:opacity-45"
           >
-            <Activity className={`h-3.5 w-3.5 ${sweepingFleet ? 'animate-pulse' : ''}`} />
-            {sweepingFleet ? '正在并发巡检...' : '一键巡检全部连接器'}
+            <Activity className={`h-3.5 w-3.5 text-[#0D9468] ${sweepingFleet ? 'animate-pulse' : ''}`} />
+            {sweepingFleet ? '正在并发巡检...' : '一键巡检连接器'}
           </button>
           <button
+            type="button"
             onClick={openCreateWizard}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white shadow-xs hover:bg-[#0B7A56]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
           >
             <Plus className="h-4 w-4" />
-            三步向导新建连接器
+            新建连接器
           </button>
         </div>
       </div>
@@ -530,7 +531,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
             return (
               <div
                 key={c.id}
-                className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5 transition hover:border-[#0D9468]/40"
+                className="cd-card-interactive flex flex-col justify-between space-y-3.5 p-5"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
@@ -579,8 +580,8 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                     </div>
                   </div>
 
-                  {/* Gateway route & metadata */}
-                  <div className="rounded-lg border border-[#F2F3F5] bg-[#F7F8FA] p-2.5 font-mono text-[11px] text-[#4E5969] space-y-1">
+                  {/* Gateway route & metadata (borderless subtle block) */}
+                  <div className="space-y-1 rounded-xl bg-[#F7F8FA] p-3 font-mono text-[11px] text-[#52525B]">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate">端点：{c.endpoint_url}</span>
                       <span className="shrink-0 rounded bg-white px-1.5 py-0.5 text-[10px] text-[#0B7A56]">

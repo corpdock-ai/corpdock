@@ -25,7 +25,7 @@ import {
 } from '../lib/api'
 import { describeCronCN, parseCronPreview } from '../lib/cronPreview'
 import { buildAutomationRunsCSV, summarizeAutomationRuns } from '../lib/automationAnalytics'
-import { BrandIcon, Pagination, SearchableSelect, Switch, detectChannelBrand, usePagination } from './ui'
+import { ActionMenu, BrandIcon, Pagination, SearchableSelect, Switch, detectChannelBrand, usePagination } from './ui'
 
 function channelLabelCN(c: string): string {
   switch ((c || '').toLowerCase()) {
@@ -335,25 +335,27 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
   const autosPager = usePagination(filteredAutos, 8)
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold text-[#18181B]">定时任务</h1>
-          <p className="mt-0.5 text-xs text-[#71717A]">
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 sm:px-8">
+      {/* Clean Borderless Header (Linear × Vercel Cron — DESIGN_SYSTEM.md §4.7) */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">定时任务</h1>
+          <p className="text-[13px] text-[#71717A]">
             按计划自动生成报表或巡检汇总，并推送到飞书、钉钉或企业微信群。
           </p>
         </div>
         <div className="flex items-center gap-2">
           {toast && (
-            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
               <CheckCircle2 className="h-3.5 w-3.5" />
               {toast}
             </span>
           )}
           {canManageAuto && (
             <button
+              type="button"
               onClick={openCreate}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
             >
               <Plus className="h-4 w-4" />
               新建定时任务
@@ -362,34 +364,49 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
         </div>
       </div>
 
+      {/* Sleek Borderless Status Ribbon */}
       {schedHealth && (
         <div
-          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-xs ${
             schedHealth.scheduler_status === 'healthy'
-              ? 'border-[#C5E6D8] bg-[#F6FBF9] text-[#0B7A56]'
-              : 'border-amber-200 bg-amber-50 text-amber-900'
+              ? 'bg-[#F7F8FA] text-[#3F3F46]'
+              : 'bg-amber-50/90 text-amber-900'
           }`}
         >
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 font-semibold">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  schedHealth.scheduler_status === 'healthy' ? 'bg-[#0D9468]' : 'bg-amber-500'
-                }`}
-              />
-              {schedHealth.scheduler_status === 'healthy' ? '后台调度引擎运行正常' : '调度引擎发现异常任务'}
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-2 font-medium text-[#18181B]">
+              <span className="relative flex h-2 w-2">
+                {schedHealth.scheduler_status === 'healthy' && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#0D9468] opacity-50" />
+                )}
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${
+                    schedHealth.scheduler_status === 'healthy' ? 'bg-[#0D9468]' : 'bg-amber-500'
+                  }`}
+                />
+              </span>
+              {schedHealth.scheduler_status === 'healthy' ? '调度引擎运行正常' : '调度引擎发现异常任务'}
             </span>
-            <span className="text-[11px] opacity-85">
-              调度中 {schedHealth.enabled_tasks} 项 · 近 7 天执行 {schedHealth.runs_7d} 次 · 成功率{' '}
-              <strong>{schedHealth.success_rate_7d_pct.toFixed(1)}%</strong>
-              {schedHealth.avg_duration_ms_7d > 0 ? ` · 均耗 ${formatMs(schedHealth.avg_duration_ms_7d)}` : ''}
+            <span className="h-3.5 w-px bg-black/[0.08]" />
+            <span className="flex flex-wrap items-center gap-x-2 text-[12px] text-[#52525B] tabular-nums">
+              <span>{`调度中 ${schedHealth.enabled_tasks} 项`}</span>
+              <span>·</span>
+              <span>{`近 7 天执行 ${schedHealth.runs_7d} 次`}</span>
+              <span>·</span>
+              <span className="font-semibold text-[#0B7A56]">{`成功率 ${schedHealth.success_rate_7d_pct.toFixed(1)}%`}</span>
+              {schedHealth.avg_duration_ms_7d > 0 && (
+                <>
+                  <span>·</span>
+                  <span>{`均耗 ${formatMs(schedHealth.avg_duration_ms_7d)}`}</span>
+                </>
+              )}
             </span>
           </div>
           {schedHealth.failed_tasks > 0 && (
             <button
               type="button"
               onClick={() => setAutoStatusFilter('failed')}
-              className="rounded-md bg-white px-2.5 py-0.5 text-[11px] font-medium text-amber-800 shadow-2xs hover:bg-amber-100"
+              className="rounded-lg bg-white px-2.5 py-1 text-[11.5px] font-medium text-amber-800 shadow-2xs hover:bg-amber-100"
             >
               查看 {schedHealth.failed_tasks} 项异常任务 →
             </button>
@@ -397,193 +414,228 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {items.length > 0 && (
-          <div className="col-span-full flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.07] bg-white px-4 py-2.5 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { id: 'all' as const, label: `全部 (${items.length})` },
-                { id: 'enabled' as const, label: `调度中 (${items.filter((x) => x.enabled).length})` },
-                { id: 'paused' as const, label: `已暂停 (${items.filter((x) => !x.enabled).length})` },
-                { id: 'failed' as const, label: `最近异常 (${items.filter((x) => x.last_status === 'failed').length})` },
-              ].map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setAutoStatusFilter(t.id)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                    autoStatusFilter === t.id
-                      ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                      : 'text-[#52525B] hover:bg-[#F4F5F7]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
-              <input
-                id="auto-list-search"
-                name="auto_list_search"
-                aria-label="搜索定时任务"
-                value={autoSearch}
-                onChange={(e) => setAutoSearch(e.target.value)}
-                placeholder="搜索任务名或指令..."
-                className="h-8 w-52 rounded-lg border border-black/[0.09] bg-[#FAFAFB] pl-8 pr-2.5 text-xs text-[#18181B] outline-none focus:border-[#0D9468] focus:bg-white"
-              />
-            </div>
+      {/* Single-Row Segmented Filter & Search */}
+      {items.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1 text-[12.5px]">
+            {[
+              { id: 'all' as const, label: '全部', count: items.length },
+              { id: 'enabled' as const, label: '调度中', count: items.filter((x) => x.enabled).length },
+              { id: 'paused' as const, label: '已暂停', count: items.filter((x) => !x.enabled).length },
+              { id: 'failed' as const, label: '最近异常', count: items.filter((x) => x.last_status === 'failed').length },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setAutoStatusFilter(t.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 font-medium transition ${
+                  autoStatusFilter === t.id
+                    ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                    : 'text-[#6B7280] hover:text-[#18181B]'
+                }`}
+              >
+                <span>{t.label}</span>
+                <span className="text-[11px] opacity-65">{t.count}</span>
+              </button>
+            ))}
           </div>
-        )}
-        {autosPager.items.map((a) => (
-          <div
-            key={a.id}
-            className="flex flex-col justify-between space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5"
-          >
-            <div className="space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-[#1D2129]">{a.name}</h3>
-                    <span className="rounded bg-[#EEF7F3] px-2 py-0.5 font-mono text-[10px] font-medium text-[#0B7A56]">
-                      {a.cron_expr} · {describeCronCN(a.cron_expr)}
+          <div className="relative w-full sm:w-60">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
+            <input
+              id="auto-list-search"
+              name="auto_list_search"
+              aria-label="搜索定时任务"
+              value={autoSearch}
+              onChange={(e) => setAutoSearch(e.target.value)}
+              placeholder="搜索任务名或指令..."
+              className="h-9 w-full rounded-xl border border-black/[0.08] bg-white pl-8.5 pr-3 text-[12.5px] text-[#18181B] placeholder:text-[#9CA3AF] shadow-2xs outline-none transition focus:border-[#0D9468]"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Linear × Vercel Cron Hairline Task List */}
+      {items.length > 0 && (
+        <div className="cd-card divide-y divide-black/[0.05] overflow-hidden">
+          {autosPager.items.length === 0 ? (
+            <div className="py-12 text-center text-xs text-[#8E95A2]">没有匹配的定时任务</div>
+          ) : (
+            autosPager.items.map((a) => {
+              const nextRuns = a.enabled ? parseCronPreview(a.cron_expr, 1) : { valid: false, nextRuns: [] }
+              const nextTs = nextRuns.valid && nextRuns.nextRuns.length > 0 ? nextRuns.nextRuns[0] : ''
+              const runCount = a.run_count ?? 0
+              const filledBars = Math.min(7, runCount)
+              const isFailed = a.last_status === 'failed' || a.last_status === 'timeout'
+              const isAwaiting = a.last_status === 'awaiting_approval'
+              return (
+                <div
+                  key={a.id}
+                  className="group flex flex-col gap-3 px-5 py-4 transition hover:bg-[#FAFAFB] lg:flex-row lg:items-center lg:justify-between"
+                >
+                  {/* Left: Status Dot + Title + Schedule + Prompt Summary */}
+                  <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                    <span className="mt-1.5 flex h-2.5 w-2.5 shrink-0 items-center justify-center">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          !a.enabled
+                            ? 'bg-[#D4D4D8]'
+                            : isFailed
+                              ? 'bg-rose-500'
+                              : isAwaiting
+                                ? 'bg-amber-500'
+                                : 'bg-[#0D9468]'
+                        }`}
+                      />
                     </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                        a.last_status === 'success'
-                          ? 'bg-emerald-50 text-emerald-700'
-                          : a.last_status === 'awaiting_approval'
-                            ? 'bg-amber-50 text-amber-800'
-                            : a.last_status === 'failed' || a.last_status === 'timeout'
-                              ? 'bg-rose-50 text-rose-700'
-                              : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      最近：{statusLabelCN(a.last_status)}
-                    </span>
-                  </div>
-                  <div className="mt-1 text-[11px] text-[#86909C]">
-                    执行智能体：<span className="font-medium text-[#1D2129]">{agentName(a.agent_id)}</span> · 已运行{' '}
-                    {a.run_count ?? 0} 次 · Webhook {(a.webhook_targets || []).length} 个
-                  </div>
-                  {a.enabled && (() => {
-                    const nextRuns = parseCronPreview(a.cron_expr, 2)
-                    if (!nextRuns.valid || nextRuns.nextRuns.length === 0) return null
-                    return (
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-[#0B7A56]">
-                        <Clock className="h-3 w-3 shrink-0 text-[#0D9468]" />
-                        <span>下次触发：</span>
-                        {nextRuns.nextRuns.map((ts, idx) => (
-                          <span key={idx} className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px]">
-                            {ts}
-                          </span>
-                        ))}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openRuns(a)}
+                          className="truncate text-[14px] font-semibold text-[#18181B] transition hover:text-[#0B7A56]"
+                        >
+                          {a.name}
+                        </button>
+                        <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F5F7] px-2 py-0.5 font-mono text-[11px] text-[#52525B]">
+                          <Clock className="h-3 w-3 text-[#8E95A2]" />
+                          {describeCronCN(a.cron_expr)}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                            a.last_status === 'success'
+                              ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                              : isAwaiting
+                                ? 'bg-amber-50 text-amber-800'
+                                : isFailed
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-[#F4F5F7] text-[#71717A]'
+                          }`}
+                        >
+                          {statusLabelCN(a.last_status)}
+                        </span>
                       </div>
-                    )
-                  })()}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className={`text-[11px] font-medium ${a.enabled ? 'text-[#0B7A56]' : 'text-[#8E95A2]'}`}>
-                    {a.enabled ? '调度中' : '已暂停'}
-                  </span>
-                  <Switch
-                    size="sm"
-                    checked={a.enabled}
-                    onChange={() => toggleEnable(a)}
-                    ariaLabel={`切换定时任务 ${a.name} 启用状态`}
-                  />
-                </div>
-              </div>
+                      <p className="truncate text-[12.5px] text-[#71717A]">{a.prompt}</p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#8E95A2]">
+                        <span>
+                          助手：<strong className="font-medium text-[#52525B]">{agentName(a.agent_id)}</strong>
+                        </span>
+                        {nextTs && (
+                          <span className="font-mono text-[11px] text-[#0B7A56]">下次：{nextTs}</span>
+                        )}
+                        {(a.push_channels || []).length > 0 && (
+                          <span className="inline-flex items-center gap-1.5">
+                            {(a.push_channels || []).map((c) => (
+                              <span
+                                key={c}
+                                title={channelLabelCN(c)}
+                                className="inline-flex items-center gap-1 rounded-md bg-[#F4F5F7] px-1.5 py-0.5 text-[10.5px] text-[#52525B]"
+                              >
+                                <BrandIcon brand={detectChannelBrand(c)} size={11} />
+                                {channelLabelCN(c)}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                        {(a.webhook_targets || []).length > 0 && (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-indigo-600">
+                            <Webhook className="h-3 w-3" />
+                            {(a.webhook_targets || []).length} Webhook
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
 
-              <div className="rounded-lg bg-[#F7F8FA] p-3 text-xs leading-relaxed text-[#4E5969] line-clamp-3">
-                {a.prompt}
-              </div>
+                  {/* Right: 7-Slot Heartbeat Sparkline + Quiet Actions + Switch + ActionMenu */}
+                  <div className="flex shrink-0 flex-wrap items-center gap-3 pl-6 lg:pl-0">
+                    <button
+                      type="button"
+                      onClick={() => openRuns(a)}
+                      title={`累计运行 ${runCount} 次，点击查看历史日志`}
+                      className="hidden items-end gap-[3px] rounded-lg px-2 py-1 transition hover:bg-black/[0.04] sm:inline-flex"
+                    >
+                      {Array.from({ length: 7 }).map((_, idx) => {
+                        const isActiveSlot = idx >= 7 - filledBars
+                        const isLast = idx === 6 && filledBars > 0
+                        const barColor = !isActiveSlot
+                          ? 'bg-black/[0.07] h-2.5'
+                          : isLast && isFailed
+                            ? 'bg-rose-500 h-4'
+                            : isLast && isAwaiting
+                              ? 'bg-amber-400 h-3.5'
+                              : 'bg-[#0D9468]/80 h-4'
+                        return <span key={idx} className={`w-[3.5px] rounded-full transition-all ${barColor}`} />
+                      })}
+                      <span className="ml-1.5 font-mono text-[11px] tabular-nums text-[#71717A]">{runCount}</span>
+                    </button>
 
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                {(a.push_channels || []).map((c) => (
-                  <span
-                    key={c}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[#4E5969]"
-                  >
-                    <BrandIcon brand={detectChannelBrand(c)} size={12} />
-                    {channelLabelCN(c)}
-                  </span>
-                ))}
-                {(a.webhook_targets || []).map((w, i) => (
-                  <span
-                    key={i}
-                    className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-indigo-700"
-                  >
-                    <Webhook className="h-2.5 w-2.5" />
-                    {w.name || w.url}
-                  </span>
-                ))}
-              </div>
-            </div>
+                    <button
+                      type="button"
+                      onClick={() => openRuns(a)}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 text-[12px] font-medium text-[#3F3F46] transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
+                    >
+                      <History className="h-3.5 w-3.5 text-[#71717A]" />
+                      日志
+                    </button>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F3F5] pt-3">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {canManageAuto && (
-                  <button
-                    onClick={() => runNow(a)}
-                    disabled={runningId === a.id}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-                  >
-                    <Play className="h-3 w-3" />
-                    {runningId === a.id ? '执行中...' : '立即试跑'}
-                  </button>
-                )}
-                <button
-                  onClick={() => openRuns(a)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                >
-                  <History className="h-3 w-3" />
-                  运行日志 ({a.run_count ?? 0})
-                </button>
-                {canManageAuto && (a.webhook_targets || []).length > 0 && (
-                  <button
-                    onClick={() => testWebhook(a)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/50 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
-                  >
-                    <Send className="h-3 w-3" />
-                    测 Webhook
-                  </button>
-                )}
-              </div>
-              {canManageAuto && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => openClone(a)}
-                    title="一键克隆此定时任务配置给其他部门使用"
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                  >
-                    <Copy className="h-3 w-3" />
-                    克隆
-                  </button>
-                  <button
-                    onClick={() => openEdit(a)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1.5 text-[11px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-                  >
-                    <Pencil className="h-3 w-3" />
-                    编辑
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => removeAutomation(a)}
-                    aria-label={`删除定时任务 ${a.name}`}
-                    title="删除该定时任务"
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
+                    {canManageAuto && (
+                      <button
+                        type="button"
+                        onClick={() => runNow(a)}
+                        disabled={runningId === a.id}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#F4F5F7] px-3 text-[12px] font-medium text-[#18181B] transition hover:bg-[#0D9468] hover:text-white disabled:opacity-50"
+                      >
+                        <Play className="h-3 w-3" />
+                        {runningId === a.id ? '执行中...' : '试跑'}
+                      </button>
+                    )}
+
+                    <Switch
+                      size="sm"
+                      checked={a.enabled}
+                      onChange={() => toggleEnable(a)}
+                      ariaLabel={`切换定时任务 ${a.name} 启用状态`}
+                    />
+
+                    {canManageAuto && (
+                      <ActionMenu
+                        ariaLabel={`更多操作 ${a.name}`}
+                        items={[
+                          {
+                            label: '编辑任务',
+                            icon: <Pencil className="h-3.5 w-3.5" />,
+                            onClick: () => openEdit(a),
+                          },
+                          {
+                            label: '克隆任务',
+                            icon: <Copy className="h-3.5 w-3.5" />,
+                            onClick: () => openClone(a),
+                          },
+                          ...((a.webhook_targets || []).length > 0
+                            ? [
+                                {
+                                  label: '测试 Webhook 推送',
+                                  icon: <Send className="h-3.5 w-3.5" />,
+                                  onClick: () => testWebhook(a),
+                                },
+                              ]
+                            : []),
+                          {
+                            label: '删除定时任务',
+                            icon: <Trash2 className="h-3.5 w-3.5" />,
+                            danger: true,
+                            dividerBefore: true,
+                            onClick: () => removeAutomation(a),
+                          },
+                        ]}
+                      />
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
-          </div>
-        ))}
-        {autosPager.total > autosPager.pageSize && (
-          <div className="col-span-full overflow-hidden rounded-xl border border-black/[0.07] bg-white">
+              )
+            })
+          )}
+          {autosPager.total > autosPager.pageSize && (
             <Pagination
               total={autosPager.total}
               page={autosPager.page}
@@ -592,10 +644,12 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
               onPageSizeChange={autosPager.setPageSize}
               pageSizeOptions={[8, 16, 32]}
             />
-          </div>
-        )}
-        {items.length === 0 && (
-          <div className="col-span-2 space-y-4 rounded-2xl border border-dashed border-black/[0.12] bg-[#FAFAFB] p-6">
+          )}
+        </div>
+      )}
+
+      {items.length === 0 && (
+        <div className="space-y-4 rounded-2xl border border-dashed border-black/[0.12] bg-[#FAFAFB] p-6">
             <div className="text-center">
               <div className="text-sm font-semibold text-[#18181B]">还没有定时任务？选一个常用办公模板 1 键创建</div>
               <p className="mt-1 text-xs text-[#71717A]">
@@ -623,7 +677,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                 >
                   <div className="flex w-full items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[#18181B]">{tpl.label}</span>
-                    <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
                       {describeCronCN(tpl.cron)}
                     </span>
                   </div>
@@ -634,7 +688,6 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
             </div>
           </div>
         )}
-      </div>
 
       {/* CREATE / EDIT MODAL */}
       {modalOpen && (

@@ -32,9 +32,9 @@ export default function ToolboxPage({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Slim Single-Line Segmented Sub-Nav Bar (eliminates redundant double-header bloat) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-white px-6 py-2.5">
-        <div className="inline-flex flex-wrap rounded-xl border border-black/[0.07] bg-[#F6F7F9] p-1">
+      {/* Raycast-Style Segmented Sub-Nav Bar (DESIGN_SYSTEM.md §4.8) */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-white px-6 py-2.5 sm:px-8">
+        <div className="inline-flex flex-wrap items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1">
           {[
             { id: 'skills', label: '业务技能', icon: Sparkles, adminOnly: false },
             { id: 'connectors', label: '外部连接', icon: Plug, adminOnly: false },
@@ -49,20 +49,21 @@ export default function ToolboxPage({
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => setTab(item.id as any)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition ${
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12.5px] font-medium transition ${
                   active
-                    ? 'bg-white text-[#0B7A56] shadow-2xs'
-                    : 'text-[#52525B] hover:text-[#18181B]'
+                    ? 'bg-white text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]'
+                    : 'text-[#6B7280] hover:text-[#18181B]'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#0D9468]' : ''}`} />
                 {item.label}
               </button>
             )
           })}
         </div>
-        <span className="hidden text-[11.5px] text-[#8E95A2] lg:inline">
+        <span className="hidden text-[12px] text-[#8E95A2] lg:inline">
           企业业务技能、MCP 连接器、只读数据查询与团队指令统一工作台
         </span>
       </div>

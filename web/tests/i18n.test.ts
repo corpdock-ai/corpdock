@@ -62,6 +62,15 @@ test('translateText translates exact phrases, dynamic counts, and compound UI te
   // Zero-Frankenstein guard: unknown user prose must NOT become half-Chinese/half-English
   const unknownUserTitle = '请帮我查一下今年华东区域销售汇总并生成报表'
   assert.equal(translateText(unknownUserTitle, 'en', enBundle), unknownUserTitle)
+
+  // Round-2 polish patterns (Automations status bar, credits, sidebar expand, starter packs)
+  assert.equal(translateText('部门开箱包', 'en', enBundle), 'Department Starter Packs')
+  assert.equal(translateText('部门开箱包', 'ja', jaBundle), '部署別スターターパック')
+  assert.equal(translateText('调度中 3 项', 'en', enBundle), '3 active')
+  assert.equal(translateText('调度中 3 项', 'ja', jaBundle), '稼働中 3 件')
+  assert.equal(translateText('近 7 天执行 12 次', 'en', enBundle), '12 runs (last 7d)')
+  assert.equal(translateText('剩余 97,526.7 积分', 'ja', jaBundle), '残り 97,526.7 クレジット')
+  assert.equal(translateText('展开更多对话 (15 / 35)', 'en', enBundle), 'Show more chats (15 / 35)')
 })
 
 test('normalizeLocale maps language variants cleanly', () => {

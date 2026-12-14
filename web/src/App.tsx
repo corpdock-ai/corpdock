@@ -382,28 +382,32 @@ export default function App() {
     loadSessions()
   }
 
-  const dailyNavItems = useMemo(() => {
-    const list: Array<{ id: DailyNavId; label: string; icon: any; isToolbox?: boolean }> = [
-      { id: 'chat', label: '新对话', icon: SquarePen },
-    ]
+  const dailyNavGroups = useMemo(() => {
+    const workspaceItems: Array<{ id: DailyNavId; label: string; icon: any }> = []
     if (workspacePrefs.showPortal) {
-      list.push({ id: 'portal', label: '应用广场', icon: LayoutGrid })
+      workspaceItems.push({ id: 'portal', label: '应用广场', icon: LayoutGrid })
     }
-    list.push({ id: 'knowledge', label: '知识库', icon: Database })
+    workspaceItems.push({ id: 'knowledge', label: '知识库', icon: Database })
     if (workspacePrefs.showWiki) {
-      list.push({ id: 'wiki', label: '团队文档', icon: BookOpen })
+      workspaceItems.push({ id: 'wiki', label: '团队文档', icon: BookOpen })
     }
-    list.push({ id: 'agents', label: '助手管理', icon: Bot })
     if (workspacePrefs.showArtifacts) {
-      list.push({ id: 'artifacts', label: '文件', icon: FileText })
+      workspaceItems.push({ id: 'artifacts', label: '文件', icon: FileText })
     }
+
+    const buildItems: Array<{ id: DailyNavId; label: string; icon: any }> = [
+      { id: 'agents', label: '助手管理', icon: Bot },
+    ]
     if (workspacePrefs.showAutomations) {
-      list.push({ id: 'automations', label: '定时任务', icon: Clock })
+      buildItems.push({ id: 'automations', label: '定时任务', icon: Clock })
     }
     if (workspacePrefs.showToolbox) {
-      list.push({ id: 'toolbox', label: '工具箱', icon: Wrench, isToolbox: true })
+      buildItems.push({ id: 'toolbox', label: '工具箱', icon: Wrench })
     }
-    return list
+    return [
+      { id: 'workspace', label: '工作台', items: workspaceItems },
+      { id: 'build', label: '构建与自动化', items: buildItems },
+    ].filter((g) => g.items.length > 0)
   }, [workspacePrefs])
 
   return (
@@ -416,11 +420,11 @@ export default function App() {
         />
       )}
 
-      {/* ==================== CLEAN DAILY SIDEBAR ==================== */}
+      {/* ==================== SERENE GROUPED SIDEBAR (DESIGN_SYSTEM.md §4.1) ==================== */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-black/[0.07] bg-[#F8F9FA] transition-all duration-200 md:static md:z-auto md:translate-x-0 ${
-          mobileNavOpen ? 'translate-x-0 w-[260px] shadow-2xl md:shadow-none' : '-translate-x-full'
-        } ${collapsed ? 'md:w-[60px]' : 'md:w-[236px]'}`}
+        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-black/[0.06] bg-[#FAFAFB] transition-all duration-200 md:static md:z-auto md:translate-x-0 ${
+          mobileNavOpen ? 'translate-x-0 w-[264px] shadow-2xl md:shadow-none' : '-translate-x-full'
+        } ${collapsed ? 'md:w-[62px]' : 'md:w-[244px]'}`}
       >
         {/* Top Brand + Quick ⌘K Search & Collapse Icons */}
         <div className="flex h-13 shrink-0 items-center justify-between px-3">
@@ -490,54 +494,81 @@ export default function App() {
           </div>
         </div>
 
-        {/* Minimalist Daily Workspace Links */}
-        <nav className="space-y-0.5 px-2.5 pt-1 pb-2">
-          {dailyNavItems.map((item) => {
-            const Icon = item.icon
-            const active = nav === item.id && (item.id !== 'chat' || !activeSidebarSessionId)
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setMobileNavOpen(false)
-                  if (item.id === 'chat') {
-                    startNewChat()
-                  } else {
-                    setActiveSidebarSessionId('')
-                    setNav(item.id)
-                  }
-                }}
-                title={item.label}
-                className={`group flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-[13px] transition ${
-                  active
-                    ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                    : 'text-[#3F3F46] hover:bg-black/[0.045] hover:text-[#18181B]'
+        {/* Primary New Chat Action + Grouped Linear/Notion Navigation */}
+        <div className="px-2.5 pt-1 pb-2">
+          <button
+            type="button"
+            onClick={() => {
+              setMobileNavOpen(false)
+              startNewChat()
+            }}
+            title="新对话"
+            className={`group flex w-full items-center rounded-xl border px-2.5 py-2 text-[13px] font-medium transition ${
+              collapsed && !mobileNavOpen ? 'justify-center' : 'justify-between gap-2'
+            } ${
+              nav === 'chat' && !activeSidebarSessionId
+                ? 'border-[#0D9468]/35 bg-[#EEF7F3] text-[#0B7A56] shadow-[0_1px_2px_rgba(13,148,104,0.08)]'
+                : 'border-black/[0.08] bg-white text-[#18181B] shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-[#0D9468]/40 hover:text-[#0B7A56]'
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <SquarePen
+                className={`h-4 w-4 shrink-0 ${
+                  nav === 'chat' && !activeSidebarSessionId
+                    ? 'text-[#0D9468]'
+                    : 'text-[#52525B] group-hover:text-[#0D9468]'
                 }`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Icon
-                    className={`h-4 w-4 shrink-0 ${
-                      active ? 'text-[#0D9468]' : 'text-[#71717A] group-hover:text-[#18181B]'
+              />
+              {(!collapsed || mobileNavOpen) && <span className="truncate">新对话</span>}
+            </span>
+            {(!collapsed || mobileNavOpen) && (
+              <kbd className="rounded-md bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#8E95A2] group-hover:bg-white">
+                ⌘K
+              </kbd>
+            )}
+          </button>
+        </div>
+
+        <nav className="space-y-3 px-2.5 pb-2.5">
+          {dailyNavGroups.map((group) => (
+            <div key={group.id} className="space-y-0.5">
+              {(!collapsed || mobileNavOpen) && (
+                <div className="px-2.5 pt-0.5 pb-1 text-[10.5px] font-semibold tracking-[0.03em] text-[#9CA3AF]">
+                  {group.label}
+                </div>
+              )}
+              {group.items.map((item) => {
+                const Icon = item.icon
+                const active = nav === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setMobileNavOpen(false)
+                      setActiveSidebarSessionId('')
+                      setNav(item.id)
+                    }}
+                    title={item.label}
+                    className={`group flex w-full items-center rounded-lg px-2.5 py-1.5 text-[13px] transition ${
+                      collapsed && !mobileNavOpen ? 'justify-center' : 'gap-2.5'
+                    } ${
+                      active
+                        ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
+                        : 'text-[#4B5563] hover:bg-black/[0.04] hover:text-[#18181B]'
                     }`}
-                  />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
-                </span>
-                {!collapsed && item.isToolbox && (
-                  <span className="flex items-center gap-0.5 text-[#A1A1AA]">
-                    <span className="rounded bg-white p-0.5 shadow-2xs">
-                      <Sparkles className="h-2.5 w-2.5" />
-                    </span>
-                    <span className="rounded bg-white p-0.5 shadow-2xs">
-                      <Plug className="h-2.5 w-2.5" />
-                    </span>
-                    <span className="rounded bg-white p-0.5 shadow-2xs">
-                      <Terminal className="h-2.5 w-2.5" />
-                    </span>
-                  </span>
-                )}
-              </button>
-            )
-          })}
+                  >
+                    <Icon
+                      className={`h-[15px] w-[15px] shrink-0 transition ${
+                        active ? 'text-[#0D9468]' : 'text-[#8E95A2] group-hover:text-[#18181B]'
+                      }`}
+                    />
+                    {(!collapsed || mobileNavOpen) && <span className="truncate">{item.label}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Recent Conversations Grouped by Time (置顶 / 今天 / 近 7 天 / 更早) */}
@@ -830,7 +861,7 @@ export default function App() {
                               onClick={() => setSidebarSessionLimit((prev) => prev + 20)}
                               className="w-full rounded-lg border border-black/[0.06] bg-white px-2 py-1 text-[11px] font-medium text-[#52525B] transition hover:border-[#0D9468]/40 hover:text-[#0B7A56]"
                             >
-                              展开更多对话（{Math.min(sidebarSessionLimit, matched.length)} / {matched.length}）
+                              {`展开更多对话 (${Math.min(sidebarSessionLimit, matched.length)} / ${matched.length})`}
                             </button>
                           ) : (
                             <button

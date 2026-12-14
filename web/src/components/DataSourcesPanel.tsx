@@ -253,24 +253,23 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5 p-6">
-      {/* Header & Security Promise */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-5 py-3.5">
-        <div className="flex items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0D9468] text-white">
-            <Database className="h-4 w-4" />
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 sm:px-8">
+      {/* Clean Borderless Header (DESIGN_SYSTEM.md §4.8) */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">只读 SQL 数据源</h1>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[11px] font-medium text-[#0B7A56]">
+              <ShieldCheck className="h-3 w-3" />
+              AES-256 托管 · 强制只读事务
+            </span>
           </div>
-          <div>
-            <h2 className="text-sm font-semibold text-[#1D2129]">
-              企业外部只读 SQL 数据源中心（Agent 内置工具 <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#0B7A56]">database_query</code>）
-            </h2>
-            <p className="mt-0.5 text-xs text-[#4E5969]">
-              所有 DSN 经 Go 控制面 <strong>AES-256-GCM</strong> 加密托管（零密码进模型与沙箱），强制三重防线：<strong>单语句只读语法校验 + 表白名单 + PostgreSQL 内核级 READ ONLY 事务</strong>。
-            </p>
-          </div>
+          <p className="text-[13px] text-[#71717A]">
+            供助手 <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[11.5px] text-[#18181B]">database_query</code> 安全查询外部业务库，零密码进模型与沙箱。
+          </p>
         </div>
         {toast && (
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
+          <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#EEF7F3] px-3 py-1.5 text-xs font-medium text-[#0B7A56]">
             <CheckCircle2 className="h-3.5 w-3.5" />
             {toast}
           </span>
@@ -279,7 +278,7 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
 
       {/* Create Form (Admins only) */}
       {canManageDS && (
-      <form onSubmit={handleCreate} className="space-y-4 rounded-xl border border-[#EAECEF] bg-white p-5 text-xs">
+      <form onSubmit={handleCreate} className="cd-card space-y-4 p-5 text-xs">
         <div className="flex items-center justify-between">
           <div className="font-semibold text-[#1D2129]">登记新的 PostgreSQL 只读业务库</div>
           <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
