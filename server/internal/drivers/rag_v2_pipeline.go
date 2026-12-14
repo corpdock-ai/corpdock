@@ -584,7 +584,7 @@ func clamp01(v float64) float64 {
 
 // GenerateHyDEPassage produces a short hypothetical enterprise document excerpt for vague/short queries.
 func (p *PGKnowledgeEngine) GenerateHyDEPassage(ctx context.Context, query string, preferredLLMModelID string) (string, bool) {
-	if len([]rune(strings.TrimSpace(query))) == 0 || len([]rune(query)) > 80 {
+	if len([]rune(strings.TrimSpace(query))) == 0 || len([]rune(query)) > 240 {
 		return "", false
 	}
 	var baseURL, apiKey, modelID string
@@ -607,9 +607,9 @@ func (p *PGKnowledgeEngine) GenerateHyDEPassage(ctx context.Context, query strin
 	payload, _ := json.Marshal(map[string]any{
 		"model":       modelID,
 		"temperature": 0.2,
-		"max_tokens":  180,
+		"max_tokens":  1600,
 		"messages": []map[string]string{
-			{"role": "system", "content": "你正在执行 RAG HyDE 查询增强。请根据用户问题写一段 80~120 字的假设性企业制度/技术文档标准回答段落，仅输出段落本身。"},
+			{"role": "system", "content": "你正在执行 RAG HyDE 查询增强。请直接输出一段 80~120 字的假设性标准回答段落（与用户提问语言一致），仅输出段落本身，不要解释思考过程。"},
 			{"role": "user", "content": query},
 		},
 	})
@@ -619,25 +619,38 @@ func (p *PGKnowledgeEngine) GenerateHyDEPassage(ctx context.Context, query strin
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	resp, err := (&http.Client{Timeout: 12 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
 	if err != nil {
+		log.Printf("[hyde] request failed (model=%s): %v", modelID, err)
 		return "", false
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 256<<10))
 	if resp.StatusCode >= 300 {
+		log.Printf("[hyde] non-2xx status=%d model=%s body=%s", resp.StatusCode, modelID, truncateRuneStr(string(raw), 160))
 		return "", false
 	}
 	var out struct {
 		Choices []struct {
 			Message struct {
-				Content string `json:"content"`
+				Content          string `json:"content"`
+				ReasoningContent string `json:"reasoning_content"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
-	if json.Unmarshal(raw, &out) == nil && len(out.Choices) > 0 && strings.TrimSpace(out.Choices[0].Message.Content) != "" {
-		return strings.TrimSpace(out.Choices[0].Message.Content), true
+	if json.Unmarshal(raw, &out) == nil && len(out.Choices) > 0 {
+		if txt := strings.TrimSpace(out.Choices[0].Message.Content); txt != "" {
+			return txt, true
+		}
+		if rc := strings.TrimSpace(out.Choices[0].Message.ReasoningContent); rc != "" {
+			r := []rune(rc)
+			if len(r) > 240 {
+				rc = string(r[len(r)-240:])
+			}
+			return strings.TrimSpace(rc), true
+		}
 	}
+	log.Printf("[hyde] empty completion content (model=%s)", modelID)
 	return "", false
 }
 
