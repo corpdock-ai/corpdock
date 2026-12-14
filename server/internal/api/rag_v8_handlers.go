@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -335,6 +336,12 @@ func (s *Server) handleBatchImportFAQ(w http.ResponseWriter, r *http.Request) {
 	if body.DryRun {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"dry_run": true, "mode": body.Mode, "would_add": toAdd, "duplicates": dups, "total": len(body.Entries),
+		})
+		return
+	}
+	if toAdd == 0 && body.Mode != "replace" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"added": 0, "duplicates": dups, "mode": body.Mode,
 		})
 		return
 	}
@@ -1132,6 +1139,14 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	docID := r.PathValue("docId")
+	var reparseBody struct {
+		ParserEngine string `json:"parser_engine"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&reparseBody)
+	}
+	overrideEngine := strings.TrimSpace(reparseBody.ParserEngine)
+
 	var filename, objKey string
 	err := s.store.Pool.QueryRow(r.Context(), `
 		SELECT filename, COALESCE(object_key,'') FROM kb_documents WHERE id=$1 AND kb_id=$2
@@ -1170,8 +1185,19 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 		if isPG {
 			kbCfg = pgk.LoadKBConfig(r.Context(), kbID)
 		}
+		rules := kbCfg.ParserEngineRules
+		if overrideEngine != "" {
+			ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(filename)), ".")
+			if ext != "" {
+				rules = append([]drivers.ParserEngineRule{{
+					Group:      "override",
+					Extensions: []string{ext},
+					Engine:     overrideEngine,
+				}}, rules...)
+			}
+		}
 		rich, pErr := dr.ParseRich(r.Context(), filename, bytes.NewReader(rawBytes), drivers.DocParseOptions{
-			Rules:       kbCfg.ParserEngineRules,
+			Rules:       rules,
 			EnableVLM:   kbCfg.ImageProcessing.Enabled,
 			VLMPipeline: kbCfg.ImageProcessing.Pipeline,
 			VLMModelID:  kbCfg.ImageProcessing.VLMModelID,
