@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
@@ -54,8 +55,12 @@ func buildGatewayPreview(slug, endpointURL, authType string) map[string]any {
 func (s *Server) canAccessConnector(ctx context.Context, connID string) (exists bool, allowed bool) {
 	p := PrincipalFromContext(ctx)
 	var depts, users []string
-	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(allowed_dept_ids,'{}'), COALESCE(allowed_user_ids,'{}') FROM connectors WHERE id=$1`, connID).Scan(&depts, &users); err != nil {
+	var ownerUserID string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(allowed_dept_ids,'{}'), COALESCE(allowed_user_ids,'{}'), COALESCE(owner_user_id,'') FROM connectors WHERE id=$1`, connID).Scan(&depts, &users, &ownerUserID); err != nil {
 		return false, false
+	}
+	if ownerUserID != "" {
+		return true, p.UserID == ownerUserID
 	}
 	if p.IsSuperAdmin() {
 		return true, true
@@ -87,32 +92,41 @@ func maskJSONObjectValues(raw json.RawMessage) json.RawMessage {
 }
 
 func (s *Server) handleListConnectorsV7(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT c.id, c.slug, c.name, c.description, c.transport, c.endpoint_url, COALESCE(c.credential_id,''),
 		       c.tool_allowlist, c.require_approval_tools, c.discovered_tools, c.last_status, c.last_error, c.last_synced_at,
 		       COALESCE(c.source,'custom'), COALESCE(c.auth_type,'none'), COALESCE(c.auth_config,'{}'::jsonb),
 		       COALESCE(c.homepage_url,''), COALESCE(c.custom_headers,'{}'::jsonb), COALESCE(c.timeout_sec,30),
 		       COALESCE(c.allowed_dept_ids, ARRAY['dept-root']), COALESCE(c.allowed_user_ids, '{}'), c.enabled,
-		       (SELECT COUNT(*) FROM connector_usage_logs u WHERE u.connector_id = c.id) AS call_count
-		FROM connectors c ORDER BY c.created_at DESC
-	`)
+		       (SELECT COUNT(*) FROM connector_usage_logs u WHERE u.connector_id = c.id) AS call_count,
+		       COALESCE(c.auth_scope,'enterprise'), COALESCE(c.owner_user_id,''),
+		       COALESCE(uc.masked_token,''), COALESCE(uc.account_label,''), COALESCE(uc.status,'')
+		FROM connectors c
+		LEFT JOIN user_connector_credentials uc ON uc.connector_id = c.id AND uc.user_id = $1 AND uc.status = 'active'
+		ORDER BY c.created_at DESC
+	`, p.UserID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	defer rows.Close()
 
-	p := PrincipalFromContext(r.Context())
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, slug, name, desc, tr, ep, cid, lstat, lerr, src, authType, homepage string
+		var authScope, ownerUserID, pMasked, pLabel, pStatus string
 		var allow, hitl, disc, authCfg, customH json.RawMessage
 		var lsync *time.Time
 		var timeoutSec, callCnt int
 		var depts, users []string
 		var enabled bool
 		if rows.Scan(&id, &slug, &name, &desc, &tr, &ep, &cid, &allow, &hitl, &disc, &lstat, &lerr, &lsync,
-			&src, &authType, &authCfg, &homepage, &customH, &timeoutSec, &depts, &users, &enabled, &callCnt) == nil {
+			&src, &authType, &authCfg, &homepage, &customH, &timeoutSec, &depts, &users, &enabled, &callCnt,
+			&authScope, &ownerUserID, &pMasked, &pLabel, &pStatus) == nil {
+			if ownerUserID != "" && ownerUserID != p.UserID && !p.IsSuperAdmin() {
+				continue
+			}
 			if !canAccessSkillPrincipal(p, depts, users) {
 				continue
 			}
@@ -128,6 +142,9 @@ func (s *Server) handleListConnectorsV7(w http.ResponseWriter, r *http.Request) 
 				"require_approval_tools": hitl, "discovered_tools": disc,
 				"last_status": lstat, "last_error": lerr, "last_synced_at": lsync,
 				"source": src, "auth_type": authType, "auth_config": safeAuthCfg,
+				"auth_scope": authScope, "owner_user_id": ownerUserID,
+				"personal_bound": pStatus == "active" && pMasked != "",
+				"personal_masked_token": pMasked, "personal_account_label": pLabel,
 				"homepage_url": homepage, "custom_headers": safeCustomH, "timeout_sec": timeoutSec,
 				"allowed_dept_ids": depts, "allowed_user_ids": users, "enabled": enabled,
 				"call_count": callCnt, "invoke_count": callCnt,
@@ -147,6 +164,8 @@ func (s *Server) handleCreateConnectorV7(w http.ResponseWriter, r *http.Request)
 		Transport            string          `json:"transport"`
 		EndpointURL          string          `json:"endpoint_url"`
 		AuthType             string          `json:"auth_type"`
+		AuthScope            string          `json:"auth_scope"` // enterprise | personal
+		IsPrivate            bool            `json:"is_private"`
 		AuthConfig           json.RawMessage `json:"auth_config"`
 		CredentialID         string          `json:"credential_id"`
 		CustomHeaders        json.RawMessage `json:"custom_headers"`
@@ -178,10 +197,21 @@ func (s *Server) handleCreateConnectorV7(w http.ResponseWriter, r *http.Request)
 	if body.AuthType == "" {
 		body.AuthType = "none"
 	}
+	authScope := strings.ToLower(strings.TrimSpace(body.AuthScope))
+	if authScope != "personal" {
+		authScope = "enterprise"
+	}
+	ownerUserID := ""
+	if body.IsPrivate {
+		authScope = "personal"
+	}
 	if body.TimeoutSec <= 0 {
 		body.TimeoutSec = 30
 	}
 	p := PrincipalFromContext(r.Context())
+	if body.IsPrivate {
+		ownerUserID = p.UserID
+	}
 	scopedDepts, scopeErr := resolveManagedDeptScope(p, body.AllowedDeptIDs)
 	if scopeErr != nil {
 		s.audit(r.Context(), r, "rbac_denied", "connector", "create", map[string]any{"requested_depts": body.AllowedDeptIDs})
@@ -199,15 +229,15 @@ func (s *Server) handleCreateConnectorV7(w http.ResponseWriter, r *http.Request)
 	}
 
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO connectors (id, slug, name, description, homepage_url, transport, endpoint_url, source, auth_type, auth_config, credential_id, custom_headers, timeout_sec, tool_allowlist, require_approval_tools, allowed_dept_ids)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,'custom',$8,$9::jsonb,$10,$11::jsonb,$12,$13::jsonb,$14::jsonb,$15)
-	`, id, slug, body.Name, body.Description, body.HomepageURL, body.Transport, body.EndpointURL, body.AuthType, authCfg, cid, customH, body.TimeoutSec, string(allowJSON), string(hitlJSON), body.AllowedDeptIDs)
+		INSERT INTO connectors (id, slug, name, description, homepage_url, transport, endpoint_url, source, auth_type, auth_scope, owner_user_id, auth_config, credential_id, custom_headers, timeout_sec, tool_allowlist, require_approval_tools, allowed_dept_ids)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'custom',$8,$9,$10,$11::jsonb,$12,$13::jsonb,$14,$15::jsonb,$16::jsonb,$17)
+	`, id, slug, body.Name, body.Description, body.HomepageURL, body.Transport, body.EndpointURL, body.AuthType, authScope, ownerUserID, authCfg, cid, customH, body.TimeoutSec, string(allowJSON), string(hitlJSON), body.AllowedDeptIDs)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "create_connector", "connector", id, map[string]any{"name": body.Name, "slug": slug, "auth_type": body.AuthType})
-	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "slug": slug, "name": body.Name, "gateway": buildGatewayPreview(slug, body.EndpointURL, body.AuthType)})
+	s.audit(r.Context(), r, "create_connector", "connector", id, map[string]any{"name": body.Name, "slug": slug, "auth_type": body.AuthType, "auth_scope": authScope})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "slug": slug, "name": body.Name, "auth_scope": authScope, "gateway": buildGatewayPreview(slug, body.EndpointURL, body.AuthType)})
 }
 
 func (s *Server) handleUpdateConnectorV7(w http.ResponseWriter, r *http.Request) {
@@ -228,6 +258,7 @@ func (s *Server) handleUpdateConnectorV7(w http.ResponseWriter, r *http.Request)
 		Transport            string          `json:"transport"`
 		EndpointURL          string          `json:"endpoint_url"`
 		AuthType             string          `json:"auth_type"`
+		AuthScope            string          `json:"auth_scope"`
 		AuthConfig           json.RawMessage `json:"auth_config"`
 		CredentialID         *string         `json:"credential_id"`
 		CustomHeaders        json.RawMessage `json:"custom_headers"`
@@ -292,6 +323,7 @@ func (s *Server) handleUpdateConnectorV7(w http.ResponseWriter, r *http.Request)
 		    transport=COALESCE(NULLIF($5,''), transport),
 		    endpoint_url=COALESCE(NULLIF($6,''), endpoint_url),
 		    auth_type=COALESCE(NULLIF($7,''), auth_type),
+		    auth_scope=COALESCE(NULLIF($17,''), auth_scope),
 		    auth_config=COALESCE($8::jsonb, auth_config),
 		    credential_id=CASE WHEN $9 THEN $10 ELSE credential_id END,
 		    custom_headers=COALESCE($11::jsonb, custom_headers),
@@ -302,13 +334,72 @@ func (s *Server) handleUpdateConnectorV7(w http.ResponseWriter, r *http.Request)
 		    enabled=COALESCE($16, enabled),
 		    updated_at=NOW()
 		WHERE id=$1
-	`, id, body.Name, body.Description, body.HomepageURL, body.Transport, body.EndpointURL, body.AuthType, authPtr, body.CredentialID != nil, cid, hdrPtr, body.TimeoutSec, allowPtr, hitlPtr, body.AllowedDeptIDs, body.Enabled)
+	`, id, body.Name, body.Description, body.HomepageURL, body.Transport, body.EndpointURL, body.AuthType, authPtr, body.CredentialID != nil, cid, hdrPtr, body.TimeoutSec, allowPtr, hitlPtr, body.AllowedDeptIDs, body.Enabled, strings.ToLower(strings.TrimSpace(body.AuthScope)))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "update_connector", "connector", id, map[string]any{"enabled": body.Enabled})
+	s.audit(r.Context(), r, "update_connector", "connector", id, map[string]any{"enabled": body.Enabled, "auth_scope": body.AuthScope})
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
+}
+
+func (s *Server) handleUpsertPersonalConnectorCred(w http.ResponseWriter, r *http.Request) {
+	connID := r.PathValue("id")
+	exists, allowed := s.canAccessConnector(r.Context(), connID)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权绑定该 MCP 连接器的个人凭证"})
+		return
+	}
+	var body struct {
+		Token        string `json:"token"`
+		AccountLabel string `json:"account_label"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Token) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "token is required"})
+		return
+	}
+	tok := strings.TrimSpace(body.Token)
+	enc, err := s.vault.Encrypt(tok)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	masked := crypto.Mask(tok)
+	p := PrincipalFromContext(r.Context())
+	credID := "ucc-" + uuid.NewString()[:8]
+	_, err = s.store.Pool.Exec(r.Context(), `
+		INSERT INTO user_connector_credentials (id, user_id, connector_id, encrypted_token, masked_token, account_label, status, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,'active',NOW())
+		ON CONFLICT (user_id, connector_id)
+		DO UPDATE SET encrypted_token=$4, masked_token=$5, account_label=$6, status='active', updated_at=NOW()
+	`, credID, p.UserID, connID, enc, masked, strings.TrimSpace(body.AccountLabel))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "bind_personal_mcp_cred", "connector", connID, map[string]any{"user_id": p.UserID, "account_label": body.AccountLabel})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":        "bound",
+		"connector_id":  connID,
+		"masked_token":  masked,
+		"account_label": strings.TrimSpace(body.AccountLabel),
+	})
+}
+
+func (s *Server) handleDeletePersonalConnectorCred(w http.ResponseWriter, r *http.Request) {
+	connID := r.PathValue("id")
+	p := PrincipalFromContext(r.Context())
+	_, err := s.store.Pool.Exec(r.Context(), `DELETE FROM user_connector_credentials WHERE user_id=$1 AND connector_id=$2`, p.UserID, connID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(r.Context(), r, "unbind_personal_mcp_cred", "connector", connID, map[string]any{"user_id": p.UserID})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "unbound", "connector_id": connID})
 }
 
 func (s *Server) handleDeleteConnectorV7(w http.ResponseWriter, r *http.Request) {

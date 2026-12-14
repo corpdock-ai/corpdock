@@ -251,6 +251,7 @@ export default function AgentsWorkbench({
   const [editKBs, setEditKBs] = useState<string[]>([])
   const [editChannels, setEditChannels] = useState<string[]>([])
   const [editEnabledTools, setEditEnabledTools] = useState<string[]>([])
+  const [toolSearch, setToolSearch] = useState('')
   const [editMaxIter, setEditMaxIter] = useState(12)
   const [editApprovalPolicy, setEditApprovalPolicy] = useState<'auto_safe' | 'confirm_writes' | 'auto_all'>('auto_safe')
   const [editRequireApprovalTools, setEditRequireApprovalTools] = useState<string[]>([])
@@ -1864,7 +1865,7 @@ export default function AgentsWorkbench({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-[#1D2129]">
-                      内置 {toolCatalog.length || 27} 工具白名单控制（{editEnabledTools.length === 0 ? '当前全量放行' : `已精确勾选 ${editEnabledTools.length} 项`}）
+                      内置 {toolCatalog.length || 35} 工具白名单控制（{editEnabledTools.length === 0 ? '当前全量放行' : `已精确勾选 ${editEnabledTools.length} 项`}）
                     </div>
                     <div className="text-[11px] text-[#86909C]">
                       留空代表全部放行；一旦勾选，后端 Eino 与执行层将双重强拦截未授权内置工具
@@ -1923,15 +1924,73 @@ export default function AgentsWorkbench({
                     >
                       模板：沙箱数据分析
                     </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditEnabledTools([
+                          'kb_search',
+                          'kb_read_doc',
+                          'wiki_search',
+                          'generate_image',
+                          'skill_read_file',
+                          'todo_write',
+                        ])
+                      }
+                      className="rounded-lg border border-pink-200 bg-pink-50/70 px-2.5 py-1 text-[11px] font-medium text-pink-700 hover:border-pink-400"
+                    >
+                      模板：内容生产含生图
+                    </button>
                   </div>
+                </div>
+
+                {/* Tool Search Bar */}
+                <div>
+                  <input
+                    type="text"
+                    value={toolSearch}
+                    onChange={(e) => setToolSearch(e.target.value)}
+                    placeholder="按工具名称、ID 或描述筛选（如：generate_image、生图、wiki、sandbox）..."
+                    className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] px-3 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+                  />
                 </div>
 
                 {/* Grouped Tool Matrix */}
                 {Array.from(new Set(toolCatalog.map((t) => t.category))).map((cat) => {
-                  const catTools = toolCatalog.filter((t) => t.category === cat)
+                  const tq = toolSearch.trim().toLowerCase()
+                  const catTools = toolCatalog.filter(
+                    (t) =>
+                      t.category === cat &&
+                      (!tq ||
+                        t.id.toLowerCase().includes(tq) ||
+                        t.label.toLowerCase().includes(tq) ||
+                        t.description.toLowerCase().includes(tq)),
+                  )
+                  if (catTools.length === 0) return null
+                  const isAllGlobal = editEnabledTools.length === 0
+                  const allCatChecked = isAllGlobal || catTools.every((t) => editEnabledTools.includes(t.id))
                   return (
                     <div key={cat} className="space-y-2">
-                      <div className="text-[11px] font-semibold text-[#6B7280]">{cat}</div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold text-[#6B7280]">
+                          {cat}（{catTools.length}）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const catIDs = catTools.map((t) => t.id)
+                            if (allCatChecked) {
+                              const base = isAllGlobal ? toolCatalog.map((x) => x.id) : editEnabledTools
+                              const next = base.filter((id) => !catIDs.includes(id))
+                              setEditEnabledTools(next.length === 0 ? ['kb_search'] : next)
+                            } else {
+                              setEditEnabledTools(Array.from(new Set([...editEnabledTools, ...catIDs])))
+                            }
+                          }}
+                          className="text-[10.5px] font-medium text-[#0B7A56] hover:underline"
+                        >
+                          {allCatChecked ? '取消本组' : '全选本组'}
+                        </button>
+                      </div>
                       <div className="grid gap-2 sm:grid-cols-2">
                         {catTools.map((t) => {
                           const isAll = editEnabledTools.length === 0

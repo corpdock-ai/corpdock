@@ -388,13 +388,13 @@ func (s *Server) handleSyncConnector(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权同步其他部门专属 MCP 连接器"})
 		return
 	}
-	var endpoint, encCred string
+	var endpoint, encCred, authScope string
 	if err := s.store.Pool.QueryRow(r.Context(), `
-		SELECT c.endpoint_url, COALESCE(cr.encrypted_payload,'')
+		SELECT c.endpoint_url, COALESCE(cr.encrypted_payload,''), COALESCE(c.auth_scope,'enterprise')
 		FROM connectors c
 		LEFT JOIN credentials cr ON cr.id = c.credential_id
 		WHERE c.id=$1
-	`, id).Scan(&endpoint, &encCred); err != nil {
+	`, id).Scan(&endpoint, &encCred, &authScope); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
 		return
 	}
@@ -403,7 +403,16 @@ func (s *Server) handleSyncConnector(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := ""
-	if encCred != "" {
+	if authScope == "personal" {
+		p := PrincipalFromContext(r.Context())
+		var personalEnc string
+		if err := s.store.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(encrypted_token,'') FROM user_connector_credentials
+			WHERE user_id=$1 AND connector_id=$2 AND status='active'
+		`, p.UserID, id).Scan(&personalEnc); err == nil && personalEnc != "" {
+			token, _ = s.vault.Decrypt(personalEnc)
+		}
+	} else if encCred != "" {
 		token, _ = s.vault.Decrypt(encCred)
 	}
 	start := time.Now()
@@ -447,11 +456,11 @@ func (s *Server) handleCallConnectorTool(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tool_name is required"})
 		return
 	}
-	var endpoint, encCred string
+	var endpoint, encCred, authScope string
 	if err := s.store.Pool.QueryRow(r.Context(), `
-		SELECT c.endpoint_url, COALESCE(cr.encrypted_payload,'')
+		SELECT c.endpoint_url, COALESCE(cr.encrypted_payload,''), COALESCE(c.auth_scope,'enterprise')
 		FROM connectors c LEFT JOIN credentials cr ON cr.id = c.credential_id WHERE c.id=$1
-	`, id).Scan(&endpoint, &encCred); err != nil {
+	`, id).Scan(&endpoint, &encCred, &authScope); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "connector not found"})
 		return
 	}
@@ -460,7 +469,21 @@ func (s *Server) handleCallConnectorTool(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	token := ""
-	if encCred != "" {
+	if authScope == "personal" {
+		p := PrincipalFromContext(r.Context())
+		var personalEnc string
+		if err := s.store.Pool.QueryRow(r.Context(), `
+			SELECT COALESCE(encrypted_token,'') FROM user_connector_credentials
+			WHERE user_id=$1 AND connector_id=$2 AND status='active'
+		`, p.UserID, id).Scan(&personalEnc); err != nil || personalEnc == "" {
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok":    false,
+				"error": "该连接器为「个人独立授权」模式，您尚未绑定个人 Token/凭证。请先点击连接器卡片上的「绑定个人凭证」完成授权后再试调。",
+			})
+			return
+		}
+		token, _ = s.vault.Decrypt(personalEnc)
+	} else if encCred != "" {
 		token, _ = s.vault.Decrypt(encCred)
 	}
 	out, err := drivers.NewMCPClient(endpoint, token).CallTool(r.Context(), body.ToolName, body.Arguments)

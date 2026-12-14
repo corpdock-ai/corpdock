@@ -11,6 +11,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.208] - 2026-12-14
+
+### Added
+- **企业公共 MCP vs 个人独立授权 MCP 双模体系**：
+  - 新增迁移 `023_mcp_personal_auth.sql`：为 `connectors` 增加 `auth_scope`（`enterprise` | `personal`）与 `owner_user_id`（个人私有连接器），新增 `user_connector_credentials` 表按 `(user_id, connector_id)` 独立 AES-256-GCM 加密存储每位员工的个人 Token，绝不跨用户泄漏。
+  - 后端新增 `PUT /api/v1/connectors/{id}/personal-credential` 与 `DELETE /api/v1/connectors/{id}/personal-credential` 接口；Eino 智能体运行时（`eino_agent.go`）及在线试调/工具发现接口（`v3_handlers.go`）在 `auth_scope='personal'` 模式下严格按当前登录员工加载个人凭证，未绑定时返回清晰可执行的 `【需个人授权】` 引导，并补充 `TestExecuteToolBlocksUnboundPersonalMCP` 单测。
+  - 前端「连接器管理」新增 `全部 / 企业公共 / 个人授权` 筛选标签、授权模式状态徽章、三步向导授权作用域选择与 **「绑定 / 更新个人 MCP 凭证」** 加密弹窗。
+- **智能体内置工具白名单配置升级（`AgentsWorkbench.tsx`）**：
+  - 35 项内置工具配置面板新增关键词实时搜索、各分组「全选本组 / 取消本组」快捷切换与第 4 套预设 **「模板：内容生产含生图」**。
+
+### Fixed
+- **修复「一键巡检连接器」后卡片状态标签回落为「待同步」的 UI/API 不一致缺陷**：`connector_sweep_handlers.go` 原写入 `last_status='connected'`，与同步接口及前端判定的 `'online'` 不一致；现已统一写入 `'online'` 并在前端兼容 `'connected'`。
+- **加固个人私有连接器访问控制**：`canAccessConnector` 补充 `owner_user_id` 校验，确保个人私有连接器仅本人可访问与调用。
+
 ## [0.1.207] - 2026-12-14
 
 ### Added

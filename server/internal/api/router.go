@@ -211,6 +211,8 @@ func NewServer(
 	mux.HandleFunc("DELETE /api/v1/connectors/{id}", s.handleDeleteConnectorV7)
 	mux.HandleFunc("POST /api/v1/connectors/{id}/sync", s.handleSyncConnector)
 	mux.HandleFunc("POST /api/v1/connectors/{id}/call", s.handleCallConnectorTool)
+	mux.HandleFunc("PUT /api/v1/connectors/{id}/personal-credential", s.handleUpsertPersonalConnectorCred)
+	mux.HandleFunc("DELETE /api/v1/connectors/{id}/personal-credential", s.handleDeletePersonalConnectorCred)
 
 	mux.HandleFunc("GET /api/v1/enterprise/executive-summary", s.handleExecutiveSummary)
 	mux.HandleFunc("GET /api/v1/enterprise/readiness-brief", s.handleEnterpriseReadinessBrief)

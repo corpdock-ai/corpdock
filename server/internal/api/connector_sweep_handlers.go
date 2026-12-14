@@ -133,7 +133,7 @@ func (s *Server) handleConnectorHealthSweep(w http.ResponseWriter, r *http.Reque
 				res.OK = true
 				res.ToolCount = len(tools)
 				if s.store != nil && s.store.Pool != nil {
-					_, _ = s.store.Pool.Exec(ctx, `UPDATE connectors SET last_status='connected', last_error='', last_synced_at=NOW() WHERE id=$1`, item.id)
+					_, _ = s.store.Pool.Exec(ctx, `UPDATE connectors SET last_status='online', last_error='', last_synced_at=NOW() WHERE id=$1`, item.id)
 				}
 			}
 			results[idx] = res

@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react'
 import {
   Activity,
   BarChart3,
+  Building2,
   CheckCircle2,
   ChevronRight,
   ExternalLink,
+  KeyRound,
+  Lock,
   Pencil,
   Play,
   Plug,
@@ -14,6 +17,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  UserCheck,
   Wifi,
   X,
 } from 'lucide-react'
@@ -69,6 +73,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
   const [approvals, setApprovals] = useState<ApprovalItem[]>([])
   const [stats, setStats] = useState<any>(null)
   const [keyword, setKeyword] = useState('')
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'enterprise' | 'personal'>('all')
   const [toast, setToast] = useState('')
   const [syncingId, setSyncingId] = useState('')
   const [probing, setProbing] = useState(false)
@@ -93,6 +98,8 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
   const [fTransport, setFTransport] = useState('streamable_http')
   const [fEndpoint, setFEndpoint] = useState('')
   const [fAuthType, setFAuthType] = useState('none')
+  const [fAuthScope, setFAuthScope] = useState<'enterprise' | 'personal'>('enterprise')
+  const [fIsPrivate, setFIsPrivate] = useState(false)
   const [fCredId, setFCredId] = useState('')
   const [fTimeout, setFTimeout] = useState(30)
   const [fAllowlist, setFAllowlist] = useState('')
@@ -106,6 +113,13 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
   const [testToolArgs, setTestToolArgs] = useState('{}')
   const [testToolOut, setTestToolOut] = useState('')
   const [callingTool, setCallingTool] = useState(false)
+
+  // Personal MCP credential binding modal
+  const [bindConn, setBindConn] = useState<ConnectorItem | null>(null)
+  const [bindToken, setBindToken] = useState('')
+  const [bindLabel, setBindLabel] = useState('')
+  const [savingBind, setSavingBind] = useState(false)
+
   const [sweepingFleet, setSweepingFleet] = useState(false)
   const [fleetSweep, setFleetSweep] = useState<{
     total_checked: number
@@ -174,6 +188,8 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
     setFTransport('streamable_http')
     setFEndpoint('')
     setFAuthType('none')
+    setFAuthScope('enterprise')
+    setFIsPrivate(false)
     setFCredId('')
     setFTimeout(30)
     setFAllowlist('')
@@ -195,6 +211,8 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
     setFTransport(tpl.transport)
     setFEndpoint(tpl.endpoint_url)
     setFAuthType(tpl.auth_type)
+    setFAuthScope('enterprise')
+    setFIsPrivate(false)
     setFCredId('')
     setFTimeout(30)
     setFAllowlist(tpl.tool_allowlist.join(', '))
@@ -248,6 +266,8 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
     setFTransport(c.transport || 'streamable_http')
     setFEndpoint(c.endpoint_url || '')
     setFAuthType(c.auth_type || 'none')
+    setFAuthScope(c.auth_scope === 'personal' ? 'personal' : 'enterprise')
+    setFIsPrivate(Boolean(c.owner_user_id))
     setFCredId(c.credential_id || '')
     setFTimeout(c.timeout_sec || 30)
     setFAllowlist((c.tool_allowlist || []).join(', '))
@@ -276,8 +296,10 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
       homepage_url: fHomepage.trim(),
       transport: fTransport,
       endpoint_url: fEndpoint.trim(),
-      auth_type: fAuthType,
-      credential_id: fCredId,
+      auth_type: fAuthScope === 'personal' && fAuthType === 'none' ? 'bearer' : fAuthType,
+      auth_scope: fAuthScope,
+      is_private: fAuthScope === 'personal' ? fIsPrivate : false,
+      credential_id: fAuthScope === 'personal' ? '' : fCredId,
       timeout_sec: fTimeout,
       tool_allowlist: splitCSV(fAllowlist),
       require_approval_tools: splitCSV(fApprovalTools),
@@ -370,13 +392,63 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
     loadAll()
   }
 
-  const filtered = connectors.filter(
-    (c) =>
-      !keyword.trim() ||
-      c.name.toLowerCase().includes(keyword.toLowerCase()) ||
-      c.slug.toLowerCase().includes(keyword.toLowerCase()) ||
-      c.endpoint_url.toLowerCase().includes(keyword.toLowerCase()),
-  )
+  async function savePersonalBinding() {
+    if (!bindConn) return
+    if (!bindToken.trim()) {
+      notify('请填写您的个人 Token / API Key')
+      return
+    }
+    setSavingBind(true)
+    try {
+      await apiJSON(`/api/v1/connectors/${bindConn.id}/personal-credential`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          token: bindToken.trim(),
+          account_label: bindLabel.trim(),
+        }),
+      })
+      notify(`已加密保存「${bindConn.name}」的个人授权凭证（仅本人可见可用）`)
+      setBindConn(null)
+      setBindToken('')
+      setBindLabel('')
+      loadAll()
+    } catch (e: any) {
+      notify('保存个人凭证失败：' + (e?.message || '请检查输入'))
+    } finally {
+      setSavingBind(false)
+    }
+  }
+
+  async function removePersonalBinding(c: ConnectorItem) {
+    if (!confirm(`确认解绑「${c.name}」的个人授权凭证？解绑后您的智能体将无法以您的身份调用该服务。`)) return
+    setSavingBind(true)
+    try {
+      await apiJSON(`/api/v1/connectors/${c.id}/personal-credential`, { method: 'DELETE' })
+      notify(`已解绑「${c.name}」的个人授权凭证`)
+      setBindConn(null)
+      setBindToken('')
+      setBindLabel('')
+      loadAll()
+    } catch (e: any) {
+      notify('解绑失败：' + (e?.message || ''))
+    } finally {
+      setSavingBind(false)
+    }
+  }
+
+  const enterpriseCount = connectors.filter((c) => (c.auth_scope || 'enterprise') !== 'personal').length
+  const personalCount = connectors.filter((c) => c.auth_scope === 'personal').length
+  const filtered = connectors.filter((c) => {
+    const scope = c.auth_scope === 'personal' ? 'personal' : 'enterprise'
+    if (scopeFilter !== 'all' && scope !== scopeFilter) return false
+    if (!keyword.trim()) return true
+    const q = keyword.toLowerCase()
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.slug.toLowerCase().includes(q) ||
+      c.endpoint_url.toLowerCase().includes(q)
+    )
+  })
   const connectorsPager = usePagination(filtered, 8)
   const pendingCount = approvals.filter((a) => a.status === 'pending').length
   const slugPreview =
@@ -510,15 +582,39 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
           })}
         </div>
         {tab === 'list' && (
-          <input
-            id="conn-search-keyword"
-            name="conn_search_keyword"
-            aria-label="搜索连接器名称、Slug 或 MCP 端点"
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            placeholder="搜索名称 / slug / MCP 端点..."
-            className="mb-1.5 h-8 w-64 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129]"
-          />
+          <div className="mb-1.5 flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-lg border border-[#E5E7EB] bg-[#F7F8FA] p-0.5 text-[11px]">
+              {(
+                [
+                  { id: 'all', label: `全部 (${connectors.length})` },
+                  { id: 'enterprise', label: `企业公共 (${enterpriseCount})` },
+                  { id: 'personal', label: `个人授权 (${personalCount})` },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setScopeFilter(item.id)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    scopeFilter === item.id
+                      ? 'bg-white text-[#0B7A56] shadow-2xs'
+                      : 'text-[#4E5969] hover:text-[#1D2129]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <input
+              id="conn-search-keyword"
+              name="conn_search_keyword"
+              aria-label="搜索连接器名称、Slug 或 MCP 端点"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+              placeholder="搜索名称 / slug / MCP 端点..."
+              className="h-8 w-56 rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs text-[#1D2129]"
+            />
+          </div>
         )}
       </div>
 
@@ -527,7 +623,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
         <div className="grid gap-4 lg:grid-cols-2">
           {connectorsPager.items.map((c) => {
             const tools = c.discovered_tools || []
-            const statusOnline = c.last_status === 'online'
+            const statusOnline = c.last_status === 'online' || c.last_status === 'connected'
             return (
               <div
                 key={c.id}
@@ -558,6 +654,35 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                                 ? '离线异常'
                                 : '待同步'}
                           </span>
+                          {c.auth_scope === 'personal' ? (
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                c.personal_bound
+                                  ? 'bg-indigo-50 text-indigo-700'
+                                  : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {c.personal_bound ? (
+                                <UserCheck className="h-2.5 w-2.5" />
+                              ) : (
+                                <KeyRound className="h-2.5 w-2.5" />
+                              )}
+                              {c.personal_bound
+                                ? `个人授权·已绑定${c.personal_account_label ? ` (${c.personal_account_label})` : ''}`
+                                : '个人授权·待绑定'}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                              <Building2 className="h-2.5 w-2.5" />
+                              企业公共授权
+                            </span>
+                          )}
+                          {c.owner_user_id && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-purple-50 px-2 py-0.5 text-[10px] font-medium text-purple-700">
+                              <Lock className="h-2.5 w-2.5" />
+                              仅本人私有
+                            </span>
+                          )}
                         </div>
                         <p className="mt-1 text-xs text-[#4E5969]">{c.description || '企业级 MCP 外部业务连接器'}</p>
                         {(c.last_status === 'offline' || c.last_status === 'error') && c.last_error && (
@@ -630,7 +755,25 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
 
                 {/* Action bar */}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F3F5] pt-3">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {c.auth_scope === 'personal' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBindConn(c)
+                          setBindToken('')
+                          setBindLabel(c.personal_account_label || '')
+                        }}
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+                          c.personal_bound
+                            ? 'border-indigo-200 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100/70'
+                            : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                        }`}
+                      >
+                        <KeyRound className="h-3 w-3" />
+                        {c.personal_bound ? '更新个人凭证' : '绑定个人凭证'}
+                      </button>
+                    )}
                     <button
                       onClick={() => syncConnector(c)}
                       disabled={syncingId === c.id}
@@ -1018,6 +1161,64 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       />
                     </div>
                   </div>
+                  {/* Auth Scope: Enterprise Shared vs Personal Per-User */}
+                  <div className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-3">
+                    <div className="mb-2 text-[11px] font-semibold text-[#1D2129]">授权模式（企业公共 vs 个人独立）</div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFAuthScope('enterprise')
+                          setFIsPrivate(false)
+                        }}
+                        className={`flex items-start gap-2 rounded-lg border p-2.5 text-left transition ${
+                          fAuthScope === 'enterprise'
+                            ? 'border-[#0D9468] bg-[#EEF7F3]/70 text-[#0B7A56]'
+                            : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-black/[0.16]'
+                        }`}
+                      >
+                        <Building2 className="mt-0.5 h-4 w-4 shrink-0" />
+                        <div>
+                          <div className="text-xs font-semibold">企业公共授权</div>
+                          <div className="mt-0.5 text-[10.5px] opacity-80">
+                            统一使用企业级托管凭据，按部门 RBAC 共享（适合 ERP、工单、公共查询）。
+                          </div>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFAuthScope('personal')
+                          if (fAuthType === 'none') setFAuthType('bearer')
+                        }}
+                        className={`flex items-start gap-2 rounded-lg border p-2.5 text-left transition ${
+                          fAuthScope === 'personal'
+                            ? 'border-indigo-500 bg-indigo-50/70 text-indigo-800'
+                            : 'border-[#E5E7EB] bg-white text-[#4E5969] hover:border-black/[0.16]'
+                        }`}
+                      >
+                        <UserCheck className="mt-0.5 h-4 w-4 shrink-0" />
+                        <div>
+                          <div className="text-xs font-semibold">个人独立授权</div>
+                          <div className="mt-0.5 text-[10.5px] opacity-80">
+                            每位成员独立加密绑定个人 Token，调用时严格按人隔离（适合邮件、日历、个人文档）。
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                    {fAuthScope === 'personal' && (
+                      <label className="mt-2.5 flex items-center gap-2 text-[11px] text-[#4E5969]">
+                        <input
+                          type="checkbox"
+                          checked={fIsPrivate}
+                          onChange={(e) => setFIsPrivate(e.target.checked)}
+                          className="h-3.5 w-3.5 accent-indigo-600"
+                        />
+                        <span>仅设为「本人私有连接器」（不向其他同事展示此连接器入口）</span>
+                      </label>
+                    )}
+                  </div>
+
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
                       <label htmlFor="conn-f-auth" className="mb-1 block font-medium text-[#4E5969]">认证方式</label>
@@ -1035,21 +1236,29 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="conn-f-cred" className="mb-1 block font-medium text-[#4E5969]">绑定托管凭据（AES-256-GCM）</label>
-                      <select
-                        id="conn-f-cred"
-                        name="conn_cred_id"
-                        value={fCredId}
-                        onChange={(e) => setFCredId(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
-                      >
-                        <option value="">不绑定凭据</option>
-                        {credentials.map((cr) => (
-                          <option key={cr.id} value={cr.id}>
-                            {cr.name} ({cr.cred_type})
-                          </option>
-                        ))}
-                      </select>
+                      <label htmlFor="conn-f-cred" className="mb-1 block font-medium text-[#4E5969]">
+                        {fAuthScope === 'personal' ? '个人独立凭证模式' : '绑定企业托管凭据（AES-256-GCM）'}
+                      </label>
+                      {fAuthScope === 'personal' ? (
+                        <div className="flex h-9 items-center rounded-lg border border-indigo-200 bg-indigo-50/50 px-3 text-[11px] text-indigo-700">
+                          由每位成员在卡片上独立绑定个人 Token
+                        </div>
+                      ) : (
+                        <select
+                          id="conn-f-cred"
+                          name="conn_cred_id"
+                          value={fCredId}
+                          onChange={(e) => setFCredId(e.target.value)}
+                          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
+                        >
+                          <option value="">不绑定凭据</option>
+                          {credentials.map((cr) => (
+                            <option key={cr.id} value={cr.id}>
+                              {cr.name} ({cr.cred_type})
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                     <div>
                       <label htmlFor="conn-f-timeout" className="mb-1 block font-medium text-[#4E5969]">请求超时 (秒)</label>
@@ -1217,6 +1426,90 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   {editingId ? '保存修改' : '确认创建连接器'}
                 </button>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PERSONAL CREDENTIAL BIND MODAL */}
+      {bindConn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-indigo-600" />
+                <h3 className="text-sm font-semibold text-[#1D2129]">绑定个人 MCP 凭证 · {bindConn.name}</h3>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭个人凭证弹窗"
+                onClick={() => setBindConn(null)}
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3.5 p-5 text-xs">
+              <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-[11px] leading-relaxed text-indigo-900">
+                凭证将使用 AES-256-GCM 独立加密存入您的个人保险库（按 <code className="font-mono">user_id + connector_id</code> 隔离），仅在您本人触发智能体或在线试调时动态注入，管理员及其他同事均不可见、不可复用。
+              </div>
+              {bindConn.personal_bound && bindConn.personal_masked_token && (
+                <div className="flex items-center justify-between rounded-lg bg-[#F7F8FA] px-3 py-2 text-[11px] text-[#4E5969]">
+                  <span>当前已绑定：{bindConn.personal_masked_token}</span>
+                  <button
+                    type="button"
+                    disabled={savingBind}
+                    onClick={() => removePersonalBinding(bindConn)}
+                    className="font-medium text-rose-600 hover:underline disabled:opacity-50"
+                  >
+                    解绑凭证
+                  </button>
+                </div>
+              )}
+              <div>
+                <label htmlFor="personal-bind-label" className="mb-1 block font-medium text-[#4E5969]">
+                  个人账号备注（可选，如工作邮箱或账号名）
+                </label>
+                <input
+                  id="personal-bind-label"
+                  name="personal_bind_label"
+                  value={bindLabel}
+                  onChange={(e) => setBindLabel(e.target.value)}
+                  placeholder="例如：leo@company.com"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                />
+              </div>
+              <div>
+                <label htmlFor="personal-bind-token" className="mb-1 block font-medium text-[#4E5969]">
+                  个人 Access Token / API Key *
+                </label>
+                <input
+                  id="personal-bind-token"
+                  name="personal_bind_token"
+                  type="password"
+                  value={bindToken}
+                  onChange={(e) => setBindToken(e.target.value)}
+                  placeholder={bindConn.personal_bound ? '输入新 Token 以覆盖更新' : '粘贴您的 Personal Access Token'}
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setBindConn(null)}
+                className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={savePersonalBinding}
+                disabled={savingBind || !bindToken.trim()}
+                className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {savingBind ? '加密保存中...' : '加密保存个人凭证'}
+              </button>
             </div>
           </div>
         </div>

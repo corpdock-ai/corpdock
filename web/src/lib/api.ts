@@ -377,6 +377,11 @@ export interface ConnectorItem {
   transport: string
   endpoint_url: string
   auth_type?: string
+  auth_scope?: 'enterprise' | 'personal'
+  owner_user_id?: string
+  personal_bound?: boolean
+  personal_masked_token?: string
+  personal_account_label?: string
   auth_config?: Record<string, any>
   homepage_url?: string
   custom_headers?: Record<string, any>

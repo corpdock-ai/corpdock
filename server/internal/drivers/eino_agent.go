@@ -89,6 +89,9 @@ type loadedConnector struct {
 	Slug                 string
 	Name                 string
 	EndpointURL          string
+	AuthScope            string // enterprise | personal
+	OwnerUserID          string
+	PersonalBound        bool
 	AuthToken            string
 	Allowlist            map[string]bool
 	RequireApprovalTools map[string]bool
@@ -419,7 +422,8 @@ func (e *EinoAgentEngine) loadBackupChatModel(ctx context.Context, excludeID str
 func (e *EinoAgentEngine) loadConnectors(ctx context.Context, connIDs []string) []loadedConnector {
 	rows, err := e.store.Pool.Query(ctx, `
 		SELECT c.id, c.slug, c.name, c.endpoint_url, COALESCE(cr.encrypted_payload,''),
-		       c.tool_allowlist, c.require_approval_tools, c.discovered_tools
+		       c.tool_allowlist, c.require_approval_tools, c.discovered_tools,
+		       COALESCE(c.auth_scope,'enterprise'), COALESCE(c.owner_user_id,'')
 		FROM connectors c
 		LEFT JOIN credentials cr ON cr.id = c.credential_id
 		WHERE c.id = ANY($1) AND c.enabled = TRUE
@@ -434,10 +438,14 @@ func (e *EinoAgentEngine) loadConnectors(ctx context.Context, connIDs []string) 
 		var lc loadedConnector
 		var encCred string
 		var allowRaw, apprRaw, discRaw json.RawMessage
-		if rows.Scan(&lc.ID, &lc.Slug, &lc.Name, &lc.EndpointURL, &encCred, &allowRaw, &apprRaw, &discRaw) != nil {
+		if rows.Scan(&lc.ID, &lc.Slug, &lc.Name, &lc.EndpointURL, &encCred, &allowRaw, &apprRaw, &discRaw, &lc.AuthScope, &lc.OwnerUserID) != nil {
 			continue
 		}
-		if encCred != "" {
+		if lc.AuthScope == "" {
+			lc.AuthScope = "enterprise"
+		}
+		// Never leak enterprise global credentials into personal-scope MCP connectors
+		if lc.AuthScope != "personal" && encCred != "" {
 			if dec, err := e.vault.Decrypt(encCred); err == nil {
 				lc.AuthToken = dec
 			}
@@ -2263,6 +2271,12 @@ func (e *EinoAgentEngine) executeTool(
 
 	// 1. Dynamic External MCP Tool Call
 	if bm, ok := mcpTools[toolName]; ok {
+		if bm.Connector.AuthScope == "personal" && !bm.Connector.PersonalBound {
+			msg := fmt.Sprintf("【需个人授权】外部连接器「%s」为个人独立授权 MCP，当前账号尚未绑定个人凭证。请前往「工具箱 → MCP 连接器」点击该卡片的「绑定个人凭证」输入您的个人 Token 后重试。", bm.Connector.Name)
+			return msg, map[string]any{
+				"ok": false, "connector": bm.Connector.Name, "mcp_tool": bm.ToolName, "requires_personal_auth": true,
+			}
+		}
 		startMCP := time.Now()
 		client := NewMCPClient(bm.Connector.EndpointURL, bm.Connector.AuthToken)
 		out, err := client.CallTool(ctx, bm.ToolName, args)
@@ -2901,7 +2915,30 @@ func (e *EinoAgentEngine) loadConnectorsForUser(ctx context.Context, connIDs []s
 	out := make([]loadedConnector, 0, len(all))
 	for _, v := range verdicts {
 		if v.Allowed {
-			out = append(out, byID[v.ResourceID])
+			c := byID[v.ResourceID]
+			// Strictly isolate user-owned private MCP connectors
+			if c.OwnerUserID != "" && c.OwnerUserID != userID {
+				continue
+			}
+			// For personal-scope MCP connectors, resolve ONLY the current user's encrypted personal credential
+			if c.AuthScope == "personal" {
+				c.AuthToken = ""
+				c.PersonalBound = false
+				if userID != "" && e.vault != nil {
+					var encTok string
+					if err := e.store.Pool.QueryRow(ctx, `
+						SELECT COALESCE(encrypted_token,'')
+						FROM user_connector_credentials
+						WHERE user_id=$1 AND connector_id=$2 AND status='active'
+					`, userID, c.ID).Scan(&encTok); err == nil && encTok != "" {
+						if dec, dErr := e.vault.Decrypt(encTok); dErr == nil && strings.TrimSpace(dec) != "" {
+							c.AuthToken = strings.TrimSpace(dec)
+							c.PersonalBound = true
+						}
+					}
+				}
+			}
+			out = append(out, c)
 		}
 	}
 	return out
