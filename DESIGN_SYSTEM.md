@@ -5,6 +5,8 @@
 > CorpDock combines the **calm architectural rigor of Linear & Notion** (pure light canvases, hairline dividers, sharp typographic hierarchy, grouped navigation, one primary CTA per viewport) with the **tactile consumer-AI polish of LobeChat, Raycast, and Coze** (soft-tinted icon squircles, delicate hover elevation, visual anchors like execution sparklines and rich previews, real ecosystem logos).
 >
 > **Scope**: Every page, modal, drawer, table, card, and component inside `web/src/` MUST follow this document. Referenced and enforced by `AGENTS.md`.
+>
+> **Target Device (PC / Desktop Only)**: CorpDock is designed exclusively for **PC / Desktop browsers** (`≥ 1280px`, primary design & QA baseline `1440×900`). Mobile / phone layout adaptation is **explicitly out of scope** — do not compromise desktop layout clarity, single-row toolbars, or split-pane workspaces for mobile viewports.
 
 ---
 

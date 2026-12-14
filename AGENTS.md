@@ -9,6 +9,7 @@
   - Real currency unit prices (`$/1M tokens`) exist **ONLY** inside `web/src/components/ModelsPage.tsx` (internal model procurement configuration).
   - Every other UI surface, input, badge, CSV/HTML/Markdown export, approval card, and IM alert MUST speak strictly in **企业积分 (Credits)** using `web/src/lib/credits.ts` (`usdToCredits`, `creditsToUsd`, `formatCredits`).
   - Keep existing backend JSON keys (`monthly_budget_usd`, `used_budget_usd`, `cost_usd`, `cost_credits`) backward-compatible so existing migrations and all E2E smoke tests stay green.
+- **Target Viewport (PC / Desktop Only)**: CorpDock is strictly a **PC / Desktop enterprise workbench** (`≥ 1280px`, primary verification at `1440×900` / `1680×1050`). **Do NOT spend effort adapting, tuning, or regressing mobile (`< 768px`) / phone responsive layouts** — optimize exclusively for desktop ergonomics, information density, keyboard shortcuts, and wide multi-pane workflows.
 - **Brand Purity**: Never mention third-party competing commercial product names in `README.md`, `README_EN.md`, `ARCHITECTURE.md`, or `docs/*.md` (enforced by CI).
 
 ## 2. Mandatory Reusable UI Components (`web/src/components/ui/`)
