@@ -48,3 +48,43 @@ func TestCompositeRerankerLocalAndRemoteAPI(t *testing.T) {
 		t.Fatalf("expected blended top index 2, got %+v", blended)
 	}
 }
+
+func TestResolveParentHitsDeduplicatesParentAndChildren(t *testing.T) {
+	parentBody := "Full 10-K revenue table: FY2019 $12,450M, FY2018 $11,200M."
+	hits := []RankedHit{
+		{ChunkID: "chk-p1", DocumentID: "doc-1", Content: parentBody, Score: 0.80, MatchType: "keyword"},
+		{ChunkID: "chk-c1", DocumentID: "doc-1", Content: "FY2019 $12,450M", Score: 0.92, MatchType: "hybrid"},
+		{ChunkID: "chk-c2", DocumentID: "doc-1", Content: "FY2018 $11,200M", Score: 0.75, MatchType: "vector"},
+		{ChunkID: "chk-other", DocumentID: "doc-2", Content: "Unrelated footnote", Score: 0.60, MatchType: "vector"},
+	}
+	extra := map[string]chunkResolveMeta{
+		"chk-p1":    {chunkType: "parent"},
+		"chk-c1":    {chunkType: "child", parentChunkID: "chk-p1"},
+		"chk-c2":    {chunkType: "child", parentChunkID: "chk-p1"},
+		"chk-other": {chunkType: "text"},
+	}
+	parentContents := map[string]string{
+		"chk-p1": parentBody,
+	}
+
+	out := resolveParentHitsWithMeta(hits, extra, parentContents, 1.3)
+	if len(out) != 2 {
+		t.Fatalf("expected 2 deduplicated hits (1 canonical parent + 1 unrelated text), got %d: %+v", len(out), out)
+	}
+	if out[0].Content != parentBody || out[0].Score != 0.92 || !out[0].ParentResolved {
+		t.Fatalf("expected merged parent hit with max score 0.92 and ParentResolved=true, got %+v", out[0])
+	}
+	if out[1].ChunkID != "chk-other" {
+		t.Fatalf("expected second hit to be chk-other, got %+v", out[1])
+	}
+
+	// Also verify reverse arrival order (child first, then raw parent)
+	hitsRev := []RankedHit{
+		{ChunkID: "chk-c2", DocumentID: "doc-1", Content: "FY2018 $11,200M", Score: 0.70, MatchType: "vector"},
+		{ChunkID: "chk-p1", DocumentID: "doc-1", Content: parentBody, Score: 0.88, MatchType: "keyword"},
+	}
+	outRev := resolveParentHitsWithMeta(hitsRev, extra, parentContents, 1.3)
+	if len(outRev) != 1 || outRev[0].Score != 0.88 || !outRev[0].ParentResolved {
+		t.Fatalf("expected reverse arrival deduplication to yield 1 hit with score 0.88, got %+v", outRev)
+	}
+}

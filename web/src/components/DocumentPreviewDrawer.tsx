@@ -52,7 +52,7 @@ export default function DocumentPreviewDrawer({
   const [chunks, setChunks] = useState<KBChunkItem[]>([])
   const [loadingChunks, setLoadingChunks] = useState(false)
   const [chunkQuery, setChunkQuery] = useState('')
-  const [chunkTypeFilter, setChunkTypeFilter] = useState<'all' | 'text' | 'image'>('all')
+  const [chunkTypeFilter, setChunkTypeFilter] = useState<'all' | 'text' | 'image' | 'parent' | 'child'>('all')
   const [imageQuery, setImageQuery] = useState('')
   const [lightboxImg, setLightboxImg] = useState<KBDocDetailItem['images'][number] | null>(null)
   const [copiedId, setCopiedId] = useState<string>('')
@@ -223,7 +223,9 @@ export default function DocumentPreviewDrawer({
                   <span>{doc.char_count} 字符</span>
                   <span>·</span>
                   <span>
-                    {doc.chunk_count} 切片（{doc.vector_count} 已向量化）
+                    {doc.parent_chunk_count && doc.parent_chunk_count > 0
+                      ? `${doc.chunk_count} 切片（${doc.vector_count}/${Math.max(0, doc.chunk_count - doc.parent_chunk_count)} 可检索已向量化 · ${doc.parent_chunk_count} 父段落）`
+                      : `${doc.chunk_count} 切片（${doc.vector_count} 已向量化）`}
                   </span>
                   {images.length > 0 && (
                     <>
@@ -826,20 +828,35 @@ export default function DocumentPreviewDrawer({
                 />
               </div>
               <div className="flex items-center gap-1.5 text-[11px]">
-                {(['all', 'text', 'image'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    onClick={() => setChunkTypeFilter(t)}
-                    className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                      chunkTypeFilter === t
-                        ? 'bg-[#0D9468] text-white'
-                        : 'border border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468]'
-                    }`}
-                  >
-                    {t === 'all' ? '全部切片' : t === 'image' ? '含图切片' : '纯文本切片'}
-                  </button>
-                ))}
+                {(() => {
+                  const hasParentChild = chunks.some((c) => c.chunk_type === 'parent' || c.chunk_type === 'child')
+                  const opts: Array<{ id: 'all' | 'parent' | 'child' | 'text' | 'image'; label: string }> = hasParentChild
+                    ? [
+                        { id: 'all', label: '全部切片' },
+                        { id: 'parent', label: '父段落' },
+                        { id: 'child', label: '子切片' },
+                        { id: 'image', label: '含图切片' },
+                      ]
+                    : [
+                        { id: 'all', label: '全部切片' },
+                        { id: 'text', label: '纯文本切片' },
+                        { id: 'image', label: '含图切片' },
+                      ]
+                  return opts.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setChunkTypeFilter(opt.id)}
+                      className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                        chunkTypeFilter === opt.id
+                          ? 'bg-[#0D9468] text-white'
+                          : 'border border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))
+                })()}
                 <button
                   type="button"
                   onClick={reloadChunks}
@@ -859,6 +876,8 @@ export default function DocumentPreviewDrawer({
                   const hasImg = Boolean(c.image_url) || c.chunk_type === 'image'
                   if (chunkTypeFilter === 'image' && !hasImg) return false
                   if (chunkTypeFilter === 'text' && hasImg) return false
+                  if (chunkTypeFilter === 'parent' && c.chunk_type !== 'parent') return false
+                  if (chunkTypeFilter === 'child' && c.chunk_type !== 'child') return false
                   if (!q) return true
                   return (
                     (c.content || '').toLowerCase().includes(q) ||
@@ -882,8 +901,28 @@ export default function DocumentPreviewDrawer({
                               #{c.chunk_index}
                             </span>
                             {c.chunk_type && (
-                              <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                                {c.chunk_type}
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                                  c.chunk_type === 'parent'
+                                    ? 'bg-indigo-50 text-indigo-700'
+                                    : c.chunk_type === 'child'
+                                      ? 'bg-sky-50 text-sky-700'
+                                      : c.chunk_type === 'image'
+                                        ? 'bg-rose-50 text-rose-700'
+                                        : c.chunk_type === 'question'
+                                          ? 'bg-amber-50 text-amber-700'
+                                          : 'bg-[#F2F3F5] text-[#4E5969]'
+                                }`}
+                              >
+                                {c.chunk_type === 'parent'
+                                  ? '父段落'
+                                  : c.chunk_type === 'child'
+                                    ? '子切片'
+                                    : c.chunk_type === 'image'
+                                      ? '图文图片'
+                                      : c.chunk_type === 'question'
+                                        ? '关联问法'
+                                        : '正文'}
                               </span>
                             )}
                             {c.heading_path && (
@@ -893,11 +932,20 @@ export default function DocumentPreviewDrawer({
                           <div className="flex items-center gap-2 text-[10.5px] text-[#86909C]">
                             <span>{c.char_count || (c.content || '').length} 字</span>
                             <span
+                              title={
+                                c.chunk_type === 'parent'
+                                  ? '父子分层容器：不单独生成向量，由子切片命中后自动回溯完整父段落上下文'
+                                  : undefined
+                              }
                               className={`rounded-full px-2 py-0.5 font-medium ${
-                                c.has_vector ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                                c.chunk_type === 'parent'
+                                  ? 'bg-indigo-50 text-indigo-700'
+                                  : c.has_vector
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-700'
                               }`}
                             >
-                              {c.has_vector ? '已向量化' : '待向量化'}
+                              {c.chunk_type === 'parent' ? '父块容器' : c.has_vector ? '已向量化' : '待向量化'}
                             </span>
                             <button
                               type="button"

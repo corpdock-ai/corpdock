@@ -247,6 +247,7 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 			JOIN kb_documents d ON d.id = c.doc_id
 			JOIN knowledge_bases kb ON kb.id = c.kb_id
 			WHERE c.enabled = TRUE
+			  AND COALESCE(c.chunk_type,'text') <> 'parent'
 			  AND kb.allowed_dept_ids && $1::text[]
 			  AND c.content ILIKE '%' || $2 || '%'
 		`

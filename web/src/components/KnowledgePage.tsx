@@ -1055,8 +1055,9 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
 
   // ==================== VIEW 2: SERENE KB DETAIL WORKBENCH (WeKnora v0.9.1 inspired) ====================
   if (selectedKB) {
-    const vectorPct = selectedKB.chunk_count
-      ? Math.round(((selectedKB.vector_count ?? 0) / selectedKB.chunk_count) * 100)
+    const searchableChunks = Math.max(0, (selectedKB.chunk_count ?? 0) - (selectedKB.parent_chunk_count ?? 0))
+    const vectorPct = searchableChunks
+      ? Math.min(100, Math.round(((selectedKB.vector_count ?? 0) / searchableChunks) * 100))
       : 100
     const primaryTabs: Array<{ id: 'docs' | 'wiki' | 'graph' | 'images' | 'faq'; label: string; icon: any }> =
       selectedKB.kb_type === 'faq'
@@ -1239,7 +1240,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                           <div className="mt-0.5 font-mono text-sm font-bold text-[#0B7A56]">
                             {vectorPct}%{' '}
                             <span className="text-[10px] font-normal text-[#8E95A2]">
-                              ({selectedKB.vector_count ?? 0}/{selectedKB.chunk_count ?? 0})
+                              ({selectedKB.vector_count ?? 0}/{searchableChunks}
+                              {(selectedKB.parent_chunk_count ?? 0) > 0 ? ` · ${selectedKB.parent_chunk_count} 父块` : ''})
                             </span>
                           </div>
                         </div>
@@ -2032,11 +2034,12 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                           <td className="whitespace-nowrap px-4 py-3.5 align-middle">
                             {(() => {
                               const ch = describeParserChannel(d.parser_used, d.parser_trace)
+                              const docSearchable = Math.max(0, d.chunk_count - (d.parent_chunk_count ?? 0))
                               return (
                                 <>
                                   <div
                                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#27272A]"
-                                    title={`向量覆盖 ${d.vector_count}/${d.chunk_count}\n${ch.tooltip}`}
+                                    title={`向量覆盖 ${d.vector_count}/${docSearchable}${d.parent_chunk_count ? `（含 ${d.parent_chunk_count} 父段落容器）` : ''}\n${ch.tooltip}`}
                                   >
                                     <span className={`h-1.5 w-1.5 rounded-full ${ch.isFallback ? 'bg-amber-500' : 'bg-[#0D9468]'}`} />
                                     <span>已完成</span>
@@ -2045,7 +2048,8 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                                     </span>
                                   </div>
                                   <div className="mt-0.5 text-[10.5px] text-[#8E95A2]">
-                                    {d.vector_count}/{d.chunk_count} 已向量化
+                                    {d.vector_count}/{docSearchable} 已向量化
+                                    {(d.parent_chunk_count ?? 0) > 0 ? ` · ${d.parent_chunk_count} 父块` : ''}
                                   </div>
                                   {ch.isFallback && ch.fallbackReason && (
                                     <div
@@ -2991,11 +2995,20 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                             </span>
                           )}
                           <span
+                            title={
+                              ch.chunk_type === 'parent'
+                                ? '父子分层容器：不单独生成向量，由子切片命中后自动回溯完整父段落上下文'
+                                : undefined
+                            }
                             className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                              ch.has_vector ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                              ch.chunk_type === 'parent'
+                                ? 'bg-indigo-50 text-indigo-700'
+                                : ch.has_vector
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-amber-50 text-amber-700'
                             }`}
                           >
-                            {ch.has_vector ? '已索引 ✓' : '待索引'}
+                            {ch.chunk_type === 'parent' ? '父块容器' : ch.has_vector ? '已索引 ✓' : '待索引'}
                           </span>
                           <span className="font-mono text-[10px] text-[#86909C]">{ch.char_count} 字</span>
                         </div>

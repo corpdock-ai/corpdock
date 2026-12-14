@@ -193,7 +193,7 @@ func (s *Server) handleEnterpriseReadinessBrief(w http.ResponseWriter, r *http.R
 			FROM model_providers
 		`).Scan(&in.ChatModels, &in.EmbedModels)
 		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM knowledge_bases`).Scan(&in.KBs)
-		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE embedding IS NOT NULL) FROM kb_chunks`).Scan(&in.TotalChunks, &in.EmbeddedChunks)
+		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE COALESCE(chunk_type,'text') <> 'parent'), COUNT(*) FILTER (WHERE embedding IS NOT NULL AND COALESCE(chunk_type,'text') <> 'parent') FROM kb_chunks`).Scan(&in.TotalChunks, &in.EmbeddedChunks)
 		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM channel_configs WHERE enabled=TRUE AND COALESCE(app_id,'')<>''`).Scan(&in.ConfiguredIMs)
 		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM credentials`).Scan(&in.CredentialsCount)
 		_ = s.store.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM audit_logs WHERE created_at >= NOW() - INTERVAL '30 days'`).Scan(&in.AuditLogs30d)

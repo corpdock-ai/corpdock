@@ -327,7 +327,7 @@ func (p *PGKnowledgeEngine) ReindexKB(ctx context.Context, kbID string) (int, er
 	if emb == nil {
 		return 0, fmt.Errorf("未配置可用的 Embedding API Key")
 	}
-	q := `SELECT id, content FROM kb_chunks WHERE enabled=TRUE`
+	q := `SELECT id, content FROM kb_chunks WHERE enabled=TRUE AND COALESCE(chunk_type,'text') <> 'parent'`
 	var args []any
 	if kbID != "" {
 		q += ` AND kb_id=$1`
@@ -438,12 +438,24 @@ func (p *PGKnowledgeEngine) ReadDocumentScoped(ctx context.Context, docID string
 		return "", 0, "", fmt.Errorf("无权访问该文档或文档不存在 (%s)", docID)
 	}
 
-	rows, err := p.store.Pool.Query(ctx, `
+	// In Parent-Child mode, avoid duplicating the entire document by reading parent containers + non-child chunks.
+	hasParentChunks := false
+	_ = p.store.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM kb_chunks WHERE doc_id=$1 AND enabled=TRUE AND chunk_type='parent')`, docID).Scan(&hasParentChunks)
+	chunkQ := `
 		SELECT chunk_index, COALESCE(heading_path,''), content
 		FROM kb_chunks
 		WHERE doc_id=$1 AND enabled=TRUE AND chunk_index >= $2
 		ORDER BY chunk_index ASC LIMIT $3
-	`, docID, startChunk, maxChunks)
+	`
+	if hasParentChunks {
+		chunkQ = `
+			SELECT chunk_index, COALESCE(heading_path,''), content
+			FROM kb_chunks
+			WHERE doc_id=$1 AND enabled=TRUE AND COALESCE(chunk_type,'text') <> 'child' AND chunk_index >= $2
+			ORDER BY chunk_index ASC LIMIT $3
+		`
+	}
+	rows, err := p.store.Pool.Query(ctx, chunkQ, docID, startChunk, maxChunks)
 	if err != nil {
 		return filename, totalChunks, "", err
 	}
@@ -698,6 +710,7 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 			JOIN kb_documents d ON d.id = c.doc_id
 			JOIN knowledge_bases kb ON kb.id = c.kb_id
 			WHERE c.enabled = TRUE
+			  AND COALESCE(c.chunk_type,'text') <> 'parent'
 			  AND kb.allowed_dept_ids && $3::text[]
 			  AND (
 			    $1 = ''

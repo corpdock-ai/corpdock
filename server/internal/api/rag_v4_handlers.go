@@ -268,6 +268,7 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(d.parser_trace,'{}'::jsonb),
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id) AS chunk_cnt,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
+		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND COALESCE(c.chunk_type,'text') = 'parent') AS parent_cnt,
 		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
 		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), COALESCE(d.custom_separator,''),
 		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
@@ -286,16 +287,16 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 	for rows.Next() {
 		var id, kID, fn, dt, parser, sum, srcURL, customSep, objKey, objProv, ownerName, st string
-		var cCnt, vCnt, chars int
+		var cCnt, vCnt, pCnt, chars int
 		var objSize int64
 		var traceRaw, hRaw json.RawMessage
 		var tags []string
 		var reviewDue, lastRev *time.Time
 		var ts time.Time
-		if rows.Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
+		if rows.Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &cCnt, &vCnt, &pCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
 			item := map[string]any{
 				"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser, "parser_trace": traceRaw,
-				"chunk_count": cCnt, "vector_count": vCnt, "char_count": chars,
+				"chunk_count": cCnt, "vector_count": vCnt, "parent_chunk_count": pCnt, "char_count": chars,
 				"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
 				"source_url": srcURL, "custom_separator": customSep,
 				"object_key": objKey, "object_size": objSize, "storage_provider": objProv,
@@ -321,7 +322,7 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id, kID, fn, dt, parser, rawMD, sum, srcURL, customSep, objKey, objProv, ownerName, st string
-	var cCnt, vCnt, chars int
+	var cCnt, vCnt, pCnt, chars int
 	var objSize int64
 	var traceRaw, hRaw json.RawMessage
 	var tags []string
@@ -333,6 +334,7 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(d.raw_markdown,''),
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id) AS chunk_cnt,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
+		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND COALESCE(c.chunk_type,'text') = 'parent') AS parent_cnt,
 		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
 		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), COALESCE(d.custom_separator,''),
 		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
@@ -340,7 +342,7 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		       d.status, d.created_at
 		FROM kb_documents d
 		WHERE d.id=$1 AND d.kb_id=$2
-	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &rawMD, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts)
+	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &rawMD, &cCnt, &vCnt, &pCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "document not found"})
 		return
@@ -369,7 +371,7 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 
 	out := map[string]any{
 		"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser, "parser_trace": traceRaw,
-		"raw_markdown": rawMD, "chunk_count": cCnt, "vector_count": vCnt, "char_count": chars,
+		"raw_markdown": rawMD, "chunk_count": cCnt, "vector_count": vCnt, "parent_chunk_count": pCnt, "char_count": chars,
 		"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
 		"source_url": srcURL, "custom_separator": customSep,
 		"object_key": objKey, "object_size": objSize, "storage_provider": objProv,

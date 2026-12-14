@@ -97,6 +97,7 @@ export interface KBDocDetailItem {
   raw_markdown: string
   chunk_count: number
   vector_count: number
+  parent_chunk_count?: number
   char_count: number
   summary: string
   headings: string[]
@@ -571,6 +572,7 @@ export interface KBItem {
   doc_count: number
   chunk_count?: number
   vector_count?: number
+  parent_chunk_count?: number
   entity_count?: number
 }
 
@@ -596,6 +598,7 @@ export interface KBDocItem {
   parser_trace?: KBParserTrace
   chunk_count: number
   vector_count: number
+  parent_chunk_count?: number
   char_count: number
   summary: string
   headings: string[]

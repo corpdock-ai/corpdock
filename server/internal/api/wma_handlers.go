@@ -789,6 +789,7 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 		       (SELECT COUNT(*) FROM kb_documents d WHERE d.kb_id = kb.id) AS doc_count,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id) AS chunk_count,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id AND c.embedding IS NOT NULL) AS vector_count,
+		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.kb_id = kb.id AND COALESCE(c.chunk_type,'text') = 'parent') AS parent_chunk_count,
 		       (SELECT COUNT(*) FROM kb_entities e WHERE e.kb_id = kb.id) AS entity_count
 		FROM knowledge_bases kb
 	`
@@ -811,14 +812,14 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 		var embMID, llmMID, rrMID, vlmMID, asrMID string
 		var rulesRaw, chkRaw, imgRaw, audRaw, grpRaw, advRaw json.RawMessage
 		var depts []string
-		var dims, cSize, cOver, docCnt, chkCnt, vecCnt, entCnt int
+		var dims, cSize, cOver, docCnt, chkCnt, vecCnt, parentCnt, entCnt int
 		var vW, kW, thresh, mmrL, faqB float64
 		var rerankOn, mmrOn, idxRAG, idxWiki bool
 		if rows.Scan(&id, &name, &desc, &kbType, &depts, &pd, &ed, &em, &dims,
 			&cSize, &cOver, &rMode, &vW, &kW, &thresh, &rerankOn, &mmrOn, &mmrL, &faqB, &extDS,
 			&idxRAG, &idxWiki, &embMID, &llmMID, &rrMID, &vlmMID, &asrMID,
 			&rulesRaw, &chkRaw, &imgRaw, &audRaw, &grpRaw, &advRaw,
-			&docCnt, &chkCnt, &vecCnt, &entCnt) == nil {
+			&docCnt, &chkCnt, &vecCnt, &parentCnt, &entCnt) == nil {
 			items = append(items, map[string]any{
 				"id": id, "name": name, "description": desc, "kb_type": kbType, "allowed_dept_ids": depts,
 				"parser_driver": pd, "embedding_driver": ed, "embedding_model": em, "embedding_dimensions": dims,
@@ -832,7 +833,7 @@ func (s *Server) handleListKBs(w http.ResponseWriter, r *http.Request) {
 				"parser_engine_rules": rulesRaw, "chunking_config": chkRaw,
 				"image_processing_config": imgRaw, "audio_processing_config": audRaw,
 				"graph_config": grpRaw, "advanced_config": advRaw,
-				"doc_count": docCnt, "chunk_count": chkCnt, "vector_count": vecCnt, "entity_count": entCnt,
+				"doc_count": docCnt, "chunk_count": chkCnt, "vector_count": vecCnt, "parent_chunk_count": parentCnt, "entity_count": entCnt,
 			})
 		}
 	}

@@ -662,13 +662,13 @@ func (p *PGKnowledgeEngine) ResolveParentAndEnrichHits(ctx context.Context, hits
 		return hits
 	}
 
-	type chunkExtra struct {
+	type parentChunkMeta struct {
 		chunkType     string
 		parentChunkID string
 		imageURL      string
 		contextHeader string
 	}
-	extraMap := map[string]chunkExtra{}
+	extraMap := map[string]parentChunkMeta{}
 	parentIDSet := map[string]struct{}{}
 	rows, err := p.store.Pool.Query(ctx, `
 		SELECT id, COALESCE(chunk_type,'text'), COALESCE(parent_chunk_id,''), COALESCE(image_url,''), COALESCE(context_header,'')
@@ -678,7 +678,7 @@ func (p *PGKnowledgeEngine) ResolveParentAndEnrichHits(ctx context.Context, hits
 		for rows.Next() {
 			var id, ct, pid, img, ch string
 			if rows.Scan(&id, &ct, &pid, &img, &ch) == nil {
-				extraMap[id] = chunkExtra{chunkType: ct, parentChunkID: pid, imageURL: img, contextHeader: ch}
+				extraMap[id] = parentChunkMeta{chunkType: ct, parentChunkID: pid, imageURL: img, contextHeader: ch}
 				if pid != "" {
 					parentIDSet[pid] = struct{}{}
 				}
@@ -705,6 +705,31 @@ func (p *PGKnowledgeEngine) ResolveParentAndEnrichHits(ctx context.Context, hits
 		}
 	}
 
+	metaMap := make(map[string]chunkResolveMeta, len(extraMap))
+	for k, v := range extraMap {
+		metaMap[k] = chunkResolveMeta{
+			chunkType:     v.chunkType,
+			parentChunkID: v.parentChunkID,
+			imageURL:      v.imageURL,
+			contextHeader: v.contextHeader,
+		}
+	}
+	return resolveParentHitsWithMeta(hits, metaMap, parentContents, wikiBoost)
+}
+
+type chunkResolveMeta struct {
+	chunkType     string
+	parentChunkID string
+	imageURL      string
+	contextHeader string
+}
+
+// resolveParentHitsWithMeta performs Small-to-Big parent context swapping, wiki boost, image attachment,
+// and canonical parent deduplication (preventing duplicates when multiple children OR a raw parent+child collide).
+func resolveParentHitsWithMeta(hits []RankedHit, extraMap map[string]chunkResolveMeta, parentContents map[string]string, wikiBoost float64) []RankedHit {
+	if wikiBoost <= 0 {
+		wikiBoost = 1.3
+	}
 	dedupParent := map[string]int{}
 	out := make([]RankedHit, 0, len(hits))
 	for _, h := range hits {
@@ -724,18 +749,13 @@ func (p *PGKnowledgeEngine) ResolveParentAndEnrichHits(ctx context.Context, hits
 		}
 		h.ChunkType = firstNonEmpty(ex.chunkType, "text")
 
-		// Small-to-Big Parent Resolution: swap child/question match to complete Parent context
+		// Small-to-Big Parent Resolution + canonical deduplication across parent & child hits
+		canonParentID := ""
+		resolvedParent := false
 		if ex.parentChunkID != "" {
 			if pContent, ok := parentContents[ex.parentChunkID]; ok && strings.TrimSpace(pContent) != "" {
-				if existingIdx, dup := dedupParent[ex.parentChunkID]; dup {
-					if h.Score > out[existingIdx].Score {
-						out[existingIdx].Score = h.Score
-					}
-					if h.ImageURL != "" && out[existingIdx].ImageURL == "" {
-						out[existingIdx].ImageURL = h.ImageURL
-					}
-					continue
-				}
+				canonParentID = ex.parentChunkID
+				resolvedParent = true
 				h.Content = pContent
 				h.ParentResolved = true
 				if h.ImageURL == "" {
@@ -746,8 +766,28 @@ func (p *PGKnowledgeEngine) ResolveParentAndEnrichHits(ctx context.Context, hits
 				if !strings.Contains(h.MatchType, "parent") {
 					h.MatchType += "+parent"
 				}
-				dedupParent[ex.parentChunkID] = len(out)
 			}
+		} else if ex.chunkType == "parent" {
+			canonParentID = h.ChunkID
+		}
+
+		if canonParentID != "" {
+			if existingIdx, dup := dedupParent[canonParentID]; dup {
+				if h.Score > out[existingIdx].Score {
+					out[existingIdx].Score = h.Score
+				}
+				if h.ImageURL != "" && out[existingIdx].ImageURL == "" {
+					out[existingIdx].ImageURL = h.ImageURL
+				}
+				if resolvedParent {
+					out[existingIdx].ParentResolved = true
+					if !strings.Contains(out[existingIdx].MatchType, "parent") {
+						out[existingIdx].MatchType += "+parent"
+					}
+				}
+				continue
+			}
+			dedupParent[canonParentID] = len(out)
 		}
 		out = append(out, h)
 	}

@@ -573,6 +573,7 @@ func (p *PGKnowledgeEngine) filterNegativeFAQHits(ctx context.Context, query str
 }
 
 // enrichNeighborContext attaches adjacent #k-1 / #k+1 chunk snippets from the same document (WeKnora neighbor expansion).
+// For Parent-Resolved hits, expands adjacent parent sections instead of duplicating the parent's own child chunks.
 func (p *PGKnowledgeEngine) enrichNeighborContext(ctx context.Context, hits []RankedHit, window int) {
 	if window <= 0 || len(hits) == 0 || p == nil || p.store == nil {
 		return
@@ -582,35 +583,82 @@ func (p *PGKnowledgeEngine) enrichNeighborContext(ctx context.Context, hits []Ra
 	}
 	for i := range hits {
 		var curIdx int
-		if err := p.store.Pool.QueryRow(ctx, `SELECT chunk_index FROM kb_chunks WHERE id=$1`, hits[i].ChunkID).Scan(&curIdx); err != nil {
+		var chunkType, parentID string
+		if err := p.store.Pool.QueryRow(ctx, `SELECT chunk_index, COALESCE(chunk_type,'text'), COALESCE(parent_chunk_id,'') FROM kb_chunks WHERE id=$1`, hits[i].ChunkID).Scan(&curIdx, &chunkType, &parentID); err != nil {
 			continue
 		}
 		hits[i].ChunkIndex = curIdx
-		rows, err := p.store.Pool.Query(ctx, `
-			SELECT chunk_index, content FROM kb_chunks
-			WHERE doc_id=$1 AND enabled=TRUE AND chunk_index BETWEEN $2 AND $3 AND chunk_index <> $4
-			ORDER BY chunk_index ASC
-		`, hits[i].DocumentID, curIdx-window, curIdx+window, curIdx)
-		if err != nil {
-			continue
-		}
 		var parts []string
-		for rows.Next() {
-			var idx int
-			var txt string
-			if rows.Scan(&idx, &txt) == nil {
-				snippet := txt
-				if r := []rune(snippet); len(r) > 260 {
-					snippet = string(r[:260]) + "..."
+		if hits[i].ParentResolved && parentID != "" {
+			var parentIdx int
+			if err := p.store.Pool.QueryRow(ctx, `SELECT chunk_index FROM kb_chunks WHERE id=$1`, parentID).Scan(&parentIdx); err == nil {
+				// Previous parent sections
+				if rows, err := p.store.Pool.Query(ctx, `
+					SELECT chunk_index, content FROM kb_chunks
+					WHERE doc_id=$1 AND enabled=TRUE AND chunk_type='parent' AND chunk_index < $2
+					ORDER BY chunk_index DESC LIMIT $3
+				`, hits[i].DocumentID, parentIdx, window); err == nil {
+					var prevParts []string
+					for rows.Next() {
+						var idx int
+						var txt string
+						if rows.Scan(&idx, &txt) == nil {
+							if r := []rune(txt); len(r) > 260 {
+								txt = string(r[:260]) + "..."
+							}
+							prevParts = append(prevParts, fmt.Sprintf("[上文 #%d] %s", idx, txt))
+						}
+					}
+					rows.Close()
+					for j := len(prevParts) - 1; j >= 0; j-- {
+						parts = append(parts, prevParts[j])
+					}
 				}
-				label := "上文"
-				if idx > curIdx {
-					label = "下文"
+				// Next parent sections
+				if rows, err := p.store.Pool.Query(ctx, `
+					SELECT chunk_index, content FROM kb_chunks
+					WHERE doc_id=$1 AND enabled=TRUE AND chunk_type='parent' AND chunk_index > $2
+					ORDER BY chunk_index ASC LIMIT $3
+				`, hits[i].DocumentID, parentIdx, window); err == nil {
+					for rows.Next() {
+						var idx int
+						var txt string
+						if rows.Scan(&idx, &txt) == nil {
+							if r := []rune(txt); len(r) > 260 {
+								txt = string(r[:260]) + "..."
+							}
+							parts = append(parts, fmt.Sprintf("[下文 #%d] %s", idx, txt))
+						}
+					}
+					rows.Close()
 				}
-				parts = append(parts, fmt.Sprintf("[%s #%d] %s", label, idx, snippet))
+			}
+		} else {
+			rows, err := p.store.Pool.Query(ctx, `
+				SELECT chunk_index, content FROM kb_chunks
+				WHERE doc_id=$1 AND enabled=TRUE AND COALESCE(chunk_type,'text') <> 'parent'
+				  AND chunk_index BETWEEN $2 AND $3 AND chunk_index <> $4
+				ORDER BY chunk_index ASC
+			`, hits[i].DocumentID, curIdx-window, curIdx+window, curIdx)
+			if err == nil {
+				for rows.Next() {
+					var idx int
+					var txt string
+					if rows.Scan(&idx, &txt) == nil {
+						snippet := txt
+						if r := []rune(snippet); len(r) > 260 {
+							snippet = string(r[:260]) + "..."
+						}
+						label := "上文"
+						if idx > curIdx {
+							label = "下文"
+						}
+						parts = append(parts, fmt.Sprintf("[%s #%d] %s", label, idx, snippet))
+					}
+				}
+				rows.Close()
 			}
 		}
-		rows.Close()
 		if len(parts) > 0 {
 			hits[i].NeighborContext = strings.Join(parts, "\n")
 		}
