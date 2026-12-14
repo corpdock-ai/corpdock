@@ -14,6 +14,7 @@ import {
 import RichMarkdown from './RichMarkdown'
 import { DEFAULT_WORKSPACE_BRANDING, WorkspaceBranding, buildWorkspacePageTitle, resolveBrandAccentHex } from '../lib/brandPresets'
 import { classifyAutoResumePrompt } from '../lib/agentRuntime'
+import { compactUsedCitations } from '../lib/citations'
 
 interface ShareItem {
   role: 'user' | 'assistant'
@@ -240,7 +241,13 @@ export default function ShareSnapshotView({ token }: Props) {
                       </div>
                     </div>
                   )
-                })() : (
+                })() : (() => {
+                  const compacted =
+                    item.citations && item.citations.length > 0
+                      ? compactUsedCitations(item.content, item.citations)
+                      : { content: item.content, citations: item.citations || [] }
+                  const usedCitations = compacted.citations
+                  return (
                   <div
                     key={idx}
                     className="space-y-3 rounded-2xl border border-[#EAECEF] bg-white p-6 shadow-[0_1px_2px_rgba(16,24,40,0.03)]"
@@ -262,8 +269,8 @@ export default function ShareSnapshotView({ token }: Props) {
 
                     <div className="text-sm leading-relaxed text-[#1D2129]">
                       <RichMarkdown
-                        content={item.content}
-                        citations={item.citations?.map((c, ci) => ({
+                        content={compacted.content}
+                        citations={usedCitations.map((c, ci) => ({
                           index: c.index ?? ci + 1,
                           title: c.title || '企业文档',
                           kb_name: c.kb_name,
@@ -279,14 +286,14 @@ export default function ShareSnapshotView({ token }: Props) {
                       />
                     </div>
 
-                    {item.citations && item.citations.length > 0 && (
+                    {usedCitations.length > 0 && (
                       <div className="border-t border-[#F2F3F5] pt-3">
                         <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#4E5969]">
                           <BookOpen className="h-3.5 w-3.5 text-[#0D9468]" />
-                          参考知识库出处 ({item.citations.length})
+                          参考知识库出处 ({usedCitations.length})
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {item.citations.map((c, ci) => {
+                          {usedCitations.map((c, ci) => {
                             const citNum = c.index ?? ci + 1
                             return (
                             <span
@@ -304,7 +311,8 @@ export default function ShareSnapshotView({ token }: Props) {
                       </div>
                     )}
                   </div>
-                ),
+                  )
+                })(),
               )}
             </div>
 

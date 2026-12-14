@@ -2,6 +2,7 @@ package drivers
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -263,4 +264,170 @@ func SanitizeCitationMarkers(text string, validCount int) (string, int) {
 		parts[idx] = out.String()
 	}
 	return strings.Join(parts, "```"), removed
+}
+
+var citationBracketRe = regexp.MustCompile(`\[(?:来源\s*)?(\d+(?:\s*(?:,|、|-|–)\s*\d+)*)\]`)
+
+func expandCitationExpr(expr string) []int {
+	var out []int
+	parts := strings.FieldsFunc(expr, func(r rune) bool { return r == ',' || r == '、' })
+	for _, rawPart := range parts {
+		part := strings.TrimSpace(rawPart)
+		if part == "" {
+			continue
+		}
+		sepIdx := strings.IndexAny(part, "-–")
+		if sepIdx > 0 {
+			sepLen := 1
+			if strings.HasPrefix(part[sepIdx:], "–") {
+				sepLen = len("–")
+			}
+			a, errA := strconv.Atoi(strings.TrimSpace(part[:sepIdx]))
+			b, errB := strconv.Atoi(strings.TrimSpace(part[sepIdx+sepLen:]))
+			if errA == nil && errB == nil && a > 0 && b >= a && b-a <= 10 {
+				for n := a; n <= b; n++ {
+					out = append(out, n)
+				}
+			}
+			continue
+		}
+		if n, err := strconv.Atoi(part); err == nil && n > 0 {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func citationIndexOf(c map[string]any, fallback int) int {
+	switch v := c["index"].(type) {
+	case int:
+		if v > 0 {
+			return v
+		}
+	case int64:
+		if v > 0 {
+			return int(v)
+		}
+	case float64:
+		if v >= 1 {
+			return int(v)
+		}
+	}
+	return fallback
+}
+
+// CompactUsedCitations prunes unreferenced RAG candidate citations and renumbers cited markers
+// sequentially (e.g. [1] and [5] out of 6 candidates become [1] and [2] with only 2 citations kept).
+// Fenced code blocks, inline code spans, and Markdown links like [5](https://...) are preserved untouched.
+// If the prose contains zero citation markers, the original text and citations are returned unchanged as a fallback.
+func CompactUsedCitations(text string, citations []map[string]any) (string, []map[string]any) {
+	if text == "" || len(citations) == 0 || !strings.Contains(text, "[") {
+		return text, citations
+	}
+
+	byOldIdx := make(map[int]map[string]any, len(citations))
+	for pos, c := range citations {
+		idx := citationIndexOf(c, pos+1)
+		if _, exists := byOldIdx[idx]; !exists {
+			byOldIdx[idx] = c
+		}
+	}
+
+	oldToNew := make(map[int]int)
+	usedOrder := make([]int, 0, len(citations))
+	assignNew := func(oldIdx int) int {
+		if n, ok := oldToNew[oldIdx]; ok {
+			return n
+		}
+		n := len(usedOrder) + 1
+		oldToNew[oldIdx] = n
+		usedOrder = append(usedOrder, oldIdx)
+		return n
+	}
+
+	rewritePlainSegment := func(seg string) string {
+		if !strings.Contains(seg, "[") {
+			return seg
+		}
+		matches := citationBracketRe.FindAllStringSubmatchIndex(seg, -1)
+		if len(matches) == 0 {
+			return seg
+		}
+		var b strings.Builder
+		last := 0
+		for _, m := range matches {
+			mStart, mEnd := m[0], m[1]
+			// Leave Markdown links like [1](https://...) untouched
+			if mEnd < len(seg) && seg[mEnd] == '(' {
+				continue
+			}
+			expr := seg[m[2]:m[3]]
+			expanded := expandCitationExpr(expr)
+			if len(expanded) == 0 {
+				continue
+			}
+			allValid := true
+			for _, oldIdx := range expanded {
+				if _, ok := byOldIdx[oldIdx]; !ok {
+					allValid = false
+					break
+				}
+			}
+			if !allValid {
+				continue
+			}
+			b.WriteString(seg[last:mStart])
+			mapped := make([]string, 0, len(expanded))
+			seenLocal := make(map[int]bool, len(expanded))
+			for _, oldIdx := range expanded {
+				newIdx := assignNew(oldIdx)
+				if !seenLocal[newIdx] {
+					seenLocal[newIdx] = true
+					mapped = append(mapped, strconv.Itoa(newIdx))
+				}
+			}
+			b.WriteByte('[')
+			b.WriteString(strings.Join(mapped, ", "))
+			b.WriteByte(']')
+			last = mEnd
+		}
+		if last == 0 {
+			return seg
+		}
+		b.WriteString(seg[last:])
+		return b.String()
+	}
+
+	rewriteNonFenced := func(chunk string) string {
+		if !strings.Contains(chunk, "`") {
+			return rewritePlainSegment(chunk)
+		}
+		// Split on single/inline backticks so inline code like `arr[5]` stays untouched
+		inlineParts := strings.Split(chunk, "`")
+		for k := 0; k < len(inlineParts); k += 2 {
+			inlineParts[k] = rewritePlainSegment(inlineParts[k])
+		}
+		return strings.Join(inlineParts, "`")
+	}
+
+	fencedParts := strings.Split(text, "```")
+	for idx := 0; idx < len(fencedParts); idx += 2 {
+		fencedParts[idx] = rewriteNonFenced(fencedParts[idx])
+	}
+
+	if len(usedOrder) == 0 {
+		return text, citations
+	}
+
+	compacted := make([]map[string]any, 0, len(usedOrder))
+	for i, oldIdx := range usedOrder {
+		orig := byOldIdx[oldIdx]
+		cloned := make(map[string]any, len(orig)+1)
+		for k, v := range orig {
+			cloned[k] = v
+		}
+		cloned["index"] = i + 1
+		compacted = append(compacted, cloned)
+	}
+	return strings.Join(fencedParts, "```"), compacted
 }

@@ -102,7 +102,7 @@ import {
   parseSlashPinCommand,
   summarizeToolArgs,
 } from '../lib/agentRuntime'
-import { groupCitationsByDocument } from '../lib/citations'
+import { compactUsedCitations, groupCitationsByDocument } from '../lib/citations'
 
 interface Props {
   agent?: AgentItem
@@ -246,15 +246,16 @@ function buildDisplayBlocks(events: AgentEvent[]): DisplayBlock[] {
     } else if (ev.type === 'artifact' && ev.metadata) {
       blocks.push({ kind: 'artifact', artifact: ev.metadata })
     } else if (ev.type === 'message' && ev.content) {
-      const msgCits = Array.isArray(ev.metadata?.citations)
+      const rawCits = Array.isArray(ev.metadata?.citations)
         ? (ev.metadata.citations as CitationItem[])
         : pendingCitations
+      const compacted = rawCits.length > 0 ? compactUsedCitations(ev.content, rawCits) : null
       blocks.push({
         kind: 'message',
-        content: ev.content,
+        content: compacted ? compacted.content : ev.content,
         meta: ev.metadata,
         seq,
-        citations: msgCits.length > 0 ? msgCits : undefined,
+        citations: compacted && compacted.citations.length > 0 ? compacted.citations : undefined,
       })
       pendingCitations = []
     } else if (ev.type === 'done' && ev.metadata) {

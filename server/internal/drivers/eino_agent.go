@@ -1486,10 +1486,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			if strings.TrimSpace(outText) == "" {
 				outText = e.synthesizeFinalAnswer(cbCtx, lm, messages, step, "模型上一轮未返回正文，请基于已收集的上下文和工具证据完整回答用户问题。", emit)
 			}
-			// Strip hallucinated out-of-range citation indices like [99] when only N citations were actually retrieved
+			// Strip hallucinated out-of-range citation indices and compact to only actually-cited chunks (sequential 1..K)
 			cleanedCitations := 0
 			if len(turnCitations) > 0 {
 				outText, cleanedCitations = SanitizeCitationMarkers(outText, len(turnCitations))
+				outText, turnCitations = CompactUsedCitations(outText, turnCitations)
 			}
 			redactedCnt := 0
 			if e.isRedactionEnabled(ctx) {
@@ -1802,6 +1803,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	}
 	if len(turnCitations) > 0 {
 		finalOut, _ = SanitizeCitationMarkers(finalOut, len(turnCitations))
+		finalOut, turnCitations = CompactUsedCitations(finalOut, turnCitations)
 	}
 	if e.isRedactionEnabled(ctx) {
 		finalOut, _ = gov.RedactSensitiveText(finalOut)

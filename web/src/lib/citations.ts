@@ -118,3 +118,84 @@ export function groupCitationsByDocument<T extends GroupableCitation>(
 
   return groups
 }
+
+/**
+ * Prunes unreferenced RAG candidate citations and sequentially renumbers the actually-cited
+ * markers (e.g. [1] and [5] out of 6 candidates -> [1] and [2] with only 2 citations kept).
+ * Preserves fenced code blocks, inline backtick spans, and Markdown links like [5](https://...).
+ * Idempotent: already-compacted responses pass through unchanged; uncited prose keeps all candidates as fallback.
+ */
+export function compactUsedCitations<T extends GroupableCitation>(
+  content: string,
+  citations: T[],
+): { content: string; citations: T[] } {
+  if (!content || citations.length === 0 || !content.includes('[')) {
+    return { content, citations }
+  }
+
+  const byOldIdx = new Map<number, T>()
+  citations.forEach((c, pos) => {
+    const oldIdx = typeof c.index === 'number' && c.index > 0 ? c.index : pos + 1
+    if (!byOldIdx.has(oldIdx)) byOldIdx.set(oldIdx, c)
+  })
+
+  const oldToNew = new Map<number, number>()
+  const usedOrder: number[] = []
+  const assignNew = (oldIdx: number): number => {
+    const existing = oldToNew.get(oldIdx)
+    if (existing !== undefined) return existing
+    const next = usedOrder.length + 1
+    oldToNew.set(oldIdx, next)
+    usedOrder.push(oldIdx)
+    return next
+  }
+
+  const rewritePlain = (seg: string): string => {
+    if (!seg.includes('[')) return seg
+    let out = ''
+    let last = 0
+    CITATION_RE.lastIndex = 0
+    let match: RegExpExecArray | null
+    while ((match = CITATION_RE.exec(seg)) !== null) {
+      const mStart = match.index
+      const mEnd = mStart + match[0].length
+      if (mEnd < seg.length && seg[mEnd] === '(') continue
+      const expanded = expandIndices(match[1])
+      if (expanded.length === 0 || !expanded.every((n) => byOldIdx.has(n))) continue
+      out += seg.slice(last, mStart)
+      const mapped: number[] = []
+      for (const oldIdx of expanded) {
+        const newIdx = assignNew(oldIdx)
+        if (!mapped.includes(newIdx)) mapped.push(newIdx)
+      }
+      out += `[${mapped.join(', ')}]`
+      last = mEnd
+    }
+    if (last === 0) return seg
+    return out + seg.slice(last)
+  }
+
+  const rewriteNonFenced = (chunk: string): string => {
+    if (!chunk.includes('`')) return rewritePlain(chunk)
+    const inlineParts = chunk.split('`')
+    for (let k = 0; k < inlineParts.length; k += 2) {
+      inlineParts[k] = rewritePlain(inlineParts[k])
+    }
+    return inlineParts.join('`')
+  }
+
+  const fencedParts = content.split('```')
+  for (let i = 0; i < fencedParts.length; i += 2) {
+    fencedParts[i] = rewriteNonFenced(fencedParts[i])
+  }
+
+  if (usedOrder.length === 0) {
+    return { content, citations }
+  }
+
+  const compacted = usedOrder.map((oldIdx, pos) => ({
+    ...byOldIdx.get(oldIdx)!,
+    index: pos + 1,
+  }))
+  return { content: fencedParts.join('```'), citations: compacted }
+}

@@ -82,3 +82,57 @@ func TestIsContextOverflowError(t *testing.T) {
 		t.Fatalf("should not misclassify network timeout as context overflow")
 	}
 }
+
+func TestCompactUsedCitations_PrunesAndRenumbers(t *testing.T) {
+	cits := []map[string]any{
+		{"index": 1, "chunk_id": "c1", "title": "产品使用说明.md", "heading_path": "认证方式"},
+		{"index": 2, "chunk_id": "c2", "title": "产品使用说明.md", "heading_path": "背景"},
+		{"index": 3, "chunk_id": "c3", "title": "产品使用说明.md", "heading_path": "概述"},
+		{"index": 4, "chunk_id": "c4", "title": "产品使用说明.md", "heading_path": "安装"},
+		{"index": 5, "chunk_id": "c5", "title": "产品使用说明.md", "heading_path": "403 排查"},
+		{"index": 6, "chunk_id": "c6", "title": "产品使用说明.md", "heading_path": "附录"},
+	}
+
+	// Sparse citations [1] and [5], plus protected inline code, fenced code, and markdown link
+	in := "服务端建议用 API Key [1]。若返回 403 检查白名单 [5]。代码 `arr[5]` 与链接 [5](https://example.com) 保持不变。\n```go\n_ = list[5]\n```\n再次引用 [来源 5] 和 [1, 5]。"
+	out, kept := CompactUsedCitations(in, cits)
+	if len(kept) != 2 {
+		t.Fatalf("expected 2 compacted citations, got %d", len(kept))
+	}
+	if kept[0]["chunk_id"] != "c1" || kept[0]["index"] != 1 {
+		t.Fatalf("expected c1 as index 1, got %+v", kept[0])
+	}
+	if kept[1]["chunk_id"] != "c5" || kept[1]["index"] != 2 {
+		t.Fatalf("expected c5 as index 2, got %+v", kept[1])
+	}
+	if !strings.Contains(out, "API Key [1]。") || !strings.Contains(out, "检查白名单 [2]。") {
+		t.Fatalf("expected [1] and [5] renumbered to [1] and [2], got: %q", out)
+	}
+	if !strings.Contains(out, "`arr[5]`") || !strings.Contains(out, "[5](https://example.com)") || !strings.Contains(out, "list[5]") {
+		t.Fatalf("code or markdown link was mutated: %q", out)
+	}
+	if !strings.Contains(out, "再次引用 [2] 和 [1, 2]。") {
+		t.Fatalf("expected multi/prefix citations compacted cleanly, got: %q", out)
+	}
+	// Idempotency check
+	out2, kept2 := CompactUsedCitations(out, kept)
+	if out2 != out || len(kept2) != 2 {
+		t.Fatalf("expected idempotent compaction, got %q (%d)", out2, len(kept2))
+	}
+	// Original slice must not be mutated
+	if cits[4]["index"] != 5 {
+		t.Fatalf("original citation slice was mutated in-place")
+	}
+}
+
+func TestCompactUsedCitations_FallbackWhenUncited(t *testing.T) {
+	cits := []map[string]any{
+		{"index": 1, "chunk_id": "c1", "title": "doc.md"},
+		{"index": 2, "chunk_id": "c2", "title": "doc.md"},
+	}
+	in := "这里直接总结了制度结论，没有写角标。"
+	out, kept := CompactUsedCitations(in, cits)
+	if out != in || len(kept) != 2 {
+		t.Fatalf("expected uncited fallback to preserve all citations, got %q (%d)", out, len(kept))
+	}
+}
