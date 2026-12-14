@@ -416,6 +416,26 @@ func StripOrphanThinkTags(text string) (clean string, think string) {
 	return strings.TrimSpace(cleaned), strings.Join(thinks, "\n\n")
 }
 
+var (
+	fencedCodeBlockRe = regexp.MustCompile("(?s)```.*?```")
+	pseudoToolCallRe  = regexp.MustCompile(`(?i)(?:<\s*(?:tool_call|function_calls|invoke\s+name=|function=|kb_search|kb_read_doc|kb_list_docs|web_search|sandbox_bash|sandbox_write_file|sandbox_read_file|sandbox_ls|generate_image|wiki_search|wiki_read_page|mcp__[a-z0-9_]+)[\s>"'/]|<\|tool_calls_begin\|>)`)
+)
+
+// DetectLeakedPseudoToolCall catches malformed pseudo-XML tool call markup that some OpenAI-compatible
+// models occasionally emit in plain assistant text (e.g. `<kb_search"><query>...</query></kb_search>`)
+// instead of structured native tool_calls. Fenced code blocks are ignored to prevent false positives.
+func DetectLeakedPseudoToolCall(text string) (bool, string) {
+	if strings.TrimSpace(text) == "" || !strings.Contains(text, "<") {
+		return false, ""
+	}
+	outsideCode := fencedCodeBlockRe.ReplaceAllString(text, " ")
+	m := pseudoToolCallRe.FindString(outsideCode)
+	if m == "" {
+		return false, ""
+	}
+	return true, strings.TrimSpace(m)
+}
+
 // ToolFailureTracker prevents infinite failing tool retry loops by spotting repeated
 // identical failing calls or sustained consecutive failures of the same tool.
 type ToolFailureTracker struct {

@@ -174,7 +174,7 @@ export default function SearchableSelect({
             <span className="truncate text-[#8E95A2]">{placeholder}</span>
           )}
           {selected?.badge && (
-            <span className="shrink-0 rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10px] text-[#52525B]">
+            <span className="hidden shrink-0 rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10px] text-[#52525B] md:inline-flex">
               {selected.badge}
             </span>
           )}
@@ -219,6 +219,8 @@ export default function SearchableSelect({
                 <Search className="h-3.5 w-3.5 shrink-0 text-[#8E95A2]" />
                 <input
                   ref={inputRef}
+                  id={id ? `${id}-search` : undefined}
+                  name={id ? `${id}-search` : 'select_search'}
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}

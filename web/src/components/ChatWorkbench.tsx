@@ -550,14 +550,14 @@ export default function ChatWorkbench({
       {/* Main Chat Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Single Unified 48px Top Bar */}
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-3 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-black/[0.06] bg-white px-2.5 sm:gap-2 sm:px-5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
             {headerLeading}
             <SearchableSelect
               id="chat-agent-selector"
               ariaLabel="选择助手"
               size="sm"
-              className="w-36 sm:w-44"
+              className="min-w-0 max-w-[116px] flex-1 sm:max-w-[144px] lg:max-w-[176px]"
               value={selectedAgentId}
               onChange={(val) => {
                 setSelectedAgentId(val)
@@ -584,13 +584,13 @@ export default function ChatWorkbench({
               }
             />
 
-            <span className="h-3.5 w-px bg-black/[0.08]" />
+            <span className="hidden h-3.5 w-px shrink-0 bg-black/[0.08] sm:block" />
 
             <SearchableSelect
               id="chat-model-selector"
               ariaLabel="选择模型"
               size="sm"
-              className="w-44 sm:w-64"
+              className="min-w-0 max-w-[120px] flex-1 sm:max-w-[172px] lg:max-w-[248px]"
               value={selectedModelId}
               onChange={(val) => setSelectedModelId(val)}
               placeholder={defaultChatModel ? `默认 · ${defaultChatModel.name}` : '默认模型'}
@@ -620,7 +620,7 @@ export default function ChatWorkbench({
             />
           </div>
 
-          <div className="flex items-center gap-1 text-xs text-[#71717A]">
+          <div className="flex shrink-0 items-center gap-1 text-xs text-[#71717A]">
             {sessionUsage.totalTokens > 0 && (
               <span
                 className="hidden items-center gap-1 rounded-lg bg-[#F8F9FA] px-2 py-1 font-mono text-[10.5px] text-[#52525B] md:inline-flex"

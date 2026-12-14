@@ -125,3 +125,28 @@ func TestStripOrphanThinkTagsIncludingUnclosedTruncation(t *testing.T) {
 		t.Fatalf("sandbox_bash must force sequential execution")
 	}
 }
+
+func TestDetectLeakedPseudoToolCall(t *testing.T) {
+	// Real DeepSeek leaked pseudo-XML captured during overnight multi-hop QA
+	bad1 := `我先在企业知识库中检索相关信息。 <kb_search"> <query>2022年特斯拉和比亚迪交付量</query> </kb_search>`
+	if ok, sample := DetectLeakedPseudoToolCall(bad1); !ok || sample == "" {
+		t.Fatalf("expected leaked <kb_search\"> to be detected, got ok=%v sample=%q", ok, sample)
+	}
+	bad2 := `<tool_call>{"name":"web_search","arguments":{"query":"WeKnora"}}</tool_call>`
+	if ok, _ := DetectLeakedPseudoToolCall(bad2); !ok {
+		t.Fatalf("expected <tool_call> to be detected")
+	}
+	bad3 := `正在调用 <mcp__enterprise_mock_crm__query_order_status id="1"/>`
+	if ok, _ := DetectLeakedPseudoToolCall(bad3); !ok {
+		t.Fatalf("expected leaked <mcp__...> to be detected")
+	}
+	// Normal markdown answer and fenced XML examples must NOT trigger false positives
+	good1 := "根据知识库检索结果，2022年比亚迪销量为 186 万辆 [1]。"
+	if ok, s := DetectLeakedPseudoToolCall(good1); ok {
+		t.Fatalf("unexpected false positive on normal reply: %q", s)
+	}
+	good2 := "示例配置如下：\n```xml\n<kb_search><query>demo</query></kb_search>\n```\n以上仅供参考。"
+	if ok, s := DetectLeakedPseudoToolCall(good2); ok {
+		t.Fatalf("fenced code block should not trigger pseudo-tool detector, got %q", s)
+	}
+}

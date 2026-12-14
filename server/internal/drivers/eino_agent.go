@@ -1340,6 +1340,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		return true
 	}
 
+	pseudoToolRetries := 0
 	for step := 1; step <= maxSteps; step++ {
 		if ctx.Err() != nil {
 			emit(core.EventMessage, "当前任务已中止。", map[string]any{"canceled": true, "steps": step - 1})
@@ -1488,6 +1489,22 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		messages = append(messages, resp)
 
 		if len(resp.ToolCalls) == 0 {
+			// Self-heal when an upstream LLM leaks raw pseudo-XML tool tags (e.g. `<kb_search"><query>...`)
+			// in plain text instead of invoking structured native function calling!
+			if leaked, sample := DetectLeakedPseudoToolCall(resp.Content); leaked && pseudoToolRetries < 2 && step < maxSteps {
+				pseudoToolRetries++
+				// Replace dirty assistant XML message with a clean nudge so the next step calls native tools cleanly
+				if len(messages) > 0 {
+					messages = messages[:len(messages)-1]
+				}
+				emit(core.EventThinking, fmt.Sprintf("检测到模型偶发输出伪工具标签（%s），已自动拦截并重试原生工具调用（第 %d 次自愈）...", sample, pseudoToolRetries), map[string]any{
+					"step": step, "pseudo_tool_recovery": true, "sample": sample,
+				})
+				messages = append(messages, schema.UserMessage(
+					"【系统纠偏】你刚才在文本中输出了类似 `"+sample+"` 的伪 XML 工具标签，并未触发真实工具调用。严禁在正文中手写 XML/伪标签，请立即通过原生 Function Calling（tool_calls）正确调用所需工具，再基于真实工具结果回答。",
+				))
+				continue
+			}
 			// If the user sent a live steering correction during this final stream, honor it cleanly in the next step!
 			if step < maxSteps && injectSteers(step+1) {
 				if strings.TrimSpace(resp.Content) != "" {
