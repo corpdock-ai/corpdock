@@ -1176,9 +1176,11 @@ export default function DocumentPreviewDrawer({
                   {doc.summary && (() => {
                     const cleanSummary = doc.summary
                       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+                      .replace(/!\[[^\]]*\]\([^\s)]*$/g, '')
+                      .replace(/^[-*•]\s*$/, '')
                       .replace(/\s+/g, ' ')
                       .trim()
-                    if (!cleanSummary) return null
+                    if (!cleanSummary || cleanSummary === '-' || cleanSummary === '*') return null
                     return (
                       <div className="mb-5 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
                         <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#0B7A56]">

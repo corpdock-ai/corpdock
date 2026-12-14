@@ -157,6 +157,35 @@ func (c *queryEmbeddingCache) GetOrCompute(ctx context.Context, key string, comp
 	return cloneFloat32Slice(vec), nil
 }
 
+// Get returns a cached vector if present and unexpired.
+func (c *queryEmbeddingCache) Get(key string) ([]float32, bool) {
+	now := time.Now()
+	c.mu.Lock()
+	if ent, ok := c.entries[key]; ok {
+		if now.Before(ent.expiresAt) {
+			ent.lastUsed = now
+			c.entries[key] = ent
+			vec := cloneFloat32Slice(ent.vec)
+			c.mu.Unlock()
+			c.hits.Add(1)
+			return vec, true
+		}
+		delete(c.entries, key)
+	}
+	c.mu.Unlock()
+	return nil, false
+}
+
+// Put stores a non-empty vector in the bounded TTL cache.
+func (c *queryEmbeddingCache) Put(key string, vec []float32) {
+	if len(vec) == 0 {
+		return
+	}
+	c.mu.Lock()
+	c.putLocked(key, vec, time.Now())
+	c.mu.Unlock()
+}
+
 func (c *queryEmbeddingCache) putLocked(key string, vec []float32, now time.Time) {
 	if len(c.entries) >= c.maxSize {
 		for k, ent := range c.entries {

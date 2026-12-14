@@ -114,13 +114,13 @@ func ChunkMarkdownHeaderAware(filename, md string, chunkSize, overlap int) (chun
 		}
 	}
 
-	// Build concise auto-summary from headings + opening text
+	// Build concise auto-summary from headings + opening text (stripping Markdown image embeds & raw URLs)
 	var sumB strings.Builder
 	if len(headings) > 0 {
 		limit := min(6, len(headings))
 		sumB.WriteString("章节目录：" + strings.Join(headings[:limit], " / "))
 	}
-	cleanFlat := strings.Join(strings.Fields(md), " ")
+	cleanFlat := stripMarkdownNoiseForSummary(md)
 	r := []rune(cleanFlat)
 	if len(r) > 120 {
 		cleanFlat = string(r[:120]) + "..."

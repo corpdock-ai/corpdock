@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 
@@ -538,6 +537,9 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	if req.UseRerank != nil && !*req.UseRerank {
 		rerankMode = "off"
 	}
+	if strings.EqualFold(rerankMode, "none") {
+		rerankMode = "off"
+	}
 	wantHyDE := kbCfg.Advanced.EnableHyDE
 	if req.UseHyDE != nil {
 		wantHyDE = *req.UseHyDE
@@ -565,13 +567,16 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	}
 
 	q := strings.TrimSpace(req.Query)
-	candLimit := max(20, req.TopK*4)
+	subQueries := decomposeCompoundQuery(q)
+	candLimit := max(24, req.TopK*4)
 	var vecHits, kwHits []RankedHit
 
-	// Leg 1: pgvector 1024d Cosine Similarity (+ Optional HyDE Hypothetical Document Embedding)
+	// Leg 1: pgvector 1024d Cosine Similarity (+ Zero-LLM Compound Sub-Query Expansion + Optional HyDE)
 	if (req.RetrievalMode == "hybrid" || req.RetrievalMode == "vector") && q != "" {
 		if emb := p.resolveEmbeddingForKB(ctx, kbCfg); emb != nil {
-			embedQueries := []string{q}
+			embedQueries := make([]string, 0, 1+len(subQueries)+1)
+			embedQueries = append(embedQueries, q)
+			embedQueries = append(embedQueries, subQueries...)
 			if wantHyDE {
 				if hydeText, ok := p.GenerateHyDEPassage(ctx, q, kbCfg.LLMModelID); ok {
 					embedQueries = append(embedQueries, hydeText)
@@ -579,7 +584,7 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 				}
 			}
 			if vecs, err := emb.Embed(ctx, embedQueries); err == nil && len(vecs) >= 1 && len(vecs[0]) == 1024 {
-				seenVec := map[string]int{}
+				perQueryLists := make([][]RankedHit, 0, len(vecs))
 				for _, qVec := range vecs {
 					if len(qVec) != 1024 {
 						continue
@@ -609,41 +614,85 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 					}
 					args = append(args, candLimit)
 					sqlV += fmt.Sprintf(` ORDER BY vscore DESC LIMIT $%d`, len(args))
+					var qList []RankedHit
 					if rows, err := p.store.Pool.Query(ctx, sqlV, args...); err == nil {
 						for rows.Next() {
 							var h RankedHit
 							if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.VectorScore) == nil {
-								if idx, dup := seenVec[h.ChunkID]; dup {
-									if h.VectorScore > vecHits[idx].VectorScore {
-										vecHits[idx].VectorScore = h.VectorScore
-									}
-								} else {
-									seenVec[h.ChunkID] = len(vecHits)
-									vecHits = append(vecHits, h)
-								}
+								qList = append(qList, h)
 							}
 						}
 						rows.Close()
+					}
+					if len(qList) > 0 {
+						perQueryLists = append(perQueryLists, qList)
+					}
+				}
+				if len(perQueryLists) == 1 {
+					vecHits = perQueryLists[0]
+				} else if len(perQueryLists) > 1 {
+					// Round-robin interleave across [original, sub1, sub2, ...]:
+					// Rank #1 of original, Rank #1 of sub1, Rank #1 of sub2, Rank #2 of original, ...
+					// Guarantees BOTH hops of a multi-hop query enter Top-3 without generic distractors outscoring via sum!
+					seenVec := make(map[string]int, candLimit*2)
+					maxLen := 0
+					for _, lst := range perQueryLists {
+						if len(lst) > maxLen {
+							maxLen = len(lst)
+						}
+					}
+					for rank := 0; rank < maxLen && len(vecHits) < candLimit; rank++ {
+						for _, lst := range perQueryLists {
+							if rank >= len(lst) {
+								continue
+							}
+							h := lst[rank]
+							if idx, dup := seenVec[h.ChunkID]; dup {
+								if h.VectorScore > vecHits[idx].VectorScore {
+									vecHits[idx].VectorScore = h.VectorScore
+								}
+							} else {
+								seenVec[h.ChunkID] = len(vecHits)
+								vecHits = append(vecHits, h)
+								if len(vecHits) >= candLimit {
+									break
+								}
+							}
+						}
 					}
 				}
 			}
 		}
 	}
 
-	// Leg 2: PostgreSQL 17 Bilingual Keyword Retrieval (pg_trgm + OR-based tsquery + multi-term coverage)
+	// Leg 2: PostgreSQL 17 Always-On Bilingual Keyword Retrieval (pg_trgm + OR tsquery + single-SQL unnest term coverage)
 	if req.RetrievalMode == "hybrid" || req.RetrievalMode == "keyword" {
 		escapedQ := escapeLikePattern(q)
 		terms := extractKeywords(q)
 		orTSQuery := buildSafeOrTSQuery(terms)
+		escapedTerms := make([]string, 0, len(terms))
+		for _, t := range terms {
+			if et := escapeLikePattern(t); et != "" {
+				escapedTerms = append(escapedTerms, et)
+			}
+		}
 		sqlK := `
 			SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
 			       COALESCE(d.doc_type,'document'),
 			       LEAST(1.0,
-			         COALESCE(word_similarity($1, c.content), 0) * 0.65
-			         + COALESCE(word_similarity($1, COALESCE(c.heading_path,'') || ' ' || d.filename), 0) * 0.25
-			         + (CASE WHEN $1 <> '' AND c.content ILIKE '%' || $2 || '%' ESCAPE '\' THEN 0.50 ELSE 0.0 END)
-			         + COALESCE(ts_rank(c.tsv, plainto_tsquery('simple', $1)), 0) * 0.30
-			         + (CASE WHEN $4 <> '' THEN COALESCE(ts_rank_cd(c.tsv, to_tsquery('simple', $4)), 0) * 0.45 ELSE 0.0 END)
+			         COALESCE(word_similarity($1, c.content), 0) * 0.45
+			         + COALESCE(word_similarity($1, COALESCE(c.heading_path,'') || ' ' || d.filename), 0) * 0.20
+			         + (CASE WHEN $1 <> '' AND c.content ILIKE '%' || $2 || '%' ESCAPE '\' THEN 0.45 ELSE 0.0 END)
+			         + COALESCE(ts_rank(c.tsv, plainto_tsquery('simple', $1)), 0) * 0.25
+			         + (CASE WHEN $4 <> '' THEN COALESCE(ts_rank_cd(c.tsv, to_tsquery('simple', $4)), 0) * 0.35 ELSE 0.0 END)
+			         + (CASE WHEN COALESCE(array_length($5::text[], 1), 0) > 0 THEN
+			              COALESCE((
+			                SELECT COUNT(*)::float / GREATEST(1, array_length($5::text[], 1))
+			                FROM unnest($5::text[]) AS kw
+			                WHERE c.content ILIKE '%' || kw || '%' ESCAPE '\'
+			                   OR COALESCE(c.heading_path,'') ILIKE '%' || kw || '%' ESCAPE '\'
+			              ), 0) * 0.55
+			            ELSE 0.0 END)
 			       ) AS kscore
 			FROM kb_chunks c
 			JOIN kb_documents d ON d.id = c.doc_id
@@ -656,9 +705,14 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 			    OR word_similarity($1, c.content) > 0.12
 			    OR c.tsv @@ plainto_tsquery('simple', $1)
 			    OR ($4 <> '' AND c.tsv @@ to_tsquery('simple', $4))
+			    OR (COALESCE(array_length($5::text[], 1), 0) > 0 AND EXISTS (
+			          SELECT 1 FROM unnest($5::text[]) AS kw
+			          WHERE c.content ILIKE '%' || kw || '%' ESCAPE '\'
+			             OR COALESCE(c.heading_path,'') ILIKE '%' || kw || '%' ESCAPE '\'
+			       ))
 			  )
 		`
-		args := []any{q, escapedQ, req.UserDeptIDs, orTSQuery}
+		args := []any{q, escapedQ, req.UserDeptIDs, orTSQuery, escapedTerms}
 		if len(req.KBIDs) > 0 {
 			args = append(args, req.KBIDs)
 			sqlK += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
@@ -681,73 +735,6 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 				}
 			}
 			rows.Close()
-		}
-
-		// Secondary bilingual term-coverage scoring when primary query returned fewer than TopK hits
-		if len(kwHits) < req.TopK && len(terms) > 0 {
-			hitMap := make(map[string]*RankedHit, len(kwHits))
-			hitCounts := make(map[string]int, len(kwHits))
-			for i := range kwHits {
-				cp := kwHits[i]
-				hitMap[cp.ChunkID] = &cp
-			}
-			for _, kw := range terms {
-				kwEsc := escapeLikePattern(kw)
-				kwSQL := `
-					SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
-					       COALESCE(d.doc_type,'document')
-					FROM kb_chunks c
-					JOIN kb_documents d ON d.id = c.doc_id
-					JOIN knowledge_bases kb ON kb.id = c.kb_id
-					WHERE c.enabled = TRUE AND kb.allowed_dept_ids && $2::text[]
-					  AND (c.content ILIKE '%' || $1 || '%' ESCAPE '\' OR COALESCE(c.heading_path,'') ILIKE '%' || $1 || '%' ESCAPE '\')
-				`
-				kwArgs := []any{kwEsc, req.UserDeptIDs}
-				if len(req.KBIDs) > 0 {
-					kwArgs = append(kwArgs, req.KBIDs)
-					kwSQL += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(kwArgs))
-				}
-				if len(req.DocIDs) > 0 {
-					kwArgs = append(kwArgs, req.DocIDs)
-					kwSQL += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(kwArgs))
-				}
-				if len(req.Tags) > 0 {
-					kwArgs = append(kwArgs, req.Tags)
-					kwSQL += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(kwArgs), len(kwArgs))
-				}
-				kwArgs = append(kwArgs, candLimit)
-				kwSQL += fmt.Sprintf(` LIMIT $%d`, len(kwArgs))
-				if r2, err := p.store.Pool.Query(ctx, kwSQL, kwArgs...); err == nil {
-					for r2.Next() {
-						var h RankedHit
-						if r2.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType) == nil {
-							hitCounts[h.ChunkID]++
-							if _, exists := hitMap[h.ChunkID]; !exists {
-								hitMap[h.ChunkID] = &h
-							}
-						}
-					}
-					r2.Close()
-				}
-			}
-			totalTerms := float64(max(1, len(terms)))
-			rebuilt := make([]RankedHit, 0, len(hitMap))
-			for cid, h := range hitMap {
-				if cnt := hitCounts[cid]; cnt > 0 {
-					covScore := math.Min(0.95, 0.35+0.60*(float64(cnt)/totalTerms))
-					if covScore > h.KeywordScore {
-						h.KeywordScore = covScore
-					}
-				}
-				rebuilt = append(rebuilt, *h)
-			}
-			sort.SliceStable(rebuilt, func(i, j int) bool {
-				return rebuilt[i].KeywordScore > rebuilt[j].KeywordScore
-			})
-			if len(rebuilt) > candLimit {
-				rebuilt = rebuilt[:candLimit]
-			}
-			kwHits = rebuilt
 		}
 	}
 
@@ -798,6 +785,9 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	if rerankMode != "off" && len(fused) > 1 {
 		reranker := NewCompositeReranker(p.store, p.vault)
 		capN := min(30, len(fused))
+		if len(subQueries) > 0 {
+			capN = min(36, len(fused))
+		}
 		cands := make([]core.RerankCandidate, capN)
 		for i := 0; i < capN; i++ {
 			rrText := fused[i].Content
@@ -943,7 +933,7 @@ func (e *OpenAICompatEmbedding) Embed(ctx context.Context, texts []string) ([][]
 	if modelName == "" {
 		modelName = "text-embedding-3-small"
 	}
-	// Hot single-query RAG searches benefit from bounded TTL caching + singleflight coalescing,
+	// Hot single-query and small multi-hop query batches (len<=4) benefit from bounded TTL caching,
 	// preventing duplicate upstream embedding round-trips and burst rate-limit timeouts.
 	if len(texts) == 1 && len(texts[0]) > 0 && len(texts[0]) <= 2000 {
 		cacheKey := buildEmbedCacheKey(e.BaseURL, modelName, e.Dims, texts[0])
@@ -961,6 +951,46 @@ func (e *OpenAICompatEmbedding) Embed(ctx context.Context, texts []string) ([][]
 			return nil, err
 		}
 		return [][]float32{vec}, nil
+	}
+	if len(texts) > 1 && len(texts) <= 4 {
+		allEligible := true
+		for _, t := range texts {
+			if len(t) == 0 || len(t) > 2000 {
+				allEligible = false
+				break
+			}
+		}
+		if allEligible {
+			out := make([][]float32, len(texts))
+			var missIdx []int
+			var missTexts []string
+			var missKeys []string
+			for i, t := range texts {
+				ck := buildEmbedCacheKey(e.BaseURL, modelName, e.Dims, t)
+				if vec, ok := defaultQueryEmbeddingCache.Get(ck); ok {
+					out[i] = vec
+				} else {
+					missIdx = append(missIdx, i)
+					missTexts = append(missTexts, t)
+					missKeys = append(missKeys, ck)
+				}
+			}
+			if len(missTexts) == 0 {
+				return out, nil
+			}
+			fetched, err := e.embedUncached(ctx, modelName, missTexts)
+			if err != nil {
+				return nil, err
+			}
+			if len(fetched) != len(missTexts) {
+				return nil, fmt.Errorf("embedding api returned %d vectors for %d texts", len(fetched), len(missTexts))
+			}
+			for j, idx := range missIdx {
+				out[idx] = fetched[j]
+				defaultQueryEmbeddingCache.Put(missKeys[j], fetched[j])
+			}
+			return out, nil
+		}
 	}
 	return e.embedUncached(ctx, modelName, texts)
 }
@@ -1166,10 +1196,173 @@ func extractKeywords(q string) []string {
 	flushLatin()
 	flushCJK()
 
-	if len(out) > 8 {
-		out = out[:8]
+	if len(out) > 10 {
+		out = out[:10]
 	}
 	return out
+}
+
+// decomposeCompoundQuery deterministically splits two-hop / comparative bilingual queries
+// (e.g. "上海和北京2021年的GDP分别是多少？", "Who won the men's and women's singles Australian Open 2022?",
+// "《李茂扮太子》是什么类型的电影？它的导演是谁？") into up to 2 focused sub-queries with zero LLM latency.
+// All sub-queries are batched into the same single embedding RPC alongside the original query.
+func decomposeCompoundQuery(q string) []string {
+	q = strings.TrimSpace(q)
+	if len([]rune(q)) < 8 {
+		return nil
+	}
+	var subs []string
+	addSub := func(s string) {
+		s = strings.TrimSpace(strings.Join(strings.Fields(s), " "))
+		if len([]rune(s)) < 4 || strings.EqualFold(s, q) {
+			return
+		}
+		for _, ex := range subs {
+			if strings.EqualFold(ex, s) {
+				return
+			}
+		}
+		if len(subs) < 2 {
+			subs = append(subs, s)
+		}
+	}
+
+	// 1. Multi-question sentence split ("Q1？Q2？" or "Q1? Q2?")
+	qNorm := strings.ReplaceAll(q, "？", "?")
+	if strings.Count(qNorm, "?") >= 2 || (strings.Count(qNorm, "?") == 1 && !strings.HasSuffix(qNorm, "?")) {
+		parts := strings.Split(qNorm, "?")
+		var clean []string
+		for _, pt := range parts {
+			if t := strings.TrimSpace(pt); len([]rune(t)) >= 4 {
+				clean = append(clean, t)
+			}
+		}
+		if len(clean) >= 2 {
+			addSub(clean[0])
+			second := clean[1]
+			// Carry subject entity from first question into second if second uses an anaphoric pronoun
+			if strings.ContainsAny(second, "它他她其") || strings.Contains(strings.ToLower(second), " it") || strings.Contains(strings.ToLower(second), " its") {
+				kws := extractKeywords(clean[0])
+				if len(kws) > 0 {
+					second = kws[0] + " " + second
+				}
+			}
+			addSub(second)
+			return subs
+		}
+	}
+
+	// 2. English compound questions: "... and who/what/when/where/which/how ..." or "X and Y" coordination
+	low := strings.ToLower(q)
+	for _, wh := range []string{" and who ", " and what ", " and when ", " and where ", " and which ", " and how "} {
+		if idx := strings.Index(low, wh); idx > 6 {
+			left := strings.TrimSpace(q[:idx])
+			right := strings.TrimSpace(q[idx+5:]) // drop " and "
+			addSub(left)
+			// Carry primary entity tokens from left clause into right clause
+			kws := extractKeywords(left)
+			if len(kws) > 0 {
+				prefix := strings.Join(kws[:min(3, len(kws))], " ")
+				addSub(prefix + " " + right)
+			} else {
+				addSub(right)
+			}
+			return subs
+		}
+	}
+	if idx := strings.Index(low, " and "); idx > 3 && idx+5 < len(q)-2 {
+		words := strings.Fields(q)
+		for i, w := range words {
+			if strings.EqualFold(w, "and") && i > 0 && i < len(words)-1 {
+				leftTok := words[i-1]
+				rightTok := words[i+1]
+				// Strip trailing punctuation on rightTok for clean detection, keep suffix intact
+				prefix := strings.Join(words[:i-1], " ")
+				suffix := strings.Join(words[i+2:], " ")
+				if !ragStopwords[strings.ToLower(strings.Trim(leftTok, "?,.'\""))] &&
+					!ragStopwords[strings.ToLower(strings.Trim(rightTok, "?,.'\""))] {
+					addSub(strings.TrimSpace(prefix + " " + leftTok + " " + suffix))
+					addSub(strings.TrimSpace(prefix + " " + rightTok + " " + suffix))
+					return subs
+				}
+			}
+		}
+	}
+
+	// 3. Chinese coordinated entity split ("A和B", "A与B", "A及B", "A跟B")
+	runes := []rune(q)
+	conjIdx := -1
+	for i := 2; i < len(runes)-2; i++ {
+		if runes[i] == '和' || runes[i] == '与' || runes[i] == '及' || runes[i] == '跟' {
+			conjIdx = i
+			break
+		}
+	}
+	if conjIdx > 0 {
+		leftRunes := runes[:conjIdx]
+		rightRunes := runes[conjIdx+1:]
+		// Determine natural span length (2..4 runes or 4-digit year) on each side of the conjunction
+		spanLen := func(rs []rune, fromRight bool) int {
+			if len(rs) == 0 {
+				return 0
+			}
+			// Check 4-digit year (e.g. 2022和2023)
+			if fromRight && len(rs) >= 4 && rs[len(rs)-1] >= '0' && rs[len(rs)-1] <= '9' {
+				k := 0
+				for k < len(rs) && rs[len(rs)-1-k] >= '0' && rs[len(rs)-1-k] <= '9' {
+					k++
+				}
+				if k >= 2 && k <= 6 {
+					return k
+				}
+			}
+			if !fromRight && rs[0] >= '0' && rs[0] <= '9' {
+				k := 0
+				for k < len(rs) && rs[k] >= '0' && rs[k] <= '9' {
+					k++
+				}
+				if k >= 2 && k <= 6 {
+					return k
+				}
+			}
+			// Check boundary markers (的/在/年/市/省/会)
+			if fromRight {
+				for back := 2; back <= min(5, len(rs)); back++ {
+					ch := rs[len(rs)-back]
+					if ch == '的' || ch == '在' || ch == '中' || ch == '里' || ch == '会' || ch == '年' {
+						if back > 2 {
+							return back - 1
+						}
+					}
+				}
+				return min(3, len(rs))
+			}
+			for fwd := 2; fwd <= min(5, len(rs)); fwd++ {
+				ch := rs[fwd-1]
+				if ch == '的' || ch == '分' || ch == '年' || ch == '是' || ch == '在' || ch == '有' || ch == '获' || ch == '5' || ch == '2' {
+					if fwd > 2 {
+						return fwd - 1
+					}
+				}
+			}
+			return min(3, len(rs))
+		}
+		lSpan := spanLen(leftRunes, true)
+		rSpan := spanLen(rightRunes, false)
+		// If left side is short (<=5 runes), treat the entire left side as entity A
+		if len(leftRunes) <= 5 {
+			lSpan = len(leftRunes)
+		}
+		prefix := string(leftRunes[:len(leftRunes)-lSpan])
+		entA := string(leftRunes[len(leftRunes)-lSpan:])
+		entB := string(rightRunes[:rSpan])
+		suffix := string(rightRunes[rSpan:])
+		// Remove "分别" from single-branch sub-queries so embeddings match single-fact passages cleanly
+		cleanSuffix := strings.ReplaceAll(suffix, "分别", "")
+		addSub(prefix + " " + entA + " " + cleanSuffix)
+		addSub(prefix + " " + entB + " " + cleanSuffix)
+	}
+	return subs
 }
 
 // buildSafeOrTSQuery turns extracted alphanumeric keywords into a PostgreSQL OR tsquery ("super | bowl | 2022").

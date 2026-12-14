@@ -84,3 +84,22 @@ func TestFuseRRFAndMMRDiversityAndFAQBoost(t *testing.T) {
 		t.Fatalf("expected degraded threshold to rescue 0.25 hit, got %d", len(deg))
 	}
 }
+
+func TestExtractHeadingsAndSummaryStripsMarkdownImages(t *testing.T) {
+	md := "# 扫描件容灾规范\n\n- ![scanned_page_1.jpg](/api/v1/storage/download?key=kb-images%2Fdoc1%2Fp1.jpg&inline=1)\n\n## 文档插图多模态理解 (VLM)\n核心 API 可用性 SLA 目标为 99.95%，RTO 不超过 15 分钟。"
+	headings, summary := extractHeadingsAndSummary(md)
+	if len(headings) != 2 {
+		t.Fatalf("expected 2 headings, got %v", headings)
+	}
+	if strings.Contains(summary, "![") || strings.Contains(summary, "/api/v1/storage") {
+		t.Fatalf("summary must not leak raw markdown image syntax, got: %q", summary)
+	}
+	if !strings.Contains(summary, "99.95%") || !strings.Contains(summary, "15 分钟") {
+		t.Fatalf("expected real VLM body text in summary, got: %q", summary)
+	}
+
+	_, _, chunkerSummary := ChunkMarkdownHeaderAware("scanned.pdf", md, 200, 30)
+	if strings.Contains(chunkerSummary, "![") || strings.Contains(chunkerSummary, "/api/v1/storage") {
+		t.Fatalf("chunker summary must not leak raw markdown image syntax, got: %q", chunkerSummary)
+	}
+}

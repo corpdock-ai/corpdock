@@ -232,7 +232,7 @@ func (r *CompositeReranker) RerankWithMode(
 		return nil, "none", nil
 	}
 	mode = strings.ToLower(strings.TrimSpace(mode))
-	if mode == "off" {
+	if mode == "off" || mode == "none" {
 		out := make([]core.RerankScore, len(candidates))
 		for i, c := range candidates {
 			out[i] = core.RerankScore{Index: i, ModelScore: c.RetrievalScore, CompositeScore: c.RetrievalScore}
@@ -970,6 +970,31 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 	return inserted, nil
 }
 
+var (
+	mdImageTagRe      = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+	mdBrokenImgTailRe = regexp.MustCompile(`!\[[^\]]*\]\([^\s)]*$`)
+	mdLinkTagRe       = regexp.MustCompile(`\[([^\]]+)\]\([^)]+\)`)
+)
+
+// stripMarkdownNoiseForSummary removes Markdown image embeds (including truncated URLs)
+// and unwraps links so auto-summaries and RAG Contextual Headers never contain raw /api/v1/storage URLs.
+func stripMarkdownNoiseForSummary(s string) string {
+	s = mdImageTagRe.ReplaceAllString(s, " ")
+	s = mdBrokenImgTailRe.ReplaceAllString(s, " ")
+	s = mdLinkTagRe.ReplaceAllString(s, "$1")
+	s = strings.TrimSpace(s)
+	// Strip empty bullet markers left behind after removing an image-only list item (e.g., "- ![img](...)")
+	for _, prefix := range []string{"- ", "* ", "• "} {
+		if s == strings.TrimSpace(prefix) {
+			return ""
+		}
+		if strings.HasPrefix(s, prefix) {
+			s = strings.TrimSpace(strings.TrimPrefix(s, prefix))
+		}
+	}
+	return strings.Join(strings.Fields(s), " ")
+}
+
 func extractHeadingsAndSummary(markdown string) ([]string, string) {
 	var headings []string
 	var bodyLines []string
@@ -984,7 +1009,10 @@ func extractHeadingsAndSummary(markdown string) ([]string, string) {
 				headings = append(headings, h)
 			}
 		} else if !strings.HasPrefix(trim, "|") && !strings.HasPrefix(trim, "```") && len(bodyLines) < 4 {
-			bodyLines = append(bodyLines, trim)
+			cleaned := stripMarkdownNoiseForSummary(trim)
+			if cleaned != "" {
+				bodyLines = append(bodyLines, cleaned)
+			}
 		}
 	}
 	if headings == nil {
