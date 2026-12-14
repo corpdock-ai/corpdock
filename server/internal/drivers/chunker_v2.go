@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -49,7 +50,19 @@ func normalizeChunkOpts(opts core.ChunkingOptions) core.ChunkingOptions {
 		opts.ChildChunkSize = max(120, opts.ParentChunkSize/4)
 	}
 	if len(opts.Separators) == 0 {
-		opts.Separators = []string{"\n\n", "\n", "。", "！", "？", ". ", "；", "; "}
+		opts.Separators = []string{"\n\n", "\n", "。", "！", "？", ". ", "! ", "? ", "；", "; "}
+	} else {
+		// Ensure bilingual sentence fallbacks exist even for legacy KBs whose chunking_config
+		// only stored Chinese punctuation (prevents mid-word hard chopping on English prose).
+		has := make(map[string]bool, len(opts.Separators))
+		for _, s := range opts.Separators {
+			has[s] = true
+		}
+		for _, fb := range []string{". ", "! ", "? ", "；", "; "} {
+			if !has[fb] {
+				opts.Separators = append(opts.Separators, fb)
+			}
+		}
 	}
 	return opts
 }
@@ -149,7 +162,7 @@ func (a *AdaptiveChunker) splitFlat(text, strategy string, maxChars, overlap int
 	case "heuristic":
 		return splitAtomicBlocks(text, opts.DocTitle, maxChars, overlap, opts.Separators, opts.PreserveTables)
 	default: // heading
-		return splitByHeadingStructure(text, opts.DocTitle, maxChars, overlap, opts.Separators, opts.PreserveTables)
+		return splitByHeadingStructure(text, opts.DocTitle, maxChars, overlap, opts.Separators, opts.PreserveTables, !opts.EnableParentChild)
 	}
 }
 
@@ -193,7 +206,40 @@ type mdSection struct {
 	body        string
 }
 
-func splitByHeadingStructure(text, defaultTitle string, maxChars, overlap int, seps []string, preserveTables bool) []core.ChunkUnit {
+func isHeadingOnlyBlock(s string) bool {
+	trimmed := strings.TrimSpace(s)
+	if trimmed == "" {
+		return false
+	}
+	for _, line := range strings.Split(trimmed, "\n") {
+		lt := strings.TrimSpace(line)
+		if lt == "" {
+			continue
+		}
+		if !(strings.HasPrefix(lt, "# ") || strings.HasPrefix(lt, "## ") || strings.HasPrefix(lt, "### ") || strings.HasPrefix(lt, "#### ")) {
+			return false
+		}
+	}
+	return true
+}
+
+func isTableOrCodeLine(line string) bool {
+	t := strings.TrimSpace(line)
+	return (strings.HasPrefix(t, "|") && strings.Count(t, "|") >= 2) ||
+		strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~")
+}
+
+func endsWithTableOrCode(s string) bool {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.TrimSpace(lines[i]) != "" {
+			return isTableOrCodeLine(lines[i])
+		}
+	}
+	return false
+}
+
+func splitByHeadingStructure(text, defaultTitle string, maxChars, overlap int, seps []string, preserveTables bool, mergeTinySiblings bool) []core.ChunkUnit {
 	lines := strings.Split(text, "\n")
 	var sections []mdSection
 	headingStack := [4]string{}
@@ -243,8 +289,55 @@ func splitByHeadingStructure(text, defaultTitle string, maxChars, overlap int, s
 	}
 	flush()
 
-	var out []core.ChunkUnit
+	// 1. Fold heading-only sections (e.g. "# Doc Title" immediately followed by "## Section")
+	// forward into the next section so we never emit zero-body orphan heading chunks.
+	var folded []mdSection
+	var pendingPrefix []string
 	for _, sec := range sections {
+		if isHeadingOnlyBlock(sec.body) {
+			pendingPrefix = append(pendingPrefix, sec.body)
+			continue
+		}
+		if len(pendingPrefix) > 0 {
+			sec.body = strings.Join(pendingPrefix, "\n\n") + "\n\n" + sec.body
+			pendingPrefix = nil
+		}
+		folded = append(folded, sec)
+	}
+	if len(pendingPrefix) > 0 {
+		if len(folded) > 0 {
+			folded[len(folded)-1].body += "\n\n" + strings.Join(pendingPrefix, "\n\n")
+		} else {
+			folded = append(folded, mdSection{headingPath: defaultTitle, body: strings.Join(pendingPrefix, "\n\n")})
+		}
+	}
+
+	// 2. In flat mode, coalesce tiny adjacent sibling sections (e.g. a compact table + its unit/footnote)
+	// when combined length stays within maxChars, preserving complete table+context semantics.
+	if mergeTinySiblings && len(folded) > 1 {
+		var coalesced []mdSection
+		for _, sec := range folded {
+			if len(coalesced) == 0 {
+				coalesced = append(coalesced, sec)
+				continue
+			}
+			prev := &coalesced[len(coalesced)-1]
+			prevLen := utf8.RuneCountInString(prev.body)
+			curLen := utf8.RuneCountInString(sec.body)
+			if prevLen+2+curLen <= maxChars && (prevLen <= maxChars*2/3 || curLen <= maxChars/2) {
+				prev.body = prev.body + "\n\n" + sec.body
+				if prev.headingPath == "" {
+					prev.headingPath = sec.headingPath
+				}
+				continue
+			}
+			coalesced = append(coalesced, sec)
+		}
+		folded = coalesced
+	}
+
+	var out []core.ChunkUnit
+	for _, sec := range folded {
 		if utf8.RuneCountInString(sec.body) <= maxChars {
 			out = append(out, core.ChunkUnit{HeadingPath: sec.headingPath, Content: sec.body})
 			continue
@@ -320,7 +413,36 @@ func parseAtomicBlocks(text string, preserveTables bool) []atomicBlock {
 	return blocks
 }
 
-// splitLargeTable splits an oversized Markdown table cleanly along row boundaries while repeating the table header on every chunk!
+// isMarkdownTableSubHeader detects a second-row financial table sub-header immediately below `| --- |`
+// such as `| | 2019 | 2018 |` or `| | As Reported | Adjustment | Balances Without Adoption |`
+// where the first cell is empty and remaining cells hold column labels/years rather than monetary figures.
+func isMarkdownTableSubHeader(line string) bool {
+	trimmed := strings.TrimSpace(line)
+	if !strings.HasPrefix(trimmed, "|") || strings.Count(trimmed, "|") < 3 {
+		return false
+	}
+	inner := strings.Trim(trimmed, "|")
+	cells := strings.Split(inner, "|")
+	if len(cells) < 2 || strings.TrimSpace(cells[0]) != "" {
+		return false
+	}
+	nonEmpty := 0
+	for _, c := range cells[1:] {
+		v := strings.TrimSpace(c)
+		if v == "" {
+			continue
+		}
+		nonEmpty++
+		// Monetary values like "$1,234", "(500)", "45.2%" indicate a data row, not a sub-header.
+		if strings.ContainsAny(v, "$€£¥%()") {
+			return false
+		}
+	}
+	return nonEmpty >= 1
+}
+
+// splitLargeTable splits an oversized Markdown table cleanly along row boundaries while repeating
+// the table header (including multi-row financial sub-headers) on every chunk.
 func splitLargeTable(tableMD string, maxChars int) []string {
 	lines := strings.Split(strings.TrimSpace(tableMD), "\n")
 	if len(lines) <= 3 || utf8.RuneCountInString(tableMD) <= maxChars {
@@ -331,12 +453,21 @@ func splitLargeTable(tableMD string, maxChars int) []string {
 	if len(lines) >= 2 && strings.Contains(lines[1], "---") {
 		header = lines[0] + "\n" + lines[1]
 		startRow = 2
+		if len(lines) > 3 && isMarkdownTableSubHeader(lines[2]) {
+			header += "\n" + lines[2]
+			startRow = 3
+		}
 	}
 	var out []string
 	cur := header
 	for i := startRow; i < len(lines); i++ {
 		candidate := cur + "\n" + lines[i]
 		if cur != header && utf8.RuneCountInString(candidate) > maxChars {
+			// Avoid splitting off a tiny 1-row trailing stub if only 1 short row remains.
+			if i == len(lines)-1 && utf8.RuneCountInString(candidate) <= maxChars+160 {
+				cur = candidate
+				continue
+			}
 			out = append(out, strings.TrimSpace(cur))
 			cur = header
 		}
@@ -355,6 +486,55 @@ func splitLargeTable(tableMD string, maxChars int) []string {
 	return out
 }
 
+// splitLargeCodeBlock splits an oversized fenced code block along line boundaries while
+// properly closing the fence at the end of each slice and re-opening with the original language tag.
+func splitLargeCodeBlock(codeMD string, maxChars int) []string {
+	trimmed := strings.TrimSpace(codeMD)
+	if utf8.RuneCountInString(trimmed) <= maxChars {
+		return []string{trimmed}
+	}
+	lines := strings.Split(trimmed, "\n")
+	if len(lines) < 3 {
+		return []string{trimmed}
+	}
+	openFence := strings.TrimSpace(lines[0])
+	fenceMarker := "```"
+	if strings.HasPrefix(openFence, "~~~") {
+		fenceMarker = "~~~"
+	}
+	bodyLines := lines[1:]
+	if len(bodyLines) > 0 && strings.HasPrefix(strings.TrimSpace(bodyLines[len(bodyLines)-1]), fenceMarker) {
+		bodyLines = bodyLines[:len(bodyLines)-1]
+	}
+	overhead := utf8.RuneCountInString(openFence) + utf8.RuneCountInString(fenceMarker) + 2
+	budget := max(120, maxChars-overhead)
+
+	var out []string
+	var cur []string
+	curLen := 0
+	flush := func() {
+		if len(cur) == 0 {
+			return
+		}
+		out = append(out, openFence+"\n"+strings.Join(cur, "\n")+"\n"+fenceMarker)
+		cur = nil
+		curLen = 0
+	}
+	for _, ln := range bodyLines {
+		lnLen := utf8.RuneCountInString(ln) + 1
+		if len(cur) > 0 && curLen+lnLen > budget {
+			flush()
+		}
+		cur = append(cur, ln)
+		curLen += lnLen
+	}
+	flush()
+	if len(out) == 0 {
+		return []string{trimmed}
+	}
+	return out
+}
+
 func splitAtomicBlocks(text, heading string, maxChars, overlap int, seps []string, preserveTables bool) []core.ChunkUnit {
 	blocks := parseAtomicBlocks(text, preserveTables)
 	var pieces []string
@@ -362,17 +542,14 @@ func splitAtomicBlocks(text, heading string, maxChars, overlap int, seps []strin
 		if b.kind == "table" {
 			pieces = append(pieces, splitLargeTable(b.text, maxChars)...)
 		} else if b.kind == "code" {
-			if utf8.RuneCountInString(b.text) <= maxChars {
-				pieces = append(pieces, b.text)
-			} else {
-				pieces = append(pieces, splitTextRecursive(b.text, maxChars, overlap, []string{"\n"})...)
-			}
+			pieces = append(pieces, splitLargeCodeBlock(b.text, maxChars)...)
 		} else {
 			pieces = append(pieces, splitTextRecursive(b.text, maxChars, overlap, seps)...)
 		}
 	}
 
-	// Merge adjacent small pieces cleanly up to maxChars with controlled overlap
+	// Merge adjacent small pieces cleanly up to maxChars with controlled overlap.
+	// Heading-only pieces never flush alone; they attach forward to the following block.
 	var merged []string
 	cur := ""
 	for _, p := range pieces {
@@ -384,12 +561,16 @@ func splitAtomicBlocks(text, heading string, maxChars, overlap int, seps []strin
 			cur = p
 			continue
 		}
-		if utf8.RuneCountInString(cur)+2+utf8.RuneCountInString(p) <= maxChars {
+		headingSlack := 0
+		if isHeadingOnlyBlock(cur) {
+			headingSlack = 140
+		}
+		if utf8.RuneCountInString(cur)+2+utf8.RuneCountInString(p) <= maxChars+headingSlack {
 			cur = cur + "\n\n" + p
 		} else {
 			merged = append(merged, cur)
-			// Carry tail overlap only across prose (avoid duplicating markdown table headers)
-			if overlap > 0 && !strings.HasPrefix(p, "|") && !strings.HasPrefix(p, "```") {
+			// Carry tail overlap only between prose chunks (never chop tables or code fences).
+			if overlap > 0 && !endsWithTableOrCode(cur) && !isTableOrCodeLine(p) && !isHeadingOnlyBlock(cur) {
 				tail := tailRunes(cur, overlap)
 				if tail != "" && utf8.RuneCountInString(tail)+1+utf8.RuneCountInString(p) <= maxChars {
 					cur = tail + "\n" + p
@@ -400,7 +581,13 @@ func splitAtomicBlocks(text, heading string, maxChars, overlap int, seps []strin
 		}
 	}
 	if strings.TrimSpace(cur) != "" {
-		merged = append(merged, strings.TrimSpace(cur))
+		curTrim := strings.TrimSpace(cur)
+		// Fold tiny trailing fragment (<80 runes) into preceding prose chunk rather than emitting micro-stubs.
+		if len(merged) > 0 && utf8.RuneCountInString(curTrim) < 80 && !isTableOrCodeLine(curTrim) && !endsWithTableOrCode(merged[len(merged)-1]) && utf8.RuneCountInString(merged[len(merged)-1])+2+utf8.RuneCountInString(curTrim) <= maxChars+120 {
+			merged[len(merged)-1] = merged[len(merged)-1] + "\n\n" + curTrim
+		} else {
+			merged = append(merged, curTrim)
+		}
 	}
 
 	out := make([]core.ChunkUnit, 0, len(merged))
@@ -485,6 +672,10 @@ func splitFixedWindow(text, heading string, maxChars, overlap int) []core.ChunkU
 	return out
 }
 
+func isASCIIWordRune(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_'
+}
+
 func sliceFixedRunes(text string, maxChars, overlap int) []string {
 	if maxChars <= 0 {
 		maxChars = 500
@@ -496,23 +687,48 @@ func sliceFixedRunes(text string, maxChars, overlap int) []string {
 	if len(runes) <= maxChars {
 		return []string{text}
 	}
-	step := maxChars - overlap
-	if step < 1 {
-		step = maxChars
-	}
 	var out []string
-	for start := 0; start < len(runes); start += step {
+	start := 0
+	for start < len(runes) {
 		end := start + maxChars
-		if end > len(runes) {
+		if end >= len(runes) {
 			end = len(runes)
+		} else if isASCIIWordRune(runes[end-1]) && isASCIIWordRune(runes[end]) {
+			// Snap backward to a clean whitespace/punctuation boundary so English words are never chopped mid-word.
+			lookback := max(start+maxChars/2, end-48)
+			for i := end - 1; i > lookback; i-- {
+				if unicode.IsSpace(runes[i]) || (!isASCIIWordRune(runes[i]) && runes[i] != '\'' && runes[i] != '-') {
+					end = i + 1
+					break
+				}
+			}
 		}
 		seg := strings.TrimSpace(string(runes[start:end]))
 		if seg != "" {
-			out = append(out, seg)
+			tinyTail := min(60, maxChars/4)
+			if maxChars >= 100 && len(out) > 0 && end == len(runes) && utf8.RuneCountInString(seg) < tinyTail && utf8.RuneCountInString(out[len(out)-1])+1+utf8.RuneCountInString(seg) <= maxChars+80 {
+				out[len(out)-1] = out[len(out)-1] + " " + seg
+			} else {
+				out = append(out, seg)
+			}
 		}
 		if end == len(runes) {
 			break
 		}
+		nextStart := end - overlap
+		if nextStart <= start {
+			nextStart = end
+		} else if nextStart > 0 && nextStart < len(runes) && isASCIIWordRune(runes[nextStart-1]) && isASCIIWordRune(runes[nextStart]) {
+			// Snap overlap start forward past partial ASCII word prefix.
+			limit := min(end, nextStart+32)
+			for i := nextStart; i < limit; i++ {
+				if unicode.IsSpace(runes[i]) {
+					nextStart = i + 1
+					break
+				}
+			}
+		}
+		start = nextStart
 	}
 	return out
 }
@@ -525,7 +741,17 @@ func tailRunes(s string, maxOverlap int) string {
 	if len(runes) <= maxOverlap {
 		return string(runes)
 	}
-	return strings.TrimSpace(string(runes[len(runes)-maxOverlap:]))
+	idx := len(runes) - maxOverlap
+	if idx > 0 && isASCIIWordRune(runes[idx-1]) && isASCIIWordRune(runes[idx]) {
+		limit := min(len(runes), idx+32)
+		for i := idx; i < limit; i++ {
+			if unicode.IsSpace(runes[i]) {
+				idx = i + 1
+				break
+			}
+		}
+	}
+	return strings.TrimSpace(string(runes[idx:]))
 }
 
 // GenerateChunkQuestions generates synthetic employee questions for a chunk (WeKnora QuestionGeneration pattern),

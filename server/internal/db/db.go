@@ -491,7 +491,7 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		 ON CONFLICT (key) DO NOTHING`,
 
 		`UPDATE knowledge_bases
-		 SET chunking_config = '{"strategy":"auto","chunk_size":600,"chunk_overlap":100,"separators":["\n\n","\n","。","！","？"],"enable_parent_child":false,"parent_chunk_size":2400,"child_chunk_size":400,"preserve_tables":true,"enable_context_prefix":true}'::jsonb
+		 SET chunking_config = '{"strategy":"auto","chunk_size":600,"chunk_overlap":100,"separators":["\n\n","\n","。","！","？",". ","! ","? ","；","; "],"enable_parent_child":false,"parent_chunk_size":2400,"child_chunk_size":400,"preserve_tables":true,"enable_context_prefix":true}'::jsonb
 		 WHERE chunking_config = '{}'::jsonb`,
 
 		`UPDATE knowledge_bases

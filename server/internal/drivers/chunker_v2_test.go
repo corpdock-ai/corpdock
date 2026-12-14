@@ -72,3 +72,88 @@ func TestAdaptiveChunkerParentChildAndTablePreservation(t *testing.T) {
 		}
 	}
 }
+
+func TestAdaptiveChunker_NoOrphanHeadings_SubHeader_CodeFences_WordBoundaries(t *testing.T) {
+	ch := NewAdaptiveChunker()
+
+	// 1. Compact table + footnote must not emit orphan heading-only chunks and stays unified
+	compactMD := `# Financial Report #60: Note 3 Balance Sheet
+
+## Financial Statement Table
+
+| December 31, | | |
+| --- | --- | --- |
+| | 2019 | 2018 |
+| Prepaid expenses | $2,303 | $1,780 |
+| Other current assets | 193 | 167 |
+
+## Notes & Narrative Disclosures
+
+Prepaid expenses and other consist of the following (in thousands).`
+
+	units := ch.Split(compactMD, core.ChunkingOptions{
+		Strategy:       "auto",
+		ChunkSize:      600,
+		ChunkOverlap:   100,
+		PreserveTables: true,
+		Separators:     []string{"\n\n", "\n", "。", "！", "？"}, // legacy Chinese-only separators
+	})
+	if len(units) != 1 {
+		t.Fatalf("expected compact 440-char table+note report to coalesce into 1 unified chunk, got %d: %+v", len(units), units)
+	}
+	if !strings.Contains(units[0].Content, "$2,303") || !strings.Contains(units[0].Content, "in thousands") {
+		t.Fatalf("expected unified chunk to contain both table values and unit footnote: %q", units[0].Content)
+	}
+
+	// 2. Multi-row financial table sub-header preserved across split chunks
+	tallFinancialTable := `| | | As of February 28, 2019 | |
+| --- | --- | --- | --- |
+| | As Reported | Adjustment | Without ASC 606 |
+| Cash and cash equivalents | $120 | $0 | $120 |
+| Accounts receivable, net | $450 | $15 | $465 |
+| Deferred income tax assets | $89 | $12 | $101 |
+| Long-term deferred revenue | $310 | $(45) | $265 |
+| Accumulated deficit | $(2,227) | $1,689 | $(538) |`
+
+	tSplits := splitLargeTable(tallFinancialTable, 260)
+	if len(tSplits) < 2 {
+		t.Fatalf("expected tall financial table to split into >=2 chunks, got %d", len(tSplits))
+	}
+	for i, sp := range tSplits {
+		if !strings.Contains(sp, "| | As Reported | Adjustment | Without ASC 606 |") {
+			t.Fatalf("financial table split %d dropped sub-header row:\n%s", i, sp)
+		}
+	}
+
+	// 3. Long English prose with legacy Chinese-only separators must NEVER chop mid-word
+	longEnglish := strings.Repeat("The Company adopted ASC 606 revenue recognition standards on the consolidated balance sheet. ", 12)
+	engUnits := ch.Split(longEnglish, core.ChunkingOptions{
+		Strategy:   "heuristic",
+		ChunkSize:  300,
+		Separators: []string{"\n\n", "\n", "。"},
+	})
+	if len(engUnits) < 2 {
+		t.Fatalf("expected >=2 English chunks, got %d", len(engUnits))
+	}
+	for i, u := range engUnits {
+		if strings.HasPrefix(u.Content, "d ") || strings.HasPrefix(u.Content, "pects") || strings.HasSuffix(u.Content, "consolidate") {
+			t.Fatalf("chunk %d chopped mid-word: %q", i, u.Content)
+		}
+	}
+
+	// 4. Oversized fenced code block must close & re-open language fence on every split chunk
+	codeLines := []string{"```go"}
+	for i := 0; i < 20; i++ {
+		codeLines = append(codeLines, "func handlerStep"+string(rune('A'+i))+"(ctx context.Context) error { return nil }")
+	}
+	codeLines = append(codeLines, "```")
+	codeSplits := splitLargeCodeBlock(strings.Join(codeLines, "\n"), 320)
+	if len(codeSplits) < 2 {
+		t.Fatalf("expected code block to split into >=2 fenced chunks, got %d", len(codeSplits))
+	}
+	for i, cs := range codeSplits {
+		if !strings.HasPrefix(cs, "```go\n") || !strings.HasSuffix(cs, "\n```") {
+			t.Fatalf("code split %d broke markdown fence:\n%s", i, cs)
+		}
+	}
+}
