@@ -16,11 +16,13 @@ import {
   RotateCcw,
   Save,
   Scissors,
+  Search,
   Sparkles,
   UserCheck,
   X,
+  ZoomIn,
 } from 'lucide-react'
-import { KBDocDetailItem, KBDocRevisionItem, apiJSON } from '../lib/api'
+import { KBChunkItem, KBDocDetailItem, KBDocRevisionItem, apiJSON } from '../lib/api'
 import { describeParserChannel } from '../lib/parserLabel'
 import { computeLineDiff } from '../lib/textDiff'
 import RichMarkdown from './RichMarkdown'
@@ -46,7 +48,14 @@ export default function DocumentPreviewDrawer({
 }: Props) {
   const [doc, setDoc] = useState<KBDocDetailItem | null>(null)
   const [loading, setLoading] = useState(false)
-  const [tab, setTab] = useState<'markdown' | 'images' | 'revisions'>('markdown')
+  const [tab, setTab] = useState<'markdown' | 'images' | 'chunks' | 'revisions'>('markdown')
+  const [chunks, setChunks] = useState<KBChunkItem[]>([])
+  const [loadingChunks, setLoadingChunks] = useState(false)
+  const [chunkQuery, setChunkQuery] = useState('')
+  const [chunkTypeFilter, setChunkTypeFilter] = useState<'all' | 'text' | 'image'>('all')
+  const [imageQuery, setImageQuery] = useState('')
+  const [lightboxImg, setLightboxImg] = useState<KBDocDetailItem['images'][number] | null>(null)
+  const [copiedId, setCopiedId] = useState<string>('')
   const [copied, setCopied] = useState(false)
   const [editing, setEditing] = useState(false)
   const [editDraft, setEditDraft] = useState('')
@@ -79,6 +88,11 @@ export default function DocumentPreviewDrawer({
     setEditChangeNote('')
     setEditNotice('')
     setTab('markdown')
+    setChunks([])
+    setChunkQuery('')
+    setChunkTypeFilter('all')
+    setImageQuery('')
+    setLightboxImg(null)
     setActiveHeadingIdx(null)
     setRevisions([])
     setSelectedRevId('')
@@ -99,6 +113,21 @@ export default function DocumentPreviewDrawer({
       .catch(() => setRevisions([]))
       .finally(() => setLoadingRevisions(false))
   }, [kbId, docId])
+
+  async function reloadChunks() {
+    if (!docId) return
+    setLoadingChunks(true)
+    try {
+      const res = await apiJSON<{ items: KBChunkItem[] }>(
+        `/api/v1/knowledge-bases/${kbId}/documents/${docId}/chunks`,
+      )
+      setChunks(res.items || [])
+    } catch {
+      setChunks([])
+    } finally {
+      setLoadingChunks(false)
+    }
+  }
 
   async function reloadRevisions() {
     if (!docId) return
@@ -523,6 +552,21 @@ export default function DocumentPreviewDrawer({
           <button
             type="button"
             onClick={() => {
+              setTab('chunks')
+              if (chunks.length === 0 && !loadingChunks) reloadChunks()
+            }}
+            className={`inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition ${
+              tab === 'chunks'
+                ? 'border-[#0D9468] text-[#0B7A56]'
+                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            语义切片 ({doc?.chunk_count ?? chunks.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setTab('revisions')
               if (revisions.length === 0 && !loadingRevisions) reloadRevisions()
             }}
@@ -721,37 +765,262 @@ export default function DocumentPreviewDrawer({
               )
             })()}
           </div>
-        ) : tab === 'images' ? (
-          <div className="flex-1 overflow-y-auto bg-[#FAFAFA] p-6">
-            {images.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#EAECEF] bg-white py-20 text-center text-xs text-[#86909C]">
-                本文档暂无抽取或上传的多模态图片（上传含图 PDF/DOCX/独立图片且开启 VLM 图像处理后自动归档至 RustFS）。
+        ) : tab === 'chunks' ? (
+          <div className="flex min-h-0 flex-1 flex-col bg-[#FAFAFA]">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EAECEF] bg-white px-6 py-3">
+              <div className="relative min-w-[220px] flex-1 max-w-md">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
+                <input
+                  value={chunkQuery}
+                  onChange={(e) => setChunkQuery(e.target.value)}
+                  placeholder="按切片正文或章节标题筛选..."
+                  className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] pl-8 pr-3 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+                />
               </div>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                {images.map((im) => (
-                  <div
-                    key={im.chunk_id}
-                    className="overflow-hidden rounded-xl border border-[#EAECEF] bg-white"
+              <div className="flex items-center gap-1.5 text-[11px]">
+                {(['all', 'text', 'image'] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setChunkTypeFilter(t)}
+                    className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                      chunkTypeFilter === t
+                        ? 'bg-[#0D9468] text-white'
+                        : 'border border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468]'
+                    }`}
                   >
-                    <a href={im.image_url} target="_blank" rel="noreferrer" className="block bg-[#FAFAFA] p-3">
-                      <img
-                        src={im.image_url}
-                        alt={`img-${im.chunk_index}`}
-                        className="mx-auto max-h-56 rounded-lg object-contain"
-                      />
-                    </a>
-                    <div className="space-y-1 border-t border-[#F2F3F5] p-3.5 text-xs">
-                      <div className="flex items-center justify-between text-[11px] text-[#86909C]">
-                        <span className="font-mono font-semibold text-[#0B7A56]">Chunk #{im.chunk_index}</span>
-                        {im.heading_path && <span className="truncate">§ {im.heading_path}</span>}
+                    {t === 'all' ? '全部切片' : t === 'image' ? '含图切片' : '纯文本切片'}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={reloadChunks}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#4E5969] hover:border-[#0D9468]"
+                >
+                  <RefreshCw className={`h-3 w-3 ${loadingChunks ? 'animate-spin' : ''}`} />
+                  刷新
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 overflow-y-auto p-6">
+              {loadingChunks ? (
+                <div className="py-16 text-center text-xs text-[#86909C]">正在加载文档语义切片...</div>
+              ) : (() => {
+                const q = chunkQuery.trim().toLowerCase()
+                const filtered = chunks.filter((c) => {
+                  const hasImg = Boolean(c.image_url) || c.chunk_type === 'image'
+                  if (chunkTypeFilter === 'image' && !hasImg) return false
+                  if (chunkTypeFilter === 'text' && hasImg) return false
+                  if (!q) return true
+                  return (
+                    (c.content || '').toLowerCase().includes(q) ||
+                    (c.heading_path || '').toLowerCase().includes(q)
+                  )
+                })
+                if (filtered.length === 0) {
+                  return (
+                    <div className="rounded-xl border border-dashed border-[#EAECEF] bg-white py-16 text-center text-xs text-[#86909C]">
+                      暂无匹配的语义切片
+                    </div>
+                  )
+                }
+                return (
+                  <div className="space-y-3">
+                    {filtered.map((c) => (
+                      <div key={c.id} className="rounded-xl border border-[#EAECEF] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono font-semibold text-[#0B7A56]">
+                              #{c.chunk_index}
+                            </span>
+                            {c.chunk_type && (
+                              <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                                {c.chunk_type}
+                              </span>
+                            )}
+                            {c.heading_path && (
+                              <span className="max-w-md truncate font-medium text-[#1D2129]">§ {c.heading_path}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-[10.5px] text-[#86909C]">
+                            <span>{c.char_count || (c.content || '').length} 字</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 font-medium ${
+                                c.has_vector ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                              }`}
+                            >
+                              {c.has_vector ? '已向量化' : '待向量化'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(c.content || '')
+                                setCopiedId(c.id)
+                                setTimeout(() => setCopiedId(''), 1200)
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[#4E5969] hover:border-[#0D9468]"
+                            >
+                              {copiedId === c.id ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
+                              复制
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-3 sm:flex-row">
+                          {c.image_url && (
+                            <a
+                              href={c.image_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="block w-full shrink-0 overflow-hidden rounded-lg border border-[#EAECEF] bg-[#FAFAFA] p-1.5 sm:w-44"
+                            >
+                              <img src={c.image_url} alt={`chunk-${c.chunk_index}`} className="mx-auto max-h-32 rounded object-contain" />
+                            </a>
+                          )}
+                          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#374151]">
+                            {c.content}
+                          </p>
+                        </div>
                       </div>
-                      <p className="whitespace-pre-wrap text-[11px] leading-relaxed text-[#4E5969]">
-                        {im.caption}
+                    ))}
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
+        ) : tab === 'images' ? (
+          <div className="flex min-h-0 flex-1 flex-col bg-[#FAFAFA]">
+            {images.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EAECEF] bg-white px-6 py-3">
+                <div className="relative min-w-[220px] flex-1 max-w-md">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
+                  <input
+                    value={imageQuery}
+                    onChange={(e) => setImageQuery(e.target.value)}
+                    placeholder="按 VLM 图像说明、OCR 文字或章节检索图集..."
+                    className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] pl-8 pr-3 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <span className="text-[11px] text-[#86909C]">
+                  共 {images.length} 张归档图（点击任意图片可放大对照 VLM 视图说明）
+                </span>
+              </div>
+            )}
+            <div className="flex-1 overflow-y-auto p-6">
+              {images.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-[#EAECEF] bg-white py-20 text-center text-xs text-[#86909C]">
+                  本文档暂无抽取或上传的多模态图片（上传含图 PDF/DOCX/独立图片且开启 VLM 图像处理后自动归档至 RustFS）。
+                </div>
+              ) : (() => {
+                const iq = imageQuery.trim().toLowerCase()
+                const filteredImgs = images.filter(
+                  (im) =>
+                    !iq ||
+                    (im.caption || '').toLowerCase().includes(iq) ||
+                    (im.heading_path || '').toLowerCase().includes(iq),
+                )
+                return (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {filteredImgs.map((im) => (
+                      <div
+                        key={im.chunk_id}
+                        className="group overflow-hidden rounded-xl border border-[#EAECEF] bg-white transition hover:border-[#0D9468]/40"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setLightboxImg(im)}
+                          className="relative block w-full bg-[#FAFAFA] p-3 text-left"
+                        >
+                          <img
+                            src={im.image_url}
+                            alt={`img-${im.chunk_index}`}
+                            className="mx-auto max-h-56 rounded-lg object-contain"
+                          />
+                          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-0.5 text-[10px] text-white opacity-0 transition group-hover:opacity-100">
+                            <ZoomIn className="h-3 w-3" />
+                            放大对照
+                          </span>
+                        </button>
+                        <div className="space-y-1.5 border-t border-[#F2F3F5] p-3.5 text-xs">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#86909C]">
+                            <span className="font-mono font-semibold text-[#0B7A56]">Chunk #{im.chunk_index}</span>
+                            <div className="flex items-center gap-2">
+                              {im.heading_path && <span className="max-w-[160px] truncate">§ {im.heading_path}</span>}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(im.caption || '')
+                                  setCopiedId(im.chunk_id)
+                                  setTimeout(() => setCopiedId(''), 1200)
+                                }}
+                                className="inline-flex items-center gap-0.5 rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[10px] text-[#4E5969] hover:border-[#0D9468]"
+                              >
+                                {copiedId === im.chunk_id ? <Check className="h-2.5 w-2.5 text-[#0D9468]" /> : <Copy className="h-2.5 w-2.5" />}
+                                复制说明
+                              </button>
+                            </div>
+                          </div>
+                          <p className="line-clamp-5 whitespace-pre-wrap text-[11px] leading-relaxed text-[#4E5969]">
+                            {im.caption || '（已归档原图；开启知识库「VLM 图像处理」并重解析即可生成视觉语义说明与 OCR）'}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()}
+            </div>
+            {lightboxImg && (
+              <div
+                className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+                onClick={() => setLightboxImg(null)}
+              >
+                <div
+                  className="grid max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl md:grid-cols-12"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-center bg-[#111827] p-4 md:col-span-7">
+                    <img
+                      src={lightboxImg.image_url}
+                      alt={`lightbox-${lightboxImg.chunk_index}`}
+                      className="max-h-[80vh] max-w-full rounded-lg object-contain"
+                    />
+                  </div>
+                  <div className="flex flex-col border-l border-[#EAECEF] bg-white md:col-span-5">
+                    <div className="flex items-center justify-between border-b border-[#EAECEF] px-4 py-3">
+                      <div>
+                        <div className="font-mono text-xs font-semibold text-[#0B7A56]">
+                          Chunk #{lightboxImg.chunk_index}
+                        </div>
+                        {lightboxImg.heading_path && (
+                          <div className="text-[11px] text-[#86909C]">§ {lightboxImg.heading_path}</div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <a
+                          href={lightboxImg.image_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-[11px] text-[#4E5969] hover:border-[#0D9468]"
+                        >
+                          新窗口原图
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => setLightboxImg(null)}
+                          className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5]"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 text-xs leading-relaxed text-[#374151]">
+                      <div className="mb-2 text-[11px] font-semibold text-[#1D2129]">VLM 视觉语义理解与 OCR 说明</div>
+                      <p className="whitespace-pre-wrap">
+                        {lightboxImg.caption || '暂无视觉说明（开启知识库「图像处理」VLM 模型并点击重新解析即可自动生成）。'}
                       </p>
                     </div>
                   </div>
-                ))}
+                </div>
               </div>
             )}
           </div>
@@ -889,15 +1158,22 @@ export default function DocumentPreviewDrawer({
                 </div>
               ) : (
                 <>
-                  {doc.summary && (
-                    <div className="mb-5 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
-                      <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#0B7A56]">
-                        <Layers className="h-3.5 w-3.5" />
-                        自动摘要
+                  {doc.summary && (() => {
+                    const cleanSummary = doc.summary
+                      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+                      .replace(/\s+/g, ' ')
+                      .trim()
+                    if (!cleanSummary) return null
+                    return (
+                      <div className="mb-5 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
+                        <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#0B7A56]">
+                          <Layers className="h-3.5 w-3.5" />
+                          自动摘要
+                        </div>
+                        {cleanSummary}
                       </div>
-                      {doc.summary}
-                    </div>
-                  )}
+                    )
+                  })()}
                   <RichMarkdown content={doc.raw_markdown || '*（该文档暂无文本正文）*'} />
                 </>
               )}

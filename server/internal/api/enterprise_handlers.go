@@ -286,7 +286,7 @@ func probeModelEndpoint(ctx context.Context, baseURL, apiKey, modelID, modelType
 		if !strings.HasSuffix(endpoint, "/rerank") {
 			endpoint += "/rerank"
 		}
-	case "audio":
+	case "audio", "image":
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/models", nil)
 		if strings.TrimSpace(apiKey) != "" {
 			req.Header.Set("Authorization", "Bearer "+apiKey)

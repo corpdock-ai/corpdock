@@ -131,8 +131,8 @@ func TestIsReadableTextArtifactAndSliceLines(t *testing.T) {
 
 func TestRightPathToolsCatalog32Unique(t *testing.T) {
 	cat := RightPathToolsCatalog()
-	if len(cat) != 34 {
-		t.Fatalf("expected 34 built-in right-path tools, got %d", len(cat))
+	if len(cat) != 35 {
+		t.Fatalf("expected 35 built-in right-path tools, got %d", len(cat))
 	}
 	seen := map[string]bool{}
 	for _, spec := range cat {

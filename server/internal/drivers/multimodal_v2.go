@@ -133,7 +133,7 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 	reqBody, _ := json.Marshal(map[string]any{
 		"model":       modelID,
 		"temperature": 0.1,
-		"max_tokens":  1200,
+		"max_tokens":  2048,
 		"messages": []map[string]any{{
 			"role": "user",
 			"content": []map[string]any{
@@ -164,7 +164,8 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 	var parsed struct {
 		Choices []struct {
 			Message struct {
-				Content string `json:"content"`
+				Content          string `json:"content"`
+				ReasoningContent string `json:"reasoning_content"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
@@ -172,6 +173,9 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 		return "", "", fmt.Errorf("invalid VLM response")
 	}
 	raw := strings.TrimSpace(parsed.Choices[0].Message.Content)
+	if raw == "" {
+		raw = strings.TrimSpace(parsed.Choices[0].Message.ReasoningContent)
+	}
 	if raw == "" {
 		return "", "", fmt.Errorf("empty VLM content")
 	}

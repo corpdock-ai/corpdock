@@ -2566,6 +2566,9 @@ func (e *EinoAgentEngine) executeTool(
 		role, task, subSteps := parseSubagentArgs(argsJSON)
 		return e.runIsolatedSubagent(ctx, req, ag, lm, userDepts, role, task, subSteps)
 
+	case "generate_image":
+		return e.execGenerateImage(ctx, req, ag, args)
+
 	case "skill_read_file":
 		slug, _ := args["slug"].(string)
 		fpath, _ := args["path"].(string)

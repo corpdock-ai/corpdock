@@ -171,15 +171,26 @@ func appendRightPathToolsV2(tools []*schema.ToolInfo, ag loadedAgent) []*schema.
 		)
 	}
 
-	tools = append(tools, &schema.ToolInfo{
-		Name: "delegate_subagent",
-		Desc: "委派一名运行在独立干净上下文窗口中的只读专项调研子专家（防止海量原始文档撑爆主对话上下文）。适合跨多份制度文档/Wiki/网页并行查证与提炼；子专家严格继承当前员工权限且仅允许只读检索，返回精炼结论与出处。",
-		ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
-			"role":      {Type: schema.String, Desc: "子专家角色名（如：财务制度核查专家、技术文档调研员）", Required: true},
-			"task":      {Type: schema.String, Desc: "清晰具体的只读调研任务描述与期望返回的要点", Required: true},
-			"max_steps": {Type: schema.Integer, Desc: "子专家最大检索步数（2–5，默认 4）", Required: false},
-		}),
-	})
+	tools = append(tools,
+		&schema.ToolInfo{
+			Name: "delegate_subagent",
+			Desc: "委派一名运行在独立干净上下文窗口中的只读专项调研子专家（防止海量原始文档撑爆主对话上下文）。适合跨多份制度文档/Wiki/网页并行查证与提炼；子专家严格继承当前员工权限且仅允许只读检索，返回精炼结论与出处。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"role":      {Type: schema.String, Desc: "子专家角色名（如：财务制度核查专家、技术文档调研员）", Required: true},
+				"task":      {Type: schema.String, Desc: "清晰具体的只读调研任务描述与期望返回的要点", Required: true},
+				"max_steps": {Type: schema.Integer, Desc: "子专家最大检索步数（2–5，默认 4）", Required: false},
+			}),
+		},
+		&schema.ToolInfo{
+			Name: "generate_image",
+			Desc: "调用企业已配置的生图模型（如 gpt-image-2.6-flare）生成高清配图、课程封面、宣传海报或信息图，自动归档至对象存储与产物库并返回可直接渲染的 Markdown 图片链接。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"prompt":   {Type: schema.String, Desc: "详细的画面描述提示词（含主体、构图、风格、配色与中英文排版说明）", Required: true},
+				"size":     {Type: schema.String, Desc: "图片尺寸：1024x1024（默认方形）、1536x1024（横版封面）、1024x1536（竖版海报）", Required: false},
+				"filename": {Type: schema.String, Desc: "可选保存文件名（如 training_cover.png）", Required: false},
+			}),
+		},
+	)
 
 	if ag.NetworkPolicy != "isolated" {
 		tools = append(tools,
@@ -1472,6 +1483,7 @@ func RightPathToolsCatalog() []RightPathToolSpec {
 		{ID: "todo_write", Label: "结构化任务规划", Category: "规划与技能", Risk: "write", Description: "为复杂多步任务拆解进度清单并在对话流内实时渲染状态卡片"},
 		{ID: "ask_user", Label: "结构化澄清追问", Category: "规划与技能", Risk: "read", Description: "遇到需求歧义时向用户弹出带快捷选项的确认卡片，避免盲猜返工"},
 		{ID: "delegate_subagent", Label: "子专家独立上下文调研", Category: "规划与技能", Risk: "read", Description: "在独立只读上下文窗口中委派专项调研子助手（支持多路并行），仅回传精炼结论防止主上下文膨胀"},
+		{ID: "generate_image", Label: "AI 图像与海报生成", Category: "内容生产", Risk: "write", Description: "调用已配置的生图模型（如 gpt-image-2.6-flare）生成课程封面、宣传海报与配图，自动归档并内联展示"},
 		{ID: "skill_read_file", Label: "企业技能包读取", Category: "规划与技能", Risk: "read", Description: "按需读取已授权 SKILL.md 技能包内的规范手册与脚本"},
 	}
 }

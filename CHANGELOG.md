@@ -11,6 +11,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.207] - 2026-12-14
+
+### Added
+- **第 35 号内置工具 `generate_image` 与图像生成模型（`model_type=image`）支持**：
+  - 新增 `server/internal/drivers/image_gen_tool.go` 及单测，支持 OpenAI 兼容 `/v1/images/generations`（兼容 `b64_json` 与 `url` 双返回，并优雅兼容中继聊天生图），自动将生成高清图片归档至 RustFS/S3 对象存储并写入 `artifacts` 产物库，在对话气泡内直接渲染预览。
+  - 前端「模型管理」新增「生图 (Image)」分类标签页、下拉类型与 `GPT-Image-2.6-Flare (ePhone 生图)` 快捷预设。
+- **对照 RAGFlow / WeKnora 升级文档阅读抽屉（`DocumentPreviewDrawer.tsx`）**：
+  - 新增 **「语义切片 (Chunks)」** 可视化页签，支持按正文/章节检索、纯文本/含图切片筛选、向量化状态徽章、内嵌缩略图预览与一键复制。
+  - 升级 **「多模态归档图集」**，新增按 VLM 说明/OCR 关键词检索、一键复制说明及 **点击放大 Lightbox（左原图 + 右 VLM 视觉语义与 OCR 双栏对照）**。
+
+### Fixed
+- **修复外部精排 `rerank_mode="api"` 静默回退本地重排的缺陷**（`rag_v2_pipeline.go`）：原先仅匹配 `remote`/`auto`，遗漏了前端与智能体实际传递的 `api`，导致配置硅基流动等外部 Rerank 后仍回落至 `local-composite`；修复后实测 `BAAI/bge-reranker-v2-m3` 精准命中重排分达 `0.9998`。
+- **修复思考型 VLM 视觉模型图片理解偶发 `empty VLM content`**（`multimodal_v2.go`）：将 `max_tokens` 提升至 `2048` 并增加 `reasoning_content` 兜底读取。
+- **修复文档自动摘要泄露原始 Markdown 图片语法**：在 `DocumentPreviewDrawer.tsx` 渲染自动摘要前清洗 `![alt](url)` 标记，界面更清爽。
+
 ## [0.1.206] - 2026-12-14
 
 ### Added

@@ -36,7 +36,7 @@ interface Props {
   onReloadGlobal: () => void
 }
 
-type ModelCategory = 'all' | 'chat' | 'embedding' | 'rerank' | 'vlm' | 'audio'
+type ModelCategory = 'all' | 'chat' | 'embedding' | 'rerank' | 'vlm' | 'audio' | 'image'
 
 const CATEGORY_TABS: Array<{ id: ModelCategory; label: string; icon: any }> = [
   { id: 'all', label: '全部', icon: LayoutGrid },
@@ -45,6 +45,7 @@ const CATEGORY_TABS: Array<{ id: ModelCategory; label: string; icon: any }> = [
   { id: 'rerank', label: 'ReRank', icon: Filter },
   { id: 'vlm', label: '视觉', icon: ImageIcon },
   { id: 'audio', label: '语音', icon: Volume2 },
+  { id: 'image', label: '生图', icon: Sparkles },
 ]
 
 const ICON_STYLE: Record<string, { bg: string; fg: string; icon: any; label: string }> = {
@@ -53,10 +54,12 @@ const ICON_STYLE: Record<string, { bg: string; fg: string; icon: any; label: str
   rerank: { bg: 'bg-[#FEF3C7]', fg: 'text-[#D97706]', icon: Filter, label: 'ReRank' },
   vlm: { bg: 'bg-[#FEECEF]', fg: 'text-[#E11D48]', icon: ImageIcon, label: '视觉' },
   audio: { bg: 'bg-[#ECFDF5]', fg: 'text-[#0B7A56]', icon: Volume2, label: '语音' },
+  image: { bg: 'bg-[#FFF1F2]', fg: 'text-[#DB2777]', icon: ImageIcon, label: '生图' },
 }
 
 const PROVIDER_PRESETS = [
   { label: 'DeepSeek V4.1 Flash (多模态对话)', base_url: 'https://api.ephone.ai/v1', model_id: 'deepseek-v4.1-flash', type: 'chat' as const, ctx: 128000, vision: true, inP: '0.14', outP: '0.28' },
+  { label: 'GPT-Image-2.6-Flare (ePhone 生图)', base_url: 'https://api.ephone.ai/v1', model_id: 'gpt-image-2.6-flare', type: 'image' as const, ctx: 8192, vision: false, inP: '0.00', outP: '0.00' },
   { label: 'DeepSeek 官方 Chat', base_url: 'https://api.deepseek.com/v1', model_id: 'deepseek-chat', type: 'chat' as const, ctx: 128000, vision: false, inP: '0.27', outP: '1.10' },
   { label: '通义千问 Qwen3-Max (阿里百炼)', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model_id: 'qwen-max', type: 'chat' as const, ctx: 128000, vision: false, inP: '0.35', outP: '1.40' },
   { label: '智谱 GLM-4-Flash', base_url: 'https://open.bigmodel.cn/api/paas/v4', model_id: 'glm-4-flash', type: 'chat' as const, ctx: 128000, vision: false, inP: '0.02', outP: '0.02' },
@@ -149,7 +152,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   const [showModal, setShowModal] = useState(false)
   const [editingModel, setEditingModel] = useState<ModelItem | null>(null)
   const [mName, setMName] = useState('')
-  const [mType, setMType] = useState<'chat' | 'embedding' | 'rerank' | 'vlm' | 'audio'>('chat')
+  const [mType, setMType] = useState<'chat' | 'embedding' | 'rerank' | 'vlm' | 'audio' | 'image'>('chat')
   const [mBase, setMBase] = useState('https://api.ephone.ai/v1')
   const [mModelId, setMModelId] = useState('')
   const [mKey, setMKey] = useState('')
@@ -184,6 +187,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
       rerank: 0,
       vlm: 0,
       audio: 0,
+      image: 0,
     }
     for (const m of models) {
       const t = (m.model_type || 'chat') as ModelCategory
@@ -922,6 +926,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                     <option value="rerank">重排模型 (ReRank)</option>
                     <option value="vlm">视觉多模态 (VLM)</option>
                     <option value="audio">语音识别 (Audio / ASR)</option>
+                    <option value="image">图像生成 (Image Gen)</option>
                   </select>
                 </div>
                 <div>

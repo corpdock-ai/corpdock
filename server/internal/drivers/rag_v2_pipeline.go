@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"regexp"
@@ -239,11 +240,13 @@ func (r *CompositeReranker) RerankWithMode(
 		return out, "off", nil
 	}
 
-	// 1. Try Remote Cross-Encoder API when mode == "remote" or "auto"
-	if mode == "remote" || mode == "auto" {
+	// 1. Try Remote Cross-Encoder API when mode == "remote", "api", "auto", or empty
+	if mode == "remote" || mode == "api" || mode == "auto" || mode == "" {
 		if baseURL, apiKey, modelName, ok := r.resolveRemoteRerankModel(ctx, rerankModelID); ok {
 			if apiScores, rErr := callRemoteRerankScores(ctx, baseURL, apiKey, modelName, query, candidates); rErr == nil && len(apiScores) > 0 {
 				return blendCompositeScores(candidates, apiScores, 0.65), "remote:" + modelName, nil
+			} else if rErr != nil {
+				log.Printf("[rerank] remote rerank (%s) failed: %v; falling back to local-composite", modelName, rErr)
 			}
 		}
 	}
