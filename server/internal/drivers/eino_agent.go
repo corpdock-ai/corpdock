@@ -937,16 +937,32 @@ func (e *EinoAgentEngine) loadUserDepartments(ctx context.Context, userID string
 	depts := []string{"dept-root"}
 	seen := map[string]bool{"dept-root": true}
 	var deptID *string
-	if err := e.store.Pool.QueryRow(ctx, `SELECT department_id FROM users WHERE id=$1`, userID).Scan(&deptID); err == nil && deptID != nil && *deptID != "" {
-		cur := *deptID
-		for hop := 0; hop < 6 && cur != "" && !seen[cur]; hop++ {
-			depts = append(depts, cur)
-			seen[cur] = true
-			var parent *string
-			if e.store.Pool.QueryRow(ctx, `SELECT parent_id FROM departments WHERE id=$1`, cur).Scan(&parent) != nil || parent == nil {
-				break
+	var role string
+	if err := e.store.Pool.QueryRow(ctx, `SELECT department_id, COALESCE(role,'member') FROM users WHERE id=$1`, userID).Scan(&deptID, &role); err == nil {
+		if strings.EqualFold(strings.TrimSpace(role), "super_admin") {
+			if rows, rErr := e.store.Pool.Query(ctx, `SELECT id FROM departments`); rErr == nil {
+				for rows.Next() {
+					var id string
+					if rows.Scan(&id) == nil && id != "" && !seen[id] {
+						depts = append(depts, id)
+						seen[id] = true
+					}
+				}
+				rows.Close()
 			}
-			cur = *parent
+			return depts
+		}
+		if deptID != nil && *deptID != "" {
+			cur := *deptID
+			for hop := 0; hop < 6 && cur != "" && !seen[cur]; hop++ {
+				depts = append(depts, cur)
+				seen[cur] = true
+				var parent *string
+				if e.store.Pool.QueryRow(ctx, `SELECT parent_id FROM departments WHERE id=$1`, cur).Scan(&parent) != nil || parent == nil {
+					break
+				}
+				cur = *parent
+			}
 		}
 	}
 	return depts

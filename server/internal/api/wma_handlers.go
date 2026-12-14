@@ -1031,6 +1031,9 @@ func (s *Server) handleSearchKB(w http.ResponseWriter, r *http.Request) {
 			"enforced": body.UserDeptIDs,
 		})
 	}
+	if p.IsSuperAdmin() && len(body.UserDeptIDs) == 0 && strings.TrimSpace(body.DeptID) == "" {
+		body.UserDeptIDs = s.loadAllDepartmentIDs(r.Context())
+	}
 	if !p.IsSuperAdmin() && len(body.KBIDs) > 0 {
 		safeKBs := make([]string, 0, len(body.KBIDs))
 		for _, kid := range body.KBIDs {

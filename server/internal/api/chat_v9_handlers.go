@@ -480,13 +480,9 @@ func (s *Server) handlePortalOverview(w http.ResponseWriter, r *http.Request) {
 	var depts []string
 	if !p.IsSuperAdmin() {
 		depts = p.DeptChain
+	} else if deptID == "" {
+		depts = s.loadAllDepartmentIDs(r.Context())
 	} else {
-		if deptID == "" {
-			deptID = p.DepartmentID
-		}
-		if deptID == "" {
-			deptID = "dept-root"
-		}
 		depts = []string{deptID}
 		if deptID != "dept-root" {
 			depts = append(depts, "dept-root")

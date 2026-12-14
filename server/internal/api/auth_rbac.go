@@ -429,6 +429,27 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 	return p, true
 }
 
+func (s *Server) loadAllDepartmentIDs(ctx context.Context) []string {
+	depts := []string{"dept-root"}
+	seen := map[string]bool{"dept-root": true}
+	if s.store == nil || s.store.Pool == nil {
+		return depts
+	}
+	rows, err := s.store.Pool.Query(ctx, `SELECT id FROM departments`)
+	if err != nil {
+		return depts
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && id != "" && !seen[id] {
+			depts = append(depts, id)
+			seen[id] = true
+		}
+	}
+	return depts
+}
+
 func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions || isPublicAuthExemptPath(r.URL.Path) || isPublicStorageDownloadRequest(r) ||
