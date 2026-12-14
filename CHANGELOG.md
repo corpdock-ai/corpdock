@@ -11,6 +11,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.211] - 2026-12-15
+
+### Security
+- **全量 API 越权与 IDOR 深度加固（Go 后端安全闭环）**：
+  - 修复 `rag_v4_handlers.go` 与 `rag_v8_handlers.go` 中切片列表/编辑/删除及 FAQ 条目更新遗漏 `canAccessKB` / `kb_id` 归属与 `RowsAffected()==0` 校验的跨部门切片 IDOR 漏洞。
+  - 修复 `eval_handlers.go` 评测台权限越权：禁止非超管指定 `TestUserID` 伪造他人/超管身份执行用例，补齐 `canAccessEvalSuite` 与 `canAccessAgent` 跨部门校验。
+  - 封堵插件连通测试密钥外泄与 SSRF：将 `/api/v1/rag/rerank/test`、`/api/v1/rag/ragflow/test`、`/api/v1/graph/lightrag/test` 严格收口为 `super_admin` 专属，更改 `BaseURL` 时禁止复用库内加密密钥，并补齐 LightRAG SSRF 端点校验。
+  - 加固 HITL 审批与工作台边界：`handleListApprovals` / `handleApprovalDecision` / `handleBatchApprovalDecision` 强制按本部门隔离并严禁部门主管自行审批本人发起的提额/高危申请；`handleUpdateKB` / `handleCreateWikiSpace` 补齐 `resolveManagedDeptScope` 防止部门范围放大，禁止将受限部门 Wiki 同步至全员知识库；按智能体/部门边界收紧定时任务、网页嵌入渠道、通知中心、连接器统计、快捷指令及个人记忆 SQL 隔离。
+
+### Fixed
+- **RustFS 多模态提取图片垃圾回收零泄漏（`rag_v4_handlers.go` / `rag_v8_handlers.go`）**：删除单个文档、批量删除或删除整个知识库时，自动从 `kb_documents.raw_markdown` 与 `kb_chunks.image_object_key` 回收全部 `kb-images/{batchID}/...` 提取图对象，彻底消除对象存储孤儿文件累积。
+- **中文企业 GBK/GB18030 CSV 入库崩溃与空白幽灵文档修复（`text_decode.go` / `v3_handlers.go`）**：新增 `DecodeTextBytesToUTF8` 自动识别并无损转码 UTF-8 BOM、UTF-16 LE/BE 及 Windows Excel 默认导出的 GB18030/GBK 文本并剥离 `\x00`，彻底解决 PostgreSQL `SQLSTATE 22021` 500 报错；拦截 0 字节与纯空白上传文件返回清晰 `400`。
+- **LLM 伪 XML 工具调用泄漏自动纠偏（`agent_resilience.go` / `eino_agent.go`）**：新增 `DetectLeakedPseudoToolCall` 自动捕获 `<kb_search">...` / `<function_calls><invoke...` 等畸形文本泄漏并触发原生 Function Calling 重试恢复。
+- **生图产件行内展示鉴权修复（`auth_rbac.go`）**：将 `generated-images/` 纳入 `isPublicInlineStorageKey` 安全白名单（仅限 `inline=1` 且阻断路径穿越与 SVG 活跃内容），解决 `generate_image` 生成海报在对话流中偶发 `401` 裂图问题。
+- **文档自动摘要与 Contextual Retrieval 噪声净化（`rag_v2_pipeline.go` / `rag_chunker.go` / `DocumentPreviewDrawer.tsx`）**：生成文档摘要与切片上下文头前剥离 Markdown 图片标签与截断 URL，消除预览卡片与检索片段中的脏链接。
+- **前端多端布局与交互细节修复**：
+  - 修复手机（`390×844`）与平板（`768×1024`）视口下单行对话顶栏模型选择器遮挡通知铃铛与能力图标的问题；收口 `CommandPaletteModal` 右侧提示词挤压、以及普通成员视角下 `⌘K` / 设置页 / 连接器卡片的管理员按钮暴露。
+  - 修复 `WikiPage` 双链预处理器误转换反引号与围栏代码块内 `[[...]]` 语法的问题（抽离 `web/src/lib/wikiLinks.ts` 并新增单元测试）。
+  - 为待审批抽屉、知识库权限审计矩阵、知识盲区雷达与企坞小助手统一补齐 `Escape` 键与遮罩层关闭支持；修复重解析 `/reparse` 忽略自定义 `parser_engine` 与空白 FAQ 残留幽灵文档。
+
+### Performance & UX
+- **RAG 多跳召回精度与长尾延迟大幅优化（`rag_v2_pipeline.go` / `pg_knowledge.go` / `embedding_cache.go` / `rag_reranker.go`）**：
+  - 升级中英文关键词提取与 `OR to_tsquery`、扩大重排候选池（20 → 30）、引入零 LLM 复合问句拆分与多路向量轮询交错融合、单 SQL `unnest` 术语覆盖及小批次（≤4）Embedding 细粒度缓存；在 CMRC2018 + RGB 基准集实测中 Recall@1 提升至 **98.18%**（Doc MRR **1.0000**），150 篇多跳强干扰库 Joint@10 达 **98.67%**。
+  - 新增共享连接池 `rerankHTTPClient`（10s/8s 首包超时）并为查询级 Embedding 设定 10s 快超时 + 瞬断自动重试 1 次，将冷启动并发压测 `p95` 长尾从 `30.5s` 降至 **`1.3s–1.6s`**。
+- **知识库图文画廊与文件中心体验升级（`KBImageGalleryPanel.tsx` / `AssetsPage.tsx` / `workspace_ux_handlers.go`）**：
+  - 知识库图文画廊升级为双栏视觉检查器（缩放原图 + 完整 VLM/OCR 解读放宽至 2000 字无截断 + 键盘切图 + 来源跳转）；文件中心图片产件卡片新增带鉴权自动释放内存的实时缩略图预览。
+- **同步全栈版本号至 `v0.1.211`**，通过 Go 全量 `go test -race`（9/9 包 0 竞态）、前端 `128/128` 单元测试与连续 5 波多小时浸泡压测。
+
 ## [0.1.210] - 2026-12-14
 
 ### Added
