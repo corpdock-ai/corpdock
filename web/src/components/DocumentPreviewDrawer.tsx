@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import { KBDocDetailItem, KBDocRevisionItem, apiJSON } from '../lib/api'
-import { humanizeParserLabel } from '../lib/parserLabel'
+import { describeParserChannel } from '../lib/parserLabel'
 import { computeLineDiff } from '../lib/textDiff'
 import RichMarkdown from './RichMarkdown'
 
@@ -177,14 +177,17 @@ export default function DocumentPreviewDrawer({
                 <h3 className="truncate text-sm font-semibold text-[#1D2129]">
                   {doc?.filename || '加载文档中...'}
                 </h3>
-                {doc?.parser_used && (
-                  <span
-                    className="shrink-0 rounded bg-[#F5F6F8] px-2 py-0.5 text-[10px] text-[#4E5969]"
-                    title={doc.parser_used}
-                  >
-                    {humanizeParserLabel(doc.parser_used)}
-                  </span>
-                )}
+                {doc?.parser_used && (() => {
+                  const ch = describeParserChannel(doc.parser_used, doc.parser_trace)
+                  return (
+                    <span
+                      className={`shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-medium ${ch.badgeClass}`}
+                      title={ch.tooltip}
+                    >
+                      {ch.isFallback ? `⚠ ${ch.label}` : ch.label}
+                    </span>
+                  )
+                })()}
               </div>
               {doc && (
                 <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[11px] text-[#86909C]">
@@ -395,6 +398,23 @@ export default function DocumentPreviewDrawer({
             </button>
           </div>
         </div>
+
+        {/* Fallback diagnostics banner when configured engine failed and fell back */}
+        {doc?.parser_trace?.fallback && (() => {
+          const ch = describeParserChannel(doc.parser_used, doc.parser_trace)
+          return (
+            <div className="border-b border-amber-200 bg-amber-50/90 px-6 py-2.5 text-xs text-amber-900">
+              <span className="font-semibold">
+                ⚠ 解析渠道已自动回退：原配置「{ch.requestedLabel || doc.parser_trace?.fallback_from || '指定引擎'}」失败，已改用「{ch.label.replace(/^回退→/, '')}」完成解析。
+              </span>
+              {ch.fallbackReason && (
+                <span className="ml-2 break-all font-mono text-[11px] text-amber-800">
+                  原因：{ch.fallbackReason}
+                </span>
+              )}
+            </div>
+          )
+        })()}
 
         {/* Policy Owner & Review Expiry Governance Bar */}
         {doc && showGovBar && (

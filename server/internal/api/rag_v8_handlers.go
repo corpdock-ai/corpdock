@@ -1163,6 +1163,7 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 	pgk, isPG := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	var md string
 	parserUsed := s.registry.Parser.Name()
+	var parseTrace drivers.ParseTrace
 	var parsedImages []core.ParsedImageAsset
 	if dr, ok := s.registry.Parser.(*drivers.WeKnoraDocReaderParser); ok {
 		kbCfg := drivers.DefaultKBFullConfig()
@@ -1187,6 +1188,7 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 		}
 		md = rich.Markdown
 		parserUsed = rich.EngineUsed
+		parseTrace = rich.Trace
 		parsedImages = rich.Images
 	} else {
 		md, err = s.registry.Parser.ParseToMarkdown(r.Context(), filename, bytes.NewReader(rawBytes))
@@ -1194,12 +1196,18 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "重新解析失败: " + err.Error()})
 			return
 		}
+		parseTrace = drivers.ParseTrace{RequestedEngine: parserUsed, ActualEngine: parserUsed}
+	}
+
+	traceBytes, _ := json.Marshal(parseTrace)
+	if len(traceBytes) == 0 {
+		traceBytes = []byte("{}")
 	}
 
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM kb_chunks WHERE doc_id=$1`, docID)
 	_, err = s.store.Pool.Exec(r.Context(), `
-		UPDATE kb_documents SET raw_markdown=$3, parser_used=$4, status='indexing' WHERE id=$1 AND kb_id=$2
-	`, docID, kbID, md, parserUsed)
+		UPDATE kb_documents SET raw_markdown=$3, parser_used=$4, parser_trace=$5::jsonb, status='indexing' WHERE id=$1 AND kb_id=$2
+	`, docID, kbID, md, parserUsed, string(traceBytes))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -1215,11 +1223,12 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 		chunkCount = cnt
 	}
 	s.audit(r.Context(), r, "reparse_kb_doc", "kb_document", docID, map[string]any{
-		"kb_id": kbID, "filename": filename, "parser": parserUsed, "chunks": chunkCount, "images": len(parsedImages),
+		"kb_id": kbID, "filename": filename, "parser": parserUsed, "parser_trace": parseTrace, "chunks": chunkCount, "images": len(parsedImages),
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"id": docID, "kb_id": kbID, "filename": filename, "parser": parserUsed,
-		"chars": len([]rune(md)), "chunks": chunkCount, "chunk_count": chunkCount,
+		"id": docID, "kb_id": kbID, "filename": filename, "parser": parserUsed, "parser_used": parserUsed,
+		"parser_trace": parseTrace,
+		"chars":        len([]rune(md)), "chunks": chunkCount, "chunk_count": chunkCount,
 		"images": len(parsedImages), "images_count": len(parsedImages), "status": "indexed",
 	})
 }

@@ -11,6 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.206] - 2026-12-14
+
+### Added
+- **MinerU Cloud v4 与 PaddleOCR-VL Cloud 原生直连及透明解析渠道追踪**：
+  - **MinerU Cloud v4 Go 原生客户端**（`server/internal/drivers/mineru_cloud.go`）：完整落地预签名 OSS 批量申请（`POST /api/v4/file-urls/batch`）→ 原始二进制 `PUT` 上传 → 状态轮询（`GET /api/v4/extract-results/batch/{batch_id}`）→ ZIP 结果解压提取 Markdown 并自动将插图归档至对象存储（RustFS/S3）且重写引用链接。
+  - **PaddleOCR-VL Cloud Go 原生客户端**（`server/internal/drivers/paddleocr_vl_cloud.go`）：默认直连百度飞桨 AI Studio 异步作业接口（`https://paddleocr.aistudio-app.com/api/v2/ocr/jobs`，支持 PDF 与常见图片），同步兼容自定义 `/layout-parsing` 端点，自动解析 JSONL 多页 Markdown 并归档内嵌图片。
+  - **透明解析渠道与失败回退诊断（Migration `022_kb_doc_parser_trace.sql`）**：为 `kb_documents` 新增 `parser_trace` JSONB 列，全程记录 `requested_engine`、`actual_engine`、`fallback`、`fallback_from`、`fallback_reason`、`duration_ms`、`model_version` 与 `batch_id`；当云端或专用解析引擎失败时优雅回退至内置 `DocReader` 并保留精确报错原因。
+  - **全链路前端渠道徽章**：在批量上传队列、文档卡片/表格视图、重解析通知与文档阅读抽屉中以分色徽章清晰展示真实解析渠道（`MinerU Cloud` 紫色、`PaddleOCR Cloud` 粉色、`OpenDataLoader` 靛蓝、`DocReader 内置` 灰色），回退时展示琥珀黄警告徽章与详细排障横幅。
+- **RAG 引用体验升级**：
+  - 支持交互式行内引用角标（点击定位来源抽屉与对应切片）、同文档重复引用智能聚合以及自动裁剪未被引用的候选切片并重新顺排编号。
+
 ## [0.1.205] - 2026-12-14
 
 ### Added

@@ -91,10 +91,24 @@ type DocParseOptions struct {
 	ASRPrompt    string
 }
 
+// ParseTrace records transparent channel diagnostics for every parsed document
+// (which engine was requested, which engine actually succeeded, and why any fallback happened).
+type ParseTrace struct {
+	RequestedEngine string `json:"requested_engine,omitempty"`
+	ActualEngine    string `json:"actual_engine,omitempty"`
+	Fallback        bool   `json:"fallback,omitempty"`
+	FallbackFrom    string `json:"fallback_from,omitempty"`
+	FallbackReason  string `json:"fallback_reason,omitempty"`
+	DurationMs      int64  `json:"duration_ms,omitempty"`
+	ModelVersion    string `json:"model_version,omitempty"`
+	BatchID         string `json:"batch_id,omitempty"`
+}
+
 // ParseRichResult returns Markdown + every extracted/uploaded image asset (archived in ObjectStore).
 type ParseRichResult struct {
 	Markdown   string                  `json:"markdown"`
 	EngineUsed string                  `json:"engine_used"`
+	Trace      ParseTrace              `json:"trace"`
 	Images     []core.ParsedImageAsset `json:"images,omitempty"`
 }
 
@@ -102,14 +116,21 @@ type ParseRichResult struct {
 // standalone WeKnora DocReader gRPC microservice (wechatopenai/weknora-docreader).
 // It streams parsed Markdown + extracted images via ReadStream, archives images
 // into CorpDock's active ObjectStore (RustFS / Aliyun OSS / Tencent COS / AWS S3),
+// supports native MinerU Cloud v4 parsing with explicit fallback diagnostics,
 // and optionally runs VLM caption+OCR / Audio ASR enrichment.
 type WeKnoraDocReaderParser struct {
-	DefaultAddr string
-	AuthToken   string
-	Store       *db.Store
-	Vault       *crypto.Vault
-	ObjectStore core.ObjectStore
-	Multimodal  core.MultimodalProcessor
+	DefaultAddr           string
+	AuthToken             string
+	Store                 *db.Store
+	Vault                 *crypto.Vault
+	ObjectStore           core.ObjectStore
+	Multimodal            core.MultimodalProcessor
+	MinerUCloudBaseURL    string
+	MinerUHTTPClient      *http.Client
+	MinerUPollInterval    time.Duration
+	PaddleOCRCloudURL     string
+	PaddleOCRHTTPClient   *http.Client
+	PaddleOCRPollInterval time.Duration
 }
 
 func NewWeKnoraDocReaderParser(addr, authToken string, store *db.Store, objStore core.ObjectStore) *WeKnoraDocReaderParser {
@@ -309,6 +330,7 @@ func (w *WeKnoraDocReaderParser) ParseToMarkdown(ctx context.Context, filename s
 
 // ParseRich executes full multi-engine parsing + RustFS image archiving + optional VLM image captioning/OCR + Audio ASR.
 func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string, content io.Reader, opts DocParseOptions) (*ParseRichResult, error) {
+	started := time.Now()
 	data, err := io.ReadAll(io.LimitReader(content, 50<<20))
 	if err != nil {
 		return nil, fmt.Errorf("read upload bytes: %w", err)
@@ -317,6 +339,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	if ext == "" {
 		ext = "txt"
 	}
+	selectedEngine := pickEngineForExt(ext, opts)
 
 	// 1. Audio files -> OpenAI-compatible ASR (Whisper / SenseVoice)
 	if isAudioExt(ext) {
@@ -324,7 +347,15 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			transcript, aErr := w.Multimodal.TranscribeAudio(ctx, opts.ASRModelID, filename, data, opts.ASRLanguage, opts.ASRPrompt)
 			if aErr == nil && strings.TrimSpace(transcript) != "" {
 				md := fmt.Sprintf("# 音频转写：%s\n\n%s\n", filepath.Base(filename), transcript)
-				return &ParseRichResult{Markdown: md, EngineUsed: "asr-whisper"}, nil
+				return &ParseRichResult{
+					Markdown:   md,
+					EngineUsed: "asr-whisper",
+					Trace: ParseTrace{
+						RequestedEngine: "asr-whisper",
+						ActualEngine:    "asr-whisper",
+						DurationMs:      time.Since(started).Milliseconds(),
+					},
+				}, nil
 			}
 			if aErr != nil {
 				return nil, fmt.Errorf("音频转写失败: %w", aErr)
@@ -334,7 +365,8 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	}
 
 	// 2. Standalone image uploads -> Archive in RustFS + VLM Caption/OCR (or DocReader OCR)
-	if isImageExt(ext) {
+	// Skip into multi-engine routing when user explicitly selected mineru_cloud or paddleocr_vl_cloud for images.
+	if isImageExt(ext) && selectedEngine != "mineru_cloud" && selectedEngine != "paddleocr_vl_cloud" {
 		batchID := uuid.NewString()[:8]
 		mt := mimeForExt(ext)
 		imgAsset := core.ParsedImageAsset{
@@ -355,6 +387,8 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			sections = append(sections, fmt.Sprintf("![%s](%s)", filepath.Base(filename), imgAsset.PublicURL))
 		}
 		engineUsed := "simple-image"
+		var fallback bool
+		var fallbackFrom, fallbackReason string
 		if opts.EnableVLM && w.Multimodal != nil {
 			capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, mt, data, opts.VLMPipeline, opts.VLMPrompt)
 			if vErr == nil {
@@ -367,6 +401,10 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				if ocrText != "" {
 					sections = append(sections, "## 图片文字提取 (OCR)\n"+ocrText)
 				}
+			} else {
+				fallback = true
+				fallbackFrom = "vlm"
+				fallbackReason = vErr.Error()
 			}
 		}
 		// If VLM wasn't enabled or failed, try DocReader built-in OCR as graceful fallback
@@ -382,19 +420,42 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		return &ParseRichResult{
 			Markdown:   strings.Join(sections, "\n\n"),
 			EngineUsed: engineUsed,
-			Images:     []core.ParsedImageAsset{imgAsset},
+			Trace: ParseTrace{
+				RequestedEngine: firstNonEmpty(fallbackFrom, engineUsed),
+				ActualEngine:    engineUsed,
+				Fallback:        fallback,
+				FallbackFrom:    fallbackFrom,
+				FallbackReason:  fallbackReason,
+				DurationMs:      time.Since(started).Milliseconds(),
+			},
+			Images: []core.ParsedImageAsset{imgAsset},
 		}, nil
 	}
 
 	// 3. Pick engine by per-KB rules
-	selectedEngine := pickEngineForExt(ext, opts)
 	if selectedEngine == "simple" {
 		switch ext {
 		case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
-			return &ParseRichResult{Markdown: string(data), EngineUsed: "simple"}, nil
+			return &ParseRichResult{
+				Markdown:   string(data),
+				EngineUsed: "simple",
+				Trace: ParseTrace{
+					RequestedEngine: "simple",
+					ActualEngine:    "simple",
+					DurationMs:      time.Since(started).Milliseconds(),
+				},
+			}, nil
 		case "html", "htm":
 			_, htmlMD := CleanHTMLToMarkdown(string(data))
-			return &ParseRichResult{Markdown: htmlMD, EngineUsed: "simple"}, nil
+			return &ParseRichResult{
+				Markdown:   htmlMD,
+				EngineUsed: "simple",
+				Trace: ParseTrace{
+					RequestedEngine: "simple",
+					ActualEngine:    "simple",
+					DurationMs:      time.Since(started).Milliseconds(),
+				},
+			}, nil
 		}
 		selectedEngine = "builtin"
 	}
@@ -409,7 +470,15 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				defer resp.Body.Close()
 				if resp.StatusCode == http.StatusOK {
 					if b, rErr := io.ReadAll(resp.Body); rErr == nil && strings.TrimSpace(string(b)) != "" {
-						return &ParseRichResult{Markdown: string(b), EngineUsed: active}, nil
+						return &ParseRichResult{
+							Markdown:   string(b),
+							EngineUsed: active,
+							Trace: ParseTrace{
+								RequestedEngine: active,
+								ActualEngine:    active,
+								DurationMs:      time.Since(started).Milliseconds(),
+							},
+						}, nil
 					}
 				}
 			}
@@ -417,27 +486,123 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	}
 
 	addr := normalizeGRPCAddr(rawEndpoint)
-	grpcEngine := selectedEngine
-	if grpcEngine == "" || grpcEngine == "weknora-docreader" || grpcEngine == "anydoc" {
-		grpcEngine = "builtin"
+	var md string
+	var images []core.ParsedImageAsset
+	var engineUsed string
+	trace := ParseTrace{
+		RequestedEngine: selectedEngine,
 	}
-	md, images, grpcErr := w.parseViaGRPC(ctx, addr, filename, ext, data, grpcEngine)
-	if grpcErr != nil {
-		// Graceful fallback to builtin if a specialized engine (e.g. opendataloader / mineru) failed
-		if grpcEngine != "builtin" {
-			if fbMD, fbImgs, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin"); fbErr == nil {
-				md, images, grpcErr = fbMD, fbImgs, nil
-				grpcEngine = "builtin (fallback)"
+
+	// 3a. Native MinerU Cloud v4 integration (pre-signed OSS upload -> poll -> ZIP extract)
+	if selectedEngine == "mineru_cloud" {
+		overrides := w.buildOverridesMap(ctx)
+		mMD, mImgs, batchID, modelVer, mErr := w.parseViaMinerUCloud(ctx, overrides["mineru_cloud_api_key"], filename, ext, data)
+		if mErr == nil {
+			md = mMD
+			images = mImgs
+			engineUsed = "mineru_cloud"
+			trace.ActualEngine = "mineru_cloud"
+			trace.ModelVersion = modelVer
+			trace.BatchID = batchID
+			log.Printf("[docreader] mineru_cloud parsed %s ok (batch=%s, model=%s, chars=%d, images=%d, ms=%d)",
+				filename, batchID, modelVer, len([]rune(md)), len(images), time.Since(started).Milliseconds())
+		} else {
+			log.Printf("[docreader] mineru_cloud failed for %s: %v; falling back to builtin", filename, mErr)
+			fbMD, fbImgs, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin")
+			if fbErr != nil {
+				return nil, fmt.Errorf("MinerU Cloud 解析失败 (%v)，且回退内置解析也失败 (%w)", mErr, fbErr)
 			}
+			md = fbMD
+			images = fbImgs
+			engineUsed = "weknora-docreader:builtin (fallback<-mineru_cloud)"
+			trace.ActualEngine = "weknora-docreader:builtin"
+			trace.Fallback = true
+			trace.FallbackFrom = "mineru_cloud"
+			trace.FallbackReason = mErr.Error()
+			trace.BatchID = batchID
+			trace.ModelVersion = modelVer
 		}
-	}
-	if grpcErr != nil {
-		// Plain-text UTF-8 fallback ONLY when gRPC service is unreachable in unit tests / dev
-		switch ext {
-		case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
-			return &ParseRichResult{Markdown: string(data), EngineUsed: "simple-fallback"}, nil
+	} else if selectedEngine == "paddleocr_vl_cloud" {
+		// 3b. Native Baidu AI Studio PaddleOCR-VL Cloud integration (async jobs API / sync layout-parsing)
+		overrides := w.buildOverridesMap(ctx)
+		pMD, pImgs, jobID, modelVer, pErr := w.parseViaPaddleOCRVLCloud(
+			ctx,
+			overrides["paddleocr_vl_cloud_api_key"],
+			overrides["paddleocr_vl_model"],
+			filename,
+			ext,
+			data,
+		)
+		if pErr == nil {
+			md = pMD
+			images = pImgs
+			engineUsed = "paddleocr_vl_cloud"
+			trace.ActualEngine = "paddleocr_vl_cloud"
+			trace.ModelVersion = modelVer
+			trace.BatchID = jobID
+			log.Printf("[docreader] paddleocr_vl_cloud parsed %s ok (job=%s, model=%s, chars=%d, images=%d, ms=%d)",
+				filename, jobID, modelVer, len([]rune(md)), len(images), time.Since(started).Milliseconds())
+		} else {
+			log.Printf("[docreader] paddleocr_vl_cloud failed for %s: %v; falling back to builtin", filename, pErr)
+			fbMD, fbImgs, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin")
+			if fbErr != nil {
+				return nil, fmt.Errorf("PaddleOCR-VL Cloud 解析失败 (%v)，且回退内置解析也失败 (%w)", pErr, fbErr)
+			}
+			md = fbMD
+			images = fbImgs
+			engineUsed = "weknora-docreader:builtin (fallback<-paddleocr_vl_cloud)"
+			trace.ActualEngine = "weknora-docreader:builtin"
+			trace.Fallback = true
+			trace.FallbackFrom = "paddleocr_vl_cloud"
+			trace.FallbackReason = pErr.Error()
+			trace.BatchID = jobID
+			trace.ModelVersion = modelVer
 		}
-		return nil, fmt.Errorf("WeKnora DocReader (%s, engine=%s) 解析 %s 失败: %w", addr, grpcEngine, filename, grpcErr)
+	} else {
+		grpcEngine := selectedEngine
+		if grpcEngine == "" || grpcEngine == "weknora-docreader" || grpcEngine == "anydoc" {
+			grpcEngine = "builtin"
+		}
+		trace.RequestedEngine = grpcEngine
+		var grpcErr error
+		md, images, grpcErr = w.parseViaGRPC(ctx, addr, filename, ext, data, grpcEngine)
+		if grpcErr != nil {
+			// Graceful fallback to builtin if a specialized engine (e.g. opendataloader / mineru / paddleocr_vl_cloud) failed
+			if grpcEngine != "builtin" {
+				log.Printf("[docreader] engine %s failed for %s: %v; falling back to builtin", grpcEngine, filename, grpcErr)
+				if fbMD, fbImgs, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin"); fbErr == nil {
+					md, images = fbMD, fbImgs
+					engineUsed = fmt.Sprintf("weknora-docreader:builtin (fallback<-%s)", grpcEngine)
+					trace.ActualEngine = "weknora-docreader:builtin"
+					trace.Fallback = true
+					trace.FallbackFrom = grpcEngine
+					trace.FallbackReason = grpcErr.Error()
+					grpcErr = nil
+				}
+			}
+		} else {
+			engineUsed = fmt.Sprintf("weknora-docreader:%s", grpcEngine)
+			trace.ActualEngine = engineUsed
+		}
+		if grpcErr != nil {
+			// Plain-text UTF-8 fallback ONLY when gRPC service is unreachable in unit tests / dev
+			switch ext {
+			case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
+				return &ParseRichResult{
+					Markdown:   string(data),
+					EngineUsed: "simple-fallback",
+					Trace: ParseTrace{
+						RequestedEngine: grpcEngine,
+						ActualEngine:    "simple-fallback",
+						Fallback:        true,
+						FallbackFrom:    grpcEngine,
+						FallbackReason:  grpcErr.Error(),
+						DurationMs:      time.Since(started).Milliseconds(),
+					},
+				}, nil
+			}
+			return nil, fmt.Errorf("WeKnora DocReader (%s, engine=%s) 解析 %s 失败: %w", addr, grpcEngine, filename, grpcErr)
+		}
 	}
 
 	// 4. Optional VLM Multimodal enrichment for embedded PDF/DOCX/PPTX images!
@@ -479,9 +644,11 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		}
 	}
 
+	trace.DurationMs = time.Since(started).Milliseconds()
 	return &ParseRichResult{
 		Markdown:   md,
-		EngineUsed: fmt.Sprintf("weknora-docreader:%s", grpcEngine),
+		EngineUsed: engineUsed,
+		Trace:      trace,
 		Images:     images,
 	}, nil
 }

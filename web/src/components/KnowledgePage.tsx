@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { humanizeParserLabel, humanizeRerankMode } from '../lib/parserLabel'
+import { describeParserChannel, humanizeRerankMode, pickExpectedEngineLabel } from '../lib/parserLabel'
 import { paginateItems } from '../lib/pagination'
 import { ActionMenu, OrgPickerField, Pagination, SearchableSelect } from './ui'
 import ArtifactFileIcon from './ArtifactFileIcon'
@@ -283,7 +283,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
     }
   }
   const [uploadQueue, setUploadQueue] = useState<
-    Array<{ name: string; status: 'pending' | 'uploading' | 'done' | 'error'; detail?: string }>
+    Array<{ name: string; status: 'pending' | 'uploading' | 'done' | 'error'; detail?: string; fallback?: boolean; fallbackReason?: string }>
   >([])
   const fileInputRef = useRef<HTMLInputElement>(null)
   const zipImportInputRef = useRef<HTMLInputElement>(null)
@@ -468,8 +468,11 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
     try {
       for (let idx = 0; idx < list.length; idx++) {
         const file = list[idx]
+        const expectedChannel = pickExpectedEngineLabel(file.name, selectedKB.parser_engine_rules)
         setUploadQueue((prev) =>
-          prev.map((it, i) => (i === idx ? { ...it, status: 'uploading', detail: '解析与入库中...' } : it)),
+          prev.map((it, i) =>
+            i === idx ? { ...it, status: 'uploading', detail: `解析中（渠道：${expectedChannel}）...` } : it,
+          ),
         )
         try {
           const fd = new FormData()
@@ -490,9 +493,18 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
             successCount++
             const chunkCnt = data.chunk_count ?? data.chunks ?? 0
             const imgCnt = data.images_count ?? data.images ?? 0
-            const detail = `${data.parser || 'docreader'} · ${chunkCnt} 切片${imgCnt ? ` · ${imgCnt} 图` : ''}`
+            const ch = describeParserChannel(data.parser_used || data.parser, data.parser_trace)
+            const durMs = data.parser_trace?.duration_ms
+            const durText = durMs && durMs > 0 ? (durMs >= 1000 ? ` · ${(durMs / 1000).toFixed(1)}s` : ` · ${durMs}ms`) : ''
+            const detail = ch.isFallback
+              ? `${ch.requestedLabel || '原渠道'}失败，${ch.label} · ${chunkCnt} 切片${imgCnt ? ` · ${imgCnt} 图` : ''}${durText}`
+              : `${ch.label} · ${chunkCnt} 切片${imgCnt ? ` · ${imgCnt} 图` : ''}${durText}`
             setUploadQueue((prev) =>
-              prev.map((it, i) => (i === idx ? { ...it, status: 'done', detail } : it)),
+              prev.map((it, i) =>
+                i === idx
+                  ? { ...it, status: 'done', detail, fallback: ch.isFallback, fallbackReason: ch.fallbackReason }
+                  : it,
+              ),
             )
           }
         } catch (err: any) {
@@ -553,12 +565,14 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
     if (!selectedKB) return
     setReparsingDocId(doc.id)
     try {
-      const res = await apiJSON<{ parser: string; chunk_count: number; images_count?: number }>(
+      const res = await apiJSON<{ parser: string; parser_used?: string; parser_trace?: any; chunk_count: number; images_count?: number }>(
         `/api/v1/knowledge-bases/${selectedKB.id}/documents/${doc.id}/reparse`,
         { method: 'POST' },
       )
+      const ch = describeParserChannel(res.parser_used || res.parser, res.parser_trace)
+      const fbNote = ch.isFallback && ch.fallbackReason ? `（回退原因：${ch.fallbackReason}）` : ''
       notify(
-        `《${doc.filename}》重解析完成：${res.parser} · ${res.chunk_count} 切片${res.images_count ? ` · ${res.images_count} 图` : ''}`,
+        `《${doc.filename}》重解析完成：${ch.isFallback ? `⚠ ${ch.label}` : ch.label} · ${res.chunk_count} 切片${res.images_count ? ` · ${res.images_count} 图` : ''}${fbNote}`,
       )
       loadDocs(selectedKB.id)
       refreshKBs()
@@ -1741,25 +1755,34 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                   {uploadQueue.map((item, i) => (
                     <div
                       key={`${item.name}-${i}`}
-                      className="flex items-center justify-between gap-2 rounded-lg bg-[#FAFAFB] px-3 py-1.5"
+                      className={`rounded-lg px-3 py-1.5 ${item.fallback ? 'border border-amber-200 bg-amber-50/70' : 'bg-[#FAFAFB]'}`}
                     >
-                      <span className="truncate font-medium text-[#18181B]">{item.name}</span>
-                      <span
-                        className={`shrink-0 font-mono text-[11px] ${
-                          item.status === 'done'
-                            ? 'text-[#0B7A56]'
-                            : item.status === 'error'
-                              ? 'text-rose-600'
-                              : item.status === 'uploading'
-                                ? 'text-amber-600'
-                                : 'text-[#8E95A2]'
-                        }`}
-                      >
-                        {item.status === 'pending' && '等待中'}
-                        {item.status === 'uploading' && '解析中...'}
-                        {item.status === 'done' && `✓ ${item.detail || '完成'}`}
-                        {item.status === 'error' && `✕ ${item.detail || '失败'}`}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-[#18181B]">{item.name}</span>
+                        <span
+                          className={`shrink-0 font-mono text-[11px] ${
+                            item.status === 'done'
+                              ? item.fallback
+                                ? 'text-amber-800'
+                                : 'text-[#0B7A56]'
+                              : item.status === 'error'
+                                ? 'text-rose-600'
+                                : item.status === 'uploading'
+                                  ? 'text-amber-600'
+                                  : 'text-[#8E95A2]'
+                          }`}
+                        >
+                          {item.status === 'pending' && '等待中'}
+                          {item.status === 'uploading' && (item.detail || '解析中...')}
+                          {item.status === 'done' && `${item.fallback ? '⚠' : '✓'} ${item.detail || '完成'}`}
+                          {item.status === 'error' && `✕ ${item.detail || '失败'}`}
+                        </span>
+                      </div>
+                      {item.fallback && item.fallbackReason && (
+                        <div className="mt-1 break-all font-mono text-[10.5px] text-amber-800">
+                          回退原因：{item.fallbackReason}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1842,12 +1865,22 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                               <p className="line-clamp-2 text-[11.5px] leading-relaxed text-[#52525B]">{d.summary}</p>
                             )}
                           </div>
-                          <div className="mt-3 flex items-center justify-between border-t border-black/[0.05] pt-2.5 text-[11px]">
+                          <div className="mt-3 flex items-center justify-between gap-2 border-t border-black/[0.05] pt-2.5 text-[11px]">
                             <span className="inline-flex items-center gap-1.5 text-[#0B7A56]">
                               <span className="h-1.5 w-1.5 rounded-full bg-[#0D9468]" />
                               已完成
                             </span>
-                            <span className="text-[#8E95A2]">{humanizeParserLabel(d.parser_used)}</span>
+                            {(() => {
+                              const ch = describeParserChannel(d.parser_used, d.parser_trace)
+                              return (
+                                <span
+                                  className={`max-w-[170px] truncate rounded-md px-1.5 py-0.5 text-[10.5px] font-medium ${ch.badgeClass}`}
+                                  title={ch.tooltip}
+                                >
+                                  {ch.isFallback ? `⚠ ${ch.label}` : ch.label}
+                                </span>
+                              )
+                            })()}
                           </div>
                         </div>
                       )
@@ -1985,16 +2018,34 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                             </div>
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 align-middle">
-                            <div
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#27272A]"
-                              title={`向量覆盖 ${d.vector_count}/${d.chunk_count} · ${humanizeParserLabel(d.parser_used)}`}
-                            >
-                              <span className="h-1.5 w-1.5 rounded-full bg-[#0D9468]" />
-                              <span>已完成</span>
-                            </div>
-                            <div className="mt-0.5 text-[10.5px] text-[#8E95A2]">
-                              {d.vector_count}/{d.chunk_count} 已向量化
-                            </div>
+                            {(() => {
+                              const ch = describeParserChannel(d.parser_used, d.parser_trace)
+                              return (
+                                <>
+                                  <div
+                                    className="inline-flex items-center gap-1.5 text-xs font-medium text-[#27272A]"
+                                    title={`向量覆盖 ${d.vector_count}/${d.chunk_count}\n${ch.tooltip}`}
+                                  >
+                                    <span className={`h-1.5 w-1.5 rounded-full ${ch.isFallback ? 'bg-amber-500' : 'bg-[#0D9468]'}`} />
+                                    <span>已完成</span>
+                                    <span className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${ch.badgeClass}`}>
+                                      {ch.isFallback ? `⚠ ${ch.label}` : ch.label}
+                                    </span>
+                                  </div>
+                                  <div className="mt-0.5 text-[10.5px] text-[#8E95A2]">
+                                    {d.vector_count}/{d.chunk_count} 已向量化
+                                  </div>
+                                  {ch.isFallback && ch.fallbackReason && (
+                                    <div
+                                      className="mt-0.5 max-w-[240px] truncate text-[10px] text-amber-700"
+                                      title={ch.fallbackReason}
+                                    >
+                                      原因：{ch.fallbackReason}
+                                    </div>
+                                  )}
+                                </>
+                              )
+                            })()}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-right align-middle">
                             <div className="inline-flex items-center gap-1.5">

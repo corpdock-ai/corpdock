@@ -206,6 +206,7 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT d.id, d.kb_id, d.filename, COALESCE(d.doc_type,'document'), d.parser_used,
+		       COALESCE(d.parser_trace,'{}'::jsonb),
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id) AS chunk_cnt,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
 		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
@@ -228,13 +229,13 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 		var id, kID, fn, dt, parser, sum, srcURL, customSep, objKey, objProv, ownerName, st string
 		var cCnt, vCnt, chars int
 		var objSize int64
-		var hRaw json.RawMessage
+		var traceRaw, hRaw json.RawMessage
 		var tags []string
 		var reviewDue, lastRev *time.Time
 		var ts time.Time
-		if rows.Scan(&id, &kID, &fn, &dt, &parser, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
+		if rows.Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
 			item := map[string]any{
-				"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser,
+				"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser, "parser_trace": traceRaw,
 				"chunk_count": cCnt, "vector_count": vCnt, "char_count": chars,
 				"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
 				"source_url": srcURL, "custom_separator": customSep,
@@ -263,12 +264,13 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 	var id, kID, fn, dt, parser, rawMD, sum, srcURL, customSep, objKey, objProv, ownerName, st string
 	var cCnt, vCnt, chars int
 	var objSize int64
-	var hRaw json.RawMessage
+	var traceRaw, hRaw json.RawMessage
 	var tags []string
 	var reviewDue, lastRev *time.Time
 	var ts time.Time
 	err := s.store.Pool.QueryRow(r.Context(), `
 		SELECT d.id, d.kb_id, d.filename, COALESCE(d.doc_type,'document'), d.parser_used,
+		       COALESCE(d.parser_trace,'{}'::jsonb),
 		       COALESCE(d.raw_markdown,''),
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id) AS chunk_cnt,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
@@ -279,7 +281,7 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		       d.status, d.created_at
 		FROM kb_documents d
 		WHERE d.id=$1 AND d.kb_id=$2
-	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &rawMD, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts)
+	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &rawMD, &cCnt, &vCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "document not found"})
 		return
@@ -307,7 +309,7 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 	}
 
 	out := map[string]any{
-		"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser,
+		"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser, "parser_trace": traceRaw,
 		"raw_markdown": rawMD, "chunk_count": cCnt, "vector_count": vCnt, "char_count": chars,
 		"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
 		"source_url": srcURL, "custom_separator": customSep,

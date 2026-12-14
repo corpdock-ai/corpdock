@@ -402,7 +402,7 @@ export default function ParserEngineSettingsPanel() {
               )}
 
               {activeEngine.id === 'paddleocr_vl_cloud' && (
-                <div>
+                <div className="space-y-2">
                   <label htmlFor="parser-paddle-cloud-key" className="mb-1 block font-medium text-[#4E5969]">
                     PaddleOCR-VL Cloud API Key {overrides.has_paddleocr_cloud_key ? `（已配置 ${overrides.masked_paddleocr_cloud_key}）` : ''}
                   </label>
@@ -415,10 +415,13 @@ export default function ParserEngineSettingsPanel() {
                       autoComplete="new-password"
                       value={paddleCloudKey}
                       onChange={(e) => setPaddleCloudKey(e.target.value)}
-                      placeholder="输入 AI Studio Token"
+                      placeholder="输入百度飞桨 AI Studio Access Token"
                       className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
                     />
                   </form>
+                  <p className="text-[11px] leading-relaxed text-[#86909C]">
+                    默认直连飞桨官方异步接口 <span className="font-mono">paddleocr.aistudio-app.com/api/v2/ocr/jobs</span>（支持 PDF / 图片），失败时将自动回退内置解析并记录具体原因。
+                  </p>
                 </div>
               )}
 

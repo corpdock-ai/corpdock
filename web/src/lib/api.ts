@@ -76,12 +76,24 @@ export interface RightPathToolSpec {
   requires_network?: boolean
 }
 
+export interface KBParserTrace {
+  requested_engine?: string
+  actual_engine?: string
+  fallback?: boolean
+  fallback_from?: string
+  fallback_reason?: string
+  duration_ms?: number
+  model_version?: string
+  batch_id?: string
+}
+
 export interface KBDocDetailItem {
   id: string
   kb_id: string
   filename: string
   doc_type: string
   parser_used: string
+  parser_trace?: KBParserTrace
   raw_markdown: string
   chunk_count: number
   vector_count: number
@@ -576,6 +588,7 @@ export interface KBDocItem {
   filename: string
   doc_type: string
   parser_used: string
+  parser_trace?: KBParserTrace
   chunk_count: number
   vector_count: number
   char_count: number
