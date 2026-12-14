@@ -55,6 +55,7 @@ import {
 } from './lib/api'
 import ChatWorkbench from './components/ChatWorkbench'
 import NotificationBell from './components/NotificationBell'
+import LanguageSwitcher from './components/LanguageSwitcher'
 import {
   DEFAULT_WORKSPACE_PREFS,
   SettingsSectionId,
@@ -751,6 +752,7 @@ export default function App() {
                                       />
                                     ) : (
                                       <span
+                                        data-i18n-ignore="true"
                                         className="truncate"
                                         onDoubleClick={(e) => {
                                           e.stopPropagation()
@@ -1035,6 +1037,8 @@ export default function App() {
             >
               <HelpCircle className="h-3.5 w-3.5" />
             </button>
+
+            <LanguageSwitcher variant="compact" />
 
             <NotificationBell
               refreshSignal={personaNonce + pendingApprovalsCount}

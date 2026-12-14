@@ -38,9 +38,17 @@ Never reinvent pagination, searchable dropdowns, toggle switches, department/emp
 3. **Color & Surface Discipline**:
    - Crisp light canvas (`#FFFFFF` cards on `#F7F8FA` / `#FAFAFB` surfaces), subtle `1px` borders (`border-black/[0.08]` or `border-[#E5E7EB]`), primary brand accent `#0D9468` / `#0B7A56`, neutral ink `#18181B` / `#52525B` / `#8E95A2`.
 
-## 4. Verification Checklist Before Every Commit
+## 4. Multilingual & i18n Standards (简体中文 / English / 日本語)
+
+CorpDock ships with full trilingual UI support (`zh-CN`, `en`, `ja`) powered by `web/src/i18n/`:
+
+1. **Mandatory 3-Locale Coverage for Every Future Feature**: Whenever you add new UI labels, headings, tabs, buttons, placeholders, tooltips, or status badges, you **MUST** add matching translations for all three locales (`zh-CN`, `en`, `ja`) in `web/src/i18n/coreMessages.ts` (for explicit `useI18n().t(...)` keys) and/or `web/src/i18n/locales/en.ts` & `web/src/i18n/locales/ja.ts` (for phrase & dynamic pattern dictionaries).
+2. **Never Translate User Content**: User-authored documents, AI chat responses, code blocks, filenames, and Wiki Markdown bodies must remain in their original language — wrap rich content containers with `data-i18n-ignore="true"`.
+3. **Layout Resilience & Parity Tests**: Keep `en` and `ja` labels concise so buttons/tabs never clip or wrap awkwardly at `1440×900`, and verify 100% key parity via `cd web && npm test` (`web/tests/i18n.test.ts`).
+
+## 5. Verification Checklist Before Every Commit
 
 1. Format & test backend + frontend: `gofmt -w server/ && make test && make build-web`
 2. Rebuild & deploy locally: `docker compose up -d --build --wait server web`
 3. Run full E2E smoke & health check: `make smoke && make doctor`
-4. Visually inspect modified pages at `1440×900` in Chrome DevTools (verify 0 console errors/warnings, zero clipped buttons, clean pagination, crisp spacing).
+4. Visually inspect modified pages across `zh-CN`, `en`, and `ja` at `1440×900` in Chrome DevTools (verify 0 console errors/warnings, zero untranslated UI chrome, zero clipped buttons, clean pagination).

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { KeyRound, Loader2, ShieldCheck, X } from 'lucide-react'
 import { ApiError, AuthPrincipal, apiJSON, setActiveUserId, setAuthToken } from '../lib/api'
 import { WorkspaceBranding } from '../lib/brandPresets'
+import LanguageSwitcher from './LanguageSwitcher'
 
 interface Props {
   open: boolean
@@ -73,16 +74,19 @@ export default function LoginModal({ open, requiredMode = false, branding, onClo
               </p>
             </div>
           </div>
-          {!requiredMode && onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="关闭登录弹窗"
-              className="rounded-lg p-1.5 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
+          <div className="flex items-center gap-1">
+            <LanguageSwitcher variant="compact" />
+            {!requiredMode && onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="关闭登录弹窗"
+                className="rounded-lg p-1.5 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-6">

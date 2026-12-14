@@ -38,6 +38,7 @@ import {
 } from '../lib/api'
 import { creditsToUsd, formatCredits, usdToCredits } from '../lib/credits'
 import { BrandIcon, Switch, detectChannelBrand } from './ui'
+import LanguageSwitcher from './LanguageSwitcher'
 const ApiGatewayPanel = lazy(() => import('./ApiGatewayPanel'))
 const AssetsPage = lazy(() => import('./AssetsPage'))
 const BillingPage = lazy(() => import('./BillingPage'))
@@ -831,6 +832,19 @@ export default function SettingsModal({
                     </div>
                   </div>
                 )}
+
+                {/* Interface Language Selector (zh-CN / en / ja) */}
+                <div className="rounded-xl border border-black/[0.08] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-semibold text-[#18181B]">界面语言</div>
+                      <div className="mt-0.5 text-[11px] text-[#71717A]">
+                        切换工作台显示语言（实时生效，不影响历史对话与知识库文档原文）
+                      </div>
+                    </div>
+                    <LanguageSwitcher variant="segmented" />
+                  </div>
+                </div>
 
                 {/* Default Landing View */}
                 <div className="rounded-xl border border-black/[0.08] p-4">

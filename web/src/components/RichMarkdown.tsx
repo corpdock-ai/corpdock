@@ -119,7 +119,7 @@ export default function RichMarkdown({ content, onImageClick }: RichMarkdownProp
 
   return (
     <>
-      <div className="space-y-2.5 text-[14.5px] leading-[1.7] text-[#27272A]">
+      <div data-i18n-ignore="true" className="space-y-2.5 text-[14.5px] leading-[1.7] text-[#27272A]">
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkMath]}
           rehypePlugins={[rehypeKatex]}
