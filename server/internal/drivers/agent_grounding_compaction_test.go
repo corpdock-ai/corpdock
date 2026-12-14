@@ -10,8 +10,8 @@ import (
 
 func TestFormatGroundingGuidance_DynamicTools(t *testing.T) {
 	g1 := FormatGroundingGuidance([]string{"kb_search", "wiki_search"})
-	if !strings.Contains(g1, "kb_search") || !strings.Contains(g1, "防提示词注入防火墙") {
-		t.Fatalf("expected kb guidance and injection guard, got: %s", g1)
+	if !strings.Contains(g1, "kb_search") || !strings.Contains(g1, "防提示词注入防火墙") || !strings.Contains(g1, "前提与否定词严格核验") {
+		t.Fatalf("expected kb guidance, premise guard, and injection guard, got: %s", g1)
 	}
 	if strings.Contains(g1, "联网隐私红线") {
 		t.Fatalf("should NOT include web privacy guidance when web_search is disabled")

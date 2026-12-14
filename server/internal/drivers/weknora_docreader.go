@@ -494,8 +494,19 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		RequestedEngine: selectedEngine,
 	}
 
-	// 3a. Native MinerU Cloud v4 integration (pre-signed OSS upload -> poll -> ZIP extract)
-	if selectedEngine == "mineru_cloud" {
+	// 3a. Native multi-sheet OOXML .xlsx -> GFM Markdown tables (preserves sheet names, sparse columns & table headers for ChunkerV2)
+	if ext == "xlsx" && (selectedEngine == "" || selectedEngine == "builtin" || selectedEngine == "weknora-docreader" || selectedEngine == "anydoc") {
+		if xlsxMD, ok := ParseXLSXToMarkdown(data); ok {
+			md = xlsxMD
+			engineUsed = "corpdock:xlsx-markdown"
+			trace.ActualEngine = "corpdock:xlsx-markdown"
+		}
+	}
+
+	// 3b. Native MinerU Cloud v4 integration (pre-signed OSS upload -> poll -> ZIP extract)
+	if md != "" {
+		// Already parsed by native structured parser above
+	} else if selectedEngine == "mineru_cloud" {
 		overrides := w.buildOverridesMap(ctx)
 		mMD, mImgs, batchID, modelVer, mErr := w.parseViaMinerUCloud(ctx, overrides["mineru_cloud_api_key"], filename, ext, data)
 		if mErr == nil {
@@ -605,6 +616,9 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			return nil, fmt.Errorf("WeKnora DocReader (%s, engine=%s) 解析 %s 失败: %w", addr, grpcEngine, filename, grpcErr)
 		}
 	}
+
+	// 3.5 Normalize over-escaped intra-word underscores (e.g. pg\_trgm -> pg_trgm) so literal keyword & grep search works
+	md = UnescapeIntrawordMarkdownUnderscores(md)
 
 	// 4. Optional VLM Multimodal enrichment for embedded PDF/DOCX/PPTX images (bounded 4-way concurrency)!
 	if opts.EnableVLM && w.Multimodal != nil && len(images) > 0 {
