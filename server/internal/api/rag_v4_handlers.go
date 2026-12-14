@@ -356,9 +356,9 @@ func (s *Server) handleListDocChunks(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(chunk_type,'text'), COALESCE(parent_chunk_id,''), COALESCE(image_url,''), COALESCE(context_header,''),
 		       content, (embedding IS NOT NULL) AS has_vector, COALESCE(metadata,'{}'::jsonb), enabled, created_at
 		FROM kb_chunks
-		WHERE doc_id=$1
+		WHERE doc_id=$1 AND kb_id=$2
 		ORDER BY chunk_index ASC
-	`, docID)
+	`, docID, kbID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -386,7 +386,17 @@ func (s *Server) handleListDocChunks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUpdateChunk(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该知识库切片"})
+		return
+	}
 	chunkID := r.PathValue("chunkId")
+	var exists int
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT 1 FROM kb_chunks WHERE id=$1 AND kb_id=$2`, chunkID, kbID).Scan(&exists); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "切片不存在或不属于当前知识库"})
+		return
+	}
 	var body struct {
 		Content string `json:"content"`
 		Enabled *bool  `json:"enabled"`
@@ -408,18 +418,23 @@ func (s *Server) handleUpdateChunk(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "update_kb_chunk", "kb_chunk", chunkID, map[string]any{"enabled": en})
+	s.audit(r.Context(), r, "update_kb_chunk", "kb_chunk", chunkID, map[string]any{"kb_id": kbID, "enabled": en})
 	writeJSON(w, http.StatusOK, map[string]any{"id": chunkID, "status": "updated"})
 }
 
 func (s *Server) handleDeleteChunk(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权删除该知识库切片"})
+		return
+	}
 	chunkID := r.PathValue("chunkId")
 	var docID string
-	_ = s.store.Pool.QueryRow(r.Context(), `DELETE FROM kb_chunks WHERE id=$1 RETURNING doc_id`, chunkID).Scan(&docID)
+	_ = s.store.Pool.QueryRow(r.Context(), `DELETE FROM kb_chunks WHERE id=$1 AND kb_id=$2 RETURNING doc_id`, chunkID, kbID).Scan(&docID)
 	if docID != "" {
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE kb_documents SET chunk_count=(SELECT COUNT(*) FROM kb_chunks WHERE doc_id=$1) WHERE id=$1`, docID)
 	}
-	s.audit(r.Context(), r, "delete_kb_chunk", "kb_chunk", chunkID, nil)
+	s.audit(r.Context(), r, "delete_kb_chunk", "kb_chunk", chunkID, map[string]any{"kb_id": kbID})
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": chunkID})
 }
 
