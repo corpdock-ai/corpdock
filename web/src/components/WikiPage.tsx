@@ -49,6 +49,7 @@ import {
 import MermaidDiagram from './MermaidDiagram'
 import WikiBacklinkGraph from './WikiBacklinkGraph'
 import WikiRevisionDiffModal from './WikiRevisionDiffModal'
+import { preprocessWikiLinks } from '../lib/wikiLinks'
 import { ActionMenu, SearchableSelect } from './ui'
 
 interface Props {
@@ -70,14 +71,6 @@ const PAGE_TYPE_BADGE: Record<string, { label: string; cls: string }> = {
   guide: { label: '指南', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   concept: { label: '条目', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
   reference: { label: '参考', cls: 'bg-cyan-50 text-cyan-700 border-cyan-200' },
-}
-
-// Converts [[Page Title]] or [[Page Title|Label]] into standard markdown links with corpdock-wiki:// scheme
-function preprocessWikiLinks(md: string): string {
-  return md.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, target, alias) => {
-    const label = (alias || target).trim()
-    return `[${label}](wiki://${encodeURIComponent(target.trim())})`
-  })
 }
 
 export default function WikiPage({ kbs, initialPageId, embeddedKbId, embeddedKbName, onConsumedInitial, onAskAboutPage, onReloadGlobal }: Props) {

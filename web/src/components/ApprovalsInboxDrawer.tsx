@@ -134,6 +134,18 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
     }
   }, [open])
 
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   async function batchDecide(approved: boolean) {
     if (selectedIds.length === 0) return
     setBatchBusy(true)
@@ -290,7 +302,12 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[1px]">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[1px]"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
       <div className="flex h-full w-full max-w-lg flex-col border-l border-[#EAECEF] bg-white shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-4">
