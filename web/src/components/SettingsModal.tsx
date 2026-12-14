@@ -1075,7 +1075,8 @@ export default function SettingsModal({
                   </div>
                 )}
 
-                {/* On-Demand Starter Template Restore (Never Auto-Resurrects on Restart) */}
+                {/* On-Demand Starter Template Restore (Super Admin Only · Never Auto-Resurrects on Restart) */}
+                {(!currentUserRole || currentUserRole === 'super_admin') && (
                 <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
@@ -1102,6 +1103,7 @@ export default function SettingsModal({
                     </button>
                   </div>
                 </div>
+                )}
               </div>
             )}
 

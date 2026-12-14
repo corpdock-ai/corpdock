@@ -56,6 +56,7 @@ interface Props {
   onOpenSession: (session: SessionItem) => void
   onOpenApprovals?: () => void
   onJumpResource?: (hit: { kind: string; id: string; meta?: Record<string, any> }) => void
+  currentUserRole?: string
 }
 
 export default function CommandPaletteModal({
@@ -67,6 +68,7 @@ export default function CommandPaletteModal({
   onOpenSession,
   onOpenApprovals,
   onJumpResource,
+  currentUserRole,
 }: Props) {
   const [q, setQ] = useState('')
   const [activeIdx, setActiveIdx] = useState(0)
@@ -108,6 +110,8 @@ export default function CommandPaletteModal({
   }, [open, q])
 
   const entries = useMemo<CommandEntry[]>(() => {
+    const isSuperAdmin = !currentUserRole || currentUserRole === 'super_admin'
+    const isDeptOrSuper = isSuperAdmin || currentUserRole === 'dept_admin'
     const list: CommandEntry[] = [
       { id: 'nav-chat', group: '常用功能', label: '新对话', hint: '分屏预览与边看边改、人工确认卡改参放行、/compact 压缩、/uncompact 撤销、/pin 固定规则、/plan 与 /ask 模式', icon: MessageSquare, action: () => onNavigateDaily('chat') },
       { id: 'nav-portal', group: '常用功能', label: '应用广场', hint: '常用助手与团队快捷模板', icon: LayoutGrid, action: () => onNavigateDaily('portal') },
@@ -122,22 +126,34 @@ export default function CommandPaletteModal({
       { id: 'nav-auto', group: '常用功能', label: '定时任务', hint: '调度健康遥测、下次执行预览、任务克隆与飞书/钉钉/企微群推送', icon: Clock, action: () => onNavigateDaily('automations') },
 
       { id: 'set-general', group: '系统设置', label: '常规、品牌定制与我的额度', hint: '企业品牌名称/主色调定制、退出所有设备、个人月度额度与三端绑定', icon: Settings, action: () => onOpenSettings('general') },
-      { id: 'set-executive', group: '系统设置', label: '经营驾驶舱', hint: '积分消耗大盘、全员上手指南一页纸、部门积分对账与知识盲区雷达', icon: TrendingUp, action: () => onOpenSettings('executive') },
-      { id: 'set-models', group: '系统设置', label: '模型管理、容灾与成本估算', hint: '对话主备容灾雷达、5~100 人团队成本估算器与多模型同题擂台', icon: Cpu, action: () => onOpenSettings('models') },
-      { id: 'set-vectorstore', group: '系统设置', label: '检索引擎', hint: '知识检索与关联分析设置', icon: Database, action: () => onOpenSettings('vectorstore') },
-      { id: 'set-parser', group: '系统设置', label: '文档解析', hint: 'PDF、Word 与图片识别配置', icon: Sparkles, action: () => onOpenSettings('parser') },
-      { id: 'set-storage', group: '系统设置', label: '文件存储', hint: '本地存储与云端对象存储配置', icon: HardDrive, action: () => onOpenSettings('storage') },
-      { id: 'set-sandbox', group: '系统设置', label: '数据处理环境', hint: '文件与表格处理资源配额及沙箱隔离策略', icon: Box, action: () => onOpenSettings('sandbox') },
-      { id: 'set-web-search', group: '系统设置', label: '联网搜索', hint: '配置联网搜索引擎', icon: Globe, action: () => onOpenSettings('web_search') },
-      { id: 'set-wiki', group: '系统设置', label: '文档引擎', hint: '团队文档自动整理设置', icon: BookOpen, action: () => onOpenSettings('wiki_engine') },
-      { id: 'set-channels', group: '系统设置', label: '办公群接入与免公网长连接', hint: '飞书 WS / 钉钉 Stream 免公网长连接启停、企微回调巡检与网页嵌入', icon: Radio, action: () => onOpenSettings('channels') },
-      { id: 'set-api-gw', group: '系统设置', label: 'API 接口与密钥到期预警', hint: '管理外部系统接入密钥与 14 天密钥到期预警', icon: Code2, action: () => onOpenSettings('api_gateway') },
-      { id: 'set-org', group: '系统设置', label: '成员、部门水位与批量调岗', hint: '部门额度水位卡、花名册 CSV、批量调岗、强制踢下线与入离职一键包', icon: Users, action: () => onOpenSettings('org') },
-      { id: 'set-billing', group: '系统设置', label: '用量、降级与月度积分预测', hint: '按部门调额、80% 自动切经济模型、A4 积分报表 PDF 与月度预测简报', icon: Coins, action: () => onOpenSettings('billing') },
-      { id: 'set-security', group: '系统设置', label: '安全合规、DLP 预设与外链管控', hint: '合规证明 PDF、举证 ZIP、审批导出、行业 DLP 预设包与外链熔断', icon: ShieldCheck, action: () => onOpenSettings('security') },
-      { id: 'set-traces', group: '系统设置', label: '使用记录、安全风控雷达与审计', hint: '调用追踪（人工确认 / 子专家 / 上下文压缩 / KV 缓存筛选）、7 日安全雷达、审计留存与固化 FAQ', icon: Activity, action: () => onOpenSettings('traces_audit') },
+      ...(isDeptOrSuper ? [
+        { id: 'set-executive', group: '系统设置', label: '经营驾驶舱', hint: '积分消耗大盘、全员上手指南一页纸、部门积分对账与知识盲区雷达', icon: TrendingUp, action: () => onOpenSettings('executive') },
+      ] : []),
+      ...(isSuperAdmin ? [
+        { id: 'set-models', group: '系统设置', label: '模型管理、容灾与成本估算', hint: '对话主备容灾雷达、5~100 人团队成本估算器与多模型同题擂台', icon: Cpu, action: () => onOpenSettings('models') },
+        { id: 'set-vectorstore', group: '系统设置', label: '检索引擎', hint: '知识检索与关联分析设置', icon: Database, action: () => onOpenSettings('vectorstore') },
+        { id: 'set-parser', group: '系统设置', label: '文档解析', hint: 'PDF、Word 与图片识别配置', icon: Sparkles, action: () => onOpenSettings('parser') },
+        { id: 'set-storage', group: '系统设置', label: '文件存储', hint: '本地存储与云端对象存储配置', icon: HardDrive, action: () => onOpenSettings('storage') },
+        { id: 'set-sandbox', group: '系统设置', label: '数据处理环境', hint: '文件与表格处理资源配额及沙箱隔离策略', icon: Box, action: () => onOpenSettings('sandbox') },
+        { id: 'set-web-search', group: '系统设置', label: '联网搜索', hint: '配置联网搜索引擎', icon: Globe, action: () => onOpenSettings('web_search') },
+        { id: 'set-wiki', group: '系统设置', label: '文档引擎', hint: '团队文档自动整理设置', icon: BookOpen, action: () => onOpenSettings('wiki_engine') },
+      ] : []),
+      ...(isDeptOrSuper ? [
+        { id: 'set-channels', group: '系统设置', label: '办公群接入与免公网长连接', hint: '飞书 WS / 钉钉 Stream 免公网长连接启停、企微回调巡检与网页嵌入', icon: Radio, action: () => onOpenSettings('channels') },
+      ] : []),
+      ...(isSuperAdmin ? [
+        { id: 'set-api-gw', group: '系统设置', label: 'API 接口与密钥到期预警', hint: '管理外部系统接入密钥与 14 天密钥到期预警', icon: Code2, action: () => onOpenSettings('api_gateway') },
+      ] : []),
+      ...(isDeptOrSuper ? [
+        { id: 'set-org', group: '系统设置', label: '成员、部门水位与批量调岗', hint: '部门额度水位卡、花名册 CSV、批量调岗、强制踢下线与入离职一键包', icon: Users, action: () => onOpenSettings('org') },
+        { id: 'set-billing', group: '系统设置', label: '用量、降级与月度积分预测', hint: '按部门调额、80% 自动切经济模型、A4 积分报表 PDF 与月度预测简报', icon: Coins, action: () => onOpenSettings('billing') },
+        { id: 'set-security', group: '系统设置', label: '安全合规、DLP 预设与外链管控', hint: '合规证明 PDF、举证 ZIP、审批导出、行业 DLP 预设包与外链熔断', icon: ShieldCheck, action: () => onOpenSettings('security') },
+        { id: 'set-traces', group: '系统设置', label: '使用记录、安全风控雷达与审计', hint: '调用追踪（人工确认 / 子专家 / 上下文压缩 / KV 缓存筛选）、7 日安全雷达、审计留存与固化 FAQ', icon: Activity, action: () => onOpenSettings('traces_audit') },
+      ] : []),
       { id: 'set-memory', group: '系统设置', label: '个人偏好记忆', hint: '搜索并导出个人长期记忆 Markdown', icon: Brain, action: () => onOpenSettings('memory') },
-      { id: 'set-creds', group: '系统设置', label: '密钥管理与 90 天轮换雷达', hint: '安全托管外部系统访问密钥与 90 天密钥轮换提醒', icon: KeyRound, action: () => onOpenSettings('credentials') },
+      ...(isSuperAdmin ? [
+        { id: 'set-creds', group: '系统设置', label: '密钥管理与 90 天轮换雷达', hint: '安全托管外部系统访问密钥与 90 天密钥轮换提醒', icon: KeyRound, action: () => onOpenSettings('credentials') },
+      ] : []),
       { id: 'set-about', group: '系统设置', label: '实时遥测、6 维就绪度与配置快照', hint: '6 维企业生产就绪度评分、零 Grafana 性能遥测、排障快照与零密钥配置备份', icon: Info, action: () => onOpenSettings('about') },
     ]
 
@@ -152,7 +168,7 @@ export default function CommandPaletteModal({
       })
     }
     return list
-  }, [sessions, onNavigateDaily, onOpenSettings, onOpenSession, onOpenApprovals])
+  }, [sessions, onNavigateDaily, onOpenSettings, onOpenSession, onOpenApprovals, currentUserRole])
 
   const filtered = useMemo(() => {
     const kw = q.trim()

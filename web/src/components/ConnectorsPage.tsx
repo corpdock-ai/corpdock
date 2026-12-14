@@ -66,6 +66,7 @@ const AUTH_LABELS: Record<string, string> = {
 }
 
 export default function ConnectorsPage({ departments, currentUserRole, onReloadGlobal }: Props) {
+  const isAdminRole = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [tab, setTab] = useState<ConnTab>('list')
   const [connectors, setConnectors] = useState<ConnectorItem[]>([])
   const [credentials, setCredentials] = useState<CredentialItem[]>([])
@@ -476,15 +477,17 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
               {toast}
             </span>
           )}
-          <button
-            type="button"
-            disabled={sweepingFleet || connectors.length === 0}
-            onClick={runFleetHealthSweep}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB] disabled:opacity-45"
-          >
-            <Activity className={`h-3.5 w-3.5 text-[#0D9468] ${sweepingFleet ? 'animate-pulse' : ''}`} />
-            {sweepingFleet ? '正在并发巡检...' : '一键巡检连接器'}
-          </button>
+          {isAdminRole && (
+            <button
+              type="button"
+              disabled={sweepingFleet || connectors.length === 0}
+              onClick={runFleetHealthSweep}
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB] disabled:opacity-45"
+            >
+              <Activity className={`h-3.5 w-3.5 text-[#0D9468] ${sweepingFleet ? 'animate-pulse' : ''}`} />
+              {sweepingFleet ? '正在并发巡检...' : '一键巡检连接器'}
+            </button>
+          )}
           <button
             type="button"
             onClick={openCreateWizard}
@@ -554,15 +557,18 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E7EB]">
         <div className="flex gap-1">
           {[
-            { id: 'list' as ConnTab, label: `连接器列表 (${connectors.length})`, icon: Plug },
-            { id: 'policies' as ConnTab, label: '可见策略与权限查询', icon: ShieldCheck },
-            { id: 'stats' as ConnTab, label: '调用统计', icon: BarChart3 },
+            { id: 'list' as ConnTab, label: `连接器列表 (${connectors.length})`, icon: Plug, visible: true },
+            { id: 'policies' as ConnTab, label: '可见策略与权限查询', icon: ShieldCheck, visible: isAdminRole },
+            { id: 'stats' as ConnTab, label: '调用统计', icon: BarChart3, visible: isAdminRole },
             {
               id: 'approvals' as ConnTab,
               label: `高危审批队列${pendingCount > 0 ? ` (${pendingCount})` : ''}`,
               icon: ShieldAlert,
+              visible: isAdminRole,
             },
-          ].map((t) => {
+          ]
+            .filter((t) => t.visible)
+            .map((t) => {
             const Icon = t.icon
             const active = tab === t.id
             return (
@@ -696,12 +702,14 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       <span className={`text-[11px] font-medium ${c.enabled ? 'text-[#0B7A56]' : 'text-[#8E95A2]'}`}>
                         {c.enabled ? '已启用' : '已停用'}
                       </span>
-                      <Switch
-                        size="sm"
-                        checked={c.enabled}
-                        onChange={() => toggleEnabled(c)}
-                        ariaLabel={`切换连接器 ${c.name} 启用状态`}
-                      />
+                      {(isAdminRole || Boolean(c.owner_user_id)) && (
+                        <Switch
+                          size="sm"
+                          checked={c.enabled}
+                          onChange={() => toggleEnabled(c)}
+                          ariaLabel={`切换连接器 ${c.name} 启用状态`}
+                        />
+                      )}
                     </div>
                   </div>
 
@@ -807,6 +815,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       </a>
                     )}
                   </div>
+                  {(isAdminRole || Boolean(c.owner_user_id)) && (
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => openEditWizard(c)}
@@ -825,6 +834,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                       <Trash2 className="h-3 w-3" />
                     </button>
                   </div>
+                  )}
                 </div>
               </div>
             )

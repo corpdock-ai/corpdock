@@ -1670,6 +1670,7 @@ export default function App() {
             open={cmdkOpen}
             onClose={() => setCmdkOpen(false)}
             sessions={sessions}
+            currentUserRole={currentUser?.role}
             onNavigateDaily={(id) => {
               if (id === 'chat') {
                 startNewChat()
