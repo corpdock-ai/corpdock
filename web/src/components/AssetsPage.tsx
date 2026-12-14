@@ -70,6 +70,54 @@ interface Props {
   onReloadGlobal?: () => void
 }
 
+function AuthImageThumbnail({
+  url,
+  alt,
+  fallback,
+}: {
+  url: string
+  alt: string
+  fallback: React.ReactNode
+}) {
+  const [src, setSrc] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    let blobUrl = ''
+    setFailed(false)
+    fetchBlobUrlWithAuth(`${url}?inline=1`)
+      .then((u) => {
+        if (!active) {
+          URL.revokeObjectURL(u)
+          return
+        }
+        blobUrl = u
+        setSrc(u)
+      })
+      .catch(() => {
+        if (active) setFailed(true)
+      })
+    return () => {
+      active = false
+      if (blobUrl) URL.revokeObjectURL(blobUrl)
+    }
+  }, [url])
+
+  if (!src || failed) {
+    return <>{fallback}</>
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+      onError={() => setFailed(true)}
+    />
+  )
+}
+
 export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOpenSession, onAnalyzeArtifact, onReloadGlobal }: Props) {
   const [skills, setSkills] = useState<SkillItem[]>([])
   const [connectors, setConnectors] = useState<ConnectorItem[]>([])
@@ -1055,10 +1103,22 @@ export default function AssetsPage({ section, agents, onJumpToSessionTrace, onOp
                           canPreview ? 'cursor-pointer' : ''
                         } ${isChecked ? 'ring-2 ring-[#0D9468]/45' : ''}`}
                       >
-                        <div className={`relative flex h-28 items-center justify-center ${tintBg}`}>
-                          <div className="transition-transform duration-200 group-hover:scale-105">
-                            <ArtifactFileIcon filename={a.filename} size="md" />
-                          </div>
+                        <div className={`relative flex h-28 items-center justify-center overflow-hidden ${tintBg}`}>
+                          {isImg ? (
+                            <AuthImageThumbnail
+                              url={a.download_url}
+                              alt={a.filename}
+                              fallback={
+                                <div className="transition-transform duration-200 group-hover:scale-105">
+                                  <ArtifactFileIcon filename={a.filename} size="md" />
+                                </div>
+                              }
+                            />
+                          ) : (
+                            <div className="transition-transform duration-200 group-hover:scale-105">
+                              <ArtifactFileIcon filename={a.filename} size="md" />
+                            </div>
+                          )}
                           <span className="absolute right-2.5 bottom-2 rounded-md bg-white/85 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#52525B] backdrop-blur-xs">
                             {ext}
                           </span>
