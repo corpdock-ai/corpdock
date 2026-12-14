@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowRight, Sparkles, X } from 'lucide-react'
 import { AgentEvent, KBItem, SkillItem } from '../lib/api'
 import AgentChatPanel from './AgentChatPanel'
@@ -101,6 +101,18 @@ export default function PlatformCopilotDrawer({
   const [sessionId, setSessionId] = useState('')
   const [events, setEvents] = useState<AgentEvent[]>([])
   const [prefill, setPrefill] = useState('')
+
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
 
   if (!open) return null
   const guide = CONTEXT_GUIDE[currentNav] || CONTEXT_GUIDE.chat

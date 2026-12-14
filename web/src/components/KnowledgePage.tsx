@@ -114,6 +114,18 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
   const [reindexing, setReindexing] = useState(false)
   const [gapDrawerOpen, setGapDrawerOpen] = useState(false)
   const [permMatrixOpen, setPermMatrixOpen] = useState(false)
+
+  useEffect(() => {
+    if (!permMatrixOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setPermMatrixOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [permMatrixOpen])
   const [permMatrixLoading, setPermMatrixLoading] = useState(false)
   const [permMatrixData, setPermMatrixData] = useState<{
     departments: Array<{ id: string; name: string }>

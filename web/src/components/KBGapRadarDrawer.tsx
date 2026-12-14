@@ -47,6 +47,18 @@ export default function KBGapRadarDrawer({ open, kbs, onClose, onFixed }: Props)
     if (open) loadGaps()
   }, [open])
 
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose])
+
   if (!open) return null
 
   const defaultKbId = kbs.find((k) => k.kb_type === 'faq')?.id || kbs[0]?.id || ''
