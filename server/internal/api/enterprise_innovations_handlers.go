@@ -1504,8 +1504,8 @@ func (s *Server) handleOnboardUser(w http.ResponseWriter, r *http.Request) {
 
 	userID := "user-" + uuid.NewString()[:8]
 	_, err = tx.Exec(ctx, `
-		INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd, password_hash)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd, password_hash, must_change_password, password_updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,NOW())
 	`, userID, username, displayName, email, deptID, role, budget, pwHash)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(err.Error(), "23505") {
@@ -1951,7 +1951,7 @@ func (s *Server) handleExportEnterpriseBackup(w http.ResponseWriter, r *http.Req
 
 	bundle := map[string]any{
 		"format":        "corpdock-enterprise-config-backup-v1",
-		"version":       "0.1.209",
+		"version":       "0.1.210",
 		"exported_at":   time.Now().Format(time.RFC3339),
 		"exported_by":   p.DisplayName,
 		"security_note": "本备份包仅包含组织、助手、技能、知识库元数据、团队文档与策略配置，严格剔除所有密码哈希、API Key、凭据密文与 IM 密钥。",

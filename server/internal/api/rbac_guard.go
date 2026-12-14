@@ -10,7 +10,8 @@ import (
 // EvaluateRouteRBAC enforces declarative role-based access control across all enterprise governance
 // and mutation routes before any handler executes, eliminating privilege escalation by oversight.
 func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, requiredRole string, reason string) {
-	if method == http.MethodOptions || isPublicAuthExemptPath(path) {
+	if method == http.MethodOptions || isPublicAuthExemptPath(path) ||
+		(method == http.MethodGet && path == "/api/v1/auth/config") {
 		return true, "", ""
 	}
 	if p.IsSuperAdmin() {
@@ -57,6 +58,9 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 		}
 		if path == "/api/v1/workspace/branding" {
 			return false, "super_admin", "自定义企业品牌名称、Logo 与外观主题仅限企业超级管理员执行"
+		}
+		if path == "/api/v1/auth/config" {
+			return false, "super_admin", "修改企业认证与自助注册策略仅限企业超级管理员执行"
 		}
 	}
 	if method == http.MethodGet {

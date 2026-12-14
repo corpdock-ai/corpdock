@@ -36,6 +36,8 @@ import {
   UserItem,
   apiJSON,
   downloadWithAuth,
+  generateStrongPassword,
+  validatePasswordStrength,
 } from '../lib/api'
 import { buildSecurityRadarMarkdown } from '../lib/securityRadarReport'
 import { buildOrgRosterCSV } from '../lib/orgRosterExport'
@@ -345,18 +347,23 @@ export default function EnterprisePage({ section, agents, models, departments, o
   }
 
   async function saveUserPassword(uid: string) {
-    if (pwInput.length < 8) {
-      notify('密码长度至少需要 8 位字符')
+    const check = validatePasswordStrength(pwInput)
+    if (!check.ok) {
+      notify(check.error)
       return
     }
-    await apiJSON('/api/v1/auth/password', {
-      method: 'POST',
-      body: JSON.stringify({ user_id: uid, new_password: pwInput }),
-    })
-    setPwUserId('')
-    setPwInput('')
-    notify('员工登录密码已安全更新，并已作废其旧设备登录态')
-    loadEnterpriseData()
+    try {
+      await apiJSON('/api/v1/auth/password', {
+        method: 'POST',
+        body: JSON.stringify({ user_id: uid, new_password: pwInput }),
+      })
+      setPwUserId('')
+      setPwInput('')
+      notify('员工登录密码已安全重置，已作废其旧设备登录态并提示下次登录后改密')
+      loadEnterpriseData()
+    } catch (e: any) {
+      notify('重置密码失败：' + (e?.message || e))
+    }
   }
 
   async function revokeUserSessions(u: UserItem) {
@@ -429,6 +436,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
   async function createUser() {
     if (!nuUsername.trim() || !nuDisplay.trim()) {
       notify('请填写用户名和员工姓名')
+      return
+    }
+    const pwCheck = validatePasswordStrength(nuPassword.trim())
+    if (!pwCheck.ok) {
+      notify('初始登录密码不符合规范：' + pwCheck.error)
       return
     }
     try {
@@ -2633,8 +2645,8 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                       autoComplete="new-password"
                                       value={pwInput}
                                       onChange={(e) => setPwInput(e.target.value)}
-                                      placeholder="至少8位新密码"
-                                      className="h-7 w-28 rounded-md border border-[#0D9468] px-2 text-[11px]"
+                                      placeholder="8-32位含字母数字"
+                                      className="h-7 w-32 rounded-md border border-[#0D9468] px-2 text-[11px]"
                                     />
                                   </form>
                                   <button
@@ -3280,20 +3292,29 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label htmlFor="org-add-password" className="mb-1 block font-medium text-[#4E5969]">
-                      初始登录密码（可选，填写时至少 8 位）
-                    </label>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label htmlFor="org-add-password" className="block font-medium text-[#4E5969]">
+                        初始登录密码 <span className="text-rose-500">*</span>（8-32 位，需包含字母和数字）
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setNuPassword(generateStrongPassword(12))}
+                        className="rounded-md border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                      >
+                        生成强密码
+                      </button>
+                    </div>
                     <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
                       <input type="text" name="hidden_username" autoComplete="username" value={nuEmail || 'new-user'} readOnly hidden aria-hidden="true" tabIndex={-1} />
                       <input
                         id="org-add-password"
                         name="new_user_password"
-                        type="password"
+                        type="text"
                         autoComplete="new-password"
                         value={nuPassword}
                         onChange={(e) => setNuPassword(e.target.value)}
-                        placeholder="留空则稍后设置"
-                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                        placeholder="请输入或点击右上角生成 8-32 位含字母和数字的初始密码"
+                        className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono text-xs"
                       />
                     </form>
                   </div>

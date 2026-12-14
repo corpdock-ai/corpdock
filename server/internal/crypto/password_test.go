@@ -6,8 +6,17 @@ import (
 )
 
 func TestHashAndVerifyPassword(t *testing.T) {
-	if _, err := HashPassword("short"); err == nil {
-		t.Fatalf("expected error for <8 char password")
+	for _, bad := range []string{
+		"",
+		"short1",
+		"onlylettersonly",
+		"1234567890",
+		"has space 123",
+		"TooLongPassword123456789012345678901",
+	} {
+		if _, err := HashPassword(bad); err == nil {
+			t.Fatalf("expected policy error for weak/invalid password %q", bad)
+		}
 	}
 	h1, err := HashPassword("CorpDock#2026!")
 	if err != nil {

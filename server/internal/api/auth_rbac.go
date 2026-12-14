@@ -7,15 +7,101 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/google/uuid"
 )
+
+var (
+	reValidUsername = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{2,31}$`)
+	reValidEmail    = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+)
+
+// accountLockTracker enforces per-account consecutive password failure lockout (5 failures -> 5 min lock).
+type accountLockEntry struct {
+	failures    int
+	lastFailure time.Time
+	lockedUntil time.Time
+}
+
+type accountLockTracker struct {
+	mu      sync.Mutex
+	entries map[string]*accountLockEntry
+}
+
+func newAccountLockTracker() *accountLockTracker {
+	return &accountLockTracker{entries: make(map[string]*accountLockEntry)}
+}
+
+func (a *accountLockTracker) Check(key string) (bool, int) {
+	if a == nil || key == "" {
+		return false, 0
+	}
+	now := time.Now()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ent, ok := a.entries[key]
+	if !ok {
+		return false, 0
+	}
+	if ent.lockedUntil.After(now) {
+		sec := int(time.Until(ent.lockedUntil).Seconds()) + 1
+		if sec < 1 {
+			sec = 1
+		}
+		return true, sec
+	}
+	if now.Sub(ent.lastFailure) > 15*time.Minute {
+		delete(a.entries, key)
+	}
+	return false, 0
+}
+
+func (a *accountLockTracker) RecordFailure(key string, maxFailures int, lockDuration time.Duration) (locked bool, remaining int, retryAfterSec int) {
+	if a == nil || key == "" || maxFailures <= 0 {
+		return false, maxFailures, 0
+	}
+	now := time.Now()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.entries) >= 2048 {
+		for k, e := range a.entries {
+			if now.Sub(e.lastFailure) > 15*time.Minute && !e.lockedUntil.After(now) {
+				delete(a.entries, k)
+			}
+		}
+	}
+	ent := a.entries[key]
+	if ent == nil || now.Sub(ent.lastFailure) > 15*time.Minute {
+		ent = &accountLockEntry{}
+		a.entries[key] = ent
+	}
+	ent.failures++
+	ent.lastFailure = now
+	if ent.failures >= maxFailures {
+		ent.lockedUntil = now.Add(lockDuration)
+		ent.failures = 0
+		return true, 0, int(lockDuration.Seconds())
+	}
+	return false, maxFailures - ent.failures, 0
+}
+
+func (a *accountLockTracker) Reset(key string) {
+	if a == nil || key == "" {
+		return
+	}
+	a.mu.Lock()
+	delete(a.entries, key)
+	a.mu.Unlock()
+}
 
 // loginRateLimiter guards POST /api/v1/auth/login against brute-force guessing (15 attempts / 5 min per IP).
 type loginRateLimiter struct {
@@ -100,11 +186,13 @@ type RequestPrincipal struct {
 	DepartmentName   string   `json:"department_name"`
 	DeptChain        []string `json:"dept_chain"`
 	Status           string   `json:"status"` // active | disabled
-	MonthlyBudgetUSD float64  `json:"monthly_budget_usd"`
-	UsedBudgetUSD    float64  `json:"used_budget_usd"`
-	HasPassword      bool     `json:"has_password"`
-	TokenVersion     int      `json:"token_version"`
-	AuthSource       string   `json:"auth_source"` // jwt | header | default
+	MonthlyBudgetUSD   float64  `json:"monthly_budget_usd"`
+	UsedBudgetUSD      float64  `json:"used_budget_usd"`
+	HasPassword        bool     `json:"has_password"`
+	MustChangePassword bool     `json:"must_change_password"`
+	LastLoginAt        string   `json:"last_login_at,omitempty"`
+	TokenVersion       int      `json:"token_version"`
+	AuthSource         string   `json:"auth_source"` // jwt | header | default
 }
 
 func (p RequestPrincipal) IsSuperAdmin() bool {
@@ -165,6 +253,26 @@ func SignPrincipalToken(masterKey string, userID, role, deptID string, ttl time.
 // SignPrincipalTokenWithVersion issues an HS256 JWT bound to the user's current token_version
 // so admins (or the user themselves) can instantaneously revoke all previously minted tokens.
 func SignPrincipalTokenWithVersion(masterKey string, userID, role, deptID string, tokenVersion int, ttl time.Duration) (string, error) {
+	return signTokenWithPrefix("corpdock-jwt:", masterKey, userID, role, deptID, tokenVersion, ttl)
+}
+
+// VerifyPrincipalToken validates an HS256 JWT signature and expiry and returns its payload.
+func VerifyPrincipalToken(masterKey, token string) (*jwtPayload, error) {
+	return verifyTokenWithPrefix("corpdock-jwt:", masterKey, token)
+}
+
+// SignRefreshTokenWithVersion issues a long-lived refresh token bound to token_version,
+// domain-separated from access tokens so access tokens cannot be replayed as refresh tokens.
+func SignRefreshTokenWithVersion(masterKey, userID, role, deptID string, tokenVersion int, ttl time.Duration) (string, error) {
+	return signTokenWithPrefix("corpdock-refresh:", masterKey, userID, role, deptID, tokenVersion, ttl)
+}
+
+// VerifyRefreshToken validates a refresh token signature and expiry.
+func VerifyRefreshToken(masterKey, token string) (*jwtPayload, error) {
+	return verifyTokenWithPrefix("corpdock-refresh:", masterKey, token)
+}
+
+func signTokenWithPrefix(prefix, masterKey, userID, role, deptID string, tokenVersion int, ttl time.Duration) (string, error) {
 	if strings.TrimSpace(masterKey) == "" {
 		return "", errors.New("master key required for token signing")
 	}
@@ -186,20 +294,19 @@ func SignPrincipalTokenWithVersion(masterKey string, userID, role, deptID string
 	}
 	body := base64.RawURLEncoding.EncodeToString(payloadBytes)
 	signingInput := header + "." + body
-	mac := hmac.New(sha256.New, []byte("corpdock-jwt:"+masterKey))
+	mac := hmac.New(sha256.New, []byte(prefix+masterKey))
 	_, _ = mac.Write([]byte(signingInput))
 	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 	return signingInput + "." + sig, nil
 }
 
-// VerifyPrincipalToken validates an HS256 JWT signature and expiry and returns its payload.
-func VerifyPrincipalToken(masterKey, token string) (*jwtPayload, error) {
+func verifyTokenWithPrefix(prefix, masterKey, token string) (*jwtPayload, error) {
 	parts := strings.Split(strings.TrimSpace(token), ".")
 	if len(parts) != 3 {
 		return nil, errors.New("malformed bearer token")
 	}
 	signingInput := parts[0] + "." + parts[1]
-	mac := hmac.New(sha256.New, []byte("corpdock-jwt:"+masterKey))
+	mac := hmac.New(sha256.New, []byte(prefix+masterKey))
 	_, _ = mac.Write([]byte(signingInput))
 	expected := mac.Sum(nil)
 	got, err := base64.RawURLEncoding.DecodeString(parts[2])
@@ -221,7 +328,11 @@ func VerifyPrincipalToken(masterKey, token string) (*jwtPayload, error) {
 }
 
 func isPublicAuthExemptPath(path string) bool {
-	if path == "/api/v1/health" || path == "/api/v1/auth/login" || path == "/api/v1/auth/logout" {
+	if path == "/api/v1/health" ||
+		path == "/api/v1/auth/login" ||
+		path == "/api/v1/auth/register" ||
+		path == "/api/v1/auth/refresh" ||
+		path == "/api/v1/auth/logout" {
 		return true
 	}
 	if strings.HasPrefix(path, "/api/v1/embed/") || strings.HasPrefix(path, "/api/v1/public/shares/") {
@@ -281,6 +392,8 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 		SELECT u.id, u.username, u.display_name, COALESCE(u.email,''), u.role,
 		       COALESCE(u.department_id,'dept-root'), COALESCE(d.name,'总公司（全员）'),
 		       u.status, u.monthly_budget_usd, u.used_budget_usd, COALESCE(u.password_hash,''),
+		       COALESCE(u.must_change_password, FALSE),
+		       COALESCE(to_char(u.last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'), ''),
 		       COALESCE(u.token_version, 1)
 		FROM users u
 		LEFT JOIN departments d ON d.id = u.department_id
@@ -288,7 +401,7 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 	`, userID).Scan(
 		&p.UserID, &p.Username, &p.DisplayName, &p.Email, &p.Role,
 		&p.DepartmentID, &p.DepartmentName, &p.Status, &p.MonthlyBudgetUSD, &p.UsedBudgetUSD, &pwHash,
-		&p.TokenVersion,
+		&p.MustChangePassword, &p.LastLoginAt, &p.TokenVersion,
 	)
 	if err != nil {
 		return RequestPrincipal{}, false
@@ -317,7 +430,7 @@ func (s *Server) loadPrincipalFromDB(ctx context.Context, userID, authSource str
 func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions || isPublicAuthExemptPath(r.URL.Path) || isPublicStorageDownloadRequest(r) ||
-			(r.Method == http.MethodGet && r.URL.Path == "/api/v1/workspace/branding") {
+			(r.Method == http.MethodGet && (r.URL.Path == "/api/v1/workspace/branding" || r.URL.Path == "/api/v1/auth/config")) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -404,43 +517,191 @@ func (s *Server) withAuthPrincipal(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
-	p := PrincipalFromContext(r.Context())
-	authMode := s.cfg.AuthMode
-	if authMode == "" {
-		authMode = "optional"
+func (s *Server) isRegistrationAllowed(ctx context.Context) bool {
+	allowed := s.cfg.AllowRegistration
+	if s.store == nil || s.store.Pool == nil {
+		return allowed
 	}
-	resp := map[string]any{
-		"auth_mode": authMode,
-		"user":      p,
-	}
-	if !strings.EqualFold(authMode, "required") && s.store != nil {
-		rows, err := s.store.Pool.Query(r.Context(), `
-			SELECT u.id, u.username, u.display_name, COALESCE(u.email,''), u.role,
-			       COALESCE(u.department_id,'dept-root'), COALESCE(d.name,'总公司（全员）'),
-			       u.status, u.monthly_budget_usd, u.used_budget_usd
-			FROM users u
-			LEFT JOIN departments d ON d.id = u.department_id
-			ORDER BY CASE u.role WHEN 'super_admin' THEN 0 WHEN 'dept_admin' THEN 1 ELSE 2 END, u.created_at ASC
-		`)
-		if err == nil {
-			defer rows.Close()
-			list := make([]map[string]any, 0)
-			for rows.Next() {
-				var id, un, dn, em, role, did, dname, st string
-				var mb, ub float64
-				if rows.Scan(&id, &un, &dn, &em, &role, &did, &dname, &st, &mb, &ub) == nil {
-					list = append(list, map[string]any{
-						"user_id": id, "username": un, "display_name": dn, "email": em,
-						"role": role, "department_id": did, "department_name": dname,
-						"status": st, "monthly_budget_usd": mb, "used_budget_usd": ub,
-					})
-				}
-			}
-			resp["switchable_users"] = list
+	var raw []byte
+	if err := s.store.Pool.QueryRow(ctx, `SELECT value FROM system_settings WHERE key='auth_settings'`).Scan(&raw); err == nil && len(raw) > 0 {
+		var cfg struct {
+			AllowRegistration *bool `json:"allow_registration"`
+		}
+		if json.Unmarshal(raw, &cfg) == nil && cfg.AllowRegistration != nil {
+			return *cfg.AllowRegistration
 		}
 	}
-	writeJSON(w, http.StatusOK, resp)
+	return allowed
+}
+
+func (s *Server) handleAuthConfigGet(w http.ResponseWriter, r *http.Request) {
+	authMode := strings.TrimSpace(s.cfg.AuthMode)
+	if authMode == "" {
+		authMode = "required"
+	}
+	hasUsers := true
+	if s.store != nil && s.store.Pool != nil {
+		var cnt int
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM users`).Scan(&cnt); err == nil {
+			hasUsers = cnt > 0
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"auth_mode":          authMode,
+		"allow_registration": s.isRegistrationAllowed(r.Context()),
+		"has_users":          hasUsers,
+		"password_policy": map[string]any{
+			"min_length":     8,
+			"max_length":     32,
+			"require_letter": true,
+			"require_number": true,
+			"description":    "密码需为 8-32 位字符，且同时包含字母和数字",
+		},
+	})
+}
+
+func (s *Server) handleAuthConfigPut(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	if !p.IsSuperAdmin() {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可修改认证与注册策略"})
+		return
+	}
+	var body struct {
+		AllowRegistration bool `json:"allow_registration"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if s.store != nil && s.store.Pool != nil {
+		payload, _ := json.Marshal(map[string]any{"allow_registration": body.AllowRegistration})
+		if _, err := s.store.Pool.Exec(r.Context(), `
+			INSERT INTO system_settings (key, value, updated_at)
+			VALUES ('auth_settings', $1::jsonb, NOW())
+			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+		`, string(payload)); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	s.audit(r.Context(), r, "auth_config_updated", "system", "auth_settings", map[string]any{
+		"allow_registration": body.AllowRegistration,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"allow_registration": body.AllowRegistration,
+		"message":            "企业认证与注册策略已保存",
+	})
+}
+
+func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
+	p := PrincipalFromContext(r.Context())
+	authMode := strings.TrimSpace(s.cfg.AuthMode)
+	if authMode == "" {
+		authMode = "required"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"auth_mode":          authMode,
+		"allow_registration": s.isRegistrationAllowed(r.Context()),
+		"user":               p,
+	})
+}
+
+func (s *Server) handleAuthRegister(w http.ResponseWriter, r *http.Request) {
+	clientIP := extractClientIP(r)
+	if !s.loginLimiter.Allow("reg:"+clientIP, 10, 5*time.Minute) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": "注册请求过于频繁，请 5 分钟后再试",
+			"code":  "rate_limited",
+		})
+		return
+	}
+	if !s.isRegistrationAllowed(r.Context()) {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "当前企业已关闭自助注册，请联系管理员为您创建账号",
+			"code":  "registration_disabled",
+		})
+		return
+	}
+	var body struct {
+		Username    string `json:"username"`
+		DisplayName string `json:"display_name"`
+		Email       string `json:"email"`
+		Password    string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请求格式无效"})
+		return
+	}
+	username := strings.TrimSpace(body.Username)
+	email := strings.TrimSpace(strings.ToLower(body.Email))
+	displayName := strings.TrimSpace(body.DisplayName)
+	if !reValidUsername.MatchString(username) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "用户名需为 3-32 位，仅支持字母、数字、点、下划线和连字符，且以字母或数字开头"})
+		return
+	}
+	if !reValidEmail.MatchString(email) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请输入有效的企业邮箱地址"})
+		return
+	}
+	if displayName == "" {
+		displayName = username
+	}
+	if err := crypto.ValidatePasswordPolicy(body.Password); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	pwHash, err := crypto.HashPassword(body.Password)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if s.store == nil || s.store.Pool == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		return
+	}
+	var exists int
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM users WHERE LOWER(username)=LOWER($1)`, username).Scan(&exists); err == nil && exists > 0 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "该用户名已被注册，请更换用户名"})
+		return
+	}
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM users WHERE LOWER(email)=LOWER($1)`, email).Scan(&exists); err == nil && exists > 0 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "该邮箱已被注册，请直接登录或更换邮箱"})
+		return
+	}
+	role := "member"
+	var totalUsers int
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM users`).Scan(&totalUsers); err == nil && totalUsers == 0 {
+		role = "super_admin"
+	}
+	uid := "user-" + uuid.NewString()[:8]
+	_, err = s.store.Pool.Exec(r.Context(), `
+		INSERT INTO users (id, username, display_name, email, department_id, role, status, monthly_budget_usd, used_budget_usd, password_hash, must_change_password, password_updated_at, last_login_at)
+		VALUES ($1,$2,$3,$4,'dept-root',$5,'active',30.0,0,$6,FALSE,NOW(),NOW())
+	`, uid, username, displayName, email, role, pwHash)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "创建账号失败：" + err.Error()})
+		return
+	}
+	p, ok := s.loadPrincipalFromDB(r.Context(), uid, "jwt")
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "读取新账号信息失败"})
+		return
+	}
+	token, err := SignPrincipalTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, p.TokenVersion, 7*24*time.Hour)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	refreshToken, _ := SignRefreshTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, p.TokenVersion, 30*24*time.Hour)
+	s.audit(context.WithValue(r.Context(), principalCtxKey{}, p), r, "auth_register", "user", p.UserID, map[string]any{
+		"username": p.Username, "email": p.Email, "role": p.Role, "ip": clientIP,
+	})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"token":         token,
+		"refresh_token": refreshToken,
+		"expires_in":    7 * 24 * 3600,
+		"user":          p,
+	})
 }
 
 func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
@@ -475,7 +736,23 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		ident = strings.TrimSpace(body.Email)
 	}
 	if ident == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "identifier, user_id, username, or email is required"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请输入用户名或邮箱"})
+		return
+	}
+	if body.Password == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"error": "请输入登录密码",
+			"code":  "password_required",
+		})
+		return
+	}
+	lockKey := strings.ToLower(ident)
+	if locked, retrySec := s.accountLocker.Check(lockKey); locked {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error":               fmt.Sprintf("连续输错密码次数过多，账号已临时锁定，请 %d 秒后重试", retrySec),
+			"code":                "account_locked",
+			"retry_after_seconds": retrySec,
+		})
 		return
 	}
 	uid := ident
@@ -490,8 +767,30 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p, ok := s.loadPrincipalFromDB(r.Context(), uid, "jwt")
-	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "未找到匹配的企业账号"})
+	if !ok || strings.TrimSpace(storedHash) == "" || !crypto.VerifyPassword(body.Password, storedHash) {
+		locked, remaining, retrySec := s.accountLocker.RecordFailure(lockKey, 5, 5*time.Minute)
+		if ok {
+			s.audit(context.WithValue(r.Context(), principalCtxKey{}, p), r, "auth_login_failed", "user", p.UserID, map[string]any{
+				"reason": "invalid_password", "ip": clientIP, "locked": locked,
+			})
+		}
+		if locked {
+			writeJSON(w, http.StatusTooManyRequests, map[string]any{
+				"error":               fmt.Sprintf("连续输错密码 5 次，账号已临时锁定，请 %d 秒后重试", retrySec),
+				"code":                "account_locked",
+				"retry_after_seconds": retrySec,
+			})
+			return
+		}
+		msg := "账号或密码错误，请检查后重试"
+		if remaining > 0 && remaining <= 3 {
+			msg = fmt.Sprintf("账号或密码错误（连续输错 %d 次后将临时锁定 5 分钟）", remaining)
+		}
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"error":              msg,
+			"code":               "invalid_credentials",
+			"remaining_attempts": remaining,
+		})
 		return
 	}
 	if p.Status == "disabled" {
@@ -501,32 +800,71 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// Strictly verify salted PBKDF2-HMAC-SHA256 password whenever a password has been configured on the account
-	if strings.TrimSpace(storedHash) != "" {
-		if body.Password == "" || !crypto.VerifyPassword(body.Password, storedHash) {
-			s.audit(context.WithValue(r.Context(), principalCtxKey{}, p), r, "auth_login_failed", "user", p.UserID, map[string]any{
-				"reason": "invalid_password", "ip": clientIP,
-			})
-			writeJSON(w, http.StatusUnauthorized, map[string]any{
-				"error":             "账号或密码错误，请输入正确的登录密码",
-				"code":              "invalid_credentials",
-				"password_required": true,
-			})
-			return
-		}
+	s.accountLocker.Reset(lockKey)
+	if s.store != nil && s.store.Pool != nil {
+		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET last_login_at = NOW() WHERE id = $1`, p.UserID)
+		p.LastLoginAt = time.Now().UTC().Format(time.RFC3339)
 	}
 	token, err := SignPrincipalTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, p.TokenVersion, 7*24*time.Hour)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
+	refreshToken, _ := SignRefreshTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, p.TokenVersion, 30*24*time.Hour)
 	s.audit(context.WithValue(r.Context(), principalCtxKey{}, p), r, "auth_login", "user", p.UserID, map[string]any{
-		"role": p.Role, "department_id": p.DepartmentID, "password_verified": strings.TrimSpace(storedHash) != "",
+		"role": p.Role, "department_id": p.DepartmentID, "password_verified": true, "ip": clientIP,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
-		"token":      token,
-		"expires_in": 7 * 24 * 3600,
-		"user":       p,
+		"token":         token,
+		"refresh_token": refreshToken,
+		"expires_in":    7 * 24 * 3600,
+		"user":          p,
+	})
+}
+
+func (s *Server) handleAuthRefresh(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.RefreshToken) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "refresh_token is required"})
+		return
+	}
+	claims, err := VerifyRefreshToken(s.cfg.MasterKey, body.RefreshToken)
+	if err != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"error": "刷新令牌无效或已过期，请重新登录",
+			"code":  "invalid_refresh_token",
+		})
+		return
+	}
+	p, ok := s.loadPrincipalFromDB(r.Context(), claims.Sub, "jwt")
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "账号不存在", "code": "user_not_found"})
+		return
+	}
+	if p.Status == "disabled" {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "该账号已离职停权", "code": "user_disabled"})
+		return
+	}
+	if !IsTokenVersionValid(claims.Tv, p.TokenVersion) {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			"error": "登录会话已被吊销或密码已变更，请重新登录",
+			"code":  "token_revoked",
+		})
+		return
+	}
+	token, err := SignPrincipalTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, p.TokenVersion, 7*24*time.Hour)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	refreshToken, _ := SignRefreshTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, p.TokenVersion, 30*24*time.Hour)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"token":         token,
+		"refresh_token": refreshToken,
+		"expires_in":    7 * 24 * 3600,
+		"user":          p,
 	})
 }
 
@@ -542,30 +880,35 @@ func (s *Server) handleAuthSetPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
+	if body.ClearPassword {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "出于企业安全规范，禁止清空用户登录密码"})
+		return
+	}
 	targetUID := strings.TrimSpace(body.UserID)
 	if targetUID == "" {
 		targetUID = p.UserID
 	}
-	if targetUID != p.UserID && !p.IsSuperAdmin() {
+	isSelf := targetUID == p.UserID
+	if !isSelf && !p.IsSuperAdmin() {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可重置其他员工的登录密码"})
 		return
 	}
-	if body.ClearPassword {
-		if !p.IsSuperAdmin() {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可清空密码"})
-			return
-		}
-		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE users SET password_hash='', token_version=COALESCE(token_version,1)+1, password_updated_at=NOW() WHERE id=$1`, targetUID)
-		s.audit(r.Context(), r, "auth_password_cleared", "user", targetUID, nil)
-		writeJSON(w, http.StatusOK, map[string]any{"user_id": targetUID, "has_password": false})
+	if err := crypto.ValidatePasswordPolicy(body.NewPassword); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	if targetUID == p.UserID && !p.IsSuperAdmin() {
+	if isSelf {
 		var curHash string
 		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(password_hash,'') FROM users WHERE id=$1`, targetUID).Scan(&curHash)
-		if curHash != "" && !crypto.VerifyPassword(body.CurrentPassword, curHash) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "当前原密码不正确"})
-			return
+		if strings.TrimSpace(curHash) != "" {
+			if body.CurrentPassword == "" || !crypto.VerifyPassword(body.CurrentPassword, curHash) {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "当前原密码不正确"})
+				return
+			}
+			if body.NewPassword == body.CurrentPassword {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "新密码不能与当前密码相同"})
+				return
+			}
 		}
 	}
 	hashed, err := crypto.HashPassword(body.NewPassword)
@@ -573,23 +916,49 @@ func (s *Server) handleAuthSetPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	// Self-service password change clears must_change_password; admin reset flags must_change_password = TRUE
+	mustChange := !isSelf
 	var newTokenVer int
-	err = s.store.Pool.QueryRow(r.Context(), `UPDATE users SET password_hash=$2, token_version=COALESCE(token_version,1)+1, password_updated_at=NOW() WHERE id=$1 RETURNING token_version`, targetUID, hashed).Scan(&newTokenVer)
+	err = s.store.Pool.QueryRow(r.Context(), `
+		UPDATE users
+		SET password_hash=$2,
+		    must_change_password=$3,
+		    token_version=COALESCE(token_version,1)+1,
+		    password_updated_at=NOW(),
+		    updated_at=NOW()
+		WHERE id=$1
+		RETURNING token_version
+	`, targetUID, hashed, mustChange).Scan(&newTokenVer)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	s.audit(r.Context(), r, "auth_password_updated", "user", targetUID, map[string]any{"self_service": targetUID == p.UserID, "token_version": newTokenVer})
-	resp := map[string]any{"user_id": targetUID, "has_password": true, "token_version": newTokenVer}
-	if targetUID == p.UserID {
+	s.audit(r.Context(), r, "auth_password_updated", "user", targetUID, map[string]any{"self_service": isSelf, "token_version": newTokenVer})
+	resp := map[string]any{
+		"user_id":              targetUID,
+		"has_password":         true,
+		"must_change_password": mustChange,
+		"token_version":        newTokenVer,
+	}
+	if isSelf {
 		if fresh, fErr := SignPrincipalTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, newTokenVer, 7*24*time.Hour); fErr == nil {
 			resp["token"] = fresh
+		}
+		if freshRefresh, rErr := SignRefreshTokenWithVersion(s.cfg.MasterKey, p.UserID, p.Role, p.DepartmentID, newTokenVer, 30*24*time.Hour); rErr == nil {
+			resp["refresh_token"] = freshRefresh
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleAuthLogout(w http.ResponseWriter, r *http.Request) {
+	if authz := strings.TrimSpace(r.Header.Get("Authorization")); strings.HasPrefix(strings.ToLower(authz), "bearer ") {
+		if claims, err := VerifyPrincipalToken(s.cfg.MasterKey, strings.TrimSpace(authz[7:])); err == nil {
+			if p, ok := s.loadPrincipalFromDB(r.Context(), claims.Sub, "jwt"); ok {
+				s.audit(context.WithValue(r.Context(), principalCtxKey{}, p), r, "auth_logout", "user", p.UserID, nil)
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 

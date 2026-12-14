@@ -107,7 +107,9 @@ services:
         required: false
     environment:
       CORPDOCK_PORT: 8080
-      CORPDOCK_AUTH_MODE: ${CORPDOCK_AUTH_MODE:-optional}
+      CORPDOCK_AUTH_MODE: ${CORPDOCK_AUTH_MODE:-required}
+      CORPDOCK_ALLOW_REGISTRATION: ${CORPDOCK_ALLOW_REGISTRATION:-true}
+      CORPDOCK_DEFAULT_ADMIN_PASSWORD: ${CORPDOCK_DEFAULT_ADMIN_PASSWORD:-CorpDock2026}
       CORPDOCK_MASTER_KEY: ${CORPDOCK_MASTER_KEY:-corpdock-dev-master-key-change-me}
       DATABASE_URL: postgres://corpdock:corpdock@postgres:5432/corpdock?sslmode=disable
       CORPDOCK_WORKSPACE_ROOT: /tmp/corpdock-workspaces

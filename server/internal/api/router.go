@@ -39,6 +39,7 @@ type Server struct {
 	imAsyncSem    chan struct{}
 	apiKeyLimiter *apiKeyRateLimiter
 	loginLimiter  *loginRateLimiter
+	accountLocker *accountLockTracker
 	httpMetrics   *httpMetricsCollector
 }
 
@@ -65,6 +66,7 @@ func NewServer(
 		imAsyncSem:    make(chan struct{}, 16),
 		apiKeyLimiter: newAPIKeyRateLimiter(),
 		loginLimiter:  newLoginRateLimiter(),
+		accountLocker: newAccountLockTracker(),
 		httpMetrics:   newHTTPMetricsCollector(),
 	}
 	if reg != nil {
@@ -81,12 +83,16 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/system/metrics", s.handlePrometheusMetrics)
 	mux.HandleFunc("GET /api/v1/system/telemetry", s.handleSystemTelemetry)
 	mux.HandleFunc("GET /api/v1/system/config-snapshot", s.handleExportConfigSnapshot)
+	mux.HandleFunc("GET /api/v1/auth/config", s.handleAuthConfigGet)
+	mux.HandleFunc("PUT /api/v1/auth/config", s.handleAuthConfigPut)
 	mux.HandleFunc("GET /api/v1/auth/me", s.handleAuthMe)
 	mux.HandleFunc("GET /api/v1/me/summary", s.handleMeSummary)
 	mux.HandleFunc("POST /api/v1/me/quota-request", s.handleCreateQuotaRequest)
 	mux.HandleFunc("GET /api/v1/me/quota-requests", s.handleListMyQuotaRequests)
 	mux.HandleFunc("GET /api/v1/me/usage-summary", s.handleMyUsageSummary)
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleAuthLogin)
+	mux.HandleFunc("POST /api/v1/auth/register", s.handleAuthRegister)
+	mux.HandleFunc("POST /api/v1/auth/refresh", s.handleAuthRefresh)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleAuthLogout)
 	mux.HandleFunc("POST /api/v1/auth/password", s.handleAuthSetPassword)
 	mux.HandleFunc("POST /api/v1/auth/revoke-my-sessions", s.handleRevokeMySessions)
@@ -508,7 +514,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status":         "ok",
 		"service":        "corpdock-server",
-		"version":        "0.1.209",
+		"version":        "0.1.210",
 		"database":       dbStatus,
 		"object_storage": storageStatus,
 		"storage_driver": storageDriver,

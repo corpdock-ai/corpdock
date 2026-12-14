@@ -532,18 +532,15 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	if body.MonthlyBudgetUSD <= 0 {
 		body.MonthlyBudgetUSD = 30.0
 	}
-	var pwHash string
-	if strings.TrimSpace(body.Password) != "" {
-		if len(strings.TrimSpace(body.Password)) < 8 {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "初始密码长度至少 8 位"})
-			return
-		}
-		h, hErr := crypto.HashPassword(strings.TrimSpace(body.Password))
-		if hErr != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": hErr.Error()})
-			return
-		}
-		pwHash = h
+	rawPassword := strings.TrimSpace(body.Password)
+	if rawPassword == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "请为新员工设置初始登录密码（8-32 位，需同时包含字母和数字）"})
+		return
+	}
+	pwHash, hErr := crypto.HashPassword(rawPassword)
+	if hErr != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": hErr.Error()})
+		return
 	}
 	id := "user-" + uuid.NewString()[:8]
 	deptID := strings.TrimSpace(body.DepartmentID)
@@ -551,8 +548,8 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		deptID = "dept-root"
 	}
 	_, err := s.store.Pool.Exec(r.Context(), `
-		INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd, password_hash)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd, password_hash, must_change_password, password_updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,NOW())
 	`, id, username, displayName, strings.TrimSpace(body.Email), deptID, role, body.MonthlyBudgetUSD, pwHash)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(err.Error(), "23505") {

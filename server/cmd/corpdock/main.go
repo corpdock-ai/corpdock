@@ -31,6 +31,11 @@ func main() {
 	}
 	defer store.Close()
 	log.Println("PostgreSQL 17 (pgvector) connected, migrated, and seeded.")
+	if initialized, pErr := store.EnsureInitialPasswords(ctx, cfg.DefaultAdminPassword); pErr != nil {
+		log.Printf("WARN: EnsureInitialPasswords failed: %v", pErr)
+	} else if initialized > 0 {
+		log.Printf("Initialized PBKDF2-HMAC-SHA256 login passwords for %d legacy/seeded account(s) (must_change_password=true).", initialized)
+	}
 
 	vault := crypto.NewVault(cfg.MasterKey)
 
@@ -96,8 +101,8 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("CorpDock v0.1.209 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s, storage=%s, auth_mode=%s)",
-			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Parser.Name(), reg.Storage.Name(), cfg.AuthMode)
+		log.Printf("CorpDock v0.1.210 listening on :%s (agent=%s, sandbox=%s, rag=%s, parser=%s, storage=%s, auth_mode=%s, registration=%v)",
+			cfg.Port, reg.Agent.Name(), reg.Sandbox.Name(), reg.Knowledge.Name(), reg.Parser.Name(), reg.Storage.Name(), cfg.AuthMode, cfg.AllowRegistration)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server failed: %v", err)
 		}

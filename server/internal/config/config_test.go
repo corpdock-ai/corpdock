@@ -10,6 +10,7 @@ func TestLoadDefaults(t *testing.T) {
 	// Ensure overridden keys are cleared for clean default assertion
 	for _, k := range []string{
 		"CORPDOCK_PORT", "DATABASE_URL", "CORPDOCK_MASTER_KEY", "CORPDOCK_AUTH_MODE",
+		"CORPDOCK_ALLOW_REGISTRATION", "CORPDOCK_DEFAULT_ADMIN_PASSWORD",
 		"CORPDOCK_WORKSPACE_ROOT", "CORPDOCK_AGENT_DRIVER", "CORPDOCK_SANDBOX_DRIVER",
 		"CORPDOCK_KNOWLEDGE_DRIVER", "CORPDOCK_PARSER_DRIVER", "DOCREADER_ADDR",
 		"DOCREADER_AUTH_TOKEN", "CORPDOCK_EMBEDDING_DRIVER", "CORPDOCK_SANDBOX_IMAGE",
@@ -24,8 +25,14 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Port != "8080" {
 		t.Fatalf("Port = %q, want 8080", cfg.Port)
 	}
-	if cfg.AuthMode != "optional" {
-		t.Fatalf("AuthMode = %q, want optional", cfg.AuthMode)
+	if cfg.AuthMode != "required" {
+		t.Fatalf("AuthMode = %q, want required", cfg.AuthMode)
+	}
+	if !cfg.AllowRegistration {
+		t.Fatalf("expected AllowRegistration=true by default")
+	}
+	if cfg.DefaultAdminPassword != "CorpDock2026" {
+		t.Fatalf("DefaultAdminPassword = %q, want CorpDock2026", cfg.DefaultAdminPassword)
 	}
 	if cfg.AgentDriver != "eino" || cfg.SandboxDriver != "docker" || cfg.KnowledgeDriver != "pgvector" {
 		t.Fatalf("unexpected default core drivers: %+v", cfg)

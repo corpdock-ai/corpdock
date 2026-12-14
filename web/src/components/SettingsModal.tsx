@@ -100,6 +100,8 @@ interface Props {
   currentUserRole?: string
   onReloadGlobal: () => void
   onOpenSessionInChat: (sessionId: string, agentId?: string) => void
+  onOpenChangePassword?: () => void
+  onSignedOut?: () => void
 }
 
 type MinRole = 'member' | 'dept_admin' | 'super_admin'
@@ -175,6 +177,8 @@ export default function SettingsModal({
   currentUserRole,
   onReloadGlobal,
   onOpenSessionInChat,
+  onOpenChangePassword,
+  onSignedOut,
 }: Props) {
   const userLvl = roleLevel(currentUserRole)
   const visibleGroups = SETTINGS_GROUPS.map((g) => ({
@@ -221,6 +225,8 @@ export default function SettingsModal({
   const [myQuotaReqs, setMyQuotaReqs] = useState<
     Array<{ id: string; status: string; requested_add_usd?: number; reason?: string; output?: string; created_at: string }>
   >([])
+  const [allowSelfRegister, setAllowSelfRegister] = useState<boolean>(true)
+  const [savingAuthCfg, setSavingAuthCfg] = useState(false)
 
   const loadMyQuotaReqs = () => {
     apiJSON<{ items: Array<{ id: string; status: string; requested_add_usd?: number; reason?: string; output?: string; created_at: string }> }>('/api/v1/me/quota-requests')
@@ -231,8 +237,29 @@ export default function SettingsModal({
   useEffect(() => {
     if (open && section === 'general') {
       loadMyQuotaReqs()
+      apiJSON<{ allow_registration?: boolean }>('/api/v1/auth/config')
+        .then((cfg) => {
+          if (typeof cfg.allow_registration === 'boolean') setAllowSelfRegister(cfg.allow_registration)
+        })
+        .catch(() => {})
     }
   }, [open, section])
+
+  const toggleSelfRegistration = async (next: boolean) => {
+    setSavingAuthCfg(true)
+    try {
+      await apiJSON('/api/v1/auth/config', {
+        method: 'PUT',
+        body: JSON.stringify({ allow_registration: next }),
+      })
+      setAllowSelfRegister(next)
+      notify(next ? '已开启登录页新成员自助注册' : '已关闭自助注册，仅限管理员在组织架构中开通账号')
+    } catch (e: any) {
+      notify('更新注册策略失败：' + (e?.message || e))
+    } finally {
+      setSavingAuthCfg(false)
+    }
+  }
 
   const submitQuotaRequest = async () => {
     if (!quotaReason.trim() || quotaReason.trim().length < 2) {
@@ -552,7 +579,17 @@ export default function SettingsModal({
                           近 30 天共提问 <strong>{meSummary.queries_30d}</strong> 次 · 历史会话 {meSummary.sessions_count} 组 · 长期记忆 {meSummary.memories_count} 条 · 生效外链 {meSummary.active_shares_count} 条
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {onOpenChangePassword && (
+                          <button
+                            type="button"
+                            onClick={onOpenChangePassword}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#C5E6D8] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                          >
+                            <KeyRound className="h-3 w-3" />
+                            修改密码
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={async () => {
@@ -560,6 +597,7 @@ export default function SettingsModal({
                               await apiJSON('/api/v1/auth/revoke-my-sessions', { method: 'POST' })
                               setAuthToken('')
                               notify('已安全退出全部设备的登录态')
+                              onSignedOut?.()
                             } catch (e: any) {
                               notify('退出设备失败：' + (e?.message || e))
                             }
@@ -699,6 +737,32 @@ export default function SettingsModal({
                           </span>
                         )
                       })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Enterprise Auth & Self-Registration Policy (Super Admin) */}
+                {(!currentUserRole || currentUserRole === 'super_admin') && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.08] bg-white p-4 text-xs">
+                    <div>
+                      <div className="flex items-center gap-2 font-semibold text-[#18181B]">
+                        <ShieldCheck className="h-4 w-4 text-[#0D9468]" />
+                        <span>登录页自助注册与密码安全策略</span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[#71717A]">
+                        强制密码规范：8–32 位且同时包含字母和数字，连续输错 5 次自动锁定 5 分钟。关闭自助注册后仅管理员可在「组织与三端账号」开通新成员。
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-[11px] font-medium text-[#52525B]">
+                        {allowSelfRegister ? '允许自助注册' : '仅管理员开通'}
+                      </span>
+                      <Switch
+                        checked={allowSelfRegister}
+                        disabled={savingAuthCfg}
+                        onChange={(v) => toggleSelfRegistration(v)}
+                        ariaLabel="允许新成员在登录页自助注册"
+                      />
                     </div>
                   </div>
                 )}
@@ -1409,7 +1473,7 @@ export default function SettingsModal({
                     type="button"
                     onClick={() => {
                       const lines = [
-                        `CorpDock Version: v${health.version || '0.1.209'}`,
+                        `CorpDock Version: v${health.version || '0.1.210'}`,
                         `Status: ${health.status || 'unknown'} | Storage: ${health.storage_driver || 'rustfs'} | Parser: ${health.parser_driver || 'docreader-grpc'}`,
                         diagInfo
                           ? `Go Runtime: ${diagInfo.go_version || '-'} | Goroutines: ${diagInfo.goroutines ?? '-'} | Heap: ${Number(diagInfo.heap_alloc_mb || 0).toFixed(2)} MiB | Auth: ${diagInfo.auth_mode || '-'}`
@@ -1432,7 +1496,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.209'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.210'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>
@@ -1569,7 +1633,7 @@ export default function SettingsModal({
                     <Suspense fallback={null}>
                       <SystemTelemetryPanel
                         onNavigateSection={(sec) => onChangeSection(sec)}
-                        appVersion={health.version || '0.1.209'}
+                        appVersion={health.version || '0.1.210'}
                       />
                     </Suspense>
 

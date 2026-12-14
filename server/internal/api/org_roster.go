@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/google/uuid"
 )
 
@@ -196,10 +197,15 @@ func (s *Server) handleImportUsersCSV(w http.ResponseWriter, r *http.Request) {
 		err := s.store.Pool.QueryRow(r.Context(), `SELECT id FROM users WHERE username=$1`, row.Username).Scan(&userID)
 		if err != nil {
 			userID = "user-" + uuid.NewString()[:8]
+			initPass := s.cfg.DefaultAdminPassword
+			if crypto.ValidatePasswordPolicy(initPass) != nil {
+				initPass = "CorpDock2026"
+			}
+			pwHash, _ := crypto.HashPassword(initPass)
 			if _, insErr := s.store.Pool.Exec(r.Context(), `
-				INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd)
-				VALUES ($1,$2,$3,$4,$5,$6,$7)
-			`, userID, row.Username, row.DisplayName, row.Email, deptID, row.Role, row.MonthlyBudgetUSD); insErr != nil {
+				INSERT INTO users (id, username, display_name, email, department_id, role, monthly_budget_usd, password_hash, must_change_password, password_updated_at)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,NOW())
+			`, userID, row.Username, row.DisplayName, row.Email, deptID, row.Role, row.MonthlyBudgetUSD, pwHash); insErr != nil {
 				skipped++
 				errs = append(errs, fmt.Sprintf("第 %d 行(%s)写入失败: %v", row.Line, row.Username, insErr))
 				continue

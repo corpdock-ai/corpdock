@@ -8,6 +8,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -596,4 +597,51 @@ func (s *Store) SeedDemoTemplates(ctx context.Context) (map[string]int, error) {
 		res["automations"] = int(aTag.RowsAffected())
 	}
 	return res, nil
+}
+
+// EnsureInitialPasswords ensures no active account is left without a password hash when running
+// under strict authentication mode (e.g. fresh installs or upgrades from legacy optional mode).
+// Each passwordless account gets a uniquely salted PBKDF2-HMAC-SHA256 hash of defaultPassword
+// and is flagged with must_change_password = TRUE so users are nudged to rotate it after sign-in.
+func (s *Store) EnsureInitialPasswords(ctx context.Context, defaultPassword string) (int, error) {
+	if s == nil || s.Pool == nil {
+		return 0, nil
+	}
+	if err := crypto.ValidatePasswordPolicy(defaultPassword); err != nil {
+		defaultPassword = "CorpDock2026"
+	}
+	rows, err := s.Pool.Query(ctx, `
+		SELECT id FROM users
+		WHERE COALESCE(TRIM(password_hash), '') = ''
+	`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil && id != "" {
+			ids = append(ids, id)
+		}
+	}
+	updated := 0
+	for _, id := range ids {
+		hashed, hErr := crypto.HashPassword(defaultPassword)
+		if hErr != nil {
+			return updated, hErr
+		}
+		tag, uErr := s.Pool.Exec(ctx, `
+			UPDATE users
+			SET password_hash = $2,
+			    must_change_password = TRUE,
+			    password_updated_at = NOW(),
+			    updated_at = NOW()
+			WHERE id = $1 AND COALESCE(TRIM(password_hash), '') = ''
+		`, id, hashed)
+		if uErr == nil && tag.RowsAffected() > 0 {
+			updated++
+		}
+	}
+	return updated, nil
 }

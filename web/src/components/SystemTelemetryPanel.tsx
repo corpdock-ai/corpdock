@@ -200,7 +200,7 @@ export default function SystemTelemetryPanel({ onNavigateSection, appVersion }: 
             <button
               type="button"
               onClick={() => {
-                const md = buildReadinessBriefMarkdown(readiness, appVersion || '0.1.209')
+                const md = buildReadinessBriefMarkdown(readiness, appVersion || '0.1.210')
                 navigator.clipboard?.writeText(md).catch(() => {})
                 setCopiedBrief(true)
                 setTimeout(() => setCopiedBrief(false), 1800)

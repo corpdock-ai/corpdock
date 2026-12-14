@@ -9,8 +9,10 @@ import (
 type Config struct {
 	Port               string
 	DatabaseURL        string
-	MasterKey          string
-	AuthMode           string // optional (default self-hosted/demo) | required (strict JWT)
+	MasterKey            string
+	AuthMode             string // required (default strict JWT) | optional (explicit dev override)
+	AllowRegistration    bool   // CORPDOCK_ALLOW_REGISTRATION (default true, admin-configurable)
+	DefaultAdminPassword string // CORPDOCK_DEFAULT_ADMIN_PASSWORD (initial password for seeded accounts without password_hash)
 	WorkspaceRoot      string
 	AgentDriver        string
 	SandboxDriver      string
@@ -42,8 +44,10 @@ func Load() Config {
 	return Config{
 		Port:               envOr("CORPDOCK_PORT", "8080"),
 		DatabaseURL:        envOr("DATABASE_URL", "postgres://corpdock:corpdock@localhost:5432/corpdock?sslmode=disable"),
-		MasterKey:          envOr("CORPDOCK_MASTER_KEY", "corpdock-dev-master-key-change-me"),
-		AuthMode:           envOr("CORPDOCK_AUTH_MODE", "optional"),
+		MasterKey:            envOr("CORPDOCK_MASTER_KEY", "corpdock-dev-master-key-change-me"),
+		AuthMode:             envOr("CORPDOCK_AUTH_MODE", "required"),
+		AllowRegistration:    os.Getenv("CORPDOCK_ALLOW_REGISTRATION") != "false",
+		DefaultAdminPassword: envOr("CORPDOCK_DEFAULT_ADMIN_PASSWORD", "CorpDock2026"),
 		WorkspaceRoot:      envOr("CORPDOCK_WORKSPACE_ROOT", defaultWS),
 		AgentDriver:        envOr("CORPDOCK_AGENT_DRIVER", "eino"),
 		SandboxDriver:      envOr("CORPDOCK_SANDBOX_DRIVER", "docker"),

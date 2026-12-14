@@ -971,32 +971,100 @@ export interface AuthPrincipal {
   status: 'active' | 'disabled' | string
   monthly_budget_usd: number
   used_budget_usd: number
+  has_password?: boolean
+  must_change_password?: boolean
+  last_login_at?: string
+  token_version?: number
   auth_source?: string
 }
 
 export interface AuthMeResponse {
   auth_mode: string
+  allow_registration?: boolean
   user: AuthPrincipal
-  switchable_users?: AuthPrincipal[]
 }
 
-const ACTIVE_USER_KEY = 'corpdock_active_user_id'
-const AUTH_TOKEN_KEY = 'corpdock_auth_token'
-
-export function getActiveUserId(): string {
-  try {
-    return localStorage.getItem(ACTIVE_USER_KEY) || ''
-  } catch {
-    return ''
+export interface AuthConfigResponse {
+  auth_mode: string
+  allow_registration: boolean
+  has_users: boolean
+  password_policy: {
+    min_length: number
+    max_length: number
+    require_letter: boolean
+    require_number: boolean
+    description: string
   }
 }
 
-export function setActiveUserId(uid: string): void {
-  try {
-    if (uid) localStorage.setItem(ACTIVE_USER_KEY, uid)
-    else localStorage.removeItem(ACTIVE_USER_KEY)
-  } catch {}
+export interface PasswordValidationResult {
+  ok: boolean
+  lengthOk: boolean
+  hasLetter: boolean
+  hasNumber: boolean
+  noSpace: boolean
+  score: 0 | 1 | 2 | 3
+  label: string
+  error: string
 }
+
+export function validatePasswordStrength(password: string): PasswordValidationResult {
+  const lengthOk = password.length >= 8 && password.length <= 32
+  const hasLetter = /[a-zA-Z]/.test(password)
+  const hasNumber = /[0-9]/.test(password)
+  const noSpace = !/\s/.test(password)
+  const hasUpper = /[A-Z]/.test(password)
+  const hasLower = /[a-z]/.test(password)
+  const hasSymbol = /[^a-zA-Z0-9\s]/.test(password)
+
+  const ok = lengthOk && hasLetter && hasNumber && noSpace
+  let score: 0 | 1 | 2 | 3 = 0
+  if (password.length > 0) {
+    if (!ok) {
+      score = 1
+    } else if (password.length >= 12 && ((hasUpper && hasLower) || hasSymbol)) {
+      score = 3
+    } else {
+      score = 2
+    }
+  }
+  const label = score === 0 ? '' : score === 1 ? '较弱' : score === 2 ? '中等' : '强'
+  let error = ''
+  if (!password) error = '请输入密码'
+  else if (!noSpace) error = '密码不能包含空格'
+  else if (!lengthOk) error = '密码长度需为 8-32 位字符'
+  else if (!hasLetter || !hasNumber) error = '密码必须同时包含字母和数字'
+  return { ok, lengthOk, hasLetter, hasNumber, noSpace, score, label, error }
+}
+
+export function generateStrongPassword(length = 12): string {
+  const uppers = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+  const lowers = 'abcdefghijkmnopqrstuvwxyz'
+  const digits = '23456789'
+  const symbols = '@#$%&*'
+  const all = uppers + lowers + digits + symbols
+  const pick = (pool: string) => {
+    const arr = new Uint32Array(1)
+    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+      crypto.getRandomValues(arr)
+      return pool[arr[0] % pool.length]
+    }
+    return pool[Math.floor(Math.random() * pool.length)]
+  }
+  const chars = [pick(uppers), pick(lowers), pick(digits), pick(symbols)]
+  while (chars.length < Math.max(8, length)) {
+    chars.push(pick(all))
+  }
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[chars[i], chars[j]] = [chars[j], chars[i]]
+  }
+  return chars.join('')
+}
+
+const AUTH_TOKEN_KEY = 'corpdock_auth_token'
+const AUTH_REFRESH_TOKEN_KEY = 'corpdock_refresh_token'
+export const AUTH_EXPIRED_EVENT = 'corpdock:auth-expired'
 
 export function getAuthToken(): string {
   try {
@@ -1013,12 +1081,33 @@ export function setAuthToken(tok: string): void {
   } catch {}
 }
 
+export function getRefreshToken(): string {
+  try {
+    return localStorage.getItem(AUTH_REFRESH_TOKEN_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
+export function setRefreshToken(tok: string): void {
+  try {
+    if (tok) localStorage.setItem(AUTH_REFRESH_TOKEN_KEY, tok)
+    else localStorage.removeItem(AUTH_REFRESH_TOKEN_KEY)
+  } catch {}
+}
+
+export function clearAuthSession(): void {
+  setAuthToken('')
+  setRefreshToken('')
+  try {
+    localStorage.removeItem('corpdock_active_user_id')
+  } catch {}
+}
+
 export function apiHeaders(extra?: HeadersInit): Record<string, string> {
   const out: Record<string, string> = {}
   const tok = getAuthToken()
   if (tok) out['Authorization'] = `Bearer ${tok}`
-  const uid = getActiveUserId()
-  if (uid) out['X-CorpDock-User-ID'] = uid
   if (extra) {
     if (extra instanceof Headers) {
       extra.forEach((v, k) => {
@@ -1043,20 +1132,71 @@ export class ApiError extends Error {
   }
 }
 
+let refreshInFlight: Promise<boolean> | null = null
+
+async function tryRefreshAuthToken(): Promise<boolean> {
+  const refreshTok = getRefreshToken()
+  if (!refreshTok) return false
+  if (refreshInFlight) return refreshInFlight
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: refreshTok }),
+      })
+      if (!res.ok) {
+        clearAuthSession()
+        return false
+      }
+      const data = await res.json()
+      if (data?.token) {
+        setAuthToken(data.token)
+        if (data.refresh_token) setRefreshToken(data.refresh_token)
+        return true
+      }
+      clearAuthSession()
+      return false
+    } catch {
+      return false
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
 export async function logoutSession(): Promise<void> {
   try {
     await fetch('/api/v1/auth/logout', { method: 'POST', headers: apiHeaders() })
   } catch {}
-  setAuthToken('')
-  setActiveUserId('')
+  clearAuthSession()
+}
+
+function isAuthEndpoint(url: string): boolean {
+  return (
+    url.startsWith('/api/v1/auth/login') ||
+    url.startsWith('/api/v1/auth/register') ||
+    url.startsWith('/api/v1/auth/refresh') ||
+    url.startsWith('/api/v1/auth/password')
+  )
 }
 
 export async function apiJSON<T>(url: string, init?: RequestInit): Promise<T> {
-  const headers = apiHeaders({ 'Content-Type': 'application/json', ...(init?.headers as Record<string, string> ?? {}) })
-  const res = await fetch(url, {
-    ...init,
-    headers,
-  })
+  const doFetch = () => {
+    const headers = apiHeaders({
+      'Content-Type': 'application/json',
+      ...((init?.headers as Record<string, string>) ?? {}),
+    })
+    return fetch(url, { ...init, headers })
+  }
+  let res = await doFetch()
+  if (res.status === 401 && !isAuthEndpoint(url) && getRefreshToken()) {
+    const refreshed = await tryRefreshAuthToken()
+    if (refreshed) {
+      res = await doFetch()
+    }
+  }
   if (!res.ok) {
     const text = await res.text()
     let msg = text || `HTTP ${res.status}`
@@ -1066,8 +1206,11 @@ export async function apiJSON<T>(url: string, init?: RequestInit): Promise<T> {
       if (parsed?.error) msg = String(parsed.error)
       if (parsed?.code) code = String(parsed.code)
     } catch {}
-    if (res.status === 401 && code === 'token_revoked') {
-      setAuthToken('')
+    if (res.status === 401 && !isAuthEndpoint(url)) {
+      clearAuthSession()
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT, { detail: { code, message: msg } }))
+      }
     }
     throw new ApiError(res.status, msg, code)
   }

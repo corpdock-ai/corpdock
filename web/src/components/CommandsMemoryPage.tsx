@@ -15,7 +15,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
-import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON, downloadWithAuth, getActiveUserId } from '../lib/api'
+import { CustomCommandItem, KBItem, UserMemoryItem, apiJSON, downloadWithAuth } from '../lib/api'
 import { buildMemoriesMarkdown, parseCommandPackJSON } from '../lib/commandPack'
 import { Pagination, usePagination } from './ui'
 
@@ -475,7 +475,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                 type="button"
                 onClick={() =>
                   downloadWithAuth(
-                    `/api/v1/memories/export${getActiveUserId() ? `?user_id=${encodeURIComponent(getActiveUserId())}` : ''}`,
+                    '/api/v1/memories/export',
                     'corpdock-memories.json',
                   ).catch((e) => notify('导出失败: ' + e.message))
                 }

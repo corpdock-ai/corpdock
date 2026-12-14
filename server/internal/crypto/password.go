@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -50,10 +51,37 @@ func pbkdf2SHA256(password, salt []byte, iter, keyLen int) []byte {
 	return dk[:keyLen]
 }
 
+// ValidatePasswordPolicy enforces WeKnora-grade password strength:
+// 8-32 characters, containing at least one letter and at least one digit, with no control/whitespace-only values.
+func ValidatePasswordPolicy(password string) error {
+	if strings.TrimSpace(password) == "" {
+		return errors.New("密码不能为空")
+	}
+	runes := []rune(password)
+	if len(runes) < 8 || len(runes) > 32 {
+		return errors.New("密码长度需为 8-32 位字符")
+	}
+	var hasLetter, hasDigit bool
+	for _, r := range runes {
+		if unicode.IsControl(r) || unicode.IsSpace(r) {
+			return errors.New("密码不能包含空格或控制字符")
+		}
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			hasLetter = true
+		} else if r >= '0' && r <= '9' {
+			hasDigit = true
+		}
+	}
+	if !hasLetter || !hasDigit {
+		return errors.New("密码必须同时包含字母和数字（8-32 位）")
+	}
+	return nil
+}
+
 // HashPassword derives a salted PBKDF2-HMAC-SHA256 password hash ("pbkdf2_sha256$120000$<saltHex>$<dkHex>").
 func HashPassword(password string) (string, error) {
-	if len(password) < 8 {
-		return "", errors.New("密码长度至少需要 8 位字符")
+	if err := ValidatePasswordPolicy(password); err != nil {
+		return "", err
 	}
 	salt := make([]byte, pbkdf2SaltLen)
 	if _, err := rand.Read(salt); err != nil {

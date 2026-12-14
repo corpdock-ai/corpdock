@@ -7,7 +7,6 @@ import {
 import {
   BookOpen,
   Bot,
-  Check,
   ChevronUp,
   Clock,
   Database,
@@ -37,6 +36,7 @@ import {
   X,
 } from 'lucide-react'
 import {
+  AUTH_EXPIRED_EVENT,
   AgentItem,
   AuthMeResponse,
   AuthPrincipal,
@@ -49,9 +49,9 @@ import {
   SkillItem,
   ApiError,
   apiJSON,
+  clearAuthSession,
   getAuthToken,
   logoutSession,
-  setActiveUserId,
 } from './lib/api'
 import ChatWorkbench from './components/ChatWorkbench'
 import NotificationBell from './components/NotificationBell'
@@ -70,7 +70,8 @@ const CommandPaletteModal = lazy(() => import('./components/CommandPaletteModal'
 const EmbedWidgetView = lazy(() => import('./components/EmbedWidgetView'))
 const EmployeePortalPage = lazy(() => import('./components/EmployeePortalPage'))
 const KnowledgePage = lazy(() => import('./components/KnowledgePage'))
-const LoginModal = lazy(() => import('./components/LoginModal'))
+const LoginPage = lazy(() => import('./components/LoginPage'))
+const ChangePasswordModal = lazy(() => import('./components/ChangePasswordModal'))
 const OnboardingTourModal = lazy(() => import('./components/OnboardingTourModal'))
 const PlatformCopilotDrawer = lazy(() => import('./components/PlatformCopilotDrawer'))
 const SettingsModal = lazy(() => import('./components/SettingsModal'))
@@ -180,8 +181,8 @@ export default function App() {
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([])
   const [batchDeletingSessions, setBatchDeletingSessions] = useState(false)
   const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
-  const [switchableUsers, setSwitchableUsers] = useState<AuthPrincipal[]>([])
-  const [personaOpen, setPersonaOpen] = useState(false)
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [changePwOpen, setChangePwOpen] = useState(false)
   const [authDisabledMsg, setAuthDisabledMsg] = useState('')
   const [announcement, setAnnouncement] = useState<{
     enabled: boolean
@@ -199,8 +200,8 @@ export default function App() {
       return ''
     }
   })
+  const [authChecking, setAuthChecking] = useState(true)
   const [authRequired, setAuthRequired] = useState(false)
-  const [loginModalOpen, setLoginModalOpen] = useState(false)
   const [health, setHealth] = useState<{
     status: string
     version?: string
@@ -227,6 +228,24 @@ export default function App() {
   async function loadGlobal() {
     setAuthDisabledMsg('')
     try {
+      // Avoid noisy 401 console error on initial unauthenticated visit when auth_mode=required
+      if (!getAuthToken()) {
+        const [cfg, h, br] = await Promise.all([
+          apiJSON<{ auth_mode?: string }>('/api/v1/auth/config').catch(() => null),
+          apiJSON<any>('/api/v1/health').catch(() => ({ status: 'ok' })),
+          apiJSON<WorkspaceBranding>('/api/v1/workspace/branding').catch(() => null),
+        ])
+        setHealth(h)
+        if (br) {
+          setBranding({ ...DEFAULT_WORKSPACE_BRANDING, ...br })
+          document.title = buildWorkspacePageTitle(br)
+        }
+        if (!cfg || (cfg.auth_mode || 'required').toLowerCase() === 'required') {
+          setAuthRequired(true)
+          setCurrentUser(null)
+          return
+        }
+      }
       let me: AuthMeResponse | null = null
       try {
         me = await apiJSON<AuthMeResponse>('/api/v1/auth/me')
@@ -235,8 +254,15 @@ export default function App() {
         if (err instanceof ApiError && err.status === 401) {
           setAuthRequired(true)
           setCurrentUser(null)
-          const h = await apiJSON<any>('/api/v1/health').catch(() => ({ status: 'ok' }))
+          const [h, br] = await Promise.all([
+            apiJSON<any>('/api/v1/health').catch(() => ({ status: 'ok' })),
+            apiJSON<WorkspaceBranding>('/api/v1/workspace/branding').catch(() => null),
+          ])
           setHealth(h)
+          if (br) {
+            setBranding({ ...DEFAULT_WORKSPACE_BRANDING, ...br })
+            document.title = buildWorkspacePageTitle(br)
+          }
           return
         }
         if (err instanceof ApiError && err.status === 403 && err.code === 'user_disabled') {
@@ -249,9 +275,8 @@ export default function App() {
       }
       if (me?.user) {
         setCurrentUser(me.user)
-        setSwitchableUsers(me.switchable_users || [])
         if (me.user.status === 'disabled') {
-          setAuthDisabledMsg(`当前身份「${me.user.display_name}」已被离职停权，所有业务接口已按企业策略拦截（HTTP 403）。`)
+          setAuthDisabledMsg(`当前账号「${me.user.display_name}」已被离职停权，所有业务接口已按企业策略拦截（HTTP 403）。`)
           setAgents([])
           setKbs([])
           setSessions([])
@@ -289,21 +314,47 @@ export default function App() {
       }
     } catch {
       setHealth({ status: 'offline' })
+    } finally {
+      setAuthChecking(false)
     }
   }
 
-  function handleSwitchPersona(uid: string) {
-    setActiveUserId(uid === 'user-admin' ? '' : uid)
-    setPersonaOpen(false)
+  async function handleSignOut() {
+    await logoutSession()
+    setAccountMenuOpen(false)
+    setSettingsOpen(false)
+    setChangePwOpen(false)
+    setCurrentUser(null)
+    setAuthRequired(true)
+    setAgents([])
+    setModels([])
+    setSkills([])
+    setConnectors([])
+    setKbs([])
+    setSessions([])
     setActiveSidebarSessionId('')
     setJumpChatCtx(null)
-    setNewChatNonce((n) => n + 1)
     setPersonaNonce((n) => n + 1)
-    loadGlobal()
+  }
+
+  async function handleSignOutAllDevices() {
+    try {
+      await apiJSON('/api/v1/auth/revoke-my-sessions', { method: 'POST' })
+    } catch {}
+    clearAuthSession()
+    await handleSignOut()
   }
 
   useEffect(() => {
     loadGlobal()
+    const onExpired = () => {
+      setCurrentUser(null)
+      setAuthRequired(true)
+      setSettingsOpen(false)
+      setAccountMenuOpen(false)
+    }
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
   }, [])
 
   // Global Keyboard Shortcuts: ⌘K (Command Palette), ⌘, (Settings Modal), ⌘/ (Shortcuts Cheat Sheet)
@@ -409,6 +460,39 @@ export default function App() {
       { id: 'build', label: '构建与自动化', items: buildItems },
     ].filter((g) => g.items.length > 0)
   }, [workspacePrefs])
+
+  if (authChecking) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-[#F5F7F9]">
+        <div className="inline-flex items-center gap-2.5 rounded-full border border-black/[0.08] bg-white px-5 py-2.5 text-xs font-medium text-[#52525B] shadow-xs">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-[#0D9468]" />
+          正在检查登录状态...
+        </div>
+      </div>
+    )
+  }
+
+  if (authRequired || !currentUser) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex h-screen w-screen items-center justify-center bg-[#F5F7F9] text-xs text-[#71717A]">
+            正在加载登录页...
+          </div>
+        }
+      >
+        <LoginPage
+          branding={branding}
+          onLoggedIn={(user) => {
+            setCurrentUser(user)
+            setAuthRequired(false)
+            setPersonaNonce((n) => n + 1)
+            loadGlobal()
+          }}
+        />
+      </Suspense>
+    )
+  }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-white text-[#18181B]">
@@ -882,119 +966,111 @@ export default function App() {
           </div>
         )}
 
-        {/* Bottom Identity Switcher + Settings */}
+        {/* Bottom Personal Account Menu + Settings (No Account Switcher) */}
         <div className="relative mt-auto border-t border-black/[0.06] p-2.5">
-          {personaOpen && switchableUsers.length > 0 && (
-            <div className="absolute bottom-14 left-2.5 z-[110] w-[224px] rounded-xl border border-black/[0.08] bg-white p-2 shadow-xl">
-              <div className="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-[#8E95A2]">
-                <span>切换员工身份</span>
-                <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
-              </div>
-              <div className="mt-1 space-y-0.5">
-                {switchableUsers.map((u) => {
-                  const active = (currentUser?.user_id || 'user-admin') === u.user_id
-                  const roleLabel =
-                    u.role === 'super_admin' ? '管理员' : u.role === 'dept_admin' ? '部门主管' : '员工'
-                  return (
-                    <button
-                      key={u.user_id}
-                      type="button"
-                      onClick={() => handleSwitchPersona(u.user_id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition ${
-                        active ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#18181B] hover:bg-[#F4F5F7]'
-                      }`}
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <div
-                          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${
-                            u.status === 'disabled'
-                              ? 'bg-rose-500'
-                              : u.role === 'super_admin'
-                                ? 'bg-[#0D9468]'
-                                : 'bg-[#52525B]'
-                          }`}
-                        >
-                          {(u.display_name || u.username || 'U').slice(0, 1).toUpperCase()}
-                        </div>
-                        <div className="min-w-0 leading-tight">
-                          <div className="truncate text-[11.5px] font-medium">{u.display_name}</div>
-                          <div className="truncate text-[10.5px] text-[#8E95A2]">
-                            {u.department_name} · {roleLabel}
-                            {u.status === 'disabled' ? ' · 已停用' : ''}
-                          </div>
-                        </div>
-                      </div>
-                      {active && <Check className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="mt-1.5 border-t border-black/[0.06] pt-1.5">
-                {getAuthToken() ? (
+          {accountMenuOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-[105]"
+                onClick={() => setAccountMenuOpen(false)}
+              />
+              <div className="absolute bottom-14 left-2.5 z-[110] w-[228px] rounded-xl border border-black/[0.08] bg-white p-2 shadow-xl">
+                <div className="border-b border-black/[0.06] px-2.5 py-2">
+                  <div className="truncate text-xs font-semibold text-[#18181B]">
+                    {currentUser.display_name || currentUser.username}
+                  </div>
+                  <div className="mt-0.5 truncate text-[10.5px] text-[#8E95A2]">
+                    {currentUser.email || `@${currentUser.username}`}
+                  </div>
+                  <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                    <ShieldCheck className="h-3 w-3" />
+                    {currentUser.department_name} ·{' '}
+                    {currentUser.role === 'super_admin'
+                      ? '超级管理员'
+                      : currentUser.role === 'dept_admin'
+                        ? '部门主管'
+                        : '企业成员'}
+                  </div>
+                </div>
+                <div className="mt-1.5 space-y-0.5">
                   <button
                     type="button"
-                    onClick={async () => {
-                      await logoutSession()
-                      setPersonaOpen(false)
-                      setPersonaNonce((n) => n + 1)
-                      loadGlobal()
+                    onClick={() => {
+                      setAccountMenuOpen(false)
+                      setChangePwOpen(true)
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-rose-600 hover:bg-rose-50"
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-[#71717A]" />
+                    修改登录密码
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false)
+                      openSettings('general')
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
+                  >
+                    <Settings className="h-3.5 w-3.5 text-[#71717A]" />
+                    账号与工作台设置
+                  </button>
+                </div>
+                <div className="mt-1.5 space-y-0.5 border-t border-black/[0.06] pt-1.5">
+                  <button
+                    type="button"
+                    onClick={handleSignOutAllDevices}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium text-[#52525B] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5 text-[#8E95A2]" />
+                    退出所有设备
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-rose-600 transition hover:bg-rose-50"
                   >
                     <LogOut className="h-3.5 w-3.5" />
                     退出登录
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPersonaOpen(false)
-                      setLoginModalOpen(true)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-[11.5px] font-medium text-[#27272A] hover:bg-[#F4F5F7]"
-                  >
-                    <KeyRound className="h-3.5 w-3.5 text-[#71717A]" />
-                    使用企业账号登录
-                  </button>
-                )}
+                </div>
               </div>
-            </div>
+            </>
           )}
 
           <div className="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 transition hover:bg-black/[0.045]">
             <button
               type="button"
-              onClick={() =>
-                switchableUsers.length > 0 ? setPersonaOpen((v) => !v) : openSettings('general')
-              }
+              onClick={() => setAccountMenuOpen((v) => !v)}
               className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-              title="切换账号或查看个人信息"
+              title="个人账号与安全"
             >
               <div
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${
-                  currentUser?.status === 'disabled'
+                  currentUser.status === 'disabled'
                     ? 'bg-rose-600'
-                    : currentUser && currentUser.role !== 'super_admin'
+                    : currentUser.role !== 'super_admin'
                       ? 'bg-[#52525B]'
                       : 'bg-[#0D9468]'
                 }`}
               >
-                {(currentUser?.display_name || 'L').slice(0, 1).toUpperCase()}
+                {(currentUser.display_name || currentUser.username || 'U').slice(0, 1).toUpperCase()}
               </div>
               {!collapsed && (
                 <div className="min-w-0 flex-1 leading-tight">
                   <div className="flex items-center gap-1 truncate text-xs font-medium text-[#18181B]">
-                    <span className="truncate">{currentUser?.display_name || 'Leo'}</span>
-                    {switchableUsers.length > 0 && (
-                      <ChevronUp
-                        className={`h-3 w-3 shrink-0 text-[#A1A1AA] transition ${personaOpen ? 'rotate-180' : ''}`}
-                      />
-                    )}
+                    <span className="truncate">{currentUser.display_name || currentUser.username}</span>
+                    <ChevronUp
+                      className={`h-3 w-3 shrink-0 text-[#A1A1AA] transition ${accountMenuOpen ? 'rotate-180' : ''}`}
+                    />
                   </div>
                   <div className="truncate text-[10.5px] text-[#8E95A2]">
-                    {currentUser
-                      ? `${currentUser.department_name} · ${currentUser.role === 'super_admin' ? '管理员' : currentUser.role === 'dept_admin' ? '主管' : '员工'}`
-                      : '管理员'}
+                    {currentUser.department_name} ·{' '}
+                    {currentUser.role === 'super_admin'
+                      ? '管理员'
+                      : currentUser.role === 'dept_admin'
+                        ? '主管'
+                        : '员工'}
                   </div>
                 </div>
               )}
@@ -1171,33 +1247,31 @@ export default function App() {
             </div>
           )}
 
-        {/* Department Preview Notice / Offboarding Alert */}
+        {/* Offboarding Alert / Initial Password Rotation Reminder */}
         {authDisabledMsg && (
           <div className="flex items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-5 py-2 text-xs text-rose-800">
             <span className="font-medium">{authDisabledMsg}</span>
             <button
               type="button"
-              onClick={() => handleSwitchPersona('user-admin')}
+              onClick={handleSignOut}
               className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
             >
-              切回管理员
+              退出登录
             </button>
           </div>
         )}
-        {!authDisabledMsg && currentUser && currentUser.role !== 'super_admin' && (
-          <div className="flex items-center justify-between gap-3 border-b border-black/[0.06] bg-[#F8F9FA] px-5 py-1.5 text-[11.5px] text-[#52525B]">
+        {!authDisabledMsg && currentUser?.must_change_password && (
+          <div className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50/90 px-5 py-1.5 text-[11.5px] text-amber-900">
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
-              <span>
-                当前视角：<strong className="font-medium text-[#18181B]">{currentUser.display_name}</strong>（{currentUser.department_name}），仅展示本部门有权限的内容
-              </span>
+              <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+              <span>当前账号正在使用系统初始/重置密码，建议立即修改为个人专属密码以保障账号安全</span>
             </div>
             <button
               type="button"
-              onClick={() => handleSwitchPersona('user-admin')}
-              className="shrink-0 rounded-lg border border-black/[0.08] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#27272A] hover:bg-[#F4F5F7]"
+              onClick={() => setChangePwOpen(true)}
+              className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-amber-700"
             >
-              切回管理员
+              立即修改密码
             </button>
           </div>
         )}
@@ -1340,18 +1414,16 @@ export default function App() {
         </main>
       </div>
 
-      {/* ==================== CENTERED SETTINGS MODAL ==================== */}
-      {(authRequired || loginModalOpen) && (
+      {/* ==================== CHANGE PASSWORD MODAL ==================== */}
+      {changePwOpen && (
         <Suspense fallback={null}>
-          <LoginModal
-            open={authRequired || loginModalOpen}
-            requiredMode={authRequired}
-            branding={branding}
-            onClose={() => setLoginModalOpen(false)}
-            onLoggedIn={() => {
-              setAuthRequired(false)
-              setLoginModalOpen(false)
-              setPersonaNonce((n) => n + 1)
+          <ChangePasswordModal
+            open={changePwOpen}
+            username={currentUser.username}
+            mustChangePassword={currentUser.must_change_password}
+            onClose={() => setChangePwOpen(false)}
+            onChanged={() => {
+              setCurrentUser((prev) => (prev ? { ...prev, must_change_password: false } : prev))
               loadGlobal()
             }}
           />
@@ -1415,6 +1487,11 @@ export default function App() {
             health={health}
             currentUserRole={currentUser?.role}
             onReloadGlobal={loadGlobal}
+            onOpenChangePassword={() => {
+              setSettingsOpen(false)
+              setChangePwOpen(true)
+            }}
+            onSignedOut={handleSignOut}
             onOpenSessionInChat={(sessionId, agentId) => {
               setActiveSidebarSessionId(sessionId)
               setJumpChatCtx({ sessionId, agentId })

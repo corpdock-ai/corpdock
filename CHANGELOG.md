@@ -11,6 +11,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.210] - 2026-12-14
+
+### Added
+- **全屏企业级登录与自助注册页面（学习 WeKnora 认证实践）**：
+  - 新增独立全屏 `LoginPage`（品牌展示 + 登录 / 注册双页签），未认证访问直接进入登录页，彻底杜绝工作台闪现与未授权内容泄露；支持自定义企业品牌标识、密码显隐切换与实时密码强度校验清单（`8–32 位` · `含字母` · `含数字` · `无空格`）。
+  - 后端新增 `GET/PUT /api/v1/auth/config`（公开读取认证与注册策略，超管可在「设置 → 常规与模块显示」一键开关新成员自助注册）、`POST /api/v1/auth/register`（支持首个账号自动成为超管、用户名/邮箱唯一性校验与限流）及 `POST /api/v1/auth/refresh`（域隔离 Refresh Token 自动静默续签）。
+- **个人自助改密与初始密码安全提醒**：
+  - 新增 `ChangePasswordModal`（验证原密码、禁止新旧密码相同、实时强度评估），改密后自动签发新访问/刷新令牌并使其他设备旧会话立即失效。
+  - 新增迁移 `024_auth_password_hardening.sql`（`must_change_password`、`last_login_at`）及启动自检 `EnsureInitialPasswords`，升级或全新部署时自动为未设密码的预置账号写入独立加盐 PBKDF2-HMAC-SHA256 初始密码（默认 `CorpDock2026`，可通过 `CORPDOCK_DEFAULT_ADMIN_PASSWORD` 自定义），登录后顶部出现温和的「立即修改密码」安全提示条。
+- **防暴力破解与强密码策略闭环**：
+  - `crypto.ValidatePasswordPolicy` 全链路强制 `8–32 位且同时包含字母和数字`（覆盖注册、自助改密、超管重置密码与新建员工）；`EnterprisePage` 新增员工表单要求设置初始密码并提供「生成强密码」一键按钮。
+  - 新增按账号维度的连续输错锁定器（`accountLockTracker`）：连续 5 次密码错误自动临时锁定 5 分钟并返回剩余尝试次数提示，登录成功自动清零。
+
+### Changed
+- **彻底去除前端「账号切换」与免密默认登录**：
+  - 默认认证模式由 `optional` 切换为严格 JWT 认证 `required`（`config.go` 与 `docker-compose.yml`）；`/api/v1/auth/me` 不再返回 `switchable_users`，前端完全移除「切换员工身份」下拉列表、「当前视角：... 切回管理员」横幅及 `X-CorpDock-User-ID` 请求头。
+  - 侧边栏左下角个人卡片升级为纯净 **个人账号菜单**（修改登录密码、账号与工作台设置、退出所有设备、退出登录），不再暴露或切换其他员工身份。
+  - 禁止清空用户密码（移除 `clear_password` 后门）与免密登录；本人改密（含超级管理员）均强制校验当前原密码。
+- **同步全栈版本号至 `v0.1.210`**，补充 Go 与前端密码策略、刷新令牌域隔离及账号锁定单元测试。
+
 ## [0.1.209] - 2026-12-14
 
 ### Added
