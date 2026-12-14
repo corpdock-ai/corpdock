@@ -102,7 +102,7 @@ Always reuse shared primitives from `web/src/components/ui/`:
    - **Secondary (outline)**: `h-9 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[13px] font-medium text-[#18181B] hover:border-black/[0.16] hover:bg-[#FAFAFB]`
    - **Soft / Subtle (in-card action)**: `h-8 rounded-lg bg-[#F4F5F7] px-3 text-[12.5px] font-medium text-[#27272A] hover:bg-[#E7E9EE]`
    - **Ghost (icon / tertiary)**: `h-8 rounded-lg px-2.5 text-[12.5px] text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]`
-2. **Segmented Control / Pill Tabs** (Linear / WeKnora style):
+2. **Segmented Control / Pill Tabs** (Linear / Notion style):
    - Track: `inline-flex items-center gap-0.5 rounded-xl bg-[#F4F5F7] p-1`
    - Active tab: `rounded-lg bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#18181B] shadow-[0_1px_2px_rgba(0,0,0,0.06)]`
    - Inactive tab: `rounded-lg px-3 py-1.5 text-[12.5px] font-medium text-[#6B7280] hover:text-[#18181B]`
