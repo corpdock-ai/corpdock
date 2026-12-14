@@ -71,6 +71,7 @@ func IsRetryableLLMError(err error) bool {
 		"status code: 504", "status 504", "http 504", "gateway timeout",
 		"connection reset", "broken pipe", "unexpected eof", "eof",
 		"tls handshake timeout", "i/o timeout", "temporary failure", "server closed idle connection",
+		"timeout awaiting response headers",
 	} {
 		if strings.Contains(msg, trans) {
 			return true

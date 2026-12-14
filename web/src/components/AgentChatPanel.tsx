@@ -1479,10 +1479,17 @@ export default function AgentChatPanel({
         setRunning(true)
         showToast('已继续接收正在生成的回复')
         try {
-          const res = await fetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?after_seq=0`, {
-            headers: apiHeaders(),
-            signal: ctrl.signal,
-          })
+          const existingMaxSeq = events.reduce((mx, ev) => {
+            const s = Number(ev.metadata?.seq || 0)
+            return Number.isFinite(s) && s > mx ? s : mx
+          }, 0)
+          const res = await fetch(
+            `/api/v1/sessions/${encodeURIComponent(sessionId)}/stream?after_seq=${existingMaxSeq}`,
+            {
+              headers: apiHeaders(),
+              signal: ctrl.signal,
+            },
+          )
           const reader = res.body?.getReader()
           if (!reader) return
           const decoder = new TextDecoder()
@@ -1497,13 +1504,20 @@ export default function AgentChatPanel({
               const dataLine = frame.split('\n').find((l) => l.startsWith('data: '))
               if (!dataLine) continue
               const parsed = JSON.parse(dataLine.slice(6)) as AgentEvent
+              const incomingSeq = Number(parsed.metadata?.seq || 0)
+              const appendDedup = (prev: AgentEvent[]) => {
+                if (incomingSeq > 0 && prev.some((ev) => Number(ev.metadata?.seq || 0) === incomingSeq)) {
+                  return prev
+                }
+                return [...prev, parsed]
+              }
               if ((parsed.type as string) === 'message_delta' && parsed.content) {
                 setStreamingText((prev) => prev + parsed.content)
               } else if ((parsed.type as string) === 'thinking_delta' && parsed.content) {
                 setStreamingThinking((prev) => prev + parsed.content)
               } else if (parsed.type === 'user' && parsed.metadata?.steered) {
                 setPendingSteers((prev) => prev.filter((s) => s !== parsed.content))
-                onEventsChange((prev) => [...prev, parsed])
+                onEventsChange(appendDedup)
               } else if (parsed.type !== 'session' && parsed.type !== 'user') {
                 if (parsed.type === 'message' || parsed.type === 'tool_call' || parsed.type === 'done' || parsed.type === 'error') {
                   setStreamingText('')
@@ -1511,7 +1525,7 @@ export default function AgentChatPanel({
                 if (parsed.type === 'thinking' || parsed.type === 'message' || parsed.type === 'done' || parsed.type === 'error') {
                   setStreamingThinking('')
                 }
-                onEventsChange((prev) => [...prev, parsed])
+                onEventsChange(appendDedup)
               }
             }
           }

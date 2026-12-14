@@ -2018,15 +2018,20 @@ func (e *EinoAgentEngine) buildUserMessageWithImages(
 		return schema.UserMessage(req.Prompt)
 	}
 
-	// Native Multimodal ChatModel path (zero extra latency, full pixel fidelity!)
+	// Native Multimodal ChatModel path (auto-compresses oversized screenshots to <=1024px JPEG so upstream relays never stall!)
 	if lm.SupportsVision {
 		parts := make([]schema.MessageInputPart, 0, len(imgs)+1)
 		parts = append(parts, schema.MessageInputPart{
 			Type: schema.ChatMessagePartTypeText,
 			Text: req.Prompt,
 		})
+		totalRawKB := 0
+		totalSentKB := 0
 		for _, im := range imgs {
-			dataURI := fmt.Sprintf("data:%s;base64,%s", im.mimeType, base64.StdEncoding.EncodeToString(im.data))
+			totalRawKB += len(im.data) / 1024
+			compData, compMime := CompressImageForVision(im.data, normalizeVisionMime(im.mimeType))
+			totalSentKB += len(compData) / 1024
+			dataURI := fmt.Sprintf("data:%s;base64,%s", compMime, base64.StdEncoding.EncodeToString(compData))
 			parts = append(parts, schema.MessageInputPart{
 				Type: schema.ChatMessagePartTypeImageURL,
 				Image: &schema.MessageInputImage{
@@ -2035,7 +2040,11 @@ func (e *EinoAgentEngine) buildUserMessageWithImages(
 				},
 			})
 		}
-		emit(core.EventThinking, fmt.Sprintf("已直连多模态视觉模型 [%s] 同步读取 %d 张用户图片", lm.ModelID, len(imgs)), map[string]any{"vision_images": len(imgs), "native_vision": true})
+		sizeNote := ""
+		if totalRawKB > 0 && totalSentKB > 0 && totalSentKB < totalRawKB {
+			sizeNote = fmt.Sprintf("（智能压缩 %dKB → %dKB）", totalRawKB, totalSentKB)
+		}
+		emit(core.EventThinking, fmt.Sprintf("已直连多模态视觉模型 [%s] 同步读取 %d 张用户图片%s", lm.ModelID, len(imgs), sizeNote), map[string]any{"vision_images": len(imgs), "native_vision": true})
 		return &schema.Message{
 			Role:                  schema.User,
 			UserInputMultiContent: parts,

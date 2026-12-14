@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import {
   Bot,
   Building2,
@@ -59,6 +59,8 @@ interface Props {
   hideSidebar?: boolean
   newSessionNonce?: number
   currentUserRole?: string
+  headerLeading?: ReactNode
+  headerTrailing?: ReactNode
 }
 
 export default function ChatWorkbench({
@@ -77,6 +79,8 @@ export default function ChatWorkbench({
   hideSidebar = false,
   newSessionNonce = 0,
   currentUserRole,
+  headerLeading,
+  headerTrailing,
 }: Props) {
   const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId || agents[0]?.id || '')
   const [selectedModelId, setSelectedModelId] = useState<string>('')
@@ -545,14 +549,15 @@ export default function ChatWorkbench({
 
       {/* Main Chat Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Clean Minimal Sub-Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-5 py-2">
-          <div className="flex flex-wrap items-center gap-2">
+        {/* Single Unified 48px Top Bar */}
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            {headerLeading}
             <SearchableSelect
               id="chat-agent-selector"
               ariaLabel="选择助手"
               size="sm"
-              className="w-44"
+              className="w-36 sm:w-44"
               value={selectedAgentId}
               onChange={(val) => {
                 setSelectedAgentId(val)
@@ -585,7 +590,7 @@ export default function ChatWorkbench({
               id="chat-model-selector"
               ariaLabel="选择模型"
               size="sm"
-              className="w-72"
+              className="w-44 sm:w-64"
               value={selectedModelId}
               onChange={(val) => setSelectedModelId(val)}
               placeholder={defaultChatModel ? `默认 · ${defaultChatModel.name}` : '默认模型'}
@@ -774,17 +779,14 @@ export default function ChatWorkbench({
               title="查看当前助手可用能力"
             >
               <Wrench className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">能力</span>
+              <span className="hidden lg:inline">能力</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setShowShortcuts(true)}
-              aria-label="快捷键说明"
-              title="快捷键说明"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#71717A] transition hover:bg-black/[0.04] hover:text-[#18181B]"
-            >
-              <Keyboard className="h-3.5 w-3.5" />
-            </button>
+            {headerTrailing && (
+              <>
+                <span className="mx-0.5 h-3.5 w-px bg-black/[0.08]" />
+                {headerTrailing}
+              </>
+            )}
           </div>
         </div>
 

@@ -4,14 +4,21 @@ import { LOCALE_OPTIONS, useI18n } from '../i18n'
 
 interface Props {
   variant?: 'compact' | 'segmented'
+  direction?: 'down' | 'up'
+  align?: 'left' | 'right'
   className?: string
 }
 
 /**
  * Global trilingual language switcher (简体中文 / English / 日本語).
- * Compact dropdown for top header & login modal; segmented bar for Settings page.
+ * Compact dropdown for top header, sidebar footer & login page; segmented bar for Settings page.
  */
-export default function LanguageSwitcher({ variant = 'compact', className = '' }: Props) {
+export default function LanguageSwitcher({
+  variant = 'compact',
+  direction = 'down',
+  align = 'right',
+  className = '',
+}: Props) {
   const { locale, setLocale, t } = useI18n()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
@@ -71,7 +78,11 @@ export default function LanguageSwitcher({ variant = 'compact', className = '' }
       </button>
 
       {open && (
-        <div className="absolute right-0 top-9 z-50 w-36 overflow-hidden rounded-xl border border-black/[0.09] bg-white p-1 shadow-xl">
+        <div
+          className={`absolute z-[120] w-36 overflow-hidden rounded-xl border border-black/[0.09] bg-white p-1 shadow-xl ${
+            direction === 'up' ? 'bottom-9' : 'top-9'
+          } ${align === 'left' ? 'left-0' : 'right-0'}`}
+        >
           {LOCALE_OPTIONS.map((opt) => {
             const active = opt.code === locale
             return (

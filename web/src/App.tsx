@@ -1013,7 +1013,29 @@ export default function App() {
                     className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
                   >
                     <Settings className="h-3.5 w-3.5 text-[#71717A]" />
-                    账号与工作台设置
+                    系统与工作台设置
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false)
+                      setShortcutsOpen(true)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
+                  >
+                    <Keyboard className="h-3.5 w-3.5 text-[#71717A]" />
+                    快捷键速查 (⌘/)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false)
+                      setOnboardingOpen(true)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 text-[#71717A]" />
+                    使用指引
                   </button>
                 </div>
                 <div className="mt-1.5 space-y-0.5 border-t border-black/[0.06] pt-1.5">
@@ -1036,6 +1058,33 @@ export default function App() {
                 </div>
               </div>
             </>
+          )}
+
+          {/* Compact Bottom-Left Utility Strip (Language, Shortcuts, Guide) */}
+          {(!collapsed || mobileNavOpen) && (
+            <div className="mb-1.5 flex items-center justify-between gap-1 px-1">
+              <LanguageSwitcher variant="compact" direction="up" align="left" />
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setShortcutsOpen(true)}
+                  aria-label="快捷键速查"
+                  title="快捷键速查 (⌘/)"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#71717A] transition hover:bg-black/[0.045] hover:text-[#18181B]"
+                >
+                  <Keyboard className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnboardingOpen(true)}
+                  aria-label="新手指引"
+                  title="查看 4 步使用指引"
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#71717A] transition hover:bg-black/[0.045] hover:text-[#18181B]"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           )}
 
           <div className="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 transition hover:bg-black/[0.045]">
@@ -1090,114 +1139,76 @@ export default function App() {
 
       {/* ==================== RIGHT CLEAN WORKSPACE CANVAS ==================== */}
       <div className="flex min-w-0 flex-1 flex-col bg-white">
-        {/* Ultra-Clean Top Bar (No DevOps Pills or Jargon Subtitles) */}
-        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-3 sm:px-5">
-          <div className="flex min-w-0 items-center gap-2 text-[13.5px]">
-            <button
-              type="button"
-              aria-label="打开导航菜单"
-              onClick={() => setMobileNavOpen(true)}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#3F3F46] hover:bg-[#F4F5F7] md:hidden"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <span className="truncate font-semibold text-[#18181B]">{DAILY_TITLES[nav]}</span>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5 text-xs">
-            <button
-              onClick={() => setCmdkOpen(true)}
-              className="hidden h-7 items-center gap-1.5 rounded-lg border border-black/[0.08] bg-[#F8F9FA] px-2.5 text-[11.5px] text-[#71717A] transition hover:border-black/[0.15] hover:text-[#18181B] sm:inline-flex"
-            >
-              <Search className="h-3 w-3" />
-              <span>搜索</span>
-              <kbd className="rounded bg-white px-1 font-mono text-[9.5px] text-[#A1A1AA]">⌘K</kbd>
-            </button>
-
-            {health.status !== 'ok' && (
-              <button
-                onClick={() => openSettings('about')}
-                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-medium text-amber-700"
-                title="查看服务状态"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                连接中
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShortcutsOpen(true)}
-              aria-label="快捷键速查"
-              title="快捷键速查 (⌘/)"
-              className="hidden h-7 w-7 items-center justify-center rounded-lg text-[#52525B] transition hover:bg-black/[0.045] hover:text-[#18181B] sm:inline-flex"
-            >
-              <Keyboard className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setOnboardingOpen(true)}
-              aria-label="新手指引"
-              title="查看 4 步使用指引"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#52525B] transition hover:bg-black/[0.045] hover:text-[#18181B]"
-            >
-              <HelpCircle className="h-3.5 w-3.5" />
-            </button>
-
-            <LanguageSwitcher variant="compact" />
-
-            <NotificationBell
-              refreshSignal={personaNonce + pendingApprovalsCount}
-              onNavigate={(targetNav) => {
-                if (targetNav === 'approvals') {
-                  setApprovalsOpen(true)
-                } else if (targetNav === 'executive') {
-                  openSettings('executive')
-                } else if (targetNav === 'credentials') {
-                  openSettings('credentials')
-                } else if (targetNav === 'api_gateway') {
-                  openSettings('api_gateway')
-                } else if (targetNav === 'models') {
-                  openSettings('models')
-                } else if (targetNav === 'automations' || targetNav === 'knowledge') {
-                  setActiveSidebarSessionId('')
-                  setNav(targetNav as DailyNavId)
-                }
-              }}
-            />
-
-            {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
+        {/* Single Top Bar for Non-Chat Pages (Chat merges into ONE 48px row inside ChatWorkbench) */}
+        {nav !== 'chat' && (
+          <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-3 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2 text-[13.5px]">
               <button
                 type="button"
-                onClick={() => setApprovalsOpen(true)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition ${
-                  pendingApprovalsCount > 0
-                    ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-                    : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
-                }`}
-                title="查看待确认操作"
+                aria-label="打开导航菜单"
+                onClick={() => setMobileNavOpen(true)}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#3F3F46] hover:bg-[#F4F5F7] md:hidden"
               >
-                <ShieldAlert className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">待审批</span>
-                {pendingApprovalsCount > 0 && (
-                  <span className="rounded-full bg-amber-600 px-1.5 py-0 text-[10px] font-semibold text-white">
-                    {pendingApprovalsCount}
-                  </span>
-                )}
+                <Menu className="h-4 w-4" />
               </button>
-            )}
+              <span className="truncate font-semibold text-[#18181B]">{DAILY_TITLES[nav]}</span>
+            </div>
 
-            <button
-              onClick={() => openSettings('general')}
-              aria-label="设置"
-              className="inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-[#52525B] transition hover:bg-black/[0.045] hover:text-[#18181B]"
-            >
-              <Settings className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">设置</span>
-            </button>
-          </div>
-        </header>
+            <div className="flex shrink-0 items-center gap-1 text-xs">
+              {health.status !== 'ok' && (
+                <button
+                  onClick={() => openSettings('about')}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-medium text-amber-700"
+                  title="查看服务状态"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  连接中
+                </button>
+              )}
+
+              <NotificationBell
+                refreshSignal={personaNonce + pendingApprovalsCount}
+                onNavigate={(targetNav) => {
+                  if (targetNav === 'approvals') {
+                    setApprovalsOpen(true)
+                  } else if (targetNav === 'executive') {
+                    openSettings('executive')
+                  } else if (targetNav === 'credentials') {
+                    openSettings('credentials')
+                  } else if (targetNav === 'api_gateway') {
+                    openSettings('api_gateway')
+                  } else if (targetNav === 'models') {
+                    openSettings('models')
+                  } else if (targetNav === 'automations' || targetNav === 'knowledge') {
+                    setActiveSidebarSessionId('')
+                    setNav(targetNav as DailyNavId)
+                  }
+                }}
+              />
+
+              {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
+                <button
+                  type="button"
+                  onClick={() => setApprovalsOpen(true)}
+                  className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-medium transition ${
+                    pendingApprovalsCount > 0
+                      ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                      : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
+                  }`}
+                  title="查看待确认操作"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">待审批</span>
+                  {pendingApprovalsCount > 0 && (
+                    <span className="rounded-full bg-amber-600 px-1.5 py-0 text-[10px] font-semibold text-white">
+                      {pendingApprovalsCount}
+                    </span>
+                  )}
+                </button>
+              )}
+            </div>
+          </header>
+        )}
 
         {/* Workspace Announcement Banner */}
         {announcement?.enabled &&
@@ -1288,6 +1299,69 @@ export default function App() {
               currentUserRole={currentUser?.role}
               hideSidebar
               newSessionNonce={newChatNonce}
+              headerLeading={
+                <button
+                  type="button"
+                  aria-label="打开导航菜单"
+                  onClick={() => setMobileNavOpen(true)}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#3F3F46] hover:bg-[#F4F5F7] md:hidden"
+                >
+                  <Menu className="h-4 w-4" />
+                </button>
+              }
+              headerTrailing={
+                <div className="flex shrink-0 items-center gap-1 text-xs">
+                  {health.status !== 'ok' && (
+                    <button
+                      onClick={() => openSettings('about')}
+                      className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 text-[11px] font-medium text-amber-700"
+                      title="查看服务状态"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                      连接中
+                    </button>
+                  )}
+                  <NotificationBell
+                    refreshSignal={personaNonce + pendingApprovalsCount}
+                    onNavigate={(targetNav) => {
+                      if (targetNav === 'approvals') {
+                        setApprovalsOpen(true)
+                      } else if (targetNav === 'executive') {
+                        openSettings('executive')
+                      } else if (targetNav === 'credentials') {
+                        openSettings('credentials')
+                      } else if (targetNav === 'api_gateway') {
+                        openSettings('api_gateway')
+                      } else if (targetNav === 'models') {
+                        openSettings('models')
+                      } else if (targetNav === 'automations' || targetNav === 'knowledge') {
+                        setActiveSidebarSessionId('')
+                        setNav(targetNav as DailyNavId)
+                      }
+                    }}
+                  />
+                  {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
+                    <button
+                      type="button"
+                      onClick={() => setApprovalsOpen(true)}
+                      className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-medium transition ${
+                        pendingApprovalsCount > 0
+                          ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
+                      }`}
+                      title="查看待确认操作"
+                    >
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                      <span className="hidden xl:inline">待审批</span>
+                      {pendingApprovalsCount > 0 && (
+                        <span className="rounded-full bg-amber-600 px-1.5 py-0 text-[10px] font-semibold text-white">
+                          {pendingApprovalsCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                </div>
+              }
               initialSessionId={jumpChatCtx?.sessionId}
               initialAgentId={jumpChatCtx?.agentId}
               initialPrompt={jumpChatCtx?.prompt}

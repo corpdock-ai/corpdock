@@ -129,7 +129,8 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 		}
 	}
 
-	dataURI := fmt.Sprintf("data:%s;base64,%s", mimeType, base64.StdEncoding.EncodeToString(imgBytes))
+	compBytes, compMime := CompressImageForVision(imgBytes, normalizeVisionMime(mimeType))
+	dataURI := fmt.Sprintf("data:%s;base64,%s", compMime, base64.StdEncoding.EncodeToString(compBytes))
 	reqBody, _ := json.Marshal(map[string]any{
 		"model":       modelID,
 		"temperature": 0.1,
