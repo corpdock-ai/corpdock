@@ -872,6 +872,7 @@ const enBundle: LocaleBundle = {
     { regex: /^([\d,.]+)\s*积分$/, replace: '$1 Credits' },
     { regex: /^展开更多对话\s*\((\d+)\s*\/\s*(\d+)\)$/, replace: 'Show more chats ($1 / $2)' },
     { regex: /^(\d+)\s*知识库$/, replace: '$1 KBs' },
+    { regex: /^(\d+)\s*处片段$/, replace: '$1 excerpts' },
     { regex: /^显示\s*(\d+)-(\d+)\s*\/\s*共\s*(\d+)\s*(.+)$/, replace: (_m, a, b, c, unit) => `Showing ${a}-${b} of ${c}${unit === '条' ? '' : ''}` },
     { regex: /^共\s*(\d+)\s*个部门$/, replace: '$1 departments' },
     { regex: /^共\s*(\d+)\s*名成员$/, replace: '$1 members' },

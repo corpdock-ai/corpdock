@@ -102,6 +102,7 @@ import {
   parseSlashPinCommand,
   summarizeToolArgs,
 } from '../lib/agentRuntime'
+import { groupCitationsByDocument } from '../lib/citations'
 
 interface Props {
   agent?: AgentItem
@@ -3147,34 +3148,61 @@ export default function AgentChatPanel({
                         </div>
                       )}
 
-                      {/* Borderless Subtle Citation Chips */}
+                      {/* Borderless Subtle Citation Chips (Grouped by Document) */}
                       {b.citations && b.citations.length > 0 && (
                         <div className="mt-3 flex flex-wrap items-center gap-1.5">
                           <span className="mr-0.5 text-[11.5px] text-[#8E95A2]">参考来源</span>
-                          {b.citations.map((c, ci) => {
-                            const isChipActive =
-                              activeCitations && activeCitations.list === b.citations && activeCitations.selectedIdx === ci
+                          {groupCitationsByDocument(b.citations).map((g) => {
+                            const isGroupActive = Boolean(
+                              activeCitations &&
+                                activeCitations.list === b.citations &&
+                                g.origPositions.includes(activeCitations.selectedIdx),
+                            )
+                            const singleItem = g.items.length === 1 ? g.items[0] : null
+                            const headings = Array.from(
+                              new Set(g.items.map((it) => it.heading_path?.trim()).filter(Boolean) as string[]),
+                            )
+                            const tooltipText = singleItem
+                              ? singleItem.content
+                                ? `${singleItem.title}${singleItem.heading_path ? ` · ${singleItem.heading_path}` : ''}\n${singleItem.content.replace(/\s+/g, ' ').slice(0, 110)}${singleItem.content.length > 110 ? '…' : ''}`
+                                : `查看原文：${singleItem.title}`
+                              : `${g.title}（${g.indices.map((n) => `[${n}]`).join(' ')}）${headings.length > 0 ? `\n${headings.slice(0, 3).join(' · ')}` : ''}`
                             return (
-                            <button
-                              key={c.chunk_id || ci}
-                              type="button"
-                              onClick={() => setActiveCitations({ list: b.citations!, selectedIdx: ci })}
-                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] transition ${
-                                isChipActive
-                                  ? 'bg-[#EEF7F3] text-[#0B7A56] ring-1 ring-[#0D9468]/35'
-                                  : 'bg-black/[0.05] text-[#52525B] hover:bg-black/[0.09] hover:text-[#18181B]'
-                              }`}
-                              title={
-                                c.content
-                                  ? `${c.title}${c.heading_path ? ` · ${c.heading_path}` : ''}\n${c.content.replace(/\s+/g, ' ').slice(0, 110)}${c.content.length > 110 ? '…' : ''}`
-                                  : `查看原文：${c.title}`
-                              }
-                            >
-                              <span className={`font-mono text-[10.5px] font-semibold ${isChipActive ? 'text-[#0B7A56]' : 'text-[#71717A]'}`}>
-                                {c.index}
-                              </span>
-                              <span className="max-w-[160px] truncate">{c.title}</span>
-                            </button>
+                              <button
+                                key={g.key}
+                                type="button"
+                                onClick={() => setActiveCitations({ list: b.citations!, selectedIdx: g.firstIdx })}
+                                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] transition ${
+                                  isGroupActive
+                                    ? 'bg-[#EEF7F3] text-[#0B7A56] ring-1 ring-[#0D9468]/35'
+                                    : 'bg-black/[0.05] text-[#52525B] hover:bg-black/[0.09] hover:text-[#18181B]'
+                                }`}
+                                title={tooltipText}
+                              >
+                                {singleItem ? (
+                                  <span
+                                    className={`font-mono text-[10.5px] font-semibold ${isGroupActive ? 'text-[#0B7A56]' : 'text-[#71717A]'}`}
+                                  >
+                                    {singleItem.index}
+                                  </span>
+                                ) : (
+                                  <FileText
+                                    className={`h-3 w-3 shrink-0 ${isGroupActive ? 'text-[#0B7A56]' : 'text-[#71717A]'}`}
+                                  />
+                                )}
+                                <span className="max-w-[180px] truncate">{g.title}</span>
+                                {g.items.length > 1 && (
+                                  <span
+                                    className={`rounded-full px-1.5 py-0 text-[10px] font-medium ${
+                                      isGroupActive
+                                        ? 'bg-[#0D9468]/15 text-[#0B7A56]'
+                                        : 'bg-black/[0.06] text-[#71717A]'
+                                    }`}
+                                  >
+                                    {g.items.length} 处片段
+                                  </span>
+                                )}
+                              </button>
                             )
                           })}
                         </div>
@@ -4684,15 +4712,28 @@ export default function AgentChatPanel({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 break-all font-semibold text-[#18181B]">
-                      [{c.index}] {c.title}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10.5px] font-semibold ${
+                          selected
+                            ? 'bg-[#0D9468] text-white'
+                            : 'bg-[#EEF7F3] text-[#0B7A56]'
+                        }`}
+                      >
+                        {c.index}
+                      </span>
+                      <span className="min-w-0 break-all font-semibold text-[#18181B]">
+                        {c.title}
+                      </span>
+                    </div>
                     <span className="shrink-0 whitespace-nowrap rounded-full bg-black/[0.05] px-2 py-0.5 text-[10px] text-[#52525B]">
                       相关度 {Math.min(99, Math.round(c.score * 100))}%
                     </span>
                   </div>
                   {c.heading_path && (
-                    <div className="text-[11px] text-[#71717A]">章节：{c.heading_path}</div>
+                    <div className="inline-flex max-w-full items-center rounded-md bg-black/[0.04] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
+                      <span className="truncate">章节：{c.heading_path}</span>
+                    </div>
                   )}
                   {c.image_url && (
                     <button

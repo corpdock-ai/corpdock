@@ -872,6 +872,7 @@ const jaBundle: LocaleBundle = {
     { regex: /^([\d,.]+)\s*积分$/, replace: '$1 クレジット' },
     { regex: /^展开更多对话\s*\((\d+)\s*\/\s*(\d+)\)$/, replace: 'さらに表示 ($1 / $2)' },
     { regex: /^(\d+)\s*知识库$/, replace: '$1 ナレッジベース' },
+    { regex: /^(\d+)\s*处片段$/, replace: '$1 箇所' },
     { regex: /^显示\s*(\d+)-(\d+)\s*\/\s*共\s*(\d+)\s*(.+)$/, replace: '$1-$2 件表示 / 全 $3 件' },
     { regex: /^共\s*(\d+)\s*个部门$/, replace: '全 $1 部署' },
     { regex: /^共\s*(\d+)\s*名成员$/, replace: '全 $1 名' },

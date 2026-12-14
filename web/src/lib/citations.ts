@@ -62,3 +62,59 @@ export function splitTextWithCitations(text: string, validIndices: Set<number>):
   }
   return tokens
 }
+
+export interface GroupableCitation {
+  index?: number
+  document_id?: string
+  title?: string
+  kb_name?: string
+  heading_path?: string
+  content?: string
+}
+
+export interface GroupedCitationDoc<T extends GroupableCitation> {
+  key: string
+  title: string
+  kb_name?: string
+  firstIdx: number
+  indices: number[]
+  origPositions: number[]
+  items: T[]
+}
+
+/**
+ * Aggregates multiple matched RAG chunks from the same document into one clean
+ * document-level pill for the answer footer, while keeping every chunk index
+ * (`[1]`, `[5]`, ...) individually addressable from inline superscript badges.
+ */
+export function groupCitationsByDocument<T extends GroupableCitation>(
+  citations: T[],
+): GroupedCitationDoc<T>[] {
+  const groups: GroupedCitationDoc<T>[] = []
+  const byKey = new Map<string, GroupedCitationDoc<T>>()
+
+  citations.forEach((c, pos) => {
+    const title = (c.title || '企业文档').trim()
+    const key = (c.document_id && c.document_id.trim()) || title
+    const citNum = typeof c.index === 'number' && c.index > 0 ? c.index : pos + 1
+    let g = byKey.get(key)
+    if (!g) {
+      g = {
+        key,
+        title,
+        kb_name: c.kb_name,
+        firstIdx: pos,
+        indices: [],
+        origPositions: [],
+        items: [],
+      }
+      byKey.set(key, g)
+      groups.push(g)
+    }
+    g.indices.push(citNum)
+    g.origPositions.push(pos)
+    g.items.push(c)
+  })
+
+  return groups
+}
