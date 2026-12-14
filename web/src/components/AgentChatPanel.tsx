@@ -3736,20 +3736,13 @@ export default function AgentChatPanel({
             {running && !streamingText && !streamingThinking && (
               <div className="flex flex-wrap items-center gap-2 pl-8 text-[12.5px] text-[#71717A]">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0D9468]" />
-                {liveStep ? (
-                  <>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-0.5 font-mono text-[11px] font-medium text-[#0B7A56]">
-                      第 {liveStep.step} / {liveStep.maxSteps} 轮
-                    </span>
-                    <span>
-                      {liveStep.activeTool
-                        ? `正在${TOOL_BADGE_MAP[liveStep.activeTool]?.label || liveStep.activeTool}...`
-                        : '正在自主规划与分析...'}
-                    </span>
-                  </>
-                ) : (
-                  <span>思考中...</span>
-                )}
+                <span>
+                  {liveStep?.activeTool
+                    ? `正在${TOOL_BADGE_MAP[liveStep.activeTool]?.label || liveStep.activeTool}...`
+                    : liveStep
+                      ? '正在自主规划与分析...'
+                      : '思考中...'}
+                </span>
               </div>
             )}
 
@@ -3765,9 +3758,6 @@ export default function AgentChatPanel({
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-1.5 text-[11.5px]">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#0D9468]" />
-                  <span className="shrink-0 rounded-md bg-white px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#0B7A56] shadow-2xs">
-                    第 {liveStep.step} / {liveStep.maxSteps} 轮
-                  </span>
                   <span className="truncate text-[#27272A]">
                     {liveStep.activeTool
                       ? `正在${TOOL_BADGE_MAP[liveStep.activeTool]?.label || liveStep.activeTool}...`
