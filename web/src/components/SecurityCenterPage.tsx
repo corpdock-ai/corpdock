@@ -290,7 +290,7 @@ export default function SecurityCenterPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5 p-6">
+    <div className="mx-auto w-full max-w-[1440px] space-y-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-semibold text-[#1D2129]">安全中心 · 综合管理</h1>

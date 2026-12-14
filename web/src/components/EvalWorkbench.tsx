@@ -446,7 +446,7 @@ export default function EvalWorkbench() {
   const prevRun = runs[activeRunIdx + 1] || null
 
   return (
-    <div className="mx-auto max-w-[1320px] space-y-5 p-6 text-xs">
+    <div className="mx-auto w-full max-w-[1440px] space-y-5 p-6 text-xs">
       {/* Header Banner */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-5 py-3.5">
         <div className="flex items-start gap-3">

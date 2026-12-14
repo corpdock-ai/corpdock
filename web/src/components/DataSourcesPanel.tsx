@@ -253,7 +253,7 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
   }
 
   return (
-    <div className="mx-auto max-w-[1280px] space-y-5 p-6">
+    <div className="mx-auto w-full max-w-[1440px] space-y-5 p-6">
       {/* Header & Security Promise */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] px-5 py-3.5">
         <div className="flex items-start gap-3">

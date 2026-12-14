@@ -529,7 +529,7 @@ export default function SettingsModal({
             <Suspense fallback={<SettingsPanelLoader />}>
             {/* 1. GENERAL & WORKSPACE MODULE VISIBILITY TOGGLES */}
             {section === 'general' && (
-              <div className="max-w-4xl space-y-6 p-7">
+              <div className="w-full space-y-6 p-7">
                 <div>
                   <h2 className="text-lg font-semibold text-[#18181B]">常规与工作台显示</h2>
                   <p className="mt-1 text-xs text-[#71717A]">
@@ -1107,7 +1107,7 @@ export default function SettingsModal({
 
             {/* 5A. DEFAULT VECTOR / RETRIEVAL & GRAPH ENGINE (PostgreSQL 17 Built-in) */}
             {section === 'vectorstore' && (
-              <div className="max-w-4xl space-y-5 p-7">
+              <div className="w-full space-y-5 p-7">
                 <div>
                   <h2 className="text-lg font-semibold text-[#1D2129]">检索、向量与图谱引擎</h2>
                   <p className="mt-1 text-xs text-[#86909C]">
@@ -1207,8 +1207,8 @@ export default function SettingsModal({
 
             {/* 5D. DEFAULT SANDBOX CONFIG (Docker + Offline Semble Built-in) */}
             {section === 'sandbox' && (
-              <div className="max-w-4xl space-y-5 p-7">
-                <div className="flex items-center justify-between gap-3">
+              <div className="w-full space-y-5 p-7">
+                <div className="flex items-center justify-between gap-3 pr-10">
                   <div>
                     <h2 className="text-lg font-semibold text-[#1D2129]">沙箱配置</h2>
                     <p className="mt-1 text-xs text-[#86909C]">
@@ -1326,7 +1326,7 @@ export default function SettingsModal({
 
             {/* 5E. DEFAULT WIKI ENGINE (CorpDock Built-in Dual-Source 团队文档) */}
             {section === 'wiki_engine' && (
-              <div className="max-w-4xl space-y-5 p-7">
+              <div className="w-full space-y-5 p-7">
                 <div>
                   <h2 className="text-lg font-semibold text-[#1D2129]">团队文档 与代码 DeepWiki 引擎</h2>
                   <p className="mt-1 text-xs text-[#86909C]">
@@ -1397,8 +1397,8 @@ export default function SettingsModal({
 
             {/* 6. PLATFORM VERSION & HEALTH */}
             {section === 'about' && (
-              <div className="max-w-4xl space-y-5 p-7">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="w-full space-y-5 p-7">
+                <div className="flex flex-wrap items-start justify-between gap-3 pr-10">
                   <div>
                     <h2 className="text-lg font-semibold text-[#1D2129]">版本与平台运行状态</h2>
                     <p className="mt-1 text-xs text-[#86909C]">

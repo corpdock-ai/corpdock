@@ -2250,7 +2250,7 @@ export default function AgentsWorkbench({
       {/* TAB 2: 版本管理 (Exact Screenshot 6!) */}
       {detailTab === 'versions' && (
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-6xl space-y-4">
+          <div className="mx-auto w-full max-w-[1440px] space-y-4">
             <div className="flex items-center gap-2.5">
               <button
                 onClick={() => setShowNewVerModal(true)}
@@ -2366,7 +2366,7 @@ export default function AgentsWorkbench({
       {/* TAB 3: 渠道配置与一键下发 */}
       {detailTab === 'channels' && (
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-5xl space-y-5">
+          <div className="mx-auto w-full max-w-[1440px] space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
               {[
                 { key: 'web', title: '独立网页工作台', desc: '员工可直接脱离办公软件，在浏览器随时访问此助手' },
@@ -2579,7 +2579,7 @@ export default function AgentsWorkbench({
       {/* TAB 4: 接入配置 */}
       {detailTab === 'access' && (
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-5xl space-y-4 text-xs">
+          <div className="mx-auto w-full max-w-[1440px] space-y-4 text-xs">
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -2679,7 +2679,7 @@ export default function AgentsWorkbench({
       {/* TAB 5: 数据监控 / 实时监控 (Exact Screenshot 3!) */}
       {detailTab === 'monitor' && (
         <div className="flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-6xl space-y-5">
+          <div className="mx-auto w-full max-w-[1440px] space-y-5">
             {/* Top Category Pills & Refresh */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2">

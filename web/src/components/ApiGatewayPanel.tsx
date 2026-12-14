@@ -237,7 +237,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
   }
 
   return (
-    <div className="max-w-4xl space-y-5 p-7">
+    <div className="w-full space-y-5 p-7">
       {toast && (
         <div className="fixed right-6 top-6 z-50 flex items-center gap-2 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-2 text-xs font-medium text-[#0B7A56] shadow-md">
           <CheckCircle2 className="h-4 w-4" />
@@ -245,7 +245,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
         </div>
       )}
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 pr-10">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1D2129]">
             <Code2 className="h-5 w-5 text-[#0D9468]" />

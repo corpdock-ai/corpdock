@@ -28,6 +28,7 @@ Never reinvent pagination, searchable dropdowns, toggle switches, department/emp
 
 1. **Generous Breathing Room & Scrollable Containers**:
    - Settings modal and configuration drawers MUST be spacious (`w-[95vw] max-w-[1380px] h-[90vh]` for Settings; `max-h-[88vh]` with scrollable body + sticky footer for config modals/drawers).
+   - Every Settings content pane MUST fill the full width (`w-full`, adding `pr-10` to top header rows with right-aligned controls to clear the floating close button) — NEVER trap Settings tabs inside left-aligned narrow `max-w-3xl` / `max-w-4xl` boxes that leave blank whitespace on the right.
    - Never clip bottom action buttons (`保存` / `发布` / `确认`) inside fixed-height cards — always use `flex flex-col min-h-0` with `overflow-y-auto` body and a sticky `border-t` footer bar.
    - Never cram 3 full multi-input configuration forms side-by-side in 3 narrow columns (e.g., IM channel configs). Use a **Master Status Cards / Tab Switcher + Spacious 1-Platform Form Studio** pattern instead.
 2. **Eliminate Visual Noise & Generic AI Tropes**:

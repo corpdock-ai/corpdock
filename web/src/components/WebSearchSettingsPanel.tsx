@@ -91,7 +91,7 @@ export default function WebSearchSettingsPanel() {
   }
 
   return (
-    <div className="max-w-3xl space-y-5 p-7">
+    <div className="w-full space-y-5 p-7">
       {toast && (
         <div className="fixed right-8 bottom-8 z-[70] inline-flex items-center gap-1.5 rounded-xl bg-[#1D2129] px-4 py-2.5 text-xs text-white shadow-lg">
           <CheckCircle2 className="h-3.5 w-3.5 text-[#0D9468]" />
