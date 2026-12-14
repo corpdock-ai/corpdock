@@ -311,12 +311,20 @@ func ParseLLMGraphJSON(kbID, docID, raw string, chunkIDs []string) ([]KGEntityV1
 //   - "lightrag": external HKUDS/LightRAG server ingest + graph sync
 func (p *PGKnowledgeEngine) ExtractKBGraphV11(ctx context.Context, kbID, mode, customInstructions string) (*GraphExtractResult, error) {
 	start := time.Now()
+	mode = strings.ToLower(strings.TrimSpace(mode))
 	if mode == "" {
 		cfg := p.LoadGraphPluginSettings(ctx)
-		mode = cfg.DefaultMode
+		mode = strings.ToLower(strings.TrimSpace(cfg.DefaultMode))
 		if mode == "" {
 			mode = "llm"
 		}
+	}
+	switch mode {
+	case "llm", "rule", "lightrag":
+	case "deterministic", "fast", "local":
+		mode = "rule"
+	default:
+		mode = "rule"
 	}
 
 	type docRec struct {

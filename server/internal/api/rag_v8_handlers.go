@@ -354,10 +354,12 @@ func (s *Server) handleBatchImportFAQ(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM kb_chunks WHERE kb_id=$1 AND (metadata->>'doc_type')='faq'`, kbID)
 	}
 	docID := s.ensureFAQParentDoc(r, kbID)
+	var baseIdx int
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(MAX(chunk_index), -1)+1 FROM kb_chunks WHERE doc_id=$1`, docID).Scan(&baseIdx)
 	pgk, _ := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	added := 0
 	seenInsert := map[string]bool{}
-	for i, e := range body.Entries {
+	for _, e := range body.Entries {
 		if strings.TrimSpace(e.StandardQuestion) == "" || len(e.Answers) == 0 {
 			continue
 		}
@@ -389,7 +391,7 @@ func (s *Server) handleBatchImportFAQ(w http.ResponseWriter, r *http.Request) {
 		if _, err := s.store.Pool.Exec(r.Context(), `
 			INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled, content_hash, is_recommended, tag_name)
 			VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE,$8,$9,$10)
-		`, cid, kbID, docID, i, "FAQ: "+e.StandardQuestion, content, string(metaB), h, true, tag); err == nil {
+		`, cid, kbID, docID, baseIdx+added, "FAQ: "+e.StandardQuestion, content, string(metaB), h, true, tag); err == nil {
 			added++
 			if pgk != nil {
 				_ = pgk.UpdateChunkContent(r.Context(), cid, content, true)
