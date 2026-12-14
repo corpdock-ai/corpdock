@@ -3258,7 +3258,11 @@ export default function AgentChatPanel({
                                   <span>换模型</span>
                                 </button>
                                 {retryModelIdx === idx && (
-                                  <div className="absolute bottom-8 left-0 z-30 w-56 rounded-xl border border-black/[0.08] bg-white p-1.5 shadow-lg">
+                                  <div
+                                    className={`absolute left-0 z-40 max-h-60 w-56 overflow-y-auto rounded-xl border border-black/[0.08] bg-white p-1.5 shadow-xl ${
+                                      idx <= 1 ? 'top-8' : 'bottom-8'
+                                    }`}
+                                  >
                                     <div className="px-2 py-1 text-[10.5px] font-medium text-[#8E95A2]">
                                       选择模型重新生成回答
                                     </div>
@@ -3369,7 +3373,11 @@ export default function AgentChatPanel({
                                 <Info className="h-3.5 w-3.5" />
                               </button>
                               {openInfoIdx === idx && (
-                                <div className="absolute right-0 bottom-8 z-20 w-60 rounded-xl border border-black/[0.08] bg-white p-3 text-[11.5px] text-[#52525B] shadow-lg">
+                                <div
+                                  className={`absolute right-0 z-40 w-60 rounded-xl border border-black/[0.08] bg-white p-3 text-[11.5px] text-[#52525B] shadow-xl ${
+                                    idx <= 1 ? 'top-8' : 'bottom-8'
+                                  }`}
+                                >
                                   <div className="mb-1.5 font-medium text-[#18181B]">回复详情</div>
                                   <div className="space-y-1">
                                     <div className="flex justify-between gap-2">

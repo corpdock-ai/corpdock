@@ -1198,7 +1198,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
                 {kbInfoOpen && (
                   <>
                     <div className="fixed inset-0 z-30" onClick={() => setKbInfoOpen(false)} />
-                    <div className="absolute left-0 top-10 z-40 w-[340px] space-y-3 rounded-2xl border border-black/[0.09] bg-white p-4 text-xs shadow-xl">
+                    <div className="absolute right-0 top-10 z-40 w-[340px] max-w-[calc(100vw-32px)] space-y-3 rounded-2xl border border-black/[0.09] bg-white p-4 text-xs shadow-xl lg:left-0 lg:right-auto">
                       <div className="flex items-center justify-between border-b border-black/[0.06] pb-2.5">
                         <span className="font-semibold text-[#18181B]">知识库状态与配置概览</span>
                         <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">

@@ -885,7 +885,7 @@ export default function App() {
         {/* Bottom Identity Switcher + Settings */}
         <div className="relative mt-auto border-t border-black/[0.06] p-2.5">
           {personaOpen && switchableUsers.length > 0 && (
-            <div className="absolute right-2.5 bottom-14 left-2.5 z-50 rounded-xl border border-black/[0.08] bg-white p-2 shadow-xl">
+            <div className="absolute bottom-14 left-2.5 z-[110] w-[224px] rounded-xl border border-black/[0.08] bg-white p-2 shadow-xl">
               <div className="flex items-center justify-between px-2 py-1 text-[11px] font-medium text-[#8E95A2]">
                 <span>切换员工身份</span>
                 <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
