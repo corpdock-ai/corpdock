@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -629,25 +630,35 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		}
 	}
 
-	// Leg 2: PostgreSQL 17 pg_trgm Chinese word_similarity + tsvector + escaped ILIKE + Keyword fallback
+	// Leg 2: PostgreSQL 17 Bilingual Keyword Retrieval (pg_trgm + OR-based tsquery + multi-term coverage)
 	if req.RetrievalMode == "hybrid" || req.RetrievalMode == "keyword" {
 		escapedQ := escapeLikePattern(q)
+		terms := extractKeywords(q)
+		orTSQuery := buildSafeOrTSQuery(terms)
 		sqlK := `
 			SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
 			       COALESCE(d.doc_type,'document'),
 			       LEAST(1.0,
-			         COALESCE(word_similarity($1, c.content), 0) * 0.75
-			         + (CASE WHEN $1 <> '' AND c.content ILIKE '%' || $2 || '%' ESCAPE '\' THEN 0.55 ELSE 0.0 END)
-			         + COALESCE(ts_rank(c.tsv, plainto_tsquery('simple', $1)), 0) * 0.35
+			         COALESCE(word_similarity($1, c.content), 0) * 0.65
+			         + COALESCE(word_similarity($1, COALESCE(c.heading_path,'') || ' ' || d.filename), 0) * 0.25
+			         + (CASE WHEN $1 <> '' AND c.content ILIKE '%' || $2 || '%' ESCAPE '\' THEN 0.50 ELSE 0.0 END)
+			         + COALESCE(ts_rank(c.tsv, plainto_tsquery('simple', $1)), 0) * 0.30
+			         + (CASE WHEN $4 <> '' THEN COALESCE(ts_rank_cd(c.tsv, to_tsquery('simple', $4)), 0) * 0.45 ELSE 0.0 END)
 			       ) AS kscore
 			FROM kb_chunks c
 			JOIN kb_documents d ON d.id = c.doc_id
 			JOIN knowledge_bases kb ON kb.id = c.kb_id
 			WHERE c.enabled = TRUE
 			  AND kb.allowed_dept_ids && $3::text[]
-			  AND ($1 = '' OR c.content ILIKE '%' || $2 || '%' ESCAPE '\' OR word_similarity($1, c.content) > 0.12 OR c.tsv @@ plainto_tsquery('simple', $1))
+			  AND (
+			    $1 = ''
+			    OR c.content ILIKE '%' || $2 || '%' ESCAPE '\'
+			    OR word_similarity($1, c.content) > 0.12
+			    OR c.tsv @@ plainto_tsquery('simple', $1)
+			    OR ($4 <> '' AND c.tsv @@ to_tsquery('simple', $4))
+			  )
 		`
-		args := []any{q, escapedQ, req.UserDeptIDs}
+		args := []any{q, escapedQ, req.UserDeptIDs, orTSQuery}
 		if len(req.KBIDs) > 0 {
 			args = append(args, req.KBIDs)
 			sqlK += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
@@ -672,17 +683,24 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 			rows.Close()
 		}
 
-		// Secondary keyword split fallback when query is a long natural-language Chinese sentence
-		if len(kwHits) == 0 && len([]rune(q)) >= 2 {
-			for _, kw := range extractKeywords(q) {
+		// Secondary bilingual term-coverage scoring when primary query returned fewer than TopK hits
+		if len(kwHits) < req.TopK && len(terms) > 0 {
+			hitMap := make(map[string]*RankedHit, len(kwHits))
+			hitCounts := make(map[string]int, len(kwHits))
+			for i := range kwHits {
+				cp := kwHits[i]
+				hitMap[cp.ChunkID] = &cp
+			}
+			for _, kw := range terms {
 				kwEsc := escapeLikePattern(kw)
 				kwSQL := `
 					SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
-					       COALESCE(d.doc_type,'document'), 0.68::float8 AS kscore
+					       COALESCE(d.doc_type,'document')
 					FROM kb_chunks c
 					JOIN kb_documents d ON d.id = c.doc_id
 					JOIN knowledge_bases kb ON kb.id = c.kb_id
-					WHERE c.enabled = TRUE AND kb.allowed_dept_ids && $2::text[] AND c.content ILIKE '%' || $1 || '%' ESCAPE '\'
+					WHERE c.enabled = TRUE AND kb.allowed_dept_ids && $2::text[]
+					  AND (c.content ILIKE '%' || $1 || '%' ESCAPE '\' OR COALESCE(c.heading_path,'') ILIKE '%' || $1 || '%' ESCAPE '\')
 				`
 				kwArgs := []any{kwEsc, req.UserDeptIDs}
 				if len(req.KBIDs) > 0 {
@@ -702,16 +720,34 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 				if r2, err := p.store.Pool.Query(ctx, kwSQL, kwArgs...); err == nil {
 					for r2.Next() {
 						var h RankedHit
-						if r2.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.KeywordScore) == nil {
-							kwHits = append(kwHits, h)
+						if r2.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType) == nil {
+							hitCounts[h.ChunkID]++
+							if _, exists := hitMap[h.ChunkID]; !exists {
+								hitMap[h.ChunkID] = &h
+							}
 						}
 					}
 					r2.Close()
 				}
-				if len(kwHits) >= req.TopK {
-					break
-				}
 			}
+			totalTerms := float64(max(1, len(terms)))
+			rebuilt := make([]RankedHit, 0, len(hitMap))
+			for cid, h := range hitMap {
+				if cnt := hitCounts[cid]; cnt > 0 {
+					covScore := math.Min(0.95, 0.35+0.60*(float64(cnt)/totalTerms))
+					if covScore > h.KeywordScore {
+						h.KeywordScore = covScore
+					}
+				}
+				rebuilt = append(rebuilt, *h)
+			}
+			sort.SliceStable(rebuilt, func(i, j int) bool {
+				return rebuilt[i].KeywordScore > rebuilt[j].KeywordScore
+			})
+			if len(rebuilt) > candLimit {
+				rebuilt = rebuilt[:candLimit]
+			}
+			kwHits = rebuilt
 		}
 	}
 
@@ -761,12 +797,16 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	rerankDriver := "off"
 	if rerankMode != "off" && len(fused) > 1 {
 		reranker := NewCompositeReranker(p.store, p.vault)
-		capN := min(20, len(fused))
+		capN := min(30, len(fused))
 		cands := make([]core.RerankCandidate, capN)
 		for i := 0; i < capN; i++ {
+			rrText := fused[i].Content
+			if hp := strings.TrimSpace(fused[i].HeadingPath); hp != "" && !strings.Contains(rrText, hp) {
+				rrText = "[" + hp + "]\n" + rrText
+			}
 			cands[i] = core.RerankCandidate{
 				ID:             fused[i].ChunkID,
-				Text:           fused[i].Content,
+				Text:           rrText,
 				RetrievalScore: fused[i].Score,
 				ChunkType:      fused[i].ChunkType,
 				IsFAQ:          fused[i].DocType == "faq",
@@ -1020,20 +1060,139 @@ func formatVector(v []float32) string {
 	return b.String()
 }
 
+var ragStopwords = map[string]bool{
+	// English stopwords
+	"a": true, "an": true, "the": true, "is": true, "are": true, "was": true, "were": true,
+	"be": true, "been": true, "being": true, "have": true, "has": true, "had": true,
+	"do": true, "does": true, "did": true, "of": true, "in": true, "on": true, "at": true,
+	"to": true, "for": true, "with": true, "by": true, "from": true, "as": true, "into": true,
+	"about": true, "that": true, "this": true, "these": true, "those": true, "it": true, "its": true,
+	"and": true, "or": true, "but": true, "if": true, "than": true, "then": true, "so": true,
+	"what": true, "when": true, "where": true, "which": true, "who": true, "whom": true, "whose": true,
+	"why": true, "how": true, "can": true, "could": true, "would": true, "should": true, "will": true,
+	"there": true, "their": true, "they": true, "them": true, "you": true, "your": true, "we": true, "our": true,
+	// Chinese high-frequency question stopwords
+	"什么": true, "哪些": true, "多少": true, "怎么": true, "如何": true, "为什么": true, "哪里": true, "哪个": true,
+	"请问": true, "一下": true, "帮我": true, "告诉": true, "查询": true, "根据": true, "知识库": true, "有关": true, "关于": true,
+}
+
+// extractKeywords extracts high-signal bilingual keywords (Latin/numeric tokens + meaningful Chinese phrases)
+// while filtering out interrogative/functional stopwords so Leg 2 keyword search matches accurately in both EN & ZH.
 func extractKeywords(q string) []string {
-	terms := []string{"住宿", "报销", "餐补", "出差", "审批", "高铁", "飞机", "财务", "考勤", "采购", "制度", "发票", "税号", "抬头", "WiFi", "VPN", "请假", "年假"}
-	var found []string
-	for _, t := range terms {
-		if strings.Contains(strings.ToLower(q), strings.ToLower(t)) {
-			found = append(found, t)
-		}
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return nil
 	}
-	if len(found) == 0 {
+	seen := make(map[string]bool)
+	var out []string
+	add := func(tok string) {
+		tok = strings.TrimSpace(tok)
+		if tok == "" {
+			return
+		}
+		low := strings.ToLower(tok)
+		if ragStopwords[low] || seen[low] {
+			return
+		}
+		seen[low] = true
+		out = append(out, tok)
+	}
+
+	// 1. Extract quoted/bracketed entities first (e.g. 《战国无双3》, "Good Sam", 「FDE」)
+	for _, pair := range [][2]rune{{'《', '》'}, {'「', '」'}, {'“', '”'}, {'"', '"'}, {'\'', '\''}} {
 		runes := []rune(q)
-		for i := 0; i < len(runes)-1 && len(found) < 4; i += 2 {
-			end := int(math.Min(float64(len(runes)), float64(i+3)))
-			found = append(found, string(runes[i:end]))
+		for i := 0; i < len(runes); i++ {
+			if runes[i] == pair[0] {
+				for j := i + 1; j < len(runes); j++ {
+					if runes[j] == pair[1] {
+						inner := strings.TrimSpace(string(runes[i+1 : j]))
+						if len([]rune(inner)) >= 2 && len([]rune(inner)) <= 24 {
+							add(inner)
+						}
+						i = j
+						break
+					}
+				}
+			}
 		}
 	}
-	return found
+
+	// 2. Scan Latin/alphanumeric tokens and contiguous CJK runs
+	var latin []rune
+	var cjk []rune
+	flushLatin := func() {
+		if len(latin) >= 2 {
+			add(string(latin))
+		}
+		latin = latin[:0]
+	}
+	flushCJK := func() {
+		if len(cjk) >= 2 {
+			// Split long CJK spans around common Chinese particles/connectors (的/是/在/了/与/和/由/为/于)
+			var seg []rune
+			flushSeg := func() {
+				if len(seg) >= 2 && len(seg) <= 8 {
+					add(string(seg))
+				} else if len(seg) > 8 {
+					add(string(seg[:4]))
+					add(string(seg[len(seg)-4:]))
+				}
+				seg = seg[:0]
+			}
+			for _, r := range cjk {
+				switch r {
+				case '的', '是', '在', '了', '吗', '呢', '吧', '与', '和', '由', '为', '于', '有', '被', '把', '将', '及', '或', '哪', '几':
+					flushSeg()
+				default:
+					seg = append(seg, r)
+				}
+			}
+			flushSeg()
+		}
+		cjk = cjk[:0]
+	}
+	for _, r := range q {
+		if r >= 0x4e00 && r <= 0x9fff {
+			flushLatin()
+			cjk = append(cjk, r)
+		} else if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			flushCJK()
+			latin = append(latin, r)
+		} else {
+			flushLatin()
+			flushCJK()
+		}
+	}
+	flushLatin()
+	flushCJK()
+
+	if len(out) > 8 {
+		out = out[:8]
+	}
+	return out
+}
+
+// buildSafeOrTSQuery turns extracted alphanumeric keywords into a PostgreSQL OR tsquery ("super | bowl | 2022").
+func buildSafeOrTSQuery(terms []string) string {
+	var safe []string
+	seen := make(map[string]bool)
+	for _, t := range terms {
+		for _, part := range strings.Fields(t) {
+			var b strings.Builder
+			for _, r := range strings.ToLower(part) {
+				if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || (r >= 0x4e00 && r <= 0x9fff) {
+					b.WriteRune(r)
+				}
+			}
+			s := b.String()
+			if len([]rune(s)) >= 2 && !ragStopwords[s] && !seen[s] {
+				seen[s] = true
+				safe = append(safe, s)
+			}
+		}
+		if len(safe) >= 8 {
+			break
+		}
+	}
+	return strings.Join(safe, " | ")
 }

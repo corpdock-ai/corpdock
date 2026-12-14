@@ -1121,6 +1121,16 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 ) {
 	mcpTools := map[string]boundMCPTool{}
 	tools := e.buildToolInfos(ag, mcpTools)
+	// Strip web_search from LLM tool schema immediately when user disabled web search for this turn
+	if req.EnableWebSearch != nil && !*req.EnableWebSearch {
+		kept := make([]*schema.ToolInfo, 0, len(tools))
+		for _, t := range tools {
+			if t.Name != "web_search" {
+				kept = append(kept, t)
+			}
+		}
+		tools = kept
+	}
 
 	emit(core.EventThinking, fmt.Sprintf("CloudWeGo Eino 已路由至版本 [%s] · 模型 [%s (%s)] · 已加载 %d 个工具（含 %d 个外部 MCP 工具）与部门权限 %v", ag.VersionTag, lm.Name, lm.ModelID, len(tools), len(mcpTools), userDepts), map[string]any{
 		"engine": "eino", "version": ag.VersionTag, "model": lm.ModelID, "departments": userDepts, "tools_count": len(tools),
