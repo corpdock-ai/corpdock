@@ -189,7 +189,7 @@ func (s *Server) handleExportConfigSnapshot(w http.ResponseWriter, r *http.Reque
 
 	snapshot := map[string]any{
 		"schema_version": "corpdock.config-snapshot.v1",
-		"app_version":    "0.1.211",
+		"app_version":    "0.1.212",
 		"zero_secret":    true,
 		"exported_at":    time.Now().UTC().Format(time.RFC3339),
 		"exported_by":    p.DisplayName,

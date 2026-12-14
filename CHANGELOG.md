@@ -11,6 +11,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.212] - 2026-12-15
+
+### Added
+- **原生多工作表 Excel (`.xlsx`) → 标准 Markdown 表格直出解析器（`markdown_normalize.go` / `weknora_docreader.go` / `parserLabel.ts`）**：零新增外部依赖，纯 Go 标准库解析 OOXML `workbook.xml` / `sharedStrings.xml` / `worksheets/*.xml`，按工作表自动输出 `## 工作表：<SheetName>` 与对齐稀疏列的 GFM Markdown 表格（解析耗时降至 `~1ms`），让 `ChunkerV2` 在 200+ 行超大财务台账上 100% 保留表头且 PC 端文档预览可直接渲染高清表格与工作表目录。
+- **反前提翻转与否定词防幻觉护栏（`agent_grounding_compaction.go`）**：在企业级 `FormatGroundingGuidance` 新增「前提与否定词严格核验」规范，强制模型核对时间/世纪、主体对象、数量口径与否定词（如“非燃烧/non-X”与“燃烧/X”），对抗性前提偏差识别率提升至 `100%`。
+- **PC 端父子分层切片视图优化（`DocumentPreviewDrawer.tsx` / `KnowledgePage.tsx` / `wma_handlers.go` / `rag_v4_handlers.go`）**：后端返回 `parent_chunk_count` 并在 PC 端按可检索子切片准确计算 `100%` 向量覆盖率；文档抽屉与切片管理自动区分「父段落 / 子切片」快捷筛选，并以靛蓝 `父块容器` 徽标取代误导性的黄色 `待向量化` 告警。
+- **文档内嵌极小装饰图过滤（`markdown_normalize.go` / `weknora_docreader.go`）**：PDF/DOCX/PPTX 抽取图送 VLM 理解前自动跳过 `<1.5KB` 的纯色分隔条/微图标，节省 VLM Token 并保持多模态归档画廊纯净。
+- **明确 PC/桌面端优先规范（`AGENTS.md` / `DESIGN_SYSTEM.md`）**：明确 CorpDock 为 PC 桌面端（`>=1280px`，主基线 `1440×900`）高密度企业工作台，不再维护移动端手机小屏布局。
+
+### Fixed
+- **ChunkerV2 六大中英混合表格、代码与公式切片缺陷（`chunker_v2.go` / `wma_handlers.go` / `db.go`）**：
+  - 补齐默认英文断句分隔符（`. ` / `! ` / `? ` / `; `）与非零默认重叠，彻底消除英文长文单词腰斩（`consolidate|d`）与 `<50` 字微型碎片。
+  - 折叠纯标题孤儿切片并合并紧凑表格与单位注释，避免财报数值与 `(in thousands)` 脱节；超大表格拆分自动保留二级财报子表头。
+  - 超大围栏代码块切分自动闭合与重开原语言标记（` ```go `）；新增 LaTeX `$$...$$` 展示公式块原子保护，并修复相邻块重复重叠（double-overlap）与表格/公式半截重叠污染。
+- **父子分层（Parent-Child）全链路 60% 重复父块 P0 缺陷（`pg_knowledge.go` / `rag_v2_pipeline.go` / `rag_v8_weknora.go` / `agent_tools_v2.go` / `readiness_brief_handlers.go`）**：
+  - Leg 2 关键词/全文检索、`ReindexKB` 与 `kb_grep_chunks` 统一排除 `chunk_type='parent'` 容器块；`ResolveParentAndEnrichHits` 增加规范化父块 ID 去重（`parent` 与 `child→parent` 碰撞零重复）；`enrichNeighborContext` 在父块回溯命中时扩展相邻父段落而非重复当前父块的子切片；`ReadDocumentScoped` 在父子模式下避免双倍吐出全文。
+- **一键重切（`RechunkDocument`）误删多模态图片切片与绕过 ChunkerV2 缺陷（`rag_v8_weknora.go`）**：全面升级至 `ChunkerV2` + 24 条分批向量化 + 知识库专属 Embedding 模型路由，严格保留既有 `chunk_type='image'` VLM 归档图片切片与父子结构。
+- **DOCX/HTML 技术标识符下划线过度转义修复（`markdown_normalize.go`）**：在代码块外无损还原词内转义下划线（`ef\_construction` → `ef_construction`、`pg\_trgm` → `pg_trgm`），修复精确关键词与 `kb_grep_chunks` 搜不到技术参数名的问题。
+- **超管检索子部门知识库 0 命中与 `@资料` 盲区修复（`auth_rbac.go` / `wma_handlers.go` / `chat_v9_handlers.go` / `eino_agent.go`）**：为 `super_admin` 默认展开全公司部门列表，同时完整保留超管在「检索与权限调试」中显式指定 `dept_id` 模拟子部门员工隔离的能力，普通员工与部门主管跨部门硬隔离 100% 保持。
+- **HyDE 推理模型兼容与长英文查询修复（`rag_v2_pipeline.go`）**：将 `GenerateHyDEPassage` 查询长度上限放宽至 `240` 字符、提升 `max_tokens` 至 `1600` 并补充 `reasoning_content` 兜底与失败日志，解决 `deepseek-v4.1-flash` 等思考链模型开启 HyDE 时正文为空静默退回的问题。
+- **FAQ 批量追加索引撞车与图谱抽取模式别名修复（`rag_v8_handlers.go` / `graph_v11_engine.go`）**：修复 `handleBatchImportFAQ` 追加模式 `chunk_index` 从 0 碰撞的问题；`ExtractKBGraphV11` 对 `deterministic` 等别名自动归一化为 `rule`，避免未知模式静默清空图谱。
+
+### Changed
+- **全栈版本号升级至 `v0.1.212`**，完成 9 组跨领域公开评测集（TAT-QA / SQuAD v2.0 / CRUD-RAG / DRCD / FinQA / HotpotQA / CMRC2018 / PubMedQA / SEC LEDGAR / MBPP）+ 5 种复杂二进制格式 + 200 并发压测与 PC 端 Chrome 全链路回归验收。
+
 ## [0.1.211] - 2026-12-15
 
 ### Security

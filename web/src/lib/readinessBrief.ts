@@ -42,7 +42,7 @@ export function mapReadinessPillarToSection(key: string): ReadinessTargetSection
   }
 }
 
-export function buildReadinessBriefMarkdown(brief: ReadinessBriefResp, version = '0.1.211'): string {
+export function buildReadinessBriefMarkdown(brief: ReadinessBriefResp, version = '0.1.212'): string {
   const lines: string[] = [
     `# CorpDock（企坞）企业生产就绪度体检简报 (v${version})`,
     '',

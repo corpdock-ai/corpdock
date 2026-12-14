@@ -1475,7 +1475,7 @@ export default function SettingsModal({
                     type="button"
                     onClick={() => {
                       const lines = [
-                        `CorpDock Version: v${health.version || '0.1.211'}`,
+                        `CorpDock Version: v${health.version || '0.1.212'}`,
                         `Status: ${health.status || 'unknown'} | Storage: ${health.storage_driver || 'rustfs'} | Parser: ${health.parser_driver || 'docreader-grpc'}`,
                         diagInfo
                           ? `Go Runtime: ${diagInfo.go_version || '-'} | Goroutines: ${diagInfo.goroutines ?? '-'} | Heap: ${Number(diagInfo.heap_alloc_mb || 0).toFixed(2)} MiB | Auth: ${diagInfo.auth_mode || '-'}`
@@ -1498,7 +1498,7 @@ export default function SettingsModal({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-4 text-xs">
                     <div className="text-[#86909C]">当前版本</div>
-                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.211'}</div>
+                    <div className="mt-1 font-mono text-base font-bold text-[#18181B]">v{health.version || '0.1.212'}</div>
                     <div className="mt-1 text-[11px] text-[#71717A]">
                       企业私有部署 AI 办公工作台 · 飞书 / 钉钉 / 企微融合 · 部门权限隔离
                     </div>
@@ -1635,7 +1635,7 @@ export default function SettingsModal({
                     <Suspense fallback={null}>
                       <SystemTelemetryPanel
                         onNavigateSection={(sec) => onChangeSection(sec)}
-                        appVersion={health.version || '0.1.211'}
+                        appVersion={health.version || '0.1.212'}
                       />
                     </Suspense>
 
