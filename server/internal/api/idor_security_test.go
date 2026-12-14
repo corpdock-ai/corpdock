@@ -44,11 +44,16 @@ func TestStorageDownloadAndObjectsRBACGuard(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})))
 
-	// 1. Inline kb-images/ with inline=1 works without JWT (for <img> tags in Markdown)
+	// 1. Inline kb-images/ and generated-images/ with inline=1 work without JWT (for <img> tags in Markdown)
 	recImg := httptest.NewRecorder()
 	h.ServeHTTP(recImg, httptest.NewRequest(http.MethodGet, "/api/v1/storage/download?key=kb-images/doc-1/p1.png&inline=1", nil))
 	if recImg.Code != http.StatusOK {
 		t.Fatalf("expected 200 for inline kb-images download, got %d", recImg.Code)
+	}
+	recGen := httptest.NewRecorder()
+	h.ServeHTTP(recGen, httptest.NewRequest(http.MethodGet, "/api/v1/storage/download?key=generated-images/sess-1/poster.png&inline=1", nil))
+	if recGen.Code != http.StatusOK {
+		t.Fatalf("expected 200 for inline generated-images download, got %d", recGen.Code)
 	}
 
 	// 2. Private artifacts/ download MUST be 401 without JWT in required mode

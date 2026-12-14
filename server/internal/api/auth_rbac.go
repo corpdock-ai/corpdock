@@ -349,15 +349,17 @@ func isPublicAuthExemptPath(path string) bool {
 }
 
 // isPublicInlineStorageKey restricts unauthenticated /api/v1/storage/download strictly to
-// inline image prefixes (kb-images/ and chat-images/) so private artifacts, code repos, and
-// raw KB documents can never be fetched without super_admin authentication.
+// inline image prefixes (kb-images/, chat-images/, generated-images/) so private artifacts,
+// code repos, and raw KB documents can never be fetched without super_admin authentication.
 func isPublicInlineStorageKey(rawKey string) bool {
 	k := strings.TrimSpace(rawKey)
 	if k == "" || strings.Contains(k, "..") || strings.Contains(k, "\\") || strings.ContainsAny(k, "\r\n\x00") {
 		return false
 	}
 	cleaned := strings.TrimPrefix(path.Clean("/"+k), "/")
-	return strings.HasPrefix(cleaned, "kb-images/") || strings.HasPrefix(cleaned, "chat-images/")
+	return strings.HasPrefix(cleaned, "kb-images/") ||
+		strings.HasPrefix(cleaned, "chat-images/") ||
+		strings.HasPrefix(cleaned, "generated-images/")
 }
 
 func isPublicStorageDownloadRequest(r *http.Request) bool {

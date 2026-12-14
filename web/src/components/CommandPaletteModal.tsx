@@ -307,11 +307,11 @@ export default function CommandPaletteModal({
                       isAct ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#18181B] hover:bg-[#F4F5F7]'
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex min-w-0 shrink-0 max-w-[46%] items-center gap-2.5">
                       <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#0D9468]' : 'text-[#8E95A2]'}`} />
                       <span className="truncate font-medium">{item.label}</span>
                     </span>
-                    <span className="shrink-0 truncate text-[11px] text-[#8E95A2]">{item.hint}</span>
+                    <span className="min-w-0 flex-1 truncate text-right text-[11px] text-[#8E95A2]">{item.hint}</span>
                   </button>
                 </div>
               )
