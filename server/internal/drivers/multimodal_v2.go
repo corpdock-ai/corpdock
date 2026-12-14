@@ -124,8 +124,8 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 		case "ocr_only":
 			prompt = "请严格逐字提取这张图片中出现的所有文字、表格数据和数字，保持原有结构，不要补充猜测。"
 		default: // smart_vlm_ocr
-			prompt = `你是企业知识库多模态解析引擎。请分析这张图片并返回严格 JSON（不要加 markdown 代码块）：
-{"caption":"用 1~3 句中文概括图片主题、图表结论、流程或核心实体","ocr_text":"完整提取图片中清晰可见的关键文字、表头、数据与公式（无文字留空）"}`
+			prompt = `你是企业知识库多模态解析引擎。请直接分析这张图片并返回严格 JSON（不要加 markdown 代码块，不要输出分析过程）：
+{"caption":"用 1~3 句中文概括图片主题、图表结论、流程或核心实体","ocr_text":"提取图片中核心标题、表头、关键数据与文字（超过600字时保留核心摘要）"}`
 		}
 	}
 
@@ -133,7 +133,7 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 	reqBody, _ := json.Marshal(map[string]any{
 		"model":       modelID,
 		"temperature": 0.1,
-		"max_tokens":  2048,
+		"max_tokens":  4096,
 		"messages": []map[string]any{{
 			"role": "user",
 			"content": []map[string]any{
@@ -151,7 +151,7 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	resp, err := (&http.Client{Timeout: 90 * time.Second}).Do(req)
+	resp, err := (&http.Client{Timeout: 120 * time.Second}).Do(req)
 	if err != nil {
 		return "", "", err
 	}
@@ -172,33 +172,124 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 	if err := json.Unmarshal(bodyBytes, &parsed); err != nil || len(parsed.Choices) == 0 {
 		return "", "", fmt.Errorf("invalid VLM response")
 	}
-	raw := strings.TrimSpace(parsed.Choices[0].Message.Content)
-	if raw == "" {
-		raw = strings.TrimSpace(parsed.Choices[0].Message.ReasoningContent)
-	}
-	if raw == "" {
+	capText, ocrRes, ok := parseVLMJSONOutput(parsed.Choices[0].Message.Content, parsed.Choices[0].Message.ReasoningContent, pipeline)
+	if !ok {
 		return "", "", fmt.Errorf("empty VLM content")
 	}
+	return capText, ocrRes, nil
+}
 
-	// Parse structured JSON if smart_vlm_ocr returned JSON
-	cleaned := strings.TrimSpace(raw)
-	if strings.HasPrefix(cleaned, "```") {
-		cleaned = strings.TrimPrefix(cleaned, "```json")
-		cleaned = strings.TrimPrefix(cleaned, "```")
-		cleaned = strings.TrimSuffix(cleaned, "```")
-		cleaned = strings.TrimSpace(cleaned)
+// extractJSONStringField resiliently recovers a JSON string field (e.g. "caption" or "ocr_text")
+// even when the outer JSON object was truncated by max_tokens.
+func extractJSONStringField(raw, field string) string {
+	needle := `"` + field + `"`
+	idx := strings.Index(raw, needle)
+	if idx < 0 {
+		return ""
 	}
-	var structured struct {
-		Caption string `json:"caption"`
-		OCRText string `json:"ocr_text"`
+	rest := strings.TrimSpace(raw[idx+len(needle):])
+	if !strings.HasPrefix(rest, ":") {
+		return ""
 	}
-	if strings.HasPrefix(cleaned, "{") && json.Unmarshal([]byte(cleaned), &structured) == nil && (structured.Caption != "" || structured.OCRText != "") {
-		return strings.TrimSpace(structured.Caption), strings.TrimSpace(structured.OCRText), nil
+	rest = strings.TrimSpace(rest[1:])
+	if !strings.HasPrefix(rest, `"`) {
+		return ""
 	}
-	if strings.EqualFold(pipeline, "ocr_only") {
-		return "", raw, nil
+	rest = rest[1:]
+	var out strings.Builder
+	escaped := false
+	for i := 0; i < len(rest); i++ {
+		ch := rest[i]
+		if escaped {
+			switch ch {
+			case 'n':
+				out.WriteByte('\n')
+			case 't':
+				out.WriteByte('\t')
+			case 'r':
+				out.WriteByte('\r')
+			case '"', '\\', '/':
+				out.WriteByte(ch)
+			default:
+				out.WriteByte(ch)
+			}
+			escaped = false
+			continue
+		}
+		if ch == '\\' {
+			escaped = true
+			continue
+		}
+		if ch == '"' {
+			break
+		}
+		out.WriteByte(ch)
 	}
-	return raw, "", nil
+	return strings.TrimSpace(out.String())
+}
+
+func isRawCoTPromptEcho(s string) bool {
+	low := strings.ToLower(strings.TrimSpace(s))
+	return strings.HasPrefix(low, "we need") ||
+		strings.HasPrefix(low, "the user") ||
+		strings.HasPrefix(low, "user asks") ||
+		strings.HasPrefix(low, "let's analyze") ||
+		strings.HasPrefix(s, "我们需要分析图片") ||
+		strings.HasPrefix(s, "用户要求")
+}
+
+func parseVLMJSONOutput(content, reasoningContent, pipeline string) (string, string, bool) {
+	tryParse := func(text string) (string, string, bool) {
+		cleaned := strings.TrimSpace(text)
+		if cleaned == "" {
+			return "", "", false
+		}
+		if strings.HasPrefix(cleaned, "```") {
+			if nl := strings.Index(cleaned, "\n"); nl >= 0 {
+				cleaned = cleaned[nl+1:]
+			} else {
+				cleaned = strings.TrimPrefix(cleaned, "```json")
+				cleaned = strings.TrimPrefix(cleaned, "```")
+			}
+			cleaned = strings.TrimSuffix(strings.TrimSpace(cleaned), "```")
+			cleaned = strings.TrimSpace(cleaned)
+		}
+		// Locate JSON object even if prefixed with brief prose
+		jsonCandidate := cleaned
+		if start := strings.Index(cleaned, "{"); start >= 0 {
+			jsonCandidate = cleaned[start:]
+		}
+		var structured struct {
+			Caption string `json:"caption"`
+			OCRText string `json:"ocr_text"`
+		}
+		if strings.HasPrefix(jsonCandidate, "{") {
+			if json.Unmarshal([]byte(jsonCandidate), &structured) == nil && (structured.Caption != "" || structured.OCRText != "") {
+				return strings.TrimSpace(structured.Caption), strings.TrimSpace(structured.OCRText), true
+			}
+			// Resilient recovery for truncated JSON objects
+			recCap := extractJSONStringField(jsonCandidate, "caption")
+			recOCR := extractJSONStringField(jsonCandidate, "ocr_text")
+			if recCap != "" || recOCR != "" {
+				return recCap, recOCR, true
+			}
+		}
+		if isRawCoTPromptEcho(cleaned) {
+			return "", "", false
+		}
+		if strings.EqualFold(pipeline, "ocr_only") {
+			return "", cleaned, true
+		}
+		return cleaned, "", true
+	}
+
+	if capText, ocrText, ok := tryParse(content); ok {
+		return capText, ocrText, true
+	}
+	if capText, ocrText, ok := tryParse(reasoningContent); ok {
+		return capText, ocrText, true
+	}
+	return "", "", false
 }
 
 // TranscribeAudio calls any OpenAI Whisper-compatible /audio/transcriptions endpoint

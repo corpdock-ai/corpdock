@@ -1,27 +1,32 @@
 import { useEffect, useState } from 'react'
 import {
   Bot,
+  Building2,
   Cpu,
   Database,
   Download,
   FolderOpen,
   GitFork,
+  KeyRound,
   Keyboard,
   MessageSquare,
   Pencil,
   Pin,
+  Plug,
   Plus,
   RefreshCw,
   Search,
   Share2,
   Sparkles,
   Trash2,
+  UserCheck,
   Wrench,
   X,
 } from 'lucide-react'
 import {
   AgentEvent,
   AgentItem,
+  ConnectorItem,
   KBItem,
   ModelItem,
   RightPathToolSpec,
@@ -81,6 +86,7 @@ export default function ChatWorkbench({
   const [events, setEvents] = useState<AgentEvent[]>([])
   const [prefill, setPrefill] = useState<{ prompt?: string; skillSlug?: string; kbIds?: string[] }>({})
   const [showCapDrawer, setShowCapDrawer] = useState(false)
+  const [connectors, setConnectors] = useState<ConnectorItem[]>([])
   const [showChatSearch, setShowChatSearch] = useState(false)
   const [chatSearchQuery, setChatSearchQuery] = useState('')
   const [shareOpen, setShareOpen] = useState(false)
@@ -150,6 +156,13 @@ export default function ChatWorkbench({
     if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`
     return `${(b / (1024 * 1024)).toFixed(2)} MB`
   }
+
+  useEffect(() => {
+    if (!showCapDrawer) return
+    apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors')
+      .then((res) => setConnectors(res.items || []))
+      .catch(() => {})
+  }, [showCapDrawer, selectedAgentId])
 
   useEffect(() => {
     if (showCapDrawer && activeSessionId) {
@@ -957,6 +970,53 @@ export default function ChatWorkbench({
                     })}
                   </div>
                 </div>
+
+                {/* Mounted External MCP Connectors (Enterprise vs Personal Auth Status) */}
+                {(currentAgent?.connector_ids || []).length > 0 && (
+                  <div className="space-y-2 rounded-xl border border-black/[0.06] bg-white p-3">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#52525B]">
+                      <Plug className="h-3.5 w-3.5 text-[#0D9468]" />
+                      已挂载外部连接器 ({(currentAgent?.connector_ids || []).length})
+                    </div>
+                    <div className="space-y-1.5">
+                      {(currentAgent?.connector_ids || []).map((cid) => {
+                        const conn = connectors.find((x) => x.id === cid)
+                        const isPersonal = conn?.auth_scope === 'personal'
+                        return (
+                          <div
+                            key={cid}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-black/[0.05] bg-[#FAFAFB] px-2.5 py-1.5"
+                          >
+                            <span className="min-w-0 truncate text-[11px] font-medium text-[#18181B]">
+                              {conn?.name || cid}
+                            </span>
+                            {isPersonal ? (
+                              <span
+                                className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-medium ${
+                                  conn?.personal_bound
+                                    ? 'bg-indigo-50 text-indigo-700'
+                                    : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                {conn?.personal_bound ? (
+                                  <UserCheck className="h-2.5 w-2.5" />
+                                ) : (
+                                  <KeyRound className="h-2.5 w-2.5" />
+                                )}
+                                {conn?.personal_bound ? '个人·已授权' : '个人·待绑定'}
+                              </span>
+                            ) : (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-medium text-slate-600">
+                                <Building2 className="h-2.5 w-2.5" />
+                                企业公共
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Live Sandbox Workspace Files Inspector (Sprint 73) */}
                 <div className="space-y-2 rounded-xl border border-black/[0.06] bg-white p-3">

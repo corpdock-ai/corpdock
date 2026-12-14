@@ -40,6 +40,7 @@ import {
   Hand,
   History,
   Info,
+  KeyRound,
   ListTodo,
   Loader2,
   Maximize2,
@@ -806,6 +807,12 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'result' | 'args'>('result')
   const [copied, setCopied] = useState(false)
+  const [authModalOpen, setAuthModalOpen] = useState(false)
+  const [authToken, setAuthToken] = useState('')
+  const [authLabel, setAuthLabel] = useState('')
+  const [authSaving, setAuthSaving] = useState(false)
+  const [authDone, setAuthDone] = useState(false)
+  const [authErr, setAuthErr] = useState('')
   const done = block.result !== undefined
   const ok = block.meta?.meta?.ok !== false
   const toolMeta = TOOL_BADGE_MAP[block.tool] || {
@@ -817,6 +824,47 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   const durLabel = formatDurationMs(Number(block.meta?.duration_ms || 0))
   const truncated = Boolean(block.meta?.meta?.output_truncated)
   const planBlocked = Boolean(block.meta?.meta?.plan_only_blocked)
+  const personalAuthNeeded =
+    Boolean(block.meta?.meta?.requires_personal_auth) || (block.result || '').includes('【需个人授权】')
+  const personalConnName = String(block.meta?.meta?.connector || '个人授权 MCP')
+  const personalConnId = String(block.meta?.meta?.connector_id || '')
+
+  async function handleQuickPersonalBind() {
+    if (!authToken.trim()) {
+      setAuthErr('请填写您的个人 Token / API Key')
+      return
+    }
+    setAuthSaving(true)
+    setAuthErr('')
+    try {
+      let targetId = personalConnId
+      if (!targetId) {
+        const res = await apiJSON<{ items: Array<{ id: string; name: string; auth_scope?: string }> }>('/api/v1/connectors')
+        const matched = (res.items || []).find(
+          (c) => c.auth_scope === 'personal' && (c.name === personalConnName || (block.result || '').includes(c.name)),
+        )
+        targetId = matched?.id || (res.items || []).find((c) => c.auth_scope === 'personal')?.id || ''
+      }
+      if (!targetId) {
+        setAuthErr('未找到对应的个人授权连接器，请前往「工具箱 → 外部连接」手动绑定')
+        return
+      }
+      await apiJSON(`/api/v1/connectors/${encodeURIComponent(targetId)}/personal-credential`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          token: authToken.trim(),
+          account_label: authLabel.trim(),
+        }),
+      })
+      setAuthDone(true)
+      setAuthModalOpen(false)
+      setAuthToken('')
+    } catch (e: any) {
+      setAuthErr(e?.message || '绑定失败，请稍后重试')
+    } finally {
+      setAuthSaving(false)
+    }
+  }
 
   let formattedArgs = block.args
   try {
@@ -859,6 +907,10 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
           ) : planBlocked ? (
             <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
               规划模式拦截
+            </span>
+          ) : personalAuthNeeded ? (
+            <span className="shrink-0 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+              {authDone ? '已绑定凭证' : '需个人授权'}
             </span>
           ) : (
             <span className="shrink-0 rounded-full bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-600">
@@ -905,6 +957,115 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
       </button>
 
       {block.tool === 'todo_write' && <TodoChecklistInline args={block.args} />}
+
+      {personalAuthNeeded && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-indigo-100 bg-indigo-50/60 px-3 py-2 text-[11.5px]">
+          <div className="flex items-center gap-1.5 text-indigo-900">
+            <KeyRound className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+            {authDone ? (
+              <span className="font-medium text-emerald-700">
+                已为当前账号加密绑定「{personalConnName}」个人凭证，重新发送问题即可自动调用。
+              </span>
+            ) : (
+              <span>
+                <strong>{personalConnName}</strong> 需要绑定您本人的个人凭证（按人隔离加密存储）
+              </span>
+            )}
+          </div>
+          {!authDone && (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthErr('')
+                setAuthModalOpen(true)
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white shadow-2xs transition hover:bg-indigo-700"
+            >
+              <KeyRound className="h-3 w-3" />
+              立即绑定个人凭证
+            </button>
+          )}
+        </div>
+      )}
+
+      {authModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          onClick={() => setAuthModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
+              <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-indigo-600" />
+                <h3 className="text-sm font-semibold text-[#1D2129]">绑定个人 MCP 凭证 · {personalConnName}</h3>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭聊天内个人凭证弹窗"
+                onClick={() => setAuthModalOpen(false)}
+                className="text-[#86909C] hover:text-[#1D2129]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-3 p-5 text-xs">
+              <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 p-3 text-[11px] leading-relaxed text-indigo-900">
+                凭证经 AES-256-GCM 独立加密存入您的个人保险库，仅您本人调用时动态注入，管理员与其他同事不可见。
+              </div>
+              <div>
+                <label htmlFor="chat-personal-label" className="mb-1 block font-medium text-[#4E5969]">
+                  个人账号备注（可选）
+                </label>
+                <input
+                  id="chat-personal-label"
+                  name="personal_mcp_account_label"
+                  autoComplete="off"
+                  value={authLabel}
+                  onChange={(e) => setAuthLabel(e.target.value)}
+                  placeholder="例如：alice@corpdock.ai"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3"
+                />
+              </div>
+              <div>
+                <label htmlFor="chat-personal-token" className="mb-1 block font-medium text-[#4E5969]">
+                  个人 Access Token / API Key *
+                </label>
+                <input
+                  id="chat-personal-token"
+                  name="personal_mcp_access_token"
+                  type="password"
+                  autoComplete="new-password"
+                  value={authToken}
+                  onChange={(e) => setAuthToken(e.target.value)}
+                  placeholder="粘贴您的 Personal Access Token"
+                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 font-mono"
+                />
+              </div>
+              {authErr && <div className="text-[11px] text-rose-600">{authErr}</div>}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-[#E5E7EB] px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                disabled={authSaving || !authToken.trim()}
+                onClick={handleQuickPersonalBind}
+                className="rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              >
+                {authSaving ? '加密保存中...' : '保存个人凭证'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {open && (
         <div className="border-t border-black/[0.06] bg-white">

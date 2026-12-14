@@ -1473,6 +1473,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                 <input
                   id="personal-bind-label"
                   name="personal_bind_label"
+                  autoComplete="off"
                   value={bindLabel}
                   onChange={(e) => setBindLabel(e.target.value)}
                   placeholder="例如：leo@company.com"
@@ -1487,6 +1488,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   id="personal-bind-token"
                   name="personal_bind_token"
                   type="password"
+                  autoComplete="new-password"
                   value={bindToken}
                   onChange={(e) => setBindToken(e.target.value)}
                   placeholder={bindConn.personal_bound ? '输入新 Token 以覆盖更新' : '粘贴您的 Personal Access Token'}

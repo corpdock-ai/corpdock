@@ -579,8 +579,8 @@ func (s *Server) handleAgentMetrics(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(SUM(tokens_used),0),
 		       COALESCE(SUM(cost_credits),0),
 		       COALESCE(SUM(cost_usd),0),
-		       COUNT(*) FILTER (WHERE feedback_rating = 1),
-		       COUNT(*) FILTER (WHERE feedback_rating = -1)
+		       COUNT(*) FILTER (WHERE feedback_rating = 'up'),
+		       COUNT(*) FILTER (WHERE feedback_rating = 'down')
 		FROM traces WHERE agent_id=$1 AND created_at >= $2
 	`, aid, since).Scan(&traceCount, &errorCount, &totalTokens, &totalCredits, &totalCostUSD, &thumbsUp, &thumbsDown)
 

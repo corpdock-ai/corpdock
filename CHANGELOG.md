@@ -11,6 +11,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.209] - 2026-12-14
+
+### Added
+- **聊天内个人 MCP 一键授权卡片与能力抽屉状态透视**：
+  - 当智能体调用未绑定凭证的「个人独立授权 MCP」时，`AgentChatPanel` 工具卡片直接呈现靛青色 `需个人授权` 徽章与行内 **「立即绑定个人凭证」** 加密弹窗，员工无需离开对话即可当场绑定并重试（`eino_agent.go` 同步在事件元数据透传 `connector_id`）。
+  - `ChatWorkbench` 右侧「能力」抽屉新增 **「已挂载外部连接器」** 分区，一眼区分 `企业公共`、`个人·已授权` 与 `个人·待绑定`。
+- **文档阅读抽屉解析链路透视与切片双栏对照（RAGFlow / WeKnora 对标）**：
+  - `DocumentPreviewDrawer` 顶部新增 **解析通道链路追踪条**（请求引擎 → 实际命中渠道 → 模型版本 → 耗时 → 抽取插图数，以及回退原因高亮）。
+  - 「语义切片」页签新增搜索关键词高亮（`<mark>`），点击含图切片缩略图即可直接唤起双栏 Lightbox（左原图 + 右 VLM 视图说明与 OCR）。
+
+### Performance
+- **多图 PDF/DOCX VLM 视觉理解 4 路并发加速**（`weknora_docreader.go`）：将嵌入插图 VLM 理解由串行改为 4 路并发信号量池（保持原图有序），大幅降低复杂图文 PDF 解析耗时，避免长文档超时。
+
+### Fixed
+- **修复「经营驾驶舱」助手活跃排行与单助手指标静默为空的 SQL 类型 Bug**：`enterprise_innovations_handlers.go`（`top_agents`）与 `wma_v2_handlers.go`（`agent metrics`）原先误将文本列 `traces.feedback_rating`（`'up'`/`'down'`）与整数 `0/1/-1` 比较，导致 PostgreSQL 报错被吞；修复后 30 天助手排行与满意度指标实时准确呈现。
+- **修复双栏图片 Lightbox 长哈希文件名溢出 Bug**：为右侧面板补充 `min-w-0`、`truncate` 与 `overflow-wrap: anywhere`，防止 64 位哈希文件名将右上角「新窗口原图」与关闭按钮挤出弹窗可视区域。
+- **强化思考型 VLM 图片解析容错**（`multimodal_v2.go`）：提升 `max_tokens` 至 `4096`、新增截断 JSON 字段恢复（`extractJSONStringField`）与原始英文 CoT 思维链过滤，避免密集表格图片出现半截 `{"caption":` 或思维过程文本泄露，并补充 `TestParseVLMJSONOutput_Resilience` 单测。
+- **修复个人 MCP 凭证绑定弹窗触发浏览器密码管理器误填**：为聊天内与连接器页的个人凭证输入框补充 `autoComplete="off"` / `autoComplete="new-password"`。
+- **同步全栈版本号至 `v0.1.209`**（Go 控制面 `/health`、Prometheus `build_info`、前端 `package.json` 与「版本与系统状态」面板）。
+
 ## [0.1.208] - 2026-12-14
 
 ### Added

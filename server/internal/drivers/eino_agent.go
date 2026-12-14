@@ -2274,7 +2274,7 @@ func (e *EinoAgentEngine) executeTool(
 		if bm.Connector.AuthScope == "personal" && !bm.Connector.PersonalBound {
 			msg := fmt.Sprintf("【需个人授权】外部连接器「%s」为个人独立授权 MCP，当前账号尚未绑定个人凭证。请前往「工具箱 → MCP 连接器」点击该卡片的「绑定个人凭证」输入您的个人 Token 后重试。", bm.Connector.Name)
 			return msg, map[string]any{
-				"ok": false, "connector": bm.Connector.Name, "mcp_tool": bm.ToolName, "requires_personal_auth": true,
+				"ok": false, "connector": bm.Connector.Name, "connector_id": bm.Connector.ID, "mcp_tool": bm.ToolName, "requires_personal_auth": true,
 			}
 		}
 		startMCP := time.Now()

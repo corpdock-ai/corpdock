@@ -45,4 +45,7 @@ func TestExecuteToolBlocksUnboundPersonalMCP(t *testing.T) {
 	if meta["requires_personal_auth"] != true {
 		t.Fatalf("expected meta requires_personal_auth=true, got: %#v", meta)
 	}
+	if meta["connector_id"] != "conn-personal-1" {
+		t.Fatalf("expected meta connector_id=conn-personal-1, got: %#v", meta)
+	}
 }

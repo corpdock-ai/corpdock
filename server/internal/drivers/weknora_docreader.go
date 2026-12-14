@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -605,30 +606,57 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		}
 	}
 
-	// 4. Optional VLM Multimodal enrichment for embedded PDF/DOCX/PPTX images!
+	// 4. Optional VLM Multimodal enrichment for embedded PDF/DOCX/PPTX images (bounded 4-way concurrency)!
 	if opts.EnableVLM && w.Multimodal != nil && len(images) > 0 {
 		limit := opts.MaxImages
 		if limit <= 0 {
 			limit = 12
 		}
-		var annotations []string
-		for i := range images {
-			if i >= limit || len(images[i].Data) == 0 {
-				break
-			}
-			capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, images[i].MimeType, images[i].Data, opts.VLMPipeline, opts.VLMPrompt)
-			if vErr != nil {
-				log.Printf("[docreader] VLM describe image %s failed (pipeline=%s): %v", images[i].Filename, opts.VLMPipeline, vErr)
+		n := len(images)
+		if n > limit {
+			n = limit
+		}
+		type vlmRes struct {
+			capText string
+			ocrText string
+			err     error
+		}
+		results := make([]vlmRes, n)
+		sem := make(chan struct{}, 4)
+		var wg sync.WaitGroup
+		for i := 0; i < n; i++ {
+			if len(images[i].Data) == 0 {
 				continue
 			}
-			images[i].Caption = capText
-			images[i].OCRText = ocrText
-			var descParts []string
-			if capText != "" {
-				descParts = append(descParts, capText)
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, images[idx].MimeType, images[idx].Data, opts.VLMPipeline, opts.VLMPrompt)
+				results[idx] = vlmRes{capText: capText, ocrText: ocrText, err: vErr}
+			}(i)
+		}
+		wg.Wait()
+
+		var annotations []string
+		for i := 0; i < n; i++ {
+			if len(images[i].Data) == 0 {
+				continue
 			}
-			if ocrText != "" {
-				descParts = append(descParts, "OCR: "+ocrText)
+			r := results[i]
+			if r.err != nil {
+				log.Printf("[docreader] VLM describe image %s failed (pipeline=%s): %v", images[i].Filename, opts.VLMPipeline, r.err)
+				continue
+			}
+			images[i].Caption = r.capText
+			images[i].OCRText = r.ocrText
+			var descParts []string
+			if r.capText != "" {
+				descParts = append(descParts, r.capText)
+			}
+			if r.ocrText != "" {
+				descParts = append(descParts, "OCR: "+r.ocrText)
 			}
 			if len(descParts) > 0 {
 				note := strings.Join(descParts, " | ")

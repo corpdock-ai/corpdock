@@ -523,6 +523,54 @@ export default function DocumentPreviewDrawer({
           </div>
         )}
 
+        {/* Parser Channel & Fallback Trace Strip (RAGFlow/WeKnora Diagnostics) */}
+        {doc?.parser_trace && (() => {
+          const tr = doc.parser_trace
+          const ch = describeParserChannel(doc.parser_used, tr)
+          return (
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 border-b px-6 py-2 text-[11px] ${
+                ch.isFallback
+                  ? 'border-amber-200 bg-amber-50/70 text-amber-900'
+                  : 'border-[#EAECEF] bg-[#F8FAFC] text-[#4E5969]'
+              }`}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-[#1D2129]">解析通道链路：</span>
+                {tr.requested_engine && (
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10.5px] border border-black/[0.06]">
+                    请求 {tr.requested_engine}
+                  </span>
+                )}
+                {tr.requested_engine && <span>→</span>}
+                <span className={`rounded px-1.5 py-0.5 font-medium ${ch.badgeClass}`}>
+                  实际命中 {ch.label}
+                </span>
+                {tr.model_version && (
+                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#52525B] border border-black/[0.06]">
+                    模型 {tr.model_version}
+                  </span>
+                )}
+                {typeof tr.duration_ms === 'number' && tr.duration_ms > 0 && (
+                  <span className="font-mono text-[10.5px] text-[#71717A]">
+                    耗时 {tr.duration_ms >= 1000 ? `${(tr.duration_ms / 1000).toFixed(1)}s` : `${tr.duration_ms}ms`}
+                  </span>
+                )}
+                {images.length > 0 && (
+                  <span className="font-mono text-[10.5px] text-[#0B7A56]">
+                    抽取插图 {images.length} 张
+                  </span>
+                )}
+              </div>
+              {ch.isFallback && tr.fallback_reason && (
+                <div className="max-w-xl truncate font-mono text-[10.5px] text-amber-800" title={tr.fallback_reason}>
+                  回退原因：{tr.fallback_reason}
+                </div>
+              )}
+            </div>
+          )
+        })()}
+
         {/* Sub-Navigation Tabs */}
         <div className="flex items-center gap-5 border-b border-[#EAECEF] bg-[#FAFAFA] px-6">
           <button
@@ -867,17 +915,38 @@ export default function DocumentPreviewDrawer({
                         </div>
                         <div className="flex flex-col gap-3 sm:flex-row">
                           {c.image_url && (
-                            <a
-                              href={c.image_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="block w-full shrink-0 overflow-hidden rounded-lg border border-[#EAECEF] bg-[#FAFAFA] p-1.5 sm:w-44"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLightboxImg({
+                                  chunk_id: c.id,
+                                  chunk_index: c.chunk_index,
+                                  heading_path: c.heading_path || '',
+                                  image_url: c.image_url!,
+                                  caption: c.content || '',
+                                })
+                              }
+                              className="group relative block w-full shrink-0 overflow-hidden rounded-lg border border-[#EAECEF] bg-[#FAFAFA] p-1.5 text-left transition hover:border-[#0D9468] sm:w-44"
+                              title="点击放大对照 VLM 视图说明与 OCR"
                             >
                               <img src={c.image_url} alt={`chunk-${c.chunk_index}`} className="mx-auto max-h-32 rounded object-contain" />
-                            </a>
+                              <span className="mt-1 block text-center text-[10px] font-medium text-[#0B7A56] opacity-80 group-hover:opacity-100">
+                                点击放大双栏对照
+                              </span>
+                            </button>
                           )}
                           <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#374151]">
-                            {c.content}
+                            {q
+                              ? (c.content || '').split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')).map((part, idx) =>
+                                  part.toLowerCase() === q ? (
+                                    <mark key={idx} className="rounded bg-amber-200/80 px-0.5 text-[#18181B]">
+                                      {part}
+                                    </mark>
+                                  ) : (
+                                    part
+                                  ),
+                                )
+                              : c.content}
                           </p>
                         </div>
                       </div>
@@ -969,60 +1038,6 @@ export default function DocumentPreviewDrawer({
                 )
               })()}
             </div>
-            {lightboxImg && (
-              <div
-                className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-                onClick={() => setLightboxImg(null)}
-              >
-                <div
-                  className="grid max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl md:grid-cols-12"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="flex items-center justify-center bg-[#111827] p-4 md:col-span-7">
-                    <img
-                      src={lightboxImg.image_url}
-                      alt={`lightbox-${lightboxImg.chunk_index}`}
-                      className="max-h-[80vh] max-w-full rounded-lg object-contain"
-                    />
-                  </div>
-                  <div className="flex flex-col border-l border-[#EAECEF] bg-white md:col-span-5">
-                    <div className="flex items-center justify-between border-b border-[#EAECEF] px-4 py-3">
-                      <div>
-                        <div className="font-mono text-xs font-semibold text-[#0B7A56]">
-                          Chunk #{lightboxImg.chunk_index}
-                        </div>
-                        {lightboxImg.heading_path && (
-                          <div className="text-[11px] text-[#86909C]">§ {lightboxImg.heading_path}</div>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <a
-                          href={lightboxImg.image_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-[11px] text-[#4E5969] hover:border-[#0D9468]"
-                        >
-                          新窗口原图
-                        </a>
-                        <button
-                          type="button"
-                          onClick={() => setLightboxImg(null)}
-                          className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5]"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex-1 overflow-y-auto p-4 text-xs leading-relaxed text-[#374151]">
-                      <div className="mb-2 text-[11px] font-semibold text-[#1D2129]">VLM 视觉语义理解与 OCR 说明</div>
-                      <p className="whitespace-pre-wrap">
-                        {lightboxImg.caption || '暂无视觉说明（开启知识库「图像处理」VLM 模型并点击重新解析即可自动生成）。'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         ) : (
           <div className="flex min-h-0 flex-1">
@@ -1181,6 +1196,65 @@ export default function DocumentPreviewDrawer({
           </div>
         )}
       </div>
+
+      {/* Global Side-by-Side Image Lightbox (callable from BOTH 语义切片 & 多模态归档图集) */}
+      {lightboxImg && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+          onClick={() => setLightboxImg(null)}
+        >
+          <div
+            className="grid max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl md:grid-cols-12"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-center bg-[#111827] p-4 md:col-span-7">
+              <img
+                src={lightboxImg.image_url}
+                alt={`lightbox-${lightboxImg.chunk_index}`}
+                className="max-h-[80vh] max-w-full rounded-lg object-contain"
+              />
+            </div>
+            <div className="flex min-h-0 min-w-0 max-h-[90vh] flex-col overflow-hidden border-l border-[#EAECEF] bg-white md:col-span-5">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#EAECEF] px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <div className="font-mono text-xs font-semibold text-[#0B7A56]">
+                    Chunk #{lightboxImg.chunk_index}
+                  </div>
+                  {lightboxImg.heading_path && (
+                    <div className="truncate text-[11px] text-[#86909C]" title={lightboxImg.heading_path}>
+                      § {lightboxImg.heading_path}
+                    </div>
+                  )}
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <a
+                    href={lightboxImg.image_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="whitespace-nowrap rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-[11px] text-[#4E5969] hover:border-[#0D9468]"
+                  >
+                    新窗口原图
+                  </a>
+                  <button
+                    type="button"
+                    aria-label="关闭图片放大对照"
+                    onClick={() => setLightboxImg(null)}
+                    className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 text-xs leading-relaxed text-[#374151]">
+                <div className="mb-2 text-[11px] font-semibold text-[#1D2129]">VLM 视觉语义理解与 OCR 说明</div>
+                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                  {lightboxImg.caption || '暂无视觉说明（开启知识库「图像处理」VLM 模型并点击重新解析即可自动生成）。'}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
