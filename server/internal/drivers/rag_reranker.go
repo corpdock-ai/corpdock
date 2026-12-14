@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/corpdock-ai/corpdock/server/internal/security"
@@ -255,7 +254,7 @@ func (r *ExternalReranker) Rerank(ctx context.Context, query string, candidates 
 
 	client := r.HTTP
 	if client == nil {
-		client = &http.Client{Timeout: 12 * time.Second}
+		client = rerankHTTPClient
 	}
 	resp, err := client.Do(req)
 	if err != nil {

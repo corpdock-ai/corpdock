@@ -1002,35 +1002,82 @@ func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName str
 	}
 	body, _ := json.Marshal(payload)
 	url := strings.TrimRight(e.BaseURL, "/") + "/embeddings"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+e.APIKey)
 
-	resp, err := embeddingHTTPClient.Do(req)
-	if err != nil {
-		return nil, err
+	maxAttempts := 1
+	if len(texts) <= 4 {
+		// Interactive query path: fast-fail cold sockets in 10s and retry once on transient drop.
+		maxAttempts = 2
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, fmt.Errorf("embedding api status %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+	var lastErr error
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		attemptCtx := ctx
+		var cancel context.CancelFunc
+		if len(texts) <= 4 {
+			attemptCtx, cancel = context.WithTimeout(ctx, queryEmbeddingAttemptTTL)
+		}
+		req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, url, bytes.NewReader(body))
+		if err != nil {
+			if cancel != nil {
+				cancel()
+			}
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+e.APIKey)
+
+		resp, err := embeddingHTTPClient.Do(req)
+		if err != nil {
+			if cancel != nil {
+				cancel()
+			}
+			lastErr = err
+			if attempt+1 < maxAttempts && ctx.Err() == nil {
+				select {
+				case <-time.After(150 * time.Millisecond):
+					continue
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return nil, lastErr
+		}
+		if resp.StatusCode >= 300 {
+			b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+			resp.Body.Close()
+			if cancel != nil {
+				cancel()
+			}
+			lastErr = fmt.Errorf("embedding api status %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+			if attempt+1 < maxAttempts && (resp.StatusCode == 429 || resp.StatusCode >= 500) && ctx.Err() == nil {
+				select {
+				case <-time.After(200 * time.Millisecond):
+					continue
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return nil, lastErr
+		}
+		var parsed struct {
+			Data []struct {
+				Embedding []float32 `json:"embedding"`
+			} `json:"data"`
+		}
+		decErr := json.NewDecoder(resp.Body).Decode(&parsed)
+		resp.Body.Close()
+		if cancel != nil {
+			cancel()
+		}
+		if decErr != nil {
+			return nil, decErr
+		}
+		out := make([][]float32, len(parsed.Data))
+		for i, d := range parsed.Data {
+			out[i] = d.Embedding
+		}
+		return out, nil
 	}
-	var parsed struct {
-		Data []struct {
-			Embedding []float32 `json:"embedding"`
-		} `json:"data"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return nil, err
-	}
-	out := make([][]float32, len(parsed.Data))
-	for i, d := range parsed.Data {
-		out[i] = d.Embedding
-	}
-	return out, nil
+	return nil, lastErr
 }
 
 // Legacy helper retained for unit test compatibility

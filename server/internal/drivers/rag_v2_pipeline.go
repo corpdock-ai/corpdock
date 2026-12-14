@@ -359,7 +359,7 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	resp, err := rerankHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -1046,7 +1046,7 @@ func (p *PGKnowledgeEngine) GenerateDomainGraphTags(ctx context.Context, kbName,
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	resp, err := rerankHTTPClient.Do(req)
 	if err != nil {
 		return defEntities, defRels
 	}

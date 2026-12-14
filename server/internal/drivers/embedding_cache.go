@@ -2,6 +2,7 @@ package drivers
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,14 +14,42 @@ import (
 const (
 	embeddingCacheMaxEntries = 512
 	embeddingCacheTTL        = 15 * time.Minute
+	queryEmbeddingAttemptTTL = 10 * time.Second
 )
 
 var embeddingHTTPClient = &http.Client{
-	Timeout: 30 * time.Second,
+	Timeout: 25 * time.Second,
 	Transport: &http.Transport{
-		MaxIdleConns:        32,
-		MaxIdleConnsPerHost: 16,
-		IdleConnTimeout:     90 * time.Second,
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   5 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       45 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 20 * time.Second,
+	},
+}
+
+// rerankHTTPClient is shared across external cross-encoder rerank calls to reuse TLS/HTTP2
+// sockets and bound worst-case fallback latency (healthy SiliconFlow rerank is ~400ms).
+var rerankHTTPClient = &http.Client{
+	Timeout: 10 * time.Second,
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   4 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       45 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 8 * time.Second,
 	},
 }
 
