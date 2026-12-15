@@ -65,6 +65,7 @@ import MermaidDiagram from './MermaidDiagram'
 import WikiBacklinkGraph from './WikiBacklinkGraph'
 import WikiRevisionDiffModal from './WikiRevisionDiffModal'
 import { preprocessWikiLinks } from '../lib/wikiLinks'
+import { preprocessMarkdownMath } from '../lib/markdownMath'
 import { ActionMenu, SearchableSelect } from './ui'
 
 interface Props {
@@ -1247,7 +1248,7 @@ export default function WikiPage({
                                 },
                               }}
                             >
-                              {preprocessWikiLinks(editMD || '*空白文档*')}
+                              {preprocessMarkdownMath(preprocessWikiLinks(editMD || '*空白文档*'))}
                             </ReactMarkdown>
                           </article>
                         </div>
@@ -1322,10 +1323,12 @@ export default function WikiPage({
                           },
                         }}
                       >
-                        {preprocessWikiLinks(
-                          (activePage.content_md || '').replace(
-                            new RegExp(`^#\\s+${activePage.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\n+`),
-                            '',
+                        {preprocessMarkdownMath(
+                          preprocessWikiLinks(
+                            (activePage.content_md || '').replace(
+                              new RegExp(`^#\\s+${activePage.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\n+`),
+                              '',
+                            ),
                           ),
                         )}
                       </ReactMarkdown>

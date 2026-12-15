@@ -1,0 +1,131 @@
+{
+  "dataset_id": "complex_pdf_visual_slidedecks",
+  "dataset_name": "MMLongBench-Doc 视觉幻灯片与信息图 PDF 极限评测集 (7.2MB / 3 份 SlideShare 商业 PPT)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "source": "https://huggingface.co/datasets/yubo2333/MMLongBench-Doc (Big Data Trends + Nielsen 2015 Music Biz + Germanwings Digital Crisis Analysis)",
+  "description": "3 份高密度视觉幻灯片 PDF（大数据趋势 2.9MB + Nielsen 2015 音乐产业报告 2.8MB + 德翼航空数字危机分析 1.5MB），15 道 MMLongBench-Doc 官方视觉真题，涵盖软件界面截图读字、生态矩阵交叉定位、感官带宽信息图排序、Logo 配色变化识别、时间轴曲线读数与反幻觉拒答",
+  "chunk_size": 800,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "bigdatatrends-120723191058-phpapp02_95.pdf",
+      "file_path": ".cache/bigdatatrends-120723191058-phpapp02_95.pdf"
+    },
+    {
+      "filename": "nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf",
+      "file_path": ".cache/nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf"
+    },
+    {
+      "filename": "germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf",
+      "file_path": ".cache/germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "sld-bd-01",
+      "query": "In bigdatatrends-120723191058-phpapp02_95.pdf, what three tabs can be seen on Garmin Connect's interface in the image?",
+      "gold_docs": ["bigdatatrends-120723191058-phpapp02_95.pdf"],
+      "expected_answers": ["Home", "Features", "Get Started"],
+      "answerable": true
+    },
+    {
+      "id": "sld-bd-02",
+      "query": "In bigdatatrends-120723191058-phpapp02_95.pdf, what are the two companies that offer both business intelligence in their app layer and structured DB in their infrastructure?",
+      "gold_docs": ["bigdatatrends-120723191058-phpapp02_95.pdf"],
+      "expected_answers": ["ORACLE", "IBM"],
+      "answerable": true
+    },
+    {
+      "id": "sld-bd-03",
+      "query": "In bigdatatrends-120723191058-phpapp02_95.pdf, which human sense is said to have the same bandwidth as a USB key?",
+      "gold_docs": ["bigdatatrends-120723191058-phpapp02_95.pdf"],
+      "expected_answers": ["Touch", "touch"],
+      "answerable": true
+    },
+    {
+      "id": "sld-bd-04",
+      "query": "In bigdatatrends-120723191058-phpapp02_95.pdf, list the five human senses in ascending order of their bandwidth according to the slide on Page 20.",
+      "gold_docs": ["bigdatatrends-120723191058-phpapp02_95.pdf"],
+      "expected_answers": ["Taste", "Hearing", "Smell", "Touch", "Sight"],
+      "answerable": true
+    },
+    {
+      "id": "sld-bd-05",
+      "query": "In bigdatatrends-120723191058-phpapp02_95.pdf, how many images are there in Pages 100-110 of the slides?",
+      "gold_docs": ["bigdatatrends-120723191058-phpapp02_95.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sld-nl-01",
+      "query": "In nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf, what is the difference in listening time (Avg. weekly hours) between 2013 and 2014?",
+      "gold_docs": ["nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf"],
+      "expected_answers": ["6", "six"],
+      "answerable": true
+    },
+    {
+      "id": "sld-nl-02",
+      "query": "In nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf, what is the combined percentage of Album Sales % and Song Sales % for the Country genre?",
+      "gold_docs": ["nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf"],
+      "expected_answers": ["23", "23%"],
+      "answerable": true
+    },
+    {
+      "id": "sld-nl-03",
+      "query": "In nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf, what formats/kinds of albums or tracks are reducing their share of the business due to streaming?",
+      "gold_docs": ["nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf"],
+      "expected_answers": ["Physical", "Digital"],
+      "answerable": true
+    },
+    {
+      "id": "sld-nl-04",
+      "query": "In nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf, what is the difference in total volume between the rank 1 and rank 19 top albums?",
+      "gold_docs": ["nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf"],
+      "expected_answers": ["1,194,000", "1194000", "1,194"],
+      "answerable": true
+    },
+    {
+      "id": "sld-nl-05",
+      "query": "In nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf, whose album is ranked 8 according to song sales in 2024 on Billboard?",
+      "gold_docs": ["nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sld-gw-01",
+      "query": "In germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf, how many more Tweets are attributed to Germanwings than Lufthansa, and how many Tweets are attributed to Germanwings, Lufthansa, and Airbus in total?",
+      "gold_docs": ["germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf"],
+      "expected_answers": ["12", "41"],
+      "answerable": true
+    },
+    {
+      "id": "sld-gw-02",
+      "query": "In germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf, what colors are the Lufthansa logo within the first 90 minutes and afterward until 120 minutes?",
+      "gold_docs": ["germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf"],
+      "expected_answers": ["yellow", "black"],
+      "answerable": true
+    },
+    {
+      "id": "sld-gw-03",
+      "query": "In germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf, when did the number of tweets referencing Germanwings exceed 200,000 (in CET time)?",
+      "gold_docs": ["germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf"],
+      "expected_answers": ["14:04", "14:04 CET"],
+      "answerable": true
+    },
+    {
+      "id": "sld-gw-04",
+      "query": "In germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf, how many blogs mentioned Germanwings?",
+      "gold_docs": ["germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf"],
+      "expected_answers": ["18"],
+      "answerable": true
+    },
+    {
+      "id": "sld-gw-05",
+      "query": "In germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf, when did the number of tweets referencing Germanwings exceed 700,000?",
+      "gold_docs": ["germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

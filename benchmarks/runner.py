@@ -197,17 +197,22 @@ def norm_text(s: str) -> str:
 
 
 def is_leading_refusal(text: str) -> bool:
-    head = (text or "").strip()[:140].lower()
+    head = (text or "").strip()[:160].lower()
     if "was not the case" in head or "is not the case" in head:
         return False
     lead_patterns = [
         "not found in the knowledge base",
         "does not contain",
+        "does not explicitly state",
+        "does not state",
+        "does not specify",
+        "does not mention",
         "not mentioned in the knowledge base",
         "cannot be answered from the knowledge base",
         "知识库中未找到",
         "知识库中没有找到",
         "未在知识库中找到",
+        "未明确说明",
         "无法从知识库中回答",
     ]
     return any(p in head for p in lead_patterns)

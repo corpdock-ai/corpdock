@@ -763,7 +763,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			}
 			vlmConc = 6
 			if strings.TrimSpace(vlmPrompt) == "" {
-				vlmPrompt = "这是扫描文档、演示文稿或整页图表图像。请忠实完整地提取该页全部可见文字：保留标题、子标题、正文要点、引文出处（如杂志/机构名）及关键专有名词；若含表格/矩阵（如合规清单、参数表、财报），必须逐行逐列完整输出每一行名称及单元格符号/数值（保留 X/O、化学符号 Pb/Hg/Cd 及中英文双语名称）；若含折线图/柱状图，须写明横纵坐标轴标签、刻度数值及图例，禁止遗漏或概括省略关键数据。"
+				vlmPrompt = "这是扫描文档、演示文稿或整页图表图像。请忠实完整地提取该页全部可见文字：保留标题、子标题、正文要点、引文出处（如杂志/机构名）及关键专有名词；若含表格/矩阵（如合规清单、参数表、财报），必须逐行逐列完整输出每一行名称及单元格符号/数值（保留 X/O、化学符号 Pb/Hg/Cd 及中英文双语名称）；若含折线图/柱状图，须写明横纵坐标轴标签、刻度数值及图例；若含品牌 Logo/头像、图标或界面截图，请用简短括号补充关键视觉特征（如 Logo/图标/图例配色、彩色或黑白状态、导航标签），严禁编造或遗漏关键数据。"
 			}
 			log.Printf("[docreader] image-dominated/scanned PDF detected for %s (images=%d): raising VLM page budget to %d (conc=%d)", filename, len(images), limit, vlmConc)
 		}
@@ -816,9 +816,14 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			if len(descParts) > 0 {
 				note := strings.Join(descParts, " | ")
 				if images[idx].PublicURL != "" {
-					// Inject caption inline right after the image reference so heading + prose + chart data stay in the SAME chunk!
+					// Inject caption inline right after the image reference so heading + prose + chart data stay in the SAME chunk.
+					// Only append to the trailing VLM appendix if the image URL wasn't present in markdown (orphan image),
+					// avoiding 2x raw_markdown bloat and duplicate vector chunks competing for Top-K retrieval slots.
+					hasInlineRef := strings.Contains(md, "("+images[idx].PublicURL+")")
 					md = injectInlineImageCaption(md, images[idx].PublicURL, note)
-					annotations = append(annotations, fmt.Sprintf("- ![%s](%s) — %s", images[idx].Filename, images[idx].PublicURL, note))
+					if !hasInlineRef {
+						annotations = append(annotations, fmt.Sprintf("- ![%s](%s) — %s", images[idx].Filename, images[idx].PublicURL, note))
+					}
 				} else {
 					annotations = append(annotations, fmt.Sprintf("- [%s] %s", images[idx].Filename, note))
 				}
