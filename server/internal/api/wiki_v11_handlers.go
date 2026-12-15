@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -214,8 +215,33 @@ func (s *Server) handleGenerateWiki(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Force       bool   `json:"force"`
 		Granularity string `json:"granularity"`
+		Async       bool   `json:"async"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	if body.Async {
+		p := PrincipalFromContext(r.Context())
+		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "wiki_generate", spaceID, p.DisplayName, "queued", "已在后台启动 Living Wiki 合成任务（刷新页面不影响执行）...")
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if !attached {
+			go func(jobID, sid string, force bool, gran string) {
+				bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+				defer cancel()
+				res, runErr := s.wikiEngine().GenerateWikiWithProgress(bgCtx, sid, force, gran, func(pct int, stage, msg string) {
+					s.updateAsyncJobProgress(jobID, pct, stage, msg)
+				})
+				s.finishAsyncJob(jobID, res, runErr)
+			}(job.ID, spaceID, body.Force, body.Granularity)
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"async":    true,
+			"attached": attached,
+			"job":      job,
+		})
+		return
+	}
 	res, err := s.wikiEngine().GenerateWiki(r.Context(), spaceID, body.Force, body.Granularity)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -225,6 +251,23 @@ func (s *Server) handleGenerateWiki(w http.ResponseWriter, r *http.Request) {
 		"mode": res.ModeUsed, "created": res.PagesCreated, "updated": res.PagesUpdated, "skipped": res.PagesSkipped,
 	})
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleGetWikiGenerateStatus(w http.ResponseWriter, r *http.Request) {
+	spaceID := r.PathValue("id")
+	if !s.canAccessWikiSpace(r.Context(), spaceID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该 Wiki 生成状态"})
+		return
+	}
+	job, ok := s.getLatestAsyncJob(r.Context(), "wiki_generate", spaceID)
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{"running": false, "job": nil})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"running": job.Status == "running" || job.Status == "queued",
+		"job":     job,
+	})
 }
 
 func (s *Server) handleListWikiPages(w http.ResponseWriter, r *http.Request) {

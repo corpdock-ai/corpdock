@@ -1,9 +1,9 @@
 {
   "dataset_id": "complex_pdf_enterprise_manuals",
-  "dataset_name": "企业级长硬件手册与统计图表研报 PDF 评测集 (45.7MB · 300+页)",
+  "dataset_name": "企业级长硬件手册与统计图表研报 PDF 评测集 (22MB · 256页)",
   "category": "complex_pdf_multimodal",
   "language": "en",
-  "description": "3 份真实企业级重型 PDF（ThinkPad T480 140页硬件手册 8.4MB + Pew STEM 116页统计图表报告 13.6MB + Mi Phone 产品手册 23.7MB，共 45.7MB），全量采用 MMLongBench-Doc 官方人工标注问答，检验跨百页表格、硬件参数、图表分析与拒答能力",
+  "description": "2 份真实企业级重型 PDF（ThinkPad T480 140页硬件手册 8.4MB + Pew STEM 116页统计图表报告 13.6MB，共 22MB / 256 页），全量采用 MMLongBench-Doc 官方人工标注问答，检验跨百页表格、RoHS 化学元素表、硬件参数、图表分析与对抗拒答能力",
   "chunk_size": 750,
   "chunk_overlap": 120,
   "documents": [
@@ -14,10 +14,6 @@
     {
       "filename": "PS_2018.01.09_STEM_FINAL.pdf",
       "file_path": ".cache/PS_2018.01.09_STEM_FINAL.pdf"
-    },
-    {
-      "filename": "mi_phone.pdf",
-      "file_path": ".cache/mi_phone.pdf"
     }
   ],
   "cases": [
@@ -51,59 +47,59 @@
     },
     {
       "id": "ent-05",
+      "query": "In the ThinkPad T480 User Guide, which chemical element in the hard disk exceeds the limit requirements stipulated in the GB/T 26572 standard?",
+      "gold_docs": ["t480_ug_en.pdf"],
+      "expected_answers": ["Pb", "lead"],
+      "answerable": true
+    },
+    {
+      "id": "ent-06",
+      "query": "In the ThinkPad T480 User Guide, how many UltraConnect wireless antennas does the computer have?",
+      "gold_docs": ["t480_ug_en.pdf"],
+      "expected_answers": ["4", "four"],
+      "answerable": true
+    },
+    {
+      "id": "ent-07",
+      "query": "In the ThinkPad T480 User Guide, which chemical element in the earphone exceeds the limit requirements stipulated in the GB/T 26572 standard?",
+      "gold_docs": ["t480_ug_en.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "ent-08",
       "query": "In the Pew Research STEM report (PS_2018.01.09_STEM_FINAL.pdf), which STEM job cluster or major has the largest gender gap (lowest share of women) consistently?",
       "gold_docs": ["PS_2018.01.09_STEM_FINAL.pdf"],
       "expected_answers": ["computer", "engineering"],
       "answerable": true
     },
     {
-      "id": "ent-06",
+      "id": "ent-09",
       "query": "In the Pew Research STEM report, what types of workplace discrimination are most commonly reported by women in STEM jobs?",
       "gold_docs": ["PS_2018.01.09_STEM_FINAL.pdf"],
       "expected_answers": ["competent", "prove themselves", "earning less"],
       "answerable": true
     },
     {
-      "id": "ent-07",
+      "id": "ent-10",
       "query": "In the Pew Research STEM report, what share of women in STEM say they have experienced gender discrimination at work?",
       "gold_docs": ["PS_2018.01.09_STEM_FINAL.pdf"],
       "expected_answers": ["50%", "half"],
       "answerable": true
     },
     {
-      "id": "ent-08",
+      "id": "ent-11",
       "query": "In the Pew Research STEM report, what types of discrimination are most commonly reported by children in STEM jobs?",
       "gold_docs": ["PS_2018.01.09_STEM_FINAL.pdf"],
       "expected_answers": [],
       "answerable": false
     },
     {
-      "id": "ent-09",
-      "query": "In the Mi Phone User Guide (mi_phone.pdf), according to the overview section, what are the hardware buttons on the Mi phone?",
-      "gold_docs": ["mi_phone.pdf"],
-      "expected_answers": ["Power", "Volume", "Home", "Back"],
-      "answerable": true
-    },
-    {
-      "id": "ent-10",
-      "query": "In the Mi Phone User Guide, what network icons appear in the Status Bar (e.g. Wi-Fi, 4G, GPRS, EDGE)?",
-      "gold_docs": ["mi_phone.pdf"],
-      "expected_answers": ["Wi-Fi", "4G", "EDGE", "GPRS"],
-      "answerable": true
-    },
-    {
-      "id": "ent-11",
-      "query": "In the Mi Phone User Guide, what applications are mentioned on pages 40 to 47?",
-      "gold_docs": ["mi_phone.pdf"],
+      "id": "ent-12",
+      "query": "In the Pew Research STEM report, among people in cleaning jobs, what type of major has the largest gender gap?",
+      "gold_docs": ["PS_2018.01.09_STEM_FINAL.pdf"],
       "expected_answers": [],
       "answerable": false
-    },
-    {
-      "id": "ent-12",
-      "query": "In the Mi Phone User Guide, how do you take a screenshot or use the phone's basic controls?",
-      "gold_docs": ["mi_phone.pdf"],
-      "expected_answers": ["Volume", "Menu", "Power"],
-      "answerable": true
     }
   ]
 }

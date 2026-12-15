@@ -310,6 +310,17 @@ func ParseLLMGraphJSON(kbID, docID, raw string, chunkIDs []string) ([]KGEntityV1
 //   - "rule": fast deterministic zero-token Markdown/rule extractor
 //   - "lightrag": external HKUDS/LightRAG server ingest + graph sync
 func (p *PGKnowledgeEngine) ExtractKBGraphV11(ctx context.Context, kbID, mode, customInstructions string) (*GraphExtractResult, error) {
+	return p.ExtractKBGraphV11WithProgress(ctx, kbID, mode, customInstructions, nil)
+}
+
+// ExtractKBGraphV11WithProgress runs knowledge graph extraction while reporting structured progress updates.
+func (p *PGKnowledgeEngine) ExtractKBGraphV11WithProgress(ctx context.Context, kbID, mode, customInstructions string, onProgress func(pct int, stage, msg string)) (*GraphExtractResult, error) {
+	report := func(pct int, stage, msg string) {
+		if onProgress != nil {
+			onProgress(pct, stage, msg)
+		}
+	}
+	report(8, "loading_docs", "正在读取知识库文档与切片...")
 	start := time.Now()
 	mode = strings.ToLower(strings.TrimSpace(mode))
 	if mode == "" {
@@ -337,7 +348,7 @@ func (p *PGKnowledgeEngine) ExtractKBGraphV11(ctx context.Context, kbID, mode, c
 		SELECT d.id, d.filename, d.raw_markdown,
 		       COALESCE((SELECT array_agg(c.id ORDER BY c.chunk_index) FROM kb_chunks c WHERE c.doc_id = d.id), '{}')
 		FROM kb_documents d
-		WHERE d.kb_id=$1
+		WHERE d.kb_id=$1 AND COALESCE(d.doc_type,'document') <> 'wiki_sync'
 		ORDER BY d.created_at ASC
 	`, kbID)
 	if err != nil {
@@ -420,7 +431,7 @@ func (p *PGKnowledgeEngine) ExtractKBGraphV11(ctx context.Context, kbID, mode, c
 				var batches []batchItem
 				for _, d := range docs {
 					runes := []rune(d.MD)
-					const maxBatchRunes = 3200
+					const maxBatchRunes = 2400
 					for off := 0; off < len(runes); off += maxBatchRunes {
 						end := off + maxBatchRunes
 						if end > len(runes) {
@@ -432,22 +443,34 @@ func (p *PGKnowledgeEngine) ExtractKBGraphV11(ctx context.Context, kbID, mode, c
 							text:     string(runes[off:end]),
 							chunkIDs: d.ChunkIDs,
 						})
-						if len(batches) >= 12 { // Bound single-click extraction latency on large KBs
+						if len(batches) >= 24 { // Bound single-click extraction latency on huge KBs while doubling prior 12-batch coverage
 							break
 						}
 					}
 				}
 
+				report(18, "extracting_llm", fmt.Sprintf("正在并发抽取实体与关系（共 %d 个文档批次，模型 %s）...", len(batches), modelID))
 				var mu sync.Mutex
-				sem := make(chan struct{}, 3)
+				sem := make(chan struct{}, 4)
 				var wg sync.WaitGroup
 				var llmSuccess int
+				var completedBatches int
 				for _, b := range batches {
 					wg.Add(1)
 					sem <- struct{}{}
 					go func(bi batchItem) {
 						defer wg.Done()
 						defer func() { <-sem }()
+						defer func() {
+							mu.Lock()
+							completedBatches++
+							done := completedBatches
+							curEnts := len(allEnts)
+							curRels := len(allRels)
+							mu.Unlock()
+							pct := 20 + int(float64(done)/float64(max(1, len(batches)))*65)
+							report(pct, "extracting_llm", fmt.Sprintf("已完成 %d/%d 批次抽取（暂获 %d 实体 · %d 关系）", done, len(batches), curEnts, curRels))
+						}()
 						sysPrompt := `你是企业级知识图谱构建专家（参考 WeKnora 标准）。请从给定的企业文档片段中抽取高价值的实体（Entities）和明确的关系三元组（Relations）。
 严格规则：
 1. entity_type 必须从以下枚举中挑选：person, organization, department, location, product, policy, rule, quota, process, system, event, date, resource, document, concept。
@@ -459,7 +482,7 @@ func (p *PGKnowledgeEngine) ExtractKBGraphV11(ctx context.Context, kbID, mode, c
 							sysPrompt += "\n\n领域补充指令：" + strings.TrimSpace(customInstructions)
 						}
 						userPrompt := fmt.Sprintf("文档名：%s\n\n原文内容：\n%s", bi.filename, bi.text)
-						callCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+						callCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 						defer cancel()
 						resp, err := chatModel.Generate(callCtx, []*schema.Message{
 							schema.SystemMessage(sysPrompt),
@@ -511,6 +534,7 @@ func (p *PGKnowledgeEngine) ExtractKBGraphV11(ctx context.Context, kbID, mode, c
 	}
 
 	// Merge & deduplicate entities across documents/batches by normalized name
+	report(90, "fusing_graph", fmt.Sprintf("正在对 %d 实体与 %d 关系执行跨文档消歧融合并写入图谱...", len(allEnts), len(allRels)))
 	mergedEnts, mergedRels := deduplicateGraph(allEnts, allRels)
 	eCnt, rCnt, err := p.replaceKBGraph(ctx, kbID, mergedEnts, mergedRels)
 	if err != nil {

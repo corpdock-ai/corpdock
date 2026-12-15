@@ -411,7 +411,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		}
 		// If VLM wasn't enabled or failed, try DocReader built-in OCR as graceful fallback
 		if imgAsset.Caption == "" && imgAsset.OCRText == "" {
-			if md, _, gErr := w.parseViaGRPC(ctx, w.resolveAddr(ctx), filename, ext, data, "builtin"); gErr == nil && strings.TrimSpace(md) != "" {
+			if md, _, _, gErr := w.parseViaGRPC(ctx, w.resolveAddr(ctx), filename, ext, data, "builtin"); gErr == nil && strings.TrimSpace(md) != "" {
 				imgAsset.OCRText = strings.TrimSpace(md)
 				sections = append(sections, "## DocReader OCR 提取\n"+strings.TrimSpace(md))
 				engineUsed = "weknora-docreader:builtin"
@@ -547,6 +547,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	addr := normalizeGRPCAddr(rawEndpoint)
 	var md string
 	var images []core.ParsedImageAsset
+	var grpcMeta map[string]string
 	var engineUsed string
 	trace := ParseTrace{
 		RequestedEngine: selectedEngine,
@@ -620,12 +621,13 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				filename, batchID, modelVer, len([]rune(md)), len(images), time.Since(started).Milliseconds())
 		} else {
 			log.Printf("[docreader] mineru_cloud failed for %s: %v; falling back to builtin", filename, mErr)
-			fbMD, fbImgs, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin")
+			fbMD, fbImgs, fbMeta, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin")
 			if fbErr != nil {
 				return nil, fmt.Errorf("MinerU Cloud 解析失败 (%v)，且回退内置解析也失败 (%w)", mErr, fbErr)
 			}
 			md = fbMD
 			images = fbImgs
+			grpcMeta = fbMeta
 			engineUsed = "weknora-docreader:builtin (fallback<-mineru_cloud)"
 			trace.ActualEngine = "weknora-docreader:builtin"
 			trace.Fallback = true
@@ -656,12 +658,13 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				filename, jobID, modelVer, len([]rune(md)), len(images), time.Since(started).Milliseconds())
 		} else {
 			log.Printf("[docreader] paddleocr_vl_cloud failed for %s: %v; falling back to builtin", filename, pErr)
-			fbMD, fbImgs, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin")
+			fbMD, fbImgs, fbMeta, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin")
 			if fbErr != nil {
 				return nil, fmt.Errorf("PaddleOCR-VL Cloud 解析失败 (%v)，且回退内置解析也失败 (%w)", pErr, fbErr)
 			}
 			md = fbMD
 			images = fbImgs
+			grpcMeta = fbMeta
 			engineUsed = "weknora-docreader:builtin (fallback<-paddleocr_vl_cloud)"
 			trace.ActualEngine = "weknora-docreader:builtin"
 			trace.Fallback = true
@@ -677,13 +680,13 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		}
 		trace.RequestedEngine = grpcEngine
 		var grpcErr error
-		md, images, grpcErr = w.parseViaGRPC(ctx, addr, filename, ext, data, grpcEngine)
+		md, images, grpcMeta, grpcErr = w.parseViaGRPC(ctx, addr, filename, ext, data, grpcEngine)
 		if grpcErr != nil {
 			// Graceful fallback to builtin if a specialized engine (e.g. opendataloader / mineru / paddleocr_vl_cloud) failed
 			if grpcEngine != "builtin" {
 				log.Printf("[docreader] engine %s failed for %s: %v; falling back to builtin", grpcEngine, filename, grpcErr)
-				if fbMD, fbImgs, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin"); fbErr == nil {
-					md, images = fbMD, fbImgs
+				if fbMD, fbImgs, fbMeta, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin"); fbErr == nil {
+					md, images, grpcMeta = fbMD, fbImgs, fbMeta
 					engineUsed = fmt.Sprintf("weknora-docreader:builtin (fallback<-%s)", grpcEngine)
 					trace.ActualEngine = "weknora-docreader:builtin"
 					trace.Fallback = true
@@ -724,11 +727,25 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	// 3.6 Filter tiny (<1.5KB) decorative solid-color PDF/DOCX spacer strips before VLM & Gallery indexing
 	images = FilterTinyDecorativeImages(images)
 
-	// 4. Optional VLM Multimodal enrichment for embedded PDF/DOCX/PPTX images (bounded 4-way concurrency)!
+	// 4. Optional VLM Multimodal enrichment for embedded PDF/DOCX/PPTX images!
+	// For scanned or image-dominated slide PDFs (where selectable text is near-zero and page images ARE the content),
+	// dynamically raise the VLM/OCR page cap up to 48 pages with 6-way concurrency and faithful full-page transcription.
 	if opts.EnableVLM && w.Multimodal != nil && len(images) > 0 {
 		limit := opts.MaxImages
 		if limit <= 0 {
 			limit = 18
+		}
+		vlmConc := 4
+		vlmPrompt := opts.VLMPrompt
+		if detectImageDominatedDocument(md, images, grpcMeta) {
+			if limit < 48 {
+				limit = 48
+			}
+			vlmConc = 6
+			if strings.TrimSpace(vlmPrompt) == "" {
+				vlmPrompt = "这是扫描文档或演示文稿整页图像。请忠实完整地提取该页全部可见文字：保留标题、子标题、正文要点、表格行列数值、图表坐标与图例、引文出处（如杂志/机构名）及关键专有名词，禁止遗漏或概括省略关键数据。"
+			}
+			log.Printf("[docreader] image-dominated/scanned PDF detected for %s (images=%d): raising VLM page budget to %d (conc=%d)", filename, len(images), limit, vlmConc)
 		}
 		selectedIdxs := selectTopImagesForVLM(md, images, limit)
 		type vlmRes struct {
@@ -738,7 +755,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		}
 		results := make(map[int]vlmRes, len(selectedIdxs))
 		var resMu sync.Mutex
-		sem := make(chan struct{}, 4)
+		sem := make(chan struct{}, vlmConc)
 		var wg sync.WaitGroup
 		for _, imgIdx := range selectedIdxs {
 			if len(images[imgIdx].Data) == 0 {
@@ -749,7 +766,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, images[idx].MimeType, images[idx].Data, opts.VLMPipeline, opts.VLMPrompt)
+				capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, images[idx].MimeType, images[idx].Data, opts.VLMPipeline, vlmPrompt)
 				resMu.Lock()
 				results[idx] = vlmRes{capText: capText, ocrText: ocrText, err: vErr}
 				resMu.Unlock()
@@ -801,10 +818,10 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	}, nil
 }
 
-func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filename, ext string, data []byte, parserEngine string) (string, []core.ParsedImageAsset, error) {
+func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filename, ext string, data []byte, parserEngine string) (string, []core.ParsedImageAsset, map[string]string, error) {
 	conn, err := dialDocReader(addr)
 	if err != nil {
-		return "", nil, fmt.Errorf("dial docreader %s: %w", addr, err)
+		return "", nil, nil, fmt.Errorf("dial docreader %s: %w", addr, err)
 	}
 	defer conn.Close()
 
@@ -830,10 +847,11 @@ func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filenam
 
 	stream, err := client.ReadStream(callCtx, req)
 	if err != nil {
-		return "", nil, fmt.Errorf("ReadStream rpc: %w", err)
+		return "", nil, nil, fmt.Errorf("ReadStream rpc: %w", err)
 	}
 
 	var markdown string
+	var metaMap map[string]string
 	batchID := uuid.NewString()[:8]
 	var rawImages []*docreaderpb.ImageRef
 
@@ -843,15 +861,21 @@ func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filenam
 			break
 		}
 		if rErr != nil {
-			return "", nil, fmt.Errorf("ReadStream recv: %w", rErr)
+			return "", nil, nil, fmt.Errorf("ReadStream recv: %w", rErr)
 		}
 		switch p := frame.GetPayload().(type) {
 		case *docreaderpb.ReadStreamResponse_Meta:
 			if p.Meta != nil {
 				if p.Meta.GetError() != "" {
-					return "", nil, fmt.Errorf("docreader error: %s", p.Meta.GetError())
+					return "", nil, nil, fmt.Errorf("docreader error: %s", p.Meta.GetError())
 				}
 				markdown = p.Meta.GetMarkdownContent()
+				if m := p.Meta.GetMetadata(); len(m) > 0 {
+					metaMap = make(map[string]string, len(m))
+					for k, v := range m {
+						metaMap[k] = v
+					}
+				}
 			}
 		case *docreaderpb.ReadStreamResponse_Image:
 			if p.Image != nil {
@@ -931,9 +955,48 @@ func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filenam
 	}
 
 	if strings.TrimSpace(markdown) == "" {
-		return "", assets, fmt.Errorf("docreader returned empty markdown for %s", filename)
+		if len(assets) > 0 {
+			var sb strings.Builder
+			for i, a := range assets {
+				ref := a.PublicURL
+				if ref == "" {
+					ref = a.Filename
+				}
+				fmt.Fprintf(&sb, "### Page %d\n\n![%s](%s)\n\n", i+1, a.Filename, ref)
+			}
+			markdown = sb.String()
+		} else {
+			return "", assets, metaMap, fmt.Errorf("docreader returned empty markdown for %s", filename)
+		}
 	}
-	return markdown, assets, nil
+	return markdown, assets, metaMap, nil
+}
+
+// detectImageDominatedDocument identifies scanned PDFs and rasterized slide decks where selectable
+// text is absent or minimal and the extracted page images carry the primary document content.
+func detectImageDominatedDocument(md string, images []core.ParsedImageAsset, meta map[string]string) bool {
+	if len(images) == 0 {
+		return false
+	}
+	if meta != nil && strings.EqualFold(strings.TrimSpace(meta["image_source_type"]), "scanned_pdf") {
+		return true
+	}
+	if len(images) < 4 {
+		return false
+	}
+	nonSpaceRunes := 0
+	for _, line := range strings.Split(md, "\n") {
+		tr := strings.TrimSpace(line)
+		if tr == "" || strings.HasPrefix(tr, "![") || strings.HasPrefix(tr, "---") {
+			continue
+		}
+		for _, r := range tr {
+			if r > ' ' && r != '#' && r != '-' && r != '*' {
+				nonSpaceRunes++
+			}
+		}
+	}
+	return nonSpaceRunes < len(images)*60
 }
 
 // Inspect probes a WeKnora DocReader gRPC endpoint via GetInfo + ListEngines.

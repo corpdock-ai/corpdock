@@ -137,3 +137,18 @@ func TestSelectTopImagesForVLMAndInlineCaption(t *testing.T) {
 		t.Fatalf("expected injectInlineImageCaption to be idempotent")
 	}
 }
+
+func TestDetectImageDominatedDocument(t *testing.T) {
+	imgs := make([]core.ParsedImageAsset, 10)
+	if !detectImageDominatedDocument("some text", imgs[:1], map[string]string{"image_source_type": "scanned_pdf"}) {
+		t.Fatalf("expected scanned_pdf metadata to trigger image-dominated mode")
+	}
+	slideMD := "![](p1.jpg)\n![](p2.jpg)\n---\n### Slide\n"
+	if !detectImageDominatedDocument(slideMD, imgs, nil) {
+		t.Fatalf("expected 10-image near-zero-text markdown to trigger image-dominated mode")
+	}
+	richMD := strings.Repeat("The transformer architecture uses multi-head self-attention mechanisms extensively. ", 20)
+	if detectImageDominatedDocument(richMD, imgs, nil) {
+		t.Fatalf("expected text-rich paper NOT to trigger image-dominated mode")
+	}
+}

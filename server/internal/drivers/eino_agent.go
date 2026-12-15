@@ -2528,6 +2528,9 @@ func (e *EinoAgentEngine) executeTool(
 				fmt.Fprintf(&b, "多轮指代改写查询: 「%s」 → 「%s」\n", q, rewrittenQ)
 			}
 			fmt.Fprintf(&b, "检索引擎: %s（耗时 %dms），共命中 %d 条授权片段（回答请使用 [1][2] 标注引用出处）：\n\n", resp.EngineUsed, resp.LatencyMs, len(resp.Items))
+			if resp.GraphUsed && strings.TrimSpace(resp.GraphSummary) != "" {
+				fmt.Fprintf(&b, "## 知识图谱关联推理路径 (GraphRAG 2-Hop)\n%s\n\n", strings.TrimSpace(resp.GraphSummary))
+			}
 			citations := make([]map[string]any, 0, len(resp.Items))
 			for i, h := range resp.Items {
 				sec := h.Title
@@ -2566,6 +2569,8 @@ func (e *EinoAgentEngine) executeTool(
 				"engine":          resp.EngineUsed,
 				"latency_ms":      resp.LatencyMs,
 				"rewritten_query": rewrittenQ,
+				"graph_used":      resp.GraphUsed,
+				"graph_paths":     len(resp.GraphPaths),
 				"citations":       citations,
 			}
 		}

@@ -111,61 +111,65 @@ class CorpDockClient:
                 "如果知识库中没有足够信息，请明确回答「知识库中未找到相关信息」。\n\n"
                 f"问题：{query}"
             )
-        session_id = f"bench-{uuid.uuid4().hex[:10]}"
-        payload = {
-            "session_id": session_id,
-            "prompt": prompt,
-            "scoped_kb_ids": [kb_id],
-            "enable_web_search": False,
-        }
-        if model_provider_id:
-            payload["model_provider_id"] = model_provider_id
-        req = urllib.request.Request(
-            f"{self.base_url}/api/v1/chat/stream",
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Content-Type": "application/json",
-                "Accept": "text/event-stream",
-            },
-            method="POST",
-        )
-        t0 = time.time()
-        msgs, cits, errs = [], [], []
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                for raw_line in r:
-                    line = raw_line.decode("utf-8", errors="replace").strip()
-                    if not line.startswith("data:"):
-                        continue
-                    ds = line[5:].strip()
-                    if not ds or ds == "[DONE]":
-                        continue
-                    try:
-                        ev = json.loads(ds)
-                    except Exception:
-                        continue
-                    et = ev.get("type") or ev.get("event") or ""
-                    meta = ev.get("metadata") or ev.get("meta") or {}
-                    if et == "message":
-                        msgs.append(ev.get("content") or "")
-                        if isinstance(meta.get("citations"), list) and len(meta["citations"]) >= len(cits):
-                            cits = meta["citations"]
-                    elif et == "error":
-                        errs.append(ev.get("content") or str(ev))
-        except Exception as e:
-            errs.append(str(e))
-        finally:
+        for attempt in range(2):
+            session_id = f"bench-{uuid.uuid4().hex[:10]}"
+            payload = {
+                "session_id": session_id,
+                "prompt": prompt,
+                "scoped_kb_ids": [kb_id],
+                "enable_web_search": False,
+            }
+            if model_provider_id:
+                payload["model_provider_id"] = model_provider_id
+            req = urllib.request.Request(
+                f"{self.base_url}/api/v1/chat/stream",
+                data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Content-Type": "application/json",
+                    "Accept": "text/event-stream",
+                },
+                method="POST",
+            )
+            t0 = time.time()
+            msgs, cits, errs = [], [], []
             try:
-                self.req_json("DELETE", f"/api/v1/sessions/{session_id}", timeout=10)
-            except Exception:
-                pass
-        return {
-            "reply": "\n".join(msgs).strip(),
-            "citations": cits,
-            "errors": errs,
-            "latency_ms": int((time.time() - t0) * 1000),
-        }
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    for raw_line in r:
+                        line = raw_line.decode("utf-8", errors="replace").strip()
+                        if not line.startswith("data:"):
+                            continue
+                        ds = line[5:].strip()
+                        if not ds or ds == "[DONE]":
+                            continue
+                        try:
+                            ev = json.loads(ds)
+                        except Exception:
+                            continue
+                        et = ev.get("type") or ev.get("event") or ""
+                        meta = ev.get("metadata") or ev.get("meta") or {}
+                        if et == "message":
+                            msgs.append(ev.get("content") or "")
+                            if isinstance(meta.get("citations"), list) and len(meta["citations"]) >= len(cits):
+                                cits = meta["citations"]
+                        elif et == "error":
+                            errs.append(ev.get("content") or str(ev))
+            except Exception as e:
+                errs.append(str(e))
+            finally:
+                try:
+                    self.req_json("DELETE", f"/api/v1/sessions/{session_id}", timeout=10)
+                except Exception:
+                    pass
+            reply_text = "\n".join(msgs).strip()
+            if reply_text or attempt == 1:
+                return {
+                    "reply": reply_text,
+                    "citations": cits,
+                    "errors": errs,
+                    "latency_ms": int((time.time() - t0) * 1000),
+                }
+            time.sleep(2.0)
 
 
 def resolve_model_stack(client: CorpDockClient, emb_id: str, chat_id: str, rerank_id: str):
@@ -192,6 +196,21 @@ def norm_text(s: str) -> str:
     return re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", (s or "").lower())
 
 
+def is_leading_refusal(text: str) -> bool:
+    head = (text or "").strip()[:140].lower()
+    lead_patterns = [
+        "not found in the knowledge base",
+        "does not contain",
+        "not mentioned in the knowledge base",
+        "cannot be answered from the knowledge base",
+        "知识库中未找到",
+        "知识库中没有找到",
+        "未在知识库中找到",
+        "无法从知识库中回答",
+    ]
+    return any(p in head for p in lead_patterns)
+
+
 def match_expected_answer(expected_list, text: str) -> bool:
     if not expected_list or not text:
         return False
@@ -200,6 +219,11 @@ def match_expected_answer(expected_list, text: str) -> bool:
     for exp in expected_list:
         e = (exp or "").strip()
         if not e:
+            continue
+        is_short_ascii = len(e) <= 5 and e.isascii() and e.isalpha()
+        if is_short_ascii:
+            if re.search(rf"\b{re.escape(e.lower())}\b", low):
+                return True
             continue
         if e.lower() in low:
             return True
@@ -507,7 +531,7 @@ def run_suite(
                 if cits_cnt > 0:
                     citation_hits += 1
                 if answerable:
-                    ans_ok = match_expected_answer(expected, reply)
+                    ans_ok = (not is_leading_refusal(reply)) and match_expected_answer(expected, reply)
                     if ans_ok:
                         answer_hits += 1
                     passed = ans_ok and not case_err

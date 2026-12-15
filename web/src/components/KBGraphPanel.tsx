@@ -8,6 +8,7 @@ import {
   Empty,
   Input,
   Modal,
+  Progress,
   Segmented,
   Select,
   Space,
@@ -68,21 +69,22 @@ interface NodePos {
   degree: number
 }
 
-function computeForceLayout(entities: KGEntityItem[], relations: KGRelationItem[]): NodePos[] {
-  const limited = entities.slice(0, 60)
-  const W = 820
-  const H = 480
+function computeForceLayout(entities: KGEntityItem[], relations: KGRelationItem[], maxNodes = 45): NodePos[] {
+  const sorted = [...entities].sort((a, b) => (b.degree || 0) - (a.degree || 0) || (b.weight || 0) - (a.weight || 0))
+  const limited = sorted.slice(0, maxNodes)
+  const W = 960
+  const H = 560
   const cx = W / 2
   const cy = H / 2
   const nodes: NodePos[] = limited.map((e, i) => {
     const angle = (2 * Math.PI * i) / Math.max(1, limited.length)
-    const radius = Math.min(W, H) * (0.22 + 0.16 * (i % 3))
+    const ring = i < 12 ? 0.17 : i < 28 ? 0.30 : 0.41
     return {
       id: e.id,
       name: e.name,
       entity_type: e.entity_type,
-      x: cx + Math.cos(angle) * radius,
-      y: cy + Math.sin(angle) * radius,
+      x: cx + Math.cos(angle) * W * ring,
+      y: cy + Math.sin(angle) * H * ring,
       degree: e.degree || 1,
     }
   })
@@ -96,38 +98,38 @@ function computeForceLayout(entities: KGEntityItem[], relations: KGRelationItem[
     if (a !== undefined && b !== undefined && a !== b) edges.push([a, b])
   }
 
-  for (let iter = 0; iter < 55; iter++) {
+  for (let iter = 0; iter < 65; iter++) {
     const fx = new Array(nodes.length).fill(0)
     const fy = new Array(nodes.length).fill(0)
     for (let i = 0; i < nodes.length; i++) {
       for (let j = i + 1; j < nodes.length; j++) {
         const dx = nodes[i].x - nodes[j].x
         const dy = nodes[i].y - nodes[j].y
-        const dist2 = Math.max(600, dx * dx + dy * dy)
+        const dist2 = Math.max(900, dx * dx + dy * dy)
         const dist = Math.sqrt(dist2)
-        const rep = 8200 / dist2
+        const rep = 9600 / dist2
         fx[i] += (dx / dist) * rep
         fy[i] += (dy / dist) * rep
         fx[j] -= (dx / dist) * rep
         fy[j] -= (dy / dist) * rep
       }
-      fx[i] += (cx - nodes[i].x) * 0.012
-      fy[i] += (cy - nodes[i].y) * 0.012
+      fx[i] += (cx - nodes[i].x) * 0.022
+      fy[i] += (cy - nodes[i].y) * 0.026
     }
     for (const [a, b] of edges) {
       const dx = nodes[b].x - nodes[a].x
       const dy = nodes[b].y - nodes[a].y
       const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy))
-      const ideal = 152
-      const pull = (dist - ideal) * 0.045
+      const ideal = 138
+      const pull = (dist - ideal) * 0.048
       fx[a] += (dx / dist) * pull
       fy[a] += (dy / dist) * pull
       fx[b] -= (dx / dist) * pull
       fy[b] -= (dy / dist) * pull
     }
     for (let i = 0; i < nodes.length; i++) {
-      nodes[i].x = Math.max(64, Math.min(W - 64, nodes[i].x + Math.max(-18, Math.min(18, fx[i]))))
-      nodes[i].y = Math.max(48, Math.min(H - 48, nodes[i].y + Math.max(-18, Math.min(18, fy[i]))))
+      nodes[i].x = Math.max(84, Math.min(W - 84, nodes[i].x + Math.max(-16, Math.min(16, fx[i]))))
+      nodes[i].y = Math.max(46, Math.min(H - 52, nodes[i].y + Math.max(-16, Math.min(16, fy[i]))))
     }
   }
   return nodes
@@ -196,32 +198,109 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
     } catch {}
   }
 
+  const [extractJob, setExtractJob] = useState<{
+    id: string
+    status: string
+    progress_pct: number
+    stage: string
+    message: string
+    error?: string
+    result?: {
+      mode_used?: string
+      entities_count?: number
+      relations_count?: number
+      duration_ms?: number
+      note?: string
+    }
+  } | null>(null)
+  const pollTimerRef = useRef<number | null>(null)
+
+  function stopPolling() {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+  }
+
+  async function pollExtractStatus(targetKB: string, notifyOnFinish: boolean) {
+    try {
+      const st = await apiJSON<{ running: boolean; job: any }>(`/api/v1/knowledge-bases/${targetKB}/graph/extract/status`)
+      if (!st.job) {
+        setExtractJob(null)
+        setExtracting(false)
+        stopPolling()
+        return
+      }
+      setExtractJob(st.job)
+      if (st.running) {
+        setExtracting(true)
+        if (pollTimerRef.current === null) {
+          pollTimerRef.current = window.setInterval(() => {
+            pollExtractStatus(targetKB, true)
+          }, 1500)
+        }
+      } else {
+        setExtracting(false)
+        stopPolling()
+        if (notifyOnFinish) {
+          if (st.job.status === 'completed') {
+            const res = st.job.result || {}
+            onNotify(
+              `图谱后台构建完成 [${res.mode_used || 'llm'}]：${res.entities_count ?? 0} 个实体 · ${res.relations_count ?? 0} 条关系` +
+                (res.duration_ms ? `（${res.duration_ms}ms）` : '') +
+                (res.note ? ` · ${res.note}` : ''),
+            )
+            await loadGraph()
+          } else if (st.job.status === 'failed') {
+            onNotify(`图谱后台抽取失败：${st.job.error || st.job.message || '未知错误'}`)
+          }
+        }
+      }
+    } catch {}
+  }
+
   useEffect(() => {
+    stopPolling()
+    setExtractJob(null)
     loadGraph().catch(() => {})
     loadGraphPlugins().catch(() => {})
+    pollExtractStatus(kbId, false).catch(() => {})
+    return () => stopPolling()
   }, [kbId])
 
   async function extractGraph() {
     setExtracting(true)
     try {
       const res = await apiJSON<{
-        mode_used: string
-        entities_count: number
-        relations_count: number
-        duration_ms: number
+        async?: boolean
+        attached?: boolean
+        job?: any
+        mode_used?: string
+        entities_count?: number
+        relations_count?: number
+        duration_ms?: number
         note?: string
       }>(`/api/v1/knowledge-bases/${kbId}/graph/extract`, {
         method: 'POST',
-        body: JSON.stringify({ mode: extractMode, custom_instructions: customInst }),
+        body: JSON.stringify({ mode: extractMode, custom_instructions: customInst, async: true }),
       })
+      if (res.async && res.job) {
+        setExtractJob(res.job)
+        onNotify(res.attached ? '已接入正在后台运行的图谱抽取任务（刷新页面不中断）' : '已启动后台图谱抽取任务（刷新或切换页面不影响执行）')
+        stopPolling()
+        pollTimerRef.current = window.setInterval(() => {
+          pollExtractStatus(kbId, true)
+        }, 1500)
+        return
+      }
       onNotify(
         `图谱构建完成 [${res.mode_used}]：${res.entities_count} 个实体 · ${res.relations_count} 条关系（${res.duration_ms}ms）` +
           (res.note ? ` · ${res.note}` : ''),
       )
       await loadGraph()
+      setExtracting(false)
     } catch (e: any) {
       onNotify(`图谱抽取失败：${e?.message || e}`)
-    } finally {
       setExtracting(false)
     }
   }
@@ -392,13 +471,13 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
   function handleSvgPointerMove(e: React.PointerEvent<SVGSVGElement>) {
     if (!draggingRef.current || !svgRef.current) return
     const rect = svgRef.current.getBoundingClientRect()
-    const x = ((e.clientX - rect.left) / rect.width) * 820
-    const y = ((e.clientY - rect.top) / rect.height) * 480
+    const x = ((e.clientX - rect.left) / rect.width) * 960
+    const y = ((e.clientY - rect.top) / rect.height) * 560
     setDragPositions((prev) => ({
       ...prev,
       [draggingRef.current!]: {
-        x: Math.max(40, Math.min(780, x)),
-        y: Math.max(30, Math.min(450, y)),
+        x: Math.max(50, Math.min(910, x)),
+        y: Math.max(36, Math.min(524, y)),
       },
     }))
   }
@@ -437,6 +516,37 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
 
   return (
     <div className="space-y-3">
+      {extractJob && (extractJob.status === 'running' || extractJob.status === 'queued') && (
+        <div className="rounded-lg border border-[#BCE8D7] bg-[#F2FBF7] px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#0B6E4F]">
+              <Tag variant="filled" color="success" className="m-0">
+                后台持久化运行中 · 刷新不中断
+              </Tag>
+              <span>{extractJob.message || '正在后台抽取知识图谱...'}</span>
+            </div>
+            <span className="font-mono text-xs font-semibold text-[#0D9468]">{extractJob.progress_pct}%</span>
+          </div>
+          <Progress
+            percent={extractJob.progress_pct}
+            status="active"
+            showInfo={false}
+            size="small"
+            strokeColor="#0D9468"
+            className="mt-1.5 mb-0"
+          />
+        </div>
+      )}
+      {extractJob && extractJob.status === 'failed' && (
+        <Alert
+          type="error"
+          showIcon
+          closable
+          onClose={() => setExtractJob(null)}
+          title="上次后台图谱抽取失败"
+          description={extractJob.error || extractJob.message}
+        />
+      )}
       {/* Unified Single-Row Enterprise Graph Toolbar */}
       <FilterToolbar
         className="mb-0"
@@ -524,76 +634,74 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
 
       {/* VIEW 1: INTERACTIVE GRAPH CANVAS */}
       {viewMode === 'canvas' && (
-        <div className="relative h-[calc(100vh-255px)] min-h-[520px] w-full overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
-          {/* Compact Type Filter Strip */}
+        <div className="relative flex h-[calc(100vh-255px)] min-h-[540px] w-full flex-col overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
+          {/* Non-overlapping Top Header Bar: Category Filters + Zoom Controls */}
           {entities.length > 0 && (
-            <div className="absolute left-3 top-3 z-20 flex max-w-[calc(100%-190px)] flex-wrap items-center gap-1 rounded-lg border border-[#EAECEF] bg-white/95 px-2.5 py-1.5 shadow-xs">
-              <Tag.CheckableTag
-                checked={filterType === ''}
-                onChange={() => setFilterType('')}
-                className="m-0 rounded text-[11px]"
-              >
-                全部 ({entities.length})
-              </Tag.CheckableTag>
-              {Object.entries(TYPE_STYLE).map(([k, v]) => {
-                const cnt = entities.filter((e) => e.entity_type === k).length
-                if (cnt === 0) return null
-                return (
-                  <Tag.CheckableTag
-                    key={k}
-                    checked={filterType === k}
-                    onChange={() => setFilterType(filterType === k ? '' : k)}
-                    className="m-0 inline-flex items-center gap-1 rounded text-[11px]"
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: v.color }} />
-                    {v.label} ({cnt})
-                  </Tag.CheckableTag>
-                )
-              })}
-            </div>
-          )}
-
-          {/* Compact Zoom Controls (Top-Right) */}
-          {entities.length > 0 && (
-            <div className="absolute right-3 top-3 z-20 flex items-center gap-0.5 rounded-lg border border-[#EAECEF] bg-white/95 p-1 shadow-xs">
-              <Tooltip title="缩小画布">
-                <Button
-                  size="small"
-                  type="text"
-                  icon={<ZoomOut className="h-3.5 w-3.5" />}
-                  onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
-                />
-              </Tooltip>
-              <span className="min-w-[38px] text-center font-mono text-[11px] text-[#646A73]">
-                {Math.round(zoom * 100)}%
-              </span>
-              <Tooltip title="放大画布">
-                <Button
-                  size="small"
-                  type="text"
-                  icon={<ZoomIn className="h-3.5 w-3.5" />}
-                  onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}
-                />
-              </Tooltip>
-              <Tooltip title="重置视图">
-                <Button
-                  size="small"
-                  type="text"
-                  icon={<Maximize2 className="h-3.5 w-3.5" />}
-                  onClick={() => {
-                    setZoom(1)
-                    setDragPositions({})
-                    setSelectedEntity('')
-                    setKeyword('')
-                    setFilterType('')
-                  }}
-                />
-              </Tooltip>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0F1F3] bg-[#FAFBFC] px-3 py-2">
+              <div className="flex flex-wrap items-center gap-1">
+                <Tag.CheckableTag
+                  checked={filterType === ''}
+                  onChange={() => setFilterType('')}
+                  className="m-0 rounded text-[11px]"
+                >
+                  全部 ({entities.length})
+                </Tag.CheckableTag>
+                {Object.entries(TYPE_STYLE).map(([k, v]) => {
+                  const cnt = entities.filter((e) => e.entity_type === k).length
+                  if (cnt === 0) return null
+                  return (
+                    <Tag.CheckableTag
+                      key={k}
+                      checked={filterType === k}
+                      onChange={() => setFilterType(filterType === k ? '' : k)}
+                      className="m-0 inline-flex items-center gap-1 rounded text-[11px]"
+                    >
+                      <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: v.color }} />
+                      {v.label} ({cnt})
+                    </Tag.CheckableTag>
+                  )
+                })}
+              </div>
+              <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-[#EAECEF] bg-white p-0.5">
+                <Tooltip title="缩小画布">
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<ZoomOut className="h-3.5 w-3.5" />}
+                    onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.15).toFixed(2)))}
+                  />
+                </Tooltip>
+                <span className="min-w-[38px] text-center font-mono text-[11px] text-[#646A73]">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <Tooltip title="放大画布">
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<ZoomIn className="h-3.5 w-3.5" />}
+                    onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.15).toFixed(2)))}
+                  />
+                </Tooltip>
+                <Tooltip title="重置视图">
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<Maximize2 className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      setZoom(1)
+                      setDragPositions({})
+                      setSelectedEntity('')
+                      setKeyword('')
+                      setFilterType('')
+                    }}
+                  />
+                </Tooltip>
+              </div>
             </div>
           )}
 
           {entities.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+            <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0D9468]">
                 <Network className="h-5 w-5" />
               </div>
@@ -639,12 +747,12 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
             </div>
           ) : (
             <div
-              className="relative h-full w-full overflow-auto bg-[radial-gradient(#E5E7EB_0.8px,transparent_0.8px)] [background-size:22px_22px]"
+              className="relative flex-1 w-full overflow-auto bg-[radial-gradient(#E5E7EB_0.8px,transparent_0.8px)] [background-size:22px_22px]"
               onClick={() => setSelectedEntity('')}
             >
               <svg
                 ref={svgRef}
-                viewBox="0 0 820 480"
+                viewBox="0 0 960 560"
                 className="h-full w-full select-none"
                 style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}
                 onPointerMove={handleSvgPointerMove}

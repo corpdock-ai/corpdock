@@ -75,6 +75,7 @@ func NewServer(
 		}
 	}
 	s.syncCustomDLPTermsFromDB(context.Background())
+	s.recoverStaleAsyncJobs()
 	mux := http.NewServeMux()
 
 	// Health, Metrics, Auth/Identity & Pluggable Module Space
@@ -207,6 +208,7 @@ func NewServer(
 	mux.HandleFunc("DELETE /api/v1/benchmarks/runs/{id}", s.handleDeleteBenchmarkRun)
 	mux.HandleFunc("GET /api/v1/benchmarks/compare", s.handleCompareBenchmarkRuns)
 	mux.HandleFunc("GET /api/v1/benchmarks/summary", s.handleBenchmarkSummary)
+	mux.HandleFunc("GET /api/v1/jobs", s.handleListAsyncJobs)
 
 	// Connectors 2.0 (Gateway preview + Policy + Stats), Read-Only SQL DataSources & Credentials 2.0
 	mux.HandleFunc("GET /api/v1/datasources", s.handleListDataSources)
@@ -293,6 +295,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/batch-tags", s.handleBatchTagKBDocs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/move", s.handleMoveKBDocs)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/graph/extract", s.handleExtractKBGraphV11)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/graph/extract/status", s.handleGetKBGraphExtractStatus)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/graph", s.handleGetKBGraphV11)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/graph/entities", s.handleCreateKBEntity)
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/graph/entities/{entId}", s.handleUpdateKBEntity)
@@ -463,6 +466,7 @@ func NewServer(
 	mux.HandleFunc("DELETE /api/v1/wikis/{id}", s.handleDeleteWikiSpace)
 	mux.HandleFunc("POST /api/v1/wikis/{id}/upload-code", s.handleUploadWikiCodeZip)
 	mux.HandleFunc("POST /api/v1/wikis/{id}/generate", s.handleGenerateWiki)
+	mux.HandleFunc("GET /api/v1/wikis/{id}/generate/status", s.handleGetWikiGenerateStatus)
 	mux.HandleFunc("GET /api/v1/wikis/{id}/pages", s.handleListWikiPages)
 	mux.HandleFunc("POST /api/v1/wikis/{id}/pages", s.handleCreateWikiPage)
 	mux.HandleFunc("GET /api/v1/wikis/{id}/pages/{pageId}", s.handleGetWikiPage)

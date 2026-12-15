@@ -9,6 +9,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -807,10 +808,16 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 						fused[idx].MatchType += "+graph"
 					}
 				} else {
+					if gh.Score < 0.55 {
+						gh.Score = 0.55
+					}
 					fused = append(fused, gh)
 					seenChunk[gh.ChunkID] = len(fused) - 1
 				}
 			}
+			// Re-sort after GraphRAG fusion so newly discovered 2-hop bridge chunks are NEVER truncated
+			// before entering the cross-encoder reranker pool!
+			sort.SliceStable(fused, func(i, j int) bool { return fused[i].Score > fused[j].Score })
 		}
 	}
 

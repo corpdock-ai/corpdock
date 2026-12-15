@@ -411,14 +411,26 @@ type WikiGenerateResult struct {
 	ModeUsed     string `json:"mode_used"`
 	PagesCreated int    `json:"pages_created"`
 	PagesUpdated int    `json:"pages_updated"`
-	PagesSkipped int    `json:"pages_skipped_human_lock"`
-	MermaidTotal int    `json:"mermaid_diagrams"`
-	DurationMs   int64  `json:"duration_ms"`
-	Note         string `json:"note"`
+	PagesSkipped   int    `json:"pages_skipped_human_lock"`
+	MermaidTotal   int    `json:"mermaid_diagrams"`
+	SyncedKBChunks int    `json:"synced_kb_chunks,omitempty"`
+	DurationMs     int64  `json:"duration_ms"`
+	Note           string `json:"note"`
 }
 
 // GenerateWiki runs the 2-stage Living Wiki pipeline for either a Knowledge Base ('kb') or Private Code Repo ('code').
 func (w *WikiEngine) GenerateWiki(ctx context.Context, spaceID string, force bool, granularity string) (*WikiGenerateResult, error) {
+	return w.GenerateWikiWithProgress(ctx, spaceID, force, granularity, nil)
+}
+
+// GenerateWikiWithProgress runs Living Wiki generation with live progress reporting and automatic KB vector sync.
+func (w *WikiEngine) GenerateWikiWithProgress(ctx context.Context, spaceID string, force bool, granularity string, onProgress func(pct int, stage, msg string)) (*WikiGenerateResult, error) {
+	report := func(pct int, stage, msg string) {
+		if onProgress != nil {
+			onProgress(pct, stage, msg)
+		}
+		_, _ = w.store.Pool.Exec(ctx, `UPDATE wiki_spaces SET progress_note=$2, updated_at=NOW() WHERE id=$1`, spaceID, msg)
+	}
 	start := time.Now()
 	var sp WikiSpace
 	var kbIDPtr *string
@@ -440,17 +452,28 @@ func (w *WikiEngine) GenerateWiki(ctx context.Context, spaceID string, force boo
 	}
 
 	_, _ = w.store.Pool.Exec(ctx, `UPDATE wiki_spaces SET status='generating', progress_note='正在分析源资料并规划 Wiki 目录结构...', updated_at=NOW() WHERE id=$1`, spaceID)
+	report(12, "planning", "正在分析源资料并规划 Wiki 章节目录与双向链接...")
 
 	var res *WikiGenerateResult
 	switch sp.SourceType {
 	case "code":
 		res, err = w.generateCodeDeepWiki(ctx, sp, force)
 	default:
-		res, err = w.generateKBWiki(ctx, sp, force)
+		res, err = w.generateKBWiki(ctx, sp, force, report)
 	}
 	if err != nil {
 		_, _ = w.store.Pool.Exec(ctx, `UPDATE wiki_spaces SET status='failed', progress_note=$2, updated_at=NOW() WHERE id=$1`, spaceID, err.Error())
 		return nil, err
+	}
+
+	// Sync generated Wiki synthesis pages back into the linked Knowledge Base as chunk_type='wiki_page'
+	// so RAG Hybrid Search + WikiBoostFactor (1.3x) genuinely benefits from the generated Wiki!
+	if sp.KBID != "" && w.knowledge != nil {
+		report(88, "syncing_rag", "正在将 Wiki 综合条目向量化同步至关联知识库（激活 1.3x 检索加权）...")
+		if synced, sErr := w.SyncSpaceToLinkedKB(ctx, sp.ID); sErr == nil && synced > 0 {
+			res.SyncedKBChunks = synced
+			res.Note += fmt.Sprintf(" · 已同步 %d 条 Wiki 向量切片至关联知识库", synced)
+		}
 	}
 	res.DurationMs = time.Since(start).Milliseconds()
 
@@ -462,6 +485,92 @@ func (w *WikiEngine) GenerateWiki(ctx context.Context, spaceID string, force boo
 		WHERE id=$1
 	`, spaceID, totalPages, res.Note)
 	return res, nil
+}
+
+// SyncSpaceToLinkedKB indexes a KB-linked Wiki space's pages into kb_chunks with chunk_type='wiki_page'
+// so RAG retrieval & WikiBoostFactor actively leverage Wiki cross-document syntheses and architecture maps.
+func (w *WikiEngine) SyncSpaceToLinkedKB(ctx context.Context, spaceID string) (int, error) {
+	if w == nil || w.store == nil || w.knowledge == nil {
+		return 0, nil
+	}
+	var spName string
+	var kbIDPtr *string
+	if err := w.store.Pool.QueryRow(ctx, `SELECT name, kb_id FROM wiki_spaces WHERE id=$1`, spaceID).Scan(&spName, &kbIDPtr); err != nil || kbIDPtr == nil || strings.TrimSpace(*kbIDPtr) == "" {
+		return 0, nil
+	}
+	kbID := strings.TrimSpace(*kbIDPtr)
+	var kbExists bool
+	if err := w.store.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM knowledge_bases WHERE id=$1)`, kbID).Scan(&kbExists); err != nil || !kbExists {
+		return 0, nil
+	}
+	pages, err := w.ListPages(ctx, spaceID)
+	if err != nil || len(pages) == 0 {
+		return 0, err
+	}
+
+	docID := "doc-wiki-" + sanitizeID(spaceID)
+	docTitle := "[Wiki] " + spName + ".md"
+	var combinedMD strings.Builder
+	texts := make([]string, 0, len(pages))
+	headings := make([]string, 0, len(pages))
+	for _, pg := range pages {
+		body := strings.TrimSpace(pg.ContentMD)
+		if body == "" {
+			continue
+		}
+		chunkText := fmt.Sprintf("# %s\n\n%s", pg.Title, body)
+		if len([]rune(chunkText)) > 3600 {
+			chunkText = string([]rune(chunkText)[:3600])
+		}
+		texts = append(texts, chunkText)
+		headings = append(headings, pg.Title)
+		fmt.Fprintf(&combinedMD, "%s\n\n---\n\n", chunkText)
+	}
+	if len(texts) == 0 {
+		return 0, nil
+	}
+
+	// Upsert virtual wiki_sync document so citations resolve cleanly to the Wiki space
+	combinedStr := combinedMD.String()
+	_, err = w.store.Pool.Exec(ctx, `
+		INSERT INTO kb_documents (id, kb_id, filename, doc_type, parser_used, raw_markdown, char_count, status, chunk_count, created_at)
+		VALUES ($1,$2,$3,'wiki_sync','corpdock:wiki-sync',$4,$5,'indexed',$6,NOW())
+		ON CONFLICT (id) DO UPDATE
+		SET filename=EXCLUDED.filename, raw_markdown=EXCLUDED.raw_markdown, char_count=EXCLUDED.char_count, status='indexed', chunk_count=EXCLUDED.chunk_count, parser_used='corpdock:wiki-sync'
+	`, docID, kbID, docTitle, combinedStr, len([]rune(combinedStr)), len(texts))
+	if err != nil {
+		return 0, err
+	}
+	_, _ = w.store.Pool.Exec(ctx, `DELETE FROM kb_chunks WHERE doc_id=$1`, docID)
+
+	kbCfg := w.knowledge.LoadKBConfig(ctx, kbID)
+	vecMap := map[int][]float32{}
+	if emb := w.knowledge.resolveEmbeddingForKB(ctx, kbCfg); emb != nil {
+		vecMap, _ = embedBatchedSafe(ctx, emb, texts, 24)
+	}
+	inserted := 0
+	for i, text := range texts {
+		cid := fmt.Sprintf("chk-wiki-%s-%02d", sanitizeID(spaceID), i+1)
+		metaJSON, _ := json.Marshal(map[string]any{"source": "living_wiki", "wiki_space_id": spaceID, "page_title": headings[i]})
+		if vec, ok := vecMap[i]; ok && len(vec) > 0 {
+			_, insErr := w.store.Pool.Exec(ctx, `
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, content, embedding, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,'wiki_page',$7,$8::vector,$9::jsonb,TRUE)
+			`, cid, kbID, docID, i, headings[i], "[Living Wiki] "+spName+" · "+headings[i], text, formatVector(vec), string(metaJSON))
+			if insErr == nil {
+				inserted++
+			}
+		} else {
+			_, insErr := w.store.Pool.Exec(ctx, `
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, content, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,'wiki_page',$7,$8::jsonb,TRUE)
+			`, cid, kbID, docID, i, headings[i], "[Living Wiki] "+spName+" · "+headings[i], text, string(metaJSON))
+			if insErr == nil {
+				inserted++
+			}
+		}
+	}
+	return inserted, nil
 }
 
 func (w *WikiEngine) buildChatModel(ctx context.Context) (*openai.ChatModel, string, bool) {
@@ -480,7 +589,7 @@ func (w *WikiEngine) buildChatModel(ctx context.Context) (*openai.ChatModel, str
 	return cm, modelID, true
 }
 
-func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force bool) (*WikiGenerateResult, error) {
+func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force bool, report func(int, string, string)) (*WikiGenerateResult, error) {
 	if sp.KBID == "" {
 		return nil, fmt.Errorf("该 Wiki 空间尚未绑定知识库")
 	}
@@ -490,7 +599,7 @@ func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force boo
 		MD       string
 		Summary  string
 	}
-	rows, err := w.store.Pool.Query(ctx, `SELECT id, filename, raw_markdown, COALESCE(summary,'') FROM kb_documents WHERE kb_id=$1 ORDER BY created_at ASC`, sp.KBID)
+	rows, err := w.store.Pool.Query(ctx, `SELECT id, filename, raw_markdown, COALESCE(summary,'') FROM kb_documents WHERE kb_id=$1 AND COALESCE(doc_type,'document') <> 'wiki_sync' ORDER BY created_at ASC`, sp.KBID)
 	if err != nil {
 		return nil, err
 	}
@@ -596,8 +705,12 @@ func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force boo
 	}
 
 	res := &WikiGenerateResult{SpaceID: sp.ID, SourceType: "kb", ModeUsed: modeUsed}
+	if report != nil {
+		report(24, "writing_pages", fmt.Sprintf("目录规划完成，正在并发撰写 %d 个 Wiki 页面与 Mermaid 架构图...", len(plan)))
+	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
+	var completedPages int
 	sem := make(chan struct{}, 3)
 	for idx, pp := range plan {
 		wg.Add(1)
@@ -605,6 +718,16 @@ func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force boo
 		go func(idx int, pp plannedWikiPage) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			defer func() {
+				if report != nil {
+					mu.Lock()
+					completedPages++
+					done := completedPages
+					mu.Unlock()
+					pct := 25 + int(float64(done)/float64(max(1, len(plan)))*58)
+					report(pct, "writing_pages", fmt.Sprintf("已完成 %d/%d 页撰写：《%s》", done, len(plan), pp.Title))
+				}
+			}()
 			slug := makeWikiSlug(pp.Slug)
 			if idx == 0 {
 				slug = "overview"
@@ -930,6 +1053,11 @@ func (w *WikiEngine) SavePageEdit(ctx context.Context, spaceID, pageID, title, s
 	if err != nil {
 		return nil, err
 	}
+	go func(sid string) {
+		sCtx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		_, _ = w.SyncSpaceToLinkedKB(sCtx, sid)
+	}(spaceID)
 	return w.GetPage(ctx, spaceID, pageID)
 }
 

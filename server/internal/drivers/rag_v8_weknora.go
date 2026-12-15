@@ -427,7 +427,7 @@ func ExtractKnowledgeGraphDeterministic(kbID, docID, filename, md string) ([]KGE
 		// 1. Headings -> policy/section nodes linked to document
 		if strings.HasPrefix(line, "#") {
 			h := strings.TrimSpace(strings.TrimLeft(line, "#"))
-			h = strings.TrimLeft(h, "0123456789.、一二三四五六七八九十 ")
+			h = strings.TrimLeft(h, "0123456789.、)）(（一二三四五六七八九十 ")
 			if h != "" && len([]rune(h)) <= 32 {
 				addEntity(h, "section", "章节主题")
 				addRel(docEntity, "包含章节", h, line)

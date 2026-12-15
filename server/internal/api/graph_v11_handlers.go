@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -23,6 +24,7 @@ func (s *Server) handleExtractKBGraphV11(w http.ResponseWriter, r *http.Request)
 	var body struct {
 		Mode               string `json:"mode"` // llm | rule | lightrag
 		CustomInstructions string `json:"custom_instructions"`
+		Async              bool   `json:"async"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
@@ -30,7 +32,32 @@ func (s *Server) handleExtractKBGraphV11(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "pgvector engine required"})
 		return
 	}
-	res, err := pgk.ExtractKBGraphV11(r.Context(), kbID, strings.TrimSpace(body.Mode), body.CustomInstructions)
+	mode := strings.TrimSpace(body.Mode)
+	if body.Async {
+		p := PrincipalFromContext(r.Context())
+		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "graph_extract", kbID, p.DisplayName, "queued", "已在后台启动知识图谱抽取任务（刷新页面不影响执行）...")
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if !attached {
+			go func(jobID, targetKB, reqMode, customInst string) {
+				bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+				defer cancel()
+				res, runErr := pgk.ExtractKBGraphV11WithProgress(bgCtx, targetKB, reqMode, customInst, func(pct int, stage, msg string) {
+					s.updateAsyncJobProgress(jobID, pct, stage, msg)
+				})
+				s.finishAsyncJob(jobID, res, runErr)
+			}(job.ID, kbID, mode, body.CustomInstructions)
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"async":    true,
+			"attached": attached,
+			"job":      job,
+		})
+		return
+	}
+	res, err := pgk.ExtractKBGraphV11(r.Context(), kbID, mode, body.CustomInstructions)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
@@ -39,6 +66,23 @@ func (s *Server) handleExtractKBGraphV11(w http.ResponseWriter, r *http.Request)
 		"mode": res.ModeUsed, "entities": res.EntitiesCount, "relations": res.RelationsCount, "duration_ms": res.DurationMs,
 	})
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleGetKBGraphExtractStatus(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库图谱状态"})
+		return
+	}
+	job, ok := s.getLatestAsyncJob(r.Context(), "graph_extract", kbID)
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{"running": false, "job": nil})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"running": job.Status == "running" || job.Status == "queued",
+		"job":     job,
+	})
 }
 
 func (s *Server) handleGetKBGraphV11(w http.ResponseWriter, r *http.Request) {

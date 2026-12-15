@@ -10,6 +10,7 @@ import {
   Input,
   Modal,
   Popover,
+  Progress,
   Segmented,
   Select,
   Space,
@@ -230,11 +231,74 @@ export default function WikiPage({
     loadSpaces().catch(() => {})
   }, [embeddedKbId])
 
+  const [genJob, setGenJob] = useState<{
+    id: string
+    status: string
+    progress_pct: number
+    stage: string
+    message: string
+    error?: string
+    result?: {
+      pages_created?: number
+      pages_updated?: number
+      synced_kb_chunks?: number
+      note?: string
+    }
+  } | null>(null)
+  const wikiPollRef = useRef<number | null>(null)
+
+  function stopWikiPolling() {
+    if (wikiPollRef.current !== null) {
+      window.clearInterval(wikiPollRef.current)
+      wikiPollRef.current = null
+    }
+  }
+
+  async function pollWikiStatus(spaceId: string, notifyOnFinish: boolean) {
+    if (!spaceId) return
+    try {
+      const st = await apiJSON<{ running: boolean; job: any }>(`/api/v1/wikis/${spaceId}/generate/status`)
+      if (!st.job) {
+        setGenJob(null)
+        setGenerating(false)
+        stopWikiPolling()
+        return
+      }
+      setGenJob(st.job)
+      if (st.running) {
+        setGenerating(true)
+        if (wikiPollRef.current === null) {
+          wikiPollRef.current = window.setInterval(() => {
+            pollWikiStatus(spaceId, true)
+          }, 1500)
+        }
+      } else {
+        setGenerating(false)
+        stopWikiPolling()
+        if (notifyOnFinish) {
+          if (st.job.status === 'completed') {
+            const res = st.job.result || {}
+            notify(res.note || `Wiki 后台生成完成：新建 ${res.pages_created ?? 0} 页 · 更新 ${res.pages_updated ?? 0} 页`)
+            await loadSpaces(spaceId)
+            await loadPages(spaceId)
+            await runLint(spaceId)
+          } else if (st.job.status === 'failed') {
+            notify(`Wiki 后台生成失败：${st.job.error || st.job.message || '未知错误'}`)
+          }
+        }
+      }
+    } catch {}
+  }
+
   useEffect(() => {
+    stopWikiPolling()
+    setGenJob(null)
     if (!activeSpaceId) return
     setEditing(false)
     loadPages(activeSpaceId).catch(() => {})
     runLint(activeSpaceId).catch(() => {})
+    pollWikiStatus(activeSpaceId, false).catch(() => {})
+    return () => stopWikiPolling()
   }, [activeSpaceId])
 
   useEffect(() => {
@@ -302,23 +366,36 @@ export default function WikiPage({
     setGenerating(true)
     try {
       const res = await apiJSON<{
-        mode_used: string
-        pages_created: number
-        pages_updated: number
-        pages_skipped_human_lock: number
-        mermaid_diagrams: number
-        note: string
+        async?: boolean
+        attached?: boolean
+        job?: any
+        mode_used?: string
+        pages_created?: number
+        pages_updated?: number
+        pages_skipped_human_lock?: number
+        mermaid_diagrams?: number
+        note?: string
       }>(`/api/v1/wikis/${activeSpaceId}/generate`, {
         method: 'POST',
-        body: JSON.stringify({ force: forceOverwrite, granularity }),
+        body: JSON.stringify({ force: forceOverwrite, granularity, async: true }),
       })
+      if (res.async && res.job) {
+        setGenJob(res.job)
+        notify(res.attached ? '已接入正在后台运行的 Wiki 合成任务（刷新页面不中断）' : '已启动后台 Wiki 合成任务（刷新或切换页面不影响执行）')
+        stopWikiPolling()
+        const sid = activeSpaceId
+        wikiPollRef.current = window.setInterval(() => {
+          pollWikiStatus(sid, true)
+        }, 1500)
+        return
+      }
       notify(res.note || `生成完成：新建 ${res.pages_created} 页 · 更新 ${res.pages_updated} 页`)
       await loadSpaces(activeSpaceId)
       await loadPages(activeSpaceId)
       await runLint(activeSpaceId)
+      setGenerating(false)
     } catch (e: any) {
       notify(`生成失败：${e?.message || e}`)
-    } finally {
       setGenerating(false)
     }
   }
@@ -415,19 +492,28 @@ export default function WikiPage({
         }),
       })
       await loadSpaces(created.id)
-      const gen = await apiJSON<{ pages_created: number; pages_updated: number; mermaid_diagrams: number }>(
+      const gen = await apiJSON<{ async?: boolean; job?: any; pages_created?: number }>(
         `/api/v1/wikis/${created.id}/generate`,
         {
           method: 'POST',
-          body: JSON.stringify({ granularity, force_overwrite: false }),
+          body: JSON.stringify({ granularity, force: false, async: true }),
         },
       )
+      if (gen.async && gen.job) {
+        setGenJob(gen.job)
+        notify('已为本知识库创建空间并启动后台 Wiki 合成（刷新不中断）')
+        stopWikiPolling()
+        wikiPollRef.current = window.setInterval(() => {
+          pollWikiStatus(created.id, true)
+        }, 1500)
+        return
+      }
       await loadPages(created.id)
       await runLint(created.id)
-      notify(`已为本知识库创建并生成 ${gen.pages_created} 篇 Wiki 文档`)
+      notify(`已为本知识库创建并生成 ${gen.pages_created ?? 0} 篇 Wiki 文档`)
+      setGenerating(false)
     } catch (e: any) {
       notify('创建 Wiki 失败：' + (e?.message || '请稍后重试'))
-    } finally {
       setGenerating(false)
     }
   }
@@ -574,6 +660,40 @@ export default function WikiPage({
               />
             </Space>
           )}
+        </div>
+      )}
+
+      {genJob && (genJob.status === 'running' || genJob.status === 'queued') && (
+        <div className="border-b border-[#BCE8D7] bg-[#F2FBF7] px-5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-[#0B6E4F]">
+              <Tag variant="filled" color="success" className="m-0">
+                后台持久化生成中 · 刷新不中断
+              </Tag>
+              <span>{genJob.message || '正在后台规划并撰写 Living Wiki 页面...'}</span>
+            </div>
+            <span className="font-mono text-xs font-semibold text-[#0D9468]">{genJob.progress_pct}%</span>
+          </div>
+          <Progress
+            percent={genJob.progress_pct}
+            status="active"
+            showInfo={false}
+            size="small"
+            strokeColor="#0D9468"
+            className="mt-1 mb-0"
+          />
+        </div>
+      )}
+      {genJob && genJob.status === 'failed' && (
+        <div className="px-5 pt-2">
+          <Alert
+            type="error"
+            showIcon
+            closable
+            onClose={() => setGenJob(null)}
+            title="上次后台 Wiki 生成失败"
+            description={genJob.error || genJob.message}
+          />
         </div>
       )}
 
@@ -1145,6 +1265,14 @@ export default function WikiPage({
                           return ''
                         }}
                         components={{
+                          pre({ children, ...props }) {
+                            const child: any = Array.isArray(children) ? children[0] : children
+                            const cls = String(child?.props?.className || '')
+                            if (/language-mermaid/i.test(cls)) {
+                              return <div className="my-4">{children}</div>
+                            }
+                            return <pre {...props}>{children}</pre>
+                          },
                           code({ className, children, ...props }) {
                             const match = /language-(\w+)/.exec(className || '')
                             const codeStr = String(children).replace(/\n$/, '')
@@ -1184,7 +1312,12 @@ export default function WikiPage({
                           },
                         }}
                       >
-                        {preprocessWikiLinks(activePage.content_md)}
+                        {preprocessWikiLinks(
+                          (activePage.content_md || '').replace(
+                            new RegExp(`^#\\s+${activePage.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\n+`),
+                            '',
+                          ),
+                        )}
                       </ReactMarkdown>
                     </article>
 
