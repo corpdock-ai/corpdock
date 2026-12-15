@@ -1634,7 +1634,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				resultStr := outs[i].resStr
 				resultMeta := outs[i].resMeta
 				if cits, ok := resultMeta["citations"].([]map[string]any); ok && len(cits) > 0 {
-					turnCitations = cits
+					turnCitations = mergeTurnCitations(turnCitations, cits)
 				}
 				tStatus := "ok"
 				toolOK := true
@@ -1782,7 +1782,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			tDurMS := time.Since(tStart).Milliseconds()
 			tCancel()
 			if cits, ok := resultMeta["citations"].([]map[string]any); ok && len(cits) > 0 {
-				turnCitations = cits
+				turnCitations = mergeTurnCitations(turnCitations, cits)
 			}
 			tStatus := "ok"
 			toolOK := true
@@ -2392,12 +2392,33 @@ func (e *EinoAgentEngine) executeTool(
 		if len(req.ScopedKBIDs) > 0 {
 			effectiveKBs = req.ScopedKBIDs
 		}
+		if len(req.ScopedDocIDs) > 0 {
+			allowed := false
+			for _, sd := range req.ScopedDocIDs {
+				if strings.TrimSpace(sd) == strings.TrimSpace(docID) {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
+				return "当前对话已通过 @资料 限定指定文档范围，无法读取范围外文档。", map[string]any{"ok": false}
+			}
+		}
 		fname, total, text, err := pgk.ReadDocumentScoped(ctx, docID, userDepts, effectiveKBs, startChunk, maxChunks)
 		if err != nil {
 			return err.Error(), map[string]any{"ok": false}
 		}
+		readCits := []map[string]any{{
+			"index":       1,
+			"chunk_id":    fmt.Sprintf("docread:%s:%d", docID, startChunk),
+			"document_id": docID,
+			"title":       fname,
+			"content":     truncateRuneStr(text, 480),
+			"score":       1.0,
+			"match_type":  "read_doc",
+		}}
 		return fmt.Sprintf("《%s》(doc_id=%s, 共 %d 切片，本次读取从 #%d 起):\n\n%s", fname, docID, total, startChunk, text), map[string]any{
-			"ok": true, "doc_id": docID, "filename": fname, "total_chunks": total,
+			"ok": true, "doc_id": docID, "filename": fname, "total_chunks": total, "citations": readCits,
 		}
 
 	case "kb_graph_query":
@@ -2464,9 +2485,9 @@ func (e *EinoAgentEngine) executeTool(
 		we := NewWikiEngine(e.store, e.vault, pgk, e.sandbox, e.cfg.SandboxImage, e.objectStore)
 		spID, _ := args["space_id"].(string)
 		pgID, _ := args["page_id"].(string)
-		pg, err := we.GetPage(ctx, spID, pgID)
+		pg, err := we.GetPageScoped(ctx, spID, pgID, userDepts)
 		if err != nil {
-			return "未找到该 Wiki 页面: " + err.Error(), map[string]any{"ok": false}
+			return "未找到该 Wiki 页面或当前部门无权访问: " + err.Error(), map[string]any{"ok": false}
 		}
 		return fmt.Sprintf("# %s (space=%s, rev=v%d)\n\n%s", pg.Title, pg.SpaceID, pg.Revision, pg.ContentMD), map[string]any{
 			"ok": true, "space_id": pg.SpaceID, "page_id": pg.ID, "revision": pg.Revision,
@@ -2487,6 +2508,7 @@ func (e *EinoAgentEngine) executeTool(
 			useHyDE := ag.EnableHyDE
 			resp, err := pgk.AdvancedSearch(ctx, AdvancedSearchRequest{
 				Query:          rewrittenQ,
+				OriginalQuery:  req.Prompt,
 				UserDeptIDs:    userDepts,
 				KBIDs:          effectiveKBs,
 				DocIDs:         req.ScopedDocIDs,
@@ -3011,4 +3033,47 @@ func firstOrDefault(list []string, def string) string {
 		return list[0]
 	}
 	return def
+}
+
+// mergeTurnCitations merges citations emitted across multiple tool calls within the same Agent turn
+// (e.g., two kb_search calls or kb_grep_chunks + kb_read_doc) without dropping earlier sources,
+// deduplicating by chunk_id / document_id and re-indexing sequentially 1..N (capped at 12).
+func mergeTurnCitations(existing, incoming []map[string]any) []map[string]any {
+	const maxTurnCitations = 12
+	if len(incoming) == 0 {
+		return existing
+	}
+	seen := make(map[string]bool, len(existing)+len(incoming))
+	out := make([]map[string]any, 0, min(maxTurnCitations, len(existing)+len(incoming)))
+	keyOf := func(m map[string]any) string {
+		if cid, _ := m["chunk_id"].(string); cid != "" {
+			return "c:" + cid
+		}
+		did, _ := m["document_id"].(string)
+		title, _ := m["title"].(string)
+		return "d:" + did + ":" + title
+	}
+	appendItem := func(m map[string]any) {
+		if len(out) >= maxTurnCitations {
+			return
+		}
+		k := keyOf(m)
+		if seen[k] {
+			return
+		}
+		seen[k] = true
+		cp := make(map[string]any, len(m)+1)
+		for mk, mv := range m {
+			cp[mk] = mv
+		}
+		cp["index"] = len(out) + 1
+		out = append(out, cp)
+	}
+	for _, m := range existing {
+		appendItem(m)
+	}
+	for _, m := range incoming {
+		appendItem(m)
+	}
+	return out
 }

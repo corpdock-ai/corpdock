@@ -436,7 +436,28 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	// 3. Pick engine by per-KB rules
 	if selectedEngine == "simple" {
 		switch ext {
-		case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
+		case "md", "markdown", "txt", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
+			return &ParseRichResult{
+				Markdown:   DecodeTextBytesToUTF8(data),
+				EngineUsed: "simple",
+				Trace: ParseTrace{
+					RequestedEngine: "simple",
+					ActualEngine:    "simple",
+					DurationMs:      time.Since(started).Milliseconds(),
+				},
+			}, nil
+		case "csv", "tsv":
+			if csvMD, ok := ParseCSVToMarkdown(data); ok {
+				return &ParseRichResult{
+					Markdown:   csvMD,
+					EngineUsed: "corpdock:csv-table",
+					Trace: ParseTrace{
+						RequestedEngine: "simple",
+						ActualEngine:    "corpdock:csv-table",
+						DurationMs:      time.Since(started).Milliseconds(),
+					},
+				}, nil
+			}
 			return &ParseRichResult{
 				Markdown:   DecodeTextBytesToUTF8(data),
 				EngineUsed: "simple",
@@ -450,13 +471,25 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			_, htmlMD := CleanHTMLToMarkdown(DecodeTextBytesToUTF8(data))
 			return &ParseRichResult{
 				Markdown:   htmlMD,
-				EngineUsed: "simple",
+				EngineUsed: "corpdock:html-markdown",
 				Trace: ParseTrace{
 					RequestedEngine: "simple",
-					ActualEngine:    "simple",
+					ActualEngine:    "corpdock:html-markdown",
 					DurationMs:      time.Since(started).Milliseconds(),
 				},
 			}, nil
+		case "epub":
+			if epubMD, ok := ParseEPUBToMarkdown(data); ok {
+				return &ParseRichResult{
+					Markdown:   epubMD,
+					EngineUsed: "corpdock:epub-reader",
+					Trace: ParseTrace{
+						RequestedEngine: "simple",
+						ActualEngine:    "corpdock:epub-reader",
+						DurationMs:      time.Since(started).Milliseconds(),
+					},
+				}, nil
+			}
 		}
 		selectedEngine = "builtin"
 	}
@@ -509,6 +542,18 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				md = xmMD
 				engineUsed = "corpdock:xmind-outline"
 				trace.ActualEngine = "corpdock:xmind-outline"
+			}
+		case "csv", "tsv":
+			if csvMD, ok := ParseCSVToMarkdown(data); ok {
+				md = csvMD
+				engineUsed = "corpdock:csv-table"
+				trace.ActualEngine = "corpdock:csv-table"
+			}
+		case "epub":
+			if epubMD, ok := ParseEPUBToMarkdown(data); ok {
+				md = epubMD
+				engineUsed = "corpdock:epub-reader"
+				trace.ActualEngine = "corpdock:epub-reader"
 			}
 		case "html", "htm":
 			if decoded := DecodeTextBytesToUTF8(data); strings.TrimSpace(decoded) != "" {

@@ -436,9 +436,9 @@ func FetchWebPageMarkdown(ctx context.Context, rawURL string, offset, maxChars i
 
 	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 	ct := strings.ToLower(resp.Header.Get("Content-Type"))
-	content := string(bodyBytes)
+	content := DecodeTextBytesToUTF8(bodyBytes)
 	if strings.Contains(ct, "html") || strings.Contains(strings.ToLower(content[:min(512, len(content))]), "<html") {
-		title, content = CleanHTMLToMarkdown(content)
+		title, content = CleanWebPageToMarkdown(content, rawURL)
 	}
 	runes := []rune(strings.TrimSpace(content))
 	totalChars = len(runes)

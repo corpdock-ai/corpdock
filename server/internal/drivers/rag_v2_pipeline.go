@@ -333,13 +333,37 @@ func (r *CompositeReranker) resolveChatModelForRerank(ctx context.Context, expli
 	return "", "", "", false
 }
 
+var (
+	reRerankDataURI     = regexp.MustCompile(`data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+`)
+	reRerankMDImg       = regexp.MustCompile(`!\[([^\]]*)\]\([^)]+\)`)
+	reRerankMDLink      = regexp.MustCompile(`\[([^\]]+)\]\((?:https?://|/api/v1/storage/)[^)]+\)`)
+	reRerankTableBorder = regexp.MustCompile(`(?m)^\s*\|?(?:\s*:?-{3,}:?\s*\|)+\s*$`)
+	reRerankMultiSpace  = regexp.MustCompile(`[ \t]{2,}`)
+)
+
+// cleanTextForRerank implements WeKnora PluginRerank-style passage cleaning before sending text
+// to cross-encoder rerankers (BGE-Reranker-v2-M3 / Qwen3-Reranker): strips base64 URIs, long URLs,
+// and Markdown table borders while keeping link labels, headings, and document content.
+func cleanTextForRerank(content string) string {
+	s := reRerankDataURI.ReplaceAllString(content, "")
+	s = reRerankMDImg.ReplaceAllString(s, "$1")
+	s = reRerankMDLink.ReplaceAllString(s, "$1")
+	s = reRerankTableBorder.ReplaceAllString(s, "")
+	s = reRerankMultiSpace.ReplaceAllString(s, " ")
+	s = strings.TrimSpace(s)
+	if s == "" {
+		s = strings.TrimSpace(content)
+	}
+	return truncateRuneStr(s, 1200)
+}
+
 func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query string, candidates []core.RerankCandidate) (map[int]float64, error) {
 	if err := security.ValidateServiceEndpointURL(baseURL); err != nil {
 		return nil, err
 	}
 	docs := make([]string, len(candidates))
 	for i, c := range candidates {
-		docs[i] = truncateRuneStr(c.Text, 1200)
+		docs[i] = cleanTextForRerank(c.Text)
 	}
 	endpoint := strings.TrimRight(baseURL, "/")
 	if !strings.HasSuffix(endpoint, "/rerank") {

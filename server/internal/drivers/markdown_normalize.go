@@ -3,12 +3,14 @@ package drivers
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -375,4 +377,211 @@ func ParseXMindToMarkdown(data []byte) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// ParseCSVToMarkdown converts UTF-8/GBK CSV/TSV files into a structured GFM Markdown table
+// using Go stdlib encoding/csv so ChunkerV2 automatically preserves column headers across chunks
+// and the PC Document Preview Drawer renders crisp tables instead of raw comma-separated lines.
+func ParseCSVToMarkdown(data []byte) (string, bool) {
+	decoded := strings.TrimPrefix(DecodeTextBytesToUTF8(data), "\uFEFF")
+	decoded = strings.TrimSpace(strings.ReplaceAll(decoded, "\r\n", "\n"))
+	if decoded == "" {
+		return "", false
+	}
+	firstLine := decoded
+	if idx := strings.IndexByte(decoded, '\n'); idx > 0 {
+		firstLine = decoded[:idx]
+	}
+	comma := ','
+	if strings.Count(firstLine, "\t") > strings.Count(firstLine, ",") && strings.Count(firstLine, "\t") >= strings.Count(firstLine, ";") {
+		comma = '\t'
+	} else if strings.Count(firstLine, ";") > strings.Count(firstLine, ",") && strings.Count(firstLine, ",") == 0 {
+		comma = ';'
+	}
+	r := csv.NewReader(strings.NewReader(decoded))
+	r.Comma = comma
+	r.LazyQuotes = true
+	r.FieldsPerRecord = -1
+	r.TrimLeadingSpace = true
+
+	const maxCSVRows = 2000
+	var rows [][]string
+	maxCols := 0
+	for len(rows) < maxCSVRows {
+		rec, err := r.Read()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			continue
+		}
+		nonEmpty := false
+		for i := range rec {
+			rec[i] = strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(rec[i], "|", "\\|"), "\n", " "))
+			if rec[i] != "" {
+				nonEmpty = true
+			}
+		}
+		if !nonEmpty {
+			continue
+		}
+		if len(rec) > maxCols {
+			maxCols = len(rec)
+		}
+		rows = append(rows, rec)
+	}
+	if len(rows) == 0 || maxCols < 2 {
+		return "", false
+	}
+	if maxCols > 32 {
+		maxCols = 32
+	}
+	padRow := func(rec []string) []string {
+		out := make([]string, maxCols)
+		for i := 0; i < maxCols; i++ {
+			if i < len(rec) {
+				out[i] = rec[i]
+			}
+		}
+		return out
+	}
+	var sb strings.Builder
+	hdr := padRow(rows[0])
+	sb.WriteString("| " + strings.Join(hdr, " | ") + " |\n")
+	seps := make([]string, maxCols)
+	for i := range seps {
+		seps[i] = "---"
+	}
+	sb.WriteString("| " + strings.Join(seps, " | ") + " |\n")
+	for _, rec := range rows[1:] {
+		sb.WriteString("| " + strings.Join(padRow(rec), " | ") + " |\n")
+	}
+	return strings.TrimSpace(sb.String()), true
+}
+
+// ParseEPUBToMarkdown extracts an EPUB e-book (.epub) in OPF spine reading order into clean
+// structured Markdown using stdlib archive/zip + encoding/xml + html-to-markdown/v2.
+func ParseEPUBToMarkdown(data []byte) (string, bool) {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return "", false
+	}
+	fileByName := make(map[string]*zip.File, len(zr.File))
+	for _, f := range zr.File {
+		fileByName[path.Clean(strings.TrimPrefix(f.Name, "/"))] = f
+	}
+	readZipEntry := func(p string) ([]byte, bool) {
+		f := fileByName[path.Clean(strings.TrimPrefix(p, "/"))]
+		if f == nil {
+			return nil, false
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, false
+		}
+		defer rc.Close()
+		b, err := io.ReadAll(io.LimitReader(rc, 8<<20))
+		if err != nil {
+			return nil, false
+		}
+		return b, true
+	}
+
+	var bookTitle string
+	var chapterPaths []string
+
+	// 1. Follow META-INF/container.xml -> OPF manifest + spine order
+	if contBytes, ok := readZipEntry("META-INF/container.xml"); ok {
+		var cont struct {
+			Rootfiles []struct {
+				FullPath string `xml:"full-path,attr"`
+			} `xml:"rootfiles>rootfile"`
+		}
+		if xml.Unmarshal(contBytes, &cont) == nil && len(cont.Rootfiles) > 0 {
+			opfPath := path.Clean(cont.Rootfiles[0].FullPath)
+			opfDir := path.Dir(opfPath)
+			if opfBytes, ok := readZipEntry(opfPath); ok {
+				var opf struct {
+					Metadata struct {
+						Title string `xml:"title"`
+					} `xml:"metadata"`
+					Manifest struct {
+						Items []struct {
+							ID        string `xml:"id,attr"`
+							Href      string `xml:"href,attr"`
+							MediaType string `xml:"media-type,attr"`
+						} `xml:"item"`
+					} `xml:"manifest"`
+					Spine struct {
+						Itemrefs []struct {
+							IDRef string `xml:"idref,attr"`
+						} `xml:"itemref"`
+					} `xml:"spine"`
+				}
+				if xml.Unmarshal(opfBytes, &opf) == nil {
+					bookTitle = strings.TrimSpace(opf.Metadata.Title)
+					hrefByID := make(map[string]string, len(opf.Manifest.Items))
+					for _, it := range opf.Manifest.Items {
+						if it.ID != "" && it.Href != "" {
+							full := it.Href
+							if opfDir != "." && opfDir != "" {
+								full = path.Join(opfDir, it.Href)
+							}
+							hrefByID[it.ID] = path.Clean(full)
+						}
+					}
+					for _, ref := range opf.Spine.Itemrefs {
+						if hp, ok := hrefByID[ref.IDRef]; ok {
+							chapterPaths = append(chapterPaths, hp)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// 2. Fallback: sorted XHTML/HTML files if container/OPF is missing
+	if len(chapterPaths) == 0 {
+		for name := range fileByName {
+			low := strings.ToLower(name)
+			if strings.HasSuffix(low, ".xhtml") || strings.HasSuffix(low, ".html") || strings.HasSuffix(low, ".htm") {
+				chapterPaths = append(chapterPaths, name)
+			}
+		}
+		sort.Strings(chapterPaths)
+	}
+	if len(chapterPaths) == 0 {
+		return "", false
+	}
+
+	var sb strings.Builder
+	if bookTitle != "" {
+		fmt.Fprintf(&sb, "# %s\n\n", bookTitle)
+	}
+	const maxChapters = 200
+	rendered := 0
+	for _, cp := range chapterPaths {
+		if rendered >= maxChapters {
+			break
+		}
+		raw, ok := readZipEntry(cp)
+		if !ok || len(raw) == 0 {
+			continue
+		}
+		_, chMD := CleanHTMLToMarkdown(DecodeTextBytesToUTF8(raw))
+		chMD = strings.TrimSpace(chMD)
+		if chMD == "" {
+			continue
+		}
+		if rendered > 0 {
+			sb.WriteString("\n\n")
+		}
+		sb.WriteString(chMD)
+		rendered++
+	}
+	out := strings.TrimSpace(sb.String())
+	if out == "" {
+		return "", false
+	}
+	return out, true
 }

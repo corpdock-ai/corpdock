@@ -996,6 +996,21 @@ func (w *WikiEngine) GetPage(ctx context.Context, spaceID, pageID string) (*Wiki
 	return nil, fmt.Errorf("wiki page not found")
 }
 
+// GetPageScoped enforces department RBAC (wiki_spaces.allowed_dept_ids && userDeptIDs)
+// before reading a Living Wiki page inside Agent tool calls (prevents cross-department IDOR).
+func (w *WikiEngine) GetPageScoped(ctx context.Context, spaceID, pageID string, userDeptIDs []string) (*WikiPage, error) {
+	if len(userDeptIDs) == 0 {
+		userDeptIDs = []string{"dept-root"}
+	}
+	var allowed bool
+	if err := w.store.Pool.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM wiki_spaces WHERE id = $1 AND allowed_dept_ids && $2::text[])
+	`, strings.TrimSpace(spaceID), userDeptIDs).Scan(&allowed); err != nil || !allowed {
+		return nil, fmt.Errorf("wiki page not found or access denied for current department")
+	}
+	return w.GetPage(ctx, spaceID, pageID)
+}
+
 // SearchWikiScoped lets Eino Agents search Living Wiki pages respecting department RBAC.
 func (w *WikiEngine) SearchWikiScoped(ctx context.Context, query string, userDeptIDs []string, limit int) ([]WikiPage, error) {
 	if limit <= 0 {

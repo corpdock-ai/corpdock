@@ -33,6 +33,7 @@ type RAGPluginSettings struct {
 // AdvancedSearchRequest supports WeKnora-grade retrieval tuning & diagnostics.
 type AdvancedSearchRequest struct {
 	Query               string   `json:"query"`
+	OriginalQuery       string   `json:"original_query,omitempty"`
 	DeptID              string   `json:"dept_id,omitempty"`
 	UserDeptIDs         []string `json:"user_dept_ids"`
 	KBIDs               []string `json:"kb_ids"`
@@ -754,6 +755,9 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	// 3. Weighted RRF Fusion + Optional 2-Hop GraphRAG Fusion + FAQ Boost + Negative-Question Anti-Match Filter
 	fused := FuseRRF(vecHits, kwHits, req.VectorWeight, req.KeywordWeight, req.FAQBoost)
 	fused = p.filterNegativeFAQHits(ctx, q, fused)
+	if oq := strings.TrimSpace(req.OriginalQuery); oq != "" && oq != q {
+		fused = p.filterNegativeFAQHits(ctx, oq, fused)
+	}
 
 	graphUsed := false
 	var graphPaths []GraphPathEdge

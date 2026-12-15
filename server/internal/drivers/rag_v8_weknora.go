@@ -1,18 +1,21 @@
 package drivers
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html"
+	nurl "net/url"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 	"unicode"
 
+	readability "codeberg.org/readeck/go-readability/v2"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/base"
 	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/commonmark"
@@ -92,13 +95,80 @@ func BuildFAQEmbeddingText(stdQ string, similarQs []string, answers []string) st
 	return b.String()
 }
 
+var faqNegStopwords = map[string]bool{
+	"如何": true, "怎么": true, "怎样": true, "怎么能": true, "请问": true, "什么": true,
+	"为什么": true, "可以": true, "能否": true, "帮我": true, "一下": true, "一下吧": true,
+	"一下吗": true, "怎么弄": true, "怎么办": true, "怎么搞": true, "哪里": true, "在哪": true,
+	"多少": true, "怎么算": true, "有没有": true,
+	"是否": true, "吗": true, "呢": true, "啊": true, "的": true, "了": true, "在": true,
+	"是": true, "有": true, "和": true, "与": true, "把": true, "被": true, "让": true,
+	"给": true, "我": true, "我们": true, "你": true, "怎么连": true,
+	"how": true, "to": true, "the": true, "a": true, "an": true, "is": true, "are": true,
+	"can": true, "i": true, "get": true, "what": true, "where": true, "why": true, "do": true, "does": true,
+}
+
+func faqSemanticTokens(q string) map[string]struct{} {
+	lower := strings.ToLower(strings.TrimSpace(q))
+	if lower == "" {
+		return nil
+	}
+	out := make(map[string]struct{}, 8)
+	// Extract ASCII alphanumeric words (e.g. wifi, vpn, 8001)
+	var cur strings.Builder
+	flushASCII := func() {
+		if cur.Len() > 0 {
+			w := cur.String()
+			cur.Reset()
+			if len(w) >= 2 && !faqNegStopwords[w] {
+				out[w] = struct{}{}
+			}
+		}
+	}
+	var zhSpan strings.Builder
+	flushZH := func() {
+		if zhSpan.Len() == 0 {
+			return
+		}
+		seg := zhSpan.String()
+		zhSpan.Reset()
+		words := SegmentChineseSearchWords(seg)
+		if len(words) == 0 {
+			words = []string{seg}
+		}
+		for _, w := range words {
+			w = strings.TrimSpace(w)
+			if len([]rune(w)) >= 2 && !faqNegStopwords[w] {
+				out[w] = struct{}{}
+			}
+		}
+	}
+	for _, r := range lower {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			flushZH()
+			cur.WriteRune(r)
+		case unicode.Is(unicode.Han, r):
+			flushASCII()
+			zhSpan.WriteRune(r)
+		default:
+			flushASCII()
+			flushZH()
+		}
+	}
+	flushASCII()
+	flushZH()
+	return out
+}
+
 // MatchesNegativeQuestion returns true when the query matches any configured negative question
-// so confusingly similar non-matching FAQs are deterministically suppressed.
+// so confusingly similar non-matching FAQs are deterministically suppressed even when an Agent
+// rewrites or reorders query terms (e.g. "如何申请访客 WiFi 密码" vs "访客 WiFi 密码申请").
 func MatchesNegativeQuestion(query string, negativeQs []string) bool {
 	nq := NormalizeFAQQuestion(query)
 	if nq == "" || len(negativeQs) == 0 {
 		return false
 	}
+	qTokens := faqSemanticTokens(query)
 	for _, neg := range negativeQs {
 		nn := NormalizeFAQQuestion(neg)
 		if nn == "" {
@@ -107,13 +177,29 @@ func MatchesNegativeQuestion(query string, negativeQs []string) bool {
 		if nq == nn {
 			return true
 		}
-		// High-confidence containment when the negative phrase is substantial (>= 4 chars)
+		// 1. High-confidence substring containment when the negative phrase is substantial (>= 4 chars)
 		if len([]rune(nn)) >= 4 && (strings.Contains(nq, nn) || strings.Contains(nn, nq)) {
-			// Check overlap ratio >= 0.72 so short sub-phrases don't over-block
 			shorter := float64(min(len([]rune(nq)), len([]rune(nn))))
 			longer := float64(max(len([]rune(nq)), len([]rune(nn))))
 			if shorter/longer >= 0.65 || strings.Contains(nq, nn) {
 				return true
+			}
+		}
+		// 2. Order-invariant gse + ASCII semantic token coverage (handles LLM query reordering
+		// while never falsely blocking minimal-pair queries like "北京出差" vs "海外出差").
+		if len(qTokens) >= 2 {
+			negTokens := faqSemanticTokens(neg)
+			if len(negTokens) >= 2 {
+				matched := 0
+				for tok := range negTokens {
+					if _, ok := qTokens[tok]; ok {
+						matched++
+					}
+				}
+				qCov := float64(matched) / float64(len(qTokens))
+				if matched == len(negTokens) && qCov >= 0.55 {
+					return true
+				}
 			}
 		}
 	}
@@ -158,6 +244,43 @@ func CleanHTMLToMarkdown(rawHTML string) (title string, markdown string) {
 		md = "# " + title + "\n\n" + md
 	}
 	return title, strings.TrimSpace(md)
+}
+
+// CleanWebPageToMarkdown combines Mozilla Readability (codeberg.org/readeck/go-readability/v2)
+// with html-to-markdown/v2 so real-world web articles and documentation URLs automatically drop
+// navbars, sidebars, cookie banners, and comment chrome while preserving tables & code blocks.
+// Falls back cleanly to full-DOM CleanHTMLToMarkdown for short or table-heavy portal pages.
+func CleanWebPageToMarkdown(rawHTML, pageURL string) (title string, markdown string) {
+	parsedURL, _ := nurl.Parse(strings.TrimSpace(pageURL))
+	if parsedURL == nil || parsedURL.Scheme == "" {
+		parsedURL, _ = nurl.Parse("https://example.local/")
+	}
+	fallbackTitle, fallbackMD := CleanHTMLToMarkdown(rawHTML)
+	// Skip Readability on tiny pages (< 1.5KB) or pages with rich data tables that Readability may over-prune
+	if len(rawHTML) < 1500 {
+		return fallbackTitle, fallbackMD
+	}
+	art, err := readability.FromReader(strings.NewReader(rawHTML), parsedURL)
+	if err != nil || art.Node == nil {
+		return fallbackTitle, fallbackMD
+	}
+	var htmlBuf bytes.Buffer
+	if err := art.RenderHTML(&htmlBuf); err != nil || htmlBuf.Len() == 0 {
+		return fallbackTitle, fallbackMD
+	}
+	_, artMD := CleanHTMLToMarkdown(htmlBuf.String())
+	artTitle := strings.TrimSpace(art.Title())
+	if artTitle == "" {
+		artTitle = fallbackTitle
+	}
+	// Guard against Readability dropping the main body on non-article dashboard/table pages
+	if len([]rune(artMD)) < 120 || (len([]rune(fallbackMD)) > 0 && float64(len([]rune(artMD))) < float64(len([]rune(fallbackMD)))*0.18 && strings.Contains(fallbackMD, "| ---")) {
+		return fallbackTitle, fallbackMD
+	}
+	if artTitle != "" && !strings.HasPrefix(artMD, "# ") {
+		artMD = "# " + artTitle + "\n\n" + artMD
+	}
+	return artTitle, strings.TrimSpace(artMD)
 }
 
 // ==================== 3. CUSTOM SEPARATOR CHUNKING ====================

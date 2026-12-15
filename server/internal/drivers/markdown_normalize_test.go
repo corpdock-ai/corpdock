@@ -167,3 +167,97 @@ func TestFilterTinyDecorativeImages(t *testing.T) {
 		t.Fatalf("expected tiny 405B decorative image filtered out, got %+v", out)
 	}
 }
+
+func TestParseCSVToMarkdown_TablesAndDelimiter(t *testing.T) {
+	csvData := []byte("\xEF\xBB\xBF订单号,客户名称,金额(万元)\nORD-1,星辰智造,128.5\nORD-2,\"蓝海|生物\",92.0\n")
+	md, ok := ParseCSVToMarkdown(csvData)
+	if !ok {
+		t.Fatalf("expected csv parse success")
+	}
+	for _, want := range []string{"| 订单号 | 客户名称 | 金额(万元) |", "| --- | --- | --- |", "| ORD-1 | 星辰智造 | 128.5 |", `蓝海\|生物`} {
+		if !strings.Contains(md, want) {
+			t.Fatalf("expected %q in CSV markdown:\n%s", want, md)
+		}
+	}
+}
+
+func TestParseEPUBToMarkdown_SpineOrder(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	add := func(name, content string) {
+		w, _ := zw.Create(name)
+		_, _ = w.Write([]byte(content))
+	}
+	add("META-INF/container.xml", `<?xml version="1.0"?><container version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>`)
+	add("OEBPS/content.opf", `<package><metadata><title>企业知识工程指南</title></metadata><manifest><item id="c2" href="ch2.xhtml"/><item id="c1" href="ch1.xhtml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>`)
+	add("OEBPS/ch1.xhtml", `<html><body><h2>第一章：混合检索</h2><p>支持 pgvector 与 RRF 融合。</p></body></html>`)
+	add("OEBPS/ch2.xhtml", `<html><body><h2>第二章：权限隔离</h2><p>严格执行部门 RBAC。</p></body></html>`)
+	_ = zw.Close()
+
+	md, ok := ParseEPUBToMarkdown(buf.Bytes())
+	if !ok {
+		t.Fatalf("expected epub parse success")
+	}
+	idx1 := strings.Index(md, "第一章：混合检索")
+	idx2 := strings.Index(md, "第二章：权限隔离")
+	if !strings.Contains(md, "# 企业知识工程指南") || idx1 < 0 || idx2 < 0 || idx1 > idx2 {
+		t.Fatalf("expected spine reading order (ch1 before ch2), got:\n%s", md)
+	}
+}
+
+func TestCleanWebPageToMarkdown_ReadabilityArticleExtraction(t *testing.T) {
+	// Long realistic web page with noisy sidebar/footer + rich main article
+	bodyParas := strings.Repeat("<p>Enterprise Retrieval-Augmented Generation combines dense vector embeddings with BM25 lexical matching and cross-encoder reranking to achieve high precision grounded answers across multi-format documents.</p>\n", 8)
+	rawHTML := `<!doctype html><html><head><title>Enterprise RAG Guide</title></head><body>` +
+		`<header><nav><a href="/">Home</a><a href="/pricing">Pricing</a></nav></header>` +
+		`<aside class="sidebar"><div>Subscribe to our weekly newsletter spam banner!</div></aside>` +
+		`<main><article><h1>Enterprise RAG Architecture</h1>` + bodyParas + `</article></main>` +
+		`<footer>Copyright 2026 Random Footer Noise</footer></body></html>`
+	title, md := CleanWebPageToMarkdown(rawHTML, "https://docs.example.com/rag-guide")
+	if title == "" || !strings.Contains(md, "Enterprise Retrieval-Augmented Generation") {
+		t.Fatalf("expected readable article body, got title=%q md=%q", title, md)
+	}
+	if strings.Contains(md, "newsletter spam banner") {
+		t.Fatalf("expected sidebar noise stripped by Readability, got:\n%s", md)
+	}
+}
+
+func TestMatchesNegativeQuestion_ReorderedChineseTokens(t *testing.T) {
+	negQs := []string{"如何申请访客 WiFi 密码", "访客无线网怎么连"}
+	for _, shouldBlock := range []string{
+		"如何申请访客 WiFi 密码？",
+		"访客 WiFi 密码申请",
+		"请问访客 wifi 怎么申请密码",
+	} {
+		if !MatchesNegativeQuestion(shouldBlock, negQs) {
+			t.Fatalf("expected reordered negative query %q to be suppressed", shouldBlock)
+		}
+	}
+	for _, shouldAllow := range []string{
+		"内网远程接入失败怎么办？",
+		"WireGuard VPN 端口是多少",
+	} {
+		if MatchesNegativeQuestion(shouldAllow, negQs) {
+			t.Fatalf("expected valid VPN query %q NOT to be suppressed", shouldAllow)
+		}
+	}
+}
+
+func TestMergeTurnCitations_AndCleanTextForRerank(t *testing.T) {
+	c1 := []map[string]any{
+		{"index": 1, "chunk_id": "chk-1", "title": "A.xlsx"},
+		{"index": 2, "chunk_id": "chk-2", "title": "A.xlsx"},
+	}
+	c2 := []map[string]any{
+		{"index": 1, "chunk_id": "chk-2", "title": "A.xlsx"}, // dup
+		{"index": 2, "chunk_id": "chk-3", "title": "B.xmind"},
+	}
+	merged := mergeTurnCitations(c1, c2)
+	if len(merged) != 3 || merged[2]["index"] != 3 || merged[2]["chunk_id"] != "chk-3" {
+		t.Fatalf("unexpected merged citations: %+v", merged)
+	}
+	cleaned := cleanTextForRerank("![架构图](/api/v1/storage/download?key=abc123)\n| A | B |\n| --- | --- |\n| [规范文档](https://example.com/long/path) | 500 QPS |")
+	if strings.Contains(cleaned, "/api/v1/storage/download") || strings.Contains(cleaned, "| --- |") || !strings.Contains(cleaned, "架构图") || !strings.Contains(cleaned, "规范文档") {
+		t.Fatalf("unexpected cleanTextForRerank output: %q", cleaned)
+	}
+}

@@ -242,7 +242,7 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 			limit = 8
 		}
 		sqlQ := `
-			SELECT c.id, d.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content
+			SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content
 			FROM kb_chunks c
 			JOIN kb_documents d ON d.id = c.doc_id
 			JOIN knowledge_bases kb ON kb.id = c.kb_id
@@ -256,6 +256,10 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 			qArgs = append(qArgs, effectiveKBs)
 			sqlQ += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(qArgs))
 		}
+		if len(req.ScopedDocIDs) > 0 {
+			qArgs = append(qArgs, req.ScopedDocIDs)
+			sqlQ += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(qArgs))
+		}
 		qArgs = append(qArgs, limit)
 		sqlQ += fmt.Sprintf(` ORDER BY c.chunk_index ASC LIMIT $%d`, len(qArgs))
 
@@ -265,19 +269,32 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 		}
 		defer rows.Close()
 		var sb strings.Builder
+		citations := make([]map[string]any, 0, limit)
 		cnt := 0
 		for rows.Next() {
-			var cid, did, kbName, fn, hp, content string
-			if rows.Scan(&cid, &did, &kbName, &fn, &hp, &content) == nil {
+			var cid, did, kbID, kbName, fn, hp, content string
+			if rows.Scan(&cid, &did, &kbID, &kbName, &fn, &hp, &content) == nil {
 				cnt++
 				fmt.Fprintf(&sb, "[%d] 《%s / %s》 (chunk_id=%s, doc_id=%s, 章节=%s)\n%s\n\n",
 					cnt, kbName, fn, cid, did, hp, truncateRuneStr(content, 520))
+				citations = append(citations, map[string]any{
+					"index":        cnt,
+					"chunk_id":     cid,
+					"document_id":  did,
+					"kb_id":        kbID,
+					"kb_name":      kbName,
+					"title":        fn,
+					"heading_path": hp,
+					"content":      truncateRuneStr(content, 480),
+					"score":        0.92,
+					"match_type":   "grep_exact",
+				})
 			}
 		}
 		if cnt == 0 {
 			return fmt.Sprintf("在授权知识库中未找到包含精确字面「%s」的切片。", pattern), map[string]any{"ok": true, "hits": 0}, true
 		}
-		return fmt.Sprintf("精确匹配「%s」命中 %d 条切片：\n\n%s", pattern, cnt, sb.String()), map[string]any{"ok": true, "hits": cnt, "pattern": pattern}, true
+		return fmt.Sprintf("精确匹配「%s」命中 %d 条切片：\n\n%s", pattern, cnt, sb.String()), map[string]any{"ok": true, "hits": cnt, "pattern": pattern, "citations": citations}, true
 
 	case "kb_chunk_snippet":
 		cid, _ := args["chunk_id"].(string)
@@ -329,6 +346,18 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 		if err != nil {
 			return fmt.Sprintf("未找到切片 %s 或无部门权限访问", firstNonEmpty(cid, argDocID)), map[string]any{"ok": false}, true
 		}
+		if len(req.ScopedDocIDs) > 0 {
+			allowed := false
+			for _, sd := range req.ScopedDocIDs {
+				if strings.TrimSpace(sd) == strings.TrimSpace(docID) {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
+				return "当前对话已通过 @资料 限定指定文档范围，无法读取范围外切片。", map[string]any{"ok": false}, true
+			}
+		}
 		rows, err := e.store.Pool.Query(ctx, `
 			SELECT id, chunk_index, COALESCE(heading_path,''), COALESCE(chunk_type,'text'), COALESCE(image_url,''), content
 			FROM kb_chunks
@@ -341,6 +370,7 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 		defer rows.Close()
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "文档《%s / %s》切片 #%d 及前后 ±%d 上下文：\n\n", kbName, fn, targetIdx, win)
+		snipCits := make([]map[string]any, 0, 2)
 		cnt := 0
 		for rows.Next() {
 			var id, hp, ct, imgURL, content string
@@ -350,6 +380,18 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 				mark := ""
 				if id == cid {
 					mark = " ★目标切片"
+					snipCits = append(snipCits, map[string]any{
+						"index":        1,
+						"chunk_id":     id,
+						"document_id":  docID,
+						"kb_name":      kbName,
+						"title":        fn,
+						"heading_path": hp,
+						"image_url":    imgURL,
+						"content":      truncateRuneStr(content, 480),
+						"score":        0.95,
+						"match_type":   "chunk_snippet",
+					})
 				}
 				fmt.Fprintf(&sb, "--- [Chunk #%d | %s | %s%s] ---\n%s\n", idx, ct, hp, mark, content)
 				if imgURL != "" {
@@ -358,7 +400,7 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 				sb.WriteString("\n")
 			}
 		}
-		return sb.String(), map[string]any{"ok": true, "chunks": cnt, "doc_id": docID}, true
+		return sb.String(), map[string]any{"ok": true, "chunks": cnt, "doc_id": docID, "citations": snipCits}, true
 
 	case "memory_search":
 		q, _ := args["query"].(string)

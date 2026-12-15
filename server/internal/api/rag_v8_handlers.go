@@ -521,8 +521,8 @@ func (s *Server) handleImportKBURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
-	rawBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
-	title, md := drivers.CleanHTMLToMarkdown(string(rawBytes))
+	rawBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	title, md := drivers.CleanWebPageToMarkdown(drivers.DecodeTextBytesToUTF8(rawBytes), body.URL)
 	if strings.TrimSpace(md) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "未从该网页提取到有效正文内容"})
 		return
@@ -605,8 +605,8 @@ func (s *Server) handleRefreshKBDocURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
-	rawBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
-	_, md := drivers.CleanHTMLToMarkdown(string(rawBytes))
+	rawBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	_, md := drivers.CleanWebPageToMarkdown(drivers.DecodeTextBytesToUTF8(rawBytes), sourceURL)
 	md = strings.TrimSpace(md)
 	if md == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "重新抓取未提取到有效正文内容"})
