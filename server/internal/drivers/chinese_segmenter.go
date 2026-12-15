@@ -1,6 +1,8 @@
 package drivers
 
 import (
+	"runtime"
+	"runtime/debug"
 	"sync"
 
 	"github.com/go-ego/gse"
@@ -17,6 +19,9 @@ func initChineseSegmenter() {
 		zhSeg.SkipLog = true
 		if err := zhSeg.LoadDictEmbed("zh_s"); err == nil {
 			zhSegOK = true
+			// Release temporary dictionary parsing slices back to the OS so SMB servers keep low steady-state RSS.
+			runtime.GC()
+			debug.FreeOSMemory()
 		}
 	})
 }
