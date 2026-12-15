@@ -75,14 +75,9 @@ const NAV_GROUPS: Array<{
       { id: 'parser', label: '解析引擎', icon: FileSearch },
       { id: 'chunking', label: '分块设置', icon: Scissors },
       { id: 'image', label: '图像处理', icon: ImageIcon },
-      { id: 'audio', label: '音频处理', icon: Volume2 },
       { id: 'graph', label: '知识图谱', icon: Network },
       { id: 'advanced', label: '高级设置', icon: Settings2 },
     ],
-  },
-  {
-    title: '存储与数据',
-    items: [{ id: 'storage', label: '存储引擎', icon: HardDrive }],
   },
 ]
 

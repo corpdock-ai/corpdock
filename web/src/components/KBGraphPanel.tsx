@@ -721,7 +721,6 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   options={[
                     { value: 'llm', label: '智能深度抽取（推荐）' },
                     { value: 'rule', label: '规则极速抽取 (0 Token)' },
-                    { value: 'lightrag', label: '外接 LightRAG 同步' },
                   ]}
                 />
                 <Button
@@ -1110,19 +1109,19 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
         </Card>
       )}
 
-      {/* VIEW 4: PLUGGABLE HKUDS/LIGHTRAG & GRAPH SETTINGS */}
+      {/* VIEW 4: NATIVE PG17 GRAPHRAG SETTINGS */}
       {viewMode === 'lightrag' && (
         <Card
           variant="outlined"
           size="small"
           className="border-[#EAECEF] shadow-none"
-          title={<span className="text-xs font-semibold text-[#1F2329]">可插拔知识图谱与外接 HKUDS/LightRAG 配置</span>}
+          title={<span className="text-xs font-semibold text-[#1F2329]">知识图谱抽取与多跳推理配置</span>}
         >
           <div className="space-y-4 text-xs">
             <Alert
               type="info"
               showIcon
-              title="默认采用内置数据库原生多跳关联推理（免外部图数据库运维）；如需进阶图社区摘要，只需运行 docker compose -f docker-compose.yml -f docker-compose.lightrag.yml up -d 并在此开启 LightRAG 适配器即可热切换。"
+              title="内置 PostgreSQL 17 原生多跳知识图谱引擎（免外部图数据库运维）：自动完成跨文档实体抽取、消歧合并与 2-Hop 关联推理。"
             />
 
             <div className="grid gap-3.5 sm:grid-cols-2">
@@ -1132,13 +1131,12 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                 </label>
                 <Select
                   id="kg-lr-default-mode"
-                  value={lrCfg.default_mode}
-                  onChange={(val) => setLrCfg({ ...lrCfg, default_mode: val })}
+                  value={lrCfg.default_mode === 'lightrag' ? 'llm' : lrCfg.default_mode}
+                  onChange={(val) => setLrCfg({ ...lrCfg, default_mode: val, lightrag_enabled: false })}
                   className="w-full"
                   options={[
                     { value: 'llm', label: '智能深度抽取（推荐）' },
                     { value: 'rule', label: '规则极速抽取 (0 Token)' },
-                    { value: 'lightrag', label: '外接 HKUDS/LightRAG' },
                   ]}
                 />
               </div>
@@ -1152,9 +1150,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   onChange={(val) => setLrCfg({ ...lrCfg, max_hops: Number(val) })}
                   className="w-full"
                   options={[
-                    { value: 1, label: '1-Hop' },
-                    { value: 2, label: '2-Hop（推荐）' },
-                    { value: 3, label: '3-Hop' },
+                    { value: 1, label: '1-Hop（直接关系）' },
+                    { value: 2, label: '2-Hop（二跳跨文档推理 · 推荐）' },
+                    { value: 3, label: '3-Hop（深度图遍历）' },
                   ]}
                 />
               </div>
@@ -1163,56 +1161,15 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
                   checked={lrCfg.graphrag_auto_fuse}
                   onChange={(e) => setLrCfg({ ...lrCfg, graphrag_auto_fuse: e.target.checked })}
                 >
-                  在混合检索（kb_search）中自动融合多跳关联推理召回结果
+                  在混合检索（kb_search）中自动融合多跳关联推理路径与桥接切片
                 </Checkbox>
-                <Checkbox
-                  checked={lrCfg.lightrag_enabled}
-                  onChange={(e) => setLrCfg({ ...lrCfg, lightrag_enabled: e.target.checked })}
-                >
-                  启用外接 HKUDS/LightRAG HTTP 服务
-                </Checkbox>
-              </div>
-              <div>
-                <label htmlFor="kg-lr-base-url" className="mb-1 block font-medium text-[#1F2329]">
-                  LightRAG Server URL
-                </label>
-                <Input
-                  id="kg-lr-base-url"
-                  name="kg_lr_base_url"
-                  value={lrCfg.lightrag_base_url}
-                  onChange={(e) => setLrCfg({ ...lrCfg, lightrag_base_url: e.target.value })}
-                  className="font-mono"
-                  placeholder="http://lightrag:9621"
-                />
-              </div>
-              <div>
-                <label htmlFor="kg-lr-api-key" className="mb-1 block font-medium text-[#1F2329]">
-                  LightRAG API Key {lrCfg.has_lightrag_key ? '（已加密）' : '（可选）'}
-                </label>
-                <Input.Password
-                  id="kg-lr-api-key"
-                  name="kg_lr_api_key"
-                  autoComplete="new-password"
-                  value={lrCfg.lightrag_api_key}
-                  onChange={(e) => setLrCfg({ ...lrCfg, lightrag_api_key: e.target.value })}
-                  className="font-mono"
-                  placeholder="留空则免密或保留原密钥"
-                />
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={testLightRAG}>
-                测试 LightRAG 连通性
-              </Button>
               <Button type="primary" onClick={saveLightRAG}>
-                保存图谱插件配置
+                保存图谱配置
               </Button>
-              {lrTestMsg && (
-                <Tag color={lrTestMsg.includes('成功') ? 'success' : lrTestMsg.includes('失败') ? 'error' : 'processing'}>
-                  {lrTestMsg}
-                </Tag>
-              )}
             </div>
           </div>
         </Card>

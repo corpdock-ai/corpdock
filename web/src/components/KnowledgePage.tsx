@@ -886,7 +886,7 @@ export default function KnowledgePage({
 
   function renderPluginsPanel() {
     return (
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="max-w-3xl">
         {/* Rerank API Card */}
         <Card
           variant="outlined"
@@ -970,105 +970,6 @@ export default function KnowledgePage({
                 </Tag>
               )}
             </div>
-          </div>
-        </Card>
-
-        {/* RAGFlow External Adapter Card */}
-        <Card
-          variant="outlined"
-          size="small"
-          className="border-[#EAECEF] shadow-none"
-          title={
-            <div className="flex items-center gap-2 py-0.5">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-[#0D9468]">
-                <Plug className="h-3.5 w-3.5" />
-              </span>
-              <span className="text-sm font-semibold text-[#1F2329]">外接重型 RAG 引擎：RAGFlow REST 适配器</span>
-            </div>
-          }
-          extra={
-            <Space size={6}>
-              <span className="text-xs text-[#646A73]">启用外接</span>
-              <Switch
-                size="small"
-                checked={plugins.ragflow_enabled}
-                onChange={(checked) => setPlugins({ ...plugins, ragflow_enabled: checked })}
-              />
-            </Space>
-          }
-        >
-          <div className="space-y-3 text-xs">
-            <p className="m-0 text-[11.5px] leading-relaxed text-[#646A73]">
-              2C4G 小机默认用内置 PG17 精装 RAG；若有 16G+ 独立机 / 复杂扫描件，在「模块空间」切 ragflow 即可热切换
-            </p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="kbp-ragflow-url" className="mb-1 block font-medium text-[#1F2329]">
-                  RAGFlow Server Base URL
-                </label>
-                <Input
-                  id="kbp-ragflow-url"
-                  name="ragflow_base_url"
-                  value={plugins.ragflow_base_url}
-                  onChange={(e) => setPlugins({ ...plugins, ragflow_base_url: e.target.value })}
-                  placeholder="http://127.0.0.1:9380"
-                  className="font-mono"
-                />
-              </div>
-              <div>
-                <label htmlFor="kbp-ragflow-key" className="mb-1 block font-medium text-[#1F2329]">
-                  RAGFlow API Key {plugins.ragflow_has_key ? `(${plugins.ragflow_masked_key})` : '(未配置)'}
-                </label>
-                <Input.Password
-                  id="kbp-ragflow-key"
-                  name="ragflow_api_key"
-                  autoComplete="new-password"
-                  value={ragflowKeyInput}
-                  onChange={(e) => setRagflowKeyInput(e.target.value)}
-                  placeholder="ragflow-..."
-                  className="font-mono"
-                />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="kbp-ragflow-ds" className="mb-1 block font-medium text-[#1F2329]">
-                默认映射 Dataset ID（各知识库也可在配置页独立指定）
-              </label>
-              <Input
-                id="kbp-ragflow-ds"
-                name="ragflow_default_dataset_id"
-                value={plugins.ragflow_default_dataset_id}
-                onChange={(e) => setPlugins({ ...plugins, ragflow_default_dataset_id: e.target.value })}
-                placeholder="例如：ds-a1b2c3d4（支持一部门一 Dataset 硬隔离映射）"
-                className="font-mono"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button size="small" icon={<Zap className="h-3.5 w-3.5" />} onClick={testRAGFlow}>
-                测试连接并拉取 Datasets
-              </Button>
-              <Button size="small" type="primary" icon={<Save className="h-3.5 w-3.5" />} onClick={savePlugins}>
-                保存插件配置
-              </Button>
-              {ragflowTestMsg && (
-                <Tag color={ragflowTestMsg.includes('失败') ? 'error' : 'success'} variant="filled" className="m-0">
-                  {ragflowTestMsg}
-                </Tag>
-              )}
-            </div>
-            {ragflowDatasets.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {ragflowDatasets.map((ds) => (
-                  <Button
-                    key={ds.id}
-                    size="small"
-                    onClick={() => setPlugins({ ...plugins, ragflow_default_dataset_id: ds.id })}
-                  >
-                    {ds.name} ({ds.document_count} 文档) · 选用
-                  </Button>
-                ))}
-              </div>
-            )}
           </div>
         </Card>
       </div>
@@ -1420,7 +1321,7 @@ export default function KnowledgePage({
                 </Tooltip>
               </Popover>
               {isAdmin && (
-                <Tooltip title="知识库设置（10 标签向导）">
+                <Tooltip title="知识库设置">
                   <Button
                     size="small"
                     type="text"
@@ -1453,7 +1354,7 @@ export default function KnowledgePage({
                     onClick: () => setDetailTab('settings'),
                   },
                   {
-                    label: '高级检索扩展 (RAGFlow / Rerank)',
+                    label: '精排模型配置 (Rerank)',
                     icon: <Plug className="h-3.5 w-3.5" />,
                     onClick: () => setDetailTab('plugins'),
                   },
@@ -1932,7 +1833,15 @@ export default function KnowledgePage({
                                   {d.filename}
                                 </div>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#8F959E]">
-                                  <span>{d.source_url ? '网页导入' : d.doc_type === 'faq' ? 'FAQ' : '上传'}</span>
+                                  <span>
+                                    {d.doc_type === 'wiki_sync'
+                                      ? 'Wiki 同步'
+                                      : d.source_url
+                                        ? '网页导入'
+                                        : d.doc_type === 'faq'
+                                          ? 'FAQ'
+                                          : '上传'}
+                                  </span>
                                   <span>·</span>
                                   <span>{new Date(d.created_at).toLocaleString()}</span>
                                   <span>·</span>
@@ -2669,19 +2578,6 @@ export default function KnowledgePage({
                       className="w-full font-mono"
                     />
                   </div>
-                  <div>
-                    <label htmlFor="kbp-cfg-ext-ds" className="mb-1 block font-medium text-[#1F2329]">
-                      外接 RAGFlow Dataset ID（可选）
-                    </label>
-                    <Input
-                      id="kbp-cfg-ext-ds"
-                      name="kb_cfg_external_dataset_id"
-                      value={cfgForm.external_dataset_id || ''}
-                      onChange={(e) => setCfgForm({ ...cfgForm, external_dataset_id: e.target.value })}
-                      placeholder="切 RAGFlow 插件时按库映射"
-                      className="font-mono"
-                    />
-                  </div>
                 </div>
 
                 <Space size={20} wrap>
@@ -3409,7 +3305,7 @@ export default function KnowledgePage({
       : []),
     {
       key: 'plugins',
-      label: showGlobalPlugins ? '收起全局检索插件配置' : '全局检索插件配置 (Rerank / RAGFlow)',
+      label: showGlobalPlugins ? '收起精排模型配置' : '全局精排配置 (Rerank)',
       icon: <Layers className="h-3.5 w-3.5" />,
       onClick: () => setShowGlobalPlugins((v) => !v),
     },

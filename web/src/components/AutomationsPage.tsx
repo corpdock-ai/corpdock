@@ -151,6 +151,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
     enabled_tasks: number
     failed_tasks: number
     runs_7d: number
+    completed_runs_7d?: number
     success_rate_7d_pct: number
     avg_duration_ms_7d: number
   } | null>(null)
@@ -191,6 +192,16 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
   useEffect(() => {
     loadAll().catch(() => {})
   }, [])
+
+  // Auto-poll every 3s while any automation task is running so Trial Run updates live without refresh
+  const hasRunningAuto = items.some((a) => (a.last_status || '').toLowerCase() === 'running')
+  useEffect(() => {
+    if (!hasRunningAuto) return
+    const timer = window.setInterval(() => {
+      loadAll().catch(() => {})
+    }, 3000)
+    return () => window.clearInterval(timer)
+  }, [hasRunningAuto])
 
   function openCreate() {
     setEditingId('')
@@ -409,7 +420,13 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
               <span>·</span>
               <span>{`近 7 天执行 ${schedHealth.runs_7d} 次`}</span>
               <span>·</span>
-              <span className="font-semibold text-[#0D9468]">{`成功率 ${schedHealth.success_rate_7d_pct.toFixed(1)}%`}</span>
+              {(schedHealth.completed_runs_7d ?? schedHealth.runs_7d) > 0 ? (
+                <span className="font-semibold text-[#0D9468]">{`成功率 ${schedHealth.success_rate_7d_pct.toFixed(1)}%`}</span>
+              ) : (
+                <span className="text-[#8F959E]">
+                  {schedHealth.runs_7d > 0 ? '执行中 · 暂无完成记录' : '暂无执行记录'}
+                </span>
+              )}
               {schedHealth.avg_duration_ms_7d > 0 && (
                 <>
                   <span>·</span>

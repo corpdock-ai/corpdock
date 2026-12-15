@@ -38,16 +38,18 @@ func (s *Server) handleAutomationHealth(w http.ResponseWriter, r *http.Request) 
 		`).Scan(&runs7d, &success7d, &failed7d, &avgDur7d)
 	}
 
+	completed7d := success7d + failed7d
 	writeJSON(w, http.StatusOK, map[string]any{
-		"scheduler_status":    classifySchedulerStatus(failed7d, runs7d, failedTasks),
+		"scheduler_status":    classifySchedulerStatus(failed7d, completed7d, failedTasks),
 		"total_tasks":         totalTasks,
 		"enabled_tasks":       enabledTasks,
 		"paused_tasks":        pausedTasks,
 		"failed_tasks":        failedTasks,
 		"runs_7d":             runs7d,
+		"completed_runs_7d":   completed7d,
 		"success_runs_7d":     success7d,
 		"failed_runs_7d":      failed7d,
-		"success_rate_7d_pct": computePercent(success7d, runs7d),
+		"success_rate_7d_pct": computePercent(success7d, completed7d),
 		"avg_duration_ms_7d":  int(avgDur7d + 0.5),
 	})
 }

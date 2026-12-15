@@ -141,6 +141,97 @@ func ExtractWikiLinks(md string) []string {
 	return out
 }
 
+// formatWikiTitleHints formats sibling page titles unambiguously using [[...]] brackets
+// so titles containing Chinese enumeration commas (、) are never mis-split by LLMs.
+func formatWikiTitleHints(allTitles []string, selfTitle string) string {
+	selfLower := strings.ToLower(strings.TrimSpace(selfTitle))
+	out := make([]string, 0, len(allTitles))
+	for _, t := range allTitles {
+		t = strings.TrimSpace(t)
+		if t == "" || strings.ToLower(t) == selfLower {
+			continue
+		}
+		out = append(out, "[["+t+"]]")
+	}
+	if len(out) == 0 {
+		return "（无其他页面）"
+	}
+	return strings.Join(out, " / ")
+}
+
+// NormalizeGeneratedWikiLinks repairs LLM-emitted [[wikilinks]] against the actual planned page titles:
+// 1. Exact matches stay intact (preserving optional |Alias).
+// 2. Self-links or non-existent phantom links degrade cleanly to bold text instead of broken red links.
+// 3. Unambiguous partial title matches (e.g. [[知识库创建]] -> [[知识库创建、模型配置与文档入库指南|知识库创建]])
+//    auto-resolve to live clickable links.
+func NormalizeGeneratedWikiLinks(md string, validTitles []string, selfTitle string) string {
+	exact := make(map[string]string, len(validTitles))
+	cleanValid := make([]string, 0, len(validTitles))
+	for _, t := range validTitles {
+		t = strings.TrimSpace(t)
+		if t == "" {
+			continue
+		}
+		exact[strings.ToLower(t)] = t
+		cleanValid = append(cleanValid, t)
+	}
+	selfLower := strings.ToLower(strings.TrimSpace(selfTitle))
+	reFull := regexp.MustCompile(`\[\[([^\]|]+)(?:\|([^\]]+))?\]\]`)
+	return reFull.ReplaceAllStringFunc(md, func(raw string) string {
+		m := reFull.FindStringSubmatch(raw)
+		if len(m) < 2 {
+			return raw
+		}
+		target := strings.TrimSpace(m[1])
+		alias := ""
+		if len(m) >= 3 {
+			alias = strings.TrimSpace(m[2])
+		}
+		if target == "" {
+			return ""
+		}
+		tl := strings.ToLower(target)
+		if tl == selfLower {
+			if alias != "" {
+				return alias
+			}
+			return target
+		}
+		if canonical, ok := exact[tl]; ok {
+			if alias != "" && alias != canonical {
+				return "[[" + canonical + "|" + alias + "]]"
+			}
+			return "[[" + canonical + "]]"
+		}
+		if len([]rune(target)) >= 2 {
+			var matched []string
+			for _, cand := range cleanValid {
+				cl := strings.ToLower(cand)
+				if cl == selfLower {
+					continue
+				}
+				if strings.Contains(cl, tl) || strings.Contains(tl, cl) {
+					matched = append(matched, cand)
+				}
+			}
+			if len(matched) == 1 {
+				disp := alias
+				if disp == "" {
+					disp = target
+				}
+				if disp == matched[0] {
+					return "[[" + matched[0] + "]]"
+				}
+				return "[[" + matched[0] + "|" + disp + "]]"
+			}
+		}
+		if alias != "" {
+			return "**" + alias + "**"
+		}
+		return "**" + target + "**"
+	})
+}
+
 // CountMermaidBlocks counts fenced ```mermaid diagrams inside a Wiki page.
 func CountMermaidBlocks(md string) int {
 	return len(reMermaidFence.FindAllStringIndex(md, -1))
@@ -671,7 +762,7 @@ func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force boo
 3. 只返回合法 JSON 数组：
 [{"slug":"overview","parent_slug":"","title":"...","page_type":"overview","focus_topics":["..."]},{"slug":"...","parent_slug":"overview","title":"...","page_type":"policy","focus_topics":["..."]}]`, pageTarget)
 
-		pCtx, cancel := context.WithTimeout(ctx, 40*time.Second)
+		pCtx, cancel := context.WithTimeout(ctx, 110*time.Second)
 		pResp, pErr := cm.Generate(pCtx, []*schema.Message{
 			schema.SystemMessage(planPrompt),
 			schema.UserMessage(corpus.String() + graphCtx),
@@ -742,10 +833,10 @@ func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force boo
 				writeSys := fmt.Sprintf(`你是企业 Living Wiki 专家作者。请基于提供的企业文档撰写 Wiki 页面《%s》。
 写作规范：
 1. 必须忠于原文，关键数字、额度、审批角色处标注引用编号 [1][2]（对应文档序号）。
-2. 请使用 [[页面标题]] 双向链接自然关联以下同空间其他页面：%s（至少引用 1~2 个相关页面，标题必须完全匹配）。
+2. 请使用下方带双中括号的完整页面标题建立双向链接（严禁拆分标题中的顿号或发明不存在的链接）：%s（至少自然引用 1~2 个）。
 3. %s
 4. 用规范中文 Markdown（含二级标题、要点列表、必要时简洁对比表），字数 350~900 字，直接输出 Markdown 正文（以 # %s 开头），不要包裹外层代码块。`,
-					pp.Title, strings.Join(allTitles, "、"), diagInstr, pp.Title)
+					pp.Title, formatWikiTitleHints(allTitles, pp.Title), diagInstr, pp.Title)
 
 				wCtx, cancel := context.WithTimeout(ctx, 110*time.Second)
 				wResp, wErr := cm.Generate(wCtx, []*schema.Message{
@@ -776,6 +867,7 @@ func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force boo
 				contentMD = sb.String()
 			}
 
+			contentMD = NormalizeGeneratedWikiLinks(contentMD, allTitles, pp.Title)
 			summary = extractFirstSummaryLine(contentMD, pp.Title)
 			action, mc, err := w.upsertGeneratedPage(ctx, sp.ID, slug, pp.ParentSlug, pp.Title, pp.PageType, summary, contentMD, defaultRefs, (idx+1)*10, force)
 			if err != nil {
@@ -795,6 +887,25 @@ func (w *WikiEngine) generateKBWiki(ctx context.Context, sp WikiSpace, force boo
 		}(idx, pp)
 	}
 	wg.Wait()
+
+	// Prune obsolete AI-generated pages whose slugs were dropped by the new Wiki plan
+	// (human-edited pages remain strictly protected via is_human_edited = FALSE).
+	plannedSlugs := make([]string, 0, len(plan))
+	for _, pp := range plan {
+		sl := makeWikiSlug(pp.Slug)
+		if sl == "" {
+			sl = makeWikiSlug(pp.Title)
+		}
+		if sl != "" {
+			plannedSlugs = append(plannedSlugs, sl)
+		}
+	}
+	if len(plannedSlugs) > 0 {
+		_, _ = w.store.Pool.Exec(ctx, `
+			DELETE FROM wiki_pages
+			WHERE space_id=$1 AND is_human_edited=FALSE AND NOT (slug = ANY($2::text[]))
+		`, sp.ID, plannedSlugs)
+	}
 
 	res.Note = fmt.Sprintf("已完成知识库 Wiki 合成（%s）：新建 %d 页、更新 %d 页、人工锁保护跳过 %d 页、含 %d 张 Mermaid 图",
 		modeUsed, res.PagesCreated, res.PagesUpdated, res.PagesSkipped, res.MermaidTotal)
@@ -904,9 +1015,9 @@ func (w *WikiEngine) generateCodeDeepWiki(ctx context.Context, sp WikiSpace, for
 					"硬性要求：\n"+
 					"1. 严禁虚构不存在的文件或函数，必须标注精确的源码位置（如 `path/to/file.go:L12`）。\n"+
 					"2. 必须包含 1 张合法的 Mermaid 架构图/时序图（使用 ```mermaid 代码块，建议 %s，所有含中文或括号的节点标签加双引号，避免语法错误）。\n"+
-					"3. 使用 [[页面标题]] 双向链接关联同空间其他页面：%s。\n"+
+					"3. 使用下方完整双向链接关联同空间其他页面（严禁拆分或自造标题）：%s。\n"+
 					"4. 直接输出中文 Markdown（以 # %s 开头），专业、结构清晰、可直接用于研发新人入职。",
-					pp.Title, diagKind, strings.Join(allTitles, "、"), pp.Title)
+					pp.Title, diagKind, formatWikiTitleHints(allTitles, pp.Title), pp.Title)
 
 				wCtx, cancel := context.WithTimeout(ctx, 110*time.Second)
 				wResp, wErr := cm.Generate(wCtx, []*schema.Message{
@@ -932,6 +1043,7 @@ func (w *WikiEngine) generateCodeDeepWiki(ctx context.Context, sp WikiSpace, for
 				contentMD = sb.String()
 			}
 
+			contentMD = NormalizeGeneratedWikiLinks(contentMD, allTitles, pp.Title)
 			summary := extractFirstSummaryLine(contentMD, pp.Title)
 			action, mc, err := w.upsertGeneratedPage(ctx, sp.ID, pp.Slug, pp.ParentSlug, pp.Title, pp.PageType, summary, contentMD, refs, (idx+1)*10, force)
 			if err != nil {
@@ -951,6 +1063,19 @@ func (w *WikiEngine) generateCodeDeepWiki(ctx context.Context, sp WikiSpace, for
 		}(idx, pp)
 	}
 	cwg.Wait()
+
+	codeSlugs := make([]string, 0, len(plan))
+	for _, pp := range plan {
+		if sl := makeWikiSlug(pp.Slug); sl != "" {
+			codeSlugs = append(codeSlugs, sl)
+		}
+	}
+	if len(codeSlugs) > 0 {
+		_, _ = w.store.Pool.Exec(ctx, `
+			DELETE FROM wiki_pages
+			WHERE space_id=$1 AND is_human_edited=FALSE AND NOT (slug = ANY($2::text[]))
+		`, sp.ID, codeSlugs)
+	}
 
 	res.Note = fmt.Sprintf("私有代码仓 DeepWiki 生成完成（%s · 扫描 %d 个源码文件）：新建 %d 页、更新 %d 页、含 %d 张 Mermaid 架构图",
 		modeUsed, len(digests), res.PagesCreated, res.PagesUpdated, res.MermaidTotal)

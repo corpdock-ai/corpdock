@@ -612,11 +612,9 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
 
   const tabItems = [
     { key: 'list', label: `技能列表 (${skills.length})`, adminOnly: false },
-    { key: 'featured', label: `精选技能管理 (${featuredSkills.length})`, adminOnly: true },
     { key: 'categories', label: `分类管理 (${l2Cats.length})`, adminOnly: true },
-    { key: 'policies', label: '技能下发策略', adminOnly: true },
-    { key: 'member', label: '成员自定义技能', adminOnly: false },
-    { key: 'stats', label: '技能调用统计', adminOnly: true },
+    { key: 'policies', label: '权限与策略', adminOnly: true },
+    { key: 'stats', label: '调用统计', adminOnly: true },
   ]
     .filter((t) => !t.adminOnly || canManageSkills)
     .map(({ key, label }) => ({ key, label }))
@@ -774,10 +772,25 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
     {
       title: '操作',
       key: 'actions',
-      width: 158,
+      width: 186,
       align: 'right',
       render: (_, sk) => (
         <Space size={4}>
+          {canManageSkills && (
+            <AntTooltip title={sk.is_featured ? '取消应用广场精选推荐' : '设为应用广场精选技能'}>
+              <Button
+                size="small"
+                type="text"
+                aria-label={sk.is_featured ? `取消精选 ${sk.name}` : `设为精选 ${sk.name}`}
+                icon={
+                  <Star
+                    className={`h-3.5 w-3.5 ${sk.is_featured ? 'fill-amber-400 text-amber-400' : 'text-[#A1A7B3]'}`}
+                  />
+                }
+                onClick={() => toggleFeatured(sk)}
+              />
+            </AntTooltip>
+          )}
           <Button
             size="small"
             type="link"
@@ -1155,75 +1168,73 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
         </div>
       )}
 
-      {/* ==================== TAB 4: SKILL POLICIES ==================== */}
+      {/* ==================== TAB 3: SKILL POLICIES & MEMBER UPLOAD GOVERNANCE ==================== */}
       {tab === 'policies' && (
-        <PolicyManagerPanel
-          resourceType="skill"
-          resourceLabel="技能"
-          resources={skills.map((s) => ({ id: s.id, name: `${s.name} (${s.slug})` }))}
-          departments={departments}
-          users={users}
-        />
-      )}
+        <div className="space-y-4">
+          <PolicyManagerPanel
+            resourceType="skill"
+            resourceLabel="技能"
+            resources={skills.map((s) => ({ id: s.id, name: `${s.name} (${s.slug})` }))}
+            departments={departments}
+            users={users}
+          />
+          <div className="grid gap-4 md:grid-cols-2">
+            <SurfaceCard title="成员自定义技能上传策略">
+              <p className="mb-3 mt-0 text-xs leading-relaxed text-[#646A73]">
+                控制企业成员是否可以自行上传个人技能包。成员自定义技能仅对本人可见，且同样受安全中心「禁止高风险技能」约束。
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                {[
+                  { id: 'allow_all', label: '允许所有用户' },
+                  { id: 'restrict', label: '限定策略（仅白名单部门）' },
+                  { id: 'block', label: '屏蔽策略（黑名单部门禁止）' },
+                  { id: 'deny_all', label: '禁止所有用户' },
+                ].map((opt) => {
+                  const cur = secCfg.member_custom_skill_policy?.mode || 'restrict'
+                  const active = cur === opt.id
+                  return (
+                    <Button
+                      key={opt.id}
+                      type={active ? 'primary' : 'default'}
+                      ghost={active}
+                      className="h-auto py-2 text-left"
+                      onClick={() =>
+                        saveSecPatch({
+                          member_custom_skill_policy: { ...(secCfg.member_custom_skill_policy || {}), mode: opt.id },
+                        })
+                      }
+                    >
+                      {opt.label}
+                    </Button>
+                  )
+                })}
+              </div>
+            </SurfaceCard>
 
-      {/* ==================== TAB 5: MEMBER CUSTOM SKILL POLICY ==================== */}
-      {tab === 'member' && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <SurfaceCard title="成员自定义技能上传策略">
-            <p className="mb-3 mt-0 text-xs leading-relaxed text-[#646A73]">
-              控制企业成员是否可以自行上传个人技能包。成员自定义技能仅对本人可见，且同样受安全中心「禁止高风险技能」约束。
-            </p>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {[
-                { id: 'allow_all', label: '允许所有用户' },
-                { id: 'restrict', label: '限定策略（仅白名单部门）' },
-                { id: 'block', label: '屏蔽策略（黑名单部门禁止）' },
-                { id: 'deny_all', label: '禁止所有用户' },
-              ].map((opt) => {
-                const cur = secCfg.member_custom_skill_policy?.mode || 'restrict'
-                const active = cur === opt.id
-                return (
-                  <Button
-                    key={opt.id}
-                    type={active ? 'primary' : 'default'}
-                    ghost={active}
-                    className="h-auto py-2 text-left"
-                    onClick={() =>
-                      saveSecPatch({
-                        member_custom_skill_policy: { ...(secCfg.member_custom_skill_policy || {}), mode: opt.id },
-                      })
-                    }
-                  >
-                    {opt.label}
-                  </Button>
-                )
-              })}
-            </div>
-          </SurfaceCard>
-
-          <SurfaceCard title="新增官方内置技能默认状态">
-            <p className="mb-3 mt-0 text-xs leading-relaxed text-[#646A73]">
-              适用于「先审后用」的企业：设为默认禁用后，平台后续新增的内置技能需管理员审核并手动启用后才下发给员工。
-            </p>
-            <Space size={8}>
-              {[
-                { val: true, label: '默认启用' },
-                { val: false, label: '默认禁用（先审后用）' },
-              ].map((o) => {
-                const active = (secCfg.new_builtin_skill_default_enabled ?? true) === o.val
-                return (
-                  <Button
-                    key={String(o.val)}
-                    type={active ? 'primary' : 'default'}
-                    ghost={active}
-                    onClick={() => saveSecPatch({ new_builtin_skill_default_enabled: o.val })}
-                  >
-                    {o.label}
-                  </Button>
-                )
-              })}
-            </Space>
-          </SurfaceCard>
+            <SurfaceCard title="新增官方内置技能默认状态">
+              <p className="mb-3 mt-0 text-xs leading-relaxed text-[#646A73]">
+                适用于「先审后用」的企业：设为默认禁用后，平台后续新增的内置技能需管理员审核并手动启用后才下发给员工。
+              </p>
+              <Space size={8}>
+                {[
+                  { val: true, label: '默认启用' },
+                  { val: false, label: '默认禁用（先审后用）' },
+                ].map((o) => {
+                  const active = (secCfg.new_builtin_skill_default_enabled ?? true) === o.val
+                  return (
+                    <Button
+                      key={String(o.val)}
+                      type={active ? 'primary' : 'default'}
+                      ghost={active}
+                      onClick={() => saveSecPatch({ new_builtin_skill_default_enabled: o.val })}
+                    >
+                      {o.label}
+                    </Button>
+                  )
+                })}
+              </Space>
+            </SurfaceCard>
+          </div>
         </div>
       )}
 

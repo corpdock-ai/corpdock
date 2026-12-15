@@ -118,6 +118,7 @@ export default function WikiPage({
   const [splitPreview, setSplitPreview] = useState(true)
   const [showLinkPicker, setShowLinkPicker] = useState(false)
   const editorRef = useRef<HTMLTextAreaElement>(null)
+  const readingArticleRef = useRef<HTMLElement | null>(null)
 
   function insertMarkdown(before: string, after = '', placeholder = '') {
     const el = editorRef.current
@@ -1012,12 +1013,16 @@ export default function WikiPage({
                               label: '打印 / 另存为 PDF',
                               icon: <Printer className="h-3.5 w-3.5" />,
                               onClick: () => {
-                                const win = window.open('', '_blank', 'width=900,height=720')
+                                const win = window.open('', '_blank', 'width=940,height=760')
                                 if (!win) return
                                 const esc = (s: string) =>
                                   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                                const renderedBody =
+                                  readingArticleRef.current?.innerHTML ||
+                                  `<pre>${esc(activePage.content_md || '')}</pre>`
+                                const docStyle = `body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:820px;margin:32px auto;padding:0 24px;color:#1F2329;line-height:1.75}h1{font-size:24px;margin:0 0 8px;border-bottom:2px solid #0D9468;padding-bottom:8px}h2{font-size:18px;margin:24px 0 10px;border-bottom:1px solid #EAECEF;padding-bottom:6px}h3{font-size:15px;margin:18px 0 8px}p{margin:8px 0}ul,ol{padding-left:20px;margin:8px 0}table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px}th,td{border:1px solid #EAECEF;padding:8px 10px;text-align:left}th{background:#F8F9FB;font-weight:600}blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid #0D9468;background:#EEF7F3}code{background:#F4F5F7;padding:2px 5px;border-radius:4px;font-size:12.5px}pre{white-space:pre-wrap;background:#1F2329;color:#F8FAFC;padding:14px;border-radius:8px;overflow:auto}pre code{background:transparent;color:inherit;padding:0}svg{max-width:100%;height:auto}.meta{font-size:12px;color:#86909C;margin-bottom:20px}button{display:none!important}@media print{body{margin:12mm auto}}`
                                 win.document.write(
-                                  `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>${esc(activePage.title)} - 企坞团队文档</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:780px;margin:32px auto;padding:0 24px;color:#1D2129;line-height:1.75}h1{font-size:22px;border-bottom:2px solid #0D9468;padding-bottom:8px}pre{white-space:pre-wrap;font-family:inherit;font-size:13px;background:#F8F9FA;padding:16px;border-radius:10px;border:1px solid #EAECEF}.meta{font-size:12px;color:#86909C;margin-bottom:18px}@media print{body{margin:12mm auto}}</style></head><body><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 团队文档 · v${activePage.revision} · 最近更新：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><pre>${esc(activePage.content_md || '')}</pre><script>setTimeout(()=>window.print(),250)</script></body></html>`,
+                                  `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>${esc(activePage.title)} - 企坞团队文档</title><style>${docStyle}</style></head><body><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 团队文档 · v${activePage.revision} · 最近更新：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><article>${renderedBody}</article><script>setTimeout(()=>window.print(),300)</script></body></html>`,
                                 )
                                 win.document.close()
                               },
@@ -1028,7 +1033,11 @@ export default function WikiPage({
                               onClick: () => {
                                 const esc = (s: string) =>
                                   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                                const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${esc(activePage.title)} - 企坞离线员工手册</title><style>body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:820px;margin:32px auto;padding:0 24px;color:#18181B;line-height:1.8;background:#FAFAFA}.card{background:#FFF;border:1px solid #E5E7EB;border-radius:12px;padding:32px 36px}h1{font-size:24px;margin:0 0 8px;color:#18181B;border-bottom:2px solid #0D9468;padding-bottom:10px}.meta{font-size:12px;color:#71717A;margin-bottom:20px}pre{white-space:pre-wrap;font-family:inherit;font-size:14px;background:#F8F9FA;padding:18px 20px;border-radius:8px;border:1px solid #EAECEF}.foot{margin-top:24px;text-align:center;font-size:11.5px;color:#A1A1AA}</style></head><body><div class="card"><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 离线团队文档 · 版本 v${activePage.revision} · 维护人：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><pre>${esc(activePage.content_md || '')}</pre></div><div class="foot">由企坞（CorpDock）企业级 AI 办公工作台导出，可离线阅读与传阅</div></body></html>`
+                                const renderedBody =
+                                  readingArticleRef.current?.innerHTML ||
+                                  `<pre>${esc(activePage.content_md || '')}</pre>`
+                                const docStyle = `body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;max-width:860px;margin:32px auto;padding:0 24px;color:#1F2329;line-height:1.8;background:#FAFAFA}.card{background:#FFF;border:1px solid #E5E7EB;border-radius:12px;padding:32px 36px}h1{font-size:24px;margin:0 0 8px;color:#18181B;border-bottom:2px solid #0D9468;padding-bottom:10px}h2{font-size:18px;margin:24px 0 10px;border-bottom:1px solid #EAECEF;padding-bottom:6px}h3{font-size:15px;margin:18px 0 8px}p{margin:10px 0}ul,ol{padding-left:20px;margin:8px 0}table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px}th,td{border:1px solid #EAECEF;padding:8px 10px;text-align:left}th{background:#F8F9FB;font-weight:600}blockquote{margin:12px 0;padding:8px 14px;border-left:4px solid #0D9468;background:#EEF7F3}code{background:#F4F5F7;padding:2px 5px;border-radius:4px;font-size:12.5px}pre{white-space:pre-wrap;background:#1F2329;color:#F8FAFC;padding:16px;border-radius:8px;overflow:auto}pre code{background:transparent;color:inherit;padding:0}svg{max-width:100%;height:auto}.meta{font-size:12px;color:#71717A;margin-bottom:20px}.foot{margin-top:24px;text-align:center;font-size:11.5px;color:#A1A1AA}article button{display:none!important}`
+                                const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>${esc(activePage.title)} - 企坞离线员工手册</title><style>${docStyle}</style></head><body><div class="card"><h1>${esc(activePage.title)}</h1><div class="meta">企坞 CorpDock 离线团队文档 · 版本 v${activePage.revision} · 维护人：${esc(activePage.last_editor)} · 导出时间：${new Date().toLocaleString()}</div><article>${renderedBody}</article></div><div class="foot">由企坞（CorpDock）企业级 AI 办公工作台导出，可离线阅读与传阅</div></body></html>`
                                 const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
                                 const url = URL.createObjectURL(blob)
                                 const a = document.createElement('a')
@@ -1036,7 +1045,7 @@ export default function WikiPage({
                                 a.download = `${(activePage.slug || activePage.title || 'wiki-handbook').replace(/[^\w\u4e00-\u9fa5-]+/g, '-')}.html`
                                 a.click()
                                 URL.revokeObjectURL(url)
-                                notify(`已导出离线员工手册 HTML：《${activePage.title}》`)
+                                notify(`已导出图文离线 HTML 手册：《${activePage.title}》`)
                               },
                             },
                           ]}
@@ -1254,6 +1263,7 @@ export default function WikiPage({
                 ) : (
                   <>
                     <article
+                      ref={readingArticleRef}
                       data-i18n-ignore="true"
                       className="max-w-none text-[14.5px] leading-7 text-[#1F2329] [&_blockquote]:my-3.5 [&_blockquote]:rounded-r-md [&_blockquote]:border-l-4 [&_blockquote]:border-[#0D9468] [&_blockquote]:bg-[#EEF7F3]/45 [&_blockquote]:px-4 [&_blockquote]:py-2.5 [&_code]:rounded [&_code]:bg-[#F4F5F7] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12.5px] [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-7 [&_h2]:mb-3 [&_h2]:border-b [&_h2]:border-[#F0F1F3] [&_h2]:pb-2 [&_h2]:text-[16.5px] [&_h2]:font-semibold [&_h2]:text-[#1F2329] [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-[14.5px] [&_h3]:font-semibold [&_li]:my-1.5 [&_ol]:my-2.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2.5 [&_p]:leading-7 [&_pre]:my-3.5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[#1F2329] [&_pre]:p-4 [&_pre]:text-xs [&_pre]:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#EAECEF] [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_th]:border [&_th]:border-[#EAECEF] [&_th]:bg-[#F8F9FB] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_ul]:my-2.5 [&_ul]:list-disc [&_ul]:pl-5"
                     >

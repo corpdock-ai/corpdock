@@ -72,3 +72,37 @@ func TestCodeZipDigestAndWikiExportZip(t *testing.T) {
 		t.Fatalf("BuildWikiExportZip failed: err=%v len=%d", err, len(expZip))
 	}
 }
+
+func TestNormalizeGeneratedWikiLinksAndLongGraphQueryTerms(t *testing.T) {
+	titles := []string{
+		"WeKnora 产品使用全景导航",
+		"账号、空间与平台权限策略",
+		"知识库创建、模型配置与文档入库指南",
+		"知识问答、检索与 API 集成参考",
+	}
+	raw := "详情见 [[账号、空间与平台权限策略]]，模型步骤参见 [[知识库创建]] 与 [[知识问答]]，另见 [[不存在的页面]] 以及 [[WeKnora 产品使用全景导航]]。"
+	norm := NormalizeGeneratedWikiLinks(raw, titles, "WeKnora 产品使用全景导航")
+	if !strings.Contains(norm, "[[账号、空间与平台权限策略]]") {
+		t.Fatalf("exact link lost: %s", norm)
+	}
+	if !strings.Contains(norm, "[[知识库创建、模型配置与文档入库指南|知识库创建]]") {
+		t.Fatalf("expected partial link auto-resolution, got: %s", norm)
+	}
+	if !strings.Contains(norm, "[[知识问答、检索与 API 集成参考|知识问答]]") {
+		t.Fatalf("expected second partial link auto-resolution, got: %s", norm)
+	}
+	if strings.Contains(norm, "[[不存在的页面]]") || !strings.Contains(norm, "**不存在的页面**") {
+		t.Fatalf("expected phantom link degraded to bold, got: %s", norm)
+	}
+	links := ExtractWikiLinks(norm)
+	if len(links) != 3 {
+		t.Fatalf("expected 3 clean resolved links, got %+v", links)
+	}
+
+	// Long >40-rune enterprise Chinese query must still extract sliding sub-terms for GraphRAG
+	longQ := "请问在企坞 CorpDock 平台里，如果一个企业客户需要部署本地私有化知识库并且结合知识图谱和团队文档进行多跳推理检索，核心能力是怎么设计的？"
+	terms := extractQueryTerms(longQ)
+	if len(terms) < 10 {
+		t.Fatalf("expected >=10 sliding query terms for long Chinese query (>40 runes), got %d: %+v", len(terms), terms)
+	}
+}

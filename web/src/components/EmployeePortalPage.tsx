@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Empty, Input, Progress, Tag, Tooltip } from 'antd'
+import { Alert, Button, Card, Input, Progress, Tag, Tooltip } from 'antd'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -221,13 +221,50 @@ export default function EmployeePortalPage({
       return fb - fa
     })
 
+  useEffect(() => {
+    setAgentsPage(1)
+    setPresetsPage(1)
+  }, [keyword, deptFilter, onlyFavAgents])
+
+  const kwLower = keyword.trim().toLowerCase()
+  const primaryAgentId = visibleAgents[0]?.id || agents.find((a) => a.enabled)?.id || agents[0]?.id
+
   const explicitFeatured =
     featuredSkills.length > 0
       ? featuredSkills
       : skills.filter((s) => s.enabled && s.is_featured)
-  const shownFeatured =
-    explicitFeatured.length > 0 ? explicitFeatured : skills.filter((s) => s.enabled).slice(0, 4)
+  const baseFeatured =
+    explicitFeatured.length > 0 ? explicitFeatured : skills.filter((s) => s.enabled).slice(0, 6)
+  const shownFeatured = kwLower
+    ? baseFeatured.filter(
+        (sk: any) =>
+          (sk.name || '').toLowerCase().includes(kwLower) ||
+          (sk.description || '').toLowerCase().includes(kwLower) ||
+          (sk.slug || '').toLowerCase().includes(kwLower),
+      )
+    : baseFeatured
   const usingFallbackSkills = explicitFeatured.length === 0 && shownFeatured.length > 0
+
+  const visibleCommands = kwLower
+    ? commands.filter(
+        (cmd) =>
+          cmd.name.toLowerCase().includes(kwLower) ||
+          (cmd.description || '').toLowerCase().includes(kwLower) ||
+          (cmd.prompt_template || '').toLowerCase().includes(kwLower),
+      )
+    : commands
+
+  const visibleStarterPacks = starterPacks.filter((pk) => {
+    if (!isAdmin && !pk.installed) return false
+    if (!kwLower) return true
+    return (
+      pk.name.toLowerCase().includes(kwLower) ||
+      pk.department.toLowerCase().includes(kwLower) ||
+      pk.tagline.toLowerCase().includes(kwLower) ||
+      pk.agent_name.toLowerCase().includes(kwLower)
+    )
+  })
+  const showStarterPacksEarly = visibleAgents.length < 6
 
   return (
     <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-5 sm:px-8">
@@ -533,8 +570,8 @@ export default function EmployeePortalPage({
         })()}
       </section>
 
-      {/* One-Click Department Starter Packs (Restrained Enterprise Cards) */}
-      {starterPacks.length > 0 && (
+      {/* One-Click Department Starter Packs (shown early only for fresh workspaces with <6 agents) */}
+      {showStarterPacksEarly && visibleStarterPacks.length > 0 && (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
@@ -544,7 +581,7 @@ export default function EmployeePortalPage({
               </span>
             </h2>
             <span className="text-xs text-[#8F959E]">
-              专为 100 人以下团队打造，免写提示词直接启用
+              免写提示词一键启用部门常用助手
             </span>
           </div>
           {packToast && (
@@ -555,7 +592,7 @@ export default function EmployeePortalPage({
             />
           )}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {starterPacks.map((pk) => {
+            {visibleStarterPacks.map((pk) => {
               const matchedAgent = agents.find((a) => a.slug === pk.agent_slug)
               const vis = getPackVisual(pk.department)
               const PackIcon = vis.icon
@@ -680,7 +717,7 @@ export default function EmployeePortalPage({
                   onClick={() => {
                     apiJSON(`/api/v1/prompt-presets/${encodeURIComponent(tp.id)}/use`, { method: 'POST' }).catch(() => {})
                     onLaunchChat({
-                      agentId: agents[0]?.id,
+                      agentId: primaryAgentId,
                       prompt: tp.prompt,
                     })
                   }}
@@ -736,104 +773,178 @@ export default function EmployeePortalPage({
         )
       })()}
 
-      {/* Featured Skills & Slash Commands 2-Column Clean Discovery Lists */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {/* Featured Skills */}
-        <section className="min-w-0 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
-              精选企业技能
-              <span className="ml-1.5 text-xs font-normal text-[#8F959E]">
-                {usingFallbackSkills ? `${shownFeatured.length} 项推荐可用` : `${shownFeatured.length} 项精选`}
-              </span>
-            </h2>
-          </div>
-          <Card
-            variant="outlined"
-            className="border-[#EAECEF]"
-            styles={{ body: { padding: 0 } }}
-          >
-            {shownFeatured.length === 0 ? (
-              <div className="py-8">
-                <Empty description="暂无可用企业技能" />
+      {/* Featured Skills & Slash Commands — adaptive layout: hide empty commands card so skills expand cleanly */}
+      {(shownFeatured.length > 0 || visibleCommands.length > 0) && (
+        <div
+          className={`grid grid-cols-1 gap-6 ${shownFeatured.length > 0 && visibleCommands.length > 0 ? 'lg:grid-cols-2' : ''}`}
+        >
+          {/* Featured Skills */}
+          {shownFeatured.length > 0 && (
+            <section className="min-w-0 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
+                  精选企业技能
+                  <span className="ml-1.5 text-xs font-normal text-[#8F959E]">
+                    {usingFallbackSkills ? `${shownFeatured.length} 项推荐可用` : `${shownFeatured.length} 项精选`}
+                  </span>
+                </h2>
               </div>
-            ) : (
-              <div className="divide-y divide-[#F0F2F5]">
-                {shownFeatured.map((sk: any) => (
-                  <div
-                    key={sk.id}
-                    className="group flex min-w-0 items-center justify-between gap-3 px-4 py-3 transition hover:bg-[#F8F9FB]"
-                  >
-                    <div className="flex min-w-0 flex-1 items-start gap-3">
-                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F5F3FF] text-[#7C3AED]">
-                        <Sparkles className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-[13px] font-semibold text-[#1F2329]">
-                            {sk.name}
-                          </span>
-                          <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
-                            @{sk.slug}
-                          </Tag>
-                          {sk.require_approval && (
-                            <Tag variant="filled" color="gold" className="m-0 text-[10.5px]">
-                              需人工确认
-                            </Tag>
-                          )}
-                        </div>
-                        <p className="mt-0.5 mb-0 truncate text-xs text-[#646A73]">{sk.description}</p>
-                      </div>
-                    </div>
-                    <Button
-                      size="small"
-                      onClick={() =>
-                        onLaunchChat({
-                          agentId: agents[0]?.id,
-                          skillSlug: sk.slug,
-                          prompt: `请严格按企业技能「${sk.name}」执行任务：`,
-                        })
-                      }
+              <Card
+                variant="outlined"
+                className="border-[#EAECEF]"
+                styles={{ body: { padding: 0 } }}
+              >
+                <div
+                  className={
+                    visibleCommands.length === 0
+                      ? 'grid grid-cols-1 divide-y divide-[#F0F2F5] lg:grid-cols-2 lg:divide-y-0'
+                      : 'divide-y divide-[#F0F2F5]'
+                  }
+                >
+                  {shownFeatured.map((sk: any) => (
+                    <div
+                      key={sk.id}
+                      className={`group flex min-w-0 items-center justify-between gap-3 px-4 py-3 transition hover:bg-[#F8F9FB] ${
+                        visibleCommands.length === 0 ? 'border-b border-[#F0F2F5] odd:lg:border-r' : ''
+                      }`}
                     >
-                      带此技能对话
-                    </Button>
-                  </div>
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F5F3FF] text-[#7C3AED]">
+                          <Sparkles className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-[13px] font-semibold text-[#1F2329]">
+                              {sk.name}
+                            </span>
+                            <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
+                              @{sk.slug}
+                            </Tag>
+                            {sk.require_approval && (
+                              <Tag variant="filled" color="gold" className="m-0 text-[10.5px]">
+                                需人工确认
+                              </Tag>
+                            )}
+                          </div>
+                          <p className="mt-0.5 mb-0 truncate text-xs text-[#646A73]">{sk.description}</p>
+                        </div>
+                      </div>
+                      <Button
+                        size="small"
+                        onClick={() =>
+                          onLaunchChat({
+                            agentId: primaryAgentId,
+                            skillSlug: sk.slug,
+                            prompt: `请严格按企业技能「${sk.name}」执行任务：`,
+                          })
+                        }
+                      >
+                        带此技能对话
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </section>
+          )}
+
+          {/* Enterprise Slash Commands (only rendered when >= 1 command exists) */}
+          {visibleCommands.length > 0 && (
+            <section className="min-w-0 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
+                  团队快捷指令
+                  <span className="ml-1.5 text-xs font-normal text-[#8F959E]">{visibleCommands.length} 条可用</span>
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {visibleCommands.map((cmd) => (
+                  <Card
+                    key={cmd.id}
+                    variant="outlined"
+                    hoverable
+                    onClick={() =>
+                      onLaunchChat({
+                        agentId: primaryAgentId,
+                        prompt: cmd.prompt_template,
+                        kbIds: cmd.kb_ids,
+                      })
+                    }
+                    className="group h-full border-[#EAECEF] hover:border-[#0D9468]/45"
+                    styles={{
+                      body: {
+                        padding: 14,
+                        height: '100%',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                      },
+                    }}
+                  >
+                    <div className="w-full">
+                      <div className="flex items-center justify-between gap-2">
+                        <Tag
+                          variant="filled"
+                          color="success"
+                          className="m-0 inline-flex items-center gap-1 font-mono text-xs font-semibold"
+                        >
+                          <Slash className="h-3 w-3" />
+                          {cmd.name}
+                        </Tag>
+                        <ArrowUpRight className="h-3.5 w-3.5 text-[#8F959E] opacity-0 transition group-hover:opacity-100" />
+                      </div>
+                      <p className="mt-2 mb-0 line-clamp-2 text-xs leading-relaxed text-[#4E5969]">
+                        {cmd.description || cmd.prompt_template}
+                      </p>
+                    </div>
+                    {cmd.kb_ids?.length > 0 && (
+                      <div className="mt-3 flex w-full min-w-0 items-center gap-1.5 text-[11px] text-[#8F959E]">
+                        <Database className="h-3 w-3 shrink-0" />
+                        <span className="min-w-0 flex-1 truncate">
+                          {cmd.kb_ids.map((id) => kbs.find((k) => k.id === id)?.name || id).join(', ')}
+                        </span>
+                      </div>
+                    )}
+                  </Card>
                 ))}
               </div>
-            )}
-          </Card>
-        </section>
+            </section>
+          )}
+        </div>
+      )}
 
-        {/* Enterprise Slash Commands */}
-        <section className="min-w-0 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+      {/* Department Starter Packs tucked neatly at bottom when workspace already has >=6 agents */}
+      {!showStarterPacksEarly && visibleStarterPacks.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
-              团队快捷指令
-              <span className="ml-1.5 text-xs font-normal text-[#8F959E]">{commands.length} 条可用</span>
+              部门开箱包
+              <span className="ml-2 text-xs font-normal text-[#8F959E]">
+                1 键配齐助手 + 快捷指令
+              </span>
             </h2>
+            <span className="text-xs text-[#8F959E]">管理员可按需一键启用更多部门场景</span>
           </div>
-          {commands.length === 0 ? (
-            <Card variant="outlined" className="border-[#EAECEF]">
-              <Empty description="暂无团队快捷指令" />
-            </Card>
-          ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {commands.map((cmd) => (
+          {packToast && (
+            <Alert
+              type={packToast.startsWith('启用失败') ? 'error' : 'success'}
+              showIcon
+              title={packToast}
+            />
+          )}
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {visibleStarterPacks.map((pk) => {
+              const matchedAgent = agents.find((a) => a.slug === pk.agent_slug)
+              const vis = getPackVisual(pk.department)
+              const PackIcon = vis.icon
+              return (
                 <Card
-                  key={cmd.id}
+                  key={pk.id}
                   variant="outlined"
-                  hoverable
-                  onClick={() =>
-                    onLaunchChat({
-                      agentId: agents[0]?.id,
-                      prompt: cmd.prompt_template,
-                      kbIds: cmd.kb_ids,
-                    })
-                  }
-                  className="group h-full border-[#EAECEF] hover:border-[#0D9468]/45"
+                  className="h-full border-[#EAECEF]"
                   styles={{
                     body: {
-                      padding: 14,
+                      padding: 16,
                       height: '100%',
                       display: 'flex',
                       flexDirection: 'column',
@@ -841,36 +952,64 @@ export default function EmployeePortalPage({
                     },
                   }}
                 >
-                  <div className="w-full">
+                  <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <Tag
-                        variant="filled"
-                        color="success"
-                        className="m-0 inline-flex items-center gap-1 font-mono text-xs font-semibold"
-                      >
-                        <Slash className="h-3 w-3" />
-                        {cmd.name}
-                      </Tag>
-                      <ArrowUpRight className="h-3.5 w-3.5 text-[#8F959E] opacity-0 transition group-hover:opacity-100" />
+                      <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${vis.bg} ${vis.text}`}>
+                        <PackIcon className="h-[18px] w-[18px]" />
+                      </div>
+                      {pk.installed ? (
+                        <Tag variant="filled" color="success" className="m-0 inline-flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3" />
+                          已启用
+                        </Tag>
+                      ) : (
+                        <Tag variant="filled" className="m-0 text-[11px]">
+                          {pk.department}
+                        </Tag>
+                      )}
                     </div>
-                    <p className="mt-2 mb-0 line-clamp-2 text-xs leading-relaxed text-[#4E5969]">
-                      {cmd.description || cmd.prompt_template}
-                    </p>
+                    <div>
+                      <h3 className="m-0 text-[14px] font-semibold text-[#1F2329]">{pk.name}</h3>
+                      <p className="mt-1 mb-0 line-clamp-2 text-xs leading-relaxed text-[#646A73]">
+                        {pk.tagline}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Tag variant="filled" className="m-0 text-[11px]">{pk.agent_name}</Tag>
+                      <Tag variant="filled" className="m-0 font-mono text-[11px]">/{pk.command_name}</Tag>
+                    </div>
                   </div>
-                  {cmd.kb_ids?.length > 0 && (
-                    <div className="mt-3 flex w-full min-w-0 items-center gap-1.5 text-[11px] text-[#8F959E]">
-                      <Database className="h-3 w-3 shrink-0" />
-                      <span className="min-w-0 flex-1 truncate">
-                        {cmd.kb_ids.map((id) => kbs.find((k) => k.id === id)?.name || id).join(', ')}
-                      </span>
-                    </div>
-                  )}
+                  <div className="mt-4 border-t border-[#F0F2F5] pt-3">
+                    {pk.installed && matchedAgent ? (
+                      <Button
+                        block
+                        size="small"
+                        type="default"
+                        onClick={() => onLaunchChat({ agentId: matchedAgent.id })}
+                        icon={<ArrowRight className="h-3.5 w-3.5" />}
+                        iconPlacement="end"
+                        className="border-[#0D9468]/35 text-[#0D9468]"
+                      >
+                        立即对话
+                      </Button>
+                    ) : (
+                      <Button
+                        block
+                        size="small"
+                        loading={installingId === pk.id}
+                        onClick={() => installPack(pk)}
+                        icon={<Package className="h-3.5 w-3.5" />}
+                      >
+                        {installingId === pk.id ? '启用中...' : '一键启用'}
+                      </Button>
+                    )}
+                  </div>
                 </Card>
-              ))}
-            </div>
-          )}
+              )
+            })}
+          </div>
         </section>
-      </div>
+      )}
     </div>
   )
 }

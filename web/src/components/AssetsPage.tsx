@@ -1421,16 +1421,18 @@ export default function AssetsPage({
                     )
                   })}
                 </div>
-                <div className="overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
-                  <Pagination
-                    total={artifactsPager.total}
-                    page={artifactsPager.page}
-                    pageSize={artifactsPager.pageSize}
-                    onPageChange={artifactsPager.setPage}
-                    onPageSizeChange={artifactsPager.setPageSize}
-                    pageSizeOptions={[12, 24, 50]}
-                  />
-                </div>
+                {artifactsPager.totalPages > 1 && (
+                  <div className="overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
+                    <Pagination
+                      total={artifactsPager.total}
+                      page={artifactsPager.page}
+                      pageSize={artifactsPager.pageSize}
+                      onPageChange={artifactsPager.setPage}
+                      onPageSizeChange={artifactsPager.setPageSize}
+                      pageSizeOptions={[12, 24, 50]}
+                    />
+                  </div>
+                )}
               </>
             )
           ) : (

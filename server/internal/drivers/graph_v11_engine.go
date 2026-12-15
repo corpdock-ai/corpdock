@@ -732,13 +732,19 @@ func extractQueryTerms(query string) []string {
 	if s := strings.TrimSpace(cur.String()); len([]rune(s)) >= 2 {
 		terms = append(terms, s)
 	}
-	// Add sliding 2-4 rune CJK phrases for Chinese compound questions without spaces
+	// Add sliding 2-4 rune CJK phrases for Chinese compound questions without spaces.
+	// Lift length cap from 40 -> 200 runes (sampling the first 100 runes, up to 36 terms)
+	// so multi-clause enterprise questions don't lose GraphRAG seed entity recall.
 	runes := []rune(q)
-	if len(runes) >= 4 && len(runes) <= 40 {
+	if len(runes) >= 4 && len(runes) <= 200 {
+		scanRunes := runes
+		if len(scanRunes) > 100 {
+			scanRunes = scanRunes[:100]
+		}
 		for _, w := range []int{4, 3, 2} {
-			for i := 0; i+w <= len(runes) && len(terms) < 24; i += 2 {
-				seg := strings.TrimSpace(string(runes[i : i+w]))
-				if len([]rune(seg)) >= 2 && !strings.ContainsAny(seg, "？?，,。！!的了是在有和与") {
+			for i := 0; i+w <= len(scanRunes) && len(terms) < 36; i += 2 {
+				seg := strings.TrimSpace(string(scanRunes[i : i+w]))
+				if len([]rune(seg)) >= 2 && !strings.ContainsAny(seg, "？?，,。！!的了是在有和与请问如果如何怎么") {
 					terms = append(terms, seg)
 				}
 			}

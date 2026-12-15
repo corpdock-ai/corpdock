@@ -2734,10 +2734,10 @@ export default function AgentChatPanel({
                         <Sparkles className="h-4 w-4" />
                       </div>
                     }
-                    title={<span className="text-sm font-semibold text-[#1F2329]">随时向企坞小助手提问</span>}
+                    title={<span className="text-sm font-semibold text-[#1F2329]">实时测试助手效果</span>}
                     description={
                       <span className="text-xs text-[#646A73]">
-                        点击上方快捷建议，或在下方直接输入问题开始对话。
+                        在下方输入问题，立即验证当前提示词、知识库与工具调用效果。
                       </span>
                     }
                   />

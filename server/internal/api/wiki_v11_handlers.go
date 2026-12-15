@@ -463,7 +463,7 @@ func (s *Server) handleWikiLint(w http.ResponseWriter, r *http.Request) {
 	var lastGen *time.Time
 	if s.store.Pool.QueryRow(r.Context(), `SELECT kb_id, last_generated_at FROM wiki_spaces WHERE id=$1`, spaceID).Scan(&kbID, &lastGen) == nil && kbID != nil && *kbID != "" && lastGen != nil {
 		var newerDocs int
-		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM kb_documents WHERE kb_id=$1 AND created_at > $2`, *kbID, *lastGen).Scan(&newerDocs)
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COUNT(*) FROM kb_documents WHERE kb_id=$1 AND doc_type <> 'wiki_sync' AND created_at > $2`, *kbID, *lastGen).Scan(&newerDocs)
 		if newerDocs > 0 {
 			staleNote = fmt.Sprintf("绑定知识库中有 %d 篇文档在最近一次 Wiki 生成后新增，建议点击「一键增量刷新」同步最新内容", newerDocs)
 		}
