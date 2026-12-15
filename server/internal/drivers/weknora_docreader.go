@@ -494,12 +494,30 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		RequestedEngine: selectedEngine,
 	}
 
-	// 3a. Native multi-sheet OOXML .xlsx -> GFM Markdown tables (preserves sheet names, sparse columns & table headers for ChunkerV2)
-	if ext == "xlsx" && (selectedEngine == "" || selectedEngine == "builtin" || selectedEngine == "weknora-docreader" || selectedEngine == "anydoc") {
-		if xlsxMD, ok := ParseXLSXToMarkdown(data); ok {
-			md = xlsxMD
-			engineUsed = "corpdock:xlsx-markdown"
-			trace.ActualEngine = "corpdock:xlsx-markdown"
+	// 3a. Battle-tested open-source structured parsers (excelize/v2 for .xlsx, html-to-markdown/v2 for .html/.htm, native .xmind outline)
+	isDefaultEngine := selectedEngine == "" || selectedEngine == "builtin" || selectedEngine == "weknora-docreader" || selectedEngine == "anydoc"
+	if isDefaultEngine {
+		switch ext {
+		case "xlsx":
+			if xlsxMD, ok := ParseXLSXToMarkdown(data); ok {
+				md = xlsxMD
+				engineUsed = "corpdock:xlsx-excelize"
+				trace.ActualEngine = "corpdock:xlsx-excelize"
+			}
+		case "xmind":
+			if xmMD, ok := ParseXMindToMarkdown(data); ok {
+				md = xmMD
+				engineUsed = "corpdock:xmind-outline"
+				trace.ActualEngine = "corpdock:xmind-outline"
+			}
+		case "html", "htm":
+			if decoded := DecodeTextBytesToUTF8(data); strings.TrimSpace(decoded) != "" {
+				if _, htmlMD := CleanHTMLToMarkdown(decoded); strings.TrimSpace(htmlMD) != "" {
+					md = htmlMD
+					engineUsed = "corpdock:html-markdown"
+					trace.ActualEngine = "corpdock:html-markdown"
+				}
+			}
 		}
 	}
 

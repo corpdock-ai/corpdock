@@ -23,7 +23,9 @@ function labelSingleEngine(raw?: string | null): string {
   if (s.startsWith('vlm')) return 'VLM 视觉解析'
   if (s === 'simple-image') return '原图归档'
   if (s === 'simple' || s === 'simple-fallback') return 'Simple 文本'
-  if (s.includes('xlsx-markdown')) return 'Excel 多表解析'
+  if (s.includes('xlsx-excelize') || s.includes('xlsx-markdown')) return 'Excel 多表解析'
+  if (s.includes('xmind-outline')) return 'XMind 导图解析'
+  if (s.includes('html-markdown')) return 'HTML 清洗解析'
   if (s.includes('builtin') || s.includes('docreader') || s === 'anydoc') return 'DocReader 内置'
   if (s.includes('url') || s.includes('web')) return '网页正文抓取'
   if (s.includes('faq') || s.includes('manual') || s.includes('inline')) return '在线录入'
@@ -100,6 +102,10 @@ export function describeParserChannel(raw?: string | null, trace?: KBParserTrace
     badgeClass = 'border border-emerald-200 bg-emerald-50 text-emerald-700'
   } else if (actualLabel === 'Excel 多表解析') {
     badgeClass = 'border border-teal-200 bg-teal-50 text-teal-700'
+  } else if (actualLabel === 'XMind 导图解析') {
+    badgeClass = 'border border-amber-200 bg-amber-50 text-amber-700'
+  } else if (actualLabel === 'HTML 清洗解析') {
+    badgeClass = 'border border-cyan-200 bg-cyan-50 text-cyan-700'
   }
 
   const tipParts = [

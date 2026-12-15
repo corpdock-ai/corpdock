@@ -13,6 +13,10 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/JohannesKaufmann/html-to-markdown/v2/converter"
+	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/base"
+	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/commonmark"
+	"github.com/JohannesKaufmann/html-to-markdown/v2/plugin/table"
 	"github.com/cloudwego/eino-ext/components/model/openai"
 	"github.com/cloudwego/eino/schema"
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -119,51 +123,37 @@ func MatchesNegativeQuestion(query string, negativeQs []string) bool {
 // ==================== 2. CLEAN HTML -> MARKDOWN (FOR WEB URL IMPORT) ====================
 
 var (
-	reScriptStyle = regexp.MustCompile(`(?is)<(script|style|noscript|svg|iframe|nav|footer)[^>]*>.*?</(script|style|noscript|svg|iframe|nav|footer)>`)
+	reScriptStyle = regexp.MustCompile(`(?is)<(script|style|noscript|svg|iframe|nav|footer|aside)[^>]*>.*?</(script|style|noscript|svg|iframe|nav|footer|aside)>`)
 	reTitleTag    = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
-	reHeadingTag  = regexp.MustCompile(`(?is)<h([1-6])[^>]*>(.*?)</h[1-6]>`)
-	reBlockBreak  = regexp.MustCompile(`(?is)</(p|div|section|article|tr|li|blockquote|pre)>|<br\s*/?>`)
-	reListItem    = regexp.MustCompile(`(?is)<li[^>]*>`)
 	reHTMLTag     = regexp.MustCompile(`(?s)<[^>]+>`)
 	reMultiBlank  = regexp.MustCompile(`\n{3,}`)
 )
 
-// CleanHTMLToMarkdown converts fetched HTML pages into clean structured Markdown without external browser deps.
+var htmlToMDConverter = converter.NewConverter(
+	converter.WithPlugins(
+		base.NewBasePlugin(),
+		commonmark.NewCommonmarkPlugin(),
+		table.NewTablePlugin(),
+	),
+)
+
+// CleanHTMLToMarkdown converts fetched or uploaded HTML pages into structured GFM Markdown
+// using github.com/JohannesKaufmann/html-to-markdown/v2 (DOM-parsed headings, tables, fenced code blocks,
+// lists & links, with <script>/<style>/<nav>/<footer>/<aside> noise cleanly stripped).
 func CleanHTMLToMarkdown(rawHTML string) (title string, markdown string) {
 	if m := reTitleTag.FindStringSubmatch(rawHTML); len(m) > 1 {
 		title = strings.TrimSpace(html.UnescapeString(reHTMLTag.ReplaceAllString(m[1], "")))
 	}
 	cleaned := reScriptStyle.ReplaceAllString(rawHTML, "\n")
-	cleaned = reHeadingTag.ReplaceAllStringFunc(cleaned, func(match string) string {
-		sub := reHeadingTag.FindStringSubmatch(match)
-		if len(sub) < 3 {
-			return "\n"
-		}
-		lvl := 2
-		if len(sub[1]) == 1 && sub[1][0] >= '1' && sub[1][0] <= '6' {
-			lvl = int(sub[1][0] - '0')
-		}
-		txt := strings.TrimSpace(html.UnescapeString(reHTMLTag.ReplaceAllString(sub[2], "")))
-		if txt == "" {
-			return "\n"
-		}
-		return "\n\n" + strings.Repeat("#", lvl) + " " + txt + "\n\n"
-	})
-	cleaned = reListItem.ReplaceAllString(cleaned, "\n- ")
-	cleaned = reBlockBreak.ReplaceAllString(cleaned, "\n")
-	cleaned = reHTMLTag.ReplaceAllString(cleaned, " ")
-	cleaned = html.UnescapeString(cleaned)
-
-	lines := strings.Split(cleaned, "\n")
-	var out []string
-	for _, l := range lines {
-		t := strings.TrimSpace(strings.Join(strings.Fields(l), " "))
-		if t != "" {
-			out = append(out, t)
-		}
+	md, err := htmlToMDConverter.ConvertString(cleaned)
+	if err != nil || strings.TrimSpace(md) == "" {
+		// Safe plain-text fallback only if DOM conversion fails on severely malformed input
+		plain := strings.TrimSpace(html.UnescapeString(reHTMLTag.ReplaceAllString(cleaned, " ")))
+		md = strings.Join(strings.Fields(plain), " ")
 	}
-	md := strings.Join(out, "\n\n")
-	md = reMultiBlank.ReplaceAllString(md, "\n\n")
+	md = strings.ReplaceAll(md, "\r\n", "\n")
+	md = UnescapeIntrawordMarkdownUnderscores(md)
+	md = reMultiBlank.ReplaceAllString(strings.TrimSpace(md), "\n\n")
 	if title != "" && !strings.HasPrefix(md, "# ") {
 		md = "# " + title + "\n\n" + md
 	}

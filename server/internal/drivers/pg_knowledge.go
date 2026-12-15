@@ -1218,26 +1218,37 @@ func extractKeywords(q string) []string {
 	}
 	flushCJK := func() {
 		if len(cjk) >= 2 {
-			// Split long CJK spans around common Chinese particles/connectors (的/是/在/了/与/和/由/为/于)
-			var seg []rune
-			flushSeg := func() {
-				if len(seg) >= 2 && len(seg) <= 8 {
-					add(string(seg))
-				} else if len(seg) > 8 {
-					add(string(seg[:4]))
-					add(string(seg[len(seg)-4:]))
+			rawCJK := string(cjk)
+			// Prefer pure-Go gse (Jieba) search-engine segmentation so long Chinese compound queries
+			// never lose middle technical/domain words.
+			if segWords := SegmentChineseSearchWords(rawCJK); len(segWords) > 0 {
+				for _, w := range segWords {
+					if len([]rune(strings.TrimSpace(w))) >= 2 {
+						add(w)
+					}
 				}
-				seg = seg[:0]
-			}
-			for _, r := range cjk {
-				switch r {
-				case '的', '是', '在', '了', '吗', '呢', '吧', '与', '和', '由', '为', '于', '有', '被', '把', '将', '及', '或', '哪', '几':
-					flushSeg()
-				default:
-					seg = append(seg, r)
+			} else {
+				// Fallback particle splitter only if embedded dictionary failed to load
+				var seg []rune
+				flushSeg := func() {
+					if len(seg) >= 2 && len(seg) <= 8 {
+						add(string(seg))
+					} else if len(seg) > 8 {
+						add(string(seg[:4]))
+						add(string(seg[len(seg)-4:]))
+					}
+					seg = seg[:0]
 				}
+				for _, r := range cjk {
+					switch r {
+					case '的', '是', '在', '了', '吗', '呢', '吧', '与', '和', '由', '为', '于', '有', '被', '把', '将', '及', '或', '哪', '几':
+						flushSeg()
+					default:
+						seg = append(seg, r)
+					}
+				}
+				flushSeg()
 			}
-			flushSeg()
 		}
 		cjk = cjk[:0]
 	}

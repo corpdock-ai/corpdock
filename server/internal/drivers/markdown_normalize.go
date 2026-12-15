@@ -3,15 +3,16 @@ package drivers
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"path"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
+	"github.com/xuri/excelize/v2"
 )
 
 const minEmbeddedDecorativeImageBytes = 1536
@@ -66,261 +67,118 @@ func UnescapeIntrawordMarkdownUnderscores(md string) string {
 	return strings.Join(lines, "\n")
 }
 
-// ParseXLSXToMarkdown extracts every non-empty worksheet from an OOXML .xlsx archive into structured
-// GFM Markdown (`## 工作表：<SheetName>` + Markdown pipe table), preserving sheet boundaries, sparse
-// column alignment, and header rows so ChunkerV2's table splitter and PC UI render tables cleanly.
+// ParseXLSXToMarkdown parses multi-sheet .xlsx workbooks via the battle-tested github.com/xuri/excelize/v2
+// library, preserving Excel date/currency/percentage formatting, cached formula values, merged header &
+// category cells, and clean per-sheet GFM Markdown tables (`## 工作表：<SheetName>`).
 func ParseXLSXToMarkdown(data []byte) (string, bool) {
 	if len(data) < 4 || !bytes.HasPrefix(data, []byte("PK")) {
 		return "", false
 	}
-	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	f, err := excelize.OpenReader(bytes.NewReader(data))
 	if err != nil {
 		return "", false
 	}
-	files := make(map[string]*zip.File, len(zr.File))
-	for _, f := range zr.File {
-		files[strings.TrimPrefix(path.Clean(f.Name), "/")] = f
-	}
+	defer func() { _ = f.Close() }()
 
-	readEntry := func(name string) ([]byte, bool) {
-		f, ok := files[strings.TrimPrefix(path.Clean(name), "/")]
-		if !ok {
-			return nil, false
-		}
-		rc, err := f.Open()
-		if err != nil {
-			return nil, false
-		}
-		defer rc.Close()
-		// Bound decompressed XML read to 32MB per entry to prevent zip bombs
-		b, err := io.ReadAll(io.LimitReader(rc, 32<<20))
-		if err != nil {
-			return nil, false
-		}
-		return b, true
-	}
-
-	// 1. Parse sharedStrings.xml (optional — some spreadsheets use inlineStr only)
-	var sharedStrings []string
-	if ssBytes, ok := readEntry("xl/sharedStrings.xml"); ok {
-		sharedStrings = parseXLSXSharedStrings(ssBytes)
-	}
-
-	// 2. Map relationship IDs -> worksheet paths from xl/_rels/workbook.xml.rels
-	relTargets := map[string]string{}
-	if relBytes, ok := readEntry("xl/_rels/workbook.xml.rels"); ok {
-		var rels struct {
-			Relationships []struct {
-				ID     string `xml:"Id,attr"`
-				Target string `xml:"Target,attr"`
-			} `xml:"Relationship"`
-		}
-		if xml.Unmarshal(relBytes, &rels) == nil {
-			for _, rel := range rels.Relationships {
-				tgt := strings.TrimPrefix(rel.Target, "/")
-				if !strings.HasPrefix(tgt, "xl/") {
-					tgt = path.Clean("xl/" + tgt)
-				}
-				relTargets[rel.ID] = tgt
-			}
-		}
-	}
-
-	// 3. Parse ordered sheet list from xl/workbook.xml
-	type sheetSpec struct {
-		Name string
-		Path string
-	}
-	var sheets []sheetSpec
-	if wbBytes, ok := readEntry("xl/workbook.xml"); ok {
-		var wb struct {
-			Sheets []struct {
-				Name  string `xml:"name,attr"`
-				RelID string `xml:"id,attr"`
-			} `xml:"sheets>sheet"`
-		}
-		if xml.Unmarshal(wbBytes, &wb) == nil {
-			for idx, s := range wb.Sheets {
-				p := relTargets[s.RelID]
-				if p == "" {
-					p = fmt.Sprintf("xl/worksheets/sheet%d.xml", idx+1)
-				}
-				sheets = append(sheets, sheetSpec{Name: strings.TrimSpace(s.Name), Path: p})
-			}
-		}
-	}
-	if len(sheets) == 0 {
+	sheetNames := f.GetSheetList()
+	if len(sheetNames) == 0 {
 		return "", false
 	}
 
-	// 4. Render each non-empty sheet as `## 工作表：<name>` + GFM pipe table
 	var sections []string
-	for _, s := range sheets {
-		wsBytes, ok := readEntry(s.Path)
-		if !ok {
+	for _, sheet := range sheetNames {
+		rows, err := f.GetRows(sheet)
+		if err != nil || len(rows) == 0 {
 			continue
 		}
-		grid := parseXLSXWorksheetGrid(wsBytes, sharedStrings)
-		if len(grid) == 0 {
+
+		// Normalize grid dimensions and propagate merged cell values so RAG chunks never lose
+		// merged header labels or vertically merged category names.
+		maxCols := 0
+		for _, r := range rows {
+			if len(r) > maxCols {
+				maxCols = len(r)
+			}
+		}
+		if maxCols == 0 {
 			continue
 		}
-		title := s.Name
+		grid := make([][]string, len(rows))
+		for ri, r := range rows {
+			rowCopy := make([]string, maxCols)
+			for ci := 0; ci < len(r); ci++ {
+				rowCopy[ci] = sanitizeMDTableCell(r[ci])
+			}
+			grid[ri] = rowCopy
+		}
+
+		if merges, mErr := f.GetMergeCells(sheet); mErr == nil {
+			for _, mc := range merges {
+				val := sanitizeMDTableCell(mc.GetCellValue())
+				if val == "" {
+					continue
+				}
+				c1, r1, e1 := excelize.CellNameToCoordinates(mc.GetStartAxis())
+				c2, r2, e2 := excelize.CellNameToCoordinates(mc.GetEndAxis())
+				if e1 != nil || e2 != nil {
+					continue
+				}
+				// Guard against huge formatting-only merges spanning hundreds of empty rows
+				if (r2-r1) > 40 || (c2-c1) > 20 {
+					continue
+				}
+				for r := r1 - 1; r <= r2-1 && r < len(grid); r++ {
+					if r < 0 {
+						continue
+					}
+					for c := c1 - 1; c <= c2-1 && c < maxCols; c++ {
+						if c >= 0 && grid[r][c] == "" {
+							grid[r][c] = val
+						}
+					}
+				}
+			}
+		}
+
+		// Filter out completely empty rows and trim trailing all-empty columns
+		var cleanRows [][]string
+		effCols := 0
+		for _, r := range grid {
+			lastNonEmpty := -1
+			for ci := len(r) - 1; ci >= 0; ci-- {
+				if r[ci] != "" {
+					lastNonEmpty = ci
+					break
+				}
+			}
+			if lastNonEmpty < 0 {
+				continue
+			}
+			if lastNonEmpty+1 > effCols {
+				effCols = lastNonEmpty + 1
+			}
+			cleanRows = append(cleanRows, r)
+		}
+		if len(cleanRows) == 0 || effCols == 0 {
+			continue
+		}
+		for i := range cleanRows {
+			cleanRows[i] = cleanRows[i][:effCols]
+		}
+
+		title := strings.TrimSpace(sheet)
 		if title == "" {
-			title = path.Base(s.Path)
+			title = "Sheet"
 		}
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "## 工作表：%s\n\n", title)
-		sb.WriteString(renderGridAsMarkdownTable(grid))
+		sb.WriteString(renderGridAsMarkdownTable(cleanRows))
 		sections = append(sections, sb.String())
 	}
 	if len(sections) == 0 {
 		return "", false
 	}
 	return strings.Join(sections, "\n\n"), true
-}
-
-func parseXLSXSharedStrings(data []byte) []string {
-	var sst struct {
-		Items []struct {
-			Text string `xml:"t"`
-			Runs []struct {
-				Text string `xml:"t"`
-			} `xml:"r"`
-		} `xml:"si"`
-	}
-	if xml.Unmarshal(data, &sst) != nil {
-		return nil
-	}
-	out := make([]string, len(sst.Items))
-	for i, si := range sst.Items {
-		if len(si.Runs) > 0 {
-			var b strings.Builder
-			for _, r := range si.Runs {
-				b.WriteString(r.Text)
-			}
-			out[i] = b.String()
-		} else {
-			out[i] = si.Text
-		}
-	}
-	return out
-}
-
-func parseXLSXWorksheetGrid(data []byte, sharedStrings []string) [][]string {
-	var ws struct {
-		Rows []struct {
-			Cells []struct {
-				Ref    string `xml:"r,attr"`
-				Type   string `xml:"t,attr"`
-				Val    string `xml:"v"`
-				Inline struct {
-					Text string `xml:"t"`
-					Runs []struct {
-						Text string `xml:"t"`
-					} `xml:"r"`
-				} `xml:"is"`
-			} `xml:"c"`
-		} `xml:"sheetData>row"`
-	}
-	if xml.Unmarshal(data, &ws) != nil {
-		return nil
-	}
-
-	rawRows := make([][]string, 0, len(ws.Rows))
-	maxCols := 0
-	for _, row := range ws.Rows {
-		if len(row.Cells) == 0 {
-			continue
-		}
-		var vals []string
-		nextCol := 0
-		for _, cell := range row.Cells {
-			colIdx := nextCol
-			if cIdx, ok := xlsxCellColIndex(cell.Ref); ok {
-				colIdx = cIdx
-			}
-			nextCol = colIdx + 1
-			for len(vals) <= colIdx {
-				vals = append(vals, "")
-			}
-			var v string
-			switch cell.Type {
-			case "s":
-				if idx, err := strconv.Atoi(strings.TrimSpace(cell.Val)); err == nil && idx >= 0 && idx < len(sharedStrings) {
-					v = sharedStrings[idx]
-				}
-			case "inlineStr":
-				if len(cell.Inline.Runs) > 0 {
-					var b strings.Builder
-					for _, r := range cell.Inline.Runs {
-						b.WriteString(r.Text)
-					}
-					v = b.String()
-				} else {
-					v = cell.Inline.Text
-				}
-			case "b":
-				if strings.TrimSpace(cell.Val) == "1" {
-					v = "TRUE"
-				} else {
-					v = "FALSE"
-				}
-			default:
-				v = cell.Val
-			}
-			vals[colIdx] = sanitizeMDTableCell(v)
-		}
-		// Trim trailing empty cells in this row
-		lastNonEmpty := -1
-		for i := len(vals) - 1; i >= 0; i-- {
-			if vals[i] != "" {
-				lastNonEmpty = i
-				break
-			}
-		}
-		if lastNonEmpty < 0 {
-			continue
-		}
-		vals = vals[:lastNonEmpty+1]
-		if len(vals) > maxCols {
-			maxCols = len(vals)
-		}
-		rawRows = append(rawRows, vals)
-	}
-	if len(rawRows) == 0 || maxCols == 0 {
-		return nil
-	}
-	// Normalize every row to maxCols
-	for i := range rawRows {
-		for len(rawRows[i]) < maxCols {
-			rawRows[i] = append(rawRows[i], "")
-		}
-	}
-	return rawRows
-}
-
-func xlsxCellColIndex(ref string) (int, bool) {
-	if ref == "" {
-		return 0, false
-	}
-	col := 0
-	found := false
-	for i := 0; i < len(ref); i++ {
-		ch := ref[i]
-		if ch >= 'A' && ch <= 'Z' {
-			col = col*26 + int(ch-'A'+1)
-			found = true
-		} else if ch >= 'a' && ch <= 'z' {
-			col = col*26 + int(ch-'a'+1)
-			found = true
-		} else {
-			break
-		}
-	}
-	if !found || col <= 0 {
-		return 0, false
-	}
-	return col - 1, true
 }
 
 func sanitizeMDTableCell(s string) string {
@@ -356,4 +214,165 @@ func renderGridAsMarkdownTable(grid [][]string) string {
 		writeRow(row)
 	}
 	return strings.TrimRight(sb.String(), "\n")
+}
+
+// ParseXMindToMarkdown converts XMind mind maps (.xmind, both modern Zen/2020+ content.json
+// and legacy XMind 8 content.xml) into clean hierarchical Markdown outlines for RAG chunking.
+func ParseXMindToMarkdown(data []byte) (string, bool) {
+	if len(data) < 4 || !bytes.HasPrefix(data, []byte("PK")) {
+		return "", false
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return "", false
+	}
+	files := make(map[string]*zip.File, len(zr.File))
+	for _, f := range zr.File {
+		files[strings.TrimPrefix(path.Clean(f.Name), "/")] = f
+	}
+	readEntry := func(name string) ([]byte, bool) {
+		f, ok := files[name]
+		if !ok {
+			return nil, false
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, false
+		}
+		defer rc.Close()
+		b, err := io.ReadAll(io.LimitReader(rc, 16<<20))
+		if err != nil {
+			return nil, false
+		}
+		return b, true
+	}
+
+	// 1. Modern XMind Zen / 2020+ (content.json)
+	if jb, ok := readEntry("content.json"); ok {
+		type xmindTopic struct {
+			Title    string `json:"title"`
+			Notes    struct {
+				Plain struct {
+					Content string `json:"content"`
+				} `json:"plain"`
+			} `json:"notes"`
+			Children struct {
+				Attached []json.RawMessage `json:"attached"`
+				Detached []json.RawMessage `json:"detached"`
+			} `json:"children"`
+		}
+		type xmindSheet struct {
+			Title     string          `json:"title"`
+			RootTopic json.RawMessage `json:"rootTopic"`
+		}
+		var sheets []xmindSheet
+		if json.Unmarshal(jb, &sheets) == nil && len(sheets) > 0 {
+			var sb strings.Builder
+			var renderTopic func(raw json.RawMessage, depth int)
+			renderTopic = func(raw json.RawMessage, depth int) {
+				if depth > 12 {
+					return
+				}
+				var t xmindTopic
+				if json.Unmarshal(raw, &t) != nil {
+					return
+				}
+				title := strings.TrimSpace(strings.ReplaceAll(t.Title, "\n", " "))
+				if title != "" {
+					switch depth {
+					case 0:
+						fmt.Fprintf(&sb, "# %s\n\n", title)
+					case 1:
+						fmt.Fprintf(&sb, "## %s\n\n", title)
+					case 2:
+						fmt.Fprintf(&sb, "### %s\n\n", title)
+					default:
+						indent := strings.Repeat("  ", depth-3)
+						fmt.Fprintf(&sb, "%s- %s\n", indent, title)
+					}
+				}
+				if note := strings.TrimSpace(t.Notes.Plain.Content); note != "" {
+					fmt.Fprintf(&sb, "> 备注：%s\n\n", strings.ReplaceAll(note, "\n", " "))
+				}
+				for _, ch := range t.Children.Attached {
+					renderTopic(ch, depth+1)
+				}
+				for _, ch := range t.Children.Detached {
+					renderTopic(ch, depth+1)
+				}
+				if depth <= 2 {
+					sb.WriteString("\n")
+				}
+			}
+			for i, sh := range sheets {
+				if i > 0 {
+					sb.WriteString("\n")
+				}
+				if st := strings.TrimSpace(sh.Title); st != "" && len(sheets) > 1 {
+					fmt.Fprintf(&sb, "<!-- 画布：%s -->\n", st)
+				}
+				renderTopic(sh.RootTopic, 0)
+			}
+			out := strings.TrimSpace(sb.String())
+			if out != "" {
+				return out, true
+			}
+		}
+	}
+
+	// 2. Legacy XMind 8 (content.xml)
+	if xb, ok := readEntry("content.xml"); ok {
+		type xmlTopic struct {
+			Title    string `xml:"title"`
+			Notes    string `xml:"notes>plain"`
+			Children []struct {
+				Topics []xmlTopic `xml:"topic"`
+			} `xml:"children>topics"`
+		}
+		var doc struct {
+			Sheets []struct {
+				Title string   `xml:"title"`
+				Topic xmlTopic `xml:"topic"`
+			} `xml:"sheet"`
+		}
+		if xml.Unmarshal(xb, &doc) == nil && len(doc.Sheets) > 0 {
+			var sb strings.Builder
+			var walk func(t xmlTopic, depth int)
+			walk = func(t xmlTopic, depth int) {
+				if depth > 12 {
+					return
+				}
+				title := strings.TrimSpace(strings.ReplaceAll(t.Title, "\n", " "))
+				if title != "" {
+					switch depth {
+					case 0:
+						fmt.Fprintf(&sb, "# %s\n\n", title)
+					case 1:
+						fmt.Fprintf(&sb, "## %s\n\n", title)
+					case 2:
+						fmt.Fprintf(&sb, "### %s\n\n", title)
+					default:
+						fmt.Fprintf(&sb, "%s- %s\n", strings.Repeat("  ", depth-3), title)
+					}
+				}
+				if note := strings.TrimSpace(t.Notes); note != "" {
+					fmt.Fprintf(&sb, "> 备注：%s\n\n", strings.ReplaceAll(note, "\n", " "))
+				}
+				for _, grp := range t.Children {
+					for _, ch := range grp.Topics {
+						walk(ch, depth+1)
+					}
+				}
+			}
+			for _, sh := range doc.Sheets {
+				walk(sh.Topic, 0)
+				sb.WriteString("\n")
+			}
+			out := strings.TrimSpace(sb.String())
+			if out != "" {
+				return out, true
+			}
+		}
+	}
+	return "", false
 }
