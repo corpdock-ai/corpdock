@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -716,8 +717,10 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		}
 	}
 
-	// 3.5 Normalize over-escaped intra-word underscores (e.g. pg\_trgm -> pg_trgm) so literal keyword & grep search works
+	// 3.5 Normalize HTML tables (MinerU/PaddleOCR rowspan/colspan), over-escaped intra-word underscores, and PDF noise
+	md = ConvertHTMLTablesToMarkdown(md)
 	md = UnescapeIntrawordMarkdownUnderscores(md)
+	md = SanitizeExtractedPDFMarkdown(md)
 	// 3.6 Filter tiny (<1.5KB) decorative solid-color PDF/DOCX spacer strips before VLM & Gallery indexing
 	images = FilterTinyDecorativeImages(images)
 
@@ -725,22 +728,20 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	if opts.EnableVLM && w.Multimodal != nil && len(images) > 0 {
 		limit := opts.MaxImages
 		if limit <= 0 {
-			limit = 12
+			limit = 18
 		}
-		n := len(images)
-		if n > limit {
-			n = limit
-		}
+		selectedIdxs := selectTopImagesForVLM(md, images, limit)
 		type vlmRes struct {
 			capText string
 			ocrText string
 			err     error
 		}
-		results := make([]vlmRes, n)
+		results := make(map[int]vlmRes, len(selectedIdxs))
+		var resMu sync.Mutex
 		sem := make(chan struct{}, 4)
 		var wg sync.WaitGroup
-		for i := 0; i < n; i++ {
-			if len(images[i].Data) == 0 {
+		for _, imgIdx := range selectedIdxs {
+			if len(images[imgIdx].Data) == 0 {
 				continue
 			}
 			wg.Add(1)
@@ -749,23 +750,25 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				sem <- struct{}{}
 				defer func() { <-sem }()
 				capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, images[idx].MimeType, images[idx].Data, opts.VLMPipeline, opts.VLMPrompt)
+				resMu.Lock()
 				results[idx] = vlmRes{capText: capText, ocrText: ocrText, err: vErr}
-			}(i)
+				resMu.Unlock()
+			}(imgIdx)
 		}
 		wg.Wait()
 
 		var annotations []string
-		for i := 0; i < n; i++ {
-			if len(images[i].Data) == 0 {
+		for _, idx := range selectedIdxs {
+			if len(images[idx].Data) == 0 {
 				continue
 			}
-			r := results[i]
+			r := results[idx]
 			if r.err != nil {
-				log.Printf("[docreader] VLM describe image %s failed (pipeline=%s): %v", images[i].Filename, opts.VLMPipeline, r.err)
+				log.Printf("[docreader] VLM describe image %s failed (pipeline=%s): %v", images[idx].Filename, opts.VLMPipeline, r.err)
 				continue
 			}
-			images[i].Caption = r.capText
-			images[i].OCRText = r.ocrText
+			images[idx].Caption = r.capText
+			images[idx].OCRText = r.ocrText
 			var descParts []string
 			if r.capText != "" {
 				descParts = append(descParts, r.capText)
@@ -775,10 +778,12 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			}
 			if len(descParts) > 0 {
 				note := strings.Join(descParts, " | ")
-				if images[i].PublicURL != "" {
-					annotations = append(annotations, fmt.Sprintf("- ![%s](%s) — %s", images[i].Filename, images[i].PublicURL, note))
+				if images[idx].PublicURL != "" {
+					// Inject caption inline right after the image reference so heading + prose + chart data stay in the SAME chunk!
+					md = injectInlineImageCaption(md, images[idx].PublicURL, note)
+					annotations = append(annotations, fmt.Sprintf("- ![%s](%s) — %s", images[idx].Filename, images[idx].PublicURL, note))
 				} else {
-					annotations = append(annotations, fmt.Sprintf("- [%s] %s", images[i].Filename, note))
+					annotations = append(annotations, fmt.Sprintf("- [%s] %s", images[idx].Filename, note))
 				}
 			}
 		}
@@ -855,10 +860,20 @@ func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filenam
 		}
 	}
 
-	// Persist extracted document images directly into CorpDock's ObjectStore (RustFS / Aliyun OSS / S3)
-	assets := make([]core.ParsedImageAsset, 0, len(rawImages))
+	// Persist extracted document images directly into CorpDock's ObjectStore with bounded 8-way concurrency,
+	// skipping tiny (<1.5KB) decorative PDF/DOCX spacer strips BEFORE touching ObjectStore.
+	type imgSlot struct {
+		asset   core.ParsedImageAsset
+		rawName string
+		ok      bool
+	}
+	slots := make([]imgSlot, len(rawImages))
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	skipTiny := len(rawImages) > 8
 	for idx, img := range rawImages {
-		if len(img.GetImageData()) == 0 {
+		rawData := img.GetImageData()
+		if len(rawData) == 0 || (skipTiny && len(rawData) < minEmbeddedDecorativeImageBytes) {
 			continue
 		}
 		imgName := filepath.Base(strings.TrimSpace(img.GetFilename()))
@@ -873,22 +888,46 @@ func (w *WeKnoraDocReaderParser) parseViaGRPC(ctx context.Context, addr, filenam
 			Filename:    imgName,
 			MimeType:    mt,
 			OriginalRef: strings.TrimSpace(img.GetOriginalRef()),
-			Data:        img.GetImageData(),
+			Data:        rawData,
 		}
-		if w.ObjectStore != nil {
-			objKey := fmt.Sprintf("kb-images/%s/%s", batchID, imgName)
-			if meta, putErr := w.ObjectStore.Put(ctx, objKey, bytes.NewReader(img.GetImageData()), int64(len(img.GetImageData())), mt); putErr == nil {
-				asset.ObjectKey = meta.Key
-				asset.PublicURL = "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
-				if asset.OriginalRef != "" {
-					markdown = strings.ReplaceAll(markdown, asset.OriginalRef, asset.PublicURL)
-				}
-				if fn := strings.TrimSpace(img.GetFilename()); fn != "" {
-					markdown = strings.ReplaceAll(markdown, "("+fn+")", "("+asset.PublicURL+")")
-				}
+		rawFN := strings.TrimSpace(img.GetFilename())
+		if w.ObjectStore == nil {
+			slots[idx] = imgSlot{asset: asset, rawName: rawFN, ok: true}
+			continue
+		}
+		wg.Add(1)
+		go func(i int, a core.ParsedImageAsset, rfn string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			objKey := fmt.Sprintf("kb-images/%s/%s", batchID, a.Filename)
+			if meta, putErr := w.ObjectStore.Put(ctx, objKey, bytes.NewReader(a.Data), int64(len(a.Data)), a.MimeType); putErr == nil {
+				a.ObjectKey = meta.Key
+				a.PublicURL = "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
+			}
+			slots[i] = imgSlot{asset: a, rawName: rfn, ok: true}
+		}(idx, asset, rawFN)
+	}
+	wg.Wait()
+
+	assets := make([]core.ParsedImageAsset, 0, len(rawImages))
+	replPairs := make([]string, 0, len(rawImages)*4)
+	for _, sl := range slots {
+		if !sl.ok {
+			continue
+		}
+		if sl.asset.PublicURL != "" {
+			if sl.asset.OriginalRef != "" {
+				replPairs = append(replPairs, sl.asset.OriginalRef, sl.asset.PublicURL)
+			}
+			if sl.rawName != "" {
+				replPairs = append(replPairs, "("+sl.rawName+")", "("+sl.asset.PublicURL+")")
 			}
 		}
-		assets = append(assets, asset)
+		assets = append(assets, sl.asset)
+	}
+	if len(replPairs) > 0 {
+		markdown = strings.NewReplacer(replPairs...).Replace(markdown)
 	}
 
 	if strings.TrimSpace(markdown) == "" {
@@ -1095,4 +1134,154 @@ func firstSlice(a, b []string) []string {
 		return cleaned
 	}
 	return b
+}
+
+// selectTopImagesForVLM prioritizes high-information charts/diagrams/figures over small icons or
+// hash-ordered ZIP entries (MinerU Cloud names images by SHA-256 hash!), while returning selected
+// indices sorted by their actual appearance order in the Markdown document.
+func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int) []int {
+	if limit <= 0 || len(images) == 0 {
+		return nil
+	}
+	type cand struct {
+		idx      int
+		pos      int
+		size     int
+		referred bool
+	}
+	cands := make([]cand, 0, len(images))
+	for i, img := range images {
+		if len(img.Data) == 0 {
+			continue
+		}
+		pos := -1
+		if img.PublicURL != "" {
+			pos = strings.Index(md, img.PublicURL)
+		}
+		if pos < 0 && img.Filename != "" {
+			pos = strings.Index(md, img.Filename)
+		}
+		cands = append(cands, cand{
+			idx:      i,
+			pos:      pos,
+			size:     len(img.Data),
+			referred: pos >= 0,
+		})
+	}
+	if len(cands) <= limit {
+		sort.SliceStable(cands, func(i, j int) bool {
+			if cands[i].pos >= 0 && cands[j].pos >= 0 && cands[i].pos != cands[j].pos {
+				return cands[i].pos < cands[j].pos
+			}
+			return cands[i].idx < cands[j].idx
+		})
+		out := make([]int, len(cands))
+		for i, c := range cands {
+			out[i] = c.idx
+		}
+		return out
+	}
+
+	// Stratified document-spread selection: prioritize substantial referenced figures (>=8KB) partitioned
+	// into `limit` position buckets across the document, picking the largest figure per bucket so
+	// large decorative photos on a few pages never starve charts in other sections, while tiny <8KB
+	// icons only fill leftover slots.
+	const substantialImageBytes = 8192
+	var bigRef, smallRef, unrefCands []cand
+	for _, c := range cands {
+		if !c.referred {
+			unrefCands = append(unrefCands, c)
+		} else if c.size >= substantialImageBytes {
+			bigRef = append(bigRef, c)
+		} else {
+			smallRef = append(smallRef, c)
+		}
+	}
+	sortByPos := func(list []cand) {
+		sort.SliceStable(list, func(i, j int) bool {
+			if list[i].pos != list[j].pos {
+				return list[i].pos < list[j].pos
+			}
+			return list[i].idx < list[j].idx
+		})
+	}
+	sortByPos(bigRef)
+	pickedMap := make(map[int]cand, limit)
+	if len(bigRef) > 0 {
+		buckets := limit
+		if len(bigRef) < buckets {
+			buckets = len(bigRef)
+		}
+		for b := 0; b < buckets; b++ {
+			lo := b * len(bigRef) / buckets
+			hi := (b + 1) * len(bigRef) / buckets
+			if hi <= lo {
+				continue
+			}
+			best := bigRef[lo]
+			for _, c := range bigRef[lo+1 : hi] {
+				if c.size > best.size {
+					best = c
+				}
+			}
+			pickedMap[best.idx] = best
+		}
+	}
+	fillBySize := func(pool []cand) {
+		if len(pickedMap) >= limit || len(pool) == 0 {
+			return
+		}
+		rest := make([]cand, 0, len(pool))
+		for _, c := range pool {
+			if _, ok := pickedMap[c.idx]; !ok {
+				rest = append(rest, c)
+			}
+		}
+		sort.SliceStable(rest, func(i, j int) bool { return rest[i].size > rest[j].size })
+		for _, c := range rest {
+			if len(pickedMap) >= limit {
+				break
+			}
+			pickedMap[c.idx] = c
+		}
+	}
+	fillBySize(bigRef)
+	fillBySize(smallRef)
+	fillBySize(unrefCands)
+	picked := make([]cand, 0, len(pickedMap))
+	for _, c := range pickedMap {
+		picked = append(picked, c)
+	}
+	// Re-sort picked images by appearance order in the document for coherent reading/annotation order
+	sort.SliceStable(picked, func(i, j int) bool {
+		if picked[i].pos >= 0 && picked[j].pos >= 0 && picked[i].pos != picked[j].pos {
+			return picked[i].pos < picked[j].pos
+		}
+		return picked[i].idx < picked[j].idx
+	})
+	out := make([]int, len(picked))
+	for i, c := range picked {
+		out[i] = c.idx
+	}
+	return out
+}
+
+// injectInlineImageCaption inserts a concise blockquote caption directly underneath the matching
+// Markdown image reference so section headings, prose, and chart/figure OCR stay in the SAME RAG chunk.
+func injectInlineImageCaption(md, publicURL, note string) string {
+	if publicURL == "" || note == "" {
+		return md
+	}
+	needle := "(" + publicURL + ")"
+	idx := strings.Index(md, needle)
+	if idx < 0 {
+		return md
+	}
+	end := idx + len(needle)
+	// Avoid double-injecting if already present
+	after := md[end:]
+	if strings.HasPrefix(strings.TrimLeft(after, " \t\r\n"), "> [图注]") {
+		return md
+	}
+	return md[:end] + "\n> [图注] " + note + "\n" + after
 }

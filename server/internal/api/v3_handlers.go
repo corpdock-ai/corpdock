@@ -898,7 +898,8 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该知识库上传文档"})
 		return
 	}
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
+	const maxKBUploadBytes = 64 << 20
+	if err := r.ParseMultipartForm(maxKBUploadBytes); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid multipart form"})
 		return
 	}
@@ -908,11 +909,19 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
+	if header.Size > maxKBUploadBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "单文件体积超过 64MB 上限，请拆分后上传"})
+		return
+	}
 
 	cleanName := filepath.Base(header.Filename)
-	rawBytes, err := io.ReadAll(io.LimitReader(file, 32<<20))
+	rawBytes, err := io.ReadAll(io.LimitReader(file, maxKBUploadBytes+1))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
+		return
+	}
+	if len(rawBytes) > maxKBUploadBytes {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "单文件体积超过 64MB 上限，请拆分后上传"})
 		return
 	}
 	if len(rawBytes) == 0 {
@@ -1035,7 +1044,15 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
-	kbID := r.URL.Query().Get("kb_id")
+	kbID := strings.TrimSpace(r.URL.Query().Get("kb_id"))
+	if kbID == "" && r.Body != nil {
+		var body struct {
+			KBID string `json:"kb_id"`
+		}
+		if json.NewDecoder(r.Body).Decode(&body) == nil {
+			kbID = strings.TrimSpace(body.KBID)
+		}
+	}
 	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	if !ok {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "current knowledge engine is not pgvector"})

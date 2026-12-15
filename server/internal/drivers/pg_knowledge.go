@@ -326,7 +326,13 @@ func (p *PGKnowledgeEngine) UpdateChunkContent(ctx context.Context, chunkID, con
 
 // ReindexKB computes real 1024d pgvector embeddings for all chunks in a KB (or all KBs if kbID == "").
 func (p *PGKnowledgeEngine) ReindexKB(ctx context.Context, kbID string) (int, error) {
-	emb := p.resolveEmbedding(ctx)
+	var emb core.EmbeddingProvider
+	if kbID != "" {
+		kbCfg := p.LoadKBConfig(ctx, kbID)
+		emb = p.resolveEmbeddingForKB(ctx, kbCfg)
+	} else {
+		emb = p.resolveEmbedding(ctx)
+	}
 	if emb == nil {
 		return 0, fmt.Errorf("未配置可用的 Embedding API Key")
 	}
@@ -353,21 +359,30 @@ func (p *PGKnowledgeEngine) ReindexKB(ctx context.Context, kbID string) (int, er
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	// Batch embed in slices of 32
+	vecMap, embedErr := embedBatchedSafe(ctx, emb, texts, 24)
 	updated := 0
-	for start := 0; start < len(ids); start += 32 {
-		end := min(len(ids), start+32)
-		vecs, err := emb.Embed(ctx, texts[start:end])
-		if err != nil {
-			return updated, err
-		}
-		for i := range vecs {
-			if len(vecs[i]) == 1024 {
-				if _, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET embedding=$2::vector WHERE id=$1`, ids[start+i], formatVector(vecs[i])); err == nil {
-					updated++
-				}
+	for i, id := range ids {
+		if vec, ok := vecMap[i]; ok && len(vec) == 1024 {
+			if _, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET embedding=$2::vector WHERE id=$1`, id, formatVector(vec)); err == nil {
+				updated++
 			}
 		}
+	}
+	if updated > 0 {
+		modelName := ""
+		if oe, ok := emb.(*OpenAICompatEmbedding); ok && oe != nil && oe.Model != "" {
+			modelName = oe.Model
+		}
+		if modelName != "" {
+			if kbID != "" {
+				_, _ = p.store.Pool.Exec(ctx, `UPDATE knowledge_bases SET embedding_model=$2, embedding_dimensions=1024, updated_at=NOW() WHERE id=$1`, kbID, modelName)
+			} else {
+				_, _ = p.store.Pool.Exec(ctx, `UPDATE knowledge_bases SET embedding_model=$1, embedding_dimensions=1024, updated_at=NOW() WHERE COALESCE(embedding_model_id,'')=''`, modelName)
+			}
+		}
+	}
+	if updated == 0 && embedErr != nil {
+		return 0, embedErr
 	}
 	return updated, nil
 }
@@ -1022,9 +1037,85 @@ func (e *OpenAICompatEmbedding) Embed(ctx context.Context, texts []string) ([][]
 	return e.embedUncached(ctx, modelName, texts)
 }
 
+// sanitizeEmbeddingTexts ensures every input is non-empty and safely bounded within 8K-token model limits
+// (e.g. SiliconFlow BAAI/bge-m3 rejects >8192-token inputs with HTTP 400 code 20015).
+func sanitizeEmbeddingTexts(texts []string, maxRunes int) []string {
+	if maxRunes <= 0 {
+		maxRunes = 6000
+	}
+	clean := make([]string, len(texts))
+	for i, t := range texts {
+		s := strings.TrimSpace(t)
+		if s == "" {
+			clean[i] = " "
+			continue
+		}
+		runes := []rune(s)
+		if len(runes) > maxRunes {
+			clean[i] = string(runes[:maxRunes])
+		} else {
+			clean[i] = s
+		}
+	}
+	return clean
+}
+
+// embedBatchedSafe embeds texts in batches and bisects any failing batch so one oversized or anomalous chunk
+// never causes neighboring chunks in the same batch to lose their vectors silently.
+func embedBatchedSafe(ctx context.Context, emb core.EmbeddingProvider, texts []string, batchSize int) (map[int][]float32, error) {
+	out := make(map[int][]float32, len(texts))
+	if emb == nil || len(texts) == 0 {
+		return out, nil
+	}
+	if batchSize <= 0 {
+		batchSize = 24
+	}
+	var lastErr error
+	var embedRange func(start, end int)
+	embedRange = func(start, end int) {
+		if start >= end || ctx.Err() != nil {
+			return
+		}
+		sub := texts[start:end]
+		vecs, err := emb.Embed(ctx, sub)
+		if err == nil && len(vecs) == len(sub) {
+			for j, v := range vecs {
+				if len(v) == 1024 {
+					out[start+j] = v
+				}
+			}
+			return
+		}
+		if err != nil {
+			lastErr = err
+		}
+		if len(sub) == 1 {
+			// Final retry with tighter truncation (2400 runes) for ultra-dense formula/table chunks
+			r := []rune(strings.TrimSpace(sub[0]))
+			if len(r) > 2400 {
+				if vecs2, err2 := emb.Embed(ctx, []string{string(r[:2400])}); err2 == nil && len(vecs2) == 1 && len(vecs2[0]) == 1024 {
+					out[start] = vecs2[0]
+					return
+				}
+			}
+			log.Printf("[rag-embed] single chunk embed skipped (idx=%d, runes=%d): %v", start, len(r), err)
+			return
+		}
+		mid := start + len(sub)/2
+		embedRange(start, mid)
+		embedRange(mid, end)
+	}
+	for start := 0; start < len(texts); start += batchSize {
+		end := min(len(texts), start+batchSize)
+		embedRange(start, end)
+	}
+	return out, lastErr
+}
+
 func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName string, texts []string) ([][]float32, error) {
-	payload := map[string]any{"model": modelName, "input": texts}
-	if e.Dims > 0 && strings.Contains(modelName, "text-embedding-3") {
+	safeTexts := sanitizeEmbeddingTexts(texts, 6000)
+	payload := map[string]any{"model": modelName, "input": safeTexts}
+	if e.Dims > 0 && strings.Contains(strings.ToLower(modelName), "text-embedding-3") {
 		payload["dimensions"] = e.Dims
 	}
 	body, _ := json.Marshal(payload)

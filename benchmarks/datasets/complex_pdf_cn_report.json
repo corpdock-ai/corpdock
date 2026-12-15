@@ -1,0 +1,129 @@
+{
+  "dataset_id": "complex_pdf_cn_report",
+  "dataset_name": "大型中文公式书《南瓜书》(196页) 复杂 PDF 评测集",
+  "category": "complex_pdf_multimodal",
+  "language": "zh",
+  "description": "Datawhale《机器学习公式详解（南瓜书）》(3.74MB, 196页, 64幅配图与数百条中文 LaTeX 数学推导公式)，共 16 道覆盖公式推导、算法原理与不可回答拒答的中文复杂长文档评测题",
+  "chunk_size": 700,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "pumpkin_book_zh.pdf",
+      "file_path": ".cache/pumpkin_book_zh.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "pb-01",
+      "query": "《南瓜书》中在推导一元线性回归最小二乘法时，如何求解参数 w 和 b 的闭式解？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["偏导", "最小二乘", "闭式解"],
+      "answerable": true
+    },
+    {
+      "id": "pb-02",
+      "query": "在多元线性回归矩阵推导中，当 X^T X 满秩时，参数向量 w_hat 的解析解公式是什么？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["满秩", "正定", "X"],
+      "answerable": true
+    },
+    {
+      "id": "pb-03",
+      "query": "对数几率回归（逻辑回归）中使用的对数几率函数（Sigmoid）以及极大似然估计的目标函数是怎么推导的？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["对数几率", "极大似然", "凸函数"],
+      "answerable": true
+    },
+    {
+      "id": "pb-04",
+      "query": "线性判别分析（LDA）中类内散度矩阵 S_w 和类间散度矩阵 S_b 以及广义瑞利商的定义是什么？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["广义瑞利商", "散度矩阵", "拉格朗日"],
+      "answerable": true
+    },
+    {
+      "id": "pb-05",
+      "query": "决策树中信息熵 Ent(D) 和信息增益 Gain(D, a) 的公式如何定义？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["信息熵", "信息增益", "Ent"],
+      "answerable": true
+    },
+    {
+      "id": "pb-06",
+      "query": "CART 决策树使用的基尼值 Gini(D) 和基尼指数是如何定义的？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["基尼", "Gini"],
+      "answerable": true
+    },
+    {
+      "id": "pb-07",
+      "query": "神经网络误差逆传播（BP）算法推导中，如何通过链式法则计算输出层和隐层权重的梯度更新量？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["链式法则", "梯度下降", "误差逆传播"],
+      "answerable": true
+    },
+    {
+      "id": "pb-08",
+      "query": "支持向量机（SVM）的基本型优化目标以及拉格朗日对偶问题需要满足哪些 KKT 条件？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["KKT", "拉格朗日", "对偶"],
+      "answerable": true
+    },
+    {
+      "id": "pb-09",
+      "query": "在软间隔支持向量机中，引入松弛变量后对偶问题的约束条件有什么变化？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["松弛变量", "软间隔", "C"],
+      "answerable": true
+    },
+    {
+      "id": "pb-10",
+      "query": "朴素贝叶斯分类器中为了避免零概率问题，拉普拉斯修正（Laplacian correction）的平滑公式是怎么写的？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["拉普拉斯修正", "平滑", "贝叶斯"],
+      "answerable": true
+    },
+    {
+      "id": "pb-11",
+      "query": "在 EM 算法中，E 步和 M 步分别做什么，如何利用 Jensen 不等式证明对数似然单调不减？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["EM", "隐变量", "极大似然"],
+      "answerable": true
+    },
+    {
+      "id": "pb-12",
+      "query": "AdaBoost 集成学习中指数损失函数与基学习器权重 alpha_t 的推导关系是什么？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["指数损失", "AdaBoost", "权重"],
+      "answerable": true
+    },
+    {
+      "id": "pb-13",
+      "query": "主成分分析（PCA）中最大可分性与最近重构性两种推导目标最终为什么都归结为协方差矩阵的特征值分解？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["特征值", "协方差", "拉格朗日"],
+      "answerable": true
+    },
+    {
+      "id": "pb-14",
+      "query": "半监督学习或聚类章节中，高斯混合聚类（GMM）如何计算后验概率并迭代更新均值和协方差矩阵？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": ["高斯混合", "后验概率", "协方差"],
+      "answerable": true
+    },
+    {
+      "id": "pb-15",
+      "query": "《南瓜书》中提到了哪种专门用于量子计算电路优化的变分量子本征求解器（VQE）推导？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "pb-16",
+      "query": "《南瓜书》第 18 章关于火星殖民地太阳能板最优倾角计算的公式是什么？",
+      "gold_docs": ["pumpkin_book_zh.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

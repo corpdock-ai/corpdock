@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -128,28 +130,53 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 	batchID := batchResp.Data.BatchID
 	uploadURL := batchResp.Data.FileURLs[0]
 
-	// Step 2: PUT raw binary to pre-signed OSS URL (do NOT set Content-Type so OSS signature matches)
-	req2, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, bytes.NewReader(data))
-	if err != nil {
-		return "", nil, batchID, modelVersion, fmt.Errorf("构造 OSS 上传请求失败: %w", err)
+	// Step 2: PUT raw binary to pre-signed OSS URL with retry on transient network EOF/5xx
+	// (do NOT set Content-Type so OSS signature matches)
+	var putErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		req2, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, bytes.NewReader(data))
+		if err != nil {
+			return "", nil, batchID, modelVersion, fmt.Errorf("构造 OSS 上传请求失败: %w", err)
+		}
+		req2.ContentLength = int64(len(data))
+		resp2, err := client.Do(req2)
+		if err != nil {
+			putErr = fmt.Errorf("上传文件到 MinerU OSS 失败: %w", err)
+		} else {
+			body2, _ := io.ReadAll(io.LimitReader(resp2.Body, 64<<10))
+			resp2.Body.Close()
+			if resp2.StatusCode < 300 {
+				putErr = nil
+				break
+			}
+			putErr = fmt.Errorf("MinerU OSS 上传被拒绝 (HTTP %d): %s", resp2.StatusCode, strings.TrimSpace(string(body2)))
+			if resp2.StatusCode < 500 && resp2.StatusCode != 429 {
+				break
+			}
+		}
+		if attempt < 2 && ctx.Err() == nil {
+			select {
+			case <-ctx.Done():
+				return "", nil, batchID, modelVersion, ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * time.Second):
+			}
+		}
 	}
-	req2.ContentLength = int64(len(data))
-	resp2, err := client.Do(req2)
-	if err != nil {
-		return "", nil, batchID, modelVersion, fmt.Errorf("上传文件到 MinerU OSS 失败: %w", err)
-	}
-	body2, _ := io.ReadAll(io.LimitReader(resp2.Body, 64<<10))
-	resp2.Body.Close()
-	if resp2.StatusCode >= 300 {
-		return "", nil, batchID, modelVersion, fmt.Errorf("MinerU OSS 上传被拒绝 (HTTP %d): %s", resp2.StatusCode, strings.TrimSpace(string(body2)))
+	if putErr != nil {
+		return "", nil, batchID, modelVersion, putErr
 	}
 
-	// Step 3: Poll extraction batch results until done/failed or timeout
+	// Step 3: Poll extraction batch results until done/failed or timeout (scale deadline for large multi-MB PDFs)
 	pollURL := baseURL + "/api/v4/extract-results/batch/" + url.PathEscape(batchID)
-	pollDeadline := time.Now().Add(180 * time.Second)
+	pollBudget := 180 * time.Second
+	if len(data) > 2<<20 {
+		pollBudget = 360 * time.Second
+	}
+	pollDeadline := time.Now().Add(pollBudget)
 	pollInterval := w.mineruPollInterval()
 
 	var fullZipURL string
+	consecutivePollErrs := 0
 	for {
 		if time.Now().After(pollDeadline) {
 			return "", nil, batchID, modelVersion, fmt.Errorf("MinerU Cloud 解析超时 (batch=%s)", batchID)
@@ -168,8 +195,13 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 
 		resp3, err := client.Do(req3)
 		if err != nil {
+			consecutivePollErrs++
+			if consecutivePollErrs < 3 && ctx.Err() == nil {
+				continue
+			}
 			return "", nil, batchID, modelVersion, fmt.Errorf("轮询 MinerU 状态失败: %w", err)
 		}
+		consecutivePollErrs = 0
 		body3, _ := io.ReadAll(io.LimitReader(resp3.Body, 1<<20))
 		resp3.Body.Close()
 		if resp3.StatusCode >= 300 {
@@ -221,21 +253,55 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 	}
 
 	// Step 4: Download ZIP and extract Markdown + images
-	req4, err := http.NewRequestWithContext(ctx, http.MethodGet, fullZipURL, nil)
-	if err != nil {
-		return "", nil, batchID, modelVersion, fmt.Errorf("构造结果下载请求失败: %w", err)
+	// Use an explicit HTTP/1.1 transport with keep-alive disabled because OpenXLab's Tengine/Aliyun CDN
+	// intermittently drops Go HTTP/2 ALPN streams with EOF on freshly generated OSS ZIP objects.
+	zipClient := client
+	if w.MinerUHTTPClient == nil {
+		zipTransport := http.DefaultTransport.(*http.Transport).Clone()
+		zipTransport.ForceAttemptHTTP2 = false
+		zipTransport.DisableKeepAlives = true
+		zipTransport.TLSNextProto = make(map[string]func(authority string, c *tls.Conn) http.RoundTripper)
+		zipClient = &http.Client{
+			Timeout:   150 * time.Second,
+			Transport: zipTransport,
+		}
 	}
-	resp4, err := client.Do(req4)
-	if err != nil {
-		return "", nil, batchID, modelVersion, fmt.Errorf("下载 MinerU 结果压缩包失败: %w", err)
+	var zipBytes []byte
+	var zipErr error
+	backoffs := []time.Duration{1500 * time.Millisecond, 3 * time.Second, 5 * time.Second}
+	for attempt := 0; attempt < 4; attempt++ {
+		req4, err := http.NewRequestWithContext(ctx, http.MethodGet, fullZipURL, nil)
+		if err != nil {
+			return "", nil, batchID, modelVersion, fmt.Errorf("构造结果下载请求失败: %w", err)
+		}
+		req4.Header.Set("User-Agent", "Mozilla/5.0 CorpDock-DocReader/1.0")
+		req4.Close = true
+		resp4, err := zipClient.Do(req4)
+		if err != nil {
+			zipErr = fmt.Errorf("下载 MinerU 结果压缩包失败: %w", err)
+		} else {
+			b, rErr := io.ReadAll(io.LimitReader(resp4.Body, 100<<20))
+			resp4.Body.Close()
+			if rErr != nil {
+				zipErr = fmt.Errorf("读取 MinerU 压缩包失败: %w", rErr)
+			} else if resp4.StatusCode >= 300 {
+				zipErr = fmt.Errorf("下载 MinerU 结果压缩包返回 HTTP %d", resp4.StatusCode)
+			} else {
+				zipBytes = b
+				zipErr = nil
+				break
+			}
+		}
+		if attempt < len(backoffs) && ctx.Err() == nil {
+			select {
+			case <-ctx.Done():
+				return "", nil, batchID, modelVersion, ctx.Err()
+			case <-time.After(backoffs[attempt]):
+			}
+		}
 	}
-	zipBytes, rErr := io.ReadAll(io.LimitReader(resp4.Body, 100<<20))
-	resp4.Body.Close()
-	if rErr != nil {
-		return "", nil, batchID, modelVersion, fmt.Errorf("读取 MinerU 压缩包失败: %w", rErr)
-	}
-	if resp4.StatusCode >= 300 {
-		return "", nil, batchID, modelVersion, fmt.Errorf("下载 MinerU 结果压缩包返回 HTTP %d", resp4.StatusCode)
+	if zipErr != nil {
+		return "", nil, batchID, modelVersion, zipErr
 	}
 
 	zr, err := zip.NewReader(bytes.NewReader(zipBytes), int64(len(zipBytes)))
@@ -285,20 +351,12 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 				continue
 			}
 			mt := mimeForExt(fExt)
-			asset := core.ParsedImageAsset{
+			assets = append(assets, core.ParsedImageAsset{
 				Filename:    base,
 				MimeType:    mt,
 				OriginalRef: entryName,
 				Data:        imgBytes,
-			}
-			if w.ObjectStore != nil {
-				objKey := fmt.Sprintf("kb-images/%s/%s", imgBatchKey, base)
-				if meta, putErr := w.ObjectStore.Put(ctx, objKey, bytes.NewReader(imgBytes), int64(len(imgBytes)), mt); putErr == nil {
-					asset.ObjectKey = meta.Key
-					asset.PublicURL = "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
-				}
-			}
-			assets = append(assets, asset)
+			})
 		}
 	}
 
@@ -306,7 +364,27 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 		return "", nil, batchID, modelVersion, fmt.Errorf("MinerU 结果压缩包中未找到有效 Markdown")
 	}
 
-	// Rewrite extracted relative image references to CorpDock ObjectStore public URLs
+	// Parallelize ObjectStore upload (bounded 8-way concurrency) and single-pass Markdown URL rewrite
+	if w.ObjectStore != nil && len(assets) > 0 {
+		sem := make(chan struct{}, 8)
+		var wg sync.WaitGroup
+		for i := range assets {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				objKey := fmt.Sprintf("kb-images/%s/%s", imgBatchKey, assets[idx].Filename)
+				if meta, putErr := w.ObjectStore.Put(ctx, objKey, bytes.NewReader(assets[idx].Data), int64(len(assets[idx].Data)), assets[idx].MimeType); putErr == nil {
+					assets[idx].ObjectKey = meta.Key
+					assets[idx].PublicURL = "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
+				}
+			}(i)
+		}
+		wg.Wait()
+	}
+
+	replPairs := make([]string, 0, len(assets)*8)
 	for _, asset := range assets {
 		if asset.PublicURL == "" {
 			continue
@@ -319,10 +397,13 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 		}
 		for _, ref := range candidates {
 			if ref != "" {
-				markdown = strings.ReplaceAll(markdown, "("+ref+")", "("+asset.PublicURL+")")
-				markdown = strings.ReplaceAll(markdown, `src="`+ref+`"`, `src="`+asset.PublicURL+`"`)
+				replPairs = append(replPairs, "("+ref+")", "("+asset.PublicURL+")")
+				replPairs = append(replPairs, `src="`+ref+`"`, `src="`+asset.PublicURL+`"`)
 			}
 		}
+	}
+	if len(replPairs) > 0 {
+		markdown = strings.NewReplacer(replPairs...).Replace(markdown)
 	}
 
 	return markdown, assets, batchID, modelVersion, nil

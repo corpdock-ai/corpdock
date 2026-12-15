@@ -143,7 +143,7 @@ func (s *Server) handleListConnectorsV7(w http.ResponseWriter, r *http.Request) 
 				"last_status": lstat, "last_error": lerr, "last_synced_at": lsync,
 				"source": src, "auth_type": authType, "auth_config": safeAuthCfg,
 				"auth_scope": authScope, "owner_user_id": ownerUserID,
-				"personal_bound": pStatus == "active" && pMasked != "",
+				"personal_bound":        pStatus == "active" && pMasked != "",
 				"personal_masked_token": pMasked, "personal_account_label": pLabel,
 				"homepage_url": homepage, "custom_headers": safeCustomH, "timeout_sec": timeoutSec,
 				"allowed_dept_ids": depts, "allowed_user_ids": users, "enabled": enabled,

@@ -80,9 +80,9 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 		Description      string          `json:"description"`
 		Capabilities     json.RawMessage `json:"capabilities"`
 		IsDefault        bool            `json:"is_default"`
-		InputPricePer1M  float64         `json:"input_price_per_1m"`
-		OutputPricePer1M float64         `json:"output_price_per_1m"`
-		CachedPricePer1M float64         `json:"cached_input_price_per_1m"`
+		InputPricePer1M  *float64        `json:"input_price_per_1m"`
+		OutputPricePer1M *float64        `json:"output_price_per_1m"`
+		CachedPricePer1M *float64        `json:"cached_input_price_per_1m"`
 		AllowedDeptIDs   []string        `json:"allowed_dept_ids"`
 		VisibleChannels  []string        `json:"visible_channels"`
 	}
@@ -122,14 +122,17 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(caps) == "" {
 		caps = `{"supports_vision":false,"supports_thinking":false,"max_context_tokens":128000,"max_output_tokens":8192}`
 	}
-	if body.InputPricePer1M <= 0 {
-		body.InputPricePer1M = 0.28
+	inPrice := 0.28
+	if body.InputPricePer1M != nil && *body.InputPricePer1M >= 0 {
+		inPrice = *body.InputPricePer1M
 	}
-	if body.OutputPricePer1M <= 0 {
-		body.OutputPricePer1M = 0.42
+	outPrice := 0.42
+	if body.OutputPricePer1M != nil && *body.OutputPricePer1M >= 0 {
+		outPrice = *body.OutputPricePer1M
 	}
-	if body.CachedPricePer1M <= 0 {
-		body.CachedPricePer1M = body.InputPricePer1M * 0.1
+	cachedPrice := inPrice * 0.1
+	if body.CachedPricePer1M != nil && *body.CachedPricePer1M >= 0 {
+		cachedPrice = *body.CachedPricePer1M
 	}
 	if body.IsDefault {
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE model_providers SET is_default=FALSE WHERE model_type=$1`, body.ModelType)
@@ -137,7 +140,7 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 	_, err = s.store.Pool.Exec(r.Context(), `
 		INSERT INTO model_providers (id, name, provider_type, model_type, source, base_url, api_key_encrypted, model_id, dimensions, is_default, description, capabilities, input_price_per_1m, output_price_per_1m, cached_input_price_per_1m, allowed_dept_ids, visible_channels)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17)
-	`, id, body.Name, body.ProviderType, body.ModelType, body.Source, body.BaseURL, enc, body.ModelID, body.Dimensions, body.IsDefault, body.Description, caps, body.InputPricePer1M, body.OutputPricePer1M, body.CachedPricePer1M, body.AllowedDeptIDs, body.VisibleChannels)
+	`, id, body.Name, body.ProviderType, body.ModelType, body.Source, body.BaseURL, enc, body.ModelID, body.Dimensions, body.IsDefault, body.Description, caps, inPrice, outPrice, cachedPrice, body.AllowedDeptIDs, body.VisibleChannels)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -278,7 +281,11 @@ func probeModelEndpoint(ctx context.Context, baseURL, apiKey, modelID, modelType
 	var endpoint string
 	switch modelType {
 	case "embedding":
-		payload, _ = json.Marshal(map[string]any{"model": modelID, "input": []string{"hello corpdock"}, "dimensions": 1024})
+		embPayload := map[string]any{"model": modelID, "input": []string{"hello corpdock"}}
+		if strings.Contains(strings.ToLower(modelID), "text-embedding-3") {
+			embPayload["dimensions"] = 1024
+		}
+		payload, _ = json.Marshal(embPayload)
 		endpoint = strings.TrimRight(baseURL, "/") + "/embeddings"
 	case "rerank":
 		payload, _ = json.Marshal(map[string]any{"model": modelID, "query": "差旅住宿标准", "documents": []string{"一线城市550元/晚", "WiFi密码找IT"}, "top_n": 2})

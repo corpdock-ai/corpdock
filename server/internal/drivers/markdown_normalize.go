@@ -20,6 +20,7 @@ import (
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/xuri/excelize/v2"
+	"golang.org/x/net/html"
 	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
@@ -73,6 +74,288 @@ func UnescapeIntrawordMarkdownUnderscores(md string) string {
 		lines[i] = cur
 	}
 	return strings.Join(lines, "\n")
+}
+
+var (
+	pdfControlCharRe = regexp.MustCompile(`[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\x{FFFD}]+`)
+	pdfTOCDotsRe     = regexp.MustCompile(`(?:\.\s*){5,}|…{3,}`)
+	htmlTableBlockRe = regexp.MustCompile(`(?is)<table\b[^>]*>.*?</table>`)
+)
+
+// ConvertHTMLTablesToMarkdown converts raw HTML <table>...</table> blocks (frequently emitted by
+// MinerU Cloud VLM and PaddleOCR-VL for merged-cell academic/financial tables) into clean GFM Markdown tables,
+// properly expanding rowspan and colspan so downstream table-preserving chunkers, embeddings, and UI renderers
+// never slice mid-tag or display raw HTML.
+func ConvertHTMLTablesToMarkdown(md string) string {
+	if !strings.Contains(strings.ToLower(md), "<table") {
+		return md
+	}
+	// Split by fenced code blocks so we never mutate HTML examples inside ```html ... ```
+	lines := strings.Split(md, "\n")
+	var segments []struct {
+		text    string
+		isFence bool
+	}
+	var cur []string
+	inFence := false
+	flush := func(fenced bool) {
+		if len(cur) > 0 {
+			segments = append(segments, struct {
+				text    string
+				isFence bool
+			}{strings.Join(cur, "\n"), fenced})
+			cur = nil
+		}
+	}
+	for _, line := range lines {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			if !inFence {
+				flush(false)
+				inFence = true
+				cur = append(cur, line)
+			} else {
+				cur = append(cur, line)
+				flush(true)
+				inFence = false
+			}
+			continue
+		}
+		cur = append(cur, line)
+	}
+	flush(inFence)
+
+	var out []string
+	for _, seg := range segments {
+		if seg.isFence || !strings.Contains(strings.ToLower(seg.text), "<table") {
+			out = append(out, seg.text)
+			continue
+		}
+		replaced := htmlTableBlockRe.ReplaceAllStringFunc(seg.text, func(tblHTML string) string {
+			gfm, ok := renderHTMLTableAsGFM(tblHTML)
+			if !ok {
+				return tblHTML
+			}
+			return "\n\n" + gfm + "\n\n"
+		})
+		out = append(out, replaced)
+	}
+	return strings.Join(out, "\n")
+}
+
+func renderHTMLTableAsGFM(tblHTML string) (string, bool) {
+	doc, err := html.Parse(strings.NewReader(tblHTML))
+	if err != nil {
+		return "", false
+	}
+	var trNodes []*html.Node
+	var collectRows func(*html.Node)
+	collectRows = func(n *html.Node) {
+		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "tr") {
+			trNodes = append(trNodes, n)
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			collectRows(c)
+		}
+	}
+	collectRows(doc)
+	if len(trNodes) == 0 {
+		return "", false
+	}
+
+	// Expand rowspan & colspan into a dense 2D grid
+	grid := make([][]string, len(trNodes))
+	occupied := make([][]bool, len(trNodes))
+	maxCols := 0
+
+	ensureCols := func(rowIdx, cols int) {
+		for len(grid[rowIdx]) < cols {
+			grid[rowIdx] = append(grid[rowIdx], "")
+			occupied[rowIdx] = append(occupied[rowIdx], false)
+		}
+		if cols > maxCols {
+			maxCols = cols
+		}
+	}
+
+	parseSpanAttr := func(n *html.Node, name string) int {
+		for _, a := range n.Attr {
+			if strings.EqualFold(a.Key, name) {
+				v := 0
+				for _, ch := range strings.TrimSpace(a.Val) {
+					if ch >= '0' && ch <= '9' {
+						v = v*10 + int(ch-'0')
+					} else {
+						break
+					}
+				}
+				if v >= 1 && v <= 40 {
+					return v
+				}
+			}
+		}
+		return 1
+	}
+
+	var extractText func(*html.Node, *strings.Builder)
+	extractText = func(n *html.Node, sb *strings.Builder) {
+		if n.Type == html.TextNode {
+			sb.WriteString(n.Data)
+			return
+		}
+		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "br") {
+			sb.WriteByte(' ')
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			extractText(c, sb)
+		}
+	}
+
+	for rIdx, tr := range trNodes {
+		col := 0
+		for c := tr.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type != html.ElementNode || (!strings.EqualFold(c.Data, "td") && !strings.EqualFold(c.Data, "th")) {
+				continue
+			}
+			for {
+				ensureCols(rIdx, col+1)
+				if !occupied[rIdx][col] {
+					break
+				}
+				col++
+			}
+			rs := parseSpanAttr(c, "rowspan")
+			cs := parseSpanAttr(c, "colspan")
+			var sb strings.Builder
+			extractText(c, &sb)
+			val := sanitizeMDTableCell(sb.String())
+
+			for dr := 0; dr < rs && rIdx+dr < len(trNodes); dr++ {
+				ensureCols(rIdx+dr, col+cs)
+				for dc := 0; dc < cs; dc++ {
+					occupied[rIdx+dr][col+dc] = true
+					// Propagate cell label across spanned slots so every row/column stays self-explanatory
+					if dr == 0 || rIdx == 0 || cs == 1 {
+						grid[rIdx+dr][col+dc] = val
+					}
+				}
+			}
+			col += cs
+		}
+	}
+
+	if maxCols == 0 {
+		return "", false
+	}
+	for i := range grid {
+		for len(grid[i]) < maxCols {
+			grid[i] = append(grid[i], "")
+		}
+	}
+
+	// Build clean GFM Markdown table
+	var b strings.Builder
+	b.WriteString("| ")
+	b.WriteString(strings.Join(grid[0], " | "))
+	b.WriteString(" |\n| ")
+	seps := make([]string, maxCols)
+	for i := range seps {
+		seps[i] = "---"
+	}
+	b.WriteString(strings.Join(seps, " | "))
+	b.WriteString(" |")
+	for i := 1; i < len(grid); i++ {
+		allEmpty := true
+		for _, cell := range grid[i] {
+			if cell != "" {
+				allEmpty = false
+				break
+			}
+		}
+		if allEmpty {
+			continue
+		}
+		b.WriteString("\n| ")
+		b.WriteString(strings.Join(grid[i], " | "))
+		b.WriteString(" |")
+	}
+	return b.String(), true
+}
+
+// SanitizeExtractedPDFMarkdown cleans common PDF parser artifacts without harming formulas, tables, or code:
+//  1. Strips non-printable ASCII control bytes (\x01-\x1f, \x7f, \uFFFD) leaked from LaTeX math fonts.
+//  2. Collapses Table-of-Contents dot leaders (". . . . . 48") so TOC spam does not pollute embeddings/BM25.
+//  3. Deduplicates boilerplate running page headers/footers repeated >= 6 times across long multi-page PDFs.
+func SanitizeExtractedPDFMarkdown(md string) string {
+	if md == "" {
+		return md
+	}
+	cleaned := pdfControlCharRe.ReplaceAllString(md, " ")
+	lines := strings.Split(strings.ReplaceAll(cleaned, "\r\n", "\n"), "\n")
+
+	// Count candidate short boilerplate lines outside code/math fences and Markdown tables
+	lineFreq := make(map[string]int)
+	if len(lines) >= 80 {
+		inFence := false
+		inMath := false
+		for _, line := range lines {
+			t := strings.TrimSpace(line)
+			if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+				inFence = !inFence
+				continue
+			}
+			if strings.HasPrefix(t, "$$") {
+				if t == "$$" || !strings.HasSuffix(t[2:], "$$") {
+					inMath = !inMath
+				}
+				continue
+			}
+			if inFence || inMath || t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "|") || strings.HasPrefix(t, "![") {
+				continue
+			}
+			rc := len([]rune(t))
+			if rc >= 8 && rc <= 100 {
+				lineFreq[t]++
+			}
+		}
+	}
+
+	seenBoilerplate := make(map[string]bool)
+	out := make([]string, 0, len(lines))
+	inFence := false
+	inMath := false
+	for _, line := range lines {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			inFence = !inFence
+			out = append(out, line)
+			continue
+		}
+		if strings.HasPrefix(t, "$$") {
+			if t == "$$" || !strings.HasSuffix(t[2:], "$$") {
+				inMath = !inMath
+			}
+			out = append(out, line)
+			continue
+		}
+		if inFence || inMath {
+			out = append(out, line)
+			continue
+		}
+		if lineFreq[t] >= 6 {
+			if seenBoilerplate[t] {
+				continue
+			}
+			seenBoilerplate[t] = true
+		}
+		if strings.Contains(line, ". . .") || strings.Contains(line, ".....") || strings.Contains(line, "………") {
+			line = pdfTOCDotsRe.ReplaceAllString(line, " — ")
+		}
+		out = append(out, line)
+	}
+	return strings.Join(out, "\n")
 }
 
 // ParseXLSXToMarkdown parses multi-sheet .xlsx workbooks via the battle-tested github.com/xuri/excelize/v2
@@ -258,8 +541,8 @@ func ParseXMindToMarkdown(data []byte) (string, bool) {
 	// 1. Modern XMind Zen / 2020+ (content.json)
 	if jb, ok := readEntry("content.json"); ok {
 		type xmindTopic struct {
-			Title    string `json:"title"`
-			Notes    struct {
+			Title string `json:"title"`
+			Notes struct {
 				Plain struct {
 					Content string `json:"content"`
 				} `json:"plain"`

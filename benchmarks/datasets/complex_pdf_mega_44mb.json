@@ -1,0 +1,113 @@
+{
+  "dataset_id": "complex_pdf_mega_44mb",
+  "dataset_name": "超巨型单文件 PDF 极限压测集 (24MB~43.55MB · 250+页 · 图表/公式/多模态)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "description": "4 份真实超巨型复杂 PDF（43.55MB 166页 GPT-4V 论文 + 24.07MB Meta Chameleon 论文 + 9.35MB 视觉论文 + 3.85MB Earlybird 创投图表研报，总计 80.8MB），检验 64MB 单文件上传、gRPC 大包解析、智能挑图、保表切分与跨页图表问答",
+  "chunk_size": 800,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "2405.09818v1.pdf",
+      "file_path": ".cache/2405.09818v1.pdf"
+    },
+    {
+      "filename": "2306.05425v1.pdf",
+      "file_path": ".cache/2306.05425v1.pdf"
+    },
+    {
+      "filename": "earlybird-110722143746-phpapp02_95.pdf",
+      "file_path": ".cache/earlybird-110722143746-phpapp02_95.pdf"
+    },
+    {
+      "filename": "2309.17421v2.pdf",
+      "file_path": ".cache/2309.17421v2.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "mega-01",
+      "query": "In the Chameleon paper (2405.09818v1), what do the green squares denote in Figure 1?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": ["text tokens", "text"],
+      "answerable": true
+    },
+    {
+      "id": "mega-02",
+      "query": "In the Chameleon paper (2405.09818v1), does LLaMA-1 apply QK-norm according to the comparison table?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": ["no", "does not"],
+      "answerable": true
+    },
+    {
+      "id": "mega-03",
+      "query": "In the Chameleon paper (2405.09818v1), around which training step does the loss spike when training without QK-norm?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": ["150k", "150,000", "QK-norm"],
+      "answerable": true
+    },
+    {
+      "id": "mega-04",
+      "query": "In the Chameleon paper (2405.09818v1), what vocabulary size is used for the image tokenizer or BPE tokenizer?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": ["65,536", "65536", "8192"],
+      "answerable": true
+    },
+    {
+      "id": "mega-05",
+      "query": "In the Chameleon paper (2405.09818v1), what do the red squares denote in Figure 1?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "mega-06",
+      "query": "In 2306.05425v1, what is the first step of cold start or what dataset/model pairs are discussed alongside Otter?",
+      "gold_docs": ["2306.05425v1.pdf"],
+      "expected_answers": ["Prompt", "MIMIC-IT", "Otter"],
+      "answerable": true
+    },
+    {
+      "id": "mega-07",
+      "query": "In 2306.05425v1, what task is on the top of the action branch of the tree?",
+      "gold_docs": ["2306.05425v1.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "mega-08",
+      "query": "In the Earlybird presentation (earlybird-110722143746), which two magazines' opinions are selected to illustrate the situation of German venture capital?",
+      "gold_docs": ["earlybird-110722143746-phpapp02_95.pdf"],
+      "expected_answers": ["The Economist", "TIME"],
+      "answerable": true
+    },
+    {
+      "id": "mega-09",
+      "query": "In the Earlybird presentation, how do European venture capital and US venture capital compare on IPO index or exit valuation?",
+      "gold_docs": ["earlybird-110722143746-phpapp02_95.pdf"],
+      "expected_answers": ["Europe", "63", "IPO"],
+      "answerable": true
+    },
+    {
+      "id": "mega-10",
+      "query": "In the Earlybird presentation, which newspaper's opinions are selected to illustrate Spain venture capital?",
+      "gold_docs": ["earlybird-110722143746-phpapp02_95.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "mega-11",
+      "query": "In the 166-page GPT-4V paper (2309.17421v2), what is the full title or main subject of this Microsoft technical report?",
+      "gold_docs": ["2309.17421v2.pdf"],
+      "expected_answers": ["Dawn of LMMs", "GPT-4V", "Large Multimodal Models"],
+      "answerable": true
+    },
+    {
+      "id": "mega-12",
+      "query": "In the 166-page GPT-4V paper (2309.17421v2), what prompting technique uses visual markers like red circles or arrows drawn directly on images?",
+      "gold_docs": ["2309.17421v2.pdf"],
+      "expected_answers": ["visual referring prompting", "visual pointer", "red circle"],
+      "answerable": true
+    }
+  ]
+}

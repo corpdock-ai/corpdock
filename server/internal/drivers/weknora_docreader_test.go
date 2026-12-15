@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/corpdock-ai/corpdock/server/internal/docreaderpb"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -107,5 +108,32 @@ func TestWeKnoraDocReaderParserStreamAndObjectStore(t *testing.T) {
 	objs, _ := objStore.List(ctx, "kb-images/", 20)
 	if len(objs) != 1 {
 		t.Fatalf("expected 1 extracted image archived in ObjectStore, got %d", len(objs))
+	}
+}
+
+func TestSelectTopImagesForVLMAndInlineCaption(t *testing.T) {
+	md := "# Slide 1\n![](url-small)\n\n# Slide 7\n![](url-chart-big)\n\n# Slide 12\n![](url-fig-med)\n"
+	imgs := []core.ParsedImageAsset{
+		{Filename: "a.jpg", PublicURL: "url-small", Data: make([]byte, 3000)},
+		{Filename: "b.jpg", PublicURL: "url-fig-med", Data: make([]byte, 45000)},
+		{Filename: "c.jpg", PublicURL: "url-chart-big", Data: make([]byte, 180000)},
+		{Filename: "d.jpg", PublicURL: "url-unreferenced", Data: make([]byte, 250000)},
+	}
+	picked := selectTopImagesForVLM(md, imgs, 2)
+	if len(picked) != 2 {
+		t.Fatalf("expected 2 picked images, got %d", len(picked))
+	}
+	// Should pick the two largest REFERENCED charts (idx 2 then idx 1, ordered by document position)
+	if picked[0] != 2 || picked[1] != 1 {
+		t.Fatalf("expected picked=[2, 1] (chart-big before fig-med), got %v", picked)
+	}
+	annotated := injectInlineImageCaption(md, "url-chart-big", "86% users under 35")
+	if !strings.Contains(annotated, "![](url-chart-big)\n> [图注] 86% users under 35\n") {
+		t.Fatalf("expected inline blockquote caption right below image, got:\n%s", annotated)
+	}
+	// Idempotency check
+	annotated2 := injectInlineImageCaption(annotated, "url-chart-big", "86% users under 35")
+	if annotated2 != annotated {
+		t.Fatalf("expected injectInlineImageCaption to be idempotent")
 	}
 }

@@ -885,7 +885,15 @@ func (s *Server) handleCreateKB(w http.ResponseWriter, r *http.Request) {
 		body.EmbeddingDriver = "openai-compat"
 	}
 	if body.EmbeddingModel == "" {
-		body.EmbeddingModel = "text-embedding-3-small"
+		if strings.TrimSpace(body.EmbeddingModelID) != "" {
+			_ = s.store.Pool.QueryRow(r.Context(), `SELECT model_id FROM model_providers WHERE id=$1 AND enabled=TRUE`, strings.TrimSpace(body.EmbeddingModelID)).Scan(&body.EmbeddingModel)
+		}
+		if body.EmbeddingModel == "" {
+			_ = s.store.Pool.QueryRow(r.Context(), `SELECT model_id FROM model_providers WHERE enabled=TRUE AND model_type='embedding' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, created_at ASC LIMIT 1`).Scan(&body.EmbeddingModel)
+		}
+		if body.EmbeddingModel == "" {
+			body.EmbeddingModel = "text-embedding-3-small"
+		}
 	}
 	if body.ChunkSize < 100 {
 		body.ChunkSize = 600

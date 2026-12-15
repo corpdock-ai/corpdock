@@ -13,6 +13,7 @@ import {
   Space,
   Statistic,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   type MenuProps,
@@ -35,6 +36,7 @@ import { ModelItem, apiJSON } from '../lib/api'
 import { computeEvalRunDiff } from '../lib/evalDiff'
 import { neutralizeCSVFormulaCell } from '../lib/traceAnalytics'
 import { PageHeader, SurfaceCard } from './ui'
+import { BenchmarkHistoryPanel } from './BenchmarkHistoryPanel'
 
 interface EvalCase {
   id: string
@@ -166,6 +168,7 @@ const PERSONA_OPTIONS = [
 ]
 
 export default function EvalWorkbench() {
+  const [activeTab, setActiveTab] = useState<'suites' | 'benchmarks'>('suites')
   const [suites, setSuites] = useState<EvalSuite[]>([])
   const [models, setModels] = useState<ModelItem[]>([])
   const [runModelId, setRunModelId] = useState('')
@@ -626,6 +629,18 @@ export default function EvalWorkbench() {
         />
       )}
 
+      <Tabs
+        activeKey={activeTab}
+        onChange={(k) => setActiveTab(k as 'suites' | 'benchmarks')}
+        items={[
+          { key: 'suites', label: `智能体回归评测 (${suites.length})` },
+          { key: 'benchmarks', label: 'RAG / Embedding 基准对比历史 (DB)' },
+        ]}
+      />
+
+      {activeTab === 'benchmarks' ? (
+        <BenchmarkHistoryPanel />
+      ) : (
       <div className="grid items-stretch gap-4 lg:grid-cols-12">
         {/* Left Suites Column */}
         <div className="lg:col-span-4">
@@ -957,6 +972,7 @@ export default function EvalWorkbench() {
           )}
         </div>
       </div>
+      )}
 
       {/* Create Custom Suite Modal */}
       <Modal

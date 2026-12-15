@@ -34,6 +34,60 @@ func TestUnescapeIntrawordMarkdownUnderscores(t *testing.T) {
 	}
 }
 
+func TestSanitizeExtractedPDFMarkdown(t *testing.T) {
+	var lines []string
+	header := "→_→ 欢迎去各大电商平台选购纸质版南瓜书 《机器学习公式详解 第 2 版》 ←_←"
+	for i := 0; i < 10; i++ {
+		lines = append(lines, header)
+		lines = append(lines, "第 "+string(rune('1'+i))+" 节正文：公式 tr(W^T S_b W) \x01 \x02 ∂W 推导")
+		lines = append(lines, "6.2 对偶问题 . . . . . . . . . . 49")
+		lines = append(lines, "$$")
+		lines = append(lines, "w^* = (X^T X)^{-1} X^T y")
+		lines = append(lines, "$$")
+		lines = append(lines, "| 指标 | 数值 |")
+		lines = append(lines, "| --- | --- |")
+		lines = append(lines, "| AIME | 79.8% |")
+	}
+	in := strings.Join(lines, "\n")
+	got := SanitizeExtractedPDFMarkdown(in)
+	if strings.Contains(got, "\x01") || strings.Contains(got, "\x02") {
+		t.Fatalf("expected PDF control chars stripped, got:\n%s", got)
+	}
+	if strings.Contains(got, ". . . . .") {
+		t.Fatalf("expected TOC dot leaders collapsed, got:\n%s", got)
+	}
+	if cnt := strings.Count(got, header); cnt != 1 {
+		t.Fatalf("expected repeated running header deduplicated to 1 occurrence, got %d", cnt)
+	}
+	if !strings.Contains(got, "w^* = (X^T X)^{-1} X^T y") {
+		t.Fatalf("expected display LaTeX formula untouched")
+	}
+	if !strings.Contains(got, "| AIME | 79.8% |") {
+		t.Fatalf("expected Markdown table untouched")
+	}
+}
+
+func TestConvertHTMLTablesToMarkdown_RowspanColspan(t *testing.T) {
+	in := "## 3.1 Evaluation\n\n" +
+		`<table><tr><td rowspan="2">Model</td><td colspan="2">AIME 2024</td><td>MATH-500</td></tr>` +
+		`<tr><td>pass@1</td><td>cons@64</td><td>pass@1</td></tr>` +
+		`<tr><td>DeepSeek-R1</td><td>79.8</td><td>86.7</td><td>97.3</td></tr></table>` +
+		"\n\n```html\n<table><tr><td>keep_code_fence</td></tr></table>\n```"
+	got := ConvertHTMLTablesToMarkdown(in)
+	if strings.Contains(got, "<td>DeepSeek-R1</td>") {
+		t.Fatalf("expected HTML table outside fence converted to GFM, got:\n%s", got)
+	}
+	if !strings.Contains(got, "| Model | AIME 2024 | AIME 2024 | MATH-500 |") {
+		t.Fatalf("expected colspan header expanded cleanly, got:\n%s", got)
+	}
+	if !strings.Contains(got, "| DeepSeek-R1 | 79.8 | 86.7 | 97.3 |") {
+		t.Fatalf("expected data row rendered cleanly, got:\n%s", got)
+	}
+	if !strings.Contains(got, "<td>keep_code_fence</td>") {
+		t.Fatalf("expected HTML inside fenced code block untouched, got:\n%s", got)
+	}
+}
+
 func TestParseXLSXToMarkdown_ExcelizeMergedDatesFormulas(t *testing.T) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()

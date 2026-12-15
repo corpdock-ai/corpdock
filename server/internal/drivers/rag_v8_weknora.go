@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"log"
 	nurl "net/url"
 	"regexp"
 	"sort"
@@ -626,15 +627,12 @@ func (p *PGKnowledgeEngine) RechunkDocument(ctx context.Context, kbID, docID str
 
 	vecByUnit := map[int][]float32{}
 	if emb := p.resolveEmbeddingForKB(ctx, kbCfg); emb != nil && len(embedTexts) > 0 {
-		for start := 0; start < len(embedTexts); start += 24 {
-			end := min(len(embedTexts), start+24)
-			if vecs, err := emb.Embed(ctx, embedTexts[start:end]); err == nil && len(vecs) == (end-start) {
-				for j := range vecs {
-					if len(vecs[j]) == 1024 {
-						vecByUnit[embedIndices[start+j]] = vecs[j]
-					}
-				}
-			}
+		vecsMap, embedErr := embedBatchedSafe(ctx, emb, embedTexts, 24)
+		for idx, vec := range vecsMap {
+			vecByUnit[embedIndices[idx]] = vec
+		}
+		if embedErr != nil && len(vecsMap) < len(embedTexts) {
+			log.Printf("[rag-v8] RechunkDocument partial embed for %s: %d/%d chunks embedded (lastErr=%v)", docID, len(vecsMap), len(embedTexts), embedErr)
 		}
 	}
 

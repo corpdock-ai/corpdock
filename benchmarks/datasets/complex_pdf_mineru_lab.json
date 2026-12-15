@@ -1,0 +1,123 @@
+{
+  "dataset_id": "complex_pdf_mineru_lab",
+  "dataset_name": "复杂公式与图表 PDF 三引擎解析对比集 (Builtin vs MinerU vs PaddleOCR-VL)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "description": "精选 3 份高密度公式/架构图/财务图表 PDF（DeepSeek-R1 22p + Attention 15p + B站 Q1 财报 27p），专门对比 builtin / mineru_cloud / paddleocr_vl_cloud 的 LaTeX 公式还原率、表格完整率、图表理解与端到端问答精度",
+  "chunk_size": 700,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "DeepSeek_R1.pdf",
+      "file_path": ".cache/DeepSeek_R1.pdf"
+    },
+    {
+      "filename": "attention_1706.03762.pdf",
+      "file_path": ".cache/attention_1706.03762.pdf"
+    },
+    {
+      "filename": "q1-2023-bilibili-inc-investor-presentation.pdf",
+      "file_path": ".cache/q1-2023-bilibili-inc-investor-presentation.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "lab-01",
+      "query": "In DeepSeek-R1, what reinforcement learning algorithm foregoes the critic model to save training costs?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["GRPO", "Group Relative Policy Optimization"],
+      "answerable": true
+    },
+    {
+      "id": "lab-02",
+      "query": "In DeepSeek-R1's GRPO formula, how is the group relative advantage A_i normalized from rewards r_1..r_G?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["mean", "std"],
+      "answerable": true
+    },
+    {
+      "id": "lab-03",
+      "query": "What pass@1 scores did DeepSeek-R1 achieve on AIME 2024 and MATH-500?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["79.8", "97.3"],
+      "answerable": true
+    },
+    {
+      "id": "lab-04",
+      "query": "What are the two rule-based reward types used in DeepSeek-R1-Zero?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["accuracy", "format"],
+      "answerable": true
+    },
+    {
+      "id": "lab-05",
+      "query": "What is the exact Scaled Dot-Product Attention formula in Attention Is All You Need?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["softmax", "d_k"],
+      "answerable": true
+    },
+    {
+      "id": "lab-06",
+      "query": "In the base Transformer model, what are the values of h (heads), d_model, d_k, and d_ff?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["512", "64", "2048"],
+      "answerable": true
+    },
+    {
+      "id": "lab-07",
+      "query": "What BLEU score did the big Transformer achieve on WMT 2014 English-to-German?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["28.4"],
+      "answerable": true
+    },
+    {
+      "id": "lab-08",
+      "query": "Why does Scaled Dot-Product Attention scale dot products by 1/sqrt(d_k)?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["small gradients", "softmax"],
+      "answerable": true
+    },
+    {
+      "id": "lab-09",
+      "query": "In Bilibili's Q1 2023 investor presentation, by what percentage did gross profit increase YoY compared to Q1 2022?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": ["37%", "37"],
+      "answerable": true
+    },
+    {
+      "id": "lab-10",
+      "query": "What percentage of Bilibili's users are under 35 years old according to the Q1 2023 presentation?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": ["86%", "86"],
+      "answerable": true
+    },
+    {
+      "id": "lab-11",
+      "query": "What were Bilibili's Q1 2023 daily active users (DAUs) and average daily time spent per user?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": ["93.7", "96"],
+      "answerable": true
+    },
+    {
+      "id": "lab-12",
+      "query": "What were Bilibili's Q1 2023 total net revenues?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": ["5.07", "5,070", "5.1"],
+      "answerable": true
+    },
+    {
+      "id": "lab-13",
+      "query": "According to Bilibili's Q1 2023 presentation, by what percentage did gross profit increase in Q1 2021 compared to Q1 2020?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "lab-14",
+      "query": "In DeepSeek-R1, what was its BLEU score on Swahili-to-Icelandic poetry translation?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

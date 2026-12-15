@@ -898,15 +898,12 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 	vecByUnit := map[int][]float32{}
 	emb := p.resolveEmbeddingForKB(ctx, kbCfg)
 	if emb != nil && len(embedTexts) > 0 {
-		for start := 0; start < len(embedTexts); start += 24 {
-			end := min(len(embedTexts), start+24)
-			if vecs, err := emb.Embed(ctx, embedTexts[start:end]); err == nil && len(vecs) == (end-start) {
-				for j := range vecs {
-					if len(vecs[j]) == 1024 {
-						vecByUnit[embedIndices[start+j]] = vecs[j]
-					}
-				}
-			}
+		vecsMap, embedErr := embedBatchedSafe(ctx, emb, embedTexts, 24)
+		for idx, vec := range vecsMap {
+			vecByUnit[embedIndices[idx]] = vec
+		}
+		if embedErr != nil && len(vecsMap) < len(embedTexts) {
+			log.Printf("[rag-v2] IndexDocumentV2 partial embed for %s: %d/%d chunks embedded (lastErr=%v)", filename, len(vecsMap), len(embedTexts), embedErr)
 		}
 	}
 

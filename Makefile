@@ -1,4 +1,4 @@
-.PHONY: up down restart rebuild ps logs test build-web backup doctor smoke
+.PHONY: up down restart rebuild ps logs test build-web backup doctor smoke eval-list eval-core eval-compare eval-download-pdfs
 
 up:
 	docker compose up -d
@@ -33,3 +33,15 @@ doctor:
 
 smoke:
 	bash scripts/smoke-e2e.sh
+
+eval-list:
+	python3 benchmarks/runner.py --list
+
+eval-core:
+	python3 benchmarks/runner.py --suite core --mode retrieval
+
+eval-compare:
+	python3 benchmarks/compare.py --summary
+
+eval-download-pdfs:
+	python3 benchmarks/download_complex_pdfs.py

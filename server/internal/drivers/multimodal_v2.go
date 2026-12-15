@@ -175,6 +175,42 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 	}
 	capText, ocrRes, ok := parseVLMJSONOutput(parsed.Choices[0].Message.Content, parsed.Choices[0].Message.ReasoningContent, pipeline)
 	if !ok {
+		// Retry once with a concise non-JSON prompt for thinking models that exhausted tokens before emitting JSON
+		retryBody, _ := json.Marshal(map[string]any{
+			"model":       modelID,
+			"temperature": 0.1,
+			"max_tokens":  2048,
+			"messages": []map[string]any{{
+				"role": "user",
+				"content": []map[string]any{
+					{"type": "text", "text": "请直接用2到3句简洁中文概括这张图片的核心内容、标题和关键数字，不要输出思考过程。"},
+					{"type": "image_url", "image_url": map[string]string{"url": dataURI}},
+				},
+			}},
+		})
+		if rReq, rErr := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(retryBody)); rErr == nil {
+			rReq.Header.Set("Content-Type", "application/json")
+			rReq.Header.Set("Authorization", "Bearer "+apiKey)
+			if rResp, dErr := (&http.Client{Timeout: 60 * time.Second}).Do(rReq); dErr == nil {
+				rb, _ := io.ReadAll(io.LimitReader(rResp.Body, 1<<20))
+				rResp.Body.Close()
+				if rResp.StatusCode < 300 {
+					var p2 struct {
+						Choices []struct {
+							Message struct {
+								Content          string `json:"content"`
+								ReasoningContent string `json:"reasoning_content"`
+							} `json:"message"`
+						} `json:"choices"`
+					}
+					if json.Unmarshal(rb, &p2) == nil && len(p2.Choices) > 0 {
+						if c2, o2, ok2 := parseVLMJSONOutput(p2.Choices[0].Message.Content, p2.Choices[0].Message.ReasoningContent, "vlm_caption"); ok2 {
+							return c2, o2, nil
+						}
+					}
+				}
+			}
+		}
 		return "", "", fmt.Errorf("empty VLM content")
 	}
 	return capText, ocrRes, nil

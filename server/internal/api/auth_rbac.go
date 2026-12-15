@@ -177,15 +177,15 @@ type principalCtxKey struct{}
 
 // RequestPrincipal represents the authenticated/active enterprise employee for the current HTTP request.
 type RequestPrincipal struct {
-	UserID           string   `json:"user_id"`
-	Username         string   `json:"username"`
-	DisplayName      string   `json:"display_name"`
-	Email            string   `json:"email"`
-	Role             string   `json:"role"` // super_admin | dept_admin | member
-	DepartmentID     string   `json:"department_id"`
-	DepartmentName   string   `json:"department_name"`
-	DeptChain        []string `json:"dept_chain"`
-	Status           string   `json:"status"` // active | disabled
+	UserID             string   `json:"user_id"`
+	Username           string   `json:"username"`
+	DisplayName        string   `json:"display_name"`
+	Email              string   `json:"email"`
+	Role               string   `json:"role"` // super_admin | dept_admin | member
+	DepartmentID       string   `json:"department_id"`
+	DepartmentName     string   `json:"department_name"`
+	DeptChain          []string `json:"dept_chain"`
+	Status             string   `json:"status"` // active | disabled
 	MonthlyBudgetUSD   float64  `json:"monthly_budget_usd"`
 	UsedBudgetUSD      float64  `json:"used_budget_usd"`
 	HasPassword        bool     `json:"has_password"`

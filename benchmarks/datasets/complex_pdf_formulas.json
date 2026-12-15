@@ -1,0 +1,197 @@
+{
+  "dataset_id": "complex_pdf_formulas",
+  "dataset_name": "大型带公式/架构图/多栏表格复杂 PDF 评测集",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "description": "4 份真实重型复杂 PDF（DeepSeek-R1 22页公式 + Attention 15页架构图/公式 + MMMU 117页 16MB 447图 + B站财报 27页 272图），共 24 题覆盖公式、大表、图表、跨页附录与不可回答拒答",
+  "chunk_size": 700,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "DeepSeek_R1.pdf",
+      "file_path": ".cache/DeepSeek_R1.pdf"
+    },
+    {
+      "filename": "attention_1706.03762.pdf",
+      "file_path": ".cache/attention_1706.03762.pdf"
+    },
+    {
+      "filename": "2311.16502v3.pdf",
+      "file_path": ".cache/2311.16502v3.pdf"
+    },
+    {
+      "filename": "q1-2023-bilibili-inc-investor-presentation.pdf",
+      "file_path": ".cache/q1-2023-bilibili-inc-investor-presentation.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "dsr1-01",
+      "query": "In DeepSeek-R1, what reinforcement learning algorithm is used to save training costs by foregoing the critic model?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["GRPO", "Group Relative Policy Optimization"],
+      "answerable": true
+    },
+    {
+      "id": "dsr1-02",
+      "query": "What is DeepSeek-R1's pass@1 accuracy on AIME 2024 in the main benchmark evaluation?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["79.8", "79.8%"],
+      "answerable": true
+    },
+    {
+      "id": "dsr1-03",
+      "query": "What is DeepSeek-R1's pass@1 score on MATH-500?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["97.3", "97.3%"],
+      "answerable": true
+    },
+    {
+      "id": "dsr1-04",
+      "query": "How many cold-start SFT data samples (roughly) were collected before RL for DeepSeek-R1?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["thousands", "cold-start"],
+      "answerable": true
+    },
+    {
+      "id": "dsr1-05",
+      "query": "In the GRPO objective formula in DeepSeek-R1, how is the group relative advantage A_i computed from rewards r?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["mean", "std", "r_i"],
+      "answerable": true
+    },
+    {
+      "id": "dsr1-06",
+      "query": "What are the two types of rule-based rewards used to train DeepSeek-R1-Zero?",
+      "gold_docs": ["DeepSeek_R1.pdf"],
+      "expected_answers": ["accuracy", "format"],
+      "answerable": true
+    },
+    {
+      "id": "attn-01",
+      "query": "What is the exact formula for Scaled Dot-Product Attention in Attention Is All You Need?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["softmax", "d_k"],
+      "answerable": true
+    },
+    {
+      "id": "attn-02",
+      "query": "In the base Transformer model, how many parallel attention heads h are used, and what are d_model and d_k?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["512", "64"],
+      "answerable": true
+    },
+    {
+      "id": "attn-03",
+      "query": "What BLEU score did the big Transformer model achieve on the WMT 2014 English-to-German translation task?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["28.4"],
+      "answerable": true
+    },
+    {
+      "id": "attn-04",
+      "query": "What BLEU score did the big Transformer model achieve on WMT 2014 English-to-French?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["41.8", "41.0"],
+      "answerable": true
+    },
+    {
+      "id": "attn-05",
+      "query": "What is the inner-layer dimensionality d_ff of the position-wise feed-forward networks in the base Transformer?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["2048"],
+      "answerable": true
+    },
+    {
+      "id": "attn-06",
+      "query": "Why does Scaled Dot-Product Attention divide the dot products by sqrt(d_k)?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": ["small gradients", "softmax", "magnitude"],
+      "answerable": true
+    },
+    {
+      "id": "mmmu-01",
+      "query": "How many total multimodal questions are collected in the MMMU benchmark across how many college disciplines?",
+      "gold_docs": ["2311.16502v3.pdf"],
+      "expected_answers": ["11.5K", "11,500", "11500", "6 core disciplines"],
+      "answerable": true
+    },
+    {
+      "id": "mmmu-02",
+      "query": "How many samples in MMMU belong to the Sociology subject?",
+      "gold_docs": ["2311.16502v3.pdf"],
+      "expected_answers": ["287"],
+      "answerable": true
+    },
+    {
+      "id": "mmmu-03",
+      "query": "Tell me the subfields in the Energy & Power subject for the MMMU dataset (from the appendix table on page 111).",
+      "gold_docs": ["2311.16502v3.pdf"],
+      "expected_answers": ["Thermodynamics", "Heat Transfer", "Fluid Mechanics"],
+      "answerable": true
+    },
+    {
+      "id": "mmmu-04",
+      "query": "In the MMMU error analysis table, how many Economics-related error cases fall into Perceptual Error?",
+      "gold_docs": ["2311.16502v3.pdf"],
+      "expected_answers": ["2", "Perceptual Error"],
+      "answerable": true
+    },
+    {
+      "id": "mmmu-05",
+      "query": "How many subjects and subfields does the MMMU dataset cover in total?",
+      "gold_docs": ["2311.16502v3.pdf"],
+      "expected_answers": ["30", "183"],
+      "answerable": true
+    },
+    {
+      "id": "mmmu-06",
+      "query": "What percentage accuracy did GPT-4V achieve on the MMMU validation or test benchmark?",
+      "gold_docs": ["2311.16502v3.pdf"],
+      "expected_answers": ["56.8", "55.7"],
+      "answerable": true
+    },
+    {
+      "id": "bili-01",
+      "query": "In Bilibili's Q1 2023 investor presentation, by what percentage did gross profit increase in Q1 2023 compared to Q1 2022?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": ["37%", "37"],
+      "answerable": true
+    },
+    {
+      "id": "bili-02",
+      "query": "According to Bilibili's Q1 2023 presentation, what percentage of users are under 35 years old?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": ["86%", "86"],
+      "answerable": true
+    },
+    {
+      "id": "bili-03",
+      "query": "What were Bilibili's Q1 2023 daily active users (DAUs) or average daily time spent per user?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": ["93.7", "96"],
+      "answerable": true
+    },
+    {
+      "id": "bili-04",
+      "query": "What were Bilibili's total net revenues in Q1 2023?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": ["5.07", "5,070", "5.1"],
+      "answerable": true
+    },
+    {
+      "id": "unans-01",
+      "query": "According to Bilibili's Q1 2023 investor presentation, by what percentage did gross profit increase in Q1 2021 compared to Q1 2020?",
+      "gold_docs": ["q1-2023-bilibili-inc-investor-presentation.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "unans-02",
+      "query": "In Attention Is All You Need, what was the BLEU score of the Transformer on Japanese-to-Chinese translation?",
+      "gold_docs": ["attention_1706.03762.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}
