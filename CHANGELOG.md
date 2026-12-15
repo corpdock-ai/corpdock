@@ -9,18 +9,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **持久化后台异步任务引擎与防重并发机制（`026_async_jobs.sql` / `async_jobs.go` / `KBGraphPanel.tsx` / `WikiPage.tsx` / `KnowledgePage.tsx`）**：
+  - 新增 PostgreSQL 持久化任务表 `async_jobs` 与统一查询/附着 API（`GET /api/v1/jobs`、`GET /api/v1/jobs/{id}`），使 **知识图谱抽取**、**Living Wiki 生成** 与 **知识库重算向量化（`POST /api/v1/knowledge-bases/reindex?async=true`）** 全部转为 F5 刷新不中断的后台持久任务，并在页面顶部实时展示阶段进度条与重连状态。
+  - 引入 `asyncJobStartMu` 进程内互斥锁消除快速双击创建重复异步任务的 TOCTOU 竞态，并在 `GET /api/v1/jobs`、`POST /api/v1/knowledge-bases/reindex` 与 `GET .../reindex/status` 上强制执行超管/部门级 RBAC 隔离。
+- **GraphRAG 2-Hop 融合检索、Wiki 双向同步与 20 套内置多领域复杂 PDF 评测库**：
+  - `QueryGraph2Hop` 引入图谱命中加权融合重排与 `GraphSummary` 结构化关系摘要注入；Living Wiki 生成完毕自动触发 `SyncSpaceToLinkedKB` 并给予 `wiki_page` 1.3x 检索加权，20 篇高难度跨文档多跳基准实测平均端到端响应提速 **`-33.8%`**（3 跳 SLA 联合查询提速 **`-51.1%`**）。
+  - 扩充 [`benchmarks/`](./benchmarks/README.md) 至 **20 套内置一键可跑评测集**（覆盖 33 份公开复杂 PDF：7 份世界 500 强 SEC 10-K 年报、Pew Research 信息图报告、SlideShare 视觉演示稿、256 页硬件/设备维修手册、82MB GPT-4V 报告、196 页中文《南瓜书》、122 页中国信通院中文 AI 白皮书、ACL 2023 论文及 41 页扫描件），支持 `builtin` / `mineru_cloud` / `opendataloader` / `markitdown` 四引擎同口径对比留痕。
 - **仓库内置标准化 RAG 与复杂 PDF 自动化评测体系（`benchmarks/` + `benchmark_runs` 持久化表 + 可视化对比面板）**：
   - 新增数据库迁移 [`025_benchmark_runs.sql`](./server/internal/db/migrations/025_benchmark_runs.sql) 与 REST API [`benchmark_handlers.go`](./server/internal/api/benchmark_handlers.go)（`GET/POST/DELETE /api/v1/benchmarks/runs`、同口径 `mode=retrieval|e2e` 跨数据集 A/B 对比矩阵 `/compare`、汇总 `/summary`），支持模型/Embedding 切换前后长期留痕与量化复盘。
   - 新增前端「工具箱 → 效果评测 → RAG / Embedding 基准对比历史 (DB)」[`BenchmarkHistoryPanel.tsx`](./web/src/components/BenchmarkHistoryPanel.tsx)（KPI 卡片、按 Embedding/标签 + 同口径模式筛选的确定性排序对比表、数据集筛选、一键导出对比 Markdown 报告 [`benchmarkReport.ts`](./web/src/lib/benchmarkReport.ts)）。
-  - 新增 [`benchmarks/`](./benchmarks/README.md) 可运行评测框架（24 套已注册评测集、13 套内置一键可跑，覆盖 7 套核心中英/表格/多跳/拒答基准 + 6 套最高 43.55 MB / 196 页复杂公式图表 PDF 基准，`make eval-list` / `eval-core` / `eval-compare` / `eval-download-pdfs`；E2E 运行完毕自动清理临时 `bench-*` 会话不污染对话栏）。
 
 ### Changed
+- **多模态复杂 PDF 解析与 VLM 抽图质量全面升级（`docker-compose.yml` / `weknora_docreader.go` / `multimodal_v2.go` / `agent_grounding_compaction.go`）**：
+  - 在 `docker-compose.yml` 放宽 `DOCREADER_PDF_EMBED_MAX_IMAGES=200` 与 `100MB` gRPC 负载上限，突破超长图集 PDF（如 166 页 GPT-4V 报告、151 页硬件手册）早期抽图截断瓶颈。
+  - 引入基于 SHA-256 的重复图标去重、50% 位置分层 + 50% 全局重要度混合抽图、Figure 1 / 架构图 2.2x 优先加权、默认 VLM 配额提升至 `32` 张（纯扫描件/图片型 PDF 自动按比例放宽至 `48` 张），并升级 VLM 提示词同步忠实转录表格数值与关键视觉属性（颜色/状态/标识）。
+  - 去除正文行内已回插 `> [图注]` 的重复文末 VLM 附录副本（保留独立画廊图文切片），幻灯片类 PDF 切片冗余直降 **`-34.3%`**；补齐中英双语锁定（`isEnglishDominantPrompt`）与双语 VLM 名词注记。
+- **7 大主模块功能精简、Wiki 100/100 质量打磨与交互体验升级**：
+  - 裁撤无后端依赖的空壳入口与视觉噪音：移除知识库新建向导中无效的音频/对象存储空标签与未配置 `LightRAG`/`RAGFlow` 占位项、合并「业务技能」子页签为 4 栏、移除应用广场空置快捷指令卡，并在 [`Pagination.tsx`](./web/src/components/ui/Pagination.tsx) 单页数据时自动隐藏无效禁用分页条；为 [`SkillsPage.tsx`](./web/src/components/SkillsPage.tsx) 图标按钮补齐无障碍 `aria-label`。
+  - 强化 Living Wiki 质量引擎（`NormalizeGeneratedWikiLinks` 链接规范化、110s 大纲规划超时、陈旧 AI 页自动剪枝、排除 `wiki_sync` 误报），Wiki Lint 健康分从 `7/100` 稳定提升至 **`100/100`**；升级 Wiki PDF/HTML 导出为完整排版正文 + 内联矢量 Mermaid 图表；修正定时任务成功率口径并补齐 3 秒运行态实时轮询。
 - **默认向量模型兼容国产免费 `BAAI/bge-m3`（1024 维 · 8192 上下文）与多模态入库提速**：
   - 修复硅基流动 `BAAI/bge-m3` 不接受显式 `dimensions` 参数及超 8192 token 报错问题，并在 `pg_knowledge.go`、`rag_v2_pipeline.go`、`rag_v8_weknora.go` 落地输入安全截断 + 二分容错分批向量化（`embedBatchedSafe`），同时支持按知识库维度路由 `resolveEmbeddingForKB` 与一键重算同步更新 `knowledge_bases.embedding_model`。
-  - 知识库默认每文档 VLM 抽图上限由 `12` 提升至 `18`，引入按文档位置分层抽图（`selectTopImagesForVLM`）、8 并发 RustFS 图片上传、VLM 描述就地回插正文图片下方（`injectInlineImageCaption`）及仅对含 VLM 描述的图文切片批量向量化（跳过无语义占位图，大图 PDF 入库提速显著）。
   - `ImportFAQ` 与 `UpdateChunkContent` 全面切至知识库专属 Embedding 与 24 条分批容错向量化，消除超 64 条 FAQ 批量导入触发上游 batch 上限的问题。
 
 ### Fixed
+- **诚实解析通道回退守卫、知识库级联清理与核心缺陷修复**：
+  - `weknora_docreader.go` 在调用 gRPC 前显式预检自部署 `mineru_endpoint` / `paddleocr_vl_url`，杜绝未配置引擎被上游静默伪装成功的问题，清晰回报 `fallback=true`、`fallback_from` 与中文降级原因。
+  - 修复 [`enterprise_innovations_handlers.go`](./server/internal/api/enterprise_innovations_handlers.go) `handleExportKBGovernanceCSV` 中两处错误 SQL 列名（`c.document_id` → `c.doc_id`、`d.updated_at` → `d.created_at`）导致治理 CSV 静默导出空表头的 P1 缺陷。
+  - 修复 [`rag_v4_handlers.go`](./server/internal/api/rag_v4_handlers.go) 删除知识库时因外键 `ON DELETE SET NULL` 残留孤儿 `source_type='kb'` Wiki 空间并污染全局检索的问题，改为删库前级联删除绑定该库的伴生 Wiki 空间。
+  - 放宽 GraphRAG 查询实体召回长度上限（`40 → 200` runes），修复长问题无法命中图谱节点的问题；前端 [`markdownMath.ts`](./web/src/lib/markdownMath.ts) + [`WikiPage.tsx`](./web/src/components/WikiPage.tsx) 修复裸 URL 紧跟中文标点被误吞为坏链接的问题；[`DocumentPreviewDrawer.tsx`](./web/src/components/DocumentPreviewDrawer.tsx) 清理自动摘要中的原始 LaTeX 片段；[`main.tsx`](./web/src/main.tsx) 增加 `vite:preloadError` 懒加载分包版本漂移自动刷新兜底（15s 防循环保护）。
 - **超大型复杂 PDF 与 MinerU Cloud / KaTeX 全链路稳定性加固**：
   - `markdown_normalize.go` 新增 `SanitizeExtractedPDFMarkdown`（清除 `pypdf` 控制字符、目录点线与重复页眉噪声）与 `ConvertHTMLTablesToMarkdown`（将 MinerU Cloud 复杂跨行/跨列 HTML `<table>` 100% 转为 GFM 表格）。
   - `mineru_cloud.go` 加固大体积 PDF 上传超时（120s）、ZIP 下载上限（150 MB / 180s）与 HTTP/1.1 无压缩重试及 TLS 1.2 兜底；`multimodal_v2.go` 增加思考型 VLM 输出截断后的简洁降级重试。
