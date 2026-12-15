@@ -11,13 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpdock-ai/corpdock/releases/tag/v0.1.205"><img alt="Release" src="https://img.shields.io/badge/release-v0.1.205-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="https://github.com/corpdock-ai/corpdock/releases/tag/v0.1.214"><img alt="Release" src="https://img.shields.io/badge/release-v0.1.214-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="./LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/corpdock-ai/corpdock/ci.yml?style=flat-square&label=CI&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/corpdock-ai/corpdock?style=flat-square&labelColor=18181b&color=0d9468"></a>
   <br/>
   <a href="https://go.dev"><img alt="Go" src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&labelColor=18181b&logo=go&logoColor=white"></a>
-  <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&labelColor=18181b&logo=react&logoColor=white"></a>
+  <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-19%20%2B%20AntD%20v6-61DAFB?style=flat-square&labelColor=18181b&logo=react&logoColor=white"></a>
   <a href="https://www.postgresql.org"><img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-336791?style=flat-square&labelColor=18181b&logo=postgresql&logoColor=white"></a>
   <a href="#quick-start"><img alt="Footprint" src="https://img.shields.io/badge/6--container%20idle-730%20MiB-0d9468?style=flat-square&labelColor=18181b"></a>
 </p>
@@ -51,14 +51,14 @@
 4. **Production Agent Runtime (Universal HITL + Loop Guard + 3-Tier Context)**:
    - **Universal HITL Confirmation**: Pause-and-confirm cards for individual **`SKILL.md` skills** (preserved on ZIP import), **built-in write tools**, and **external MCP connectors** — with inline JSON argument editing, session-scoped trust, rejection with re-plan guidance, and atomic PostgreSQL CAS concurrency protection.
    - **Loop Control & Context Self-Healing**: Configurable 2–30 max steps, 3 SMB scenario presets, canonical JSON loop-breaking, soft-landing wrap-up, `/compact` ↔ **lossless `/uncompact`**, compaction-proof `/pin` rules across Web & IM, and Tool #34 **`delegate_subagent`** (isolated read-only sub-agents with exact token/KV-cache billing rollup).
-5. **Verified `v0.1.205` Quality Baseline**: **236 / 236** zero-residue E2E smoke checks, **108 / 108** native frontend unit tests, full Go `-race` suite, **129 PG17 active indexes**, and verified `backup.sh` + `restore.sh --dry-run` across 263 DB objects.
+5. **Verified `v0.1.214` Quality Baseline**: Full **Ant Design v6 + `@ant-design/x`** enterprise UI console, **236 / 236** zero-residue E2E smoke checks, **131 / 131** native frontend unit tests, full Go `-race` suite, **132 PG17 active indexes**, and verified `backup.sh` + `restore.sh --dry-run` across 263 DB objects.
 
 ---
 
-## Live `v0.1.205` Screenshots
+## Live `v0.1.214` Screenshots
 
 <p align="center">
-  <a href="./docs/images/readme/spotlight-home.webp"><img src="./docs/images/readme/spotlight-home.webp" alt="CorpDock v0.1.205 Clean Workspace with 200K Model Switcher and 4 Permission Modes" width="100%"></a>
+  <a href="./docs/images/readme/spotlight-home.webp"><img src="./docs/images/readme/spotlight-home.webp" alt="CorpDock v0.1.214 Clean Enterprise Workspace with Multi-LLM Switcher and 4 Permission Modes" width="100%"></a>
 </p>
 <p align="center">
   <a href="./docs/images/readme/spotlight-chat.webp"><img src="./docs/images/readme/spotlight-chat.webp" alt="CorpDock Grounded Q&A with Context Window Gauge and 88% KV-Cache Reply Inspector" width="100%"></a>

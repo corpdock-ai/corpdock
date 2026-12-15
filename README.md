@@ -11,13 +11,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpdock-ai/corpdock/releases/tag/v0.1.205"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.205-0d9468?style=flat-square&labelColor=18181b"></a>
+  <a href="https://github.com/corpdock-ai/corpdock/releases/tag/v0.1.214"><img alt="版本" src="https://img.shields.io/badge/release-v0.1.214-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="./LICENSE"><img alt="开源协议" src="https://img.shields.io/badge/license-Apache%202.0-0d9468?style=flat-square&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/corpdock-ai/corpdock/ci.yml?style=flat-square&label=CI&labelColor=18181b"></a>
   <a href="https://github.com/corpdock-ai/corpdock/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/corpdock-ai/corpdock?style=flat-square&labelColor=18181b&color=0d9468"></a>
   <br/>
   <a href="https://go.dev"><img alt="Go" src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-square&labelColor=18181b&logo=go&logoColor=white"></a>
-  <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&labelColor=18181b&logo=react&logoColor=white"></a>
+  <a href="https://react.dev"><img alt="React" src="https://img.shields.io/badge/React-19%20%2B%20AntD%20v6-61DAFB?style=flat-square&labelColor=18181b&logo=react&logoColor=white"></a>
   <a href="https://www.postgresql.org"><img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-17%20%2B%20pgvector-336791?style=flat-square&labelColor=18181b&logo=postgresql&logoColor=white"></a>
   <a href="#3-分钟单机部署"><img alt="低配可跑" src="https://img.shields.io/badge/6%E5%AE%B9%E5%99%A8%E9%9D%99%E7%BD%AE-730%20MiB-0d9468?style=flat-square&labelColor=18181b"></a>
 </p>
@@ -166,14 +166,14 @@ make doctor                   # 4. 核验健康状态
 
 ## 实机界面展示
 
-> 以下全部为 `v0.1.205` `1440×900` 真实运行环境实机截图，零 PS 修饰。
+> 以下全部为 `v0.1.214`（Ant Design v6 + `@ant-design/x` 全新企业级界面）`1440×900` 真实运行环境实机截图，零 PS 修饰。
 
 ### 1. 极简办公工作台：多模型切换 + 四档权限模式（`规划 / 确认 / 智能 / 全权`）
 
 员工打开即用，告别复杂参数界面：支持 `@` 资料/技能、`/` 团队指令、拖入 Excel/PDF/截图提问、内联联网开关、三档深度思考，并可一键切换只读规划（`/plan`）、写入必确认（`/ask`）与智能安全（`/auto`）。
 
 <a href="./docs/images/readme/spotlight-home.webp">
-  <img src="./docs/images/readme/spotlight-home.webp" alt="CorpDock v0.1.205 极简办公工作台，支持 200K 模型切换与四档运行权限模式" width="100%">
+  <img src="./docs/images/readme/spotlight-home.webp" alt="CorpDock v0.1.214 极简办公工作台，支持多模型切换与四档运行权限模式" width="100%">
 </a>
 
 ### 2. 溯源问答、上下文仪表盘与实测 88% KV 缓存透明透出
@@ -209,7 +209,7 @@ make doctor                   # 4. 核验健康状态
 一屏查看当前在线的 **10 大可插拔 Go 驱动**、6 容器健康状态与 PostgreSQL 17 活跃索引（129 个 + HNSW）；在模型中心支持多厂家主备容灾雷达与 5～100 人 SMB 团队月度成本实时测算。
 
 <a href="./docs/images/readme/spotlight-drivers.webp">
-  <img src="./docs/images/readme/spotlight-drivers.webp" alt="CorpDock v0.1.205 10 大可插拔 Go 驱动、6 容器状态与 PostgreSQL 17 实时诊断" width="100%">
+  <img src="./docs/images/readme/spotlight-drivers.webp" alt="CorpDock v0.1.214 10 大可插拔 Go 驱动、全栈服务状态与 PostgreSQL 17 实时诊断" width="100%">
 </a>
 
 <a href="./docs/images/readme/spotlight-models.webp">
@@ -301,10 +301,10 @@ flowchart TD
 
 ---
 
-## `v0.1.205` 最新版本与实测质量基线
+## `v0.1.214` 最新版本与实测质量基线
 
-- **最新发版**：[`v0.1.205`](https://github.com/corpdock-ai/corpdock/releases/tag/v0.1.205)（2026-12-14，详见 [`CHANGELOG.md`](./CHANGELOG.md)）
-- **自动化验证**：Go 全包 `gofmt + go vet + go test -race -count=1` PASS + **108 / 108** 前端原生单测 PASS + **236 / 236** 零残留 E2E 安全冒烟 PASS（`4.59s`）
+- **最新发版**：[`v0.1.214`](https://github.com/corpdock-ai/corpdock/releases/tag/v0.1.214)（2026-12-15，全站升级 Ant Design v6 + `@ant-design/x` 企业级 UI，详见 [`CHANGELOG.md`](./CHANGELOG.md)）
+- **自动化验证**：Go 全包 `gofmt + go vet + go test -race -count=1` PASS + **131 / 131** 前端原生单测 PASS + **236 / 236** 零残留 E2E 安全冒烟 PASS（`4.59s`）
 - **性能与资源实测**：80 并发 3,200 请求压测 **`2,861.9 req/s`**、`0 / 3,200` 错、`P50 25.0ms / P99 73.6ms`、Go 协程 **`10 → 10` 零泄漏**；6 容器静置总内存仅 **`730.1 MiB`**；PG17 **129 个活跃索引 + HNSW** 就绪；`backup.sh` + `restore.sh --dry-run` 校验 **263 个数据库对象**完整无损。
 
 <details>
@@ -338,7 +338,7 @@ curl http://localhost:3000/v1/chat/completions \
 | [内置工具手册](./docs/TOOLS.md) | 34 项内置工具参数说明、风险级别、并发与 HITL 策略 |
 | [API 参考文档](./docs/API.md) | REST API 端点清单、鉴权方式与运行态接口示例 |
 | [可插拔驱动开发](./docs/PLUGINS.md) | 如何扩展自定义解析器、检索库、存储或 IM 通道 |
-| [版本更新日志](./CHANGELOG.md) | `v0.1.1` → `v0.1.205` 完整演进记录 |
+| [版本更新日志](./CHANGELOG.md) | `v0.1.1` → `v0.1.214` 完整演进记录 |
 
 ### 本地源码热重载开发
 
@@ -356,7 +356,7 @@ cd web && npm install && npm run dev
 常用工程命令：
 
 ```bash
-make test       # 后端 gofmt + go vet + 全包 -race 单测 + 前端 108 项单测
+make test       # 后端 gofmt + go vet + 全包 -race 单测 + 前端 131 项单测
 make build-web  # TypeScript 类型校验与前端生产构建
 make doctor     # 中文 6 维就绪度、KV 缓存效率、7 维合规与 6 容器体检
 make smoke      # 236 项零残留端到端与安全冒烟回归

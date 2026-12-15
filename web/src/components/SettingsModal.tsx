@@ -1292,7 +1292,7 @@ export default function SettingsModal({
                       icon={<DownloadOutlined />}
                       onClick={() => {
                         const lines = [
-                          `CorpDock Version: v${health.version || '0.1.213'}`,
+                          `CorpDock Version: v${health.version || '0.1.214'}`,
                           `Status: ${health.status || 'unknown'} | Storage: ${health.storage_driver || 'rustfs'} | Parser: ${health.parser_driver || 'docreader-grpc'}`,
                           diagInfo
                             ? `Go Runtime: ${diagInfo.go_version || '-'} | Goroutines: ${diagInfo.goroutines ?? '-'} | Heap: ${Number(diagInfo.heap_alloc_mb || 0).toFixed(2)} MiB | Auth: ${diagInfo.auth_mode || '-'}`
@@ -1314,7 +1314,7 @@ export default function SettingsModal({
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <Card variant="outlined" size="small">
-                    <Statistic title="当前版本" value={`v${health.version || '0.1.213'}`} />
+                    <Statistic title="当前版本" value={`v${health.version || '0.1.214'}`} />
                   </Card>
                   <Card variant="outlined" size="small">
                     <Statistic
@@ -1414,7 +1414,7 @@ export default function SettingsModal({
                     <Suspense fallback={null}>
                       <SystemTelemetryPanel
                         onNavigateSection={(sec) => onChangeSection(sec)}
-                        appVersion={health.version || '0.1.213'}
+                        appVersion={health.version || '0.1.214'}
                       />
                     </Suspense>
 

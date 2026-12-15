@@ -11,6 +11,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.214] - 2026-12-15
+
+### Added
+- **全新企业级前端设计体系（Ant Design v6 + `@ant-design/x` · MaxKB × WeKnora 冷静企业审美）**：
+  - 引入 `antd@6.7.4`、`@ant-design/x@2.10.0` 与 `@ant-design/icons@6.3.4`，新建统一主题底座 [`web/src/theme/antdTheme.tsx`](./web/src/theme/antdTheme.tsx)（`6px` 控件圆角 / `8px` 卡片圆角 / `#F5F6F8` 冷静灰画布 / `#FFFFFF` 卡片与 `#EAECEF` 发丝线边框 / `#0D9468` 企业主色 / 中英日三语 Locale 同步），并新增通用页面骨架 [`PageScaffold.tsx`](./web/src/components/ui/PageScaffold.tsx)（`PageHeader` / `FilterToolbar` / `SurfaceCard`）。
+  - 对话核心 [`AgentChatPanel.tsx`](./web/src/components/AgentChatPanel.tsx) 接入 `@ant-design/x` 原生 `Welcome`、`Prompts`、`Think` 组件，同时 100% 完整保留 RunHub SSE 流式编排、HITL 在线改参审批卡、`/compact` ↔ `/uncompact` 无损压缩与 KV-Cache 命中透出。
+  - 将「系统管理」后台 [`SettingsModal.tsx`](./web/src/components/SettingsModal.tsx) 从悬浮弹窗全面升级为 **全视口企业级控制台**（左侧分组菜单 + 顶部面包屑 + `ESC` 返回工作台）。
+
+### Changed
+- **全站 60+ 页面重设计与旧 CSS 彻底清理（零后端接口破坏）**：
+  - 逐页重构主壳层与对话工作台、知识库与团队文档（10 个组件）、应用广场/助手管理/工具箱/定时任务（9 个组件）、经营驾驶舱/组织/计费/安全/追踪（6 个组件）、模型/存储/网关/解析/文件中心（8 个组件）及全部全局弹窗抽屉（15 个组件）；升级 `web/src/components/ui/` 全部基础原语为原生 AntD v6。
+  - 重写 [`web/src/index.css`](./web/src/index.css)，全站清零旧版 `.cd-card`、`.cd-card-interactive`、`.cd-eyebrow`、冗余自定义阴影变量、`rounded-2xl`/`rounded-3xl` 嵌套圆角盒及 AntD v5 废弃属性；配置 `@layer theme, base, antd, antdx, components, utilities;` 与 Tailwind v4 样式隔离，并在 [`vite.config.ts`](./web/vite.config.ts) 拆分 `vendor-antd` chunk 与配置 `@ant-design/cssinjs` 去重。
+  - 全量重拍并更新 GitHub README 实机界面展示图（`docs/images/readme/spotlight-*.webp`，`1440×900` 实机直出），同步刷新中英文 README 版本徽标与 `131 / 131` 前端单测基线。
+
+### Fixed
+- **CSS-in-JS 路由切换侧边栏高度塌陷修复（`antdTheme.tsx` / `vite.config.ts` / `index.css`）**：移除重复嵌套的外层 `ConfigProvider`（统一收敛至单层 `XProvider`）并通过 `resolve.dedupe` 合并 `@ant-design/cssinjs` 实例，根治切路由后 `.ant-menu-item` 高度从 `34px` 塌陷至 `13px` 的问题。
+- **实机视觉与稀疏数据鲁棒性打磨（`App.tsx` / `AgentsWorkbench.tsx` / `BillingPage.tsx` / `AutomationsPage.tsx` / `ExecutiveDashboardPage.tsx` / `TracesPage.tsx` / `SkillsPage.tsx`）**：
+  - 修复稀疏响应下 `ExecutiveDashboardPage`、`BillingPage`、`AutomationsPage` 的空值异常；
+  - 修复 `TracesPage` 将 `status: "ok"` 误标为红点及详情栏空助手名留白的问题；
+  - 收紧 `SkillsPage` 表格列宽消除 `1440×900` 横向滚动条；修复 `AgentsWorkbench` 场景预设卡标题折行与 4 卡指标基线对齐；精简 `App.tsx` 重复入口并将初始密码提示条升级为轻量可临时关闭样式。
+
 ## [0.1.213] - 2026-12-15
 
 ### Added

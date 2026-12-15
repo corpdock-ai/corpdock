@@ -249,7 +249,7 @@ export default function SystemTelemetryPanel({ onNavigateSection, appVersion }: 
                 size="small"
                 icon={copiedBrief ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
                 onClick={() => {
-                  const md = buildReadinessBriefMarkdown(readiness, appVersion || '0.1.213')
+                  const md = buildReadinessBriefMarkdown(readiness, appVersion || '0.1.214')
                   navigator.clipboard?.writeText(md).catch(() => {})
                   setCopiedBrief(true)
                   setTimeout(() => setCopiedBrief(false), 1800)
