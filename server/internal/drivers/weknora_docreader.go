@@ -490,6 +490,30 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 					},
 				}, nil
 			}
+		case "mhtml", "mht":
+			if mhMD, ok := ParseMHTMLToMarkdown(data); ok {
+				return &ParseRichResult{
+					Markdown:   mhMD,
+					EngineUsed: "corpdock:mhtml-archive",
+					Trace: ParseTrace{
+						RequestedEngine: "simple",
+						ActualEngine:    "corpdock:mhtml-archive",
+						DurationMs:      time.Since(started).Milliseconds(),
+					},
+				}, nil
+			}
+		case "eml":
+			if emlMD, ok := ParseEMLToMarkdown(data); ok {
+				return &ParseRichResult{
+					Markdown:   emlMD,
+					EngineUsed: "corpdock:eml-email",
+					Trace: ParseTrace{
+						RequestedEngine: "simple",
+						ActualEngine:    "corpdock:eml-email",
+						DurationMs:      time.Since(started).Milliseconds(),
+					},
+				}, nil
+			}
 		}
 		selectedEngine = "builtin"
 	}
@@ -554,6 +578,18 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				md = epubMD
 				engineUsed = "corpdock:epub-reader"
 				trace.ActualEngine = "corpdock:epub-reader"
+			}
+		case "mhtml", "mht":
+			if mhMD, ok := ParseMHTMLToMarkdown(data); ok {
+				md = mhMD
+				engineUsed = "corpdock:mhtml-archive"
+				trace.ActualEngine = "corpdock:mhtml-archive"
+			}
+		case "eml":
+			if emlMD, ok := ParseEMLToMarkdown(data); ok {
+				md = emlMD
+				engineUsed = "corpdock:eml-email"
+				trace.ActualEngine = "corpdock:eml-email"
 			}
 		case "html", "htm":
 			if decoded := DecodeTextBytesToUTF8(data); strings.TrimSpace(decoded) != "" {

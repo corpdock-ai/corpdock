@@ -3,11 +3,16 @@ package drivers
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
+	"mime/quotedprintable"
+	"net/mail"
 	"path"
 	"regexp"
 	"sort"
@@ -15,6 +20,7 @@ import (
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 	"github.com/xuri/excelize/v2"
+	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 const minEmbeddedDecorativeImageBytes = 1536
@@ -584,4 +590,182 @@ func ParseEPUBToMarkdown(data []byte) (string, bool) {
 		return "", false
 	}
 	return out, true
+}
+
+func decodeMIMEWordHeader(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	dec := &mime.WordDecoder{
+		CharsetReader: func(charset string, input io.Reader) (io.Reader, error) {
+			cs := strings.ToLower(strings.TrimSpace(charset))
+			switch cs {
+			case "gbk", "gb2312", "gb18030", "cp936":
+				return simplifiedchinese.GB18030.NewDecoder().Reader(input), nil
+			default:
+				return input, nil
+			}
+		},
+	}
+	if decoded, err := dec.DecodeHeader(raw); err == nil && strings.TrimSpace(decoded) != "" {
+		return strings.TrimSpace(decoded)
+	}
+	return raw
+}
+
+func decodeMIMETransferBody(r io.Reader, transferEnc string) []byte {
+	switch strings.ToLower(strings.TrimSpace(transferEnc)) {
+	case "quoted-printable":
+		b, err := io.ReadAll(io.LimitReader(quotedprintable.NewReader(r), 12<<20))
+		if err == nil {
+			return b
+		}
+	case "base64":
+		b, err := io.ReadAll(io.LimitReader(base64.NewDecoder(base64.StdEncoding, r), 12<<20))
+		if err == nil {
+			return b
+		}
+	}
+	b, _ := io.ReadAll(io.LimitReader(r, 12<<20))
+	return b
+}
+
+func extractMIMEHTMLAndText(ct string, body io.Reader, transferEnc string, depth int) (htmlPart string, textPart string) {
+	if depth > 6 {
+		return "", ""
+	}
+	mediaType, params, err := mime.ParseMediaType(ct)
+	if err != nil {
+		raw := decodeMIMETransferBody(body, transferEnc)
+		s := strings.TrimSpace(DecodeTextBytesToUTF8(raw))
+		if strings.Contains(strings.ToLower(s[:min(512, len(s))]), "<html") || strings.Contains(strings.ToLower(s[:min(512, len(s))]), "<body") {
+			return s, ""
+		}
+		return "", s
+	}
+	mediaType = strings.ToLower(mediaType)
+	if strings.HasPrefix(mediaType, "multipart/") {
+		boundary := params["boundary"]
+		if boundary == "" {
+			return "", ""
+		}
+		mr := multipart.NewReader(body, boundary)
+		for {
+			p, pErr := mr.NextPart()
+			if pErr != nil {
+				break
+			}
+			pCT := p.Header.Get("Content-Type")
+			pTE := p.Header.Get("Content-Transfer-Encoding")
+			h, t := extractMIMEHTMLAndText(pCT, p, pTE, depth+1)
+			_ = p.Close()
+			if htmlPart == "" && h != "" {
+				htmlPart = h
+			}
+			if textPart == "" && t != "" {
+				textPart = t
+			}
+		}
+		return htmlPart, textPart
+	}
+	if mediaType == "text/html" {
+		raw := decodeMIMETransferBody(body, transferEnc)
+		return strings.TrimSpace(DecodeTextBytesToUTF8(raw)), ""
+	}
+	if mediaType == "text/plain" {
+		raw := decodeMIMETransferBody(body, transferEnc)
+		return "", strings.TrimSpace(DecodeTextBytesToUTF8(raw))
+	}
+	return "", ""
+}
+
+// ParseMHTMLToMarkdown extracts Chrome/Edge saved .mhtml/.mht web archives (RFC 2557 MIME HTML)
+// into structured Markdown using Go stdlib net/mail + mime/multipart + html-to-markdown/v2.
+func ParseMHTMLToMarkdown(data []byte) (string, bool) {
+	msg, err := mail.ReadMessage(bytes.NewReader(data))
+	if err != nil {
+		return "", false
+	}
+	subject := decodeMIMEWordHeader(msg.Header.Get("Subject"))
+	srcURL := strings.TrimSpace(msg.Header.Get("Snapshot-Content-Location"))
+	ct := msg.Header.Get("Content-Type")
+	te := msg.Header.Get("Content-Transfer-Encoding")
+	htmlPart, textPart := extractMIMEHTMLAndText(ct, msg.Body, te, 0)
+
+	var md string
+	if htmlPart != "" {
+		var hTitle string
+		if srcURL != "" {
+			hTitle, md = CleanWebPageToMarkdown(htmlPart, srcURL)
+		} else {
+			hTitle, md = CleanHTMLToMarkdown(htmlPart)
+		}
+		if subject == "" {
+			subject = hTitle
+		}
+	} else if textPart != "" {
+		md = textPart
+	}
+	md = strings.TrimSpace(md)
+	if md == "" {
+		return "", false
+	}
+	var sb strings.Builder
+	if subject != "" && !strings.HasPrefix(md, "# ") {
+		fmt.Fprintf(&sb, "# %s\n\n", subject)
+	}
+	if srcURL != "" {
+		fmt.Fprintf(&sb, "> 网页归档来源：%s\n\n", srcURL)
+	}
+	sb.WriteString(md)
+	return strings.TrimSpace(sb.String()), true
+}
+
+// ParseEMLToMarkdown extracts standard RFC 5322 .eml email messages (Outlook/Foxmail/Apple Mail)
+// with RFC 2047 UTF-8/GBK header decoding and HTML-to-Markdown body conversion.
+func ParseEMLToMarkdown(data []byte) (string, bool) {
+	msg, err := mail.ReadMessage(bytes.NewReader(data))
+	if err != nil {
+		return "", false
+	}
+	subject := decodeMIMEWordHeader(msg.Header.Get("Subject"))
+	from := decodeMIMEWordHeader(msg.Header.Get("From"))
+	to := decodeMIMEWordHeader(msg.Header.Get("To"))
+	dateHdr := strings.TrimSpace(msg.Header.Get("Date"))
+	ct := msg.Header.Get("Content-Type")
+	if ct == "" {
+		ct = "text/plain; charset=utf-8"
+	}
+	te := msg.Header.Get("Content-Transfer-Encoding")
+	htmlPart, textPart := extractMIMEHTMLAndText(ct, msg.Body, te, 0)
+
+	var bodyMD string
+	if htmlPart != "" {
+		_, bodyMD = CleanHTMLToMarkdown(htmlPart)
+	} else {
+		bodyMD = textPart
+	}
+	bodyMD = strings.TrimSpace(bodyMD)
+	if bodyMD == "" && subject == "" {
+		return "", false
+	}
+	var sb strings.Builder
+	if subject != "" {
+		fmt.Fprintf(&sb, "# %s\n\n", subject)
+	} else {
+		sb.WriteString("# 邮件正文\n\n")
+	}
+	if from != "" {
+		fmt.Fprintf(&sb, "- **发件人**：%s\n", from)
+	}
+	if to != "" {
+		fmt.Fprintf(&sb, "- **收件人**：%s\n", to)
+	}
+	if dateHdr != "" {
+		fmt.Fprintf(&sb, "- **时间**：%s\n", dateHdr)
+	}
+	sb.WriteString("\n")
+	sb.WriteString(bodyMD)
+	return strings.TrimSpace(sb.String()), true
 }

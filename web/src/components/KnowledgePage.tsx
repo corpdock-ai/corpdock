@@ -1109,7 +1109,7 @@ export default function KnowledgePage({ models, departments, currentUserRole, in
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.xmind,.epub,.html,.htm,.png,.jpg,.jpeg,.webp,.gif,.bmp,.mp3,.wav,.m4a,.flac,.ogg,.md,.txt,.csv"
+          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.xmind,.epub,.html,.htm,.mhtml,.mht,.eml,.png,.jpg,.jpeg,.webp,.gif,.bmp,.mp3,.wav,.m4a,.flac,.ogg,.md,.txt,.csv,.tsv"
           className="hidden"
           onChange={(e) => {
             const files = e.target.files

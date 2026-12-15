@@ -511,7 +511,7 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		 WHERE advanced_config = '{}'::jsonb`,
 
 		`UPDATE knowledge_bases
-		 SET parser_engine_rules = '[{"group":"pdf","extensions":["pdf"],"engine":"builtin"},{"group":"office","extensions":["doc","docx","xls","xlsx","ppt","pptx"],"engine":"builtin"},{"group":"text","extensions":["md","markdown","txt","csv","html","htm","epub","xmind"],"engine":"simple"},{"group":"image","extensions":["png","jpg","jpeg","webp","bmp","gif","tiff"],"engine":"builtin"}]'::jsonb
+		 SET parser_engine_rules = '[{"group":"pdf","extensions":["pdf"],"engine":"builtin"},{"group":"office","extensions":["doc","docx","xls","xlsx","ppt","pptx"],"engine":"builtin"},{"group":"text","extensions":["md","markdown","txt","csv","tsv","html","htm","mhtml","mht","eml","epub","xmind"],"engine":"simple"},{"group":"image","extensions":["png","jpg","jpeg","webp","bmp","gif","tiff"],"engine":"builtin"}]'::jsonb
 		 WHERE parser_engine_rules = '[]'::jsonb`,
 	}
 

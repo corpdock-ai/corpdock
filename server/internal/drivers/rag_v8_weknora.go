@@ -213,6 +213,7 @@ var (
 	reTitleTag    = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
 	reHTMLTag     = regexp.MustCompile(`(?s)<[^>]+>`)
 	reMultiBlank  = regexp.MustCompile(`\n{3,}`)
+	reHeadingAnch = regexp.MustCompile(`\s*\[\s*[\x{200b}\x{feff}#¶§]?\s*\]\(#[^)\s]+\)`)
 )
 
 var htmlToMDConverter = converter.NewConverter(
@@ -239,6 +240,7 @@ func CleanHTMLToMarkdown(rawHTML string) (title string, markdown string) {
 	}
 	md = strings.ReplaceAll(md, "\r\n", "\n")
 	md = UnescapeIntrawordMarkdownUnderscores(md)
+	md = reHeadingAnch.ReplaceAllString(md, "")
 	md = reMultiBlank.ReplaceAllString(strings.TrimSpace(md), "\n\n")
 	if title != "" && !strings.HasPrefix(md, "# ") {
 		md = "# " + title + "\n\n" + md

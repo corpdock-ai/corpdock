@@ -3,6 +3,7 @@ package drivers
 import (
 	"archive/zip"
 	"bytes"
+	"mime"
 	"strings"
 	"testing"
 	"time"
@@ -286,5 +287,52 @@ func TestApplyPerDocDiversityCap_MultiHopAndBackfill(t *testing.T) {
 	}
 	if docs["doc-d"] != 0 {
 		t.Fatalf("expected low-relevance doc-d NOT promoted above doc-a backfill, got counts=%v", docs)
+	}
+}
+
+func TestParseMHTMLAndEMLAndHeadingAnchors(t *testing.T) {
+	mhtml := strings.Join([]string{
+		"From: <Saved by Chrome>",
+		"Subject: " + mime.BEncoding.Encode("UTF-8", "企坞架构档案"),
+		"Snapshot-Content-Location: https://docs.example.com/arch",
+		"MIME-Version: 1.0",
+		"Content-Type: multipart/related; boundary=\"b123\"",
+		"",
+		"--b123",
+		"Content-Type: text/html; charset=utf-8",
+		"Content-Transfer-Encoding: quoted-printable",
+		"",
+		"<html><body><h2>=E5=BF=AB=E9=80=9F=E4=B8=8A=E6=89=8B <a href=\"#quick\">\u200b</a></h2><p>Hybrid RAG =3D pgvector + BM25.</p></body></html>",
+		"--b123--",
+	}, "\r\n")
+	md, ok := ParseMHTMLToMarkdown([]byte(mhtml))
+	if !ok {
+		t.Fatalf("expected MHTML parse ok")
+	}
+	if !strings.Contains(md, "企坞架构档案") || !strings.Contains(md, "快速上手") || !strings.Contains(md, "Hybrid RAG = pgvector + BM25.") {
+		t.Fatalf("unexpected MHTML markdown:\n%s", md)
+	}
+	if strings.Contains(md, "(#quick)") {
+		t.Fatalf("expected VitePress zero-width heading anchor stripped, got:\n%s", md)
+	}
+
+	eml := strings.Join([]string{
+		"From: " + mime.BEncoding.Encode("UTF-8", "法务部") + " <legal@example.com>",
+		"To: leo@example.com",
+		"Date: Tue, 15 Dec 2026 10:00:00 +0800",
+		"Subject: " + mime.BEncoding.Encode("UTF-8", "2026 合同审校确认"),
+		"MIME-Version: 1.0",
+		"Content-Type: text/html; charset=utf-8",
+		"",
+		"<html><body><p>请于 <b>周五 18:00</b> 前完成 SLA 附件签署。</p></body></html>",
+	}, "\r\n")
+	emlMD, ok := ParseEMLToMarkdown([]byte(eml))
+	if !ok {
+		t.Fatalf("expected EML parse ok")
+	}
+	for _, want := range []string{"# 2026 合同审校确认", "法务部", "周五 18:00", "SLA 附件签署"} {
+		if !strings.Contains(emlMD, want) {
+			t.Fatalf("expected %q in EML markdown:\n%s", want, emlMD)
+		}
 	}
 }

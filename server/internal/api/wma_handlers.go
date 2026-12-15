@@ -914,7 +914,7 @@ func (s *Server) handleCreateKB(w http.ResponseWriter, r *http.Request) {
 		}
 		return fallback
 	}
-	rulesJSON := jsonOr(body.ParserEngineRules, `[{"group":"pdf","extensions":["pdf"],"engine":"builtin"},{"group":"office","extensions":["doc","docx","xls","xlsx","ppt","pptx"],"engine":"builtin"},{"group":"text","extensions":["md","markdown","txt","csv","html","htm","epub","xmind"],"engine":"simple"},{"group":"image","extensions":["png","jpg","jpeg","webp","bmp","gif","tiff"],"engine":"builtin"}]`)
+	rulesJSON := jsonOr(body.ParserEngineRules, `[{"group":"pdf","extensions":["pdf"],"engine":"builtin"},{"group":"office","extensions":["doc","docx","xls","xlsx","ppt","pptx"],"engine":"builtin"},{"group":"text","extensions":["md","markdown","txt","csv","tsv","html","htm","mhtml","mht","eml","epub","xmind"],"engine":"simple"},{"group":"image","extensions":["png","jpg","jpeg","webp","bmp","gif","tiff"],"engine":"builtin"}]`)
 	chkJSON := jsonOr(body.ChunkingConfig, fmt.Sprintf(`{"strategy":"auto","chunk_size":%d,"chunk_overlap":%d,"separators":["\n\n","\n","。","！","？",". ","! ","? ","；","; "],"enable_parent_child":false,"parent_chunk_size":2400,"child_chunk_size":400,"preserve_tables":true,"enable_context_prefix":true}`, body.ChunkSize, body.ChunkOverlap))
 	imgJSON := jsonOr(body.ImageProcessingConfig, `{"enabled":true,"pipeline":"smart_vlm_ocr","vlm_model_id":"","custom_prompt":"","max_images_per_doc":12}`)
 	audJSON := jsonOr(body.AudioProcessingConfig, `{"enabled":false,"asr_model_id":"","language":"zh","prompt":""}`)

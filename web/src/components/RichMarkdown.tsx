@@ -1,9 +1,10 @@
-import { Children, ReactNode, Suspense, cloneElement, isValidElement, lazy, useMemo, useState } from 'react'
+import { Children, ReactNode, Suspense, cloneElement, isValidElement, lazy, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import { splitTextWithCitations } from '../lib/citations'
+import { preprocessMarkdownMath } from '../lib/markdownMath'
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
 import css from 'highlight.js/lib/languages/css'
@@ -110,6 +111,47 @@ export function HighlightedCodeBlock({ lang, code }: { lang: string; code: strin
   )
 }
 
+function CopyableMarkdownTable({ children }: { children?: ReactNode }) {
+  const tableRef = useRef<HTMLTableElement | null>(null)
+  const [copied, setCopied] = useState(false)
+
+  const handleCopyTSV = () => {
+    const el = tableRef.current
+    if (!el) return
+    const rows = Array.from(el.querySelectorAll('tr')).map((tr) =>
+      Array.from(tr.querySelectorAll('th, td'))
+        .map((cell) => (cell.textContent || '').replace(/\s+/g, ' ').trim())
+        .join('\t'),
+    )
+    if (rows.length > 0) {
+      navigator.clipboard?.writeText(rows.join('\n'))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1600)
+    }
+  }
+
+  return (
+    <div className="group/tbl relative my-3 overflow-hidden rounded-[10px] border border-black/[0.08] bg-white">
+      <div className="flex items-center justify-end border-b border-black/[0.05] bg-[#FAFBFB] px-2.5 py-1 opacity-80 transition group-hover/tbl:opacity-100">
+        <button
+          type="button"
+          onClick={handleCopyTSV}
+          title="复制为表格数据（可直接粘贴至 Excel / 飞书表格）"
+          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#52525B] transition hover:bg-black/[0.05] hover:text-[#18181B]"
+        >
+          {copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
+          {copied ? '已复制表格' : '复制表格'}
+        </button>
+      </div>
+      <div className="overflow-x-auto">
+        <table ref={tableRef} className="w-full border-collapse text-left text-[13px]">
+          {children}
+        </table>
+      </div>
+    </div>
+  )
+}
+
 export interface MarkdownCitation {
   index: number
   title: string
@@ -147,6 +189,7 @@ export default function RichMarkdown({
   }, [citations])
 
   const validCitationIndices = useMemo(() => new Set(citationMap.keys()), [citationMap])
+  const preparedContent = useMemo(() => preprocessMarkdownMath(content), [content])
 
   const renderWithCitations = (node: ReactNode): ReactNode => {
     if (validCitationIndices.size === 0 || node === null || node === undefined || typeof node === 'boolean') {
@@ -268,11 +311,7 @@ export default function RichMarkdown({
               )
             },
             table({ children }) {
-              return (
-                <div className="my-3 overflow-x-auto rounded-[10px] border border-black/[0.08] bg-white">
-                  <table className="w-full border-collapse text-left text-[13px]">{children}</table>
-                </div>
-              )
+              return <CopyableMarkdownTable>{children}</CopyableMarkdownTable>
             },
             thead({ children }) {
               return <thead className="border-b border-black/[0.07] bg-[#F8F9FA] text-[#52525B]">{children}</thead>
@@ -347,7 +386,7 @@ export default function RichMarkdown({
             },
           }}
         >
-          {content}
+          {preparedContent}
         </ReactMarkdown>
       </div>
       {lightboxImage && (
