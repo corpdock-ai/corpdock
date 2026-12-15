@@ -1,0 +1,124 @@
+{
+  "dataset_id": "complex_pdf_financebench_10k",
+  "dataset_name": "PatronusAI FinanceBench SEC 10-K 真实上市公司年报多表财务评测集 (9.4MB)",
+  "category": "complex_pdf_financial",
+  "language": "en",
+  "source": "https://github.com/patronus-ai/financebench (PatronusAI FinanceBench Open-Source SEC 10-K Filings)",
+  "description": "3 份真实美股上市公司 SEC Form 10-K 年报（AMD FY2022 4.9MB + PepsiCo FY2022 2.9MB + 3M FY2022 1.6MB），全量采用 PatronusAI FinanceBench 官方人工标注金融问答，检验跨页 GAAP 利润表/资产负债表/现金流量表抽取、EBITDA/速动比率跨表计算、业务归因与反幻觉拒答能力",
+  "chunk_size": 800,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "AMD_2022_10K.pdf",
+      "file_path": ".cache/AMD_2022_10K.pdf"
+    },
+    {
+      "filename": "PEPSICO_2022_10K.pdf",
+      "file_path": ".cache/PEPSICO_2022_10K.pdf"
+    },
+    {
+      "filename": "3M_2022_10K.pdf",
+      "file_path": ".cache/3M_2022_10K.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "fb-amd-01",
+      "query": "In AMD's FY2022 Form 10-K (AMD_2022_10K.pdf), did AMD report customer concentration in FY22, and what percentage of consolidated net revenue did that customer account for?",
+      "gold_docs": ["AMD_2022_10K.pdf"],
+      "expected_answers": ["16%", "16"],
+      "answerable": true
+    },
+    {
+      "id": "fb-amd-02",
+      "query": "In AMD's FY2022 Form 10-K (AMD_2022_10K.pdf), from FY21 to FY22 (excluding Embedded), in which AMD reporting segment did sales proportionally increase the most?",
+      "gold_docs": ["AMD_2022_10K.pdf"],
+      "expected_answers": ["Data Center"],
+      "answerable": true
+    },
+    {
+      "id": "fb-amd-03",
+      "query": "In AMD's FY2022 Form 10-K (AMD_2022_10K.pdf), what primarily drove the decrease in AMD's operating income / operating margin in FY22?",
+      "gold_docs": ["AMD_2022_10K.pdf"],
+      "expected_answers": ["amortization", "Xilinx"],
+      "answerable": true
+    },
+    {
+      "id": "fb-amd-04",
+      "query": "In AMD's FY2022 Form 10-K (AMD_2022_10K.pdf), among operating, investing, and financing activities on the Consolidated Statements of Cash Flows, which brought in the most cash flow for AMD in FY22?",
+      "gold_docs": ["AMD_2022_10K.pdf"],
+      "expected_answers": ["operating", "operations"],
+      "answerable": true
+    },
+    {
+      "id": "fb-amd-05",
+      "query": "In AMD's FY2022 Form 10-K (AMD_2022_10K.pdf), calculate AMD's FY2022 quick ratio using (cash and cash equivalents + short-term investments + accounts receivable, net + receivables from related parties) / total current liabilities, and state whether AMD has a healthy liquidity profile.",
+      "gold_docs": ["AMD_2022_10K.pdf"],
+      "expected_answers": ["1.57", "1.56", "1.58"],
+      "answerable": true
+    },
+    {
+      "id": "fb-pep-01",
+      "query": "In PepsiCo's FY2022 Form 10-K (PEPSICO_2022_10K.pdf), what is the exact amount of restructuring and impairment charges (restructuring costs) reported for FY2022 in USD millions?",
+      "gold_docs": ["PEPSICO_2022_10K.pdf"],
+      "expected_answers": ["411", "$411"],
+      "answerable": true
+    },
+    {
+      "id": "fb-pep-02",
+      "query": "In PepsiCo's FY2022 Form 10-K (PEPSICO_2022_10K.pdf), calculate PepsiCo's FY2022 unadjusted EBITDA less capital spending (capex) in USD millions, defining unadjusted EBITDA as operating profit + depreciation and amortization from the Consolidated Statement of Cash Flows.",
+      "gold_docs": ["PEPSICO_2022_10K.pdf"],
+      "expected_answers": ["9068", "9,068", "9067", "9069"],
+      "answerable": true
+    },
+    {
+      "id": "fb-pep-03",
+      "query": "In PepsiCo's FY2022 Form 10-K (PEPSICO_2022_10K.pdf), calculate PepsiCo's FY2022 unadjusted EBITDA margin (%) using operating profit + depreciation and amortization from the cash flow statement divided by net revenue.",
+      "gold_docs": ["PEPSICO_2022_10K.pdf"],
+      "expected_answers": ["16.5%", "16.5", "16.6%"],
+      "answerable": true
+    },
+    {
+      "id": "fb-pep-04",
+      "query": "In PepsiCo's FY2022 Form 10-K (PEPSICO_2022_10K.pdf), which major geographies / reporting regions does PepsiCo primarily operate in as of FY2022?",
+      "gold_docs": ["PEPSICO_2022_10K.pdf"],
+      "expected_answers": ["North America", "Latin America", "Europe"],
+      "answerable": true
+    },
+    {
+      "id": "fb-3m-01",
+      "query": "In 3M's FY2022 Form 10-K (3M_2022_10K.pdf), what were the major one-off charges or factors that drove the decline in 3M's operating income margin in FY2022?",
+      "gold_docs": ["3M_2022_10K.pdf"],
+      "expected_answers": ["PFAS", "Combat Arms", "Russia"],
+      "answerable": true
+    },
+    {
+      "id": "fb-3m-02",
+      "query": "In 3M's FY2022 Form 10-K (3M_2022_10K.pdf), excluding M&A impact (organic sales growth), which business segment experienced negative organic sales growth in 2022?",
+      "gold_docs": ["3M_2022_10K.pdf"],
+      "expected_answers": ["Consumer"],
+      "answerable": true
+    },
+    {
+      "id": "fb-3m-03",
+      "query": "In 3M's FY2022 Form 10-K (3M_2022_10K.pdf), what was 3M's approximate FY2022 capital expenditures (purchases of property, plant and equipment) as a percentage of net sales?",
+      "gold_docs": ["3M_2022_10K.pdf"],
+      "expected_answers": ["5.1%", "5.1", "5.0%", "5.2%"],
+      "answerable": true
+    },
+    {
+      "id": "fb-adv-01",
+      "query": "According to AMD's FY2022 Form 10-K (AMD_2022_10K.pdf), what was AMD's exact Q3 2025 quantum-chip revenue in Antarctica?",
+      "gold_docs": ["AMD_2022_10K.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "fb-adv-02",
+      "query": "According to PepsiCo's FY2022 Form 10-K (PEPSICO_2022_10K.pdf), how many electric flying delivery drones did PepsiCo operate in Mars colonies during FY2022?",
+      "gold_docs": ["PEPSICO_2022_10K.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}
