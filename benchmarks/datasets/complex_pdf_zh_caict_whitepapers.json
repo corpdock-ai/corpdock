@@ -1,0 +1,106 @@
+{
+  "dataset_id": "complex_pdf_zh_caict_whitepapers",
+  "dataset_name": "中国信通院官方中文 AI 白皮书与治理蓝皮书复杂 PDF 评测集 (7.5MB / 122页)",
+  "category": "complex_pdf_multimodal",
+  "language": "zh",
+  "source": "https://www.caict.ac.cn (中国信息通信研究院《人工智能发展报告(2024年)》&《人工智能治理蓝皮书(2024年)》)",
+  "description": "2 份中国信息通信研究院（CAICT）2024 年 12 月官方中文权威报告（共 122 页、74+ 张内嵌产业图表与法规标准表），12 道涵盖中文产业投融资数据、国产深度学习框架生态、国际人才/就业量化对比、中国 AI 法规标准体系与中文反幻觉拒答的真实企业级文档评测题",
+  "chunk_size": 800,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "caict_ai_2024_zh.pdf",
+      "file_path": ".cache/caict_ai_2024_zh.pdf"
+    },
+    {
+      "filename": "caict_ai_gov_2024_zh.pdf",
+      "file_path": ".cache/caict_ai_gov_2024_zh.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "zh-caict-01",
+      "query": "根据《人工智能发展报告（2024 年）》（caict_ai_2024_zh.pdf），2024 年上半年全球人工智能投融资金额是多少？同比上升了多少？人工智能领域融资占全行业融资比例从 2022 年到 2024 年上半年如何变化？",
+      "gold_docs": ["caict_ai_2024_zh.pdf"],
+      "expected_answers": ["316", "84%", "12.1%"],
+      "answerable": true
+    },
+    {
+      "id": "zh-caict-02",
+      "query": "根据 caict_ai_2024_zh.pdf，2024 年上半年全球金额最大的 10 笔融资事件中，有几笔为大模型企业融资？总金额达到多少？",
+      "gold_docs": ["caict_ai_2024_zh.pdf"],
+      "expected_answers": ["6", "135"],
+      "answerable": true
+    },
+    {
+      "id": "zh-caict-03",
+      "query": "根据 caict_ai_2024_zh.pdf，截至 2024 年第二季度末，全球共有多少家人工智能独角兽企业？2024 年上半年新增了多少家，占所有新增独角兽企业的比例是多少？",
+      "gold_docs": ["caict_ai_2024_zh.pdf"],
+      "expected_answers": ["242", "15", "40%"],
+      "answerable": true
+    },
+    {
+      "id": "zh-caict-04",
+      "query": "根据 caict_ai_2024_zh.pdf，国产深度学习框架百度飞桨和华为 MindSpore（昇思）分别凝聚了多少开发者/社区用户？百度飞桨基于其创建了多少个模型、服务了多少家企事业单位？",
+      "gold_docs": ["caict_ai_2024_zh.pdf"],
+      "expected_answers": ["1070", "86", "23.5", "780"],
+      "answerable": true
+    },
+    {
+      "id": "zh-caict-05",
+      "query": "根据 caict_ai_2024_zh.pdf，Gartner 预测到 2026 年，有多大比例的企业将使用生成式人工智能 API 或部署生成式人工智能应用程序？",
+      "gold_docs": ["caict_ai_2024_zh.pdf"],
+      "expected_answers": ["80%"],
+      "answerable": true
+    },
+    {
+      "id": "zh-caict-06",
+      "query": "根据 caict_ai_2024_zh.pdf，报告中给出的 2028 年全球人工智能独角兽企业预测数量以及百度飞桨 2028 年预计年度商业营收金额分别是多少？",
+      "gold_docs": ["caict_ai_2024_zh.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "zh-gov-01",
+      "query": "根据《人工智能治理蓝皮书（2024 年）》（caict_ai_gov_2024_zh.pdf），加利福尼亚大学的研究显示，高达多少比例的人工智能训练数据源自多少家顶尖机构？其中有多少家是美国机构？",
+      "gold_docs": ["caict_ai_gov_2024_zh.pdf"],
+      "expected_answers": ["50%", "12", "10"],
+      "answerable": true
+    },
+    {
+      "id": "zh-gov-02",
+      "query": "根据 caict_ai_gov_2024_zh.pdf 引用的 MacroPolo《全球人工智能人才追踪 2.0》报告，美国汇聚了全球多大比例的顶尖 AI 机构？吸引了多少比例的非美国籍顶尖人才留美工作？印度仅留住了多少比例的本土 AI 研究人才？",
+      "gold_docs": ["caict_ai_gov_2024_zh.pdf"],
+      "expected_answers": ["60%", "77%", "五分之一"],
+      "answerable": true
+    },
+    {
+      "id": "zh-gov-03",
+      "query": "根据 caict_ai_gov_2024_zh.pdf，高盛报告认为人工智能将完全替代美国多少比例的工作岗位、推动多少比例向人机协同转化？国际货币基金组织（IMF）预测人工智能将对全球和发达国家多大比例的工作岗位产生影响？",
+      "gold_docs": ["caict_ai_gov_2024_zh.pdf"],
+      "expected_answers": ["7%", "63%", "40%", "60%"],
+      "answerable": true
+    },
+    {
+      "id": "zh-gov-04",
+      "query": "根据 caict_ai_gov_2024_zh.pdf 中梳理的我国人工智能治理政策体系表，请列出 2023 年发布的部门规章以及 2024 年发布的两个代表性技术标准或治理框架文件名称。",
+      "gold_docs": ["caict_ai_gov_2024_zh.pdf"],
+      "expected_answers": ["生成式人工智能服务管理暂行办法", "人工智能安全治理框架"],
+      "answerable": true
+    },
+    {
+      "id": "zh-gov-05",
+      "query": "根据 caict_ai_gov_2024_zh.pdf，2024 年 9 月联合国全球未来峰会聚焦 AI 加剧数字鸿沟的风险，峰会通过了哪一份倡导「以人为本的 AI 治理」的重要文件？",
+      "gold_docs": ["caict_ai_gov_2024_zh.pdf"],
+      "expected_answers": ["全球数字契约"],
+      "answerable": true
+    },
+    {
+      "id": "zh-gov-06",
+      "query": "根据 caict_ai_gov_2024_zh.pdf，该蓝皮书第 6 章中《南极洲跨境人工智能算力共享公约（2026版）》规定的违规企业最高罚款额是多少万美元？",
+      "gold_docs": ["caict_ai_gov_2024_zh.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

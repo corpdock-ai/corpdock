@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -2922,13 +2923,15 @@ func (s *Server) handleExportKBGovernanceCSV(w http.ResponseWriter, r *http.Requ
 		rows, err := s.store.Pool.Query(ctx, `
 			SELECT d.id, d.filename, d.status, COALESCE(d.parser_used,''),
 			       COALESCE(d.owner_name,''), d.last_reviewed_at, d.review_due_at,
-			       COALESCE(d.tags, '{}'::text[]), d.updated_at,
-			       (SELECT COUNT(*) FROM kb_chunks c WHERE c.document_id = d.id) AS chunk_cnt
+			       COALESCE(d.tags, '{}'::text[]), d.created_at,
+			       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id) AS chunk_cnt
 			FROM kb_documents d
 			WHERE d.kb_id = $1
-			ORDER BY d.updated_at DESC
+			ORDER BY d.created_at DESC
 		`, kbID)
-		if err == nil {
+		if err != nil {
+			log.Printf("[kb-governance-csv] query failed for kb=%s: %v", kbID, err)
+		} else {
 			defer rows.Close()
 			for rows.Next() {
 				var id, fn, st, parser, owner string
