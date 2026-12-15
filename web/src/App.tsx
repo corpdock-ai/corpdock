@@ -191,6 +191,13 @@ export default function App() {
   const [batchDeletingSessions, setBatchDeletingSessions] = useState(false)
   const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
   const [changePwOpen, setChangePwOpen] = useState(false)
+  const [pwBannerDismissed, setPwBannerDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem('corpdock_pw_banner_dismissed') === '1'
+    } catch {
+      return false
+    }
+  })
   const [authDisabledMsg, setAuthDisabledMsg] = useState('')
   const [announcement, setAnnouncement] = useState<{
     enabled: boolean
@@ -1115,14 +1122,22 @@ export default function App() {
           />
         )}
 
-        {!authDisabledMsg && currentUser?.must_change_password && (
+        {!authDisabledMsg && currentUser?.must_change_password && !pwBannerDismissed && (
           <Alert
             banner
+            closable
             type="warning"
-            title="当前账号正在使用系统初始/重置密码，建议立即修改为个人专属密码以保障账号安全"
+            className="py-1.5 text-[12.5px]"
+            title="当前账号正在使用系统初始/重置密码，建议修改为个人专属密码以保障安全"
+            onClose={() => {
+              setPwBannerDismissed(true)
+              try {
+                sessionStorage.setItem('corpdock_pw_banner_dismissed', '1')
+              } catch {}
+            }}
             action={
-              <Button size="small" type="primary" onClick={() => setChangePwOpen(true)}>
-                立即修改密码
+              <Button size="small" onClick={() => setChangePwOpen(true)}>
+                修改密码
               </Button>
             }
           />
@@ -1184,7 +1199,7 @@ export default function App() {
                       icon={<SettingOutlined />}
                       onClick={() => openSettings(isAdmin ? 'executive' : 'general')}
                     >
-                      <span className="hidden xl:inline">管理</span>
+                      <span className="hidden xl:inline">系统管理</span>
                     </Button>
                   </div>
                 }

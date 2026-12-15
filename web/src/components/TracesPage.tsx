@@ -524,7 +524,7 @@ export default function TracesPage({
           <div className="mt-3 rounded-md bg-[#F8F9FB] px-3.5 py-2">
             <Descriptions size="small" column={{ xs: 2, sm: 3, lg: 6 }} className="[&_.ant-descriptions-item]:pb-0">
               <Descriptions.Item label="智能体">
-                <span className="font-medium text-[#1F2329]">{detail.agent_name || detail.agent_id}</span>
+                <span className="font-medium text-[#1F2329]">{detail.agent_name || detail.agent_id || '默认助手'}</span>
               </Descriptions.Item>
               <Descriptions.Item label="端到端耗时">
                 <span className="font-mono text-[#1F2329]">{formatMs(detail.duration_ms)}</span>

@@ -2068,8 +2068,10 @@ export default function AgentsWorkbench({
                                 : 'border-[#EAECEF] bg-white hover:border-[#0D9468]/45'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-1.5">
-                              <span className="font-semibold text-[#1F2329]">{preset.label}</span>
+                            <div className="space-y-1">
+                              <div className="whitespace-nowrap text-[13px] font-semibold text-[#1F2329]">
+                                {preset.label}
+                              </div>
                               <Tag variant="filled" color="green" className="m-0 text-[10px]">
                                 {preset.badge}
                               </Tag>
@@ -2888,13 +2890,13 @@ export default function AgentsWorkbench({
             {/* Agent Runtime Experience Telemetry Strip (Clean Flat Cards, Zero Emojis) */}
             {metrics?.runtime_health && (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <Card variant="outlined" size="small" className="border-[#EAECEF]">
-                  <div className="flex items-center justify-between text-xs text-[#646A73]">
-                    <span className="inline-flex items-center gap-1 font-medium">
+                <Card variant="outlined" size="small" className="border-[#EAECEF] [&_.ant-card-body]:flex [&_.ant-card-body]:h-full [&_.ant-card-body]:flex-col [&_.ant-card-body]:justify-between">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#646A73]">
+                    <span className="inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap">
                       <Gauge className="h-3.5 w-3.5 text-[#0D9468]" />
                       平均自主循环深度
                     </span>
-                    <Tag variant="filled" color="green" className="m-0 font-mono text-[10.5px]">
+                    <Tag variant="filled" color="green" className="m-0 shrink-0 font-mono text-[10.5px]">
                       上限 {selectedAgent.max_iterations || 12} 轮
                     </Tag>
                   </div>
@@ -2902,19 +2904,19 @@ export default function AgentsWorkbench({
                     <span className="font-mono text-lg font-semibold text-[#1F2329]">
                       {metrics.runtime_health.avg_steps_per_turn.toFixed(1)} 轮
                     </span>
-                    <span className="text-[11px] text-[#8F959E]">
+                    <span className="truncate text-[11px] text-[#8F959E]">
                       触顶 {metrics.runtime_health.max_steps_hits} · 子专家 {metrics.runtime_health.subagent_delegations}
                     </span>
                   </div>
                 </Card>
 
-                <Card variant="outlined" size="small" className="border-[#EAECEF]">
-                  <div className="flex items-center justify-between text-xs text-[#646A73]">
-                    <span className="inline-flex items-center gap-1 font-medium">
+                <Card variant="outlined" size="small" className="border-[#EAECEF] [&_.ant-card-body]:flex [&_.ant-card-body]:h-full [&_.ant-card-body]:flex-col [&_.ant-card-body]:justify-between">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#646A73]">
+                    <span className="inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap">
                       <Hand className="h-3.5 w-3.5 text-amber-600" />
                       人工确认 (HITL)
                     </span>
-                    <span className="text-[11px] text-[#8F959E]">
+                    <span className="truncate text-[11px] text-[#8F959E]">
                       技能 {metrics.runtime_health.hitl_skill_count} · 写入 {metrics.runtime_health.hitl_builtin_count} · MCP {metrics.runtime_health.hitl_mcp_count}
                     </span>
                   </div>
@@ -2922,19 +2924,19 @@ export default function AgentsWorkbench({
                     <span className="font-mono text-lg font-semibold text-[#1F2329]">
                       {metrics.runtime_health.hitl_total} 次
                     </span>
-                    <span className="text-[11px] text-[#8F959E]">
+                    <span className="truncate text-[11px] text-[#8F959E]">
                       批准 {metrics.runtime_health.hitl_approved} / 拒绝 {metrics.runtime_health.hitl_rejected} / 待处理 {metrics.runtime_health.hitl_pending}
                     </span>
                   </div>
                 </Card>
 
-                <Card variant="outlined" size="small" className="border-[#EAECEF]">
-                  <div className="flex items-center justify-between text-xs text-[#646A73]">
-                    <span className="inline-flex items-center gap-1 font-medium">
+                <Card variant="outlined" size="small" className="border-[#EAECEF] [&_.ant-card-body]:flex [&_.ant-card-body]:h-full [&_.ant-card-body]:flex-col [&_.ant-card-body]:justify-between">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#646A73]">
+                    <span className="inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap">
                       <Archive className="h-3.5 w-3.5 text-indigo-600" />
                       上下文压缩与缓存
                     </span>
-                    <Tag variant="filled" color="geekblue" className="m-0 inline-flex items-center gap-1 font-mono text-[10.5px]">
+                    <Tag variant="filled" color="geekblue" className="m-0 inline-flex shrink-0 items-center gap-1 font-mono text-[10.5px]">
                       {Number(metrics.runtime_health.kv_cache_hit_pct || 0) > 0 ? (
                         <>
                           <Zap className="h-2.5 w-2.5" />
@@ -2949,7 +2951,7 @@ export default function AgentsWorkbench({
                     <span className="font-mono text-lg font-semibold text-[#1F2329]">
                       {metrics.runtime_health.compaction_count} 次
                     </span>
-                    <span className="text-[11px] text-[#8F959E]">
+                    <span className="truncate text-[11px] text-[#8F959E]">
                       省 {formatTokenCount(metrics.runtime_health.compaction_saved_tokens)} tok
                       {Number(metrics.runtime_health.kv_cache_hit_tokens || 0) > 0
                         ? ` · 命中 ${formatTokenCount(metrics.runtime_health.kv_cache_hit_tokens || 0)}`
@@ -2958,13 +2960,13 @@ export default function AgentsWorkbench({
                   </div>
                 </Card>
 
-                <Card variant="outlined" size="small" className="border-[#EAECEF]">
-                  <div className="flex items-center justify-between text-xs text-[#646A73]">
-                    <span className="inline-flex items-center gap-1 font-medium">
+                <Card variant="outlined" size="small" className="border-[#EAECEF] [&_.ant-card-body]:flex [&_.ant-card-body]:h-full [&_.ant-card-body]:flex-col [&_.ant-card-body]:justify-between">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#646A73]">
+                    <span className="inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap">
                       <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
                       防死循环守卫干预
                     </span>
-                    <Tag variant="filled" color={selectedAgent.enable_loop_guard === false ? 'default' : 'green'} className="m-0 text-[10.5px]">
+                    <Tag variant="filled" color={selectedAgent.enable_loop_guard === false ? 'default' : 'green'} className="m-0 shrink-0 text-[10.5px]">
                       {selectedAgent.enable_loop_guard === false ? '未开启' : '实时护航中'}
                     </Tag>
                   </div>
@@ -2972,7 +2974,7 @@ export default function AgentsWorkbench({
                     <span className="font-mono text-lg font-semibold text-[#1F2329]">
                       {metrics.runtime_health.loop_guard_interventions} 次
                     </span>
-                    <span className="text-[11px] text-[#8F959E]">
+                    <span className="truncate text-[11px] text-[#8F959E]">
                       {metrics.runtime_health.loop_guard_interventions === 0
                         ? '本周期零死循环空转'
                         : '已自动介入纠偏省 Token'}

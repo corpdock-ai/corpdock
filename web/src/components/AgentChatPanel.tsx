@@ -2570,10 +2570,10 @@ export default function AgentChatPanel({
                         setInChatHitCursor(0)
                       }
                     }}
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-xs backdrop-blur transition ${
+                    className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium backdrop-blur transition ${
                       inChatSearchOpen
-                        ? 'border-[#0D9468]/40 bg-[#EEF7F3] text-[#0B7A56]'
-                        : 'border-black/[0.08] bg-white/95 text-[#52525B] hover:border-black/[0.16] hover:text-[#18181B]'
+                        ? 'border-[#0D9468]/40 bg-[#EDF7F3] text-[#0B7A56]'
+                        : 'border-[#EAECEF] bg-white/95 text-[#646A73] hover:border-[#D0D3D6] hover:text-[#1F2329]'
                     }`}
                     title="在当前对话中搜索关键词"
                   >
@@ -2584,7 +2584,7 @@ export default function AgentChatPanel({
                     <button
                       type="button"
                       onClick={() => setOutlineOpen((v) => !v)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#52525B] shadow-xs backdrop-blur transition hover:border-black/[0.16] hover:text-[#18181B]"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#EAECEF] bg-white/95 px-2.5 py-1 text-[11px] font-medium text-[#646A73] backdrop-blur transition hover:border-[#D0D3D6] hover:text-[#1F2329]"
                       title="查看本对话的问题大纲并快速定位"
                     >
                       <ListTodo className="h-3 w-3 text-[#0D9468]" />
