@@ -28,6 +28,7 @@ function labelSingleEngine(raw?: string | null): string {
   if (s.includes('html-markdown')) return 'HTML 清洗解析'
   if (s.includes('csv-table')) return 'CSV 表格解析'
   if (s.includes('epub-reader')) return 'EPUB 电子书解析'
+  if (s.includes('wiki')) return 'Wiki 同步'
   if (s.includes('builtin') || s.includes('docreader') || s === 'anydoc') return 'DocReader 内置'
   if (s.includes('url') || s.includes('web')) return '网页正文抓取'
   if (s.includes('faq') || s.includes('manual') || s.includes('inline')) return '在线录入'

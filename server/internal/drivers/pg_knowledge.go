@@ -808,8 +808,15 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		cands := make([]core.RerankCandidate, capN)
 		for i := 0; i < capN; i++ {
 			rrText := fused[i].Content
+			var hdrParts []string
+			if docTitle := strings.TrimSpace(strings.TrimSuffix(fused[i].Title, ".md")); docTitle != "" && !strings.Contains(rrText, docTitle) {
+				hdrParts = append(hdrParts, docTitle)
+			}
 			if hp := strings.TrimSpace(fused[i].HeadingPath); hp != "" && !strings.Contains(rrText, hp) {
-				rrText = "[" + hp + "]\n" + rrText
+				hdrParts = append(hdrParts, hp)
+			}
+			if len(hdrParts) > 0 {
+				rrText = "[" + strings.Join(hdrParts, " § ") + "]\n" + rrText
 			}
 			cands[i] = core.RerankCandidate{
 				ID:             fused[i].ChunkID,
@@ -846,12 +853,13 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	// 5. Threshold Filtering with WeKnora-style graceful degradation
 	filtered := FilterWithDegradation(fused, req.SimilarityThreshold)
 
-	// 6. MMR Diversity Selection (or direct TopK)
+	// 6. Per-Document Diversity Soft Cap + MMR Diversity Selection (prevents one long document from hogging all TopK slots in multi-hop RAG)
 	var finalHits []RankedHit
 	if useMMR {
-		finalHits = SelectMMR(filtered, req.TopK, req.MMRLambda)
+		diversified := ApplyPerDocDiversityCap(filtered, min(len(filtered), max(req.TopK*2, req.TopK+6)))
+		finalHits = SelectMMR(diversified, req.TopK, req.MMRLambda)
 	} else {
-		finalHits = filtered[:min(req.TopK, len(filtered))]
+		finalHits = ApplyPerDocDiversityCap(filtered, req.TopK)
 	}
 	if finalHits == nil {
 		finalHits = make([]RankedHit, 0)

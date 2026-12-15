@@ -261,3 +261,30 @@ func TestMergeTurnCitations_AndCleanTextForRerank(t *testing.T) {
 		t.Fatalf("unexpected cleanTextForRerank output: %q", cleaned)
 	}
 }
+
+func TestApplyPerDocDiversityCap_MultiHopAndBackfill(t *testing.T) {
+	cands := []RankedHit{
+		{ChunkID: "a1", DocumentID: "doc-a", Score: 0.95},
+		{ChunkID: "a2", DocumentID: "doc-a", Score: 0.92},
+		{ChunkID: "a3", DocumentID: "doc-a", Score: 0.90},
+		{ChunkID: "a4", DocumentID: "doc-a", Score: 0.88},
+		{ChunkID: "b1", DocumentID: "doc-b", Score: 0.85},
+		{ChunkID: "b2", DocumentID: "doc-b", Score: 0.82},
+		{ChunkID: "c1", DocumentID: "doc-c", Score: 0.78},
+		{ChunkID: "d1", DocumentID: "doc-d", Score: 0.10}, // below 0.35*0.95 relevance floor
+	}
+	got := ApplyPerDocDiversityCap(cands, 6)
+	if len(got) != 6 {
+		t.Fatalf("expected 6 hits, got %d", len(got))
+	}
+	docs := map[string]int{}
+	for _, h := range got {
+		docs[h.DocumentID]++
+	}
+	if docs["doc-b"] < 2 || docs["doc-c"] < 1 {
+		t.Fatalf("expected doc-b and doc-c promoted into top-6 for multi-hop recall, got counts=%v", docs)
+	}
+	if docs["doc-d"] != 0 {
+		t.Fatalf("expected low-relevance doc-d NOT promoted above doc-a backfill, got counts=%v", docs)
+	}
+}

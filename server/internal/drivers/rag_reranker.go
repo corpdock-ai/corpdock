@@ -124,6 +124,68 @@ func FuseRRF(vecHits, kwHits []RankedHit, vecWeight, kwWeight, faqBoost float64)
 	return out
 }
 
+// ApplyPerDocDiversityCap enforces a soft per-document chunk cap when retrieving across
+// multi-document knowledge bases (topK >= 5 and >= 3 distinct candidate documents) so a single
+// long document cannot monopolize every TopK slot and starve cross-document multi-hop evidence.
+// Pass 1 takes up to maxPerDoc chunks per document (while guarding relevance >= 0.35 * topScore);
+// Pass 2 backfills any remaining slots in strict score order so single-doc KBs lose zero recall.
+func ApplyPerDocDiversityCap(candidates []RankedHit, topK int) []RankedHit {
+	if topK <= 0 || len(candidates) == 0 {
+		return []RankedHit{}
+	}
+	if len(candidates) <= topK || topK < 5 {
+		return append([]RankedHit(nil), candidates[:min(topK, len(candidates))]...)
+	}
+	distinctDocs := make(map[string]struct{}, 8)
+	for _, c := range candidates {
+		if c.DocumentID != "" {
+			distinctDocs[c.DocumentID] = struct{}{}
+		}
+	}
+	if len(distinctDocs) < 3 {
+		return append([]RankedHit(nil), candidates[:topK]...)
+	}
+	maxPerDoc := max(2, topK/4)
+	if topK <= 6 {
+		maxPerDoc = 2
+	}
+	topScore := candidates[0].Score
+	minRelevantScore := topScore * 0.35
+
+	out := make([]RankedHit, 0, topK)
+	used := make([]bool, len(candidates))
+	perDoc := make(map[string]int, len(distinctDocs))
+
+	// Pass 1: score-ordered with per-document soft cap for sufficiently relevant candidates
+	for i, c := range candidates {
+		if len(out) >= topK {
+			break
+		}
+		if c.Score < minRelevantScore && len(out) > 0 {
+			continue
+		}
+		if c.DocumentID != "" && perDoc[c.DocumentID] >= maxPerDoc {
+			continue
+		}
+		used[i] = true
+		if c.DocumentID != "" {
+			perDoc[c.DocumentID]++
+		}
+		out = append(out, c)
+	}
+	// Pass 2: backfill any remaining slots in strict score order
+	for i, c := range candidates {
+		if len(out) >= topK {
+			break
+		}
+		if used[i] {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
 // SelectMMR applies Maximal Marginal Relevance (borrowed from WeKnora internal/reranking/mmr.go)
 // using bilingual word + CJK bigram Jaccard overlap to eliminate near-duplicate top-K chunks.
 func SelectMMR(candidates []RankedHit, topK int, lambda float64) []RankedHit {
