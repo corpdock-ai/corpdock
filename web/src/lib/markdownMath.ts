@@ -9,6 +9,21 @@
 
 const LATEX_SIGNAL_RE = /\\[a-zA-Z]+|[=^_{}]|\b(?:sin|cos|tan|log|ln|lim|sum|prod|sqrt|frac|times|cdot)\b/
 
+/**
+ * Repairs two recurring KaTeX-incompatible LaTeX quirks emitted by MinerU Cloud / OCR models
+ * strictly inside math spans (`$...$` / `$$...$$`):
+ *  - Unescaped `_` inside `\text{...}` (e.g. `\text{Gini_index}` -> `\text{Gini\_index}`)
+ *  - Math-mode `\mathrm{...}` nested inside text-mode `\textbf{...}` (`\textbf{\mathrm{其中}}` -> `\textbf{其中}`)
+ */
+function repairMinerUKaTeXQuirks(mathSpan: string): string {
+  let s = mathSpan.replace(/\\text\s*\{([^{}]*)\}/g, (_m, inner: string) => {
+    const fixed = inner.replace(/(?<!\\)_/g, '\\_')
+    return `\\text{${fixed}}`
+  })
+  s = s.replace(/\\textbf\s*\{\s*\\mathrm\s*\{([^{}]*)\}\s*\}/g, (_m, inner: string) => `\\textbf{${inner}}`)
+  return s
+}
+
 function escapeCurrencyDollarsInProse(segment: string): string {
   // Step 1: Convert explicit LaTeX display \[ ... \] and inline \( ... \) into KaTeX syntax
   let out = segment.replace(/\\\[([\s\S]+?)\\\]/g, (_m, inner: string) => `\n$$\n${inner.trim()}\n$$\n`)
@@ -21,7 +36,7 @@ function escapeCurrencyDollarsInProse(segment: string): string {
   const parts = out.split(/(\$\$[\s\S]*?\$\$)/g)
   return parts
     .map((part) => {
-      if (part.startsWith('$$') && part.endsWith('$$')) return part
+      if (part.startsWith('$$') && part.endsWith('$$')) return repairMinerUKaTeXQuirks(part)
       // Protect already-escaped \$ by temporary sentinel
       const SENTINEL = '\uE000ESCAPED_DOLLAR\uE001'
       let text = part.replace(/\\\$/g, SENTINEL)
@@ -37,7 +52,7 @@ function escapeCurrencyDollarsInProse(segment: string): string {
         if (startsWithAmount && (hasProseWords || !hasMathSignal)) {
           return `${SENTINEL}${inner}${SENTINEL}`
         }
-        return full
+        return repairMinerUKaTeXQuirks(full)
       })
       // Also escape a single remaining unclosed currency like "$1577.00" safely (harmless for remark-math,
       // but prevents accidental pairing with a later currency sign on the same line)

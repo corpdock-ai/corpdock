@@ -41,6 +41,7 @@ def main():
     ap.add_argument("--target-label", default="")
     ap.add_argument("--base-id", default="")
     ap.add_argument("--target-id", default="")
+    ap.add_argument("--mode", default="", choices=["", "retrieval", "e2e", "all"], help="按同口径模式过滤 (retrieval / e2e)")
     ap.add_argument("--summary", action="store_true", help="查看数据库内全部评测历史汇总")
     args = ap.parse_args()
 
@@ -65,6 +66,8 @@ def main():
         params = {"base_label": args.base_label, "target_label": args.target_label}
     else:
         params = {"base_embedding": args.base_embedding, "target_embedding": args.target_embedding}
+    if args.mode and args.mode != "all":
+        params["mode"] = args.mode
 
     qs = urllib.parse.urlencode(params)
     d = req(args.base_url, f"/api/v1/benchmarks/compare?{qs}", tok)

@@ -132,6 +132,10 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 
 	// Step 2: PUT raw binary to pre-signed OSS URL with retry on transient network EOF/5xx
 	// (do NOT set Content-Type so OSS signature matches)
+	uploadClient := client
+	if w.MinerUHTTPClient == nil {
+		uploadClient = &http.Client{Timeout: 120 * time.Second}
+	}
 	var putErr error
 	for attempt := 0; attempt < 3; attempt++ {
 		req2, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, bytes.NewReader(data))
@@ -139,7 +143,7 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 			return "", nil, batchID, modelVersion, fmt.Errorf("构造 OSS 上传请求失败: %w", err)
 		}
 		req2.ContentLength = int64(len(data))
-		resp2, err := client.Do(req2)
+		resp2, err := uploadClient.Do(req2)
 		if err != nil {
 			putErr = fmt.Errorf("上传文件到 MinerU OSS 失败: %w", err)
 		} else {
@@ -253,34 +257,40 @@ func (w *WeKnoraDocReaderParser) parseViaMinerUCloud(
 	}
 
 	// Step 4: Download ZIP and extract Markdown + images
-	// Use an explicit HTTP/1.1 transport with keep-alive disabled because OpenXLab's Tengine/Aliyun CDN
-	// intermittently drops Go HTTP/2 ALPN streams with EOF on freshly generated OSS ZIP objects.
-	zipClient := client
-	if w.MinerUHTTPClient == nil {
-		zipTransport := http.DefaultTransport.(*http.Transport).Clone()
-		zipTransport.ForceAttemptHTTP2 = false
-		zipTransport.DisableKeepAlives = true
-		zipTransport.TLSNextProto = make(map[string]func(authority string, c *tls.Conn) http.RoundTripper)
-		zipClient = &http.Client{
-			Timeout:   150 * time.Second,
-			Transport: zipTransport,
-		}
-	}
+	// Use a fresh HTTP/1.1 transport with keep-alive & gzip disabled per attempt because
+	// OpenXLab's Tengine/Aliyun CDN intermittently resets Go HTTP/2 ALPN or gzip-negotiated
+	// streams with EOF right after a fresh OSS ZIP object is published.
 	var zipBytes []byte
 	var zipErr error
-	backoffs := []time.Duration{1500 * time.Millisecond, 3 * time.Second, 5 * time.Second}
-	for attempt := 0; attempt < 4; attempt++ {
+	backoffs := []time.Duration{2 * time.Second, 3 * time.Second, 5 * time.Second, 8 * time.Second, 12 * time.Second}
+	for attempt := 0; attempt <= len(backoffs); attempt++ {
+		zipClient := client
+		if w.MinerUHTTPClient == nil {
+			zipTransport := http.DefaultTransport.(*http.Transport).Clone()
+			zipTransport.ForceAttemptHTTP2 = false
+			zipTransport.DisableKeepAlives = true
+			zipTransport.DisableCompression = true
+			zipTransport.TLSNextProto = make(map[string]func(authority string, c *tls.Conn) http.RoundTripper)
+			if attempt >= 3 {
+				zipTransport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, MaxVersion: tls.VersionTLS12}
+			}
+			zipClient = &http.Client{
+				Timeout:   180 * time.Second,
+				Transport: zipTransport,
+			}
+		}
 		req4, err := http.NewRequestWithContext(ctx, http.MethodGet, fullZipURL, nil)
 		if err != nil {
 			return "", nil, batchID, modelVersion, fmt.Errorf("构造结果下载请求失败: %w", err)
 		}
-		req4.Header.Set("User-Agent", "Mozilla/5.0 CorpDock-DocReader/1.0")
+		req4.Header.Set("User-Agent", "curl/8.7.1")
+		req4.Header.Set("Accept", "*/*")
 		req4.Close = true
 		resp4, err := zipClient.Do(req4)
 		if err != nil {
 			zipErr = fmt.Errorf("下载 MinerU 结果压缩包失败: %w", err)
 		} else {
-			b, rErr := io.ReadAll(io.LimitReader(resp4.Body, 100<<20))
+			b, rErr := io.ReadAll(io.LimitReader(resp4.Body, 150<<20))
 			resp4.Body.Close()
 			if rErr != nil {
 				zipErr = fmt.Errorf("读取 MinerU 压缩包失败: %w", rErr)

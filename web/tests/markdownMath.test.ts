@@ -22,3 +22,11 @@ test('preprocessMarkdownMath never modifies fenced or inline code blocks', () =>
   const out = preprocessMarkdownMath(input)
   assert.equal(out, input)
 })
+
+test('preprocessMarkdownMath repairs MinerU unescaped underscores in \\text and \\textbf{\\mathrm{...}}', () => {
+  const input = '$$\\text{Gini_index}(D, a) + \\textbf{\\mathrm{其中}} \\sum_{i=1}^n x_i$$'
+  const out = preprocessMarkdownMath(input)
+  assert.ok(out.includes('\\text{Gini\\_index}'), `expected underscore escaped in \\text, got: ${out}`)
+  assert.ok(out.includes('\\textbf{其中}'), `expected nested \\mathrm unwrapped inside \\textbf, got: ${out}`)
+  assert.ok(out.includes('x_i'), `expected genuine math subscript untouched, got: ${out}`)
+})

@@ -112,7 +112,7 @@ func DefaultKBFullConfig() KBFullConfig {
 		ImageProcessing: KBImageConfig{
 			Enabled:         true,
 			Pipeline:        "smart_vlm_ocr",
-			MaxImagesPerDoc: 12,
+			MaxImagesPerDoc: 18,
 		},
 		AudioProcessing: KBAudioConfig{
 			Enabled:  false,
@@ -937,7 +937,19 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 	}
 
 	// Store dedicated Multimodal Image Chunks when images have VLM captions / OCR or archived RustFS URLs
-	for imgIdx, img := range images {
+	// Batch-embed ONLY images that have real VLM captions or OCR text (1 batch call instead of N serial HTTP calls);
+	// uncaptioned archived images are still stored as chunk_type='image' for the Multimodal Gallery without
+	// wasting embedding calls or polluting semantic vector search with identical placeholder text.
+	type preparedImgChunk struct {
+		img        core.ParsedImageAsset
+		content    string
+		metaJSON   string
+		hasMeaning bool
+	}
+	prepImgs := make([]preparedImgChunk, 0, len(images))
+	var meaningfulTexts []string
+	var meaningfulIdxs []int
+	for _, img := range images {
 		if img.Caption == "" && img.OCRText == "" && img.PublicURL == "" {
 			continue
 		}
@@ -949,33 +961,49 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 		if img.OCRText != "" {
 			body = append(body, "图内文字："+img.OCRText)
 		}
-		if img.Caption == "" && img.OCRText == "" {
+		hasMeaning := img.Caption != "" || img.OCRText != ""
+		if !hasMeaning {
 			body = append(body, fmt.Sprintf("已从文档《%s》自动抽取并归档至对象存储（开启视觉 VLM 模型后可自动解析图表语义与文字）。", filename))
 		}
 		imgContent := strings.Join(body, "\n")
-		imgChunkID := "chk-img-" + uuid.NewString()[:6]
 		metaJSON, _ := json.Marshal(map[string]any{
 			"filename":   img.Filename,
 			"mime_type":  img.MimeType,
 			"image_url":  img.PublicURL,
 			"object_key": img.ObjectKey,
 		})
-		var vec []float32
-		if emb != nil {
-			if vs, err := emb.Embed(ctx, []string{imgContent}); err == nil && len(vs) == 1 && len(vs[0]) == 1024 {
-				vec = vs[0]
-			}
+		idx := len(prepImgs)
+		prepImgs = append(prepImgs, preparedImgChunk{
+			img:        img,
+			content:    imgContent,
+			metaJSON:   string(metaJSON),
+			hasMeaning: hasMeaning,
+		})
+		if hasMeaning {
+			meaningfulTexts = append(meaningfulTexts, imgContent)
+			meaningfulIdxs = append(meaningfulIdxs, idx)
 		}
+	}
+	imgVecByIdx := map[int][]float32{}
+	if emb != nil && len(meaningfulTexts) > 0 {
+		vecsMap, _ := embedBatchedSafe(ctx, emb, meaningfulTexts, 24)
+		for k, vec := range vecsMap {
+			imgVecByIdx[meaningfulIdxs[k]] = vec
+		}
+	}
+	for imgIdx, pi := range prepImgs {
+		imgChunkID := "chk-img-" + uuid.NewString()[:6]
+		vec := imgVecByIdx[imgIdx]
 		if len(vec) == 1024 {
 			_, _ = p.store.Pool.Exec(ctx, `
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, embedding, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::vector,$10::jsonb,TRUE)
-			`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+img.Filename, img.ObjectKey, img.PublicURL, imgContent, formatVector(vec), string(metaJSON))
+			`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, formatVector(vec), pi.metaJSON)
 		} else {
 			_, _ = p.store.Pool.Exec(ctx, `
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::jsonb,TRUE)
-			`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+img.Filename, img.ObjectKey, img.PublicURL, imgContent, string(metaJSON))
+			`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, pi.metaJSON)
 		}
 		inserted++
 	}

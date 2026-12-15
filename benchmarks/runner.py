@@ -111,8 +111,9 @@ class CorpDockClient:
                 "如果知识库中没有足够信息，请明确回答「知识库中未找到相关信息」。\n\n"
                 f"问题：{query}"
             )
+        session_id = f"bench-{uuid.uuid4().hex[:10]}"
         payload = {
-            "session_id": f"bench-{uuid.uuid4().hex[:10]}",
+            "session_id": session_id,
             "prompt": prompt,
             "scoped_kb_ids": [kb_id],
             "enable_web_search": False,
@@ -154,6 +155,11 @@ class CorpDockClient:
                         errs.append(ev.get("content") or str(ev))
         except Exception as e:
             errs.append(str(e))
+        finally:
+            try:
+                self.req_json("DELETE", f"/api/v1/sessions/{session_id}", timeout=10)
+            except Exception:
+                pass
         return {
             "reply": "\n".join(msgs).strip(),
             "citations": cits,

@@ -1,0 +1,109 @@
+{
+  "dataset_id": "complex_pdf_mineru_heavy",
+  "dataset_name": "重型多模态论文与图表演示文稿 MinerU 压测集 (37.3MB)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "description": "3 份真实高难多模态 PDF（24.07MB Meta Chameleon 混合模态论文 + 9.35MB MIMIC-IT/Otter 多图论文 + 3.85MB Earlybird 创投图表 PPT，共 37.3MB），精选自 MMLongBench-Doc 人工标注图文/图表/表格问答与拒答题，专门压测 MinerU Cloud 大体积上传、轮询、ZIP 下载与 18 图分层 VLM 解析链路",
+  "chunk_size": 750,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "2405.09818v1.pdf",
+      "file_path": ".cache/2405.09818v1.pdf"
+    },
+    {
+      "filename": "2306.05425v1.pdf",
+      "file_path": ".cache/2306.05425v1.pdf"
+    },
+    {
+      "filename": "earlybird-110722143746-phpapp02_95.pdf",
+      "file_path": ".cache/earlybird-110722143746-phpapp02_95.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "mh-01",
+      "query": "In the Chameleon paper (2405.09818v1.pdf), what do the green squares denote in Figure 1?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": ["text tokens", "text token"],
+      "answerable": true
+    },
+    {
+      "id": "mh-02",
+      "query": "In the Chameleon paper (2405.09818v1.pdf), does LLaMA-1 apply QK-Norm according to the architecture comparison?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": ["no", "not", "does not"],
+      "answerable": true
+    },
+    {
+      "id": "mh-03",
+      "query": "In the Chameleon paper (2405.09818v1.pdf), at approximately which training step does the loss spike occur when training without QK-Norm?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": ["150k", "150,000", "150000"],
+      "answerable": true
+    },
+    {
+      "id": "mh-04",
+      "query": "In the Chameleon paper (2405.09818v1.pdf), does LLaMA-3 apply QK-Norm according to the paper?",
+      "gold_docs": ["2405.09818v1.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "mh-05",
+      "query": "In the MIMIC-IT / Otter paper (2306.05425v1.pdf), what task is on the top of the planning branch of the task taxonomy tree?",
+      "gold_docs": ["2306.05425v1.pdf"],
+      "expected_answers": ["egocentric planning"],
+      "answerable": true
+    },
+    {
+      "id": "mh-06",
+      "query": "In the MIMIC-IT / Otter paper (2306.05425v1.pdf), what sport is shown in the visual examples of MIMIC-IT and Otter?",
+      "gold_docs": ["2306.05425v1.pdf"],
+      "expected_answers": ["soccer", "football"],
+      "answerable": true
+    },
+    {
+      "id": "mh-07",
+      "query": "In the MIMIC-IT / Otter paper (2306.05425v1.pdf), how many languages are shown in the in-context examples for the multi-lingual translation query?",
+      "gold_docs": ["2306.05425v1.pdf"],
+      "expected_answers": ["8", "eight"],
+      "answerable": true
+    },
+    {
+      "id": "mh-08",
+      "query": "In the MIMIC-IT / Otter paper (2306.05425v1.pdf), what task is on the top of the action branch of the tree?",
+      "gold_docs": ["2306.05425v1.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "mh-09",
+      "query": "In the Earlybird Venture Capital presentation (earlybird-110722143746-phpapp02_95.pdf), which two magazines' opinions are cited to illustrate the situation of German venture capital?",
+      "gold_docs": ["earlybird-110722143746-phpapp02_95.pdf"],
+      "expected_answers": ["The Economist", "TIME"],
+      "answerable": true
+    },
+    {
+      "id": "mh-10",
+      "query": "In the Earlybird Venture Capital presentation (earlybird-110722143746-phpapp02_95.pdf), which was greater at the time of the presentation: Europe IPO index value or US IPO index value?",
+      "gold_docs": ["earlybird-110722143746-phpapp02_95.pdf"],
+      "expected_answers": ["Europe"],
+      "answerable": true
+    },
+    {
+      "id": "mh-11",
+      "query": "In the Earlybird Venture Capital presentation (earlybird-110722143746-phpapp02_95.pdf), which newspaper's opinions are cited to illustrate the situation of Spain venture capital?",
+      "gold_docs": ["earlybird-110722143746-phpapp02_95.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "mh-12",
+      "query": "In the Earlybird Venture Capital presentation (earlybird-110722143746-phpapp02_95.pdf), which chart compares between China and Japan?",
+      "gold_docs": ["earlybird-110722143746-phpapp02_95.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

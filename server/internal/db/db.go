@@ -495,7 +495,7 @@ func (s *Store) SeedDefaults(ctx context.Context) error {
 		 WHERE chunking_config = '{}'::jsonb`,
 
 		`UPDATE knowledge_bases
-		 SET image_processing_config = '{"enabled":true,"pipeline":"smart_vlm_ocr","vlm_model_id":"","custom_prompt":"","max_images_per_doc":12}'::jsonb
+		 SET image_processing_config = '{"enabled":true,"pipeline":"smart_vlm_ocr","vlm_model_id":"","custom_prompt":"","max_images_per_doc":18}'::jsonb
 		 WHERE image_processing_config = '{}'::jsonb`,
 
 		`UPDATE knowledge_bases

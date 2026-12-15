@@ -254,6 +254,30 @@
       "core": true,
       "source": "MMLongBench-Doc (43.55MB GPT-4V 166p + 24.07MB Chameleon + 9.35MB + 3.85MB)",
       "notes": "总计 80.8MB 超大单文件多模态 PDF，极限压测 64MB 单文件上传、gRPC 大包解析与长文档检索问答"
+    },
+    {
+      "id": "complex_pdf_enterprise_manuals",
+      "name": "企业级长硬件手册与统计图表研报 PDF 评测集 (45.7MB · 300+页)",
+      "category": "complex_pdf_multimodal",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/complex_pdf_enterprise_manuals.json",
+      "cases": 12,
+      "core": true,
+      "source": "MMLongBench-Doc (ThinkPad T480 140p + Pew STEM 116p + Mi Phone 23.7MB)",
+      "notes": "总计 45.7MB 企业硬件手册与统计图表研报，检验百页级表格、硬件拆机图、统计图表与拒答能力"
+    },
+    {
+      "id": "complex_pdf_mineru_heavy",
+      "name": "重型多模态论文与图表演示文稿 MinerU 压测集 (37.3MB)",
+      "category": "complex_pdf_multimodal",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/complex_pdf_mineru_heavy.json",
+      "cases": 12,
+      "core": true,
+      "source": "MMLongBench-Doc (24.07MB Chameleon + 9.35MB MIMIC-IT + 3.85MB Earlybird VC Deck)",
+      "notes": "总计 37.3MB 高密图表/架构图多模态 PDF，专门检验 MinerU Cloud 大文件直连上传、轮询、ZIP 解压与 18 图分层 VLM 抽取"
     }
   ]
 }

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Button, Card, Empty, Modal, Select, Space, Statistic, Table, Tag } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
-import { ArrowRight, GitCompareArrows, RefreshCw } from 'lucide-react'
+import { ArrowRight, Download, GitCompareArrows, RefreshCw } from 'lucide-react'
 import { apiJSON } from '../lib/api'
+import { buildBenchmarkCompareMarkdown } from '../lib/benchmarkReport'
 import { SurfaceCard } from './ui'
 
 interface BenchmarkRunItem {
@@ -84,11 +85,26 @@ export function BenchmarkHistoryPanel() {
   const [loading, setLoading] = useState(false)
   const [embModels, setEmbModels] = useState<string[]>([])
   const [labels, setLabels] = useState<string[]>([])
-  const [compareDim, setCompareDim] = useState<'embedding' | 'label'>('label')
+  const [compareDim, setCompareDim] = useState<'embedding' | 'label'>('embedding')
+  const [compareMode, setCompareMode] = useState<'retrieval' | 'e2e' | 'all'>('retrieval')
   const [baseKey, setBaseKey] = useState('')
   const [targetKey, setTargetKey] = useState('')
   const [compareData, setCompareData] = useState<CompareMatrixResp | null>(null)
   const [detailRun, setDetailRun] = useState<BenchmarkRunItem | null>(null)
+  const [filterDataset, setFilterDataset] = useState<string>('')
+
+  function exportComparisonMarkdown() {
+    if (!compareData || !compareData.comparisons.length) return
+    const md = buildBenchmarkCompareMarkdown(compareData)
+    if (!md) return
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-benchmark-compare-${Date.now()}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   async function loadAll() {
     setLoading(true)
@@ -130,14 +146,15 @@ export function BenchmarkHistoryPanel() {
       setCompareData(null)
       return
     }
-    const qs =
+    const baseQs =
       compareDim === 'embedding'
         ? `base_embedding=${encodeURIComponent(baseKey)}&target_embedding=${encodeURIComponent(targetKey)}`
         : `base_label=${encodeURIComponent(baseKey)}&target_label=${encodeURIComponent(targetKey)}`
+    const qs = compareMode !== 'all' ? `${baseQs}&mode=${encodeURIComponent(compareMode)}` : baseQs
     apiJSON<CompareMatrixResp>(`/api/v1/benchmarks/compare?${qs}`)
       .then((res) => setCompareData(res))
       .catch(() => setCompareData(null))
-  }, [compareDim, baseKey, targetKey])
+  }, [compareDim, compareMode, baseKey, targetKey])
 
   async function openRunDetail(id: string) {
     try {
@@ -147,6 +164,8 @@ export function BenchmarkHistoryPanel() {
   }
 
   const uniqDatasets = new Set(runs.map((r) => r.dataset_id)).size
+  const datasetOptions = Array.from(new Set(runs.map((r) => r.dataset_id))).sort()
+  const filteredRuns = filterDataset ? runs.filter((r) => r.dataset_id === filterDataset) : runs
   const avgRecall = runs.length ? (runs.reduce((s, r) => s + r.recall_at_5, 0) / runs.length).toFixed(1) : '0.0'
 
   const compareCols: ColumnsType<CompareMatrixResp['comparisons'][number]> = [
@@ -322,9 +341,16 @@ export function BenchmarkHistoryPanel() {
           </span>
         }
         extra={
-          <Button size="small" icon={<RefreshCw className="h-3.5 w-3.5" />} loading={loading} onClick={loadAll}>
-            刷新数据库记录
-          </Button>
+          <Space size={8}>
+            {compareData && compareData.comparisons.length > 0 && (
+              <Button size="small" icon={<Download className="h-3.5 w-3.5" />} onClick={exportComparisonMarkdown}>
+                导出对比 Markdown
+              </Button>
+            )}
+            <Button size="small" icon={<RefreshCw className="h-3.5 w-3.5" />} loading={loading} onClick={loadAll}>
+              刷新数据库记录
+            </Button>
+          </Space>
         }
       >
         <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -333,13 +359,25 @@ export function BenchmarkHistoryPanel() {
             value={compareDim}
             onChange={(v) => {
               setCompareDim(v)
+              setCompareMode(v === 'embedding' ? 'retrieval' : 'all')
               setBaseKey('')
               setTargetKey('')
             }}
-            style={{ width: 140 }}
+            style={{ width: 168 }}
             options={[
               { value: 'embedding', label: '按 Embedding 对比' },
               { value: 'label', label: '按评测标签对比' },
+            ]}
+          />
+          <Select
+            size="small"
+            value={compareMode}
+            onChange={setCompareMode}
+            style={{ width: 150 }}
+            options={[
+              { value: 'retrieval', label: '同口径：纯检索' },
+              { value: 'e2e', label: '同口径：端到端问答' },
+              { value: 'all', label: '全部模式 (混合)' },
             ]}
           />
           <Select
@@ -394,13 +432,26 @@ export function BenchmarkHistoryPanel() {
         )}
       </SurfaceCard>
 
-      <SurfaceCard title="PostgreSQL 持久化基准评测记录（benchmarks/runner.py 自动入库）">
+      <SurfaceCard
+        title={`PostgreSQL 持久化基准评测记录（${filteredRuns.length}/${runs.length}）`}
+        extra={
+          <Select
+            size="small"
+            allowClear
+            placeholder="按数据集筛选"
+            value={filterDataset || undefined}
+            onChange={(v) => setFilterDataset(v || '')}
+            style={{ minWidth: 210 }}
+            options={datasetOptions.map((d) => ({ value: d, label: d }))}
+          />
+        }
+      >
         <Table
           rowKey="id"
           size="small"
           loading={loading}
           columns={runCols}
-          dataSource={runs}
+          dataSource={filteredRuns}
           pagination={{ pageSize: 12, showSizeChanger: false }}
         />
       </SurfaceCard>

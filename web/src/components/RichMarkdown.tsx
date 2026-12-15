@@ -275,7 +275,7 @@ export default function RichMarkdown({
       <div data-i18n-ignore="true" className="space-y-2.5 text-[14px] leading-[1.72] text-[#27272A]">
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkMath]}
-          rehypePlugins={[rehypeKatex]}
+          rehypePlugins={[[rehypeKatex, { strict: false, throwOnError: false }]]}
           components={{
             h1({ children }) {
               return (

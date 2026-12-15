@@ -199,21 +199,20 @@ func (p *PGKnowledgeEngine) IndexStructured(ctx context.Context, kbID, docID, fi
 	for i, c := range chunks {
 		texts[i] = c.Content
 	}
-	var vectors [][]float32
-	if emb := p.resolveEmbedding(ctx); emb != nil {
-		if vecs, err := emb.Embed(ctx, texts); err == nil && len(vecs) == len(chunks) {
-			vectors = vecs
-		}
+	kbCfg := p.LoadKBConfig(ctx, kbID)
+	vecMap := map[int][]float32{}
+	if emb := p.resolveEmbeddingForKB(ctx, kbCfg); emb != nil {
+		vecMap, _ = embedBatchedSafe(ctx, emb, texts, 24)
 	}
 
 	for i, c := range chunks {
 		chunkID := "chk-" + uuid.NewString()[:8]
 		metaJSON, _ := json.Marshal(c.Metadata)
-		if len(vectors) == len(chunks) && len(vectors[i]) == 1024 {
+		if vec, ok := vecMap[i]; ok && len(vec) == 1024 {
 			_, err := p.store.Pool.Exec(ctx, `
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, embedding, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,$6,$7::vector,$8::jsonb,TRUE)
-			`, chunkID, kbID, docID, i, c.HeadingPath, c.Content, formatVector(vectors[i]), string(metaJSON))
+			`, chunkID, kbID, docID, i, c.HeadingPath, c.Content, formatVector(vec), string(metaJSON))
 			if err != nil {
 				return err
 			}
@@ -272,11 +271,10 @@ func (p *PGKnowledgeEngine) ImportFAQ(ctx context.Context, kbID, filename string
 		return "", 0, err
 	}
 
-	var vectors [][]float32
-	if emb := p.resolveEmbedding(ctx); emb != nil {
-		if vecs, err := emb.Embed(ctx, texts); err == nil && len(vecs) == len(pairs) {
-			vectors = vecs
-		}
+	kbCfg := p.LoadKBConfig(ctx, kbID)
+	vecMap := map[int][]float32{}
+	if emb := p.resolveEmbeddingForKB(ctx, kbCfg); emb != nil {
+		vecMap, _ = embedBatchedSafe(ctx, emb, texts, 24)
 	}
 
 	for i, pr := range pairs {
@@ -288,11 +286,11 @@ func (p *PGKnowledgeEngine) ImportFAQ(ctx context.Context, kbID, filename string
 			"category": pr.Category,
 		})
 		hp := "FAQ: " + pr.Question
-		if len(vectors) == len(pairs) && len(vectors[i]) == 1024 {
+		if vec, ok := vecMap[i]; ok && len(vec) == 1024 {
 			_, err = p.store.Pool.Exec(ctx, `
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, embedding, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,$6,$7::vector,$8::jsonb,TRUE)
-			`, chunkID, kbID, docID, i, hp, texts[i], formatVector(vectors[i]), string(metaJSON))
+			`, chunkID, kbID, docID, i, hp, texts[i], formatVector(vec), string(metaJSON))
 		} else {
 			_, err = p.store.Pool.Exec(ctx, `
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled)
@@ -313,7 +311,15 @@ func (p *PGKnowledgeEngine) UpdateChunkContent(ctx context.Context, chunkID, con
 		_, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET enabled=$2 WHERE id=$1`, chunkID, enabled)
 		return err
 	}
-	if emb := p.resolveEmbedding(ctx); emb != nil {
+	var chunkKBID string
+	_ = p.store.Pool.QueryRow(ctx, `SELECT COALESCE(kb_id,'') FROM kb_chunks WHERE id=$1`, chunkID).Scan(&chunkKBID)
+	var emb core.EmbeddingProvider
+	if chunkKBID != "" {
+		emb = p.resolveEmbeddingForKB(ctx, p.LoadKBConfig(ctx, chunkKBID))
+	} else {
+		emb = p.resolveEmbedding(ctx)
+	}
+	if emb != nil {
 		if vecs, err := emb.Embed(ctx, []string{content}); err == nil && len(vecs) == 1 && len(vecs[0]) == 1024 {
 			_, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET content=$2, enabled=$3, embedding=$4::vector WHERE id=$1`,
 				chunkID, content, enabled, formatVector(vecs[0]))
@@ -336,7 +342,7 @@ func (p *PGKnowledgeEngine) ReindexKB(ctx context.Context, kbID string) (int, er
 	if emb == nil {
 		return 0, fmt.Errorf("未配置可用的 Embedding API Key")
 	}
-	q := `SELECT id, content FROM kb_chunks WHERE enabled=TRUE AND COALESCE(chunk_type,'text') <> 'parent'`
+	q := `SELECT id, content FROM kb_chunks WHERE enabled=TRUE AND COALESCE(chunk_type,'text') <> 'parent' AND NOT (COALESCE(chunk_type,'text')='image' AND content LIKE '%开启视觉 VLM 模型后可自动解析%')`
 	var args []any
 	if kbID != "" {
 		q += ` AND kb_id=$1`

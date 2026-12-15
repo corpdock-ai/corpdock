@@ -220,7 +220,7 @@ export default function KnowledgeBaseWizardModal({
   // 6. Image Processing (VLM)
   const [imgEnabled, setImgEnabled] = useState(true)
   const [imgPipeline, setImgPipeline] = useState('smart_vlm_ocr')
-  const [imgMaxPerDoc, setImgMaxPerDoc] = useState(12)
+  const [imgMaxPerDoc, setImgMaxPerDoc] = useState(18)
   const [imgCustomPrompt, setImgCustomPrompt] = useState('')
 
   // 7. Audio Processing (ASR)
@@ -325,7 +325,7 @@ export default function KnowledgeBaseWizardModal({
       const ic = initialKB.image_processing_config || {}
       setImgEnabled(ic.enabled !== false)
       setImgPipeline(ic.pipeline || 'smart_vlm_ocr')
-      setImgMaxPerDoc(ic.max_images_per_doc || 12)
+      setImgMaxPerDoc(ic.max_images_per_doc || 18)
       setImgCustomPrompt(ic.custom_prompt || '')
 
       const ac = initialKB.audio_processing_config || {}

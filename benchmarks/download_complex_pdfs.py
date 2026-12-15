@@ -60,6 +60,21 @@ PDF_SOURCES = [
         "title": "MMLongBench-Doc 微软 GPT-4V 166页超巨型论文 (43.55MB, 122+图表, 极限压力测试)",
         "url": f"{HF_MMLONG}/2309.17421v2.pdf",
     },
+    {
+        "filename": "t480_ug_en.pdf",
+        "title": "MMLongBench-Doc ThinkPad T480 140页硬件手册 (8.41MB, 端口示意表 + 拆机图 + 系统表)",
+        "url": f"{HF_MMLONG}/t480_ug_en.pdf",
+    },
+    {
+        "filename": "PS_2018.01.09_STEM_FINAL.pdf",
+        "title": "MMLongBench-Doc Pew Research STEM 116页统计图表报告 (13.63MB, 多系列统计图与跨页大表)",
+        "url": f"{HF_MMLONG}/PS_2018.01.09_STEM_FINAL.pdf",
+    },
+    {
+        "filename": "mi_phone.pdf",
+        "title": "MMLongBench-Doc Mi Phone 产品手册 (23.72MB, 硬件按键表 + 状态栏图标与功能图解)",
+        "url": f"{HF_MMLONG}/mi_phone.pdf",
+    },
 ]
 
 

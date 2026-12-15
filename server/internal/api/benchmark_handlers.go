@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -320,11 +321,21 @@ func (s *Server) handleCompareBenchmarkRuns(w http.ResponseWriter, r *http.Reque
 	targetEmb := strings.TrimSpace(q.Get("target_embedding"))
 	baseLabel := strings.TrimSpace(q.Get("base_label"))
 	targetLabel := strings.TrimSpace(q.Get("target_label"))
+	modeFilter := strings.TrimSpace(q.Get("mode"))
+	if modeFilter == "all" {
+		modeFilter = ""
+	}
 
 	loadLatestByFilter := func(col, val string) (map[string]BenchmarkRunRecord, error) {
 		res := map[string]BenchmarkRunRecord{}
 		if val == "" {
 			return res, nil
+		}
+		whereClause := fmt.Sprintf("WHERE %s=$1", col)
+		args := []any{val}
+		if modeFilter != "" {
+			whereClause += " AND COALESCE(metrics->>'mode', '')=$2"
+			args = append(args, modeFilter)
 		}
 		rows, err := s.store.Pool.Query(r.Context(), fmt.Sprintf(`
 			SELECT DISTINCT ON (dataset_id)
@@ -335,9 +346,9 @@ func (s *Server) handleCompareBenchmarkRuns(w http.ResponseWriter, r *http.Reque
 			       avg_latency_ms, p95_latency_ms, ingest_ms,
 			       metrics, '[]'::jsonb, notes, created_by, created_at
 			FROM benchmark_runs
-			WHERE %s=$1
+			%s
 			ORDER BY dataset_id, created_at DESC
-		`, col), val)
+		`, whereClause), args...)
 		if err != nil {
 			return nil, err
 		}
@@ -401,6 +412,11 @@ func (s *Server) handleCompareBenchmarkRuns(w http.ResponseWriter, r *http.Reque
 			"delta":        computeBenchmarkDelta(bRec, tRec),
 		})
 	}
+	sort.Slice(comparisons, func(i, j int) bool {
+		a, _ := comparisons[i]["dataset_id"].(string)
+		b, _ := comparisons[j]["dataset_id"].(string)
+		return a < b
+	})
 	summary := map[string]any{"matched_datasets": matched}
 	if matched > 0 {
 		n := float64(matched)

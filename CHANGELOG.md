@@ -8,6 +8,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **仓库内置标准化 RAG 与复杂 PDF 自动化评测体系（`benchmarks/` + `benchmark_runs` 持久化表 + 可视化对比面板）**：
+  - 新增数据库迁移 [`025_benchmark_runs.sql`](./server/internal/db/migrations/025_benchmark_runs.sql) 与 REST API [`benchmark_handlers.go`](./server/internal/api/benchmark_handlers.go)（`GET/POST/DELETE /api/v1/benchmarks/runs`、同口径 `mode=retrieval|e2e` 跨数据集 A/B 对比矩阵 `/compare`、汇总 `/summary`），支持模型/Embedding 切换前后长期留痕与量化复盘。
+  - 新增前端「工具箱 → 效果评测 → RAG / Embedding 基准对比历史 (DB)」[`BenchmarkHistoryPanel.tsx`](./web/src/components/BenchmarkHistoryPanel.tsx)（KPI 卡片、按 Embedding/标签 + 同口径模式筛选的确定性排序对比表、数据集筛选、一键导出对比 Markdown 报告 [`benchmarkReport.ts`](./web/src/lib/benchmarkReport.ts)）。
+  - 新增 [`benchmarks/`](./benchmarks/README.md) 可运行评测框架（24 套已注册评测集、13 套内置一键可跑，覆盖 7 套核心中英/表格/多跳/拒答基准 + 6 套最高 43.55 MB / 196 页复杂公式图表 PDF 基准，`make eval-list` / `eval-core` / `eval-compare` / `eval-download-pdfs`；E2E 运行完毕自动清理临时 `bench-*` 会话不污染对话栏）。
+
+### Changed
+- **默认向量模型兼容国产免费 `BAAI/bge-m3`（1024 维 · 8192 上下文）与多模态入库提速**：
+  - 修复硅基流动 `BAAI/bge-m3` 不接受显式 `dimensions` 参数及超 8192 token 报错问题，并在 `pg_knowledge.go`、`rag_v2_pipeline.go`、`rag_v8_weknora.go` 落地输入安全截断 + 二分容错分批向量化（`embedBatchedSafe`），同时支持按知识库维度路由 `resolveEmbeddingForKB` 与一键重算同步更新 `knowledge_bases.embedding_model`。
+  - 知识库默认每文档 VLM 抽图上限由 `12` 提升至 `18`，引入按文档位置分层抽图（`selectTopImagesForVLM`）、8 并发 RustFS 图片上传、VLM 描述就地回插正文图片下方（`injectInlineImageCaption`）及仅对含 VLM 描述的图文切片批量向量化（跳过无语义占位图，大图 PDF 入库提速显著）。
+  - `ImportFAQ` 与 `UpdateChunkContent` 全面切至知识库专属 Embedding 与 24 条分批容错向量化，消除超 64 条 FAQ 批量导入触发上游 batch 上限的问题。
+
+### Fixed
+- **超大型复杂 PDF 与 MinerU Cloud / KaTeX 全链路稳定性加固**：
+  - `markdown_normalize.go` 新增 `SanitizeExtractedPDFMarkdown`（清除 `pypdf` 控制字符、目录点线与重复页眉噪声）与 `ConvertHTMLTablesToMarkdown`（将 MinerU Cloud 复杂跨行/跨列 HTML `<table>` 100% 转为 GFM 表格）。
+  - `mineru_cloud.go` 加固大体积 PDF 上传超时（120s）、ZIP 下载上限（150 MB / 180s）与 HTTP/1.1 无压缩重试及 TLS 1.2 兜底；`multimodal_v2.go` 增加思考型 VLM 输出截断后的简洁降级重试。
+  - [`markdownMath.ts`](./web/src/lib/markdownMath.ts) 修复 MinerU 公式中 `\text{Gini_index}` 未转义下划线与 `\textbf{\mathrm{...}}` 导致的 KaTeX 渲染报错，并在 [`RichMarkdown.tsx`](./web/src/components/RichMarkdown.tsx) 开启 KaTeX `strict: false, throwOnError: false` 彻底消除中文数学公式控制台刷屏告警。
+  - `enterprise_handlers.go` 改用 `*float64` 保留模型显式 `0.0` 免费定价，防止免费国产模型单价被误写回默认收费值；`wma_handlers.go` 创建知识库时动态读取默认 Embedding 模型不再写死 `text-embedding-3-small`。
+
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
