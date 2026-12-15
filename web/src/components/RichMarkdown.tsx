@@ -1,4 +1,5 @@
 import { Children, ReactNode, Suspense, cloneElement, isValidElement, lazy, useMemo, useRef, useState } from 'react'
+import { Button, Spin, Tooltip } from 'antd'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -25,6 +26,7 @@ import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
 import { Check, Copy } from 'lucide-react'
 import ImageLightbox from './ImageLightbox'
+
 const MermaidDiagram = lazy(() => import('./MermaidDiagram'))
 
 hljs.registerLanguage('bash', bash)
@@ -85,27 +87,25 @@ export function HighlightedCodeBlock({ lang, code }: { lang: string; code: strin
   const label = (lang || '').trim() || 'code'
 
   return (
-    <div className="my-3 overflow-hidden rounded-[10px] border border-black/[0.08] bg-[#F7F8FA]">
-      <div className="flex items-center justify-between border-b border-black/[0.06] bg-[#F1F3F5] px-3.5 py-1.5 text-[11px] text-[#71717A]">
-        <span className="font-mono font-medium lowercase tracking-wide text-[#52525B]">{label}</span>
-        <button
-          type="button"
+    <div className="my-3 overflow-hidden rounded-lg border border-[#EAECEF] bg-[#F8F9FB]">
+      <div className="flex items-center justify-between border-b border-[#EAECEF] bg-[#F2F3F5]/70 px-3.5 py-1.5 text-[11px] text-[#646A73]">
+        <span className="font-mono font-medium lowercase tracking-wide text-[#4E5969]">{label}</span>
+        <Button
+          type="text"
+          size="small"
+          icon={copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
           onClick={() => {
             navigator.clipboard?.writeText(code)
             setCopied(true)
             setTimeout(() => setCopied(false), 1500)
           }}
-          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#52525B] transition hover:bg-black/[0.05] hover:text-[#18181B]"
+          className="h-6 px-2 text-[11px] text-[#4E5969]"
         >
-          {copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
           {copied ? '已复制' : '复制'}
-        </button>
+        </Button>
       </div>
-      <pre className="overflow-x-auto px-3.5 py-3 font-mono text-[12.5px] leading-[1.6]">
-        <code
-          className="chat-hljs"
-          dangerouslySetInnerHTML={{ __html: highlighted }}
-        />
+      <pre className="m-0 overflow-x-auto px-3.5 py-3 font-mono text-[12.5px] leading-[1.6]">
+        <code className="chat-hljs" dangerouslySetInnerHTML={{ __html: highlighted }} />
       </pre>
     </div>
   )
@@ -131,17 +131,19 @@ function CopyableMarkdownTable({ children }: { children?: ReactNode }) {
   }
 
   return (
-    <div className="group/tbl relative my-3 overflow-hidden rounded-[10px] border border-black/[0.08] bg-white">
-      <div className="flex items-center justify-end border-b border-black/[0.05] bg-[#FAFBFB] px-2.5 py-1 opacity-80 transition group-hover/tbl:opacity-100">
-        <button
-          type="button"
-          onClick={handleCopyTSV}
-          title="复制为表格数据（可直接粘贴至 Excel / 飞书表格）"
-          className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#52525B] transition hover:bg-black/[0.05] hover:text-[#18181B]"
-        >
-          {copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
-          {copied ? '已复制表格' : '复制表格'}
-        </button>
+    <div className="group/tbl relative my-3 overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
+      <div className="flex items-center justify-end border-b border-[#F2F3F5] bg-[#F8F9FB] px-2.5 py-1">
+        <Tooltip title="复制为表格数据（可直接粘贴至 Excel / 飞书表格）">
+          <Button
+            type="text"
+            size="small"
+            icon={copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
+            onClick={handleCopyTSV}
+            className="h-6 px-2 text-[11px] text-[#4E5969]"
+          >
+            {copied ? '已复制表格' : '复制表格'}
+          </Button>
+        </Tooltip>
       </div>
       <div className="overflow-x-auto">
         <table ref={tableRef} className="w-full border-collapse text-left text-[13px]">
@@ -204,27 +206,41 @@ export default function RichMarkdown({
         const meta = citationMap.get(tok.index)
         const isActive = activeCitationIndex === tok.index
         const snippet = meta?.content ? meta.content.replace(/\s+/g, ' ').slice(0, 96) : ''
-        const tooltip = meta
-          ? `[${tok.index}] ${meta.title}${meta.heading_path ? ` · ${meta.heading_path}` : ''}${snippet ? `\n${snippet}${meta.content && meta.content.length > 96 ? '…' : ''}` : ''}\n点击定位原文片段`
-          : `查看参考来源 [${tok.index}]`
+        const tooltipNode = meta ? (
+          <div className="max-w-xs space-y-1 text-[11px]">
+            <div className="font-medium">
+              [{tok.index}] {meta.title}
+              {meta.heading_path ? ` · ${meta.heading_path}` : ''}
+            </div>
+            {snippet && (
+              <div className="opacity-85">
+                {snippet}
+                {meta.content && meta.content.length > 96 ? '…' : ''}
+              </div>
+            )}
+            <div className="opacity-70">点击定位原文片段</div>
+          </div>
+        ) : (
+          `查看参考来源 [${tok.index}]`
+        )
         return (
-          <button
-            key={`cit-${tok.index}-${i}`}
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              onCitationClick?.(tok.index)
-            }}
-            title={tooltip}
-            aria-label={`定位参考来源 ${tok.index}${meta?.title ? `：${meta.title}` : ''}`}
-            className={`mx-[2px] inline-flex h-[18px] min-w-[18px] -translate-y-[1.5px] cursor-pointer items-center justify-center rounded-full px-1 align-baseline font-mono text-[10.5px] font-semibold leading-none transition ${
-              isActive
-                ? 'bg-[#0D9468] text-white ring-1 ring-[#0D9468] shadow-2xs'
-                : 'bg-[#EEF7F3] text-[#0B7A56] ring-1 ring-[#0D9468]/25 hover:bg-[#0D9468] hover:text-white hover:ring-[#0D9468]'
-            }`}
-          >
-            {tok.index}
-          </button>
+          <Tooltip key={`cit-${tok.index}-${i}`} title={tooltipNode}>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                onCitationClick?.(tok.index)
+              }}
+              aria-label={`定位参考来源 ${tok.index}${meta?.title ? `：${meta.title}` : ''}`}
+              className={`mx-[2px] inline-flex h-[18px] min-w-[18px] -translate-y-[1.5px] cursor-pointer items-center justify-center rounded-md border px-1 align-baseline font-mono text-[10.5px] font-semibold leading-none transition ${
+                isActive
+                  ? 'border-[#0D9468] bg-[#0D9468] text-white'
+                  : 'border-[#0D9468]/25 bg-[#EEF7F3] text-[#0B7A56] hover:border-[#0D9468] hover:bg-[#0D9468] hover:text-white'
+              }`}
+            >
+              {tok.index}
+            </button>
+          </Tooltip>
         )
       })
     }
@@ -235,7 +251,11 @@ export default function RichMarkdown({
       // Never touch code blocks, links, images, or KaTeX math
       if (
         typeof node.type === 'string' &&
-        (node.type === 'code' || node.type === 'pre' || node.type === 'a' || node.type === 'img' || node.type === 'button')
+        (node.type === 'code' ||
+          node.type === 'pre' ||
+          node.type === 'a' ||
+          node.type === 'img' ||
+          node.type === 'button')
       ) {
         return node
       }
@@ -252,28 +272,28 @@ export default function RichMarkdown({
 
   return (
     <>
-      <div data-i18n-ignore="true" className="space-y-2.5 text-[14.5px] leading-[1.7] text-[#27272A]">
+      <div data-i18n-ignore="true" className="space-y-2.5 text-[14px] leading-[1.72] text-[#27272A]">
         <ReactMarkdown
           remarkPlugins={[remarkGfm, remarkMath]}
           rehypePlugins={[rehypeKatex]}
           components={{
             h1({ children }) {
               return (
-                <h1 className="mt-5 mb-2.5 border-b border-black/[0.07] pb-1.5 text-[18px] font-semibold tracking-[-0.01em] text-[#18181B] first:mt-0">
+                <h1 className="mt-5 mb-2.5 border-b border-[#EAECEF] pb-1.5 text-[18px] font-semibold tracking-[-0.01em] text-[#1F2329] first:mt-0">
                   {renderWithCitations(children)}
                 </h1>
               )
             },
             h2({ children }) {
               return (
-                <h2 className="mt-4 mb-2 text-[16px] font-semibold tracking-[-0.01em] text-[#18181B] first:mt-0">
+                <h2 className="mt-4 mb-2 text-[16px] font-semibold tracking-[-0.01em] text-[#1F2329] first:mt-0">
                   {renderWithCitations(children)}
                 </h2>
               )
             },
             h3({ children }) {
               return (
-                <h3 className="mt-3.5 mb-1.5 text-[14.5px] font-semibold text-[#18181B] first:mt-0">
+                <h3 className="mt-3.5 mb-1.5 text-[14.5px] font-semibold text-[#1F2329] first:mt-0">
                   {renderWithCitations(children)}
                 </h3>
               )
@@ -286,10 +306,14 @@ export default function RichMarkdown({
               )
             },
             p({ children }) {
-              return <p className="my-2 leading-[1.72] text-[#27272A] first:mt-0 last:mb-0">{renderWithCitations(children)}</p>
+              return (
+                <p className="my-2 leading-[1.72] text-[#27272A] first:mt-0 last:mb-0">
+                  {renderWithCitations(children)}
+                </p>
+              )
             },
             strong({ children }) {
-              return <strong className="font-semibold text-[#18181B]">{renderWithCitations(children)}</strong>
+              return <strong className="font-semibold text-[#1F2329]">{renderWithCitations(children)}</strong>
             },
             em({ children }) {
               return <em className="italic">{renderWithCitations(children)}</em>
@@ -301,11 +325,11 @@ export default function RichMarkdown({
               return <ol className="my-2 list-decimal space-y-1.5 pl-5 text-[#27272A]">{children}</ol>
             },
             li({ children }) {
-              return <li className="leading-[1.68] marker:text-[#A1A1AA]">{renderWithCitations(children)}</li>
+              return <li className="leading-[1.68] marker:text-[#86909C]">{renderWithCitations(children)}</li>
             },
             blockquote({ children }) {
               return (
-                <blockquote className="my-3 rounded-r-lg border-l-[3px] border-[#D4D4D8] bg-[#FAFAFA] px-3.5 py-2 text-[13.5px] text-[#52525B]">
+                <blockquote className="my-3 rounded-r-md border-l-[3px] border-[#0D9468]/45 bg-[#F8F9FB] px-3.5 py-2 text-[13.5px] text-[#4E5969]">
                   {renderWithCitations(children)}
                 </blockquote>
               )
@@ -314,13 +338,21 @@ export default function RichMarkdown({
               return <CopyableMarkdownTable>{children}</CopyableMarkdownTable>
             },
             thead({ children }) {
-              return <thead className="border-b border-black/[0.07] bg-[#F8F9FA] text-[#52525B]">{children}</thead>
+              return <thead className="border-b border-[#EAECEF] bg-[#F8F9FB] text-[#4E5969]">{children}</thead>
             },
             th({ children }) {
-              return <th className="px-3.5 py-2 font-semibold whitespace-nowrap text-[#18181B]">{renderWithCitations(children)}</th>
+              return (
+                <th className="whitespace-nowrap px-3.5 py-2 font-semibold text-[#1F2329]">
+                  {renderWithCitations(children)}
+                </th>
+              )
             },
             td({ children }) {
-              return <td className="border-t border-black/[0.05] px-3.5 py-2 text-[#3F3F46]">{renderWithCitations(children)}</td>
+              return (
+                <td className="border-t border-[#F2F3F5] px-3.5 py-2 text-[#4E5969]">
+                  {renderWithCitations(children)}
+                </td>
+              )
             },
             a({ href, children }) {
               return (
@@ -343,20 +375,20 @@ export default function RichMarkdown({
                     if (onImageClick) onImageClick(src, alt)
                     else setLightboxImage({ src, alt })
                   }}
-                  className="group my-2.5 block max-w-[85%] overflow-hidden rounded-[10px] border border-black/[0.08] bg-[#F8F9FA] text-left transition hover:border-black/[0.16] hover:shadow-md"
+                  className="group my-2.5 block max-w-[85%] cursor-zoom-in overflow-hidden rounded-lg border border-[#EAECEF] bg-[#F8F9FB] p-0 text-left transition hover:border-[#0D9468]/40"
                   title="点击查看大图"
                 >
                   <img
                     src={src}
                     alt={alt || '图片'}
-                    className="max-h-[300px] w-auto max-w-full cursor-zoom-in object-contain transition-transform duration-200 group-hover:scale-[1.01]"
+                    className="max-h-[300px] w-auto max-w-full object-contain transition-transform duration-200 group-hover:scale-[1.01]"
                     loading="lazy"
                   />
                 </button>
               )
             },
             hr() {
-              return <hr className="my-4 border-black/[0.07]" />
+              return <hr className="my-4 border-0 border-t border-[#EAECEF]" />
             },
             pre({ children }) {
               return <>{children}</>
@@ -367,7 +399,14 @@ export default function RichMarkdown({
               const isBlock = Boolean(m) || str.includes('\n')
               if (m && m[1].toLowerCase() === 'mermaid') {
                 return (
-                  <Suspense fallback={<div className="my-2 rounded-lg bg-[#F8F9FA] px-3 py-2 text-xs text-[#86909C]">正在渲染图表...</div>}>
+                  <Suspense
+                    fallback={
+                      <div className="my-2 flex items-center gap-2 rounded-lg border border-[#EAECEF] bg-[#F8F9FB] px-3.5 py-2.5 text-xs text-[#646A73]">
+                        <Spin size="small" />
+                        <span>正在渲染图表...</span>
+                      </div>
+                    }
+                  >
                     <MermaidDiagram chart={str} />
                   </Suspense>
                 )
@@ -377,7 +416,7 @@ export default function RichMarkdown({
               }
               return (
                 <code
-                  className="rounded-[5px] bg-black/[0.055] px-1.5 py-0.5 font-mono text-[0.88em] text-[#18181B]"
+                  className="rounded-md bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[0.88em] text-[#1F2329]"
                   {...props}
                 >
                   {children}

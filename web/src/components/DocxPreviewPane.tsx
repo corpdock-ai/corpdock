@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Alert, Spin } from 'antd'
 
 interface DocxPreviewPaneProps {
   data: Blob | ArrayBuffer
@@ -46,16 +46,21 @@ export default function DocxPreviewPane({ data, filename }: DocxPreviewPaneProps
   }, [data])
 
   return (
-    <div className="relative h-full w-full overflow-auto bg-[#F4F5F7]">
+    <div className="relative h-full w-full overflow-auto bg-[#F5F6F8]">
       {loading && (
-        <div className="flex h-48 items-center justify-center gap-2 text-xs text-[#71717A]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#0D9468]" />
-          正在渲染文档{filename ? `：${filename}` : ''}...
+        <div className="flex h-48 items-center justify-center gap-2.5 text-xs text-[#646A73]">
+          <Spin size="small" />
+          <span>正在渲染文档{filename ? `：${filename}` : ''}...</span>
         </div>
       )}
       {error && (
-        <div className="m-6 rounded-xl border border-[#FEE2E2] bg-white p-5 text-center text-xs text-[#991B1B]">
-          Word 预览暂不可用（{error}），请点击右上角下载到本地查看。
+        <div className="p-6">
+          <Alert
+            type="error"
+            showIcon
+            title="Word 预览暂不可用"
+            description={`${error}，请点击右上角下载到本地查看。`}
+          />
         </div>
       )}
       <div ref={containerRef} className="docx-preview-stage min-h-full" />

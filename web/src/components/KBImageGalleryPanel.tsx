@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Button, Empty, Input, Modal, Space, Spin, Tag, Tooltip } from 'antd'
 import {
   ArrowUpRight,
   ChevronLeft,
@@ -7,17 +8,15 @@ import {
   Download,
   Eye,
   FileText,
-  Image as ImageIcon,
   RefreshCw,
   Search,
   Sparkles,
-  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
 import { apiJSON } from '../lib/api'
 import { paginateItems } from '../lib/pagination'
-import { Pagination } from './ui'
+import { FilterToolbar, Pagination } from './ui'
 
 interface GalleryItem {
   id: string
@@ -84,9 +83,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
   useEffect(() => {
     if (lightboxIdx === null) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setLightboxIdx(null)
-      } else if (e.key === 'ArrowLeft') {
+      if (e.key === 'ArrowLeft') {
         setLightboxIdx((i) => (i !== null && i > 0 ? i - 1 : i))
         setZoom(1)
       } else if (e.key === 'ArrowRight') {
@@ -99,80 +96,74 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
   }, [lightboxIdx, filtered.length])
 
   return (
-    <div className="space-y-4">
-      {/* Slim single-row gallery toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs text-[#71717A]">
-          <span className="font-semibold text-[#18181B]">图片画廊</span>
-          <span>·</span>
-          <span>{items.length} 张图表与插图</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]" />
-            <input
+    <div className="space-y-3">
+      <FilterToolbar
+        className="mb-0"
+        left={
+          <Space size={8}>
+            <span className="text-xs font-semibold text-[#1F2329]">图片画廊</span>
+            <Tag variant="filled" className="m-0 text-[11px]">
+              {items.length} 张图表与插图
+            </Tag>
+          </Space>
+        }
+        right={
+          <>
+            <Input
               id="kb-gallery-search"
               name="kb_gallery_search"
               aria-label="筛选图片说明或来源文档"
+              allowClear
               value={keyword}
               onChange={(e) => {
                 setKeyword(e.target.value)
                 setPage(1)
               }}
+              prefix={<Search className="h-3.5 w-3.5 text-[#8F959E]" />}
               placeholder="搜索文件名或图注..."
-              className="h-8 w-56 rounded-lg border border-black/[0.09] bg-white pl-8 pr-7 text-xs text-[#18181B] outline-none transition focus:border-[#0D9468]"
+              className="w-56"
             />
-            {keyword && (
-              <button
-                type="button"
-                aria-label="清空图片筛选"
-                onClick={() => {
-                  setKeyword('')
-                  setPage(1)
-                }}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#A1A1AA] hover:text-[#18181B]"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={loadImages}
-            title="刷新画廊"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.09] bg-white text-[#52525B] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
+            <Tooltip title="刷新画廊">
+              <Button
+                onClick={loadImages}
+                icon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
+              />
+            </Tooltip>
+          </>
+        }
+      />
 
       {loading ? (
-        <div className="rounded-2xl border border-black/[0.06] bg-white py-20 text-center text-xs text-[#8E95A2]">
-          正在加载图片画廊...
+        <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-[#EAECEF] bg-white py-16 text-xs text-[#646A73]">
+          <Spin />
+          <span>正在加载图片画廊...</span>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-black/[0.1] bg-white py-20 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F4F5F7] text-[#8E95A2]">
-            <ImageIcon className="h-5 w-5" />
-          </div>
-          <div className="mt-3 text-sm font-medium text-[#18181B]">
-            {items.length === 0 ? '暂无提取的图片与图表' : '没有匹配的图片'}
-          </div>
-          <p className="mt-1 text-xs text-[#8E95A2]">
-            上传带图表的 PDF、Word 或图片文件后，图片会自动归档于此并支持图文溯源。
-          </p>
+        <div className="rounded-lg border border-dashed border-[#EAECEF] bg-white py-14">
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              <div className="space-y-1">
+                <div className="text-xs font-medium text-[#1F2329]">
+                  {items.length === 0 ? '暂无提取的图片与图表' : '没有匹配的图片'}
+                </div>
+                <div className="text-[11px] text-[#8F959E]">
+                  上传带图表的 PDF、Word 或图片文件后，图片会自动归档于此并支持图文溯源。
+                </div>
+              </div>
+            }
+          />
         </div>
       ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="space-y-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {paged.items.map((it, idxOnPage) => {
               const caption = cleanGalleryCaption(it.caption)
               const globalIdx = (paged.page - 1) * paged.pageSize + idxOnPage
               return (
                 <div
                   key={it.id}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-black/[0.07] bg-white transition hover:border-[#0D9468]/40 hover:shadow-[0_6px_20px_rgba(16,24,40,0.06)]"
+                  className="group flex flex-col overflow-hidden rounded-lg border border-[#EAECEF] bg-white transition hover:border-[#0D9468]/45"
                 >
                   <button
                     type="button"
@@ -180,7 +171,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                       setZoom(1)
                       setLightboxIdx(globalIdx)
                     }}
-                    className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden bg-[#F7F8FA] p-3"
+                    className="relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden bg-[#F8F9FB] p-3"
                     title="点击查看大图与 VLM 完整视觉说明"
                   >
                     <img
@@ -189,38 +180,39 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                       width={640}
                       height={400}
                       loading="lazy"
-                      className="max-h-full max-w-full cursor-zoom-in rounded-lg object-contain transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="max-h-full max-w-full cursor-zoom-in rounded-md object-contain transition-transform duration-200 group-hover:scale-[1.03]"
                     />
-                    <span className="pointer-events-none absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[10.5px] font-medium text-white opacity-0 backdrop-blur-xs transition group-hover:opacity-100">
+                    <span className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/65 px-2 py-0.5 text-[10.5px] font-medium text-white opacity-0 transition group-hover:opacity-100">
                       <Eye className="h-3 w-3" />
                       图文详情
                     </span>
                   </button>
 
-                  <div className="flex flex-1 flex-col justify-between p-3.5 text-xs">
+                  <div className="flex flex-1 flex-col justify-between p-3 text-xs">
                     <div className="space-y-1.5">
-                      <div className="flex items-center gap-1.5 font-medium text-[#18181B]">
+                      <div className="flex items-center gap-1.5 font-medium text-[#1F2329]">
                         <FileText className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
                         <span className="truncate" title={it.filename}>
                           {it.filename}
                         </span>
                       </div>
                       {caption && (
-                        <p className="line-clamp-2 text-[11.5px] leading-relaxed text-[#52525B]">{caption}</p>
+                        <p className="m-0 line-clamp-2 text-[11.5px] leading-relaxed text-[#646A73]">{caption}</p>
                       )}
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between border-t border-black/[0.05] pt-2.5 text-[11px] text-[#8E95A2]">
+                    <div className="mt-2.5 flex items-center justify-between border-t border-[#F0F1F3] pt-2 text-[11px] text-[#8F959E]">
                       <span>{new Date(it.created_at).toLocaleDateString()}</span>
                       {onOpenDocument && it.document_id && (
-                        <button
-                          type="button"
+                        <Button
+                          type="link"
+                          size="small"
+                          className="h-auto px-0 text-[11px]"
                           onClick={() => onOpenDocument(it.document_id)}
-                          className="inline-flex items-center gap-0.5 font-medium text-[#0B7A56] transition hover:underline"
                         >
                           查看原文
-                          <ArrowUpRight className="h-3 w-3" />
-                        </button>
+                          <ArrowUpRight className="ml-0.5 inline h-3 w-3" />
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -230,7 +222,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
           </div>
 
           {filtered.length > 0 && (
-            <div className="overflow-hidden rounded-xl border border-black/[0.06] bg-white">
+            <div className="overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
               <Pagination
                 total={paged.total}
                 page={paged.page}
@@ -249,53 +241,54 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
         </div>
       )}
 
-      {/* Dual-Pane Gallery Lightbox: Original Zoomable Image + Full VLM Visual Caption & Source Jump */}
-      {activeItem && lightboxIdx !== null && (
-        <div
-          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-          onClick={() => setLightboxIdx(null)}
-        >
-          <div
-            className="grid max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl md:grid-cols-12"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* Dual-Pane Gallery Lightbox */}
+      <Modal
+        open={Boolean(activeItem && lightboxIdx !== null)}
+        onCancel={() => setLightboxIdx(null)}
+        footer={null}
+        destroyOnHidden
+        width={960}
+        styles={{ body: { padding: 0 } }}
+      >
+        {activeItem && lightboxIdx !== null && (
+          <div className="grid max-h-[85vh] overflow-hidden rounded-lg md:grid-cols-12">
             {/* Left: Dark zoomable canvas */}
-            <div className="relative flex min-h-[320px] flex-col items-center justify-center overflow-hidden bg-[#111827] p-4 md:col-span-7">
-              <div className="flex max-h-[74vh] w-full items-center justify-center overflow-auto">
+            <div className="relative flex min-h-[340px] flex-col items-center justify-center overflow-hidden bg-[#111827] p-4 md:col-span-7">
+              <div className="flex max-h-[70vh] w-full items-center justify-center overflow-auto">
                 <img
                   src={activeItem.image_url}
                   alt={activeItem.filename}
                   style={{ transform: `scale(${zoom})` }}
-                  className="max-h-[70vh] max-w-full rounded-lg object-contain transition-transform duration-150"
+                  className="max-h-[66vh] max-w-full rounded-md object-contain transition-transform duration-150"
                 />
               </div>
               {lightboxIdx > 0 && (
-                <button
-                  type="button"
+                <Button
+                  shape="circle"
+                  size="small"
                   aria-label="上一张图片"
+                  icon={<ChevronLeft className="h-4 w-4" />}
                   onClick={() => {
                     setLightboxIdx(lightboxIdx - 1)
                     setZoom(1)
                   }}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/55 p-2 text-white transition hover:bg-black/80"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
+                  className="absolute left-3 top-1/2 -translate-y-1/2 border-none bg-black/60 text-white hover:bg-black/80"
+                />
               )}
               {lightboxIdx < filtered.length - 1 && (
-                <button
-                  type="button"
+                <Button
+                  shape="circle"
+                  size="small"
                   aria-label="下一张图片"
+                  icon={<ChevronRight className="h-4 w-4" />}
                   onClick={() => {
                     setLightboxIdx(lightboxIdx + 1)
                     setZoom(1)
                   }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/55 p-2 text-white transition hover:bg-black/80"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
+                  className="absolute right-3 top-1/2 -translate-y-1/2 border-none bg-black/60 text-white hover:bg-black/80"
+                />
               )}
-              <div className="mt-3 flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1 text-[11px] text-white/90">
+              <div className="mt-3 flex items-center gap-1.5 rounded-md bg-black/65 px-2.5 py-1 text-[11px] text-white/90">
                 <button
                   type="button"
                   aria-label="缩小"
@@ -317,7 +310,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                 <a
                   href={activeItem.image_url}
                   download={activeItem.filename}
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-white/15"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-white/90 hover:bg-white/15"
                 >
                   <Download className="h-3 w-3" />
                   下载
@@ -329,29 +322,19 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
               </div>
             </div>
 
-            {/* Right: VLM Visual Explanation + Metadata + Jump to Source */}
-            <div className="flex max-h-[85vh] flex-col justify-between bg-white p-5 md:col-span-5">
+            {/* Right: VLM Visual Explanation + Metadata */}
+            <div className="flex max-h-[82vh] flex-col justify-between bg-white p-5 md:col-span-5">
               <div className="flex min-h-0 flex-1 flex-col">
-                <div className="flex items-start justify-between gap-2 border-b border-black/[0.06] pb-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-sm font-semibold text-[#18181B]">
-                      <FileText className="h-4 w-4 shrink-0 text-[#0D9468]" />
-                      <span className="truncate" title={activeItem.filename}>
-                        {activeItem.filename}
-                      </span>
-                    </div>
-                    {activeItem.heading_path && (
-                      <div className="mt-1 truncate text-[11px] text-[#71717A]">{activeItem.heading_path}</div>
-                    )}
+                <div className="border-b border-[#EAECEF] pb-3 pr-6">
+                  <div className="flex items-center gap-1.5 text-sm font-semibold text-[#1F2329]">
+                    <FileText className="h-4 w-4 shrink-0 text-[#0D9468]" />
+                    <span className="truncate" title={activeItem.filename}>
+                      {activeItem.filename}
+                    </span>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="关闭图片详情"
-                    onClick={() => setLightboxIdx(null)}
-                    className="rounded-lg p-1 text-[#71717A] hover:bg-black/[0.05] hover:text-[#18181B]"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+                  {activeItem.heading_path && (
+                    <div className="mt-1 truncate text-[11px] text-[#646A73]">{activeItem.heading_path}</div>
+                  )}
                 </div>
 
                 <div className="mt-3 flex min-h-0 flex-1 flex-col">
@@ -361,48 +344,47 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                       多模态视觉语义说明 (VLM / OCR)
                     </span>
                     {cleanGalleryCaption(activeItem.caption) && (
-                      <button
-                        type="button"
+                      <Button
+                        size="small"
+                        icon={<Copy className="h-3 w-3" />}
                         onClick={() => {
                           navigator.clipboard?.writeText(cleanGalleryCaption(activeItem.caption))
                           setCopiedId(activeItem.id)
                           setTimeout(() => setCopiedId(''), 1800)
                         }}
-                        className="inline-flex items-center gap-1 rounded-md border border-black/[0.08] px-2 py-0.5 text-[11px] text-[#52525B] hover:border-[#0D9468] hover:text-[#0B7A56]"
                       >
-                        <Copy className="h-3 w-3" />
                         {copiedId === activeItem.id ? '已复制' : '复制说明'}
-                      </button>
+                      </Button>
                     )}
                   </div>
-                  <div className="flex-1 overflow-y-auto rounded-xl border border-[#C5E6D8]/70 bg-[#F6FBF9]/70 p-3.5 text-xs leading-relaxed whitespace-pre-wrap text-[#27272A]">
+                  <div className="flex-1 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#EAECEF] bg-[#F8F9FB] p-3.5 text-xs leading-relaxed text-[#1F2329]">
                     {cleanGalleryCaption(activeItem.caption) ||
                       '（该图片尚未生成视觉说明；在知识库设置中启用图像处理 VLM 模型并重新解析即可自动补充图注。）'}
                   </div>
                 </div>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-black/[0.06] pt-3 text-[11px] text-[#71717A]">
+              <div className="mt-4 flex items-center justify-between border-t border-[#EAECEF] pt-3 text-[11px] text-[#646A73]">
                 <span>归档日期：{new Date(activeItem.created_at).toLocaleDateString()}</span>
                 {onOpenDocument && activeItem.document_id && (
-                  <button
-                    type="button"
+                  <Button
+                    type="primary"
+                    size="small"
                     onClick={() => {
                       const docId = activeItem.document_id
                       setLightboxIdx(null)
                       onOpenDocument(docId)
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0B7A56]"
                   >
                     打开原文预览
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </button>
+                    <ArrowUpRight className="ml-0.5 inline h-3.5 w-3.5" />
+                  </Button>
                 )}
               </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   )
 }

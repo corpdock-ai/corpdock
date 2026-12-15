@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert, Button, Card, Empty, Input, Progress, Tag, Tooltip } from 'antd'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -7,7 +8,6 @@ import {
   CheckCircle2,
   Code2,
   Database,
-  Loader2,
   Package,
   Search,
   ShieldCheck,
@@ -27,7 +27,7 @@ import {
   apiJSON,
 } from '../lib/api'
 import { DEFAULT_CREDITS_PER_USD, formatCredits, usdToCredits } from '../lib/credits'
-import { Pagination, SearchableSelect } from './ui'
+import { PageHeader, Pagination, SearchableSelect } from './ui'
 import { paginateItems } from '../lib/pagination'
 
 interface StarterPack {
@@ -73,7 +73,7 @@ function getPackVisual(dept: string) {
   if (s.includes('销') || s.includes('增') || s.includes('sale') || s.includes('市')) {
     return { bg: 'bg-[#EFF6FF]', text: 'text-[#2563EB]', icon: Briefcase }
   }
-  return { bg: 'bg-[#F4F4F5]', text: 'text-[#3F3F46]', icon: Code2 }
+  return { bg: 'bg-[#F4F5F7]', text: 'text-[#4E5969]', icon: Code2 }
 }
 
 export default function EmployeePortalPage({
@@ -232,154 +232,158 @@ export default function EmployeePortalPage({
   const usingFallbackSkills = explicitFeatured.length === 0 && shownFeatured.length > 0
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-8 px-6 py-6 sm:px-8">
-      {/* Clean Borderless Header (Linear × LobeChat Discover — DESIGN_SYSTEM.md §4.2) */}
-      <header className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">应用广场</h1>
-            <p className="text-[13px] text-[#71717A]">
-              选择常用助手、精选技能或快捷指令，直接开始处理日常工作。
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {isAdmin && onOpenExecutive && (
-              <button
-                type="button"
-                onClick={onOpenExecutive}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#27272A] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
-              >
-                <TrendingUp className="h-3.5 w-3.5 text-[#0D9468]" />
-                经营驾驶舱
-              </button>
-            )}
-            <div className="w-44">
-              <SearchableSelect
-                ariaLabel="按部门筛选应用"
-                value={deptFilter}
-                onChange={setDeptFilter}
-                placeholder="全部部门"
-                options={departments.map((d) => ({
-                  value: d.id,
-                  label: d.name,
-                }))}
-              />
-            </div>
-            <div className="relative w-full sm:w-60">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9CA3AF]" />
-              <input
+    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-5 sm:px-8">
+      {/* Unified Single-Row App Hub Header */}
+      <div className="space-y-3">
+        <PageHeader
+          className="mb-0"
+          title="应用广场"
+          subtitle="选择常用助手、精选技能或快捷指令，直接开始处理日常工作。"
+          extra={
+            <>
+              {isAdmin && onOpenExecutive && (
+                <Button
+                  icon={<TrendingUp className="h-3.5 w-3.5 text-[#0D9468]" />}
+                  onClick={onOpenExecutive}
+                >
+                  经营驾驶舱
+                </Button>
+              )}
+              <div className="w-44">
+                <SearchableSelect
+                  ariaLabel="按部门筛选应用"
+                  value={deptFilter}
+                  onChange={setDeptFilter}
+                  placeholder="全部部门"
+                  options={departments.map((d) => ({
+                    value: d.id,
+                    label: d.name,
+                  }))}
+                />
+              </div>
+              <Input
                 id="portal-search"
                 name="portal_search"
                 aria-label="搜索助手或应用"
+                allowClear
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
+                prefix={<Search className="h-3.5 w-3.5 text-[#8F959E]" />}
                 placeholder="搜索助手或应用..."
-                className="h-9 w-full rounded-xl border border-black/[0.08] bg-white pl-8.5 pr-3 text-[12.5px] text-[#18181B] placeholder:text-[#9CA3AF] shadow-2xs transition focus:border-[#0D9468] focus:outline-none"
+                className="w-full sm:w-56"
               />
-            </div>
-          </div>
-        </div>
+            </>
+          }
+        />
 
-        {/* Sleek Borderless Personal Quota Strip */}
+        {/* Compact Personal Quota Strip */}
         {myUsage && (() => {
           const rate = (myUsage as any).credits_per_usd || DEFAULT_CREDITS_PER_USD
           const usedCr = usdToCredits(myUsage.used_budget_usd, rate)
           const budgetCr = usdToCredits(myUsage.monthly_budget_usd, rate)
           const remCr = usdToCredits(myUsage.remaining_usd, rate)
+          const pct = Math.min(100, Math.max(0, Math.round(myUsage.usage_pct)))
+          const strokeColor =
+            myUsage.usage_pct >= 85
+              ? '#EF4444'
+              : myUsage.usage_pct >= 65
+                ? '#F59E0B'
+                : '#0D9468'
           return (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F7F8FA] px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#EAECEF] bg-white px-4 py-2.5 text-xs">
               <div className="flex flex-wrap items-center gap-3.5">
-                <span className="font-medium text-[#3F3F46]">
+                <span className="font-medium text-[#1F2329]">
                   本月个人额度
-                  <span className="ml-2 font-mono font-semibold tabular-nums text-[#18181B]">
+                  <span className="ml-2 font-mono font-semibold tabular-nums text-[#1F2329]">
                     {formatCredits(usedCr)} / {formatCredits(budgetCr)} 积分
                   </span>
                 </span>
-                <div className="h-1.5 w-28 overflow-hidden rounded-full bg-black/[0.07]">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      myUsage.usage_pct >= 85
-                        ? 'bg-rose-500'
-                        : myUsage.usage_pct >= 65
-                          ? 'bg-amber-500'
-                          : 'bg-[#0D9468]'
-                    }`}
-                    style={{ width: `${Math.min(100, Math.max(3, myUsage.usage_pct))}%` }}
+                <div className="w-32">
+                  <Progress
+                    percent={pct}
+                    showInfo={false}
+                    size="small"
+                    strokeColor={strokeColor}
+                    railColor="#EEF0F3"
                   />
                 </div>
-                <span className="flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-[#71717A]">
+                <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-[#646A73]">
                   <span className="whitespace-nowrap">{`剩余 ${formatCredits(remCr, { withUnit: true })}`}</span>
                   <span>·</span>
                   <span className="whitespace-nowrap">{`近 30 天共提问 ${myUsage.queries_30d} 次`}</span>
                 </span>
                 {myUsage.pending_quota_requests > 0 && (
-                  <span className="rounded-full bg-amber-100/80 px-2 py-0.5 text-[10.5px] font-medium text-amber-800">
+                  <Tag variant="filled" color="gold" className="m-0">
                     {myUsage.pending_quota_requests} 条提额待审批
-                  </span>
+                  </Tag>
                 )}
               </div>
               {onOpenQuotaSettings && (
-                <button
-                  type="button"
+                <Button
+                  type="link"
+                  size="small"
                   onClick={onOpenQuotaSettings}
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-[#0B7A56] transition hover:text-[#085E42]"
+                  className="px-0 text-xs font-medium"
                 >
-                  {myUsage.usage_pct >= 75 ? '额度紧张 · 申请提额' : '个人额度与提额'}
-                  <ArrowRight className="h-3 w-3" />
-                </button>
+                  <span className="inline-flex items-center gap-1">
+                    {myUsage.usage_pct >= 75 ? '额度紧张 · 申请提额' : '个人额度与提额'}
+                    <ArrowRight className="h-3 w-3" />
+                  </span>
+                </Button>
               )}
             </div>
           )
         })()}
-      </header>
+      </div>
 
-      {/* Published Agents Marketplace (LobeChat Tactile Cards) */}
-      <section className="space-y-3.5">
+      {/* Published Agents Marketplace (3-col Crisp AntD Card Grid) */}
+      <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#18181B]">
+            <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
               可用助手
-              <span className="ml-1.5 font-normal text-[#8E95A2]">{visibleAgents.length}</span>
+              <span className="ml-1.5 text-xs font-normal text-[#8F959E]">{visibleAgents.length}</span>
             </h2>
             {favAgentIds.length > 0 && (
-              <button
-                type="button"
+              <Button
+                size="small"
+                type={onlyFavAgents ? 'primary' : 'default'}
+                ghost={onlyFavAgents}
                 onClick={() => setOnlyFavAgents((v) => !v)}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
-                  onlyFavAgents
-                    ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                    : 'bg-[#F4F5F7] text-[#52525B] hover:bg-[#EAECEF]'
-                }`}
+                icon={
+                  <Star
+                    className={`h-3 w-3 ${onlyFavAgents ? 'fill-[#0D9468] text-[#0D9468]' : 'fill-amber-400 text-amber-400'}`}
+                  />
+                }
               >
-                <Star className={`h-3 w-3 ${onlyFavAgents ? 'fill-[#0D9468] text-[#0D9468]' : 'fill-amber-400 text-amber-400'}`} />
                 已收藏 ({favAgentIds.length})
-              </button>
+              </Button>
             )}
           </div>
-          <span className="text-[12px] text-[#8E95A2]">点击星标置顶常用助手，点击卡片立即对话</span>
+          <span className="text-xs text-[#8F959E]">点击星标置顶常用助手，点击卡片立即对话</span>
         </div>
 
         {visibleAgents.length === 0 ? (
-          <div className="cd-card p-6">
+          <Card variant="outlined" className="border-[#EAECEF]">
             <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="max-w-2xl space-y-1.5">
-                <h3 className="text-[15px] font-semibold text-[#18181B]">
+              <div className="max-w-2xl space-y-1">
+                <h3 className="m-0 text-[15px] font-semibold text-[#1F2329]">
                   直接开始使用通用办公助手
                 </h3>
-                <p className="text-[13px] leading-relaxed text-[#71717A]">
+                <p className="m-0 text-[13px] leading-relaxed text-[#646A73]">
                   已自动关联本部门可见的 {kbs.length} 个知识库与团队文档，可直接查询资料、分析表格与整理文档。
                 </p>
               </div>
-              <button
-                type="button"
+              <Button
+                type="primary"
                 onClick={() => onLaunchChat({})}
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
+                icon={<ArrowRight className="h-3.5 w-3.5" />}
+                iconPlacement="end"
               >
                 开始对话
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             </div>
-            <div className="mt-5 grid gap-2.5 sm:grid-cols-3">
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
               {[
                 '查询公司最新差旅住宿上限、餐补及审批流要求（附原文出处）',
                 '检索团队文档中的核心制度并整理一页速查清单',
@@ -389,14 +393,14 @@ export default function EmployeePortalPage({
                   key={sp}
                   type="button"
                   onClick={() => onLaunchChat({ prompt: sp })}
-                  className="group flex items-center justify-between gap-2 rounded-xl bg-[#F7F8FA] px-3.5 py-3 text-left text-[12.5px] text-[#52525B] transition hover:bg-[#EEF7F3]/70 hover:text-[#0B7A56]"
+                  className="group flex items-center justify-between gap-2 rounded-md bg-[#F8F9FB] px-3.5 py-2.5 text-left text-xs text-[#4E5969] transition hover:bg-[#EDF7F3] hover:text-[#0D9468]"
                 >
                   <span className="line-clamp-2">{sp}</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 opacity-40 transition group-hover:opacity-100" />
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 opacity-45 transition group-hover:opacity-100" />
                 </button>
               ))}
             </div>
-          </div>
+          </Card>
         ) : (() => {
           const pagedAgents = paginateItems(visibleAgents, agentsPage, 9)
           return (
@@ -406,32 +410,41 @@ export default function EmployeePortalPage({
                   const isFav = favAgentIds.includes(a.id)
                   const avatarBg = a.avatar_color || '#0D9468'
                   return (
-                    <div
+                    <Card
                       key={a.id}
+                      variant="outlined"
+                      hoverable
                       onClick={() => onLaunchChat({ agentId: a.id })}
-                      className="cd-card-interactive group flex cursor-pointer flex-col justify-between p-5"
+                      className="group h-full border-[#EAECEF] transition-colors hover:border-[#0D9468]/45"
+                      styles={{
+                        body: {
+                          padding: 16,
+                          height: '100%',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                        },
+                      }}
                     >
-                      <div className="space-y-3.5">
-                        <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2.5">
                           <div className="flex min-w-0 items-center gap-3">
                             <div
-                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[15px] font-bold text-white shadow-xs"
-                              style={{
-                                background: `linear-gradient(135deg, ${avatarBg}, ${avatarBg}dd)`,
-                              }}
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
+                              style={{ backgroundColor: avatarBg }}
                             >
                               {a.name.slice(0, 1)}
                             </div>
                             <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <h3 className="truncate text-[14.5px] font-semibold text-[#18181B] group-hover:text-[#0B7A56] transition-colors">
+                              <div className="flex items-center gap-1.5">
+                                <h3 className="m-0 truncate text-[14px] font-semibold text-[#1F2329] transition-colors group-hover:text-[#0D9468]">
                                   {a.name}
                                 </h3>
-                                <span className="shrink-0 rounded-md bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10px] text-[#71717A]">
+                                <Tag variant="filled" className="m-0 font-mono text-[10px] leading-4">
                                   {a.version}
-                                </span>
+                                </Tag>
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-[#8E95A2]">
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11.5px] text-[#8F959E]">
                                 <span className="whitespace-nowrap">{`已服务 ${a.session_count} 次会话`}</span>
                                 {(a.kb_ids || []).length > 0 && (
                                   <>
@@ -442,25 +455,28 @@ export default function EmployeePortalPage({
                               </div>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              toggleFavAgent(a.id)
-                            }}
-                            aria-label={isFav ? `取消收藏 ${a.name}` : `收藏并置顶 ${a.name}`}
-                            title={isFav ? '取消置顶收藏' : '星标置顶常用助手'}
-                            className="rounded-lg p-1.5 text-[#A1A1AA] transition hover:bg-[#F4F5F7] hover:text-amber-500"
-                          >
-                            <Star className={`h-4 w-4 ${isFav ? 'fill-amber-400 text-amber-400' : ''}`} />
-                          </button>
+                          <Tooltip title={isFav ? '取消置顶收藏' : '星标置顶常用助手'}>
+                            <Button
+                              type="text"
+                              size="small"
+                              aria-label={isFav ? `取消收藏 ${a.name}` : `收藏并置顶 ${a.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                toggleFavAgent(a.id)
+                              }}
+                              icon={
+                                <Star
+                                  className={`h-4 w-4 ${isFav ? 'fill-amber-400 text-amber-400' : 'text-[#A1A7B3]'}`}
+                                />
+                              }
+                            />
+                          </Tooltip>
                         </div>
 
-                        <p className="line-clamp-2 min-h-[38px] text-[12.5px] leading-relaxed text-[#52525B]">
+                        <p className="m-0 line-clamp-2 min-h-[36px] text-xs leading-relaxed text-[#646A73]">
                           {a.description || '企业专属智能体，支持知识库检索与任务执行。'}
                         </p>
 
-                        {/* Quick starter prompts (subtle borderless chips) */}
                         {(a.starter_prompts || []).length > 0 && (
                           <div className="space-y-1.5">
                             {a.starter_prompts.slice(0, 2).map((sp, i) => (
@@ -471,7 +487,7 @@ export default function EmployeePortalPage({
                                   e.stopPropagation()
                                   onLaunchChat({ agentId: a.id, prompt: sp })
                                 }}
-                                className="flex w-full items-center justify-between gap-2 rounded-lg bg-[#F7F8FA] px-2.5 py-1.5 text-left text-[11.5px] text-[#52525B] transition hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
+                                className="flex w-full items-center justify-between gap-2 rounded-md bg-[#F8F9FB] px-2.5 py-1.5 text-left text-[11.5px] text-[#4E5969] transition hover:bg-[#EDF7F3] hover:text-[#0D9468]"
                               >
                                 <span className="truncate">{sp}</span>
                                 <ArrowUpRight className="h-3 w-3 shrink-0 opacity-45" />
@@ -481,33 +497,32 @@ export default function EmployeePortalPage({
                         )}
                       </div>
 
-                      {/* Quiet Single-Row Footer (no screaming green brick) */}
-                      <div className="mt-4 flex items-center justify-between border-t border-black/[0.05] pt-3">
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#71717A]">
+                      <div className="mt-4 flex items-center justify-between border-t border-[#F0F2F5] pt-3">
+                        <div className="flex items-center gap-1.5 text-[11px] text-[#646A73]">
                           {a.sandbox_enabled && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F5F7] px-2 py-0.5 text-[#52525B]">
+                            <Tag variant="filled" className="m-0 inline-flex items-center gap-1 text-[11px]">
                               <Terminal className="h-3 w-3 text-[#0D9468]" />
                               隔离沙箱
-                            </span>
+                            </Tag>
                           )}
                           {(a.skill_ids || []).length > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-[#F4F5F7] px-2 py-0.5 text-[#52525B]">
+                            <Tag variant="filled" className="m-0 text-[11px]">
                               {a.skill_ids.length} 技能
-                            </span>
+                            </Tag>
                           )}
                           {!a.sandbox_enabled && (a.skill_ids || []).length === 0 && (
-                            <span className="inline-flex items-center gap-1 text-[#8E95A2]">
+                            <span className="inline-flex items-center gap-1 text-[#8F959E]">
                               <Bot className="h-3 w-3" />
                               通用对话
                             </span>
                           )}
                         </div>
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#F4F5F7] px-2.5 py-1 text-[12px] font-medium text-[#27272A] transition group-hover:bg-[#0D9468] group-hover:text-white">
+                        <span className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#0D9468] transition group-hover:bg-[#EDF7F3]">
                           立即对话
                           <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
                         </span>
                       </div>
-                    </div>
+                    </Card>
                   )
                 })}
               </div>
@@ -528,24 +543,26 @@ export default function EmployeePortalPage({
         })()}
       </section>
 
-      {/* One-Click Department Starter Packs (Calm Squircle Cards — NO 4 solid green bricks) */}
+      {/* One-Click Department Starter Packs (Restrained Enterprise Cards) */}
       {starterPacks.length > 0 && (
-        <section className="space-y-3.5">
+        <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#18181B]">
+            <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
               部门开箱包
-              <span className="ml-2 text-[12px] font-normal text-[#8E95A2]">
+              <span className="ml-2 text-xs font-normal text-[#8F959E]">
                 1 键配齐助手 + 快捷指令
               </span>
             </h2>
-            <span className="text-[12px] text-[#8E95A2]">
+            <span className="text-xs text-[#8F959E]">
               专为 100 人以下团队打造，免写提示词直接启用
             </span>
           </div>
           {packToast && (
-            <div className="rounded-xl bg-[#EEF7F3] px-4 py-2.5 text-[12.5px] font-medium text-[#0B7A56]">
-              {packToast}
-            </div>
+            <Alert
+              type={packToast.startsWith('启用失败') ? 'error' : 'success'}
+              showIcon
+              title={packToast}
+            />
           )}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {starterPacks.map((pk) => {
@@ -553,83 +570,91 @@ export default function EmployeePortalPage({
               const vis = getPackVisual(pk.department)
               const PackIcon = vis.icon
               return (
-                <div
+                <Card
                   key={pk.id}
-                  className="cd-card-interactive flex flex-col justify-between p-4"
+                  variant="outlined"
+                  className="h-full border-[#EAECEF]"
+                  styles={{
+                    body: {
+                      padding: 16,
+                      height: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                    },
+                  }}
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${vis.bg} ${vis.text}`}>
+                      <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${vis.bg} ${vis.text}`}>
                         <PackIcon className="h-[18px] w-[18px]" />
                       </div>
                       {pk.installed ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2.5 py-0.5 text-[11px] font-medium text-[#0B7A56]">
+                        <Tag variant="filled" color="success" className="m-0 inline-flex items-center gap-1">
                           <CheckCircle2 className="h-3 w-3" />
                           已启用
-                        </span>
+                        </Tag>
                       ) : (
-                        <span className="text-[11px] font-medium text-[#8E95A2]">{pk.department}</span>
+                        <Tag variant="filled" className="m-0 text-[11px]">
+                          {pk.department}
+                        </Tag>
                       )}
                     </div>
 
                     <div>
-                      <h3 className="text-[14px] font-semibold text-[#18181B]">{pk.name}</h3>
-                      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-[#71717A]">
+                      <h3 className="m-0 text-[14px] font-semibold text-[#1F2329]">{pk.name}</h3>
+                      <p className="mt-1 mb-0 line-clamp-2 text-xs leading-relaxed text-[#646A73]">
                         {pk.tagline}
                       </p>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#71717A]">
-                      <span className="rounded-md bg-[#F4F5F7] px-2 py-0.5 text-[#52525B]">{pk.agent_name}</span>
-                      <span className="rounded-md bg-[#F4F5F7] px-2 py-0.5 font-mono text-[#52525B]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Tag variant="filled" className="m-0 text-[11px]">
+                        {pk.agent_name}
+                      </Tag>
+                      <Tag variant="filled" className="m-0 font-mono text-[11px]">
                         /{pk.command_name}
-                      </span>
+                      </Tag>
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-2">
+                  <div className="mt-4 border-t border-[#F0F2F5] pt-3">
                     {pk.installed && matchedAgent ? (
-                      <button
-                        type="button"
+                      <Button
+                        block
+                        size="small"
+                        type="default"
                         onClick={() => onLaunchChat({ agentId: matchedAgent.id })}
-                        className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-xl bg-[#EEF7F3] text-[12.5px] font-medium text-[#0B7A56] transition hover:bg-[#DFF2E9]"
+                        icon={<ArrowRight className="h-3.5 w-3.5" />}
+                        iconPlacement="end"
+                        className="border-[#0D9468]/35 text-[#0D9468]"
                       >
                         立即对话
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
+                      </Button>
                     ) : isAdmin ? (
-                      <button
-                        type="button"
-                        disabled={installingId === pk.id}
+                      <Button
+                        block
+                        size="small"
+                        loading={installingId === pk.id}
                         onClick={() => installPack(pk)}
-                        className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-xl border border-black/[0.09] bg-[#FAFAFB] text-[12.5px] font-medium text-[#18181B] transition hover:border-[#0D9468]/45 hover:bg-[#EEF7F3] hover:text-[#0B7A56] disabled:opacity-60"
+                        icon={<Package className="h-3.5 w-3.5" />}
                       >
-                        {installingId === pk.id ? (
-                          <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            启用中...
-                          </>
-                        ) : (
-                          <>
-                            <Package className="h-3.5 w-3.5 opacity-65" />
-                            一键启用
-                          </>
-                        )}
-                      </button>
+                        {installingId === pk.id ? '启用中...' : '一键启用'}
+                      </Button>
                     ) : (
-                      <div className="rounded-xl bg-[#F7F8FA] py-1.5 text-center text-[11.5px] text-[#8E95A2]">
+                      <div className="rounded-md bg-[#F8F9FB] py-1 text-center text-xs text-[#8F959E]">
                         联系部门主管启用
                       </div>
                     )}
                   </div>
-                </div>
+                </Card>
               )
             })}
           </div>
         </section>
       )}
 
-      {/* Team Shared Prompt Presets Section (Borderless Cards, No Matryoshka Nesting) */}
+      {/* Team Shared Prompt Presets Section */}
       {(() => {
         const kw = keyword.trim().toLowerCase()
         const visiblePresets = teamPresets.filter((tp) => {
@@ -648,19 +673,20 @@ export default function EmployeePortalPage({
         if (visiblePresets.length === 0) return null
         const pagedPresets = paginateItems(visiblePresets, presetsPage, 6)
         return (
-          <section className="space-y-3.5">
+          <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#18181B]">
+              <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
                 团队共享提问模板
-                <span className="ml-1.5 font-normal text-[#8E95A2]">{visiblePresets.length}</span>
+                <span className="ml-1.5 text-xs font-normal text-[#8F959E]">{visiblePresets.length}</span>
               </h2>
-              <span className="text-[12px] text-[#8E95A2]">点击即用，沉淀团队最佳实践</span>
+              <span className="text-xs text-[#8F959E]">点击即用，沉淀团队最佳实践</span>
             </div>
             <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
               {pagedPresets.items.map((tp) => (
-                <button
+                <Card
                   key={tp.id}
-                  type="button"
+                  variant="outlined"
+                  hoverable
                   onClick={() => {
                     apiJSON(`/api/v1/prompt-presets/${encodeURIComponent(tp.id)}/use`, { method: 'POST' }).catch(() => {})
                     onLaunchChat({
@@ -668,29 +694,40 @@ export default function EmployeePortalPage({
                       prompt: tp.prompt,
                     })
                   }}
-                  className="cd-card-interactive group flex flex-col justify-between p-4 text-left"
+                  className="group h-full border-[#EAECEF] hover:border-[#0D9468]/45"
+                  styles={{
+                    body: {
+                      padding: 16,
+                      height: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                    },
+                  }}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[13.5px] font-semibold text-[#18181B] group-hover:text-[#0B7A56] transition-colors">
+                      <span className="truncate text-[13.5px] font-semibold text-[#1F2329] transition-colors group-hover:text-[#0D9468]">
                         {tp.title}
                       </span>
-                      <span className="shrink-0 rounded-full bg-[#F4F5F7] px-2 py-0.5 text-[10.5px] font-medium text-[#52525B]">
+                      <Tag variant="filled" className="m-0 shrink-0 text-[11px]">
                         {tp.category || '常用'}
-                      </span>
+                      </Tag>
                     </div>
-                    <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-[#71717A]">{tp.prompt}</p>
+                    <p className="mt-1.5 mb-0 line-clamp-2 text-xs leading-relaxed text-[#646A73]">
+                      {tp.prompt}
+                    </p>
                   </div>
-                  <div className="mt-3 flex items-center justify-between text-[11px] text-[#8E95A2]">
+                  <div className="mt-3 flex items-center justify-between border-t border-[#F0F2F5] pt-2.5 text-[11px] text-[#8F959E]">
                     <span>
                       {tp.scope === 'all' ? '全员共享' : '部门专属'}
                       {tp.creator_name ? ` · ${tp.creator_name}` : ''}
                     </span>
-                    <span className="font-medium text-[#52525B] group-hover:text-[#0B7A56]">
+                    <span className="font-medium text-[#4E5969] group-hover:text-[#0D9468]">
                       已用 {tp.usage_count || 0} 次 →
                     </span>
                   </div>
-                </button>
+                </Card>
               ))}
             </div>
             {pagedPresets.totalPages > 1 && (
@@ -709,106 +746,139 @@ export default function EmployeePortalPage({
         )
       })()}
 
-      {/* Featured Skills & Slash Commands 2-Column Clean Hairline Lists */}
+      {/* Featured Skills & Slash Commands 2-Column Clean Discovery Lists */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Featured Skills */}
         <section className="min-w-0 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#18181B]">
+            <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
               精选企业技能
-              <span className="ml-1.5 font-normal text-[#8E95A2]">
+              <span className="ml-1.5 text-xs font-normal text-[#8F959E]">
                 {usingFallbackSkills ? `${shownFeatured.length} 项推荐可用` : `${shownFeatured.length} 项精选`}
               </span>
             </h2>
           </div>
-          <div className="cd-card divide-y divide-black/[0.05] overflow-hidden">
-            {shownFeatured.map((sk: any) => (
-              <div
-                key={sk.id}
-                className="group flex min-w-0 items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-[#FAFAFB]"
-              >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F3FF] text-[#7C3AED]">
-                    <Sparkles className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-[13px] font-semibold text-[#18181B]">{sk.name}</span>
-                      <span className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10.5px] text-[#71717A]">
-                        @{sk.slug}
-                      </span>
-                      {sk.require_approval && (
-                        <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700">
-                          需人工确认
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 truncate text-[12px] text-[#71717A]">{sk.description}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onLaunchChat({
-                      agentId: agents[0]?.id,
-                      skillSlug: sk.slug,
-                      prompt: `请严格按企业技能「${sk.name}」执行任务：`,
-                    })
-                  }
-                  className="shrink-0 rounded-lg bg-[#F4F5F7] px-3 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#0D9468] hover:text-white"
-                >
-                  带此技能对话
-                </button>
+          <Card
+            variant="outlined"
+            className="border-[#EAECEF]"
+            styles={{ body: { padding: 0 } }}
+          >
+            {shownFeatured.length === 0 ? (
+              <div className="py-8">
+                <Empty description="暂无可用企业技能" />
               </div>
-            ))}
-          </div>
+            ) : (
+              <div className="divide-y divide-[#F0F2F5]">
+                {shownFeatured.map((sk: any) => (
+                  <div
+                    key={sk.id}
+                    className="group flex min-w-0 items-center justify-between gap-3 px-4 py-3 transition hover:bg-[#F8F9FB]"
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#F5F3FF] text-[#7C3AED]">
+                        <Sparkles className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-[13px] font-semibold text-[#1F2329]">
+                            {sk.name}
+                          </span>
+                          <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
+                            @{sk.slug}
+                          </Tag>
+                          {sk.require_approval && (
+                            <Tag variant="filled" color="gold" className="m-0 text-[10.5px]">
+                              需人工确认
+                            </Tag>
+                          )}
+                        </div>
+                        <p className="mt-0.5 mb-0 truncate text-xs text-[#646A73]">{sk.description}</p>
+                      </div>
+                    </div>
+                    <Button
+                      size="small"
+                      onClick={() =>
+                        onLaunchChat({
+                          agentId: agents[0]?.id,
+                          skillSlug: sk.slug,
+                          prompt: `请严格按企业技能「${sk.name}」执行任务：`,
+                        })
+                      }
+                    >
+                      带此技能对话
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
         </section>
 
         {/* Enterprise Slash Commands */}
         <section className="min-w-0 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-[14.5px] font-semibold tracking-[-0.01em] text-[#18181B]">
+            <h2 className="m-0 text-[15px] font-semibold text-[#1F2329]">
               团队快捷指令
-              <span className="ml-1.5 font-normal text-[#8E95A2]">{commands.length} 条可用</span>
+              <span className="ml-1.5 text-xs font-normal text-[#8F959E]">{commands.length} 条可用</span>
             </h2>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {commands.map((cmd) => (
-              <button
-                key={cmd.id}
-                type="button"
-                onClick={() =>
-                  onLaunchChat({
-                    agentId: agents[0]?.id,
-                    prompt: cmd.prompt_template,
-                    kbIds: cmd.kb_ids,
-                  })
-                }
-                className="cd-card-interactive group flex flex-col items-start justify-between p-4 text-left"
-              >
-                <div className="w-full">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#EEF7F3] px-2 py-0.5 font-mono text-[12px] font-semibold text-[#0B7A56]">
-                      <Slash className="h-3 w-3" />
-                      {cmd.name}
-                    </span>
-                    <ArrowUpRight className="h-3.5 w-3.5 text-[#9CA3AF] opacity-0 transition group-hover:opacity-100" />
+          {commands.length === 0 ? (
+            <Card variant="outlined" className="border-[#EAECEF]">
+              <Empty description="暂无团队快捷指令" />
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {commands.map((cmd) => (
+                <Card
+                  key={cmd.id}
+                  variant="outlined"
+                  hoverable
+                  onClick={() =>
+                    onLaunchChat({
+                      agentId: agents[0]?.id,
+                      prompt: cmd.prompt_template,
+                      kbIds: cmd.kb_ids,
+                    })
+                  }
+                  className="group h-full border-[#EAECEF] hover:border-[#0D9468]/45"
+                  styles={{
+                    body: {
+                      padding: 14,
+                      height: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'space-between',
+                    },
+                  }}
+                >
+                  <div className="w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <Tag
+                        variant="filled"
+                        color="green"
+                        className="m-0 inline-flex items-center gap-1 font-mono text-xs font-semibold"
+                      >
+                        <Slash className="h-3 w-3" />
+                        {cmd.name}
+                      </Tag>
+                      <ArrowUpRight className="h-3.5 w-3.5 text-[#8F959E] opacity-0 transition group-hover:opacity-100" />
+                    </div>
+                    <p className="mt-2 mb-0 line-clamp-2 text-xs leading-relaxed text-[#4E5969]">
+                      {cmd.description || cmd.prompt_template}
+                    </p>
                   </div>
-                  <p className="mt-2 line-clamp-2 text-[12px] leading-relaxed text-[#52525B]">
-                    {cmd.description || cmd.prompt_template}
-                  </p>
-                </div>
-                {cmd.kb_ids?.length > 0 && (
-                  <span className="mt-3 flex w-full min-w-0 items-center gap-1.5 text-[11px] text-[#8E95A2]">
-                    <Database className="h-3 w-3 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">
-                      {cmd.kb_ids.map((id) => kbs.find((k) => k.id === id)?.name || id).join(', ')}
-                    </span>
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
+                  {cmd.kb_ids?.length > 0 && (
+                    <div className="mt-3 flex w-full min-w-0 items-center gap-1.5 text-[11px] text-[#8F959E]">
+                      <Database className="h-3 w-3 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">
+                        {cmd.kb_ids.map((id) => kbs.find((k) => k.id === id)?.name || id).join(', ')}
+                      </span>
+                    </div>
+                  )}
+                </Card>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Card, Empty, Space, Tag } from 'antd'
 import { AlertCircle, BookOpen, GitBranch, Link2, Sparkles } from 'lucide-react'
 import { WikiPageItem } from '../lib/api'
 
@@ -46,7 +47,7 @@ export default function WikiBacklinkGraph({
 
     const inDeg = new Map<string, number>()
     const outDeg = new Map<string, number>()
-    const brokenMap = new Map<string, string>() // brokenId -> rawTitle
+    const brokenMap = new Map<string, string>()
     const edgeSet = new Set<string>()
     const edgeList: GraphEdge[] = []
 
@@ -83,7 +84,6 @@ export default function WikiBacklinkGraph({
     const cx = W / 2
     const cy = H / 2
 
-    // Sort pages so hub/overview lands in center, connected in inner ring, orphans in outer ring
     const ranked = [...pages].sort((a, b) => {
       const aOverview = a.slug === 'overview' || a.page_type === 'overview' ? 100 : 0
       const bOverview = b.slug === 'overview' || b.page_type === 'overview' ? 100 : 0
@@ -104,7 +104,6 @@ export default function WikiBacklinkGraph({
       }
     }
 
-    // Center hub node
     if (connected.length > 0) {
       const hub = connected[0]
       nodeList.push({
@@ -122,7 +121,6 @@ export default function WikiBacklinkGraph({
       })
     }
 
-    // Inner ring for remaining connected nodes
     const inner = connected.slice(1)
     inner.forEach((p, idx) => {
       const angle = (2 * Math.PI * idx) / Math.max(1, inner.length) - Math.PI / 2
@@ -143,7 +141,6 @@ export default function WikiBacklinkGraph({
       })
     })
 
-    // Outer ring for orphans + broken targets
     const outerItems: Array<{ kind: 'orphan'; p: WikiPageItem } | { kind: 'broken'; id: string; title: string }> = [
       ...orphans.map((p) => ({ kind: 'orphan' as const, p })),
       ...Array.from(brokenMap.entries()).map(([id, title]) => ({ kind: 'broken' as const, id, title })),
@@ -207,41 +204,51 @@ export default function WikiBacklinkGraph({
 
   if (pages.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] py-20 text-xs text-[#86909C]">
-        <GitBranch className="mb-2 h-6 w-6 opacity-50" />
-        当前空间暂无 Wiki 页面，请先点击右上角「一键生成 / 刷新 Wiki」构建双链知识网络。
-      </div>
+      <Card variant="outlined" className="border-[#EAECEF] shadow-none">
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description="当前空间暂无 Wiki 页面，请先点击右上角「一键生成 / 刷新 Wiki」构建双链知识网络。"
+        />
+      </Card>
     )
   }
 
   return (
-    <div className="space-y-3">
-      {/* Legend & Metrics Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAECEF] bg-[#FAFAFB] px-3.5 py-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-3 text-[#4E5969]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#0D9468]" />
-            核心 / 当前页 ({stats.totalPages})
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#0F766E]/70" />
-            已联通 ({stats.totalLinks} 条双链)
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-            孤立页 ({stats.orphanCount})
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-full border border-dashed border-rose-500 bg-rose-100" />
-            待补齐断链 ({stats.brokenCount})
-          </span>
+    <Card
+      variant="outlined"
+      size="small"
+      className="border-[#EAECEF] shadow-none"
+      styles={{ body: { padding: 0 } }}
+      title={
+        <div className="flex flex-wrap items-center justify-between gap-2 py-0.5 text-xs font-normal">
+          <Space size={12} wrap>
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#1F2329]">
+              <GitBranch className="h-3.5 w-3.5 text-[#0D9468]" />
+              双链知识图谱
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[#4E5969]">
+              <span className="h-2 w-2 rounded-full bg-[#0D9468]" />
+              页面 {stats.totalPages}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[#4E5969]">
+              <span className="h-2 w-2 rounded-full bg-[#0F766E]/70" />
+              已联通 {stats.totalLinks} 条双链
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[#4E5969]">
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              孤立页 {stats.orphanCount}
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[#4E5969]">
+              <span className="h-2 w-2 rounded-full border border-dashed border-rose-500 bg-rose-100" />
+              待补齐断链 {stats.brokenCount}
+            </span>
+          </Space>
+          <span className="text-[11px] text-[#8F959E]">点击节点跳转阅读 · 点击红色虚线断链一键新建</span>
         </div>
-        <span className="text-[10px] text-[#86909C]">点击节点跳转阅读 · 点击红色虚线断链一键新建</span>
-      </div>
-
-      {/* Interactive SVG Canvas */}
-      <div className="relative overflow-hidden rounded-xl border border-[#EAECEF] bg-gradient-to-b from-[#FCFDFD] to-[#F5F9F7]">
-        <svg viewBox="0 0 760 460" className="h-[430px] w-full select-none">
+      }
+    >
+      <div className="relative overflow-hidden bg-[#FAFBFD]">
+        <svg viewBox="0 0 760 460" className="h-[440px] w-full select-none">
           <defs>
             <marker id="wiki-arrow" viewBox="0 0 10 10" refX="22" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
               <path d="M 0 1 L 10 5 L 0 9 z" fill="#9CA3AF" />
@@ -254,7 +261,6 @@ export default function WikiBacklinkGraph({
             </marker>
           </defs>
 
-          {/* Edges */}
           {edges.map((e, i) => {
             const src = nodeMap.get(e.from)
             const dst = nodeMap.get(e.to)
@@ -282,7 +288,6 @@ export default function WikiBacklinkGraph({
             )
           })}
 
-          {/* Nodes */}
           {nodes.map((n) => {
             const isSelected = n.id === activePageId
             const isHovered = n.id === hoveredId
@@ -304,7 +309,7 @@ export default function WikiBacklinkGraph({
                 : n.isOrphan
                   ? '#D97706'
                   : '#0D9468'
-            const textFill = isSelected || (!n.isBroken && !n.isOrphan && deg >= 3) ? '#FFFFFF' : '#1D2129'
+            const textFill = isSelected || (!n.isBroken && !n.isOrphan && deg >= 3) ? '#FFFFFF' : '#1F2329'
             const shortTitle = n.title.length > 12 ? n.title.slice(0, 11) + '…' : n.title
 
             return (
@@ -336,13 +341,7 @@ export default function WikiBacklinkGraph({
                   strokeWidth={isSelected ? 2.5 : 1.5}
                   strokeDasharray={n.isBroken ? '3 2' : undefined}
                 />
-                <text
-                  textAnchor="middle"
-                  dy="0.35em"
-                  fontSize={9}
-                  fontWeight={600}
-                  fill={textFill}
-                >
+                <text textAnchor="middle" dy="0.35em" fontSize={9} fontWeight={600} fill={textFill}>
                   {n.isBroken ? '?' : `v${n.revision}`}
                 </text>
                 <text
@@ -350,7 +349,7 @@ export default function WikiBacklinkGraph({
                   y={r + 14}
                   fontSize={10.5}
                   fontWeight={isSelected || isHovered ? 700 : 500}
-                  fill={n.isBroken ? '#BE123C' : '#1D2129'}
+                  fill={n.isBroken ? '#BE123C' : '#1F2329'}
                 >
                   {shortTitle}
                 </text>
@@ -359,9 +358,8 @@ export default function WikiBacklinkGraph({
           })}
         </svg>
 
-        {/* Bottom-left live inspector badge */}
         {hoveredNode && (
-          <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-2.5 rounded-lg border border-[#EAECEF] bg-white/95 px-3 py-2 text-[11px] shadow-xs backdrop-blur-xs">
+          <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-2.5 rounded-lg border border-[#EAECEF] bg-white/95 px-3 py-2 text-[11px] shadow-xs">
             {hoveredNode.isBroken ? (
               <AlertCircle className="h-4 w-4 text-rose-500" />
             ) : hoveredNode.isOrphan ? (
@@ -370,22 +368,30 @@ export default function WikiBacklinkGraph({
               <BookOpen className="h-4 w-4 text-[#0D9468]" />
             )}
             <div>
-              <div className="font-semibold text-[#1D2129]">
-                {hoveredNode.title}
-                {hoveredNode.isBroken && <span className="ml-1.5 text-[10px] font-normal text-rose-600">（断裂双链 · 点击一键补建）</span>}
+              <div className="flex items-center gap-1.5 font-semibold text-[#1F2329]">
+                <span>{hoveredNode.title}</span>
+                {hoveredNode.isBroken && (
+                  <Tag color="error" variant="filled" className="m-0 text-[10px]">
+                    断链 · 点击补建
+                  </Tag>
+                )}
+                {hoveredNode.isOrphan && (
+                  <Tag color="warning" variant="filled" className="m-0 text-[10px]">
+                    孤立节点
+                  </Tag>
+                )}
               </div>
-              <div className="flex items-center gap-2 text-[10px] text-[#86909C]">
+              <div className="mt-0.5 flex items-center gap-2 text-[10.5px] text-[#646A73]">
                 <span className="inline-flex items-center gap-0.5">
                   <Link2 className="h-2.5 w-2.5" />
                   入链 {hoveredNode.inDegree} · 出链 {hoveredNode.outDegree}
                 </span>
                 {!hoveredNode.isBroken && <span>· 版本 v{hoveredNode.revision}</span>}
-                {hoveredNode.isOrphan && <span className="text-amber-700">· 孤立节点，建议在总览页补充双链</span>}
               </div>
             </div>
           </div>
         )}
       </div>
-    </div>
+    </Card>
   )
 }

@@ -1,14 +1,27 @@
 import { useEffect, useState } from 'react'
 import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Divider,
+  Drawer,
+  Empty,
+  Input,
+  InputNumber,
+  Space,
+  Tabs,
+  Tag,
+  Tooltip,
+} from 'antd'
+import {
   CheckCircle2,
   Clock,
   Download,
   RefreshCw,
   Search,
   ShieldAlert,
-  ShieldCheck,
   SlidersHorizontal,
-  X,
   XCircle,
 } from 'lucide-react'
 import { apiJSON, downloadWithAuth } from '../lib/api'
@@ -113,7 +126,10 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
       const res = await apiJSON<{ items: ApprovalRecord[]; pending_count?: number }>('/api/v1/approvals')
       const list = res.items || []
       setItems(list)
-      const pCnt = typeof res.pending_count === 'number' ? res.pending_count : list.filter((x) => x.status === 'pending').length
+      const pCnt =
+        typeof res.pending_count === 'number'
+          ? res.pending_count
+          : list.filter((x) => x.status === 'pending').length
       onUpdatedCount(pCnt)
     } catch (e: any) {
       notify(e?.message || '加载审批队列失败')
@@ -133,18 +149,6 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
       setPolicyOpen(false)
     }
   }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
 
   async function batchDecide(approved: boolean) {
     if (selectedIds.length === 0) return
@@ -200,7 +204,11 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
         method: 'POST',
         body: JSON.stringify({ approved, review_note: reviewNote }),
       })
-      notify(approved ? `已批准执行「${ap.tool_name}」，结果已同步通知三端群机器人` : `已拒绝「${ap.tool_name}」，操作已拦截并写入审计日志`)
+      notify(
+        approved
+          ? `已批准执行「${ap.tool_name}」，结果已同步通知三端群机器人`
+          : `已拒绝「${ap.tool_name}」，操作已拦截并写入审计日志`,
+      )
       setNotesById((prev) => {
         const next = { ...prev }
         delete next[ap.id]
@@ -214,16 +222,18 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
     }
   }
 
-  if (!open) return null
-
   const pendingItems = items.filter((a) => a.status === 'pending')
-  const overduePendingCount = pendingItems.filter((a) => formatWaitSLA(a.created_at, policy.sla_warning_minutes).urgent).length
+  const overduePendingCount = pendingItems.filter(
+    (a) => formatWaitSLA(a.created_at, policy.sla_warning_minutes).urgent,
+  ).length
+
   const resolveBucket = (a: ApprovalRecord): 'skill' | 'builtin_tool' | 'mcp' | 'quota' => {
     if (a.tool_name === 'quota_topup_request' || a.approval_kind === 'quota_topup') return 'quota'
     if (a.approval_kind === 'skill') return 'skill'
     if (a.approval_kind === 'builtin_tool') return 'builtin_tool'
     return 'mcp'
   }
+
   const baseList = filter === 'pending' ? pendingItems : items
   const kindCounts = {
     all: baseList.length,
@@ -232,6 +242,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
     mcp: baseList.filter((a) => resolveBucket(a) === 'mcp').length,
     quota: baseList.filter((a) => resolveBucket(a) === 'quota').length,
   }
+
   const q = searchQ.trim().toLowerCase()
   const visible = baseList.filter((a) => {
     if (kindFilter !== 'all' && resolveBucket(a) !== kindFilter) return false
@@ -301,311 +312,307 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
     }
   }
 
+  const staleIds = pendingItems
+    .filter((x) => Date.now() - new Date(x.created_at).getTime() >= 24 * 3600 * 1000)
+    .map((x) => x.id)
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[1px]"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
-      <div className="flex h-full w-full max-w-lg flex-col border-l border-[#EAECEF] bg-white shadow-2xl">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#EAECEF] px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0B7A56]">
-              <ShieldAlert className="h-4 w-4" />
+    <Drawer
+      open={open}
+      onClose={onClose}
+      size={560}
+      destroyOnHidden
+      title={
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-[#0B7A56]">
+            <ShieldAlert className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[14px] font-semibold text-[#1F2329]">
+              <span>待审批操作收件箱</span>
+              {pendingItems.length > 0 && (
+                <Tag color="warning" variant="filled" className="m-0 text-[11px]">
+                  {pendingItems.length} 待批
+                </Tag>
+              )}
             </div>
-            <div>
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#1D2129]">
-                <span>待审批操作收件箱</span>
-                {pendingItems.length > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                    {pendingItems.length} 待批
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-[#86909C]">
-                来自 Web / 飞书 / 钉钉 / 企微 的高危工具写操作均在此集中审批与留痕
-              </p>
+            <div className="truncate text-[11px] font-normal text-[#646A73]">
+              来自 Web / 飞书 / 钉钉 / 企微 的高危工具写操作均在此集中审批与留痕
             </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setPolicyOpen((v) => !v)}
-              className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                policyOpen
-                  ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
-                  : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]'
-              }`}
-              title="配置企业高危操作审批规则与 SLA 超时预警"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-              策略矩阵
-            </button>
-            <button
-              type="button"
-              onClick={exportApprovalsCSV}
-              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#EAECEF] bg-white px-2 py-1 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
-              title="导出全部审批台账 CSV（合规留痕）"
-            >
-              <Download className="h-3.5 w-3.5 shrink-0" />
-              导出台账
-            </button>
-            <button
-              type="button"
-              onClick={loadApprovals}
-              className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
-              title="刷新审批列表"
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              type="button"
-              aria-label="关闭审批抽屉"
-              title="关闭"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         </div>
-
-        {/* SLA Overdue Escalation Banner */}
-        {overduePendingCount > 0 && (
-          <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-[11.5px] text-amber-900">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <Clock className="h-3.5 w-3.5 text-amber-600" />
-              当前有 <strong>{overduePendingCount}</strong> 条审批已等待超过 {policy.sla_warning_minutes} 分钟 SLA 预警线，请尽快核准或驳回。
+      }
+      extra={
+        <Space size={6}>
+          <Tooltip title="配置企业高危操作审批规则与 SLA 超时预警">
+            <Button
+              size="small"
+              type={policyOpen ? 'primary' : 'default'}
+              icon={<SlidersHorizontal className="h-3.5 w-3.5" />}
+              onClick={() => setPolicyOpen((v) => !v)}
+            >
+              策略矩阵
+            </Button>
+          </Tooltip>
+          <Tooltip title="导出全部审批台账 CSV（合规留痕）">
+            <Button size="small" icon={<Download className="h-3.5 w-3.5" />} onClick={exportApprovalsCSV}>
+              导出台账
+            </Button>
+          </Tooltip>
+          <Tooltip title="刷新审批列表">
+            <Button
+              size="small"
+              type="text"
+              aria-label="刷新审批列表"
+              icon={<RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />}
+              onClick={loadApprovals}
+            />
+          </Tooltip>
+        </Space>
+      }
+      styles={{
+        header: { padding: '14px 20px', borderBottom: '1px solid #EAECEF' },
+        body: { padding: 0, display: 'flex', flexDirection: 'column', background: '#F5F6F8' },
+      }}
+    >
+      {/* SLA Overdue Escalation Banner */}
+      {overduePendingCount > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          banner
+          title={
+            <span className="text-xs">
+              当前有 <strong>{overduePendingCount}</strong> 条审批已等待超过 {policy.sla_warning_minutes} 分钟 SLA
+              预警线，请尽快核准或驳回。
             </span>
-          </div>
-        )}
+          }
+        />
+      )}
 
-        {/* Filter Bar */}
-        <div className="space-y-2 border-b border-[#F2F3F5] bg-[#FAFAFB] px-5 py-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex rounded-lg border border-[#EAECEF] bg-white p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setFilter('pending')}
-                className={`rounded-md px-3 py-1 font-medium transition ${
-                  filter === 'pending' ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
-                }`}
-              >
-                待审批 ({pendingItems.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilter('all')}
-                className={`rounded-md px-3 py-1 font-medium transition ${
-                  filter === 'all' ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
-                }`}
-              >
-                全部记录 ({items.length})
-              </button>
-            </div>
-            <div className="relative flex-1 max-w-[200px]">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#86909C]" />
-              <input
-                id="approvals-search-input"
-                name="approvals_search"
-                aria-label="搜索审批记录"
-                value={searchQ}
-                onChange={(e) => setSearchQ(e.target.value)}
-                placeholder="搜申请人/工具..."
-                className="h-7 w-full rounded-lg border border-[#EAECEF] bg-white pl-7 pr-2 text-[11px] text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
-              />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-            {(
-              [
-                { id: 'all', label: '全类型' },
-                { id: 'skill', label: '技能确认' },
-                { id: 'builtin_tool', label: '内置写入' },
-                { id: 'mcp', label: '外部 MCP' },
-                { id: 'quota', label: '提额申请' },
-              ] as const
-            ).map((k) => (
-              <button
+      {/* Filter & Policy Bar */}
+      <div className="border-b border-[#EAECEF] bg-white px-5 pt-2 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Tabs
+            size="small"
+            activeKey={filter}
+            onChange={(key) => {
+              setFilter(key as 'pending' | 'all')
+              setPage(1)
+            }}
+            className="mb-0 [&_.ant-tabs-nav]:mb-0 [&_.ant-tabs-nav::before]:border-none"
+            items={[
+              { key: 'pending', label: `待审批 (${pendingItems.length})` },
+              { key: 'all', label: `全部记录 (${items.length})` },
+            ]}
+          />
+          <Input
+            id="approvals-search-input"
+            name="approvals_search"
+            aria-label="搜索审批记录"
+            size="small"
+            allowClear
+            prefix={<Search className="h-3.5 w-3.5 text-[#86909C]" />}
+            value={searchQ}
+            onChange={(e) => {
+              setSearchQ(e.target.value)
+              setPage(1)
+            }}
+            placeholder="搜申请人/工具..."
+            className="w-[190px]"
+          />
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', label: '全类型' },
+              { id: 'skill', label: '技能确认' },
+              { id: 'builtin_tool', label: '内置写入' },
+              { id: 'mcp', label: '外部 MCP' },
+              { id: 'quota', label: '提额申请' },
+            ] as const
+          ).map((k) => {
+            const active = kindFilter === k.id
+            return (
+              <Tag.CheckableTag
                 key={k.id}
-                type="button"
-                onClick={() => setKindFilter(k.id)}
-                className={`rounded-md border px-2 py-0.5 font-medium transition ${
-                  kindFilter === k.id
+                checked={active}
+                onChange={() => {
+                  setKindFilter(k.id)
+                  setPage(1)
+                }}
+                className={`m-0 rounded-md border px-2 py-0.5 text-[11px] font-medium transition ${
+                  active
                     ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
-                    : 'border-[#EAECEF] bg-white text-[#52525B] hover:border-[#0D9468]/40 hover:text-[#1D2129]'
+                    : 'border-[#EAECEF] bg-[#F8F9FB] text-[#4E5969] hover:border-[#0D9468]/50'
                 }`}
               >
                 {k.label}
                 {kindCounts[k.id] > 0 ? ` (${kindCounts[k.id]})` : ''}
-              </button>
-            ))}
-          </div>
-          {toast && <div className="truncate text-[11px] font-medium text-[#0B7A56]">{toast}</div>}
-          {policyOpen && (
-            <div className="space-y-2.5 rounded-xl border border-[#C5E6D8] bg-white p-3.5 text-[11.5px]">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-[#1D2129]">企业审批策略矩阵</span>
-                <span className="text-[10.5px] text-[#86909C]">仅超管可保存修改</span>
-              </div>
-              <div className="grid gap-1.5 text-[#4E5969]">
-                {[
-                  { key: 'auto_approve_read_only', label: '只读查询类工具自动放行（零打扰）' },
-                  { key: 'require_approval_mcp_write', label: '外部连接器写操作强制触发人工审批' },
-                  { key: 'require_approval_sandbox_exec', label: '沙箱高危脚本执行需管理员确认' },
-                  { key: 'require_approval_wiki_write', label: 'AI 写入团队文档需部门主管复核' },
-                  { key: 'notify_im_on_decision', label: '拍板后自动同步飞书/钉钉/企微群通知' },
-                ].map((item) => (
-                  <label key={item.key} htmlFor={`appr-pol-${item.key}`} className="flex cursor-pointer items-center gap-2">
-                    <input
-                      id={`appr-pol-${item.key}`}
-                      name={`appr_pol_${item.key}`}
-                      type="checkbox"
-                      checked={Boolean((policy as any)[item.key])}
-                      onChange={(e) => setPolicy((prev) => ({ ...prev, [item.key]: e.target.checked }))}
-                      className="h-3.5 w-3.5 rounded accent-[#0D9468]"
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                ))}
-              </div>
-              <div className="flex items-center justify-between gap-2 border-t border-[#F2F3F5] pt-2">
-                <label htmlFor="appr-pol-sla-minutes" className="flex items-center gap-2 text-[#4E5969]">
-                  <span>SLA 超时红标阈值</span>
-                  <input
-                    id="appr-pol-sla-minutes"
-                    name="sla_warning_minutes"
-                    type="number"
-                    min={5}
-                    max={1440}
-                    value={policy.sla_warning_minutes}
-                    onChange={(e) =>
-                      setPolicy((prev) => ({
-                        ...prev,
-                        sla_warning_minutes: Math.max(5, Math.min(1440, parseInt(e.target.value, 10) || 30)),
-                      }))
-                    }
-                    className="h-7 w-16 rounded-md border border-[#E5E7EB] px-2 text-center font-mono text-xs text-[#1D2129]"
-                  />
-                  <span>分钟</span>
-                </label>
-                <button
-                  type="button"
-                  disabled={savingPolicy}
-                  onClick={saveApprovalPolicy}
-                  className="rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-                >
-                  {savingPolicy ? '保存中...' : '保存策略'}
-                </button>
-              </div>
-            </div>
-          )}
-          {pendingItems.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1.5 text-[11px]">
-              <label htmlFor="appr-select-all" className="flex cursor-pointer items-center gap-1.5 text-[#4E5969]">
-                <input
-                  id="appr-select-all"
-                  name="appr_select_all"
-                  type="checkbox"
-                  checked={pendingItems.length > 0 && selectedIds.length === pendingItems.length}
-                  onChange={(e) => setSelectedIds(e.target.checked ? pendingItems.map((x) => x.id) : [])}
-                  className="h-3.5 w-3.5 rounded accent-[#0D9468]"
-                />
-                <span>
-                  {selectedIds.length > 0 ? `已选 ${selectedIds.length} 条待批` : `全选待批 (${pendingItems.length})`}
-                </span>
-              </label>
-              {selectedIds.length > 0 && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={batchBusy}
-                    onClick={() => batchDecide(true)}
-                    className="rounded-md bg-[#0D9468] px-2.5 py-1 text-[10.5px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-                  >
-                    批量批准
-                  </button>
-                  <button
-                    type="button"
-                    disabled={batchBusy}
-                    onClick={() => batchDecide(false)}
-                    className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[10.5px] font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                  >
-                    批量拒绝
-                  </button>
-                </div>
-              )}
-              {selectedIds.length === 0 && (() => {
-                const staleIds = pendingItems
-                  .filter((x) => Date.now() - new Date(x.created_at).getTime() >= 24 * 3600 * 1000)
-                  .map((x) => x.id)
-                if (staleIds.length === 0) return null
-                return (
-                  <button
-                    type="button"
-                    disabled={batchBusy}
-                    onClick={async () => {
-                      setBatchBusy(true)
-                      try {
-                        await apiJSON('/api/v1/approvals/batch-decide', {
-                          method: 'POST',
-                          body: JSON.stringify({
-                            ids: staleIds,
-                            approved: false,
-                            review_note: '超过 24 小时未处理自动超时关闭',
-                          }),
-                        })
-                        notify(`已一键清理 ${staleIds.length} 条超 24 小时滞留审批单`)
-                        await loadApprovals()
-                      } catch (e: any) {
-                        notify(e?.message || '清理超时单失败')
-                      } finally {
-                        setBatchBusy(false)
-                      }
-                    }}
-                    className="rounded-md border border-rose-200 bg-rose-50/80 px-2 py-0.5 text-[10.5px] font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                  >
-                    清理超 24h 滞留单 ({staleIds.length})
-                  </button>
-                )
-              })()}
-            </div>
-          )}
+              </Tag.CheckableTag>
+            )
+          })}
         </div>
 
-        {/* Body */}
-        <div className="flex-1 space-y-3 overflow-y-auto p-5">
-          {visible.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E5E7EB] py-16 text-center text-xs text-[#86909C]">
-              <ShieldCheck className="mb-2 h-8 w-8 text-[#0D9468]/60" />
-              <div className="font-medium text-[#1D2129]">
-                {filter === 'pending' ? '当前没有待处理的高危审批单' : '暂无高危操作审批记录'}
-              </div>
-              <p className="mt-1 max-w-xs text-[11px] leading-relaxed">
-                当员工在对话或三端 IM 中触发标记需确认的技能、内置写入工具或高危外部 MCP 操作时，系统会自动挂起并同步推送卡片到此处及群机器人。
-              </p>
+        {toast && (
+          <Alert
+            className="mt-2.5"
+            type={toast.includes('失败') ? 'error' : 'success'}
+            showIcon
+            closable
+            onClose={() => setToast('')}
+            title={<span className="text-xs">{toast}</span>}
+          />
+        )}
+
+        {policyOpen && (
+          <div className="mt-3 space-y-2.5 rounded-lg bg-[#F8F9FB] p-3.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-semibold text-[#1F2329]">企业审批策略矩阵</span>
+              <span className="text-[11px] text-[#86909C]">仅超管可保存修改</span>
             </div>
-          ) : (
-            approvalsPager.items.map((ap) => {
-              const isPending = ap.status === 'pending'
-              const isApproved = ap.status === 'approved'
-              const isExpired = ap.status === 'expired'
-              return (
-                <div
-                  key={ap.id}
-                  className={`space-y-2.5 rounded-xl border p-4 text-xs ${
-                    isPending ? 'border-amber-200 bg-amber-50/35' : 'border-[#EAECEF] bg-white'
-                  }`}
+            <div className="grid gap-1.5">
+              {[
+                { key: 'auto_approve_read_only', label: '只读查询类工具自动放行（零打扰）' },
+                { key: 'require_approval_mcp_write', label: '外部连接器写操作强制触发人工审批' },
+                { key: 'require_approval_sandbox_exec', label: '沙箱高危脚本执行需管理员确认' },
+                { key: 'require_approval_wiki_write', label: 'AI 写入团队文档需部门主管复核' },
+                { key: 'notify_im_on_decision', label: '拍板后自动同步飞书/钉钉/企微群通知' },
+              ].map((item) => (
+                <Checkbox
+                  key={item.key}
+                  id={`appr-pol-${item.key}`}
+                  checked={Boolean((policy as any)[item.key])}
+                  onChange={(e) => setPolicy((prev) => ({ ...prev, [item.key]: e.target.checked }))}
+                  className="text-xs text-[#4E5969]"
                 >
+                  {item.label}
+                </Checkbox>
+              ))}
+            </div>
+            <Divider className="my-2" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs text-[#4E5969]">
+                <label htmlFor="appr-pol-sla-minutes">SLA 超时红标阈值</label>
+                <InputNumber
+                  id="appr-pol-sla-minutes"
+                  size="small"
+                  min={5}
+                  max={1440}
+                  value={policy.sla_warning_minutes}
+                  onChange={(val) =>
+                    setPolicy((prev) => ({
+                      ...prev,
+                      sla_warning_minutes: Math.max(5, Math.min(1440, Number(val) || 30)),
+                    }))
+                  }
+                  className="w-20 font-mono"
+                />
+                <span>分钟</span>
+              </div>
+              <Button type="primary" size="small" loading={savingPolicy} onClick={saveApprovalPolicy}>
+                {savingPolicy ? '保存中...' : '保存策略'}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {pendingItems.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-md bg-[#F8F9FB] px-3 py-1.5 text-xs">
+            <Checkbox
+              id="appr-select-all"
+              checked={pendingItems.length > 0 && selectedIds.length === pendingItems.length}
+              indeterminate={selectedIds.length > 0 && selectedIds.length < pendingItems.length}
+              onChange={(e) => setSelectedIds(e.target.checked ? pendingItems.map((x) => x.id) : [])}
+              className="text-xs text-[#4E5969]"
+            >
+              {selectedIds.length > 0 ? `已选 ${selectedIds.length} 条待批` : `全选待批 (${pendingItems.length})`}
+            </Checkbox>
+            {selectedIds.length > 0 ? (
+              <Space size={6}>
+                <Button type="primary" size="small" loading={batchBusy} onClick={() => batchDecide(true)}>
+                  批量批准
+                </Button>
+                <Button danger size="small" loading={batchBusy} onClick={() => batchDecide(false)}>
+                  批量拒绝
+                </Button>
+              </Space>
+            ) : staleIds.length > 0 ? (
+              <Button
+                danger
+                size="small"
+                loading={batchBusy}
+                onClick={async () => {
+                  setBatchBusy(true)
+                  try {
+                    await apiJSON('/api/v1/approvals/batch-decide', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        ids: staleIds,
+                        approved: false,
+                        review_note: '超过 24 小时未处理自动超时关闭',
+                      }),
+                    })
+                    notify(`已一键清理 ${staleIds.length} 条超 24 小时滞留审批单`)
+                    await loadApprovals()
+                  } catch (e: any) {
+                    notify(e?.message || '清理超时单失败')
+                  } finally {
+                    setBatchBusy(false)
+                  }
+                }}
+              >
+                清理超 24h 滞留单 ({staleIds.length})
+              </Button>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {/* Body List */}
+      <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        {visible.length === 0 ? (
+          <Card variant="outlined" className="border-[#EAECEF] shadow-none">
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                <div className="space-y-1">
+                  <div className="text-xs font-medium text-[#1F2329]">
+                    {filter === 'pending' ? '当前没有待处理的高危审批单' : '暂无高危操作审批记录'}
+                  </div>
+                  <p className="mx-auto max-w-xs text-[11px] leading-relaxed text-[#646A73]">
+                    当员工在对话或三端 IM 中触发标记需确认的技能、内置写入工具或高危外部 MCP
+                    操作时，系统会自动挂起并同步推送卡片到此处及群机器人。
+                  </p>
+                </div>
+              }
+            />
+          </Card>
+        ) : (
+          approvalsPager.items.map((ap) => {
+            const isPending = ap.status === 'pending'
+            const isApproved = ap.status === 'approved'
+            const isExpired = ap.status === 'expired'
+            const sla = isPending ? formatWaitSLA(ap.created_at, policy.sla_warning_minutes) : null
+
+            return (
+              <Card
+                key={ap.id}
+                size="small"
+                variant="outlined"
+                className={`shadow-none ${
+                  isPending ? 'border-[#F5D08A] bg-white' : 'border-[#EAECEF] bg-white'
+                }`}
+                styles={{ body: { padding: '14px 16px' } }}
+              >
+                <div className="space-y-3 text-xs">
+                  {/* Top Header Row */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-start gap-2">
                       {isPending && (
-                        <input
+                        <Checkbox
                           id={`appr-item-chk-${ap.id}`}
-                          name={`appr_item_${ap.id}`}
-                          type="checkbox"
                           aria-label={`勾选审批单 ${ap.tool_name}`}
                           checked={selectedIds.includes(ap.id)}
                           onChange={(e) =>
@@ -613,24 +620,26 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                               e.target.checked ? [...prev, ap.id] : prev.filter((x) => x !== ap.id),
                             )
                           }
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded accent-[#0D9468]"
+                          className="mt-0.5 shrink-0"
                         />
                       )}
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-semibold text-[#1D2129]">
+                          <span className="font-mono text-xs font-semibold text-[#1F2329]">
                             {ap.tool_name === 'quota_topup_request' ? '员工临时提额申请' : ap.tool_name}
                           </span>
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                          <Tag
+                            variant="filled"
+                            color={
                               ap.tool_name === 'quota_topup_request'
-                                ? 'bg-[#EEF7F3] text-[#0B7A56]'
+                                ? 'success'
                                 : ap.approval_kind === 'skill'
-                                  ? 'bg-indigo-50 text-indigo-700'
+                                  ? 'geekblue'
                                   : ap.approval_kind === 'builtin_tool'
-                                    ? 'bg-amber-50 text-amber-800'
-                                    : 'bg-[#F2F3F5] text-[#4E5969]'
-                            }`}
+                                    ? 'warning'
+                                    : 'default'
+                            }
+                            className="m-0 text-[10.5px]"
                           >
                             {ap.tool_name === 'quota_topup_request'
                               ? '批准后自动增加月度额度'
@@ -639,57 +648,48 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                                 : ap.approval_kind === 'builtin_tool'
                                   ? '对话内写入确认'
                                   : ap.connector_name || ap.connector_id || '企业连接器'}
-                          </span>
+                          </Tag>
                           {ap.trust_session && (
-                            <span className="rounded bg-amber-100/80 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
+                            <Tag variant="filled" color="gold" className="m-0 text-[10.5px]">
                               本会话免确认
-                            </span>
+                            </Tag>
                           )}
                         </div>
-                        {ap.reason && (
-                          <div className="mt-1 text-[11px] text-[#52525B]">{ap.reason}</div>
-                        )}
+                        {ap.reason && <div className="mt-1 text-[11.5px] text-[#4E5969]">{ap.reason}</div>}
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#86909C]">
                           <span>申请人：{ap.requester_name || ap.user_id}</span>
                           <span>·</span>
                           <span>{ap.department_name || '全员'}</span>
                           <span>·</span>
-                          <span className="inline-flex items-center gap-0.5">
+                          <span className="inline-flex items-center gap-1">
                             <Clock className="h-3 w-3" />
                             {new Date(ap.created_at).toLocaleString()}
                           </span>
                         </div>
                       </div>
                     </div>
+
                     <div className="flex shrink-0 flex-col items-end gap-1">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          isPending
-                            ? 'bg-amber-100 text-amber-800'
-                            : isApproved
-                              ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                              : isExpired
-                                ? 'bg-slate-100 text-slate-600'
-                                : 'bg-rose-50 text-rose-700'
-                        }`}
+                      <Tag
+                        variant="filled"
+                        color={isPending ? 'warning' : isApproved ? 'success' : isExpired ? 'default' : 'error'}
+                        className="m-0 text-[10.5px]"
                       >
                         {isPending ? '待审批' : isApproved ? '已批准' : isExpired ? '已自动失效' : '已拒绝'}
-                      </span>
-                      {isPending && (() => {
-                        const sla = formatWaitSLA(ap.created_at, policy.sla_warning_minutes)
-                        return (
-                          <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                              sla.urgent ? 'bg-rose-100 text-rose-700' : 'bg-white/80 text-[#86909C]'
-                            }`}
-                          >
-                            {sla.label}
-                          </span>
-                        )
-                      })()}
+                      </Tag>
+                      {sla && (
+                        <Tag
+                          variant="filled"
+                          color={sla.urgent ? 'error' : 'default'}
+                          className="m-0 text-[10px]"
+                        >
+                          {sla.label}
+                        </Tag>
+                      )}
                     </div>
                   </div>
 
+                  {/* Payload Band (borderless subtle surface — no card-in-card) */}
                   {ap.tool_name === 'quota_topup_request' ? (
                     (() => {
                       let parsed: any = {}
@@ -697,19 +697,24 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                         parsed = JSON.parse(ap.tool_args || '{}')
                       } catch {}
                       return (
-                        <div className="space-y-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] p-3 text-[11.5px] text-[#1D2129]">
-                          <div className="flex flex-wrap items-center gap-2">
+                        <div className="space-y-1 rounded-md bg-[#EEF7F3] px-3 py-2.5 text-xs text-[#1F2329]">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-semibold text-[#0B7A56]">
-                              申请提额 +{formatCredits(usdToCredits(Number(parsed.requested_add_usd || 0)), { withUnit: true })}
+                              申请提额 +
+                              {formatCredits(usdToCredits(Number(parsed.requested_add_usd || 0)), {
+                                withUnit: true,
+                              })}
                             </span>
-                            <span className="text-[#52525B]">
-                              （当前月限 {formatCredits(usdToCredits(Number(parsed.current_budget_usd || 0)))} → 批准后{' '}
-                              {formatCredits(usdToCredits(Number(parsed.target_budget_usd || 0)), { withUnit: true })}）
+                            <span className="text-[#4E5969]">
+                              （当前月限 {formatCredits(usdToCredits(Number(parsed.current_budget_usd || 0)))} →
+                              批准后{' '}
+                              {formatCredits(usdToCredits(Number(parsed.target_budget_usd || 0)), {
+                                withUnit: true,
+                              })}
+                              ）
                             </span>
                           </div>
-                          {parsed.reason && (
-                            <div className="text-[#4E5969]">申请理由：{parsed.reason}</div>
-                          )}
+                          {parsed.reason && <div className="text-[#4E5969]">申请理由：{parsed.reason}</div>}
                         </div>
                       )
                     })()
@@ -718,8 +723,8 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                       const intent = formatApprovalIntent(ap.tool_name, ap.tool_args, ap.skill_slug)
                       return (
                         <div className="space-y-1.5">
-                          <div className="rounded-lg border border-[#EAECEF] bg-white px-3 py-2">
-                            <div className="text-[11.5px] font-medium text-[#1D2129]">{intent.headline}</div>
+                          <div className="rounded-md bg-[#F8F9FB] px-3 py-2">
+                            <div className="text-xs font-medium text-[#1F2329]">{intent.headline}</div>
                             {intent.details.length > 0 && (
                               <div className="mt-1 space-y-0.5">
                                 {intent.details.map((d, di) => (
@@ -732,10 +737,10 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                             )}
                           </div>
                           <details className="group">
-                            <summary className="cursor-pointer select-none text-[10.5px] text-[#86909C] hover:text-[#1D2129]">
+                            <summary className="cursor-pointer select-none text-[11px] text-[#86909C] hover:text-[#1F2329]">
                               查看原始 JSON 参数
                             </summary>
-                            <pre className="mt-1 max-h-32 overflow-auto rounded-lg border border-[#EAECEF] bg-[#FAFAFB] p-2.5 font-mono text-[11px] text-[#1D2129]">
+                            <pre className="mt-1 max-h-32 overflow-auto rounded-md bg-[#F8F9FB] p-2.5 font-mono text-[11px] text-[#1F2329]">
                               {formatArgs(ap.tool_args)}
                             </pre>
                           </details>
@@ -744,62 +749,67 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
                     })()
                   )}
 
+                  {/* Action / Audit Footer */}
                   {isPending ? (
                     <div className="space-y-2 pt-0.5">
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap gap-1.5">
                         {DECISION_NOTE_PRESETS.map((preset) => (
-                          <button
+                          <Tag
                             key={preset}
-                            type="button"
+                            className="m-0 cursor-pointer rounded-md border-[#EAECEF] bg-[#F8F9FB] text-[10.5px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                             onClick={() => setNotesById((prev) => ({ ...prev, [ap.id]: preset }))}
-                            className="rounded-md border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10px] text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                           >
                             {preset}
-                          </button>
+                          </Tag>
                         ))}
                       </div>
-                      <input
+                      <Input
                         id={`approval-note-${ap.id}`}
                         name={`approval_note_${ap.id}`}
                         aria-label="审批备注"
+                        size="small"
                         value={notesById[ap.id] || ''}
                         onChange={(e) => setNotesById((prev) => ({ ...prev, [ap.id]: e.target.value }))}
                         placeholder="可选：填写审批备注（同步记入企业审计日志与三端群通知）"
-                        className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[11px] text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
                       />
                       <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={busyId === ap.id}
-                        onClick={() => decide(ap, true)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0D9468] py-2 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {busyId === ap.id ? '处理中...' : '批准执行'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === ap.id}
-                        onClick={() => decide(ap, false)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 py-2 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                      >
-                        <XCircle className="h-3.5 w-3.5" />
-                        拒绝拦截
-                      </button>
+                        <Button
+                          type="primary"
+                          className="flex-1"
+                          loading={busyId === ap.id}
+                          icon={<CheckCircle2 className="h-3.5 w-3.5" />}
+                          onClick={() => decide(ap, true)}
+                        >
+                          {busyId === ap.id ? '处理中...' : '批准执行'}
+                        </Button>
+                        <Button
+                          danger
+                          className="flex-1"
+                          disabled={busyId === ap.id}
+                          icon={<XCircle className="h-3.5 w-3.5" />}
+                          onClick={() => decide(ap, false)}
+                        >
+                          拒绝拦截
+                        </Button>
                       </div>
                     </div>
                   ) : (
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#86909C]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F2F3F5] pt-2 text-[11px] text-[#86909C]">
                       <span>审批人：{ap.reviewer_id || '-'}</span>
-                      {ap.tool_output && <span className="max-w-[260px] truncate font-mono">{ap.tool_output}</span>}
+                      {ap.tool_output && (
+                        <span className="max-w-[260px] truncate font-mono">{ap.tool_output}</span>
+                      )}
                     </div>
                   )}
                 </div>
-              )
-            })
-          )}
-        </div>
-        {approvalsPager.total > 0 && (
+              </Card>
+            )
+          })
+        )}
+      </div>
+
+      {approvalsPager.total > 0 && (
+        <div className="border-t border-[#EAECEF] bg-white">
           <Pagination
             compact
             total={approvalsPager.total}
@@ -812,8 +822,8 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
             }}
             pageSizeOptions={[10, 20, 50]}
           />
-        )}
-      </div>
-    </div>
+        </div>
+      )}
+    </Drawer>
   )
 }

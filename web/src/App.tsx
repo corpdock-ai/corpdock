@@ -1,40 +1,50 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
+  Alert,
+  Avatar,
+  Badge,
+  Button,
+  Checkbox,
+  Drawer,
+  Dropdown,
+  Input,
+  Menu,
+  type MenuProps,
+  Modal,
+  Spin,
+  Tag,
+  Tooltip,
+} from 'antd'
+import {
+  AppstoreOutlined,
+  BookOutlined,
+  ClockCircleOutlined,
+  DatabaseOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  FileTextOutlined,
+  ForkOutlined,
+  KeyOutlined,
+  LogoutOutlined,
+  MenuFoldOutlined,
+  MenuOutlined,
+  MenuUnfoldOutlined,
+  MessageOutlined,
+  PlusOutlined,
+  PushpinOutlined,
+  QuestionCircleOutlined,
+  RobotOutlined,
+  SafetyOutlined,
+  SearchOutlined,
+  SettingOutlined,
+  ToolOutlined,
+  UpOutlined,
+} from '@ant-design/icons'
+import {
   DEFAULT_WORKSPACE_BRANDING,
   WorkspaceBranding,
   buildWorkspacePageTitle,
 } from './lib/brandPresets'
-import {
-  BookOpen,
-  Bot,
-  ChevronUp,
-  Clock,
-  Database,
-  FileText,
-  GitFork,
-  HelpCircle,
-  KeyRound,
-  Keyboard,
-  LayoutGrid,
-  LogOut,
-  Menu,
-  MessageSquare,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Pencil,
-  Pin,
-  Plug,
-  Search,
-  Settings,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  SquarePen,
-  Terminal,
-  Trash2,
-  Wrench,
-  X,
-} from 'lucide-react'
 import {
   AUTH_EXPIRED_EVENT,
   AgentItem,
@@ -61,6 +71,7 @@ import {
   SettingsSectionId,
   WorkspaceModulePrefs,
 } from './lib/workspacePrefs'
+import { useThemeAccent } from './theme/antdTheme'
 
 const AgentsWorkbench = lazy(() => import('./components/AgentsWorkbench'))
 const ApprovalsInboxDrawer = lazy(() => import('./components/ApprovalsInboxDrawer'))
@@ -81,11 +92,8 @@ const WikiPage = lazy(() => import('./components/WikiPage'))
 
 function PageLoader() {
   return (
-    <div className="flex h-full min-h-[240px] items-center justify-center text-xs text-[#8E95A2]">
-      <span className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-4 py-2 shadow-2xs">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-[#0D9468]" />
-        加载中...
-      </span>
+    <div className="flex h-full min-h-[260px] items-center justify-center">
+      <Spin description="加载中..." />
     </div>
   )
 }
@@ -106,7 +114,7 @@ const DAILY_TITLES: Record<DailyNavId, string> = {
   knowledge: '知识库',
   wiki: '团队文档',
   agents: '助手管理',
-  artifacts: '文件',
+  artifacts: '文件中心',
   automations: '定时任务',
   toolbox: '工具箱',
 }
@@ -124,6 +132,8 @@ function loadLocalPrefs(): WorkspaceModulePrefs {
 }
 
 export default function App() {
+  const { setAccentHex } = useThemeAccent()
+
   // Standalone Read-Only Shared Report Route (/share/<token>)
   const sharePathMatch = window.location.pathname.match(/^\/share\/([^/]+)$/)
   if (sharePathMatch?.[1]) {
@@ -160,7 +170,6 @@ export default function App() {
   const [jumpTarget, setJumpTarget] = useState<{ kbId?: string; agentId?: string; wikiPageId?: string } | null>(null)
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0)
 
-  // Shared enterprise state
   const [agents, setAgents] = useState<AgentItem[]>([])
   const [models, setModels] = useState<ModelItem[]>([])
   const [skills, setSkills] = useState<SkillItem[]>([])
@@ -181,7 +190,6 @@ export default function App() {
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([])
   const [batchDeletingSessions, setBatchDeletingSessions] = useState(false)
   const [currentUser, setCurrentUser] = useState<AuthPrincipal | null>(null)
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const [changePwOpen, setChangePwOpen] = useState(false)
   const [authDisabledMsg, setAuthDisabledMsg] = useState('')
   const [announcement, setAnnouncement] = useState<{
@@ -218,6 +226,12 @@ export default function App() {
     kbIds?: string[]
   } | null>(null)
 
+  useEffect(() => {
+    if (branding?.accent_hex) {
+      setAccentHex(branding.accent_hex)
+    }
+  }, [branding?.accent_hex, setAccentHex])
+
   async function loadSessions() {
     try {
       const sRes = await apiJSON<{ items: SessionItem[] }>('/api/v1/sessions')
@@ -228,7 +242,6 @@ export default function App() {
   async function loadGlobal() {
     setAuthDisabledMsg('')
     try {
-      // Avoid noisy 401 console error on initial unauthenticated visit when auth_mode=required
       if (!getAuthToken()) {
         const [cfg, h, br] = await Promise.all([
           apiJSON<{ auth_mode?: string }>('/api/v1/auth/config').catch(() => null),
@@ -321,7 +334,6 @@ export default function App() {
 
   async function handleSignOut() {
     await logoutSession()
-    setAccountMenuOpen(false)
     setSettingsOpen(false)
     setChangePwOpen(false)
     setCurrentUser(null)
@@ -351,13 +363,11 @@ export default function App() {
       setCurrentUser(null)
       setAuthRequired(true)
       setSettingsOpen(false)
-      setAccountMenuOpen(false)
     }
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
   }, [])
 
-  // Global Keyboard Shortcuts: ⌘K (Command Palette), ⌘, (Settings Modal), ⌘/ (Shortcuts Cheat Sheet)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -369,13 +379,11 @@ export default function App() {
       } else if ((e.metaKey || e.ctrlKey) && e.key === '/') {
         e.preventDefault()
         setShortcutsOpen((v) => !v)
-      } else if (e.key === 'Escape' && shortcutsOpen) {
-        setShortcutsOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [shortcutsOpen])
+  }, [])
 
   function updatePrefs(next: WorkspaceModulePrefs) {
     setWorkspacePrefs(next)
@@ -433,54 +441,49 @@ export default function App() {
     loadSessions()
   }
 
-  const dailyNavGroups = useMemo(() => {
-    const workspaceItems: Array<{ id: DailyNavId; label: string; icon: any }> = []
+  const navMenuItems: MenuProps['items'] = useMemo(() => {
+    const workspaceChildren: MenuProps['items'] = []
     if (workspacePrefs.showPortal) {
-      workspaceItems.push({ id: 'portal', label: '应用广场', icon: LayoutGrid })
+      workspaceChildren.push({ key: 'portal', icon: <AppstoreOutlined />, label: '应用广场' })
     }
-    workspaceItems.push({ id: 'knowledge', label: '知识库', icon: Database })
+    workspaceChildren.push({ key: 'knowledge', icon: <DatabaseOutlined />, label: '知识库' })
     if (workspacePrefs.showWiki) {
-      workspaceItems.push({ id: 'wiki', label: '团队文档', icon: BookOpen })
+      workspaceChildren.push({ key: 'wiki', icon: <BookOutlined />, label: '团队文档' })
     }
     if (workspacePrefs.showArtifacts) {
-      workspaceItems.push({ id: 'artifacts', label: '文件', icon: FileText })
+      workspaceChildren.push({ key: 'artifacts', icon: <FileTextOutlined />, label: '文件中心' })
     }
 
-    const buildItems: Array<{ id: DailyNavId; label: string; icon: any }> = [
-      { id: 'agents', label: '助手管理', icon: Bot },
+    const buildChildren: MenuProps['items'] = [
+      { key: 'agents', icon: <RobotOutlined />, label: '助手管理' },
     ]
     if (workspacePrefs.showAutomations) {
-      buildItems.push({ id: 'automations', label: '定时任务', icon: Clock })
+      buildChildren.push({ key: 'automations', icon: <ClockCircleOutlined />, label: '定时任务' })
     }
     if (workspacePrefs.showToolbox) {
-      buildItems.push({ id: 'toolbox', label: '工具箱', icon: Wrench })
+      buildChildren.push({ key: 'toolbox', icon: <ToolOutlined />, label: '工具箱' })
+    }
+
+    if (collapsed && !mobileNavOpen) {
+      return [...workspaceChildren, ...buildChildren]
     }
     return [
-      { id: 'workspace', label: '工作台', items: workspaceItems },
-      { id: 'build', label: '构建与自动化', items: buildItems },
-    ].filter((g) => g.items.length > 0)
-  }, [workspacePrefs])
+      { type: 'group', key: 'grp-workspace', label: '工作台', children: workspaceChildren },
+      { type: 'group', key: 'grp-build', label: '构建与自动化', children: buildChildren },
+    ]
+  }, [workspacePrefs, collapsed, mobileNavOpen])
 
   if (authChecking) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-[#F5F7F9]">
-        <div className="inline-flex items-center gap-2.5 rounded-full border border-black/[0.08] bg-white px-5 py-2.5 text-xs font-medium text-[#52525B] shadow-xs">
-          <span className="h-2 w-2 animate-pulse rounded-full bg-[#0D9468]" />
-          正在检查登录状态...
-        </div>
+      <div className="flex h-screen w-screen items-center justify-center bg-[#F5F6F8]">
+        <Spin description="正在检查登录状态..." />
       </div>
     )
   }
 
   if (authRequired || !currentUser) {
     return (
-      <Suspense
-        fallback={
-          <div className="flex h-screen w-screen items-center justify-center bg-[#F5F7F9] text-xs text-[#71717A]">
-            正在加载登录页...
-          </div>
-        }
-      >
+      <Suspense fallback={<div className="flex h-screen w-screen items-center justify-center bg-[#F5F6F8]"><Spin /></div>}>
         <LoginPage
           branding={branding}
           onLoggedIn={(user) => {
@@ -494,267 +497,253 @@ export default function App() {
     )
   }
 
-  return (
-    <div className="flex h-screen w-screen overflow-hidden bg-white text-[#18181B]">
-      {/* Mobile Off-Canvas Drawer Backdrop (< 768px) */}
-      {mobileNavOpen && (
-        <div
-          className="fixed inset-0 z-30 bg-black/35 backdrop-blur-[1px] md:hidden"
-          onClick={() => setMobileNavOpen(false)}
-        />
-      )}
+  const isAdmin = !currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin'
 
-      {/* ==================== SERENE GROUPED SIDEBAR (DESIGN_SYSTEM.md §4.1) ==================== */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 flex shrink-0 flex-col border-r border-black/[0.06] bg-[#FAFAFB] transition-all duration-200 md:static md:z-auto md:translate-x-0 ${
-          mobileNavOpen ? 'translate-x-0 w-[264px] shadow-2xl md:shadow-none' : '-translate-x-full'
-        } ${collapsed ? 'md:w-[62px]' : 'md:w-[244px]'}`}
-      >
-        {/* Top Brand + Quick ⌘K Search & Collapse Icons */}
-        <div className="flex h-13 shrink-0 items-center justify-between px-3">
-          {(!collapsed || mobileNavOpen) && (
+  const accountMenuItems: MenuProps['items'] = [
+    {
+      key: 'profile',
+      disabled: true,
+      label: (
+        <div className="py-0.5">
+          <div className="text-xs font-semibold text-[#1F2329]">
+            {currentUser.display_name || currentUser.username}
+          </div>
+          <div className="text-[11px] text-[#8F959E]">
+            {currentUser.department_name} ·{' '}
+            {currentUser.role === 'super_admin'
+              ? '超级管理员'
+              : currentUser.role === 'dept_admin'
+                ? '部门主管'
+                : '企业成员'}
+          </div>
+        </div>
+      ),
+    },
+    { type: 'divider' },
+    {
+      key: 'change-pw',
+      icon: <KeyOutlined />,
+      label: '修改登录密码',
+      onClick: () => setChangePwOpen(true),
+    },
+    {
+      key: 'settings',
+      icon: <SettingOutlined />,
+      label: '系统与工作台设置',
+      onClick: () => openSettings('general'),
+    },
+    {
+      key: 'shortcuts',
+      icon: <QuestionCircleOutlined />,
+      label: '快捷键速查 (⌘/)',
+      onClick: () => setShortcutsOpen(true),
+    },
+    {
+      key: 'onboarding',
+      icon: <BookOutlined />,
+      label: '使用指引',
+      onClick: () => setOnboardingOpen(true),
+    },
+    { type: 'divider' },
+    {
+      key: 'signout-all',
+      icon: <SafetyOutlined />,
+      label: '退出所有设备',
+      onClick: handleSignOutAllDevices,
+    },
+    {
+      key: 'signout',
+      icon: <LogoutOutlined />,
+      danger: true,
+      label: '退出登录',
+      onClick: handleSignOut,
+    },
+  ]
+
+  const renderSidebarBody = (isDrawer = false) => {
+    const isNarrow = collapsed && !isDrawer
+    return (
+      <div className="flex h-full flex-col bg-white">
+        {/* Top Brand Row */}
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#EFEFF2] px-3">
+          {!isNarrow && (
             <button
+              type="button"
               onClick={startNewChat}
-              className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-1 text-left transition hover:bg-black/[0.04]"
+              className="flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
             >
-              <div
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white shadow-xs"
+              <span
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white"
                 style={{ backgroundColor: branding.accent_hex || '#0D9468' }}
               >
                 {branding.company_short || 'C'}
-              </div>
-              <span className="truncate whitespace-nowrap text-[13.5px] font-semibold tracking-tight text-[#18181B]">
+              </span>
+              <span className="truncate text-[14px] font-semibold tracking-tight text-[#1F2329]">
                 {branding.company_name || '企坞 CorpDock'}
               </span>
             </button>
           )}
-          <div className={`flex items-center gap-0.5 ${collapsed ? 'md:mx-auto md:flex-col md:gap-1' : ''}`}>
-            {(!collapsed || mobileNavOpen) && (
+          <div className={`flex items-center gap-0.5 ${isNarrow ? 'mx-auto' : ''}`}>
+            {!isNarrow && (
               <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileNavOpen(false)
-                    setCopilotOpen((v) => !v)
-                  }}
-                  aria-label="企坞小助手"
-                  title="企坞小助手（结合当前页面答疑）"
-                  className={`rounded-lg p-1 transition ${
-                    copilotOpen
-                      ? 'bg-[#EEF7F3] text-[#0D9468]'
-                      : 'text-[#71717A] hover:bg-black/[0.05] hover:text-[#0D9468]'
-                  }`}
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileNavOpen(false)
-                    setCmdkOpen(true)
-                  }}
-                  aria-label="全局搜索"
-                  title="搜索 (⌘K)"
-                  className="rounded-lg p-1 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B]"
-                >
-                  <Search className="h-3.5 w-3.5" />
-                </button>
+                <Tooltip title="企坞小助手（页面答疑）">
+                  <Button
+                    size="small"
+                    type={copilotOpen ? 'primary' : 'text'}
+                    ghost={copilotOpen}
+                    aria-label="企坞小助手"
+                    icon={<RobotOutlined />}
+                    onClick={() => {
+                      setMobileNavOpen(false)
+                      setCopilotOpen((v) => !v)
+                    }}
+                  />
+                </Tooltip>
+                <Tooltip title="全局搜索 (⌘K)">
+                  <Button
+                    size="small"
+                    type="text"
+                    aria-label="全局搜索"
+                    icon={<SearchOutlined />}
+                    onClick={() => {
+                      setMobileNavOpen(false)
+                      setCmdkOpen(true)
+                    }}
+                  />
+                </Tooltip>
               </>
             )}
-            <button
-              onClick={() => setMobileNavOpen(false)}
-              aria-label="关闭导航菜单"
-              className="rounded-lg p-1.5 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B] md:hidden"
-            >
-              <X className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => setCollapsed((v) => !v)}
-              title={collapsed ? '展开侧边栏' : '收起侧边栏'}
-              className="hidden rounded-lg p-1 text-[#71717A] transition hover:bg-black/[0.05] hover:text-[#18181B] md:inline-flex"
-            >
-              {collapsed ? <PanelLeftOpen className="h-3.5 w-3.5" /> : <PanelLeftClose className="h-3.5 w-3.5" />}
-            </button>
+            {!isDrawer && (
+              <Tooltip title={collapsed ? '展开侧边栏' : '收起侧边栏'}>
+                <Button
+                  size="small"
+                  type="text"
+                  icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+                  onClick={() => setCollapsed((v) => !v)}
+                />
+              </Tooltip>
+            )}
           </div>
         </div>
 
-        {/* Primary New Chat Action + Grouped Linear/Notion Navigation */}
-        <div className="px-2.5 pt-1 pb-2">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileNavOpen(false)
-              startNewChat()
-            }}
-            title="新对话"
-            className={`group flex w-full items-center rounded-xl border px-2.5 py-2 text-[13px] font-medium transition ${
-              collapsed && !mobileNavOpen ? 'justify-center' : 'justify-between gap-2'
-            } ${
-              nav === 'chat' && !activeSidebarSessionId
-                ? 'border-[#0D9468]/35 bg-[#EEF7F3] text-[#0B7A56] shadow-[0_1px_2px_rgba(13,148,104,0.08)]'
-                : 'border-black/[0.08] bg-white text-[#18181B] shadow-[0_1px_2px_rgba(16,24,40,0.04)] hover:border-[#0D9468]/40 hover:text-[#0B7A56]'
-            }`}
+        {/* Primary New Chat Action */}
+        <div className="px-2.5 pt-2.5 pb-1">
+          <Button
+            type={nav === 'chat' && !activeSidebarSessionId ? 'primary' : 'default'}
+            block
+            icon={<PlusOutlined />}
+            onClick={startNewChat}
+            className={isNarrow ? 'px-0' : 'flex items-center justify-between'}
           >
-            <span className="flex min-w-0 items-center gap-2">
-              <SquarePen
-                className={`h-4 w-4 shrink-0 ${
-                  nav === 'chat' && !activeSidebarSessionId
-                    ? 'text-[#0D9468]'
-                    : 'text-[#52525B] group-hover:text-[#0D9468]'
-                }`}
-              />
-              {(!collapsed || mobileNavOpen) && <span className="truncate">新对话</span>}
-            </span>
-            {(!collapsed || mobileNavOpen) && (
-              <kbd className="rounded-md bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#8E95A2] group-hover:bg-white">
-                ⌘K
-              </kbd>
+            {!isNarrow && (
+              <span className="flex flex-1 items-center justify-between">
+                <span>新对话</span>
+                <span className="font-mono text-[10px] opacity-65">⌘K</span>
+              </span>
             )}
-          </button>
+          </Button>
         </div>
 
-        <nav className="space-y-3 px-2.5 pb-2.5">
-          {dailyNavGroups.map((group) => (
-            <div key={group.id} className="space-y-0.5">
-              {(!collapsed || mobileNavOpen) && (
-                <div className="px-2.5 pt-0.5 pb-1 text-[10.5px] font-semibold tracking-[0.03em] text-[#9CA3AF]">
-                  {group.label}
-                </div>
-              )}
-              {group.items.map((item) => {
-                const Icon = item.icon
-                const active = nav === item.id
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setMobileNavOpen(false)
-                      setActiveSidebarSessionId('')
-                      setNav(item.id)
-                    }}
-                    title={item.label}
-                    className={`group flex w-full items-center rounded-lg px-2.5 py-1.5 text-[13px] transition ${
-                      collapsed && !mobileNavOpen ? 'justify-center' : 'gap-2.5'
-                    } ${
-                      active
-                        ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                        : 'text-[#4B5563] hover:bg-black/[0.04] hover:text-[#18181B]'
-                    }`}
-                  >
-                    <Icon
-                      className={`h-[15px] w-[15px] shrink-0 transition ${
-                        active ? 'text-[#0D9468]' : 'text-[#8E95A2] group-hover:text-[#18181B]'
-                      }`}
-                    />
-                    {(!collapsed || mobileNavOpen) && <span className="truncate">{item.label}</span>}
-                  </button>
-                )
-              })}
-            </div>
-          ))}
-        </nav>
+        {/* AntD Grouped Navigation Menu */}
+        <div className="py-1">
+          <Menu
+            mode="inline"
+            inlineCollapsed={isNarrow}
+            selectedKeys={nav === 'chat' ? [] : [nav]}
+            items={navMenuItems}
+            onClick={({ key }) => {
+              setMobileNavOpen(false)
+              setActiveSidebarSessionId('')
+              setNav(key as DailyNavId)
+            }}
+            className="border-r-0"
+          />
+        </div>
 
-        {/* Recent Conversations Grouped by Time (置顶 / 今天 / 近 7 天 / 更早) */}
-        {!collapsed && (
-          <div className="flex min-h-0 flex-1 flex-col border-t border-black/[0.06] px-2.5 pt-2.5">
-            <div className="mb-1.5 flex items-center justify-between px-2 text-[11px] font-medium text-[#8E95A2]">
-              <div className="flex items-center gap-1.5">
-                <span>最近对话</span>
-                <span className="text-[10.5px] opacity-80">{sessions.length}</span>
-              </div>
+        {/* Recent Conversations */}
+        {!isNarrow && (
+          <div className="flex min-h-0 flex-1 flex-col border-t border-[#EFEFF2] px-2.5 pt-2.5">
+            <div className="mb-1.5 flex items-center justify-between px-1 text-[11px] text-[#8F959E]">
+              <span>最近对话 ({sessions.length})</span>
               {sessions.length > 0 && (
                 <div className="flex items-center gap-1">
                   {sessions.some((s) => s.pinned) && (
-                    <button
-                      type="button"
+                    <Button
+                      size="small"
+                      type={sidebarOnlyPinned ? 'link' : 'text'}
+                      className="h-5 px-1 text-[11px]"
                       onClick={() => setSidebarOnlyPinned((v) => !v)}
-                      className={`rounded px-1.5 py-0.5 text-[10px] transition ${
-                        sidebarOnlyPinned
-                          ? 'bg-amber-100/80 font-semibold text-amber-800'
-                          : 'text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]'
-                      }`}
                     >
                       仅置顶
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    type="button"
+                  <Button
+                    size="small"
+                    type={sidebarManageMode ? 'link' : 'text'}
+                    className="h-5 px-1 text-[11px]"
                     onClick={() => {
                       setSidebarManageMode((v) => !v)
                       setSelectedSessionIds([])
                     }}
-                    className={`rounded px-1.5 py-0.5 text-[10px] transition ${
-                      sidebarManageMode
-                        ? 'bg-[#EEF7F3] font-semibold text-[#0B7A56]'
-                        : 'text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]'
-                    }`}
                   >
                     {sidebarManageMode ? '完成' : '整理'}
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
+
             {sidebarManageMode && (
-              <div className="mb-2 flex items-center justify-between gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-1.5 text-[10.5px]">
+              <div className="mb-2 flex items-center justify-between rounded-md bg-[#EEF7F3] px-2 py-1 text-[11px]">
                 <span className="font-medium text-[#0B7A56]">已选 {selectedSessionIds.length} 组</span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    disabled={selectedSessionIds.length === 0 || batchDeletingSessions}
-                    onClick={async () => {
-                      if (!window.confirm(`确认批量删除已勾选的 ${selectedSessionIds.length} 组对话及其临时沙箱文件？`)) return
-                      setBatchDeletingSessions(true)
-                      try {
-                        await apiJSON('/api/v1/sessions/batch-delete', {
-                          method: 'POST',
-                          body: JSON.stringify({ session_ids: selectedSessionIds }),
-                        })
-                        if (selectedSessionIds.includes(activeSidebarSessionId)) {
-                          setActiveSidebarSessionId('')
-                          setNewChatNonce((n) => n + 1)
-                        }
-                        setSelectedSessionIds([])
-                        setSidebarManageMode(false)
-                        loadSessions()
-                      } catch {} finally {
-                        setBatchDeletingSessions(false)
+                <Button
+                  size="small"
+                  danger
+                  type="primary"
+                  loading={batchDeletingSessions}
+                  disabled={selectedSessionIds.length === 0}
+                  className="h-5 px-2 text-[11px]"
+                  onClick={async () => {
+                    if (!window.confirm(`确认批量删除已勾选的 ${selectedSessionIds.length} 组对话及其临时沙箱文件？`)) return
+                    setBatchDeletingSessions(true)
+                    try {
+                      await apiJSON('/api/v1/sessions/batch-delete', {
+                        method: 'POST',
+                        body: JSON.stringify({ session_ids: selectedSessionIds }),
+                      })
+                      if (selectedSessionIds.includes(activeSidebarSessionId)) {
+                        setActiveSidebarSessionId('')
+                        setNewChatNonce((n) => n + 1)
                       }
-                    }}
-                    className="rounded bg-rose-600 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-rose-700 disabled:opacity-40"
-                  >
-                    {batchDeletingSessions ? '删除中' : '批量删除'}
-                  </button>
-                </div>
+                      setSelectedSessionIds([])
+                      setSidebarManageMode(false)
+                      loadSessions()
+                    } catch {} finally {
+                      setBatchDeletingSessions(false)
+                    }
+                  }}
+                >
+                  批量删除
+                </Button>
               </div>
             )}
+
             {sessions.length > 5 && (
-              <div className="relative mb-2 px-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 text-[#A1A1AA]" />
-                <input
+              <div className="mb-2">
+                <Input
                   id="sidebar-session-filter"
-                  name="sidebar_session_filter"
-                  aria-label="筛选最近对话"
+                  size="small"
+                  allowClear
+                  prefix={<SearchOutlined className="text-[#8F959E]" />}
                   value={sidebarSessionQuery}
                   onChange={(e) => setSidebarSessionQuery(e.target.value)}
                   placeholder="筛选历史对话..."
-                  className="h-7 w-full rounded-lg border border-black/[0.07] bg-white pl-7 pr-6 text-[11.5px] text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none"
                 />
-                {sidebarSessionQuery && (
-                  <button
-                    type="button"
-                    aria-label="清空对话筛选"
-                    onClick={() => setSidebarSessionQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A1A1AA] hover:text-[#18181B]"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
               </div>
             )}
-            <div className="flex-1 space-y-2 overflow-y-auto pr-0.5 pb-2">
+
+            <div className="flex-1 space-y-2 overflow-y-auto pb-2">
               {sessions.length === 0 ? (
-                <div className="px-2 py-6 text-center text-[11px] text-[#A1A1AA]">暂无对话</div>
+                <div className="py-6 text-center text-xs text-[#8F959E]">暂无对话</div>
               ) : (
                 (() => {
                   const kw = sidebarSessionQuery.trim().toLowerCase()
@@ -767,7 +756,7 @@ export default function App() {
                       )
                     : baseList
                   if (matched.length === 0) {
-                    return <div className="px-2 py-6 text-center text-[11px] text-[#A1A1AA]">没有匹配的对话</div>
+                    return <div className="py-6 text-center text-xs text-[#8F959E]">没有匹配的对话</div>
                   }
                   const now = Date.now()
                   const startOfToday = new Date()
@@ -797,7 +786,7 @@ export default function App() {
                         .filter((g) => g.items.length > 0)
                         .map((g) => (
                           <div key={g.label} className="space-y-0.5">
-                            <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium text-[#A1A1AA]">
+                            <div className="px-1.5 pt-1 pb-0.5 text-[10.5px] font-medium text-[#8F959E]">
                               {g.label}
                             </div>
                             {g.items.map((s) => {
@@ -815,19 +804,15 @@ export default function App() {
                                     }
                                     if (!isRenaming) openRecentSession(s)
                                   }}
-                                  className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] transition ${
+                                  className={`group flex cursor-pointer items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-[12.5px] transition ${
                                     isAct
                                       ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                                      : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
+                                      : 'text-[#4E5969] hover:bg-[#F2F3F5] hover:text-[#1F2329]'
                                   }`}
                                 >
                                   <span className="flex min-w-0 flex-1 items-center gap-1.5">
                                     {sidebarManageMode && (
-                                      <input
-                                        id={`sb-sess-chk-${s.id}`}
-                                        name={`sb_sess_chk_${s.id}`}
-                                        type="checkbox"
-                                        aria-label={`选择对话 ${s.title || s.id}`}
+                                      <Checkbox
                                         checked={selectedSessionIds.includes(s.id)}
                                         onClick={(e) => e.stopPropagation()}
                                         onChange={(e) =>
@@ -835,35 +820,28 @@ export default function App() {
                                             e.target.checked ? [...prev, s.id] : prev.filter((x) => x !== s.id),
                                           )
                                         }
-                                        className="h-3.5 w-3.5 shrink-0 rounded accent-[#0D9468]"
                                       />
                                     )}
                                     {s.pinned ? (
-                                      <Pin className="h-3 w-3 shrink-0 text-amber-500" />
+                                      <PushpinOutlined className="shrink-0 text-[11px] text-[#D97706]" />
                                     ) : s.parent_session_id ? (
-                                      <GitFork className="h-3 w-3 shrink-0 text-[#0D9468]" />
+                                      <ForkOutlined className="shrink-0 text-[11px] text-[#0D9468]" />
                                     ) : (
-                                      <MessageSquare className="h-3 w-3 shrink-0 opacity-55" />
+                                      <MessageOutlined className="shrink-0 text-[11px] opacity-55" />
                                     )}
                                     {isRenaming ? (
-                                      <input
-                                        id="sidebar-session-rename"
-                                        name="session_rename"
+                                      <Input
+                                        size="small"
                                         autoFocus
                                         value={renameDraft}
                                         onClick={(e) => e.stopPropagation()}
                                         onChange={(e) => setRenameDraft(e.target.value)}
                                         onBlur={() => saveSidebarRename(s.id)}
+                                        onPressEnter={() => saveSidebarRename(s.id)}
                                         onKeyDown={(e) => {
-                                          if (e.key === 'Enter') {
-                                            e.preventDefault()
-                                            saveSidebarRename(s.id)
-                                          } else if (e.key === 'Escape') {
-                                            setRenamingSid('')
-                                          }
+                                          if (e.key === 'Escape') setRenamingSid('')
                                         }}
-                                        aria-label="重命名对话标题"
-                                        className="h-6 min-w-0 flex-1 rounded border border-[#0D9468] bg-white px-1.5 text-xs text-[#18181B] focus:outline-none"
+                                        className="h-5 text-xs"
                                       />
                                     ) : (
                                       <span
@@ -883,53 +861,38 @@ export default function App() {
                                   {!isRenaming && (Number(s.pending_approvals || 0) > 0 || s.has_pinned_rules) && (
                                     <span className="flex shrink-0 items-center gap-1 group-hover:hidden">
                                       {Number(s.pending_approvals || 0) > 0 && (
-                                        <span
-                                          className="rounded bg-amber-100 px-1 py-0.2 text-[9.5px] font-medium text-amber-800"
-                                          title={`该会话有 ${s.pending_approvals} 项操作正等待人工确认`}
-                                        >
+                                        <Tag color="warning" variant="filled" className="m-0 px-1 text-[10px] leading-4">
                                           待确认
-                                        </span>
+                                        </Tag>
                                       )}
                                       {s.has_pinned_rules && (
-                                        <span
-                                          className="rounded bg-[#EEF7F3] px-1 py-0.2 text-[9.5px] font-medium text-[#0B7A56]"
-                                          title="该会话已设置 /pin 固定工作规则"
-                                        >
+                                        <Tag color="green" variant="filled" className="m-0 px-1 text-[10px] leading-4">
                                           规则
-                                        </span>
+                                        </Tag>
                                       )}
                                     </span>
                                   )}
                                   {!isRenaming && (
                                     <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
-                                      <button
-                                        type="button"
+                                      <EditOutlined
+                                        className="rounded p-0.5 text-[11px] text-[#8F959E] hover:bg-white hover:text-[#1F2329]"
+                                        title="重命名"
                                         onClick={(e) => {
                                           e.stopPropagation()
                                           setRenamingSid(s.id)
                                           setRenameDraft(s.title || '')
                                         }}
-                                        className="rounded p-0.5 text-[#8E95A2] hover:bg-white hover:text-[#18181B]"
-                                        title="重命名"
-                                      >
-                                        <Pencil className="h-2.5 w-2.5" />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => togglePinSession(e, s)}
-                                        className="rounded p-0.5 hover:bg-white"
+                                      />
+                                      <PushpinOutlined
+                                        className={`rounded p-0.5 text-[11px] hover:bg-white ${s.pinned ? 'text-[#D97706]' : 'text-[#8F959E]'}`}
                                         title={s.pinned ? '取消置顶' : '置顶'}
-                                      >
-                                        <Pin className={`h-2.5 w-2.5 ${s.pinned ? 'text-amber-500' : 'text-[#8E95A2]'}`} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={(e) => deleteSidebarSession(e, s)}
-                                        className="rounded p-0.5 text-rose-500 hover:bg-white"
+                                        onClick={(e) => togglePinSession(e, s)}
+                                      />
+                                      <DeleteOutlined
+                                        className="rounded p-0.5 text-[11px] text-[#DC2626] hover:bg-white"
                                         title="删除"
-                                      >
-                                        <Trash2 className="h-2.5 w-2.5" />
-                                      </button>
+                                        onClick={(e) => deleteSidebarSession(e, s)}
+                                      />
                                     </span>
                                   )}
                                 </div>
@@ -938,25 +901,14 @@ export default function App() {
                           </div>
                         ))}
                       {(hasMore || sidebarSessionLimit > 15) && (
-                        <div className="px-1 pt-1">
-                          {hasMore ? (
-                            <button
-                              type="button"
-                              onClick={() => setSidebarSessionLimit((prev) => prev + 20)}
-                              className="w-full rounded-lg border border-black/[0.06] bg-white px-2 py-1 text-[11px] font-medium text-[#52525B] transition hover:border-[#0D9468]/40 hover:text-[#0B7A56]"
-                            >
-                              {`展开更多对话 (${Math.min(sidebarSessionLimit, matched.length)} / ${matched.length})`}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setSidebarSessionLimit(15)}
-                              className="w-full rounded-lg border border-black/[0.06] bg-white px-2 py-1 text-[11px] font-medium text-[#8E95A2] transition hover:text-[#18181B]"
-                            >
-                              收起至最近 15 条
-                            </button>
-                          )}
-                        </div>
+                        <Button
+                          size="small"
+                          block
+                          type="dashed"
+                          onClick={() => setSidebarSessionLimit((prev) => (hasMore ? prev + 20 : 15))}
+                        >
+                          {hasMore ? `展开更多 (${Math.min(sidebarSessionLimit, matched.length)} / ${matched.length})` : '收起至最近 15 条'}
+                        </Button>
                       )}
                     </>
                   )
@@ -966,246 +918,153 @@ export default function App() {
           </div>
         )}
 
-        {/* Bottom Personal Account Menu + Settings (No Account Switcher) */}
-        <div className="relative mt-auto border-t border-black/[0.06] p-2.5">
-          {accountMenuOpen && (
-            <>
-              <div
-                className="fixed inset-0 z-[105]"
-                onClick={() => setAccountMenuOpen(false)}
-              />
-              <div className="absolute bottom-14 left-2.5 z-[110] w-[228px] rounded-xl border border-black/[0.08] bg-white p-2 shadow-xl">
-                <div className="border-b border-black/[0.06] px-2.5 py-2">
-                  <div className="truncate text-xs font-semibold text-[#18181B]">
-                    {currentUser.display_name || currentUser.username}
-                  </div>
-                  <div className="mt-0.5 truncate text-[10.5px] text-[#8E95A2]">
-                    {currentUser.email || `@${currentUser.username}`}
-                  </div>
-                  <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">
-                    <ShieldCheck className="h-3 w-3" />
-                    {currentUser.department_name} ·{' '}
-                    {currentUser.role === 'super_admin'
-                      ? '超级管理员'
-                      : currentUser.role === 'dept_admin'
-                        ? '部门主管'
-                        : '企业成员'}
-                  </div>
-                </div>
-                <div className="mt-1.5 space-y-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false)
-                      setChangePwOpen(true)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
-                  >
-                    <KeyRound className="h-3.5 w-3.5 text-[#71717A]" />
-                    修改登录密码
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false)
-                      openSettings('general')
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
-                  >
-                    <Settings className="h-3.5 w-3.5 text-[#71717A]" />
-                    系统与工作台设置
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false)
-                      setShortcutsOpen(true)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
-                  >
-                    <Keyboard className="h-3.5 w-3.5 text-[#71717A]" />
-                    快捷键速查 (⌘/)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false)
-                      setOnboardingOpen(true)
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-[#27272A] transition hover:bg-[#F4F5F7]"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5 text-[#71717A]" />
-                    使用指引
-                  </button>
-                </div>
-                <div className="mt-1.5 space-y-0.5 border-t border-black/[0.06] pt-1.5">
-                  <button
-                    type="button"
-                    onClick={handleSignOutAllDevices}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium text-[#52525B] transition hover:bg-[#F4F5F7] hover:text-[#18181B]"
-                  >
-                    <ShieldAlert className="h-3.5 w-3.5 text-[#8E95A2]" />
-                    退出所有设备
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-rose-600 transition hover:bg-rose-50"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    退出登录
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Compact Bottom-Left Utility Strip (Language, Shortcuts, Guide) */}
-          {(!collapsed || mobileNavOpen) && (
-            <div className="mb-1.5 flex items-center justify-between gap-1 px-1">
+        {/* Bottom Admin Entry + Account Bar */}
+        <div className="mt-auto border-t border-[#EFEFF2] p-2.5">
+          {!isNarrow && (
+            <div className="mb-1.5 flex items-center justify-between gap-1">
               <LanguageSwitcher variant="compact" direction="up" align="left" />
               <div className="flex items-center gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => setShortcutsOpen(true)}
-                  aria-label="快捷键速查"
-                  title="快捷键速查 (⌘/)"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#71717A] transition hover:bg-black/[0.045] hover:text-[#18181B]"
-                >
-                  <Keyboard className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOnboardingOpen(true)}
-                  aria-label="新手指引"
-                  title="查看 4 步使用指引"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#71717A] transition hover:bg-black/[0.045] hover:text-[#18181B]"
-                >
-                  <HelpCircle className="h-3.5 w-3.5" />
-                </button>
+                <Tooltip title="快捷键速查 (⌘/)">
+                  <Button
+                    size="small"
+                    type="text"
+                    aria-label="快捷键速查"
+                    icon={<QuestionCircleOutlined />}
+                    onClick={() => setShortcutsOpen(true)}
+                  />
+                </Tooltip>
+                <Tooltip title="4 步使用指引">
+                  <Button
+                    size="small"
+                    type="text"
+                    aria-label="新手指引"
+                    icon={<BookOutlined />}
+                    onClick={() => setOnboardingOpen(true)}
+                  />
+                </Tooltip>
               </div>
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-1.5 rounded-xl px-2 py-1.5 transition hover:bg-black/[0.045]">
-            <button
-              type="button"
-              onClick={() => setAccountMenuOpen((v) => !v)}
-              className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-              title="个人账号与安全"
-            >
-              <div
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${
-                  currentUser.status === 'disabled'
-                    ? 'bg-rose-600'
-                    : currentUser.role !== 'super_admin'
-                      ? 'bg-[#52525B]'
-                      : 'bg-[#0D9468]'
-                }`}
-              >
-                {(currentUser.display_name || currentUser.username || 'U').slice(0, 1).toUpperCase()}
+          <Dropdown menu={{ items: accountMenuItems }} trigger={['click']} placement="topLeft">
+            <div className="flex cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1.5 transition hover:bg-[#F2F3F5]">
+              <div className="flex min-w-0 items-center gap-2">
+                <Avatar
+                  size={28}
+                  style={{
+                    backgroundColor:
+                      currentUser.status === 'disabled'
+                        ? '#DC2626'
+                        : currentUser.role !== 'super_admin'
+                          ? '#4E5969'
+                          : branding.accent_hex || '#0D9468',
+                    fontSize: 12,
+                  }}
+                >
+                  {(currentUser.display_name || currentUser.username || 'U').slice(0, 1).toUpperCase()}
+                </Avatar>
+                {!isNarrow && (
+                  <div className="min-w-0 leading-tight">
+                    <div className="truncate text-xs font-medium text-[#1F2329]">
+                      {currentUser.display_name || currentUser.username}
+                    </div>
+                    <div className="truncate text-[11px] text-[#8F959E]">
+                      {currentUser.department_name} ·{' '}
+                      {currentUser.role === 'super_admin'
+                        ? '管理员'
+                        : currentUser.role === 'dept_admin'
+                          ? '主管'
+                          : '员工'}
+                    </div>
+                  </div>
+                )}
               </div>
-              {!collapsed && (
-                <div className="min-w-0 flex-1 leading-tight">
-                  <div className="flex items-center gap-1 truncate text-xs font-medium text-[#18181B]">
-                    <span className="truncate">{currentUser.display_name || currentUser.username}</span>
-                    <ChevronUp
-                      className={`h-3 w-3 shrink-0 text-[#A1A1AA] transition ${accountMenuOpen ? 'rotate-180' : ''}`}
-                    />
-                  </div>
-                  <div className="truncate text-[10.5px] text-[#8E95A2]">
-                    {currentUser.department_name} ·{' '}
-                    {currentUser.role === 'super_admin'
-                      ? '管理员'
-                      : currentUser.role === 'dept_admin'
-                        ? '主管'
-                        : '员工'}
-                  </div>
-                </div>
-              )}
-            </button>
-            {!collapsed && (
-              <button
-                onClick={() => openSettings('general')}
-                title="设置 (⌘,)"
-                className="rounded-lg p-1.5 text-[#71717A] transition hover:bg-white hover:text-[#18181B]"
-              >
-                <Settings className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+              {!isNarrow && <UpOutlined className="text-[10px] text-[#8F959E]" />}
+            </div>
+          </Dropdown>
         </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-[#F5F6F8] text-[#1F2329]">
+      {/* Desktop Left Sidebar */}
+      <aside
+        className={`hidden shrink-0 border-r border-[#EAECEF] bg-white transition-all duration-150 md:block ${
+          collapsed ? 'w-[64px]' : 'w-[244px]'
+        }`}
+      >
+        {renderSidebarBody(false)}
       </aside>
 
-      {/* ==================== RIGHT CLEAN WORKSPACE CANVAS ==================== */}
-      <div className="flex min-w-0 flex-1 flex-col bg-white">
-        {/* Single Top Bar for Non-Chat Pages (Chat merges into ONE 48px row inside ChatWorkbench) */}
+      {/* Mobile Drawer Navigation */}
+      <Drawer
+        open={mobileNavOpen}
+        onClose={() => setMobileNavOpen(false)}
+        placement="left"
+        width={264}
+        closable={false}
+        styles={{ body: { padding: 0 } }}
+      >
+        {renderSidebarBody(true)}
+      </Drawer>
+
+      {/* Right Workspace Area */}
+      <div className={`flex min-w-0 flex-1 flex-col ${nav === 'chat' || nav === 'wiki' ? 'bg-white' : 'bg-[#F5F6F8]'}`}>
+        {/* Crisp 48px Enterprise Top Bar (Non-Chat Pages) */}
         {nav !== 'chat' && (
-          <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-black/[0.06] bg-white px-3 sm:px-5">
-            <div className="flex min-w-0 items-center gap-2 text-[13.5px]">
-              <button
-                type="button"
+          <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#EAECEF] bg-white px-4 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2">
+              <Button
+                size="small"
+                type="text"
+                icon={<MenuOutlined />}
                 aria-label="打开导航菜单"
+                className="md:hidden"
                 onClick={() => setMobileNavOpen(true)}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#3F3F46] hover:bg-[#F4F5F7] md:hidden"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-              <span className="truncate font-semibold text-[#18181B]">{DAILY_TITLES[nav]}</span>
+              />
+              <span className="truncate text-[14px] font-semibold text-[#1F2329]">{DAILY_TITLES[nav]}</span>
             </div>
 
-            <div className="flex shrink-0 items-center gap-1 text-xs">
+            <div className="flex shrink-0 items-center gap-1.5">
               {health.status !== 'ok' && (
-                <button
-                  onClick={() => openSettings('about')}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-medium text-amber-700"
-                  title="查看服务状态"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                  连接中
-                </button>
+                <Tag color="warning" className="m-0 cursor-pointer" onClick={() => openSettings('about')}>
+                  服务连接中
+                </Tag>
               )}
 
               <NotificationBell
                 refreshSignal={personaNonce + pendingApprovalsCount}
                 onNavigate={(targetNav) => {
-                  if (targetNav === 'approvals') {
-                    setApprovalsOpen(true)
-                  } else if (targetNav === 'executive') {
-                    openSettings('executive')
-                  } else if (targetNav === 'credentials') {
-                    openSettings('credentials')
-                  } else if (targetNav === 'api_gateway') {
-                    openSettings('api_gateway')
-                  } else if (targetNav === 'models') {
-                    openSettings('models')
-                  } else if (targetNav === 'automations' || targetNav === 'knowledge') {
+                  if (targetNav === 'approvals') setApprovalsOpen(true)
+                  else if (targetNav === 'executive') openSettings('executive')
+                  else if (targetNav === 'credentials') openSettings('credentials')
+                  else if (targetNav === 'api_gateway') openSettings('api_gateway')
+                  else if (targetNav === 'models') openSettings('models')
+                  else if (targetNav === 'automations' || targetNav === 'knowledge') {
                     setActiveSidebarSessionId('')
                     setNav(targetNav as DailyNavId)
                   }
                 }}
               />
 
-              {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
-                <button
-                  type="button"
-                  onClick={() => setApprovalsOpen(true)}
-                  className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-medium transition ${
-                    pendingApprovalsCount > 0
-                      ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-                      : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
-                  }`}
-                  title="查看待确认操作"
-                >
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">待审批</span>
-                  {pendingApprovalsCount > 0 && (
-                    <span className="rounded-full bg-amber-600 px-1.5 py-0 text-[10px] font-semibold text-white">
-                      {pendingApprovalsCount}
-                    </span>
-                  )}
-                </button>
+              {isAdmin && (
+                <Badge count={pendingApprovalsCount} size="small" offset={[-2, 2]}>
+                  <Button size="small" type="text" icon={<SafetyOutlined />} onClick={() => setApprovalsOpen(true)}>
+                    <span className="hidden sm:inline">待审批</span>
+                  </Button>
+                </Badge>
               )}
+
+              <Button
+                size="small"
+                type="text"
+                icon={<SettingOutlined />}
+                onClick={() => openSettings(isAdmin ? 'executive' : 'general')}
+              >
+                <span className="hidden sm:inline">系统管理</span>
+              </Button>
             </div>
           </header>
         )}
@@ -1214,281 +1073,248 @@ export default function App() {
         {announcement?.enabled &&
           announcement.message &&
           dismissedAnnKey !== (announcement.updated_at || announcement.message) && (
-            <div
-              className={`flex items-center justify-between gap-3 border-b px-5 py-1.5 text-[11.5px] ${
-                announcement.level === 'warning'
-                  ? 'border-amber-200 bg-amber-50/90 text-amber-900'
-                  : announcement.level === 'success'
-                    ? 'border-[#C5E6D8] bg-[#EEF7F3] text-[#0B7A56]'
-                    : 'border-black/[0.06] bg-[#F8F9FA] text-[#3F3F46]'
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate font-medium">{announcement.message}</span>
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {announcement.link_target && (
-                  <button
-                    type="button"
+            <Alert
+              banner
+              closable
+              type={announcement.level === 'warning' ? 'warning' : announcement.level === 'success' ? 'success' : 'info'}
+              title={announcement.message}
+              action={
+                announcement.link_target ? (
+                  <Button
+                    size="small"
+                    type="link"
                     onClick={() => {
                       setActiveSidebarSessionId('')
                       setNav(announcement.link_target as DailyNavId)
                     }}
-                    className="rounded-md border border-current/25 bg-white/80 px-2 py-0.5 text-[11px] font-medium hover:bg-white"
                   >
                     {announcement.link_label || '去查看'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-label="关闭公告条"
-                  onClick={() => {
-                    const key = announcement.updated_at || announcement.message
-                    setDismissedAnnKey(key)
-                    try {
-                      localStorage.setItem('corpdock_dismissed_ann_v1', key)
-                    } catch {}
-                  }}
-                  className="rounded p-0.5 opacity-65 hover:opacity-100"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
+                  </Button>
+                ) : undefined
+              }
+              onClose={() => {
+                const key = announcement.updated_at || announcement.message
+                setDismissedAnnKey(key)
+                try {
+                  localStorage.setItem('corpdock_dismissed_ann_v1', key)
+                } catch {}
+              }}
+            />
           )}
 
-        {/* Offboarding Alert / Initial Password Rotation Reminder */}
         {authDisabledMsg && (
-          <div className="flex items-center justify-between gap-3 border-b border-rose-200 bg-rose-50 px-5 py-2 text-xs text-rose-800">
-            <span className="font-medium">{authDisabledMsg}</span>
-            <button
-              type="button"
-              onClick={handleSignOut}
-              className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-rose-700"
-            >
-              退出登录
-            </button>
-          </div>
+          <Alert
+            banner
+            type="error"
+            title={authDisabledMsg}
+            action={
+              <Button size="small" danger type="primary" onClick={handleSignOut}>
+                退出登录
+              </Button>
+            }
+          />
         )}
+
         {!authDisabledMsg && currentUser?.must_change_password && (
-          <div className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50/90 px-5 py-1.5 text-[11.5px] text-amber-900">
-            <div className="flex items-center gap-2">
-              <KeyRound className="h-3.5 w-3.5 shrink-0 text-amber-700" />
-              <span>当前账号正在使用系统初始/重置密码，建议立即修改为个人专属密码以保障账号安全</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setChangePwOpen(true)}
-              className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-0.5 text-[11px] font-medium text-white transition hover:bg-amber-700"
-            >
-              立即修改密码
-            </button>
-          </div>
+          <Alert
+            banner
+            type="warning"
+            title="当前账号正在使用系统初始/重置密码，建议立即修改为个人专属密码以保障账号安全"
+            action={
+              <Button size="small" type="primary" onClick={() => setChangePwOpen(true)}>
+                立即修改密码
+              </Button>
+            }
+          />
         )}
 
         {/* Main Workspace Canvas */}
         <main key={personaNonce} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <Suspense fallback={<PageLoader />}>
-          {nav === 'chat' && (
-            <ChatWorkbench
-              agents={agents}
-              models={models}
-              kbs={kbs}
-              skills={skills}
-              currentUserRole={currentUser?.role}
-              hideSidebar
-              newSessionNonce={newChatNonce}
-              headerLeading={
-                <button
-                  type="button"
-                  aria-label="打开导航菜单"
-                  onClick={() => setMobileNavOpen(true)}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-black/[0.08] bg-white text-[#3F3F46] hover:bg-[#F4F5F7] md:hidden"
-                >
-                  <Menu className="h-4 w-4" />
-                </button>
-              }
-              headerTrailing={
-                <div className="flex shrink-0 items-center gap-1 text-xs">
-                  {health.status !== 'ok' && (
-                    <button
-                      onClick={() => openSettings('about')}
-                      className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 text-[11px] font-medium text-amber-700"
-                      title="查看服务状态"
-                    >
-                      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                      连接中
-                    </button>
-                  )}
-                  <NotificationBell
-                    refreshSignal={personaNonce + pendingApprovalsCount}
-                    onNavigate={(targetNav) => {
-                      if (targetNav === 'approvals') {
-                        setApprovalsOpen(true)
-                      } else if (targetNav === 'executive') {
-                        openSettings('executive')
-                      } else if (targetNav === 'credentials') {
-                        openSettings('credentials')
-                      } else if (targetNav === 'api_gateway') {
-                        openSettings('api_gateway')
-                      } else if (targetNav === 'models') {
-                        openSettings('models')
-                      } else if (targetNav === 'automations' || targetNav === 'knowledge') {
-                        setActiveSidebarSessionId('')
-                        setNav(targetNav as DailyNavId)
-                      }
-                    }}
+            {nav === 'chat' && (
+              <ChatWorkbench
+                agents={agents}
+                models={models}
+                kbs={kbs}
+                skills={skills}
+                currentUserRole={currentUser?.role}
+                hideSidebar
+                newSessionNonce={newChatNonce}
+                headerLeading={
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={<MenuOutlined />}
+                    aria-label="打开导航菜单"
+                    className="md:hidden"
+                    onClick={() => setMobileNavOpen(true)}
                   />
-                  {(!currentUser || currentUser.role === 'super_admin' || currentUser.role === 'dept_admin') && (
-                    <button
-                      type="button"
-                      onClick={() => setApprovalsOpen(true)}
-                      className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-medium transition ${
-                        pendingApprovalsCount > 0
-                          ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-                          : 'text-[#52525B] hover:bg-black/[0.045] hover:text-[#18181B]'
-                      }`}
-                      title="查看待确认操作"
+                }
+                headerTrailing={
+                  <div className="flex shrink-0 items-center gap-1">
+                    {health.status !== 'ok' && (
+                      <Tag color="warning" className="m-0 cursor-pointer" onClick={() => openSettings('about')}>
+                        连接中
+                      </Tag>
+                    )}
+                    <NotificationBell
+                      refreshSignal={personaNonce + pendingApprovalsCount}
+                      onNavigate={(targetNav) => {
+                        if (targetNav === 'approvals') setApprovalsOpen(true)
+                        else if (targetNav === 'executive') openSettings('executive')
+                        else if (targetNav === 'credentials') openSettings('credentials')
+                        else if (targetNav === 'api_gateway') openSettings('api_gateway')
+                        else if (targetNav === 'models') openSettings('models')
+                        else if (targetNav === 'automations' || targetNav === 'knowledge') {
+                          setActiveSidebarSessionId('')
+                          setNav(targetNav as DailyNavId)
+                        }
+                      }}
+                    />
+                    {isAdmin && (
+                      <Badge count={pendingApprovalsCount} size="small" offset={[-2, 2]}>
+                        <Button size="small" type="text" icon={<SafetyOutlined />} onClick={() => setApprovalsOpen(true)}>
+                          <span className="hidden xl:inline">待审批</span>
+                        </Button>
+                      </Badge>
+                    )}
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<SettingOutlined />}
+                      onClick={() => openSettings(isAdmin ? 'executive' : 'general')}
                     >
-                      <ShieldAlert className="h-3.5 w-3.5" />
-                      <span className="hidden xl:inline">待审批</span>
-                      {pendingApprovalsCount > 0 && (
-                        <span className="rounded-full bg-amber-600 px-1.5 py-0 text-[10px] font-semibold text-white">
-                          {pendingApprovalsCount}
-                        </span>
-                      )}
-                    </button>
-                  )}
-                </div>
-              }
-              initialSessionId={jumpChatCtx?.sessionId}
-              initialAgentId={jumpChatCtx?.agentId}
-              initialPrompt={jumpChatCtx?.prompt}
-              initialSkillSlug={jumpChatCtx?.skillSlug}
-              initialKbIds={jumpChatCtx?.kbIds}
-              onClearInitial={() => setJumpChatCtx(null)}
-              onArtifactsUpdated={loadGlobal}
-              onSessionsChanged={loadSessions}
-            />
-          )}
+                      <span className="hidden xl:inline">管理</span>
+                    </Button>
+                  </div>
+                }
+                initialSessionId={jumpChatCtx?.sessionId}
+                initialAgentId={jumpChatCtx?.agentId}
+                initialPrompt={jumpChatCtx?.prompt}
+                initialSkillSlug={jumpChatCtx?.skillSlug}
+                initialKbIds={jumpChatCtx?.kbIds}
+                onClearInitial={() => setJumpChatCtx(null)}
+                onArtifactsUpdated={loadGlobal}
+                onSessionsChanged={loadSessions}
+              />
+            )}
 
-          {nav === 'portal' && (
-            <EmployeePortalPage
-              agents={agents}
-              skills={skills}
-              kbs={kbs}
-              departments={departments}
-              currentUserRole={currentUser?.role}
-              onOpenExecutive={() => openSettings('executive')}
-              onOpenQuotaSettings={() => openSettings('general')}
-              onReloadGlobal={loadGlobal}
-              onLaunchChat={(opts) => {
-                setActiveSidebarSessionId('')
-                setJumpChatCtx({
-                  agentId: opts.agentId,
-                  prompt: opts.prompt,
-                  skillSlug: opts.skillSlug,
-                  kbIds: opts.kbIds,
-                })
-                setNav('chat')
-              }}
-            />
-          )}
+            {nav === 'portal' && (
+              <EmployeePortalPage
+                agents={agents}
+                skills={skills}
+                kbs={kbs}
+                departments={departments}
+                currentUserRole={currentUser?.role}
+                onOpenExecutive={() => openSettings('executive')}
+                onOpenQuotaSettings={() => openSettings('general')}
+                onReloadGlobal={loadGlobal}
+                onLaunchChat={(opts) => {
+                  setActiveSidebarSessionId('')
+                  setJumpChatCtx({
+                    agentId: opts.agentId,
+                    prompt: opts.prompt,
+                    skillSlug: opts.skillSlug,
+                    kbIds: opts.kbIds,
+                  })
+                  setNav('chat')
+                }}
+              />
+            )}
 
-          {nav === 'knowledge' && (
-            <KnowledgePage
-              models={models}
-              departments={departments}
-              currentUserRole={currentUser?.role}
-              initialKbId={jumpTarget?.kbId}
-              onConsumedInitial={() => setJumpTarget(null)}
-              onReloadGlobal={loadGlobal}
-            />
-          )}
+            {nav === 'knowledge' && (
+              <KnowledgePage
+                models={models}
+                departments={departments}
+                currentUserRole={currentUser?.role}
+                initialKbId={jumpTarget?.kbId}
+                onConsumedInitial={() => setJumpTarget(null)}
+                onReloadGlobal={loadGlobal}
+              />
+            )}
 
-          {nav === 'wiki' && (
-            <WikiPage
-              kbs={kbs}
-              initialPageId={jumpTarget?.wikiPageId}
-              onConsumedInitial={() => setJumpTarget(null)}
-              onAskAboutPage={(_title, prompt) => {
-                setActiveSidebarSessionId('')
-                setJumpChatCtx({ prompt })
-                setNav('chat')
-              }}
-              onReloadGlobal={loadGlobal}
-            />
-          )}
+            {nav === 'wiki' && (
+              <WikiPage
+                kbs={kbs}
+                initialPageId={jumpTarget?.wikiPageId}
+                onConsumedInitial={() => setJumpTarget(null)}
+                onAskAboutPage={(_title, prompt) => {
+                  setActiveSidebarSessionId('')
+                  setJumpChatCtx({ prompt })
+                  setNav('chat')
+                }}
+                onReloadGlobal={loadGlobal}
+              />
+            )}
 
-          {nav === 'agents' && (
-            <AgentsWorkbench
-              agents={agents}
-              models={models}
-              skills={skills}
-              connectors={connectors}
-              kbs={kbs}
-              channels={channels}
-              currentUserRole={currentUser?.role}
-              initialAgentId={jumpTarget?.agentId}
-              onConsumedInitial={() => setJumpTarget(null)}
-              onStartChatWithAgent={(agentId) => {
-                setActiveSidebarSessionId('')
-                setJumpChatCtx({ agentId })
-                setNav('chat')
-              }}
-              onReload={loadGlobal}
-            />
-          )}
+            {nav === 'agents' && (
+              <AgentsWorkbench
+                agents={agents}
+                models={models}
+                skills={skills}
+                connectors={connectors}
+                kbs={kbs}
+                channels={channels}
+                currentUserRole={currentUser?.role}
+                initialAgentId={jumpTarget?.agentId}
+                onConsumedInitial={() => setJumpTarget(null)}
+                onStartChatWithAgent={(agentId) => {
+                  setActiveSidebarSessionId('')
+                  setJumpChatCtx({ agentId })
+                  setNav('chat')
+                }}
+                onReload={loadGlobal}
+              />
+            )}
 
-          {nav === 'artifacts' && (
-            <AssetsPage
-              section="artifacts"
-              agents={agents}
-              onReloadGlobal={loadGlobal}
-              onJumpToSessionTrace={() => openSettings('traces_audit')}
-              onOpenSession={(sid) => {
-                setActiveSidebarSessionId(sid)
-                setJumpChatCtx({ sessionId: sid })
-                setNav('chat')
-              }}
-              onAnalyzeArtifact={(art, prompt) => {
-                if (art.session_id) setActiveSidebarSessionId(art.session_id)
-                setJumpChatCtx({ sessionId: art.session_id || undefined, prompt })
-                setNav('chat')
-              }}
-            />
-          )}
+            {nav === 'artifacts' && (
+              <AssetsPage
+                section="artifacts"
+                agents={agents}
+                onReloadGlobal={loadGlobal}
+                onJumpToSessionTrace={() => openSettings('traces_audit')}
+                onOpenSession={(sid) => {
+                  setActiveSidebarSessionId(sid)
+                  setJumpChatCtx({ sessionId: sid })
+                  setNav('chat')
+                }}
+                onAnalyzeArtifact={(art, prompt) => {
+                  if (art.session_id) setActiveSidebarSessionId(art.session_id)
+                  setJumpChatCtx({ sessionId: art.session_id || undefined, prompt })
+                  setNav('chat')
+                }}
+              />
+            )}
 
-          {nav === 'automations' && (
-            <AutomationsPage
-              agents={agents}
-              currentUserRole={currentUser?.role}
-              onJumpToSessionTrace={() => openSettings('traces_audit')}
-            />
-          )}
+            {nav === 'automations' && (
+              <AutomationsPage
+                agents={agents}
+                currentUserRole={currentUser?.role}
+                onJumpToSessionTrace={() => openSettings('traces_audit')}
+              />
+            )}
 
-          {nav === 'toolbox' && (
-            <ToolboxPage
-              departments={departments}
-              kbs={kbs}
-              currentUserRole={currentUser?.role}
-              onReloadGlobal={loadGlobal}
-              onTrySkill={(sk) => {
-                setActiveSidebarSessionId('')
-                setJumpChatCtx({
-                  skillSlug: sk.slug,
-                  prompt: `请按照企业技能「${sk.name}」(@${sk.slug}) 的规范执行一次示例演示。`,
-                })
-                setNav('chat')
-              }}
-            />
-          )}
+            {nav === 'toolbox' && (
+              <ToolboxPage
+                departments={departments}
+                kbs={kbs}
+                currentUserRole={currentUser?.role}
+                onReloadGlobal={loadGlobal}
+                onTrySkill={(sk) => {
+                  setActiveSidebarSessionId('')
+                  setJumpChatCtx({
+                    skillSlug: sk.slug,
+                    prompt: `请按照企业技能「${sk.name}」(@${sk.slug}) 的规范执行一次示例演示。`,
+                  })
+                  setNav('chat')
+                }}
+              />
+            )}
           </Suspense>
         </main>
       </div>
 
-      {/* ==================== CHANGE PASSWORD MODAL ==================== */}
+      {/* Modals & Drawers */}
       {changePwOpen && (
         <Suspense fallback={null}>
           <ChangePasswordModal
@@ -1575,95 +1401,79 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* ==================== KEYBOARD SHORTCUTS CHEAT SHEET (⌘/) ==================== */}
-      {shortcutsOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]"
-          onClick={() => setShortcutsOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl border border-black/[0.08] bg-white p-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between border-b border-black/[0.06] pb-3">
-              <div className="flex items-center gap-2">
-                <Keyboard className="h-4 w-4 text-[#0D9468]" />
-                <h3 className="text-sm font-semibold text-[#18181B]">快捷键与高效操作速查</h3>
-              </div>
-              <button
-                type="button"
-                aria-label="关闭快捷键速查"
-                onClick={() => setShortcutsOpen(false)}
-                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.05] hover:text-[#18181B]"
+      {/* Keyboard Shortcuts Cheat Sheet (⌘/) */}
+      <Modal
+        open={shortcutsOpen}
+        onCancel={() => setShortcutsOpen(false)}
+        width={560}
+        title="快捷键与高效操作速查"
+        footer={
+          <div className="flex items-center justify-between text-xs text-[#8F959E]">
+            <span>Windows / Linux 请将 ⌘ 替换为 Ctrl</span>
+            <Button
+              type="link"
+              size="small"
+              onClick={() => {
+                setShortcutsOpen(false)
+                setOnboardingOpen(true)
+              }}
+            >
+              查看 4 步新手指引
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid gap-2 sm:grid-cols-2 text-xs">
+            {[
+              { keys: '⌘ K', desc: '全局搜索对话、知识库、文档与设置' },
+              { keys: '⌘ ,', desc: '打开企业系统管理后台' },
+              { keys: '⌘ /', desc: '打开 / 关闭本快捷键速查' },
+              { keys: 'Enter', desc: '发送消息（输入法选词不误发）' },
+              { keys: 'Shift + Enter', desc: '在对话输入框中插入换行' },
+              { keys: '@ 资料', desc: '引用指定部门知识库、文档或技能' },
+              { keys: '/ 指令', desc: '快速呼出团队标准提示词指令' },
+              { keys: '拖拽 / 粘贴', desc: '直接拖入 PDF/Excel 或粘贴截图提问' },
+            ].map((item) => (
+              <div
+                key={item.keys}
+                className="flex items-center justify-between gap-2 rounded-md border border-[#EFEFF2] bg-[#FAFAFB] px-3 py-2"
               >
-                <X className="h-4 w-4" />
-              </button>
+                <span className="text-[#4E5969]">{item.desc}</span>
+                <Tag className="m-0 shrink-0 font-mono text-[11px]">{item.keys}</Tag>
+              </div>
+            ))}
+          </div>
+
+          <div className="border-t border-[#EFEFF2] pt-3">
+            <div className="mb-2 text-xs font-medium text-[#646A73]">
+              智能体运行与上下文控制指令（Web 与三端 IM 通用）
             </div>
-            <div className="mt-4 grid gap-2.5 sm:grid-cols-2 text-xs">
+            <div className="grid gap-2 sm:grid-cols-2 text-xs">
               {[
-                { keys: '⌘ K', desc: '全局搜索对话、知识库、文档与设置' },
-                { keys: '⌘ ,', desc: '打开企业系统设置中心' },
-                { keys: '⌘ /', desc: '打开 / 关闭本快捷键速查卡' },
-                { keys: 'Enter', desc: '发送消息（中文输入法选词不误发）' },
-                { keys: 'Shift + Enter', desc: '在对话输入框中插入换行' },
-                { keys: '@ 资料', desc: '引用指定部门知识库、文档或技能' },
-                { keys: '/ 指令', desc: '快速呼出团队标准提示词指令' },
-                { keys: '拖拽 / 粘贴', desc: '直接拖入 PDF/Excel 或粘贴截图提问' },
+                { keys: '/compact', desc: '手动四段式压缩较早历史，腾出窗口' },
+                { keys: '/uncompact', desc: '无损撤销最近一次压缩，恢复完整原文' },
+                { keys: '/pin 规则', desc: '固定本会话长期规则（压缩永不丢失）' },
+                { keys: '/max 20', desc: '单轮临时放宽自主最大执行步数' },
+                { keys: '/plan · /ask', desc: '切换只读规划模式或写入前必确认' },
+                { keys: 'Esc', desc: '随时中断正在流式执行的任务' },
               ].map((item) => (
                 <div
                   key={item.keys}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-black/[0.06] bg-[#FAFAFB] px-3 py-2.5"
+                  className="flex items-center justify-between gap-2 rounded-md bg-[#F6FBF9] px-2.5 py-2"
                 >
-                  <span className="text-[#3F3F46]">{item.desc}</span>
-                  <kbd className="shrink-0 rounded-md border border-black/[0.1] bg-white px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#18181B] shadow-2xs">
+                  <span className="text-[#4E5969]">{item.desc}</span>
+                  <Tag color="green" variant="filled" className="m-0 shrink-0 font-mono text-[11px]">
                     {item.keys}
-                  </kbd>
+                  </Tag>
                 </div>
               ))}
             </div>
-            <div className="mt-4 border-t border-black/[0.06] pt-3">
-              <div className="mb-2 text-[11px] font-semibold text-[#52525B]">
-                智能体运行与上下文控制指令（对话与三端 IM 通用）
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2 text-[11.5px]">
-                {[
-                  { keys: '/compact', desc: '手动四段式压缩较早历史，腾出窗口' },
-                  { keys: '/uncompact', desc: '无损撤销最近一次压缩，恢复完整原文' },
-                  { keys: '/pin 规则', desc: '固定本会话长期规则（压缩永不丢失）' },
-                  { keys: '/max 20', desc: '单轮临时放宽自主最大执行步数' },
-                  { keys: '/plan · /ask', desc: '切换只读规划模式或写入前必确认' },
-                  { keys: 'Esc', desc: '随时中断正在流式执行的任务' },
-                ].map((item) => (
-                  <div
-                    key={item.keys}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-[#C5E6D8]/70 bg-[#F6FBF9] px-2.5 py-2"
-                  >
-                    <span className="text-[#3F3F46]">{item.desc}</span>
-                    <kbd className="shrink-0 rounded-md border border-[#C5E6D8] bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B7A56]">
-                      {item.keys}
-                    </kbd>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="mt-4 flex items-center justify-between border-t border-black/[0.06] pt-3 text-[11px] text-[#8E95A2]">
-              <span>Windows / Linux 用户请将 ⌘ 替换为 Ctrl</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setShortcutsOpen(false)
-                  setOnboardingOpen(true)
-                }}
-                className="font-medium text-[#0B7A56] hover:underline"
-              >
-                查看 4 步新手指引 →
-              </button>
-            </div>
           </div>
         </div>
-      )}
+      </Modal>
 
-      {/* ==================== GLOBAL ⌘K COMMAND PALETTE ==================== */}
+      {/* Global ⌘K Command Palette */}
       {cmdkOpen && (
         <Suspense fallback={null}>
           <CommandPaletteModal

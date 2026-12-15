@@ -1,68 +1,52 @@
+@layer theme, base, antd, antdx, components, utilities;
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
 
-:root {
-  /* Clean restrained enterprise palette: 95% crisp white & warm zinc, 5% refined emerald-teal */
-  --brand-primary: #0D9468;
-  --brand-hover: #0A7C57;
-  --brand-ink: #0B7A56;
-  --brand-soft: #EEF7F3;
-  --brand-tint: #F6FBF9;
-  --brand-border: #C5E6D8;
-
-  --surface-canvas: #FFFFFF;
-  --surface-rail: #FAFAFB;
-  --surface-subtle: #F7F8FA;
-  --surface-muted: #F1F2F5;
-  --border-hairline: rgba(0, 0, 0, 0.07);
-  --border-strong: rgba(0, 0, 0, 0.14);
-  --text-primary: #18181B;
-  --text-secondary: #52525B;
-  --text-muted: #8E95A2;
-
-  /* Tactile elevation tokens (DESIGN_SYSTEM.md §2.4) */
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.03);
-  --shadow-card-hover: 0 10px 26px -14px rgba(16, 24, 40, 0.14), 0 2px 6px -2px rgba(16, 24, 40, 0.05);
-  --shadow-popover: 0 16px 40px -12px rgba(16, 24, 40, 0.16);
-
-  /* CorpDock light syntax highlight palette */
-  --chat-code-bg: #F7F8FA;
-  --chat-code-header-bg: #F1F3F5;
-  --chat-code-border: rgba(0, 0, 0, 0.08);
-  --chat-code-fg: #24292E;
-  --chat-hljs-comment: #6A737D;
-  --chat-hljs-keyword: #D73A49;
-  --chat-hljs-title: #6F42C1;
-  --chat-hljs-attr: #005CC5;
-  --chat-hljs-string: #032F62;
-  --chat-hljs-builtin: #E36209;
-  --chat-hljs-name: #22863A;
-  --chat-hljs-deletion: #B31D28;
-  --chat-hljs-addition: #22863A;
-}
-
 @layer base {
+  :root {
+    --ant-menu-item-height: 34px;
+    --ant-menu-item-margin-inline: 8px;
+    --ant-menu-item-margin-block: 2px;
+    --ant-menu-item-padding-inline: 16px;
+    --ant-menu-item-border-radius: 6px;
+    --ant-menu-item-width: calc(100% - 16px);
+    --ant-menu-icon-size: 13px;
+    --ant-menu-icon-margin-inline-end: 10px;
+    --ant-menu-group-title-font-size: 11px;
+    --ant-menu-group-title-line-height: 1.55;
+    --ant-menu-group-title-color: #8F959E;
+    --ant-menu-item-color: #4E5969;
+    --ant-menu-item-hover-color: #1F2329;
+    --ant-menu-item-hover-bg: #F2F3F5;
+    --ant-menu-item-selected-bg: #EEF7F3;
+    --ant-menu-item-selected-color: #0D9468;
+  }
+
   html,
   body {
     overflow-x: clip;
+    margin: 0;
+    padding: 0;
   }
+
   body {
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif;
-    background-color: var(--surface-subtle);
-    color: var(--text-primary);
+    background-color: #F5F6F8;
+    color: #1F2329;
+    font-size: 13px;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 }
 
-/* CorpDock highlight.js light code theme */
+/* Highlight.js light code theme for Markdown / Chat code blocks */
 .chat-hljs {
-  color: var(--chat-code-fg);
+  color: #24292E;
   background: transparent;
 }
 .chat-hljs .hljs-comment,
 .chat-hljs .hljs-quote {
-  color: var(--chat-hljs-comment);
+  color: #6A737D;
   font-style: italic;
 }
 .chat-hljs .hljs-keyword,
@@ -72,13 +56,13 @@
 .chat-hljs .hljs-template-tag,
 .chat-hljs .hljs-template-variable,
 .chat-hljs .hljs-type {
-  color: var(--chat-hljs-keyword);
+  color: #D73A49;
 }
 .chat-hljs .hljs-title,
 .chat-hljs .hljs-title\.class_,
 .chat-hljs .hljs-title\.function_,
 .chat-hljs .hljs-section {
-  color: var(--chat-hljs-title);
+  color: #6F42C1;
 }
 .chat-hljs .hljs-attr,
 .chat-hljs .hljs-attribute,
@@ -90,28 +74,28 @@
 .chat-hljs .hljs-selector-attr,
 .chat-hljs .hljs-selector-class,
 .chat-hljs .hljs-selector-id {
-  color: var(--chat-hljs-attr);
+  color: #005CC5;
 }
 .chat-hljs .hljs-string,
 .chat-hljs .hljs-regexp,
 .chat-hljs .hljs-meta .hljs-string {
-  color: var(--chat-hljs-string);
+  color: #032F62;
 }
 .chat-hljs .hljs-built_in,
 .chat-hljs .hljs-symbol {
-  color: var(--chat-hljs-builtin);
+  color: #E36209;
 }
 .chat-hljs .hljs-name,
 .chat-hljs .hljs-selector-pseudo,
 .chat-hljs .hljs-tag {
-  color: var(--chat-hljs-name);
+  color: #22863A;
 }
 .chat-hljs .hljs-addition {
-  color: var(--chat-hljs-addition);
+  color: #22863A;
   background-color: #F0FFF4;
 }
 .chat-hljs .hljs-deletion {
-  color: var(--chat-hljs-deletion);
+  color: #B31D28;
   background-color: #FFEEF0;
 }
 .chat-hljs .hljs-emphasis {
@@ -121,7 +105,7 @@
   font-weight: 600;
 }
 
-/* KaTeX math formula clean overflow & alignment */
+/* KaTeX math formula clean overflow */
 .katex-display {
   overflow-x: auto;
   overflow-y: hidden;
@@ -132,9 +116,9 @@
   font-size: 1.04em;
 }
 
-/* Word (.docx) inline preview stage powered by docx-preview */
+/* Word (.docx) inline preview stage */
 .docx-preview-stage .docx-wrapper {
-  background: #F4F5F7 !important;
+  background: #F5F6F8 !important;
   padding: 20px 16px !important;
   display: flex;
   flex-direction: column;
@@ -143,13 +127,13 @@
 }
 .docx-preview-stage .docx-wrapper > section.docx {
   background: #FFFFFF !important;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 0 0 1px rgba(15, 23, 42, 0.05) !important;
   border-radius: 6px;
   margin-bottom: 0 !important;
   max-width: 100%;
 }
 
-/* Crisp subtle scrollbars */
+/* Crisp 6px scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -158,35 +142,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.14);
+  background: rgba(31, 35, 41, 0.14);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.24);
-}
-
-/* CorpDock Design System shared surface primitives (DESIGN_SYSTEM.md) */
-.cd-card {
-  background-color: var(--surface-canvas);
-  border: 1px solid var(--border-hairline);
-  border-radius: 16px;
-  box-shadow: var(--shadow-card);
-}
-.cd-card-interactive {
-  background-color: var(--surface-canvas);
-  border: 1px solid var(--border-hairline);
-  border-radius: 16px;
-  box-shadow: var(--shadow-card);
-  transition: border-color 150ms ease, box-shadow 180ms ease, transform 160ms ease, background-color 150ms ease;
-}
-.cd-card-interactive:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-card-hover);
-  transform: translateY(-1px);
-}
-.cd-eyebrow {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
+  background: rgba(31, 35, 41, 0.24);
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Alert, Button, Input, Tag } from 'antd'
 import { Bot, KeyRound, Send, Sparkles } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -67,7 +68,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
       })
       const data = await res.json()
       if (!res.ok) {
-        setMessages((prev) => [...prev, { role: 'assistant', content: `⚠️ ${data.error || '请求失败'}` }])
+        setMessages((prev) => [...prev, { role: 'assistant', content: `请求失败：${data.error || '请稍后重试'}` }])
         return
       }
       if (data.session_id) setSessionId(data.session_id)
@@ -76,7 +77,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
         { role: 'assistant', content: data.answer || '(无回复)', tools: data.tools || [] },
       ])
     } catch (e: any) {
-      setMessages((prev) => [...prev, { role: 'assistant', content: `⚠️ 网络异常：${e.message}` }])
+      setMessages((prev) => [...prev, { role: 'assistant', content: `网络异常：${e.message}` }])
     } finally {
       setSending(false)
     }
@@ -85,24 +86,24 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
   const brand = cfg?.primary_color || '#0D9468'
 
   return (
-    <div className="flex h-screen w-screen flex-col bg-[#F5F7FA] text-[#1D2129]">
+    <div className="flex h-screen w-screen flex-col bg-[#F5F6F8] text-[#1F2329]">
       {/* Brand Header */}
       <header
-        className="flex shrink-0 items-center justify-between px-5 py-3.5 text-white shadow-xs"
+        className="flex shrink-0 items-center justify-between px-5 py-3 text-white"
         style={{ backgroundColor: brand }}
       >
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/20">
             <Bot className="h-4 w-4 text-white" />
           </div>
           <div>
-            <div className="text-sm font-semibold">{cfg?.page_title || 'CorpDock 网页嵌入助手'}</div>
+            <div className="text-sm font-semibold leading-snug">{cfg?.page_title || 'CorpDock 网页嵌入助手'}</div>
             <div className="text-[11px] text-white/80">
               {cfg?.name || channelId} · 服务端锁定专属智能体与限流保护
             </div>
           </div>
         </div>
-        <span className="rounded-full bg-white/15 px-2.5 py-1 font-mono text-[10px] text-white">
+        <span className="rounded-md bg-white/15 px-2 py-0.5 font-mono text-[10.5px] text-white">
           Powered by CorpDock
         </span>
       </header>
@@ -111,44 +112,54 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
       {!initialToken && (
         <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-5 py-2 text-xs text-amber-800">
           <KeyRound className="h-3.5 w-3.5 shrink-0" />
-          <label htmlFor="embed-publish-token">嵌入凭证 (em_...)：</label>
-          <input
+          <label htmlFor="embed-publish-token" className="shrink-0 font-medium">
+            嵌入凭证 (em_...)：
+          </label>
+          <Input
             id="embed-publish-token"
             name="publish_token"
+            size="small"
             value={token}
             onChange={(e) => setToken(e.target.value)}
             placeholder="粘贴渠道 publish_token (em_...)"
-            className="h-7 flex-1 rounded border border-amber-300 bg-white px-2.5 font-mono text-xs text-[#1D2129]"
+            className="flex-1 font-mono text-xs"
           />
         </div>
       )}
 
       {error && (
-        <div className="border-b border-rose-200 bg-rose-50 px-5 py-2 text-xs text-rose-700">{error}</div>
+        <Alert
+          type="error"
+          showIcon
+          banner
+          title={<span className="text-xs">{error}</span>}
+        />
       )}
 
       {/* Messages */}
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-4 overflow-y-auto p-5">
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col space-y-3.5 overflow-y-auto p-5">
         {messages.map((m, idx) => (
           <div key={idx} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div
-              className={`max-w-[85%] rounded-2xl px-4 py-3 text-xs leading-relaxed shadow-xs ${
+              className={`max-w-[85%] rounded-lg px-4 py-3 text-[13px] leading-relaxed ${
                 m.role === 'user'
                   ? 'text-white'
-                  : 'border border-[#E5E7EB] bg-white text-[#1D2129]'
+                  : 'border border-[#EAECEF] bg-white text-[#1F2329]'
               }`}
               style={m.role === 'user' ? { backgroundColor: brand } : undefined}
             >
               {m.tools && m.tools.length > 0 && (
-                <div className="mb-1.5 flex flex-wrap gap-1">
+                <div className="mb-2 flex flex-wrap gap-1">
                   {m.tools.map((t, i) => (
-                    <span
+                    <Tag
                       key={i}
-                      className="inline-flex items-center gap-1 rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] text-[#0B7A56]"
+                      variant="filled"
+                      color="success"
+                      className="m-0 inline-flex items-center gap-1 font-mono text-[10.5px]"
                     >
                       <Sparkles className="h-2.5 w-2.5" />
                       {t}
-                    </span>
+                    </Tag>
                   ))}
                 </div>
               )}
@@ -160,43 +171,50 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
         ))}
 
         {messages.length <= 1 && cfg?.starter_prompts && cfg.starter_prompts.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-2">
+          <div className="flex flex-wrap gap-2 pt-1">
             {cfg.starter_prompts.map((sp, i) => (
-              <button
+              <Button
                 key={i}
+                size="small"
                 onClick={() => sendMessage(sp)}
-                className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-left text-xs text-[#4E5969] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+                className="h-auto whitespace-normal py-1.5 text-left text-xs text-[#4E5969]"
               >
                 {sp}
-              </button>
+              </Button>
             ))}
           </div>
         )}
       </div>
 
       {/* Composer */}
-      <div className="border-t border-[#E5E7EB] bg-white px-5 py-3">
+      <div className="border-t border-[#EAECEF] bg-white px-5 py-3">
         <div className="mx-auto flex max-w-3xl items-center gap-2">
-          <input
+          <Input
             id="embed-chat-input"
             name="embed_chat_input"
             aria-label="输入问题"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && sendMessage()}
+            onPressEnter={(e) => {
+              if (!e.shiftKey) {
+                e.preventDefault()
+                sendMessage()
+              }
+            }}
             placeholder="输入你的问题，按 Enter 发送..."
             disabled={sending}
-            className="h-10 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F7F8FA] px-4 text-xs focus:border-[#0D9468] focus:bg-white focus:outline-none"
+            className="flex-1"
           />
-          <button
+          <Button
+            type="primary"
+            loading={sending}
+            disabled={!input.trim()}
+            icon={<Send className="h-3.5 w-3.5" />}
             onClick={() => sendMessage()}
-            disabled={sending || !input.trim()}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-xs font-medium text-white transition disabled:opacity-50"
-            style={{ backgroundColor: brand }}
+            style={{ backgroundColor: brand, borderColor: brand }}
           >
-            <Send className="h-3.5 w-3.5" />
             {sending ? '思考中...' : '发送'}
-          </button>
+          </Button>
         </div>
       </div>
     </div>

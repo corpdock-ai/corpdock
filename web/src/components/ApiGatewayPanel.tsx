@@ -1,7 +1,26 @@
 import { useEffect, useState } from 'react'
 import {
+  Alert,
+  App,
+  Button,
+  Card,
+  Col,
+  Divider,
+  Empty,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Row,
+  Segmented,
+  Statistic,
+  Table,
+  Tag,
+  Tooltip,
+} from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import {
   Ban,
-  CheckCircle2,
   Code2,
   Copy,
   Download,
@@ -14,7 +33,7 @@ import {
 } from 'lucide-react'
 import { AgentItem, UserItem, apiJSON } from '../lib/api'
 import { buildAPIKeysLedgerCSV } from '../lib/apiKeysExport'
-import { Pagination, SearchableSelect, usePagination } from './ui'
+import { PageHeader, Pagination, SearchableSelect, usePagination } from './ui'
 
 interface APIKeyRecord {
   id: string
@@ -32,6 +51,8 @@ interface APIKeyRecord {
   expires_at?: string | null
   revoked: boolean
   created_at: string
+  expiring_soon?: boolean
+  days_until_expiry?: number
 }
 
 interface Props {
@@ -39,12 +60,13 @@ interface Props {
 }
 
 export default function ApiGatewayPanel({ agents }: Props) {
+  const { message } = App.useApp()
   const [keys, setKeys] = useState<APIKeyRecord[]>([])
   const [users, setUsers] = useState<UserItem[]>([])
   const [loading, setLoading] = useState(true)
-  const [toast, setToast] = useState('')
 
-  // New key form
+  // New key modal & form
+  const [createOpen, setCreateOpen] = useState(false)
   const [name, setName] = useState('')
   const [userId, setUserId] = useState('user-admin')
   const [agentId, setAgentId] = useState('')
@@ -70,11 +92,6 @@ export default function ApiGatewayPanel({ agents }: Props) {
   const totalCallsCount = keys.reduce((acc, k) => acc + (Number(k.usage_count) || 0), 0)
   const revokedOrDisabledCount = keys.length - activeKeyCount
 
-  function notify(msg: string) {
-    setToast(msg)
-    setTimeout(() => setToast(''), 3200)
-  }
-
   async function loadAll() {
     setLoading(true)
     try {
@@ -85,7 +102,7 @@ export default function ApiGatewayPanel({ agents }: Props) {
       setKeys(kRes.items || [])
       setUsers(uRes.items || [])
     } catch (e: any) {
-      notify(e?.message || '加载 API 密钥列表失败')
+      message.error(e?.message || '加载 API 密钥列表失败')
     } finally {
       setLoading(false)
     }
@@ -97,7 +114,7 @@ export default function ApiGatewayPanel({ agents }: Props) {
 
   async function createKey() {
     if (!name.trim()) {
-      notify('请填写密钥名称（例如：Cursor 研发组 / ERP 自动同步）')
+      message.warning('请填写密钥名称（例如：Cursor 研发组 / ERP 自动同步）')
       return
     }
     setCreating(true)
@@ -115,10 +132,11 @@ export default function ApiGatewayPanel({ agents }: Props) {
       setNewlyCreatedKey({ name: res.name, api_key: res.api_key, key_prefix: res.key_prefix })
       setCustomTestKey(res.api_key)
       setName('')
-      notify('企业 API Key 已签发（明文仅展示一次，请立即复制保存）')
+      setCreateOpen(false)
+      message.success('企业 API Key 已签发（明文仅展示一次，请立即复制保存）')
       await loadAll()
     } catch (e: any) {
-      notify(e?.message || '签发失败')
+      message.error(e?.message || '签发失败')
     } finally {
       setCreating(false)
     }
@@ -126,19 +144,19 @@ export default function ApiGatewayPanel({ agents }: Props) {
 
   async function revokeKey(k: APIKeyRecord) {
     await apiJSON(`/api/v1/api-keys/${k.id}/revoke`, { method: 'POST' })
-    notify(`密钥「${k.name}」已吊销，外部调用立即失效`)
+    message.success(`密钥「${k.name}」已吊销，外部调用立即失效`)
     await loadAll()
   }
 
   async function deleteKey(k: APIKeyRecord) {
     await apiJSON(`/api/v1/api-keys/${k.id}`, { method: 'DELETE' })
-    notify(`密钥「${k.name}」已删除`)
+    message.success(`密钥「${k.name}」已删除`)
     await loadAll()
   }
 
   async function runLiveGatewayTest() {
     if (!effectiveTestKey) {
-      notify('请先在上方签发新密钥，或在下方粘贴已保存的 cd_sk_... 明文密钥')
+      message.warning('请先签发新密钥，或在下方粘贴已保存的 cd_sk_... 明文密钥')
       return
     }
     setTesting(true)
@@ -169,7 +187,7 @@ export default function ApiGatewayPanel({ agents }: Props) {
         const meta = data?.corpdock_meta || {}
         const usage = data?.usage || {}
         setTestOutput(
-          `✅ 200 OK · 耗时 ${ms}ms${rlText} · Tokens: ${usage.total_tokens ?? 0} · 部门: ${meta.department || '-'} · 工具: ${(meta.tools_used || []).join(', ') || '无'}\n\n${reply}`,
+          `[200 OK] 耗时 ${ms}ms${rlText} · Tokens: ${usage.total_tokens ?? 0} · 部门: ${meta.department || '-'} · 工具: ${(meta.tools_used || []).join(', ') || '无'}\n\n${reply}`,
         )
         await loadAll()
       }
@@ -236,201 +254,241 @@ llm = ChatOpenAI(base_url="${baseURL}", api_key="${sampleKey}", model="corpdock-
 print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
   }
 
-  return (
-    <div className="w-full space-y-5 p-7">
-      {toast && (
-        <div className="fixed right-6 top-6 z-50 flex items-center gap-2 rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-2 text-xs font-medium text-[#0B7A56] shadow-md">
-          <CheckCircle2 className="h-4 w-4" />
-          {toast}
-        </div>
-      )}
-
-      <div className="flex flex-wrap items-start justify-between gap-3 pr-10">
+  const columns: ColumnsType<APIKeyRecord> = [
+    {
+      title: '名称与前缀',
+      dataIndex: 'name',
+      key: 'name',
+      render: (_, k) => (
         <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-[#1D2129]">
-            <Code2 className="h-5 w-5 text-[#0D9468]" />
-            API 集成与 OpenAI 兼容网关
-          </h2>
-          <p className="mt-1 text-xs text-[#86909C]">
-            签发绑定企业员工身份的 <code className="rounded bg-[#F4F5F7] px-1 py-0.5 font-mono text-[11px] text-[#1D2129]">cd_sk_...</code> 密钥，让 Cursor、Dify、n8n、Python 脚本或企业 ERP 通过标准 OpenAI SDK 直接调用企坞助手、部门隔离知识库与 34 项工具，并自动执行离职秒停、频率限流与积分计费。
-          </p>
+          <div className="font-medium text-[#1F2329]">{k.name}</div>
+          <div className="font-mono text-[11px] text-[#8F959E]">{k.key_prefix}</div>
         </div>
-        <div className="rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3 py-1.5 text-right">
-          <div className="text-[10px] font-medium text-[#0B7A56]">OpenAI Base URL</div>
-          <div className="flex items-center gap-1.5 font-mono text-xs text-[#1D2129]">
-            <span>{baseURL}</span>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(baseURL)
-                notify('已复制 OpenAI Base URL')
-              }}
-              className="rounded p-0.5 text-[#0B7A56] hover:bg-[#EEF7F3]"
-              title="复制 Base URL"
-            >
-              <Copy className="h-3 w-3" />
-            </button>
+      ),
+    },
+    {
+      title: '绑定员工 / 部门',
+      key: 'user',
+      render: (_, k) => (
+        <div>
+          <div className="text-[#1F2329]">{k.user_display_name}</div>
+          <div className="text-[11px] text-[#8F959E]">{k.department_name}</div>
+        </div>
+      ),
+    },
+    {
+      title: '路由范围',
+      key: 'agent',
+      render: (_, k) => (
+        <span className="text-xs text-[#4E5969]">
+          {k.agent_id ? k.agent_name || k.agent_id : '全部允许的智能体'}
+        </span>
+      ),
+    },
+    {
+      title: '限流 / 调用',
+      key: 'usage',
+      render: (_, k) => (
+        <span className="font-mono text-xs text-[#4E5969]">
+          {k.rate_limit_rpm} RPM · {k.usage_count} 次
+        </span>
+      ),
+    },
+    {
+      title: '状态',
+      key: 'status',
+      render: (_, k) => {
+        const expired = k.expires_at ? new Date(k.expires_at).getTime() < Date.now() : false
+        return (
+          <div className="flex flex-wrap items-center gap-1">
+            {k.revoked ? (
+              <Tag variant="filled" color="error" className="m-0">
+                已吊销
+              </Tag>
+            ) : k.user_status === 'disabled' ? (
+              <Tag variant="filled" color="warning" className="m-0">
+                员工已停权
+              </Tag>
+            ) : expired ? (
+              <Tag variant="filled" className="m-0">
+                已过期
+              </Tag>
+            ) : (
+              <>
+                <Tag variant="filled" color="success" className="m-0">
+                  生效中
+                </Tag>
+                {k.expiring_soon && typeof k.days_until_expiry === 'number' && (
+                  <Tag variant="filled" color="warning" className="m-0">
+                    剩 {k.days_until_expiry} 天到期
+                  </Tag>
+                )}
+              </>
+            )}
           </div>
+        )
+      },
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      align: 'right',
+      width: 140,
+      render: (_, k) => (
+        <div className="inline-flex items-center gap-1.5">
+          {!k.revoked && (
+            <Popconfirm
+              title="吊销该 API 密钥？"
+              description="吊销后外部客户端的调用将立即失效。"
+              okText="确认吊销"
+              cancelText="取消"
+              onConfirm={() => revokeKey(k)}
+            >
+              <Button size="small" icon={<Ban className="h-3 w-3" />}>
+                吊销
+              </Button>
+            </Popconfirm>
+          )}
+          <Popconfirm
+            title="删除该密钥记录？"
+            okText="删除"
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => deleteKey(k)}
+          >
+            <Tooltip title="删除记录">
+              <Button size="small" danger type="text" icon={<Trash2 className="h-3.5 w-3.5" />} />
+            </Tooltip>
+          </Popconfirm>
         </div>
-      </div>
+      ),
+    },
+  ]
+
+  return (
+    <div className="w-full space-y-4 p-6">
+      <PageHeader
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Code2 className="h-4.5 w-4.5 text-[#0D9468]" />
+            <span>API 集成与 OpenAI 兼容网关</span>
+          </span>
+        }
+        subtitle={
+          <span>
+            签发绑定企业员工身份的 <code className="rounded bg-[#F2F3F5] px-1 py-0.5 font-mono text-[11px] text-[#1F2329]">cd_sk_...</code> 密钥，让 Cursor、Dify、n8n、Python 脚本或企业 ERP 通过标准 OpenAI SDK 调用企坞助手与知识库，并自动执行离职秒停、限流与积分计费。
+          </span>
+        }
+        extra={
+          <>
+            <Tooltip title="点击复制 OpenAI Base URL">
+              <Button
+                icon={<Copy className="h-3.5 w-3.5" />}
+                onClick={() => {
+                  navigator.clipboard?.writeText(baseURL)
+                  message.success('已复制 OpenAI Base URL')
+                }}
+              >
+                <span className="font-mono text-xs">{baseURL}</span>
+              </Button>
+            </Tooltip>
+            <Button
+              type="primary"
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onClick={() => setCreateOpen(true)}
+            >
+              签发 API Key
+            </Button>
+          </>
+        }
+      />
 
       {/* Gateway KPI Summary */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
-          <div className="text-[11px] text-[#86909C]">生效中企业密钥</div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-[#0B7A56]">{activeKeyCount}</div>
-        </div>
-        <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
-          <div className="text-[11px] text-[#86909C]">累计 OpenAI 网关调用</div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-[#1D2129]">{totalCallsCount.toLocaleString()} 次</div>
-        </div>
-        <div className="rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
-          <div className="text-[11px] text-[#86909C]">已吊销 / 离职失效</div>
-          <div className="mt-0.5 font-mono text-lg font-bold text-[#4E5969]">{revokedOrDisabledCount}</div>
-        </div>
-      </div>
+      <Row gutter={[12, 12]}>
+        <Col xs={24} sm={8}>
+          <Card size="small" variant="outlined" className="border-[#EAECEF] shadow-none">
+            <Statistic
+              title="生效中企业密钥"
+              value={activeKeyCount}
+              styles={{ content: { color: '#0B7A56', fontFamily: 'ui-monospace, monospace', fontSize: 20 } }}
+            />
+          </Card>
+        </Col>
+        <Col xs={24} sm={8}>
+          <Card size="small" variant="outlined" className="border-[#EAECEF] shadow-none">
+            <Statistic
+              title="累计 OpenAI 网关调用"
+              value={totalCallsCount}
+              suffix="次"
+              styles={{ content: { fontFamily: 'ui-monospace, monospace', fontSize: 20 } }}
+            />
+          </Card>
+        </Col>
+        <Col xs={24} sm={8}>
+          <Card size="small" variant="outlined" className="border-[#EAECEF] shadow-none">
+            <Statistic
+              title="已吊销 / 离职失效"
+              value={revokedOrDisabledCount}
+              styles={{ content: { color: '#646A73', fontFamily: 'ui-monospace, monospace', fontSize: 20 } }}
+            />
+          </Card>
+        </Col>
+      </Row>
 
-      {/* Create Key Form */}
-      <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-white p-5">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#1D2129]">
-          <KeyRound className="h-4 w-4 text-[#0D9468]" />
-          签发新的企业 API 密钥（仅存储 SHA-256 哈希，明文绝不落库）
-        </div>
-        <div className="grid gap-3 md:grid-cols-12">
-          <div className="md:col-span-4">
-            <label htmlFor="api-key-name" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-              密钥名称 *
-            </label>
-            <input
-              id="api-key-name"
-              name="api_key_name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="如：ERP 审批脚本 / 研发 Cursor"
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 text-xs text-[#1D2129]"
-            />
-          </div>
-          <div className="md:col-span-3">
-            <label htmlFor="api-key-user" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-              绑定企业员工（继承部门 RBAC）
-            </label>
-            <SearchableSelect
-              id="api-key-user"
-              ariaLabel="选择绑定企业员工"
-              size="sm"
-              value={userId}
-              onChange={(val) => setUserId(val)}
-              placeholder="选择员工..."
-              searchPlaceholder="搜索姓名、部门..."
-              options={
-                users.length === 0
-                  ? [{ value: 'user-admin', label: 'Leo (企业超管)' }]
-                  : users.map((u) => ({
-                      value: u.id,
-                      label: u.display_name,
-                      sublabel: u.department_name || '全员',
-                    }))
-              }
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label htmlFor="api-key-agent" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-              锁定智能体（可选）
-            </label>
-            <SearchableSelect
-              id="api-key-agent"
-              ariaLabel="选择锁定智能体"
-              size="sm"
-              allowClear
-              clearLabel="调用方自由指定"
-              placeholder="调用方自由指定"
-              searchPlaceholder="搜索智能体..."
-              value={agentId}
-              onChange={(val) => setAgentId(val)}
-              options={agents.map((a) => ({ value: a.id, label: a.name, sublabel: a.slug }))}
-            />
-          </div>
-          <div className="md:col-span-1">
-            <label htmlFor="api-key-rpm" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-              RPM 限流
-            </label>
-            <input
-              id="api-key-rpm"
-              name="api_key_rpm"
-              type="number"
-              min={1}
-              max={600}
-              value={rpm}
-              onChange={(e) => setRpm(Number(e.target.value) || 60)}
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2 text-xs text-[#1D2129]"
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label htmlFor="api-key-exp" className="mb-1 block text-[11px] font-medium text-[#4E5969]">
-              有效期（天，0=永久）
-            </label>
-            <input
-              id="api-key-exp"
-              name="api_key_exp"
-              type="number"
-              min={0}
-              max={3650}
-              value={expiresDays}
-              onChange={(e) => setExpiresDays(Number(e.target.value) || 0)}
-              className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2 text-xs text-[#1D2129]"
-            />
-          </div>
-        </div>
-        <div className="flex items-center justify-between pt-1">
-          <div className="flex items-center gap-1.5 text-[11px] text-[#86909C]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
-            若绑定员工被管理员「离职停权」，其名下全部 API Key 将自动失效。
-          </div>
-          <button
-            type="button"
-            disabled={creating}
-            onClick={createKey}
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {creating ? '签发中...' : '签发 API Key'}
-          </button>
-        </div>
-
-        {/* One-time reveal banner */}
-        {newlyCreatedKey && (
-          <div className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-semibold text-[#0B7A56]">
-                新密钥「{newlyCreatedKey.name}」已签发 —— 请立即复制，关闭后将无法再次查看完整明文！
-              </div>
-              <button
-                type="button"
+      {/* One-time reveal alert */}
+      {newlyCreatedKey && (
+        <Alert
+          type="success"
+          showIcon
+          closable
+          onClose={() => setNewlyCreatedKey(null)}
+          title={`新密钥「${newlyCreatedKey.name}」已签发 —— 请立即复制，关闭后将无法再次查看完整明文`}
+          description={
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#C5E6D8] bg-white px-3 py-2">
+              <code className="select-all break-all font-mono text-xs text-[#1F2329]">
+                {newlyCreatedKey.api_key}
+              </code>
+              <Button
+                type="primary"
+                size="small"
+                icon={<Copy className="h-3 w-3" />}
                 onClick={() => {
                   navigator.clipboard?.writeText(newlyCreatedKey.api_key)
-                  notify('已复制完整 API Key 到剪贴板')
+                  message.success('已复制完整 API Key 到剪贴板')
                 }}
-                className="inline-flex items-center gap-1 rounded-md bg-[#0D9468] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
               >
-                <Copy className="h-3 w-3" />
                 复制完整密钥
-              </button>
+              </Button>
             </div>
-            <div className="mt-2 select-all break-all rounded-md border border-[#C5E6D8] bg-white px-3 py-1.5 font-mono text-xs text-[#1D2129]">
-              {newlyCreatedKey.api_key}
-            </div>
-          </div>
-        )}
-      </div>
+          }
+        />
+      )}
 
       {/* Existing Keys Table */}
-      <div className="overflow-hidden rounded-xl border border-[#EAECEF] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] px-5 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="text-xs font-semibold text-[#1D2129]">已签发密钥列表（{keys.length}）</div>
+      <Card
+        size="small"
+        variant="outlined"
+        className="border-[#EAECEF] shadow-none"
+        styles={{ body: { padding: 0 } }}
+        title={
+          <div className="flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-[#0D9468]" />
+            <span>已签发密钥列表</span>
+            <Tag variant="filled" className="m-0 font-mono text-[11px]">
+              {keys.length}
+            </Tag>
+          </div>
+        }
+        extra={
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="hidden text-[11px] text-[#8F959E] sm:inline">
+              支持 <code className="font-mono text-[#4E5969]">/v1/models</code> ·{' '}
+              <code className="font-mono text-[#4E5969]">/v1/chat/completions</code>
+            </span>
             {keys.length > 0 && (
-              <button
-                type="button"
+              <Button
+                size="small"
+                icon={<Download className="h-3.5 w-3.5" />}
                 onClick={() => {
                   const csv = buildAPIKeysLedgerCSV(keys)
                   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
@@ -440,206 +498,242 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                   a.download = `corpdock-api-keys-${new Date().toISOString().slice(0, 10)}.csv`
                   a.click()
                   URL.revokeObjectURL(url)
-                  notify(`已导出 ${keys.length} 条脱敏密钥台账 CSV`)
+                  message.success(`已导出 ${keys.length} 条脱敏密钥台账 CSV`)
                 }}
-                className="inline-flex items-center gap-1 rounded-md border border-[#C5E6D8] bg-[#F6FBF9] px-2 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
               >
-                <Download className="h-3 w-3" />
                 导出台账 CSV
-              </button>
+              </Button>
             )}
           </div>
-          <div className="flex items-center gap-1.5 text-[11px] text-[#86909C]">
-            <span>支持</span>
-            <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10.5px] text-[#4E5969]">/v1/models</code>
-            <span>·</span>
-            <code className="rounded bg-[#F4F5F7] px-1.5 py-0.5 font-mono text-[10.5px] text-[#4E5969]">/v1/chat/completions</code>
-            <span>（含 SSE 流式）</span>
-          </div>
-        </div>
-        {loading ? (
-          <div className="p-6 text-center text-xs text-[#86909C]">加载中...</div>
-        ) : keys.length === 0 ? (
-          <div className="p-8 text-center text-xs text-[#86909C]">
-            尚未签发企业 API 密钥。点击上方「签发 API Key」即可开始通过 OpenAI SDK 调用企坞。
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#EAECEF] bg-[#F7F8FA] text-[11px] text-[#4E5969]">
-                <tr>
-                  <th className="px-4 py-2.5 font-medium">名称与前缀</th>
-                  <th className="px-4 py-2.5 font-medium">绑定员工 / 部门</th>
-                  <th className="px-4 py-2.5 font-medium">路由范围</th>
-                  <th className="px-4 py-2.5 font-medium">限流 / 调用</th>
-                  <th className="px-4 py-2.5 font-medium">状态</th>
-                  <th className="px-4 py-2.5 text-right font-medium">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F2F3F5]">
-                {keysPager.items.map((k) => {
-                  const expired = k.expires_at ? new Date(k.expires_at).getTime() < Date.now() : false
-                  return (
-                    <tr key={k.id} className="hover:bg-[#FAFAFB]">
-                      <td className="px-4 py-2.5">
-                        <div className="font-medium text-[#1D2129]">{k.name}</div>
-                        <div className="font-mono text-[11px] text-[#86909C]">{k.key_prefix}</div>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="text-[#1D2129]">{k.user_display_name}</div>
-                        <div className="text-[11px] text-[#86909C]">{k.department_name}</div>
-                      </td>
-                      <td className="px-4 py-2.5 text-[11px] text-[#4E5969]">
-                        {k.agent_id ? k.agent_name || k.agent_id : '全部允许的智能体'}
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-[11px] text-[#4E5969]">
-                        {k.rate_limit_rpm} RPM · {k.usage_count} 次
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex flex-wrap items-center gap-1">
-                          {k.revoked ? (
-                            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium text-red-700">已吊销</span>
-                          ) : k.user_status === 'disabled' ? (
-                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800">员工已停权</span>
-                          ) : expired ? (
-                            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">已过期</span>
-                          ) : (
-                            <>
-                              <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10px] font-medium text-[#0B7A56]">生效中</span>
-                              {(k as any).expiring_soon && typeof (k as any).days_until_expiry === 'number' && (
-                                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">
-                                  剩 {(k as any).days_until_expiry} 天到期
-                                </span>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {!k.revoked && (
-                            <button
-                              type="button"
-                              onClick={() => revokeKey(k)}
-                              className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
-                              title="吊销密钥"
-                            >
-                              <Ban className="h-3 w-3" />
-                              吊销
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => deleteKey(k)}
-                            className="inline-flex items-center rounded-md border border-[#E5E7EB] p-1 text-[#86909C] hover:border-red-200 hover:text-red-600"
-                            title="删除记录"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-            <Pagination
-              total={keysPager.total}
-              page={keysPager.page}
-              pageSize={keysPager.pageSize}
-              onPageChange={keysPager.setPage}
-              onPageSizeChange={keysPager.setPageSize}
-            />
-          </div>
-        )}
-      </div>
+        }
+      >
+        <Table<APIKeyRecord>
+          size="small"
+          rowKey="id"
+          loading={loading}
+          columns={columns}
+          dataSource={keysPager.items}
+          pagination={false}
+          scroll={{ x: 760 }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="尚未签发企业 API 密钥。点击右上角「签发 API Key」即可开始通过 OpenAI SDK 调用企坞。"
+              />
+            ),
+          }}
+        />
+        <Pagination
+          total={keysPager.total}
+          page={keysPager.page}
+          pageSize={keysPager.pageSize}
+          onPageChange={keysPager.setPage}
+          onPageSizeChange={keysPager.setPageSize}
+        />
+      </Card>
 
       {/* Integration Snippets + Live Verification */}
-      <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#1D2129]">
+      <Card
+        size="small"
+        variant="outlined"
+        className="border-[#EAECEF] shadow-none"
+        title={
+          <span className="inline-flex items-center gap-2">
             <Terminal className="h-4 w-4 text-[#0D9468]" />
-            SDK / curl 快速接入示例
-          </div>
-          <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[#EAECEF] bg-[#F7F8FA] p-0.5 text-[11px]">
-            {(
-              [
-                { id: 'curl', label: 'cURL' },
-                { id: 'stream', label: 'SSE 流式' },
-                { id: 'python', label: 'Python' },
-                { id: 'node', label: 'Node.js / TS' },
-                { id: 'tools', label: 'Cursor / Dify / LangChain' },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setSnippetTab(t.id)}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
-                  snippetTab === t.id ? 'bg-[#0D9468] text-white' : 'text-[#4E5969] hover:text-[#1D2129]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
+            <span>SDK / cURL 快速接入与实弹验证</span>
+          </span>
+        }
+        extra={
+          <Segmented
+            size="small"
+            value={snippetTab}
+            onChange={(val) => setSnippetTab(val as typeof snippetTab)}
+            options={[
+              { value: 'curl', label: 'cURL' },
+              { value: 'stream', label: 'SSE 流式' },
+              { value: 'python', label: 'Python' },
+              { value: 'node', label: 'Node.js / TS' },
+              { value: 'tools', label: 'Cursor / Dify' },
+            ]}
+          />
+        }
+      >
         <div className="relative">
-          <pre className="overflow-x-auto rounded-lg border border-[#EAECEF] bg-[#111827] p-3.5 font-mono text-[11px] leading-relaxed text-[#E5E7EB]">
+          <pre className="m-0 overflow-x-auto rounded-md bg-[#111827] p-3.5 font-mono text-[11.5px] leading-relaxed text-[#E5E7EB]">
             {snippets[snippetTab]}
           </pre>
-          <button
-            type="button"
+          <Button
+            size="small"
+            icon={<Copy className="h-3 w-3" />}
             onClick={() => {
               navigator.clipboard?.writeText(snippets[snippetTab])
-              notify('已复制接入代码片段')
+              message.success('已复制接入代码片段')
             }}
-            className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-white/10 px-2 py-1 text-[10px] font-medium text-white hover:bg-white/20"
+            className="absolute right-2.5 top-2.5"
           >
-            <Copy className="h-3 w-3" />
             复制代码
-          </button>
+          </Button>
         </div>
 
-        {/* Live Test Bar */}
-        <div className="grid gap-2 pt-1 md:grid-cols-12">
-          <form onSubmit={(e) => e.preventDefault()} autoComplete="off" className="contents">
-            <input type="text" name="hidden_username" autoComplete="username" value="api-gateway-key" readOnly hidden aria-hidden="true" tabIndex={-1} />
-            <input
+        <Divider className="my-4" />
+
+        <div className="grid gap-2.5 md:grid-cols-12">
+          <div className="md:col-span-4">
+            <Input.Password
               id="api-gateway-test-key"
               name="api_gateway_test_key"
-              type="password"
               autoComplete="new-password"
               value={customTestKey}
               onChange={(e) => setCustomTestKey(e.target.value)}
               placeholder="粘贴已有 cd_sk_... 密钥（刚签发时自动填入）"
-              className="h-8 rounded-lg border border-[#E5E7EB] px-2.5 font-mono text-xs text-[#1D2129] md:col-span-4"
+              className="font-mono text-xs"
             />
-          </form>
-          <input
-            id="api-gateway-test-prompt"
-            name="api_gateway_test_prompt"
-            value={testPrompt}
-            onChange={(e) => setTestPrompt(e.target.value)}
-            placeholder="输入问题，实弹测试 /v1/chat/completions..."
-            className="h-8 rounded-lg border border-[#E5E7EB] px-2.5 text-xs text-[#1D2129] md:col-span-5"
-          />
-          <button
-            type="button"
-            disabled={testing || !effectiveTestKey}
-            onClick={runLiveGatewayTest}
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-3.5 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3] disabled:opacity-50 md:col-span-3"
-          >
-            <Play className="h-3.5 w-3.5" />
-            {testing ? '实弹调用中...' : '实弹验证网关'}
-          </button>
+          </div>
+          <div className="md:col-span-5">
+            <Input
+              id="api-gateway-test-prompt"
+              name="api_gateway_test_prompt"
+              value={testPrompt}
+              onChange={(e) => setTestPrompt(e.target.value)}
+              onPressEnter={runLiveGatewayTest}
+              placeholder="输入问题，实弹测试 /v1/chat/completions..."
+            />
+          </div>
+          <div className="md:col-span-3">
+            <Button
+              block
+              loading={testing}
+              disabled={!effectiveTestKey}
+              icon={<Play className="h-3.5 w-3.5 text-[#0D9468]" />}
+              onClick={runLiveGatewayTest}
+            >
+              {testing ? '实弹调用中...' : '实弹验证网关'}
+            </Button>
+          </div>
         </div>
+
         {testOutput && (
-          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#EAECEF] bg-[#F7F8FA] p-3 font-mono text-[11px] text-[#1D2129]">
+          <pre className="mt-3 mb-0 max-h-56 overflow-y-auto whitespace-pre-wrap rounded-md bg-[#F8F9FB] p-3 font-mono text-[11.5px] leading-relaxed text-[#1F2329]">
             {testOutput}
           </pre>
         )}
-      </div>
+      </Card>
+
+      {/* Create Key Modal */}
+      <Modal
+        open={createOpen}
+        onCancel={() => setCreateOpen(false)}
+        destroyOnHidden
+        width={560}
+        title="签发新的企业 API 密钥"
+        okText={creating ? '签发中...' : '确认签发'}
+        cancelText="取消"
+        confirmLoading={creating}
+        onOk={createKey}
+      >
+        <div className="space-y-3.5 pt-2 text-xs">
+          <Alert
+            type="info"
+            showIcon
+            title="安全与权限说明"
+            description="系统仅存储 SHA-256 哈希，明文绝不落库。若绑定员工被管理员「离职停权」，其名下全部 API Key 将自动失效。"
+          />
+
+          <div>
+            <label htmlFor="api-key-name" className="mb-1.5 block font-medium text-[#1F2329]">
+              密钥名称 *
+            </label>
+            <Input
+              id="api-key-name"
+              name="api_key_name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="如：ERP 审批脚本 / 研发 Cursor"
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="api-key-user" className="mb-1.5 block font-medium text-[#1F2329]">
+                绑定企业员工（继承部门 RBAC）
+              </label>
+              <SearchableSelect
+                id="api-key-user"
+                ariaLabel="选择绑定企业员工"
+                className="w-full"
+                value={userId}
+                onChange={(val) => setUserId(val)}
+                placeholder="选择员工..."
+                searchPlaceholder="搜索姓名、部门..."
+                options={
+                  users.length === 0
+                    ? [{ value: 'user-admin', label: 'Leo (企业超管)' }]
+                    : users.map((u) => ({
+                        value: u.id,
+                        label: u.display_name,
+                        sublabel: u.department_name || '全员',
+                      }))
+                }
+              />
+            </div>
+
+            <div>
+              <label htmlFor="api-key-agent" className="mb-1.5 block font-medium text-[#1F2329]">
+                锁定智能体（可选）
+              </label>
+              <SearchableSelect
+                id="api-key-agent"
+                ariaLabel="选择锁定智能体"
+                className="w-full"
+                allowClear
+                clearLabel="调用方自由指定"
+                placeholder="调用方自由指定"
+                searchPlaceholder="搜索智能体..."
+                value={agentId}
+                onChange={(val) => setAgentId(val)}
+                options={agents.map((a) => ({ value: a.id, label: a.name, sublabel: a.slug }))}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="api-key-rpm" className="mb-1.5 block font-medium text-[#1F2329]">
+                RPM 限流（每分钟请求上限）
+              </label>
+              <InputNumber
+                id="api-key-rpm"
+                name="api_key_rpm"
+                min={1}
+                max={600}
+                value={rpm}
+                onChange={(val) => setRpm(Number(val) || 60)}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <label htmlFor="api-key-exp" className="mb-1.5 block font-medium text-[#1F2329]">
+                有效期（天，0 表示永久）
+              </label>
+              <InputNumber
+                id="api-key-exp"
+                name="api_key_exp"
+                min={0}
+                max={3650}
+                value={expiresDays}
+                onChange={(val) => setExpiresDays(Number(val) || 0)}
+                className="w-full"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 text-[11px] text-[#646A73]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
+            <span>支持按部门 RBAC 隔离知识库与工具调用权限。</span>
+          </div>
+        </div>
+      </Modal>
     </div>
   )
 }

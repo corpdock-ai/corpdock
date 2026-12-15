@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { ArrowRight, Sparkles, X } from 'lucide-react'
+import { useState } from 'react'
+import { Button, Drawer, Tag } from 'antd'
+import { ArrowRight, Sparkles } from 'lucide-react'
 import { AgentEvent, KBItem, SkillItem } from '../lib/api'
 import AgentChatPanel from './AgentChatPanel'
 
@@ -16,11 +17,18 @@ interface Props {
 
 const CONTEXT_GUIDE: Record<
   string,
-  { title: string; subtitle: string; prompts: string[]; actionLabel?: string; actionTarget?: { kind: 'nav' | 'settings'; id: string } }
+  {
+    title: string
+    subtitle: string
+    prompts: string[]
+    actionLabel?: string
+    actionTarget?: { kind: 'nav' | 'settings'; id: string }
+  }
 > = {
   chat: {
     title: '对话小助手',
-    subtitle: '支持 HTML/表格分屏边看边改、人工确认卡改参放行、/compact 压缩与无损撤销、/pin 固定规则及规划/确认模式切换。',
+    subtitle:
+      '支持 HTML/表格分屏边看边改、人工确认卡改参放行、/compact 压缩与无损撤销、/pin 固定规则及规划/确认模式切换。',
     prompts: [
       '帮我总结一下当前知识库里有哪些制度可以查询',
       '对话太长时，如何用 /compact 压缩上下文或用 /pin 固定回答口径？',
@@ -59,7 +67,8 @@ const CONTEXT_GUIDE: Record<
   },
   agents: {
     title: '助手配置小助手',
-    subtitle: '支持最大循环轮次、人工确认门控、防死循环守卫、自动上下文压缩阈值、静态前缀预算预估与主备模型自动容灾。',
+    subtitle:
+      '支持最大循环轮次、人工确认门控、防死循环守卫、自动上下文压缩阈值、静态前缀预算预估与主备模型自动容灾。',
     prompts: [
       '帮我写一段严谨的「财务报销审核助手」角色指令',
       '如何为高敏助手配置「写入全确认」、循环轮次上限与自动压缩线？',
@@ -68,23 +77,17 @@ const CONTEXT_GUIDE: Record<
   artifacts: {
     title: '文件整理小助手',
     subtitle: '支持 HTML 网页/源码切换预览、表格/Word/PDF/图表分屏查看、一键入知识库与批量打包 ZIP。',
-    prompts: [
-      '怎么让助手直接输出带图表的 Excel 或单文件 HTML 汇报页并分屏边看边改？',
-    ],
+    prompts: ['怎么让助手直接输出带图表的 Excel 或单文件 HTML 汇报页并分屏边看边改？'],
   },
   automations: {
     title: '定时任务小助手',
     subtitle: '支持一键克隆任务、运行成功率与 P95 耗时分析、CSV 导出与飞书/钉钉/企微群推送。',
-    prompts: [
-      '帮我写一个每周五下午 5 点自动汇总项目进展的定时任务提示词',
-    ],
+    prompts: ['帮我写一个每周五下午 5 点自动汇总项目进展的定时任务提示词'],
   },
   toolbox: {
     title: '工具箱小助手',
     subtitle: '支持标准 SKILL.md 技能包安全扫描、导出全员技能手册、只读 SQL 工作台与 MCP 连接器。',
-    prompts: [
-      '帮我写一个「合同条款风控审查」标准业务技能（SKILL.md）草稿',
-    ],
+    prompts: ['帮我写一个「合同条款风控审查」标准业务技能（SKILL.md）草稿'],
   },
 }
 
@@ -102,74 +105,66 @@ export default function PlatformCopilotDrawer({
   const [events, setEvents] = useState<AgentEvent[]>([])
   const [prefill, setPrefill] = useState('')
 
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, onClose])
-
-  if (!open) return null
   const guide = CONTEXT_GUIDE[currentNav] || CONTEXT_GUIDE.chat
   const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
 
   return (
-    <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col border-l border-black/[0.08] bg-white shadow-2xl">
-      <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0D9468]">
+    <Drawer
+      open={open}
+      onClose={onClose}
+      size={400}
+      destroyOnHidden
+      title={
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-[#0D9468]">
             <Sparkles className="h-4 w-4" />
           </span>
-          <div>
-            <div className="text-[13px] font-semibold text-[#18181B]">企坞小助手 · {guide.title}</div>
-            <div className="text-[10.5px] text-[#8E95A2]">结合当前页面随时为你答疑</div>
+          <div className="min-w-0">
+            <div className="truncate text-[13.5px] font-semibold text-[#1F2329]">
+              企坞小助手 · {guide.title}
+            </div>
+            <div className="text-[11px] font-normal text-[#86909C]">结合当前页面随时为你答疑</div>
           </div>
         </div>
-        <button
-          type="button"
-          aria-label="关闭企坞小助手"
-          onClick={onClose}
-          className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
+      }
+      styles={{
+        header: { padding: '12px 16px', borderBottom: '1px solid #EAECEF' },
+        body: { padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
+      }}
+    >
       {/* Contextual page helper strip */}
-      <div className="space-y-2 border-b border-black/[0.06] bg-[#F8F9FA] px-4 py-3 text-xs">
-        <p className="leading-relaxed text-[#52525B]">{guide.subtitle}</p>
+      <div className="space-y-2.5 border-b border-[#EAECEF] bg-[#F8F9FB] px-4 py-3 text-xs">
+        <p className="m-0 leading-relaxed text-[#4E5969]">{guide.subtitle}</p>
         <div className="flex flex-wrap gap-1.5">
           {guide.prompts.map((p, i) => (
-            <button
+            <Tag
               key={i}
-              type="button"
               onClick={() => setPrefill(p)}
-              className="rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-left text-[11px] text-[#27272A] transition hover:border-[#0D9468]/50 hover:text-[#0B7A56]"
+              className="m-0 cursor-pointer whitespace-normal rounded-md border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] leading-snug text-[#1F2329] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               {p}
-            </button>
+            </Tag>
           ))}
         </div>
         {guide.actionLabel &&
           guide.actionTarget &&
           (guide.actionTarget.kind !== 'settings' || isAdmin) && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose()
-                if (guide.actionTarget!.kind === 'settings') onOpenSettings(guide.actionTarget!.id)
-                else onNavigateDaily(guide.actionTarget!.id)
-              }}
-              className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0B7A56] hover:underline"
-            >
-              {guide.actionLabel}
-              <ArrowRight className="h-3 w-3" />
-            </button>
+            <div>
+              <Button
+                type="link"
+                size="small"
+                className="h-auto p-0 text-xs font-medium text-[#0B7A56]"
+                icon={<ArrowRight className="h-3 w-3" />}
+                iconPlacement="end"
+                onClick={() => {
+                  onClose()
+                  if (guide.actionTarget!.kind === 'settings') onOpenSettings(guide.actionTarget!.id)
+                  else onNavigateDaily(guide.actionTarget!.id)
+                }}
+              >
+                {guide.actionLabel}
+              </Button>
+            </div>
           )}
       </div>
 
@@ -188,6 +183,6 @@ export default function PlatformCopilotDrawer({
           onConsumedPrefill={() => setPrefill('')}
         />
       </div>
-    </aside>
+    </Drawer>
   )
 }

@@ -1,18 +1,33 @@
 import { useEffect, useState } from 'react'
 import {
-  CheckCircle2,
-  Edit3,
-  Plus,
-  Search,
-  ShieldAlert,
-  ShieldCheck,
-  Trash2,
-  UserCheck,
-  X,
-} from 'lucide-react'
+  Alert,
+  Button,
+  Checkbox,
+  Empty,
+  Input,
+  Modal,
+  Popconfirm,
+  Segmented,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import {
+  CheckCircleOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  PlusOutlined,
+  SafetyCertificateOutlined,
+  SearchOutlined,
+  StopOutlined,
+  UserSwitchOutlined,
+} from '@ant-design/icons'
 import { DepartmentItem, UserItem, apiJSON } from '../lib/api'
-import { OrgPickerField, Pagination, Switch } from './ui'
-import { paginateItems } from '../lib/pagination'
+import { FilterToolbar, OrgPickerField, SurfaceCard, Switch } from './ui'
 
 export interface ResourcePolicyItem {
   id: string
@@ -57,12 +72,12 @@ export default function PolicyManagerPanel({
   departments,
   users,
 }: Props) {
+  const [messageApi, contextHolder] = message.useMessage()
   const [policies, setPolicies] = useState<ResourcePolicyItem[]>([])
   const [filterType, setFilterType] = useState<'all' | 'restrict' | 'block'>('all')
   const [keyword, setKeyword] = useState('')
   const [policyPage, setPolicyPage] = useState(1)
   const [policyPageSize, setPolicyPageSize] = useState(10)
-  const [toast, setToast] = useState('')
 
   // Create / Edit modal
   const [showModal, setShowModal] = useState(false)
@@ -73,8 +88,9 @@ export default function PolicyManagerPanel({
   const [pDepts, setPDepts] = useState<string[]>([])
   const [pUsers, setPUsers] = useState<string[]>([])
   const [pDesc, setPDesc] = useState('')
+  const [saving, setSaving] = useState(false)
 
-  // Real-time Permission Lookup Drawer (企业权限模拟查询)
+  // Real-time Permission Lookup Modal
   const [showLookup, setShowLookup] = useState(false)
   const [lookupUserId, setLookupUserId] = useState('user-sales1')
   const [evalResult, setEvalResult] = useState<{
@@ -85,9 +101,8 @@ export default function PolicyManagerPanel({
     items: EvalVerdict[]
   } | null>(null)
 
-  function notify(msg: string) {
-    setToast(msg)
-    setTimeout(() => setToast(''), 3000)
+  function notify(msg: string, type: 'success' | 'warning' | 'error' = 'success') {
+    messageApi[type](msg)
   }
 
   async function loadPolicies() {
@@ -125,39 +140,46 @@ export default function PolicyManagerPanel({
 
   async function savePolicy() {
     if (!pName.trim() || pTargets.length === 0 || (pDepts.length === 0 && pUsers.length === 0)) {
-      notify('请填写策略名称、至少一个目标资源以及至少一个生效部门或成员')
+      notify('请填写策略名称、至少一个目标资源以及至少一个生效部门或成员', 'warning')
       return
     }
-    if (editingId) {
-      await apiJSON(`/api/v1/policies/${editingId}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          name: pName.trim(),
-          policy_type: pType,
-          target_resource_ids: pTargets,
-          scope_dept_ids: pDepts,
-          scope_user_ids: pUsers,
-          description: pDesc.trim(),
-        }),
-      })
-      notify('下发策略已更新并即时生效')
-    } else {
-      await apiJSON('/api/v1/policies', {
-        method: 'POST',
-        body: JSON.stringify({
-          resource_type: resourceType,
-          name: pName.trim(),
-          policy_type: pType,
-          target_resource_ids: pTargets,
-          scope_dept_ids: pDepts,
-          scope_user_ids: pUsers,
-          description: pDesc.trim(),
-        }),
-      })
-      notify('下发策略已创建并即时生效')
+    setSaving(true)
+    try {
+      if (editingId) {
+        await apiJSON(`/api/v1/policies/${editingId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: pName.trim(),
+            policy_type: pType,
+            target_resource_ids: pTargets,
+            scope_dept_ids: pDepts,
+            scope_user_ids: pUsers,
+            description: pDesc.trim(),
+          }),
+        })
+        notify('下发策略已更新并即时生效')
+      } else {
+        await apiJSON('/api/v1/policies', {
+          method: 'POST',
+          body: JSON.stringify({
+            resource_type: resourceType,
+            name: pName.trim(),
+            policy_type: pType,
+            target_resource_ids: pTargets,
+            scope_dept_ids: pDepts,
+            scope_user_ids: pUsers,
+            description: pDesc.trim(),
+          }),
+        })
+        notify('下发策略已创建并即时生效')
+      }
+      setShowModal(false)
+      loadPolicies()
+    } catch (e: any) {
+      notify('保存策略失败：' + (e?.message || '请稍后重试'), 'error')
+    } finally {
+      setSaving(false)
     }
-    setShowModal(false)
-    loadPolicies()
   }
 
   async function togglePolicy(p: ResourcePolicyItem) {
@@ -198,419 +220,416 @@ export default function PolicyManagerPanel({
     return true
   })
 
+  const columns: ColumnsType<ResourcePolicyItem> = [
+    {
+      title: '类型',
+      dataIndex: 'policy_type',
+      width: 100,
+      render: (t: 'restrict' | 'block') =>
+        t === 'block' ? (
+          <Tag color="error" variant="filled">
+            屏蔽策略
+          </Tag>
+        ) : (
+          <Tag color="success" variant="filled">
+            限定策略
+          </Tag>
+        ),
+    },
+    {
+      title: '策略名称',
+      dataIndex: 'name',
+      width: 220,
+      render: (_: any, p) => (
+        <div>
+          <div className="font-medium text-[#1F2329]">{p.name}</div>
+          {p.description && <div className="text-xs text-[#646A73]">{p.description}</div>}
+        </div>
+      ),
+    },
+    {
+      title: `关联${resourceLabel}`,
+      dataIndex: 'target_resource_ids',
+      render: (ids: string[]) => (
+        <div className="flex flex-wrap gap-1">
+          {(ids || []).map((tid) => (
+            <Tag key={tid} variant="filled" className="m-0">
+              {resName(tid)}
+            </Tag>
+          ))}
+        </div>
+      ),
+    },
+    {
+      title: '作用范围（部门 / 成员）',
+      key: 'scope',
+      render: (_: any, p) => (
+        <div className="flex flex-wrap gap-1">
+          {(p.scope_dept_ids || []).map((did) => (
+            <Tag key={did} color="green" variant="filled" className="m-0">
+              部门: {deptName(did)}
+            </Tag>
+          ))}
+          {(p.scope_user_ids || []).map((uid) => (
+            <Tag key={uid} color="gold" variant="filled" className="m-0">
+              成员: {userName(uid)}
+            </Tag>
+          ))}
+        </div>
+      ),
+    },
+    {
+      title: '状态',
+      dataIndex: 'enabled',
+      width: 120,
+      render: (_: any, p) => (
+        <Space size={8}>
+          <Switch
+            size="sm"
+            checked={p.enabled}
+            onChange={() => togglePolicy(p)}
+            ariaLabel={`切换策略 ${p.name} 启用状态`}
+          />
+          <span className={`text-xs ${p.enabled ? 'text-[#0B7A56]' : 'text-[#8F959E]'}`}>
+            {p.enabled ? '生效中' : '已暂停'}
+          </span>
+        </Space>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 140,
+      align: 'right',
+      render: (_: any, p) => (
+        <Space size={4}>
+          <Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEdit(p)}>
+            编辑
+          </Button>
+          <Popconfirm
+            title="确认删除该策略？"
+            description="删除后该策略将立即停止生效。"
+            okText="删除"
+            cancelText="取消"
+            okButtonProps={{ danger: true }}
+            onConfirm={() => deletePolicy(p.id)}
+          >
+            <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+              删除
+            </Button>
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ]
+
   return (
     <div className="space-y-4">
+      {contextHolder}
+
       {/* Enterprise Rule Banner */}
-      <div className="rounded-xl border border-[#C5E6D8] bg-[#F6FBF9] p-4 text-xs text-[#4E5969]">
-        <div className="mb-1.5 flex items-center gap-1.5 font-semibold text-[#1D2129]">
-          <ShieldCheck className="h-4 w-4 text-[#0B7A56]" />
-          {resourceLabel}下发策略优先级规则
-        </div>
-        <div className="grid gap-1 md:grid-cols-2">
-          <div>
-            <span className="font-semibold text-[#0B7A56]">限定策略（排他白名单）</span>：范围内成员
-            <span className="font-medium text-[#1D2129]">仅可使用</span>所选{resourceLabel}，多条限定取交集。
+      <Alert
+        type="info"
+        showIcon
+        icon={<SafetyCertificateOutlined />}
+        title={`${resourceLabel}下发策略优先级规则`}
+        description={
+          <div className="grid gap-1 text-xs text-[#4E5969] md:grid-cols-2">
+            <div>
+              <span className="font-semibold text-[#0B7A56]">限定策略（排他白名单）</span>：范围内成员
+              <span className="font-medium text-[#1F2329]">仅可使用</span>所选{resourceLabel}，多条限定取交集。
+            </div>
+            <div>
+              <span className="font-semibold text-[#CF1322]">屏蔽策略（黑名单优先）</span>：范围内成员
+              <span className="font-medium text-[#1F2329]">禁止使用</span>所选{resourceLabel}，屏蔽优先级高于限定。
+            </div>
           </div>
-          <div>
-            <span className="font-semibold text-rose-600">屏蔽策略（黑名单优先）</span>：范围内成员
-            <span className="font-medium text-[#1D2129]">禁止使用</span>所选{resourceLabel}，屏蔽优先级高于限定。
-          </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#86909C]" />
-            <input
+      <FilterToolbar
+        left={
+          <>
+            <Input
               id="policy-search-keyword"
               name="policy_keyword"
               aria-label="按策略名称搜索"
+              allowClear
+              prefix={<SearchOutlined className="text-[#8F959E]" />}
               value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              placeholder="按策略名称搜索..."
-              className="h-9 w-56 rounded-lg border border-[#E5E7EB] bg-white pl-8 pr-3 text-xs text-[#1D2129]"
-            />
-          </div>
-          <div className="flex rounded-lg border border-[#E5E7EB] bg-white p-0.5 text-xs">
-            {[
-              { id: 'all', label: `全部 (${policies.length})` },
-              { id: 'restrict', label: '限定策略' },
-              { id: 'block', label: '屏蔽策略' },
-            ].map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setFilterType(t.id as any)}
-                className={`rounded-md px-3 py-1 font-medium transition ${
-                  filterType === t.id ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969] hover:text-[#1D2129]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {toast && (
-            <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {toast}
-            </span>
-          )}
-          <button
-            onClick={() => {
-              setShowLookup(true)
-              runLookup(lookupUserId)
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
-          >
-            <UserCheck className="h-3.5 w-3.5 text-[#0B7A56]" />
-            权限查询
-          </button>
-          <button
-            onClick={openCreate}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#0B7A56]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            新建策略
-          </button>
-        </div>
-      </div>
-
-      {/* Policies Table */}
-      <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-[#F2F3F5] bg-[#FAFAFB] text-[11px] font-medium text-[#86909C]">
-            <tr>
-              <th className="px-4 py-3">类型</th>
-              <th className="px-4 py-3">策略名称</th>
-              <th className="px-4 py-3">关联{resourceLabel}</th>
-              <th className="px-4 py-3">作用范围（部门 / 成员）</th>
-              <th className="px-4 py-3">状态</th>
-              <th className="px-4 py-3 text-right">操作</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#F2F3F5]">
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-[#86909C]">
-                  暂未配置{resourceLabel}下发策略（未命中任何策略的员工默认按各资源「可见范围」放行）。
-                </td>
-              </tr>
-            ) : (() => {
-              const pagedPolicies = paginateItems(filtered, policyPage, policyPageSize)
-              return pagedPolicies.items.map((p) => (
-                <tr key={p.id} className="hover:bg-[#FAFBFC]">
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                        p.policy_type === 'block'
-                          ? 'bg-rose-50 text-rose-600'
-                          : 'bg-[#EEF7F3] text-[#0B7A56]'
-                      }`}
-                    >
-                      {p.policy_type === 'block' ? '屏蔽策略' : '限定策略'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-[#1D2129]">{p.name}</div>
-                    {p.description && <div className="text-[11px] text-[#86909C]">{p.description}</div>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {p.target_resource_ids.map((tid) => (
-                        <span key={tid} className="rounded bg-[#F2F3F5] px-2 py-0.5 text-[10px] text-[#4E5969]">
-                          {resName(tid)}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap gap-1">
-                      {p.scope_dept_ids.map((did) => (
-                        <span key={did} className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700">
-                          部门: {deptName(did)}
-                        </span>
-                      ))}
-                      {p.scope_user_ids.map((uid) => (
-                        <span key={uid} className="rounded bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700">
-                          成员: {userName(uid)}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="inline-flex items-center gap-2">
-                      <Switch
-                        size="sm"
-                        checked={p.enabled}
-                        onChange={() => togglePolicy(p)}
-                        ariaLabel={`切换策略 ${p.name} 启用状态`}
-                      />
-                      <span className={`text-[11px] font-medium ${p.enabled ? 'text-emerald-700' : 'text-[#86909C]'}`}>
-                        {p.enabled ? '生效中' : '已暂停'}
-                      </span>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <div className="inline-flex items-center gap-2.5">
-                      <button
-                        onClick={() => openEdit(p)}
-                        className="inline-flex items-center gap-1 text-[#0B7A56] hover:underline"
-                      >
-                        <Edit3 className="h-3.5 w-3.5" />
-                        编辑
-                      </button>
-                      <button
-                        onClick={() => deletePolicy(p.id)}
-                        className="inline-flex items-center gap-1 text-rose-600 hover:underline"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        删除
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))
-            })()}
-          </tbody>
-        </table>
-        {filtered.length > 0 && (
-          <div className="border-t border-[#F2F3F5] bg-[#FAFAFB] px-4 py-2.5">
-            <Pagination
-              total={filtered.length}
-              page={policyPage}
-              pageSize={policyPageSize}
-              onPageChange={setPolicyPage}
-              onPageSizeChange={(size) => {
-                setPolicyPageSize(size)
+              onChange={(e) => {
+                setKeyword(e.target.value)
                 setPolicyPage(1)
               }}
-              pageSizeOptions={[10, 20, 50]}
-              compact
-              unit="条策略"
+              placeholder="按策略名称搜索..."
+              className="w-56"
             />
-          </div>
-        )}
-      </div>
+            <Segmented
+              value={filterType}
+              onChange={(v) => {
+                setFilterType(v as 'all' | 'restrict' | 'block')
+                setPolicyPage(1)
+              }}
+              options={[
+                { value: 'all', label: `全部 (${policies.length})` },
+                { value: 'restrict', label: '限定策略' },
+                { value: 'block', label: '屏蔽策略' },
+              ]}
+            />
+          </>
+        }
+        right={
+          <>
+            <Button
+              icon={<UserSwitchOutlined />}
+              onClick={() => {
+                setShowLookup(true)
+                runLookup(lookupUserId)
+              }}
+            >
+              权限查询
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+              新建策略
+            </Button>
+          </>
+        }
+      />
+
+      {/* Policies Table */}
+      <SurfaceCard bodyPadding={0}>
+        <Table<ResourcePolicyItem>
+          rowKey="id"
+          size="small"
+          columns={columns}
+          dataSource={filtered}
+          scroll={{ x: 860 }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={`暂未配置${resourceLabel}下发策略（未命中任何策略的员工默认按各资源「可见范围」放行）。`}
+              />
+            ),
+          }}
+          pagination={
+            filtered.length > 0
+              ? {
+                  current: policyPage,
+                  pageSize: policyPageSize,
+                  total: filtered.length,
+                  showSizeChanger: true,
+                  pageSizeOptions: ['10', '20', '50'],
+                  showTotal: (t) => `共 ${t} 条策略`,
+                  onChange: (p, ps) => {
+                    setPolicyPage(p)
+                    setPolicyPageSize(ps)
+                  },
+                }
+              : false
+          }
+        />
+      </SurfaceCard>
 
       {/* Create / Edit Policy Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[1px]">
-          <div className="w-full max-w-2xl rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#F2F3F5] px-5 py-4">
-              <h3 className="text-sm font-semibold text-[#1D2129]">
-                {editingId ? `编辑${resourceLabel}下发策略` : `新建${resourceLabel}下发策略`}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                aria-label="关闭策略编辑弹窗"
-                className="text-[#86909C]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="max-h-[72vh] space-y-4 overflow-y-auto p-5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="policy-modal-name" className="mb-1 block font-medium text-[#1D2129]">
-                    策略名称
-                  </label>
-                  <input
-                    id="policy-modal-name"
-                    name="policy_name"
-                    value={pName}
-                    onChange={(e) => setPName(e.target.value)}
-                    placeholder={`例如：销售部仅开放基础${resourceLabel}`}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="policy-modal-type" className="mb-1 block font-medium text-[#1D2129]">
-                    策略类型
-                  </label>
-                  <select
-                    id="policy-modal-type"
-                    name="policy_type"
-                    value={pType}
-                    onChange={(e) => setPType(e.target.value as any)}
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#1D2129]"
-                  >
-                    <option value="restrict">限定策略（仅允许所选项，其余全部禁止）</option>
-                    <option value="block">屏蔽策略（禁止所选项，优先级最高）</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="policy-modal-desc" className="mb-1 block font-medium text-[#1D2129]">
-                  说明（可选）
-                </label>
-                <input
-                  id="policy-modal-desc"
-                  name="policy_description"
-                  value={pDesc}
-                  onChange={(e) => setPDesc(e.target.value)}
-                  placeholder="说明配置此权限规则的业务背景"
-                  className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
-                />
-              </div>
-
-              <div>
-                <div className="mb-1.5 block font-medium text-[#1D2129]">
-                  选择目标{resourceLabel}（已选 {pTargets.length} 个）
-                </div>
-                <div className="flex max-h-36 flex-wrap gap-2 overflow-y-auto rounded-lg border border-[#E5E7EB] bg-[#FAFAFB] p-3">
-                  {resources.map((r) => {
-                    const checked = pTargets.includes(r.id)
-                    return (
-                      <label
-                        key={r.id}
-                        htmlFor={`policy-target-${r.id}`}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 ${
-                          checked
-                            ? 'border-[#0D9468] bg-[#EEF7F3] font-medium text-[#0B7A56]'
-                            : 'border-[#E5E7EB] bg-white text-[#4E5969]'
-                        }`}
-                      >
-                        <input
-                          id={`policy-target-${r.id}`}
-                          name="policy_target_ids"
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setPTargets(checked ? pTargets.filter((x) => x !== r.id) : [...pTargets, r.id])
-                          }
-                          className="accent-[#0D9468]"
-                        />
-                        {r.name}
-                      </label>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <div className="mb-1.5 block font-medium text-[#1D2129]">
-                  生效部门与成员（支持弹窗搜索多选）
-                </div>
-                <OrgPickerField
-                  mode="both"
-                  departments={departments}
-                  users={users}
-                  selectedDepartmentIds={pDepts}
-                  selectedUserIds={pUsers}
-                  onChange={(sel) => {
-                    setPDepts(sel.departmentIds)
-                    setPUsers(sel.userIds)
-                  }}
-                  modalTitle={`选择策略生效范围（${resourceLabel}）`}
-                  modalSubtitle="可同时按部门或指定员工多选，保存后全端即时生效"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-[#F2F3F5] px-5 py-3.5">
-              <button
-                onClick={() => setShowModal(false)}
-                className="rounded-lg border border-[#E5E7EB] px-4 py-1.5 text-xs text-[#4E5969]"
-              >
-                取消
-              </button>
-              <button
-                onClick={savePolicy}
-                className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56]"
-              >
-                保存策略并立即生效
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Live Permission Lookup Modal (企业权限模拟查询) */}
-      {showLookup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]">
-          <div className="flex max-h-[82vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
-              <div className="flex items-center gap-2">
-                <UserCheck className="h-4 w-4 text-[#0B7A56]" />
-                <h3 className="text-sm font-semibold text-[#1D2129]">{resourceLabel}权限实时查询（模拟校验）</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowLookup(false)}
-                aria-label="关闭权限查询弹窗"
-                className="text-[#86909C]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="flex items-center gap-3 border-b border-[#F2F3F5] bg-[#FAFAFB] px-5 py-3 text-xs">
-              <label htmlFor="policy-lookup-user" className="font-medium text-[#4E5969]">
-                选择要校验的企业成员：
+      <Modal
+        open={showModal}
+        destroyOnHidden
+        width={640}
+        title={editingId ? `编辑${resourceLabel}下发策略` : `新建${resourceLabel}下发策略`}
+        onCancel={() => setShowModal(false)}
+        onOk={savePolicy}
+        confirmLoading={saving}
+        okText="保存策略并立即生效"
+        cancelText="取消"
+        styles={{ body: { maxHeight: '70vh', overflowY: 'auto', paddingTop: 12 } }}
+      >
+        <div className="space-y-4 text-xs">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="policy-modal-name" className="mb-1.5 block font-medium text-[#1F2329]">
+                策略名称
               </label>
-              <select
-                id="policy-lookup-user"
-                name="lookup_user_id"
-                value={lookupUserId}
-                onChange={(e) => {
-                  setLookupUserId(e.target.value)
-                  runLookup(e.target.value)
-                }}
-                className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#1D2129]"
-              >
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.display_name}（{deptName(u.department_id)}）
-                  </option>
-                ))}
-              </select>
-              {evalResult && (
-                <span className="ml-auto rounded-full bg-[#EEF7F3] px-2.5 py-0.5 font-medium text-[#0B7A56]">
-                  最终可用：{evalResult.allowed_count} / {evalResult.total_count}
-                </span>
-              )}
+              <Input
+                id="policy-modal-name"
+                name="policy_name"
+                value={pName}
+                onChange={(e) => setPName(e.target.value)}
+                placeholder={`例如：销售部仅开放基础${resourceLabel}`}
+              />
             </div>
-            <div className="flex-1 space-y-2 overflow-y-auto p-5 text-xs">
-              {(evalResult?.items || []).map((v) => {
-                const badgeClass = v.allowed
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : v.reason_code === 'category_hidden'
-                    ? 'border-orange-200 bg-orange-50 text-orange-700'
-                    : v.reason_code === 'blocked_by_policy' || v.reason_code === 'scan_blocked'
-                      ? 'border-rose-200 bg-rose-50 text-rose-700'
-                      : 'border-[#E5E7EB] bg-[#F2F3F5] text-[#4E5969]'
-                return (
-                  <div
-                    key={v.resource_id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E5E7EB] bg-white px-4 py-3"
-                  >
-                    <div>
-                      <div className="font-semibold text-[#1D2129]">{v.resource_name}</div>
-                      {v.matched_policies.length > 0 && (
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {v.matched_policies.map((mp) => (
-                            <span key={mp} className="rounded bg-[#F7F8FA] px-1.5 py-0.5 text-[10px] text-[#4E5969]">
-                              命中：{mp}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <span className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badgeClass}`}>
-                      {v.allowed ? <CheckCircle2 className="h-3 w-3" /> : <ShieldAlert className="h-3 w-3" />}
-                      {v.reason_label}
-                    </span>
-                  </div>
-                )
-              })}
+            <div>
+              <label htmlFor="policy-modal-type" className="mb-1.5 block font-medium text-[#1F2329]">
+                策略类型
+              </label>
+              <Select
+                id="policy-modal-type"
+                className="w-full"
+                value={pType}
+                onChange={(val) => setPType(val)}
+                options={[
+                  { value: 'restrict', label: '限定策略（仅允许所选项，其余全部禁止）' },
+                  { value: 'block', label: '屏蔽策略（禁止所选项，优先级最高）' },
+                ]}
+              />
             </div>
           </div>
+
+          <div>
+            <label htmlFor="policy-modal-desc" className="mb-1.5 block font-medium text-[#1F2329]">
+              说明（可选）
+            </label>
+            <Input
+              id="policy-modal-desc"
+              name="policy_description"
+              value={pDesc}
+              onChange={(e) => setPDesc(e.target.value)}
+              placeholder="说明配置此权限规则的业务背景"
+            />
+          </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between font-medium text-[#1F2329]">
+              <span>选择目标{resourceLabel}</span>
+              <Typography.Text type="secondary" className="text-xs">
+                已选 {pTargets.length} 个
+              </Typography.Text>
+            </div>
+            <div className="max-h-40 overflow-y-auto rounded-md bg-[#F8F9FB] p-3">
+              <Checkbox.Group
+                value={pTargets}
+                onChange={(vals) => setPTargets(vals as string[])}
+                className="flex flex-wrap gap-2"
+              >
+                {resources.map((r) => (
+                  <Checkbox key={r.id} value={r.id} className="m-0 rounded-md bg-white px-2.5 py-1">
+                    {r.name}
+                  </Checkbox>
+                ))}
+              </Checkbox.Group>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 block font-medium text-[#1F2329]">
+              生效部门与成员（支持弹窗搜索多选）
+            </div>
+            <OrgPickerField
+              mode="both"
+              departments={departments}
+              users={users}
+              selectedDepartmentIds={pDepts}
+              selectedUserIds={pUsers}
+              onChange={(sel) => {
+                setPDepts(sel.departmentIds)
+                setPUsers(sel.userIds)
+              }}
+              modalTitle={`选择策略生效范围（${resourceLabel}）`}
+              modalSubtitle="可同时按部门或指定员工多选，保存后全端即时生效"
+            />
+          </div>
         </div>
-      )}
+      </Modal>
+
+      {/* Live Permission Lookup Modal */}
+      <Modal
+        open={showLookup}
+        destroyOnHidden
+        width={720}
+        footer={null}
+        title={
+          <Space size={8}>
+            <UserSwitchOutlined className="text-[#0D9468]" />
+            <span>{resourceLabel}权限实时查询（模拟校验）</span>
+          </Space>
+        }
+        onCancel={() => setShowLookup(false)}
+        styles={{ body: { paddingTop: 12 } }}
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-[#F8F9FB] px-3.5 py-2.5">
+            <Space size={8} wrap>
+              <span className="text-xs font-medium text-[#4E5969]">选择要校验的企业成员：</span>
+              <Select
+                id="policy-lookup-user"
+                showSearch
+                optionFilterProp="label"
+                className="w-60"
+                value={lookupUserId}
+                onChange={(val) => {
+                  setLookupUserId(val)
+                  runLookup(val)
+                }}
+                options={users.map((u) => ({
+                  value: u.id,
+                  label: `${u.display_name}（${deptName(u.department_id)}）`,
+                }))}
+              />
+            </Space>
+            {evalResult && (
+              <Tag color="success" variant="filled">
+                最终可用：{evalResult.allowed_count} / {evalResult.total_count}
+              </Tag>
+            )}
+          </div>
+
+          <Table<EvalVerdict>
+            rowKey="resource_id"
+            size="small"
+            pagination={false}
+            scroll={{ y: 380 }}
+            dataSource={evalResult?.items || []}
+            locale={{
+              emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可校验资源" />,
+            }}
+            columns={[
+              {
+                title: resourceLabel,
+                dataIndex: 'resource_name',
+                render: (_: any, v) => (
+                  <div>
+                    <div className="font-medium text-[#1F2329]">{v.resource_name}</div>
+                    {v.matched_policies.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {v.matched_policies.map((mp) => (
+                          <Tag key={mp} variant="filled" className="m-0 text-[11px]">
+                            命中：{mp}
+                          </Tag>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                title: '校验结论',
+                dataIndex: 'reason_label',
+                width: 180,
+                align: 'right',
+                render: (_: any, v) => {
+                  const color = v.allowed
+                    ? 'success'
+                    : v.reason_code === 'category_hidden'
+                      ? 'warning'
+                      : v.reason_code === 'blocked_by_policy' || v.reason_code === 'scan_blocked'
+                        ? 'error'
+                        : 'default'
+                  return (
+                    <Tag
+                      color={color}
+                      variant="filled"
+                      icon={v.allowed ? <CheckCircleOutlined /> : <StopOutlined />}
+                    >
+                      {v.reason_label}
+                    </Tag>
+                  )
+                },
+              },
+            ]}
+          />
+        </div>
+      </Modal>
     </div>
   )
 }

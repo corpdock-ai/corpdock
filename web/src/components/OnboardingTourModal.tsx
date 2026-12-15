@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Button, Modal, Space, Steps, Tag } from 'antd'
 import {
   ArrowRight,
   CheckCircle2,
@@ -6,7 +7,6 @@ import {
   MessageSquare,
   Radio,
   Sparkles,
-  X,
 } from 'lucide-react'
 
 interface Props {
@@ -18,6 +18,7 @@ interface Props {
 const STEPS = [
   {
     icon: Sparkles,
+    shortTitle: '欢迎',
     badge: '1 / 4 · 欢迎使用',
     title: '欢迎来到企坞 CorpDock',
     desc: '专为 100 人以下成长型企业打造的开源 AI 办公工作台：支持网页端深度协作，并原生免公网 IP 接入飞书、钉钉与企业微信群。',
@@ -29,6 +30,7 @@ const STEPS = [
   },
   {
     icon: MessageSquare,
+    shortTitle: '对话画布',
     badge: '2 / 4 · 高效对话与分屏画布',
     title: '拖入文件、分屏审阅产物、就地编辑重发',
     desc: '在对话工作台可直接拖入 Excel/PDF 或粘贴截图，用 @ 指定知识库、/ 唤起团队指令，生成的图表与报表支持在右侧「分屏画布」对照查看。',
@@ -40,6 +42,7 @@ const STEPS = [
   },
   {
     icon: Database,
+    shortTitle: '知识治理',
     badge: '3 / 4 · 企业知识库与制度治理',
     title: '可溯源、可比对版本、到期自动提醒的企业大脑',
     desc: '上传制度、合同与产品手册后，助手回答自动标注引用原文；支持在线修订制度、LCS 逐行差异对比、一键回滚与复审到期预警。',
@@ -51,6 +54,7 @@ const STEPS = [
   },
   {
     icon: Radio,
+    shortTitle: '三端治理',
     badge: '4 / 4 · 三端融合与可控省钱治理',
     title: '部门助手、高危审批卡片与额度自助闭环',
     desc: '用一句话即可生成部门专属助手并配置灰度发布流量，同步下发至飞书/钉钉/企微群，全员积分与安全合规尽在掌握。',
@@ -69,52 +73,51 @@ export default function OnboardingTourModal({ open, onClose, onNavigate }: Props
     if (!open) return
     setStep(0)
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      else if (e.key === 'ArrowRight') setStep((s) => Math.min(STEPS.length - 1, s + 1))
+      if (e.key === 'ArrowRight') setStep((s) => Math.min(STEPS.length - 1, s + 1))
       else if (e.key === 'ArrowLeft') setStep((s) => Math.max(0, s - 1))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open])
 
-  if (!open) return null
   const cur = STEPS[step]
   const Icon = cur.icon
   const isLast = step === STEPS.length - 1
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-black/[0.06] px-6 py-4">
-          <div className="flex items-center gap-2">
-            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0D9468]">
-              <Icon className="h-4 w-4" />
-            </span>
-            <span className="text-xs font-medium text-[#0B7A56]">{cur.badge}</span>
-          </div>
-          <button
-            type="button"
-            aria-label="关闭新手指引"
-            onClick={onClose}
-            className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+    <Modal
+      open={open}
+      onCancel={onClose}
+      footer={null}
+      destroyOnHidden
+      centered
+      width={560}
+      title={
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-[#0D9468]">
+            <Icon className="h-4 w-4" />
+          </span>
+          <Tag color="success" variant="filled" className="m-0 text-xs font-medium">
+            {cur.badge}
+          </Tag>
         </div>
+      }
+    >
+      <div className="mt-3 space-y-5">
+        <Steps
+          size="small"
+          current={step}
+          onChange={(idx) => setStep(idx)}
+          items={STEPS.map((s) => ({ title: s.shortTitle }))}
+        />
 
-        <div className="space-y-4 px-6 py-5">
+        <div className="space-y-3">
           <div>
-            <h3 className="text-base font-semibold text-[#18181B]">{cur.title}</h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#52525B]">{cur.desc}</p>
+            <h3 className="m-0 text-[16px] font-semibold text-[#1F2329]">{cur.title}</h3>
+            <p className="mt-1.5 mb-0 text-xs leading-relaxed text-[#646A73]">{cur.desc}</p>
           </div>
 
-          <div className="space-y-2 rounded-xl border border-black/[0.06] bg-[#F8F9FA] p-4">
+          <div className="space-y-2.5 rounded-lg bg-[#F8F9FB] p-4">
             {cur.tips.map((tip, i) => (
               <div key={i} className="flex items-start gap-2 text-xs text-[#27272A]">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
@@ -122,80 +125,51 @@ export default function OnboardingTourModal({ open, onClose, onNavigate }: Props
               </div>
             ))}
           </div>
-
-          {/* Step progress dots */}
-          <div className="flex items-center justify-center gap-1.5 pt-1">
-            {STEPS.map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                aria-label={`第 ${i + 1} 步`}
-                onClick={() => setStep(i)}
-                className={`h-1.5 rounded-full transition-all ${
-                  i === step ? 'w-6 bg-[#0D9468]' : 'w-1.5 bg-black/[0.14] hover:bg-black/[0.25]'
-                }`}
-              />
-            ))}
-          </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-black/[0.06] px-6 py-3.5">
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-xs text-[#8E95A2] hover:text-[#18181B]"
-          >
+        <div className="flex items-center justify-between border-t border-[#EAECEF] pt-4">
+          <Button type="text" size="small" onClick={onClose} className="text-[#86909C]">
             跳过引导
-          </button>
-          <div className="flex items-center gap-2">
-            {step > 0 && (
-              <button
-                type="button"
-                onClick={() => setStep((s) => s - 1)}
-                className="rounded-lg border border-black/[0.1] bg-white px-3.5 py-1.5 text-xs font-medium text-[#52525B] hover:bg-[#F4F5F7]"
-              >
-                上一步
-              </button>
-            )}
+          </Button>
+          <Space size={8}>
+            {step > 0 && <Button onClick={() => setStep((s) => s - 1)}>上一步</Button>}
             {isLast ? (
-              <div className="flex items-center gap-2">
+              <>
                 {onNavigate && (
-                  <button
-                    type="button"
+                  <Button
                     onClick={() => {
                       onClose()
                       onNavigate('knowledge')
                     }}
-                    className="rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-3.5 py-1.5 text-xs font-medium text-[#0B7A56] hover:bg-[#DFF0E8]"
                   >
                     去逛知识库
-                  </button>
+                  </Button>
                 )}
-                <button
-                  type="button"
+                <Button
+                  type="primary"
+                  icon={<ArrowRight className="h-3.5 w-3.5" />}
+                  iconPlacement="end"
                   onClick={() => {
                     onClose()
                     onNavigate?.('chat')
                   }}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
                 >
                   开始使用
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+                </Button>
+              </>
             ) : (
-              <button
-                type="button"
+              <Button
+                type="primary"
+                icon={<ArrowRight className="h-3.5 w-3.5" />}
+                iconPlacement="end"
                 onClick={() => setStep((s) => s + 1)}
-                className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
               >
                 下一步
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              </Button>
             )}
-          </div>
+          </Space>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

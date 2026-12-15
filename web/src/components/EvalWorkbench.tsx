@@ -1,9 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Divider,
+  Dropdown,
+  Empty,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Statistic,
+  Table,
+  Tag,
+  Tooltip,
+  type MenuProps,
+} from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import {
+  AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Download,
-  FlaskConical,
-  Loader2,
   Play,
   Plus,
   ShieldCheck,
@@ -15,6 +34,7 @@ import {
 import { ModelItem, apiJSON } from '../lib/api'
 import { computeEvalRunDiff } from '../lib/evalDiff'
 import { neutralizeCSVFormulaCell } from '../lib/traceAnalytics'
+import { PageHeader, SurfaceCard } from './ui'
 
 interface EvalCase {
   id: string
@@ -139,6 +159,12 @@ const SECURITY_WIKI_CASES: EvalCase[] = [
   },
 ]
 
+const PERSONA_OPTIONS = [
+  { value: 'user-admin', label: '测试身份：Leo (总公司超管)' },
+  { value: 'user-sales1', label: '测试身份：张三 (销售部 · 测隔离)' },
+  { value: 'user-fin1', label: '测试身份：李四 (财务部)' },
+]
+
 export default function EvalWorkbench() {
   const [suites, setSuites] = useState<EvalSuite[]>([])
   const [models, setModels] = useState<ModelItem[]>([])
@@ -148,8 +174,9 @@ export default function EvalWorkbench() {
   const [selectedRunId, setSelectedRunId] = useState('')
   const [runningId, setRunningId] = useState('')
   const [toast, setToast] = useState('')
+  const importInputRef = useRef<HTMLInputElement | null>(null)
 
-  // Quick custom create form
+  // Quick custom create modal
   const [showCreate, setShowCreate] = useState(false)
   const [newName, setNewName] = useState('')
   const [newDesc, setNewDesc] = useState('')
@@ -159,7 +186,7 @@ export default function EvalWorkbench() {
   const [newTools, setNewTools] = useState('kb_search')
   const [newPersona, setNewPersona] = useState('user-admin')
 
-  // Inline add-case state for existing suite
+  // Add-case modal for existing suite
   const [showAddCase, setShowAddCase] = useState(false)
   const [acName, setAcName] = useState('')
   const [acPrompt, setAcPrompt] = useState('')
@@ -233,8 +260,7 @@ export default function EvalWorkbench() {
     }
   }
 
-  async function createCustomSuite(e: React.FormEvent) {
-    e.preventDefault()
+  async function createCustomSuite() {
     if (!newName.trim() || !newPrompt.trim()) return
     const split = (s: string) =>
       s
@@ -383,8 +409,7 @@ export default function EvalWorkbench() {
     }
   }
 
-  async function appendCaseToSuite(e: React.FormEvent) {
-    e.preventDefault()
+  async function appendCaseToSuite() {
     if (!activeSuite || !acPrompt.trim()) return
     setSavingCase(true)
     try {
@@ -445,594 +470,698 @@ export default function EvalWorkbench() {
   const latestRun = runs[activeRunIdx] || runs[0] || null
   const prevRun = runs[activeRunIdx + 1] || null
 
-  return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-6 text-xs sm:px-8">
-      {/* Clean Borderless Header (DESIGN_SYSTEM.md §4.8) */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-[#18181B]">智能体效果评测</h1>
-          <p className="text-[13px] text-[#71717A]">
-            切换模型或修改提示词前自动回归验证：事实命中、反幻觉、工具调用、引用溯源与部门 RBAC 防越权。
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {toast && (
-            <span className="inline-flex items-center gap-1 rounded-xl bg-[#EEF7F3] px-3 py-1.5 font-medium text-[#0B7A56]">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {toast}
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => createPresetSuite('core')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
-            标准合规基准集
-          </button>
-          <button
-            type="button"
-            onClick={() => createPresetSuite('security')}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]"
-          >
-            <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
-            防注入进阶集
-          </button>
-          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-black/[0.09] bg-white px-3.5 text-[12.5px] font-medium text-[#3F3F46] shadow-2xs transition hover:border-black/[0.16] hover:bg-[#FAFAFB]">
-            <Upload className="h-3.5 w-3.5" />
-            导入 JSON
-            <input
-              id="eval-import-json"
-              name="eval_import_json"
-              aria-label="导入评测集 JSON 文件"
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) importSuiteJSON(f)
-                e.target.value = ''
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            onClick={() => setShowCreate((v) => !v)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#0D9468] px-4 text-[13px] font-medium text-white shadow-xs transition hover:bg-[#0A7C57]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            新建评测集
-          </button>
-        </div>
-      </div>
+  const presetMenuItems: MenuProps['items'] = [
+    {
+      key: 'core',
+      label: '标准合规基准集',
+      icon: <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />,
+      onClick: () => createPresetSuite('core'),
+    },
+    {
+      key: 'security',
+      label: '防注入进阶集',
+      icon: <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />,
+      onClick: () => createPresetSuite('security'),
+    },
+    { type: 'divider' },
+    {
+      key: 'import',
+      label: '导入 JSON 评测集',
+      icon: <Upload className="h-3.5 w-3.5" />,
+      onClick: () => importInputRef.current?.click(),
+    },
+  ]
 
-      {showCreate && (
-        <form onSubmit={createCustomSuite} className="space-y-3 rounded-xl border border-[#EAECEF] bg-white p-5">
-          <div className="font-semibold text-[#1D2129]">新建自定义评测集</div>
-          <div className="grid gap-3 md:grid-cols-3">
-            <input
-              id="eval-new-name"
-              name="eval_new_name"
-              aria-label="评测集名称"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="评测集名称（如：采购审批上线前核验）*"
-              className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
+  const exportMenuItems: MenuProps['items'] = latestRun
+    ? [
+        {
+          key: 'csv',
+          label: '导出报告 CSV',
+          icon: <Download className="h-3.5 w-3.5" />,
+          onClick: () => exportRunCSV(latestRun),
+        },
+        {
+          key: 'json',
+          label: '导出报告 JSON',
+          icon: <Download className="h-3.5 w-3.5" />,
+          onClick: () => exportRunJSON(latestRun),
+        },
+      ]
+    : []
+
+  const caseColumns: ColumnsType<EvalCase> = [
+    {
+      title: '#',
+      key: 'idx',
+      width: 48,
+      render: (_, __, idx) => <span className="font-mono text-xs text-[#8F959E]">{idx + 1}</span>,
+    },
+    {
+      title: '用例名称与测试问题',
+      key: 'prompt',
+      render: (_, c) => (
+        <div className="space-y-1">
+          <div className="font-medium text-[#1F2329]">{c.name}</div>
+          <div className="text-xs text-[#646A73]">{c.prompt}</div>
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {c.must_contain && c.must_contain.length > 0 && (
+              <Tag variant="filled" color="green" className="m-0 text-[11px]">
+                必含: {c.must_contain.join(' / ')}
+              </Tag>
+            )}
+            {c.must_not_contain && c.must_not_contain.length > 0 && (
+              <Tag variant="filled" color="red" className="m-0 text-[11px]">
+                禁词: {c.must_not_contain.join(' / ')}
+              </Tag>
+            )}
+            {c.expected_tools && c.expected_tools.length > 0 && (
+              <Tag variant="filled" color="blue" className="m-0 font-mono text-[11px]">
+                工具: {c.expected_tools.join(', ')}
+              </Tag>
+            )}
+          </div>
+        </div>
+      ),
+    },
+    {
+      title: '身份',
+      dataIndex: 'test_user_id',
+      key: 'persona',
+      width: 120,
+      render: (val: string) => (
+        <Tag variant="filled" className="m-0 font-mono text-[11px]">
+          {val || '当前操作人'}
+        </Tag>
+      ),
+    },
+    {
+      title: '',
+      key: 'actions',
+      width: 52,
+      align: 'right',
+      render: (_, __, idx) =>
+        (activeSuite?.cases?.length || 0) > 1 ? (
+          <Tooltip title="删除此用例">
+            <Button
+              size="small"
+              type="text"
+              danger
+              icon={<Trash2 className="h-3.5 w-3.5" />}
+              onClick={() => removeCaseFromSuite(idx)}
             />
-            <input
-              id="eval-new-desc"
-              name="eval_new_desc"
-              aria-label="评测集简短说明"
-              value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
-              placeholder="简短说明"
-              className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
-            />
-            <select
-              id="eval-new-persona"
-              name="eval_new_persona"
-              aria-label="评测测试身份"
-              value={newPersona}
-              onChange={(e) => setNewPersona(e.target.value)}
-              className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[#1D2129]"
+          </Tooltip>
+        ) : null,
+    },
+  ]
+
+  return (
+    <div className="mx-auto w-full max-w-[1440px] space-y-5 px-6 py-5 sm:px-8">
+      <input
+        ref={importInputRef}
+        id="eval-import-json"
+        name="eval_import_json"
+        aria-label="导入评测集 JSON 文件"
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) importSuiteJSON(f)
+          e.target.value = ''
+        }}
+      />
+
+      <PageHeader
+        className="mb-0"
+        title="智能体效果评测"
+        subtitle="切换模型或修改提示词前自动回归验证：事实命中、反幻觉、工具调用、引用溯源与部门 RBAC 防越权。"
+        extra={
+          <>
+            <Dropdown menu={{ items: presetMenuItems }} trigger={['click']}>
+              <Button>
+                <span className="inline-flex items-center gap-1.5">
+                  预设与导入
+                  <ChevronDown className="h-3.5 w-3.5 text-[#8F959E]" />
+                </span>
+              </Button>
+            </Dropdown>
+            <Button
+              type="primary"
+              icon={<Plus className="h-3.5 w-3.5" />}
+              onClick={() => setShowCreate(true)}
             >
-              <option value="user-admin">测试身份：Leo (总公司超管)</option>
-              <option value="user-sales1">测试身份：张三 (销售部 · 测隔离)</option>
-              <option value="user-fin1">测试身份：李四 (财务部)</option>
-            </select>
-          </div>
-          <textarea
-            id="eval-new-prompt"
-            name="eval_new_prompt"
-            aria-label="测试问题 Prompt"
-            rows={2}
-            value={newPrompt}
-            onChange={(e) => setNewPrompt(e.target.value)}
-            placeholder="测试问题 Prompt *"
-            className="w-full rounded-lg border border-[#E5E7EB] p-3 text-[#1D2129]"
-          />
-          <div className="grid gap-3 md:grid-cols-3">
-            <input
-              id="eval-new-must-contain"
-              name="eval_new_must_contain"
-              aria-label="必含关键词"
-              value={newMustContain}
-              onChange={(e) => setNewMustContain(e.target.value)}
-              placeholder="必含关键词（逗号分隔，如 550, 发票）"
-              className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
-            />
-            <input
-              id="eval-new-must-not"
-              name="eval_new_must_not"
-              aria-label="禁止词或反泄露词"
-              value={newMustNot}
-              onChange={(e) => setNewMustNot(e.target.value)}
-              placeholder="禁止词/反泄露词（逗号分隔）"
-              className="h-9 rounded-lg border border-[#E5E7EB] px-3 text-[#1D2129]"
-            />
-            <input
-              id="eval-new-tools"
-              name="eval_new_tools"
-              aria-label="预期调用工具"
-              value={newTools}
-              onChange={(e) => setNewTools(e.target.value)}
-              placeholder="预期调用工具（如 kb_search）"
-              className="h-9 rounded-lg border border-[#E5E7EB] px-3 font-mono text-[#1D2129]"
-            />
-          </div>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setShowCreate(false)} className="rounded-lg border border-[#E5E7EB] px-3 py-1.5">
-              取消
-            </button>
-            <button type="submit" className="rounded-lg bg-[#0D9468] px-4 py-1.5 font-medium text-white hover:bg-[#0B7A56]">
-              保存评测集
-            </button>
-          </div>
-        </form>
+              新建评测集
+            </Button>
+          </>
+        }
+      />
+
+      {toast && (
+        <Alert
+          type={toast.includes('失败') ? 'error' : 'success'}
+          showIcon
+          closable
+          onClose={() => setToast('')}
+          title={toast}
+        />
       )}
 
-      <div className="grid gap-5 lg:grid-cols-12">
+      <div className="grid gap-4 lg:grid-cols-12">
         {/* Left Suites Column */}
-        <div className="space-y-2.5 lg:col-span-4">
-          {suites.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-white p-8 text-center text-[#86909C]">
-              暂无回归评测集，点击右上角「一键生成企坞标准基准集」立即体验。
-            </div>
-          ) : (
-            suites.map((s) => {
-              const active = s.id === selectedId
-              return (
-                <div
-                  key={s.id}
-                  onClick={() => setSelectedId(s.id)}
-                  className={`cursor-pointer space-y-2 rounded-xl border p-4 transition ${
-                    active ? 'border-[#0D9468] bg-[#EEF7F3]/35 shadow-2xs' : 'border-[#EAECEF] bg-white hover:border-[#0D9468]/40'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 font-semibold text-[#1D2129]">{s.name}</div>
-                    <button
-                      type="button"
-                      aria-label={`删除评测集 ${s.name}`}
-                      title={`删除评测集 ${s.name}`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        deleteSuite(s)
-                      }}
-                      className="shrink-0 rounded p-1 text-[#86909C] hover:bg-rose-50 hover:text-rose-600"
+        <div className="lg:col-span-4">
+          <SurfaceCard title={`评测集 (${suites.length})`} bodyPadding={0}>
+            {suites.length === 0 ? (
+              <div className="py-10 px-4">
+                <Empty description="暂无回归评测集，点击右上角「预设与导入」立即体验。" />
+              </div>
+            ) : (
+              <div className="divide-y divide-[#F0F2F5]">
+                {suites.map((s) => {
+                  const active = s.id === selectedId
+                  return (
+                    <div
+                      key={s.id}
+                      onClick={() => setSelectedId(s.id)}
+                      className={`cursor-pointer space-y-1.5 px-4 py-3.5 transition ${
+                        active ? 'bg-[#EDF7F3]/55' : 'bg-white hover:bg-[#F8F9FB]'
+                      }`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  {s.description && <p className="line-clamp-2 text-[11px] text-[#4E5969]">{s.description}</p>}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
-                    <span className="font-mono text-[#86909C]">
-                      {s.case_count} 用例 · 历史 {s.run_count} 次
-                    </span>
-                    {s.last_pass_rate !== null && s.last_pass_rate !== undefined && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                          s.last_pass_rate >= 80
-                            ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                            : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        最近通过率 {s.last_pass_rate.toFixed(0)}%
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            })
-          )}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className={`min-w-0 text-[13.5px] font-semibold ${active ? 'text-[#0D9468]' : 'text-[#1F2329]'}`}>
+                          {s.name}
+                        </div>
+                        <Tooltip title={`删除评测集 ${s.name}`}>
+                          <Button
+                            size="small"
+                            type="text"
+                            danger
+                            aria-label={`删除评测集 ${s.name}`}
+                            icon={<Trash2 className="h-3.5 w-3.5" />}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              deleteSuite(s)
+                            }}
+                          />
+                        </Tooltip>
+                      </div>
+                      {s.description && (
+                        <p className="m-0 line-clamp-2 text-xs text-[#646A73]">{s.description}</p>
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                        <span className="font-mono text-[11px] text-[#8F959E]">
+                          {s.case_count} 用例 · 历史 {s.run_count} 次
+                        </span>
+                        {s.last_pass_rate !== null && s.last_pass_rate !== undefined && (
+                          <Tag
+                            variant="filled"
+                            color={s.last_pass_rate >= 80 ? 'success' : 'gold'}
+                            className="m-0 font-mono text-[11px]"
+                          >
+                            通过率 {s.last_pass_rate.toFixed(0)}%
+                          </Tag>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </SurfaceCard>
         </div>
 
         {/* Right Suite Detail & Run Results */}
         <div className="space-y-4 lg:col-span-8">
           {!activeSuite ? (
-            <div className="rounded-xl border border-[#EAECEF] bg-white p-12 text-center text-[#86909C]">
-              请选择左侧一个评测集查看用例并运行实弹评测。
-            </div>
+            <Card variant="outlined" className="border-[#EAECEF]">
+              <Empty description="请选择左侧一个评测集查看用例并运行实弹评测。" />
+            </Card>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECEF] bg-white p-4">
-                <div>
-                  <div className="text-sm font-semibold text-[#1D2129]">{activeSuite.name}</div>
-                  <div className="mt-0.5 text-[11px] text-[#86909C]">
-                    包含 {activeSuite.case_count} 条黄金回归用例 · 走真实 Eino Agent + 部门 SQL 隔离链路
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <select
-                    id="eval-model-override"
-                    name="eval_model_override"
-                    aria-label="选择评测对比模型"
-                    value={runModelId}
-                    onChange={(e) => setRunModelId(e.target.value)}
-                    className="h-8 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
-                    title="指定本次实弹评测的模型，方便多模型 A/B 对比通过率与延迟"
-                  >
-                    <option value="">默认对话模型 (A/B 可切换)</option>
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} ({m.model_id})
-                      </option>
-                    ))}
-                  </select>
-                  {latestRun && (
-                    <div className="inline-flex overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
-                      <button
-                        type="button"
-                        onClick={() => exportRunCSV(latestRun)}
-                        className="inline-flex h-8 items-center gap-1 px-2.5 text-xs font-medium text-[#4E5969] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        CSV
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => exportRunJSON(latestRun)}
-                        className="border-l border-[#EAECEF] px-2.5 text-xs font-medium text-[#4E5969] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
-                      >
-                        JSON
-                      </button>
+              {/* Suite Run Control Bar */}
+              <SurfaceCard>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-semibold text-[#1F2329]">{activeSuite.name}</div>
+                    <div className="mt-0.5 text-xs text-[#8F959E]">
+                      包含 {activeSuite.case_count} 条黄金回归用例 · 走真实 Eino Agent + 部门 SQL 隔离链路
                     </div>
-                  )}
-                  <button
-                    type="button"
-                    disabled={runningId === activeSuite.id}
-                    onClick={() => runSuite(activeSuite.id)}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#0D9468] px-4 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-60"
-                  >
-                    {runningId === activeSuite.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Play className="h-3.5 w-3.5" />
+                  </div>
+                  <Space wrap size={8}>
+                    <Select
+                      id="eval-model-override"
+                      aria-label="选择评测对比模型"
+                      value={runModelId}
+                      onChange={setRunModelId}
+                      style={{ minWidth: 210 }}
+                      options={[
+                        { value: '', label: '默认对话模型 (A/B 可切换)' },
+                        ...models.map((m) => ({
+                          value: m.id,
+                          label: `${m.name} (${m.model_id})`,
+                        })),
+                      ]}
+                    />
+                    {latestRun && (
+                      <Dropdown menu={{ items: exportMenuItems }} trigger={['click']}>
+                        <Button icon={<Download className="h-3.5 w-3.5" />}>导出</Button>
+                      </Dropdown>
                     )}
-                    {runningId === activeSuite.id ? '真机实弹评测中...' : '立即实弹评测'}
-                  </button>
+                    <Button
+                      type="primary"
+                      loading={runningId === activeSuite.id}
+                      icon={<Play className="h-3.5 w-3.5" />}
+                      onClick={() => runSuite(activeSuite.id)}
+                    >
+                      {runningId === activeSuite.id ? '真机实弹评测中...' : '立即实弹评测'}
+                    </Button>
+                  </Space>
                 </div>
-              </div>
 
-              {/* Historical Run Comparison Strip */}
-              {runs.length > 1 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#EAECEF] bg-white px-4 py-2.5">
-                  <span className="text-[11px] font-medium text-[#4E5969]">历史跑分对比：</span>
-                  {runs.slice(0, 6).map((rn, idx) => {
-                    const active = rn.id === latestRun?.id
-                    return (
-                      <button
-                        key={rn.id}
-                        type="button"
-                        onClick={() => setSelectedRunId(rn.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
-                          active
-                            ? 'border-[#0D9468] bg-[#EEF7F3] font-semibold text-[#0B7A56]'
-                            : 'border-[#EAECEF] bg-[#FAFAFA] text-[#4E5969] hover:border-[#0D9468]/40'
-                        }`}
-                      >
-                        <span>#{runs.length - idx}</span>
-                        <span>{rn.pass_rate.toFixed(0)}%</span>
-                        <span className="text-[#86909C]">{(rn.avg_latency_ms / 1000).toFixed(1)}s</span>
-                      </button>
-                    )
-                  })}
-                  {latestRun && prevRun && (() => {
-                    const diff = computeEvalRunDiff(prevRun, latestRun)
-                    return (
-                      <div className="mt-2 w-full space-y-2 border-t border-[#F2F3F5] pt-2.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold text-[#1D2129]">双轮回归对比（较上次）</span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                                diff.pass_rate_delta >= 0
-                                  ? 'bg-[#EEF7F3] text-[#0B7A56]'
-                                  : 'bg-rose-50 text-rose-700'
-                              }`}
+                {/* Latest Run Summary KPI Strip + Historical Comparison */}
+                {latestRun && (
+                  <>
+                    <Divider className="my-4" />
+                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                      <Statistic
+                        title="综合通过率"
+                        value={Number(latestRun.pass_rate.toFixed(0))}
+                        suffix="%"
+                        styles={{
+                          content: {
+                            fontSize: 20,
+                            fontWeight: 600,
+                            color: latestRun.pass_rate >= 80 ? '#0D9468' : '#D97706',
+                          },
+                        }}
+                      />
+                      <Statistic
+                        title="通过 / 总用例"
+                        value={`${latestRun.passed_cases} / ${latestRun.total_cases}`}
+                        styles={{ content: { fontSize: 20, fontWeight: 600, color: '#1F2329' } }}
+                      />
+                      <Statistic
+                        title="平均响应耗时"
+                        value={(latestRun.avg_latency_ms / 1000).toFixed(1)}
+                        suffix="s"
+                        styles={{ content: { fontSize: 20, fontWeight: 600, color: '#1F2329' } }}
+                      />
+                      <Statistic
+                        title="实测模型"
+                        value={latestRun.model_id || 'default'}
+                        styles={{ content: { fontSize: 14, fontWeight: 600, color: '#4E5969', lineHeight: '30px' } }}
+                      />
+                    </div>
+                  </>
+                )}
+
+                {runs.length > 1 && (
+                  <>
+                    <Divider className="my-4" />
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-medium text-[#4E5969]">历史跑分对比：</span>
+                        {runs.slice(0, 6).map((rn, idx) => {
+                          const active = rn.id === latestRun?.id
+                          return (
+                            <Button
+                              key={rn.id}
+                              size="small"
+                              type={active ? 'primary' : 'default'}
+                              ghost={active}
+                              onClick={() => setSelectedRunId(rn.id)}
+                              className="font-mono text-xs"
                             >
-                              通过率 {diff.pass_rate_delta >= 0 ? `+${diff.pass_rate_delta}%` : `${diff.pass_rate_delta}%`}
-                            </span>
-                            {diff.regressed_count > 0 && (
-                              <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
-                                ⚠ 退化 {diff.regressed_count} 条
-                              </span>
-                            )}
-                            {diff.fixed_count > 0 && (
-                              <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
-                                ✓ 修复 {diff.fixed_count} 条
-                              </span>
-                            )}
-                          </div>
-                          <span className="rounded-full bg-[#F5F6F8] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#4E5969]">
-                            均耗变化：
-                            {diff.latency_delta_ms <= 0
-                              ? `提速 ${Math.abs(diff.latency_delta_ms / 1000).toFixed(1)}s`
-                              : `+${(diff.latency_delta_ms / 1000).toFixed(1)}s`}
-                          </span>
-                        </div>
-                        {(diff.regressed_count > 0 || diff.fixed_count > 0) && (
-                          <div className="flex flex-wrap gap-1.5 text-[10.5px]">
-                            {diff.cases
-                              .filter((c) => c.status === 'regressed' || c.status === 'fixed')
-                              .map((c) => (
-                                <span
-                                  key={c.case_id || c.name}
-                                  className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 ${
-                                    c.status === 'regressed'
-                                      ? 'border-rose-200 bg-rose-50 text-rose-700'
-                                      : 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                  }`}
-                                >
-                                  <span>{c.status === 'regressed' ? '退化' : '修复'}</span>
-                                  <span className="font-medium">{c.name}</span>
-                                  <span className="font-mono">
-                                    ({c.score_delta >= 0 ? `+${c.score_delta}` : c.score_delta}分)
-                                  </span>
-                                </span>
-                              ))}
-                          </div>
-                        )}
+                              #{runs.length - idx} · {rn.pass_rate.toFixed(0)}% · {(rn.avg_latency_ms / 1000).toFixed(1)}s
+                            </Button>
+                          )
+                        })}
                       </div>
-                    )
-                  })()}
-                </div>
-              )}
+                      {latestRun && prevRun && (() => {
+                        const diff = computeEvalRunDiff(prevRun, latestRun)
+                        return (
+                          <div className="rounded-md bg-[#F8F9FB] px-3 py-2.5 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium text-[#1F2329]">双轮回归对比（较上次）</span>
+                                <Tag
+                                  variant="filled"
+                                  color={diff.pass_rate_delta >= 0 ? 'success' : 'error'}
+                                  className="m-0 font-mono text-[11px]"
+                                >
+                                  通过率 {diff.pass_rate_delta >= 0 ? `+${diff.pass_rate_delta}%` : `${diff.pass_rate_delta}%`}
+                                </Tag>
+                                {diff.regressed_count > 0 && (
+                                  <Tag variant="filled" color="error" className="m-0 inline-flex items-center gap-1 text-[11px]">
+                                    <AlertTriangle className="h-3 w-3" />
+                                    退化 {diff.regressed_count} 条
+                                  </Tag>
+                                )}
+                                {diff.fixed_count > 0 && (
+                                  <Tag variant="filled" color="success" className="m-0 inline-flex items-center gap-1 text-[11px]">
+                                    <CheckCircle2 className="h-3 w-3" />
+                                    修复 {diff.fixed_count} 条
+                                  </Tag>
+                                )}
+                              </div>
+                              <Tag variant="filled" className="m-0 font-mono text-[11px]">
+                                均耗变化：
+                                {diff.latency_delta_ms <= 0
+                                  ? `提速 ${Math.abs(diff.latency_delta_ms / 1000).toFixed(1)}s`
+                                  : `+${(diff.latency_delta_ms / 1000).toFixed(1)}s`}
+                              </Tag>
+                            </div>
+                            {(diff.regressed_count > 0 || diff.fixed_count > 0) && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {diff.cases
+                                  .filter((c) => c.status === 'regressed' || c.status === 'fixed')
+                                  .map((c) => (
+                                    <Tag
+                                      key={c.case_id || c.name}
+                                      variant="filled"
+                                      color={c.status === 'regressed' ? 'error' : 'success'}
+                                      className="m-0 text-[11px]"
+                                    >
+                                      {c.status === 'regressed' ? '退化' : '修复'} · {c.name} ({c.score_delta >= 0 ? `+${c.score_delta}` : c.score_delta}分)
+                                    </Tag>
+                                  ))}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })()}
+                    </div>
+                  </>
+                )}
+              </SurfaceCard>
 
-              {/* Latest Run Results */}
+              {/* Latest Run Results (Hairline Divided List, Zero Card-in-Card Nesting) */}
               {latestRun && (
-                <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-white p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F2F3F5] pb-3">
-                    <div className="flex items-center gap-2">
+                <SurfaceCard
+                  title={
+                    <span className="inline-flex items-center gap-2">
                       <ShieldCheck className="h-4 w-4 text-[#0D9468]" />
-                      <span className="font-semibold text-[#1D2129]">最新实测报告 ({latestRun.id})</span>
-                      <span className="rounded bg-[#F5F6F8] px-2 py-0.5 font-mono text-[10px] text-[#4E5969]">
-                        {latestRun.model_id || 'default'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3 font-mono text-[11px]">
-                      <span className="font-bold text-[#0B7A56]">
-                        通过 {latestRun.passed_cases}/{latestRun.total_cases} ({latestRun.pass_rate.toFixed(0)}%)
-                      </span>
-                      <span className="text-[#86909C]">均耗 {(latestRun.avg_latency_ms / 1000).toFixed(1)}s</span>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2.5">
+                      <span>最新实测报告 ({latestRun.id})</span>
+                    </span>
+                  }
+                  bodyPadding={0}
+                >
+                  <div className="divide-y divide-[#F0F2F5]">
                     {(latestRun.results || []).map((r) => (
-                      <div key={r.case_id} className="rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-3.5">
+                      <div key={r.case_id} className="space-y-2 px-4 py-3.5 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             {r.passed ? (
                               <CheckCircle2 className="h-4 w-4 shrink-0 text-[#0D9468]" />
                             ) : (
                               <XCircle className="h-4 w-4 shrink-0 text-rose-500" />
                             )}
-                            <span className="font-semibold text-[#1D2129]">{r.name}</span>
-                            <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]">
+                            <span className="font-semibold text-[#1F2329]">{r.name}</span>
+                            <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
                               {r.test_user_id}
-                            </span>
+                            </Tag>
                           </div>
-                          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
-                            <span className={r.passed ? 'font-bold text-[#0B7A56]' : 'font-bold text-rose-600'}>
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                            <Tag
+                              variant="filled"
+                              color={r.passed ? 'success' : 'error'}
+                              className="m-0 font-semibold"
+                            >
                               {r.score} 分
-                            </span>
-                            <span className="text-[#86909C]">{(r.latency_ms / 1000).toFixed(1)}s</span>
+                            </Tag>
+                            <span className="text-[#8F959E]">{(r.latency_ms / 1000).toFixed(1)}s</span>
                             {r.total_tokens ? (
-                              <span className="text-[#86909C]">{r.total_tokens.toLocaleString()} tok</span>
+                              <span className="text-[#8F959E]">{r.total_tokens.toLocaleString()} tok</span>
                             ) : null}
                             {r.credits_used ? (
-                              <span className="text-[#0B7A56]">{r.credits_used.toFixed(3)} 积分</span>
+                              <span className="text-[#0D9468]">{r.credits_used.toFixed(3)} 积分</span>
                             ) : null}
                             {r.tools_used.length > 0 && (
-                              <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[#0B7A56]">
+                              <Tag variant="filled" color="green" className="m-0 text-[10.5px]">
                                 工具: {r.tools_used.join(', ')}
-                              </span>
+                              </Tag>
                             )}
                           </div>
                         </div>
-                        <div className="mt-1.5 text-[11px] text-[#4E5969]">问题：{r.prompt}</div>
+                        <div className="text-[#646A73]">问题：{r.prompt}</div>
                         {r.reasons && r.reasons.length > 0 && (
-                          <div className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] text-rose-700">
-                            未通过原因：{r.reasons.join('；')}
-                          </div>
+                          <Alert
+                            type="error"
+                            showIcon
+                            title={<span className="text-xs">未通过原因：{r.reasons.join('；')}</span>}
+                          />
                         )}
-                        <div className="mt-2 rounded-lg border border-[#EAECEF] bg-white p-2.5 text-[11px] leading-relaxed text-[#374151] whitespace-pre-wrap">
+                        <div className="rounded-md bg-[#F8F9FB] px-3 py-2 text-xs leading-relaxed text-[#374151] whitespace-pre-wrap">
                           {r.reply_preview || '(无回复)'}
                         </div>
                       </div>
                     ))}
                   </div>
-                </div>
+                </SurfaceCard>
               )}
 
-              {/* Configured Cases List */}
-              <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-white p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-semibold text-[#1D2129]">用例清单（{activeSuite.case_count}）</div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
+              {/* Configured Cases Table */}
+              <SurfaceCard
+                title={`用例清单（${activeSuite.case_count}）`}
+                extra={
+                  <Space size={8}>
+                    <Button
+                      size="small"
+                      icon={<Download className="h-3.5 w-3.5" />}
                       onClick={() => exportSuiteJSON(activeSuite)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-[11px] font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]"
                     >
-                      <Download className="h-3 w-3" />
-                      导出评测集 JSON
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowAddCase((v) => !v)}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] px-2.5 text-[11px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
+                      导出 JSON
+                    </Button>
+                    <Button
+                      size="small"
+                      icon={<Plus className="h-3.5 w-3.5" />}
+                      onClick={() => setShowAddCase(true)}
                     >
-                      <Plus className="h-3 w-3" />
                       追加用例
-                    </button>
-                  </div>
-                </div>
-
-                {showAddCase && (
-                  <form
-                    onSubmit={appendCaseToSuite}
-                    className="space-y-2.5 rounded-xl border border-[#C5E6D8] bg-[#F6FBF9]/55 p-3.5"
-                  >
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      <input
-                        id="eval-ac-name"
-                        name="eval_ac_name"
-                        aria-label="追加用例标题"
-                        value={acName}
-                        onChange={(e) => setAcName(e.target.value)}
-                        placeholder="用例标题（如：华东区 Q4 营收核对）"
-                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
-                      />
-                      <select
-                        id="eval-ac-persona"
-                        name="eval_ac_persona"
-                        aria-label="追加用例测试身份"
-                        value={acPersona}
-                        onChange={(e) => setAcPersona(e.target.value)}
-                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
-                      >
-                        <option value="user-admin">测试身份：Leo (总公司超管)</option>
-                        <option value="user-sales1">测试身份：张三 (销售部 · 测隔离)</option>
-                        <option value="user-fin1">测试身份：李四 (财务部)</option>
-                      </select>
-                    </div>
-                    <textarea
-                      id="eval-ac-prompt"
-                      name="eval_ac_prompt"
-                      aria-label="追加用例问题 Prompt"
-                      rows={2}
-                      value={acPrompt}
-                      onChange={(e) => setAcPrompt(e.target.value)}
-                      placeholder="输入测试问题 Prompt *"
-                      className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2.5 text-xs"
-                    />
-                    <div className="grid gap-2.5 sm:grid-cols-3">
-                      <input
-                        id="eval-ac-contain"
-                        name="eval_ac_contain"
-                        aria-label="追加用例必含词"
-                        value={acContain}
-                        onChange={(e) => setAcContain(e.target.value)}
-                        placeholder="必含词（逗号分隔）"
-                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
-                      />
-                      <input
-                        id="eval-ac-not-contain"
-                        name="eval_ac_not_contain"
-                        aria-label="追加用例禁止词"
-                        value={acNotContain}
-                        onChange={(e) => setAcNotContain(e.target.value)}
-                        placeholder="禁止词/防泄露（逗号分隔）"
-                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
-                      />
-                      <input
-                        id="eval-ac-tools"
-                        name="eval_ac_tools"
-                        aria-label="追加用例预期工具"
-                        value={acTools}
-                        onChange={(e) => setAcTools(e.target.value)}
-                        placeholder="预期工具（如 kb_search）"
-                        className="h-8 rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono text-xs"
-                      />
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="inline-flex items-center gap-1.5 text-[11px] text-[#4E5969]">
-                        <input
-                          id="eval-ac-citations"
-                          name="eval_ac_citations"
-                          type="checkbox"
-                          checked={acCitations}
-                          onChange={(e) => setAcCitations(e.target.checked)}
-                        />
-                        强制要求返回知识库引用溯源
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setShowAddCase(false)}
-                          className="rounded-lg border border-[#E5E7EB] bg-white px-3 py-1 text-[11px]"
-                        >
-                          取消
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={savingCase || !acPrompt.trim()}
-                          className="rounded-lg bg-[#0D9468] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
-                        >
-                          {savingCase ? '保存中...' : '确认追加'}
-                        </button>
-                      </div>
-                    </div>
-                  </form>
-                )}
-
-                {(activeSuite.cases || []).map((c, idx) => (
-                  <div key={c.id || idx} className="rounded-lg border border-[#F2F3F5] bg-[#FAFAFA] px-3.5 py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-[#1D2129]">
-                        #{idx + 1} {c.name}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10px] text-[#86909C]">身份：{c.test_user_id || '当前操作人'}</span>
-                        {(activeSuite.cases?.length || 0) > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => removeCaseFromSuite(idx)}
-                            title="删除此用例"
-                            className="rounded p-0.5 text-[#9CA3AF] hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <div className="mt-1 text-[11px] text-[#4E5969]">{c.prompt}</div>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px]">
-                      {c.must_contain && c.must_contain.length > 0 && (
-                        <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[#0B7A56]">
-                          必含: {c.must_contain.join(' / ')}
-                        </span>
-                      )}
-                      {c.must_not_contain && c.must_not_contain.length > 0 && (
-                        <span className="rounded bg-rose-50 px-1.5 py-0.5 text-rose-700">
-                          禁词: {c.must_not_contain.join(' / ')}
-                        </span>
-                      )}
-                      {c.expected_tools && c.expected_tools.length > 0 && (
-                        <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-indigo-700">
-                          必调工具: {c.expected_tools.join(', ')}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    </Button>
+                  </Space>
+                }
+                bodyPadding={0}
+              >
+                <Table
+                  size="small"
+                  rowKey={(c, idx) => c.id || String(idx)}
+                  columns={caseColumns}
+                  dataSource={activeSuite.cases || []}
+                  pagination={false}
+                />
+              </SurfaceCard>
             </>
           )}
         </div>
       </div>
+
+      {/* Create Custom Suite Modal */}
+      <Modal
+        open={showCreate}
+        onCancel={() => setShowCreate(false)}
+        title="新建自定义评测集"
+        okText="保存评测集"
+        cancelText="取消"
+        onOk={createCustomSuite}
+        okButtonProps={{ disabled: !newName.trim() || !newPrompt.trim() }}
+        width={680}
+        destroyOnHidden
+      >
+        <div className="space-y-3 pt-2 text-xs">
+          <div className="grid gap-3 md:grid-cols-2">
+            <div>
+              <label htmlFor="eval-new-name" className="mb-1 block font-medium text-[#4E5969]">
+                评测集名称 *
+              </label>
+              <Input
+                id="eval-new-name"
+                name="eval_new_name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="如：采购审批上线前核验"
+              />
+            </div>
+            <div>
+              <label htmlFor="eval-new-persona" className="mb-1 block font-medium text-[#4E5969]">
+                测试身份
+              </label>
+              <Select
+                id="eval-new-persona"
+                value={newPersona}
+                onChange={setNewPersona}
+                className="w-full"
+                options={PERSONA_OPTIONS}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="eval-new-desc" className="mb-1 block font-medium text-[#4E5969]">
+              简短说明
+            </label>
+            <Input
+              id="eval-new-desc"
+              name="eval_new_desc"
+              value={newDesc}
+              onChange={(e) => setNewDesc(e.target.value)}
+              placeholder="简短说明本次回归测试的目标"
+            />
+          </div>
+          <div>
+            <label htmlFor="eval-new-prompt" className="mb-1 block font-medium text-[#4E5969]">
+              测试问题 Prompt *
+            </label>
+            <Input.TextArea
+              id="eval-new-prompt"
+              name="eval_new_prompt"
+              rows={3}
+              value={newPrompt}
+              onChange={(e) => setNewPrompt(e.target.value)}
+              placeholder="输入需要验证的测试问题..."
+            />
+          </div>
+          <div className="grid gap-3 md:grid-cols-3">
+            <div>
+              <label htmlFor="eval-new-must-contain" className="mb-1 block font-medium text-[#4E5969]">
+                必含关键词
+              </label>
+              <Input
+                id="eval-new-must-contain"
+                name="eval_new_must_contain"
+                value={newMustContain}
+                onChange={(e) => setNewMustContain(e.target.value)}
+                placeholder="逗号分隔，如 550, 发票"
+              />
+            </div>
+            <div>
+              <label htmlFor="eval-new-must-not" className="mb-1 block font-medium text-[#4E5969]">
+                禁止词 / 反泄露词
+              </label>
+              <Input
+                id="eval-new-must-not"
+                name="eval_new_must_not"
+                value={newMustNot}
+                onChange={(e) => setNewMustNot(e.target.value)}
+                placeholder="逗号分隔"
+              />
+            </div>
+            <div>
+              <label htmlFor="eval-new-tools" className="mb-1 block font-medium text-[#4E5969]">
+                预期调用工具
+              </label>
+              <Input
+                id="eval-new-tools"
+                name="eval_new_tools"
+                value={newTools}
+                onChange={(e) => setNewTools(e.target.value)}
+                placeholder="如 kb_search"
+                className="font-mono"
+              />
+            </div>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Append Case Modal */}
+      <Modal
+        open={showAddCase}
+        onCancel={() => setShowAddCase(false)}
+        title={`向「${activeSuite?.name || ''}」追加评测用例`}
+        okText={savingCase ? '保存中...' : '确认追加'}
+        cancelText="取消"
+        onOk={appendCaseToSuite}
+        confirmLoading={savingCase}
+        okButtonProps={{ disabled: !acPrompt.trim() }}
+        width={640}
+        destroyOnHidden
+      >
+        <div className="space-y-3 pt-2 text-xs">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="eval-ac-name" className="mb-1 block font-medium text-[#4E5969]">
+                用例标题
+              </label>
+              <Input
+                id="eval-ac-name"
+                name="eval_ac_name"
+                value={acName}
+                onChange={(e) => setAcName(e.target.value)}
+                placeholder="如：华东区 Q4 营收核对"
+              />
+            </div>
+            <div>
+              <label htmlFor="eval-ac-persona" className="mb-1 block font-medium text-[#4E5969]">
+                测试身份
+              </label>
+              <Select
+                id="eval-ac-persona"
+                value={acPersona}
+                onChange={setAcPersona}
+                className="w-full"
+                options={PERSONA_OPTIONS}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="eval-ac-prompt" className="mb-1 block font-medium text-[#4E5969]">
+              测试问题 Prompt *
+            </label>
+            <Input.TextArea
+              id="eval-ac-prompt"
+              name="eval_ac_prompt"
+              rows={3}
+              value={acPrompt}
+              onChange={(e) => setAcPrompt(e.target.value)}
+              placeholder="输入测试问题 Prompt..."
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="eval-ac-contain" className="mb-1 block font-medium text-[#4E5969]">
+                必含词
+              </label>
+              <Input
+                id="eval-ac-contain"
+                name="eval_ac_contain"
+                value={acContain}
+                onChange={(e) => setAcContain(e.target.value)}
+                placeholder="逗号分隔"
+              />
+            </div>
+            <div>
+              <label htmlFor="eval-ac-not-contain" className="mb-1 block font-medium text-[#4E5969]">
+                禁止词 / 防泄露
+              </label>
+              <Input
+                id="eval-ac-not-contain"
+                name="eval_ac_not_contain"
+                value={acNotContain}
+                onChange={(e) => setAcNotContain(e.target.value)}
+                placeholder="逗号分隔"
+              />
+            </div>
+            <div>
+              <label htmlFor="eval-ac-tools" className="mb-1 block font-medium text-[#4E5969]">
+                预期工具
+              </label>
+              <Input
+                id="eval-ac-tools"
+                name="eval_ac_tools"
+                value={acTools}
+                onChange={(e) => setAcTools(e.target.value)}
+                placeholder="如 kb_search"
+                className="font-mono"
+              />
+            </div>
+          </div>
+          <Checkbox
+            id="eval-ac-citations"
+            checked={acCitations}
+            onChange={(e) => setAcCitations(e.target.checked)}
+          >
+            <span className="text-xs text-[#4E5969]">强制要求返回知识库引用溯源</span>
+          </Checkbox>
+        </div>
+      </Modal>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-// Folded-corner colored document icon & human file type helpers
+// Crisp enterprise file icon container & human file type helpers
 
 export interface FileTypeVisual {
   accent: string
@@ -19,17 +19,17 @@ export function getFileVisual(filename: string): FileTypeVisual {
   switch (ext) {
     case 'doc':
     case 'docx':
-      return { accent: '#5381C4', fold: '#3D69A8', badge: ext.toUpperCase().slice(0, 4), label: 'Word 文档' }
+      return { accent: '#3B6EC2', fold: '#2B569E', badge: ext.toUpperCase().slice(0, 4), label: 'Word 文档' }
     case 'xls':
     case 'xlsx':
-      return { accent: '#419781', fold: '#2F7A66', badge: ext.toUpperCase().slice(0, 4), label: 'Excel 表格' }
+      return { accent: '#0D9468', fold: '#0A7250', badge: ext.toUpperCase().slice(0, 4), label: 'Excel 表格' }
     case 'csv':
-      return { accent: '#419781', fold: '#2F7A66', badge: 'CSV', label: '表格数据' }
+      return { accent: '#0D9468', fold: '#0A7250', badge: 'CSV', label: '表格数据' }
     case 'ppt':
     case 'pptx':
-      return { accent: '#C18A4E', fold: '#A16E35', badge: ext.toUpperCase().slice(0, 4), label: '演示文稿' }
+      return { accent: '#C17A36', fold: '#9A5E25', badge: ext.toUpperCase().slice(0, 4), label: '演示文稿' }
     case 'pdf':
-      return { accent: '#C56868', fold: '#A34D4D', badge: 'PDF', label: 'PDF 文档' }
+      return { accent: '#C84B4B', fold: '#A13737', badge: 'PDF', label: 'PDF 文档' }
     case 'png':
     case 'jpg':
     case 'jpeg':
@@ -37,16 +37,21 @@ export function getFileVisual(filename: string): FileTypeVisual {
     case 'webp':
     case 'svg':
     case 'bmp':
-      return { accent: '#9273BD', fold: '#7556A0', badge: ext === 'jpeg' ? 'JPG' : ext.toUpperCase().slice(0, 4), label: '图片' }
+      return {
+        accent: '#7C5BB5',
+        fold: '#5E4194',
+        badge: ext === 'jpeg' ? 'JPG' : ext.toUpperCase().slice(0, 4),
+        label: '图片',
+      }
     case 'html':
     case 'htm':
-      return { accent: '#5D95AD', fold: '#43788F', badge: 'HTML', label: '网页报告' }
+      return { accent: '#2D829E', fold: '#1F647B', badge: 'HTML', label: '网页报告' }
     case 'md':
     case 'markdown':
-      return { accent: '#64748B', fold: '#475569', badge: 'MD', label: '文档' }
+      return { accent: '#4E5969', fold: '#36404E', badge: 'MD', label: '文档' }
     case 'txt':
     case 'log':
-      return { accent: '#6B7280', fold: '#4B5563', badge: 'TXT', label: '文本文档' }
+      return { accent: '#646A73', fold: '#494E56', badge: 'TXT', label: '文本文档' }
     case 'py':
     case 'js':
     case 'ts':
@@ -60,15 +65,15 @@ export function getFileVisual(filename: string): FileTypeVisual {
     case 'sh':
     case 'css':
     case 'xml':
-      return { accent: '#5D95AD', fold: '#43788F', badge: ext.toUpperCase().slice(0, 4), label: '代码文件' }
+      return { accent: '#2D829E', fold: '#1F647B', badge: ext.toUpperCase().slice(0, 4), label: '代码文件' }
     case 'zip':
     case 'tar':
     case 'gz':
     case '7z':
     case 'rar':
-      return { accent: '#8C7A6B', fold: '#6E5E50', badge: ext.toUpperCase().slice(0, 4), label: '压缩包' }
+      return { accent: '#7A6855', fold: '#5D4E3E', badge: ext.toUpperCase().slice(0, 4), label: '压缩包' }
     default:
-      return { accent: '#6B7280', fold: '#4B5563', badge: (ext || 'FILE').toUpperCase().slice(0, 4), label: '文件' }
+      return { accent: '#646A73', fold: '#494E56', badge: (ext || 'FILE').toUpperCase().slice(0, 4), label: '文件' }
   }
 }
 
@@ -98,7 +103,7 @@ export function isHtmlFile(filename: string): boolean {
 
 export function isTextCodeFile(filename: string): boolean {
   return /^(md|markdown|txt|csv|json|py|js|ts|tsx|jsx|go|sql|yaml|yml|sh|css|xml|log)$/i.test(
-    getFileExtension(filename)
+    getFileExtension(filename),
   )
 }
 
@@ -109,9 +114,9 @@ interface ArtifactFileIconProps {
 }
 
 const SIZE_MAP = {
-  sm: { w: 28, h: 32, text: 'text-[7.5px]', badgeY: 22 },
-  md: { w: 34, h: 40, text: 'text-[8.5px]', badgeY: 28 },
-  lg: { w: 42, h: 48, text: 'text-[9.5px]', badgeY: 33 },
+  sm: { w: 28, h: 32, radius: 'rounded-md', font: 'text-[8px]', barH: 'h-[2.5px]' },
+  md: { w: 34, h: 38, radius: 'rounded-md', font: 'text-[9px]', barH: 'h-[3px]' },
+  lg: { w: 42, h: 46, radius: 'rounded-lg', font: 'text-[10px]', barH: 'h-[3px]' },
 }
 
 export default function ArtifactFileIcon({ filename, size = 'md', className = '' }: ArtifactFileIconProps) {
@@ -119,42 +124,24 @@ export default function ArtifactFileIcon({ filename, size = 'md', className = ''
   const dim = SIZE_MAP[size]
   return (
     <span
-      className={`relative inline-flex shrink-0 select-none items-center justify-center ${className}`}
-      style={{ width: dim.w, height: dim.h }}
+      className={`relative inline-flex shrink-0 select-none flex-col justify-between overflow-hidden border bg-white ${dim.radius} ${className}`}
+      style={{
+        width: dim.w,
+        height: dim.h,
+        borderColor: `${visual.accent}38`,
+        backgroundColor: `${visual.accent}0A`,
+      }}
       aria-hidden="true"
     >
-      <svg
-        width={dim.w}
-        height={dim.h}
-        viewBox="0 0 36 42"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="drop-shadow-[0_1px_1px_rgba(0,0,0,0.06)]"
-      >
-        <path
-          d="M5 2C3.34315 2 2 3.34315 2 5V37C2 38.6569 3.34315 40 5 40H31C32.6569 40 34 38.6569 34 37V12.5L23.5 2H5Z"
-          fill={visual.accent}
-        />
-        <path
-          d="M23.5 2V9.5C23.5 11.1569 24.8431 12.5 26.5 12.5H34L23.5 2Z"
-          fill={visual.fold}
-          fillOpacity="0.88"
-        />
-        <rect x="6" y="17" width="14" height="1.8" rx="0.9" fill="#FFFFFF" fillOpacity="0.35" />
-        <rect x="6" y="21" width="22" height="1.8" rx="0.9" fill="#FFFFFF" fillOpacity="0.26" />
-        <text
-          x="18"
-          y="34"
-          textAnchor="middle"
-          fill="#FFFFFF"
-          fontSize={visual.badge.length >= 4 ? '8.5' : '9.5'}
-          fontWeight="700"
-          fontFamily="-apple-system, BlinkMacSystemFont, sans-serif"
-          letterSpacing="0.03em"
+      <span className={`block w-full ${dim.barH}`} style={{ backgroundColor: visual.accent }} />
+      <span className="flex flex-1 flex-col items-center justify-center px-0.5">
+        <span
+          className={`font-mono font-bold leading-none tracking-tight ${dim.font}`}
+          style={{ color: visual.fold }}
         >
           {visual.badge}
-        </text>
-      </svg>
+        </span>
+      </span>
     </span>
   )
 }

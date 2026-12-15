@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { Button, Dropdown, Segmented } from 'antd'
+import type { MenuProps } from 'antd'
 import { Check, Globe } from 'lucide-react'
-import { LOCALE_OPTIONS, useI18n } from '../i18n'
+import { LOCALE_OPTIONS, Locale, useI18n } from '../i18n'
 
 interface Props {
   variant?: 'compact' | 'segmented'
@@ -20,90 +21,69 @@ export default function LanguageSwitcher({
   className = '',
 }: Props) {
   const { locale, setLocale, t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const onDocClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', onDocClick)
-    return () => document.removeEventListener('mousedown', onDocClick)
-  }, [open])
 
   if (variant === 'segmented') {
     return (
-      <div
-        data-i18n-ignore="true"
-        className={`inline-flex items-center gap-1 rounded-xl border border-black/[0.08] bg-[#F4F5F7] p-1 ${className}`}
-      >
-        {LOCALE_OPTIONS.map((opt) => {
-          const active = opt.code === locale
-          return (
-            <button
-              key={opt.code}
-              type="button"
-              onClick={() => setLocale(opt.code)}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition ${
-                active
-                  ? 'bg-white text-[#0B7A56] shadow-2xs ring-1 ring-black/[0.04]'
-                  : 'text-[#52525B] hover:text-[#18181B]'
-              }`}
-            >
-              <span>{opt.nativeLabel}</span>
-            </button>
-          )
-        })}
+      <div data-i18n-ignore="true" className={`inline-block ${className}`}>
+        <Segmented
+          size="small"
+          value={locale}
+          onChange={(val) => setLocale(val as Locale)}
+          options={LOCALE_OPTIONS.map((opt) => ({
+            value: opt.code,
+            label: opt.nativeLabel,
+          }))}
+        />
       </div>
     )
   }
 
   const activeOpt = LOCALE_OPTIONS.find((o) => o.code === locale) || LOCALE_OPTIONS[0]
 
-  return (
-    <div ref={ref} data-i18n-ignore="true" className={`relative inline-block ${className}`}>
-      <button
-        type="button"
-        aria-label={t('lang.switch')}
-        aria-expanded={open}
-        title={t('lang.switch')}
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#52525B] transition hover:bg-black/[0.04] hover:text-[#18181B]"
-      >
-        <Globe className="h-3.5 w-3.5" />
-        <span>{activeOpt.shortLabel}</span>
-      </button>
+  const placement =
+    direction === 'up'
+      ? align === 'left'
+        ? 'topLeft'
+        : 'topRight'
+      : align === 'left'
+        ? 'bottomLeft'
+        : 'bottomRight'
 
-      {open && (
-        <div
-          className={`absolute z-[120] w-36 overflow-hidden rounded-xl border border-black/[0.09] bg-white p-1 shadow-xl ${
-            direction === 'up' ? 'bottom-9' : 'top-9'
-          } ${align === 'left' ? 'left-0' : 'right-0'}`}
-        >
-          {LOCALE_OPTIONS.map((opt) => {
-            const active = opt.code === locale
-            return (
-              <button
-                key={opt.code}
-                type="button"
-                onClick={() => {
-                  setLocale(opt.code)
-                  setOpen(false)
-                }}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
-                  active ? 'bg-[#EEF7F3] font-semibold text-[#0B7A56]' : 'text-[#27272A] hover:bg-[#F4F5F7]'
-                }`}
-              >
-                <span>{opt.nativeLabel}</span>
-                {active && <Check className="h-3.5 w-3.5 text-[#0D9468]" />}
-              </button>
-            )
-          })}
+  const menuItems: MenuProps['items'] = LOCALE_OPTIONS.map((opt) => {
+    const active = opt.code === locale
+    return {
+      key: opt.code,
+      label: (
+        <div className="flex min-w-[108px] items-center justify-between gap-3 text-xs">
+          <span className={active ? 'font-medium text-[#0B7A56]' : 'text-[#1F2329]'}>{opt.nativeLabel}</span>
+          {active && <Check className="h-3.5 w-3.5 text-[#0D9468]" />}
         </div>
-      )}
+      ),
+    }
+  })
+
+  return (
+    <div data-i18n-ignore="true" className={`inline-block ${className}`}>
+      <Dropdown
+        trigger={['click']}
+        placement={placement}
+        menu={{
+          items: menuItems,
+          selectedKeys: [locale],
+          onClick: ({ key }) => setLocale(key as Locale),
+        }}
+      >
+        <Button
+          type="text"
+          size="small"
+          aria-label={t('lang.switch')}
+          title={t('lang.switch')}
+          icon={<Globe className="h-3.5 w-3.5" />}
+          className="text-xs font-medium text-[#4E5969]"
+        >
+          {activeOpt.shortLabel}
+        </Button>
+      </Dropdown>
     </div>
   )
 }

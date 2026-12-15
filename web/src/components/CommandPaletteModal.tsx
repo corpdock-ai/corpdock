@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Empty, Input, Modal, Spin, Tag } from 'antd'
+import type { InputRef } from 'antd'
 import {
   Activity,
   BookOpen,
@@ -75,7 +77,7 @@ export default function CommandPaletteModal({
   const [liveHits, setLiveHits] = useState<LiveGlobalHit[]>([])
   const [liveMs, setLiveMs] = useState<number | null>(null)
   const [searching, setSearching] = useState(false)
-  const inputRef = useRef<HTMLInputElement | null>(null)
+  const inputRef = useRef<InputRef | null>(null)
   const activeItemRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => {
@@ -226,14 +228,9 @@ export default function CommandPaletteModal({
     if (open) {
       setQ('')
       setActiveIdx(0)
-      setTimeout(() => inputRef.current?.focus(), 30)
-      const onGlobalKey = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') onClose()
-      }
-      window.addEventListener('keydown', onGlobalKey)
-      return () => window.removeEventListener('keydown', onGlobalKey)
+      setTimeout(() => inputRef.current?.focus(), 40)
     }
-  }, [open, onClose])
+  }, [open])
 
   useEffect(() => {
     setActiveIdx(0)
@@ -244,8 +241,6 @@ export default function CommandPaletteModal({
       activeItemRef.current?.scrollIntoView({ block: 'nearest' })
     }
   }, [activeIdx, open])
-
-  if (!open) return null
 
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -264,41 +259,56 @@ export default function CommandPaletteModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 pt-[12vh] backdrop-blur-[2px]"
-      onClick={onClose}
+    <Modal
+      open={open}
+      onCancel={onClose}
+      footer={null}
+      closable={false}
+      destroyOnHidden
+      width={580}
+      style={{ top: '12vh' }}
+      styles={{ body: { padding: 0 }, container: { padding: 0, overflow: 'hidden', borderRadius: 8 } }}
     >
-      <div
-        className="w-[92vw] max-w-[580px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={handleKeyDown}
-      >
-        <div className="flex items-center gap-2.5 border-b border-[#F2F3F5] px-4 py-3">
-          <Search className="h-4 w-4 text-[#86909C]" />
-          <input
+      <div onKeyDown={handleKeyDown} className="overflow-hidden bg-white">
+        {/* Search Input Row */}
+        <div className="flex items-center gap-2 border-b border-[#EAECEF] px-3.5 py-2.5">
+          <Input
             id="cmd-palette-search"
             name="command_search"
             aria-label="快捷命令与全局检索"
             ref={inputRef}
+            variant="borderless"
+            size="large"
+            prefix={<Search className="mr-1 h-4 w-4 text-[#86909C]" />}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="搜索对话、文档、文件、应用或设置..."
-            className="flex-1 bg-transparent text-sm text-[#18181B] outline-none placeholder:text-[#A1A1AA]"
+            className="flex-1 px-0 text-sm"
+            suffix={
+              <div className="flex items-center gap-2">
+                {searching ? (
+                  <Spin size="small" />
+                ) : liveMs !== null && q.trim() ? (
+                  <Tag color="success" variant="filled" className="m-0 text-[11px]">
+                    找到 {liveHits.length} 条
+                  </Tag>
+                ) : null}
+                <Tag className="m-0 border-[#EAECEF] bg-[#F8F9FB] font-mono text-[10px] text-[#86909C]">
+                  ESC
+                </Tag>
+              </div>
+            }
           />
-          {searching ? (
-            <span className="text-[11px] text-[#0D9468]">搜索中...</span>
-          ) : liveMs !== null && q.trim() ? (
-            <span className="rounded-full bg-[#EEF7F3] px-2 py-0.5 text-[10.5px] text-[#0B7A56]">
-              找到 {liveHits.length} 条
-            </span>
-          ) : null}
-          <kbd className="rounded border border-black/[0.08] bg-[#F8F9FA] px-1.5 py-0.5 font-mono text-[10px] text-[#8E95A2]">
-            ESC
-          </kbd>
         </div>
+
+        {/* Results List */}
         <div className="max-h-[420px] overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[#8E95A2]">没有找到相关内容</div>
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description="没有找到相关内容"
+              className="my-8"
+            />
           ) : (
             filtered.map((item, idx) => {
               const Icon = item.icon
@@ -307,7 +317,7 @@ export default function CommandPaletteModal({
               return (
                 <div key={item.id}>
                   {showGroup && (
-                    <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-medium text-[#8E95A2]">
+                    <div className="px-2.5 pt-2.5 pb-1 text-[11px] font-medium text-[#86909C]">
                       {item.group}
                     </div>
                   )}
@@ -319,22 +329,30 @@ export default function CommandPaletteModal({
                       item.action()
                       onClose()
                     }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-2.5 py-2 text-left text-xs transition ${
-                      isAct ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#18181B] hover:bg-[#F4F5F7]'
+                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-md border-0 px-2.5 py-2 text-left text-xs transition ${
+                      isAct ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'bg-transparent text-[#1F2329] hover:bg-[#F5F6F8]'
                     }`}
                   >
-                    <span className="flex min-w-0 shrink-0 max-w-[46%] items-center gap-2.5">
-                      <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#0D9468]' : 'text-[#8E95A2]'}`} />
+                    <span className="flex max-w-[46%] min-w-0 shrink-0 items-center gap-2.5">
+                      <Icon className={`h-4 w-4 shrink-0 ${isAct ? 'text-[#0D9468]' : 'text-[#86909C]'}`} />
                       <span className="truncate font-medium">{item.label}</span>
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-right text-[11px] text-[#8E95A2]">{item.hint}</span>
+                    <span className="min-w-0 flex-1 truncate text-right text-[11px] text-[#86909C]">
+                      {item.hint}
+                    </span>
                   </button>
                 </div>
               )
             })
           )}
         </div>
+
+        {/* Crisp Keyboard Legend Footer */}
+        <div className="flex items-center justify-between border-t border-[#EAECEF] bg-[#F8F9FB] px-3.5 py-2 text-[11px] text-[#86909C]">
+          <span>↑↓ 选择 · Enter 打开 · Esc 关闭</span>
+          <span>共 {filtered.length} 项</span>
+        </div>
       </div>
-    </div>
+    </Modal>
   )
 }

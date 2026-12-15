@@ -4,6 +4,9 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    dedupe: ['@ant-design/cssinjs', 'react', 'react-dom'],
+  },
   build: {
     rollupOptions: {
       output: {
@@ -11,6 +14,9 @@ export default defineConfig({
           if (!id.includes('node_modules')) return undefined
           if (id.includes('/react/') || id.includes('/react-dom/') || id.includes('/scheduler/')) {
             return 'vendor-react'
+          }
+          if (id.includes('/antd/') || id.includes('/@ant-design/') || id.includes('/rc-') || id.includes('/@rc-component/')) {
+            return 'vendor-antd'
           }
           if (id.includes('/lucide-react/')) {
             return 'vendor-icons'

@@ -1,5 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  Alert,
+  Button,
+  Card,
+  Drawer,
+  Dropdown,
+  Empty,
+  Input,
+  Modal,
+  Segmented,
+  Select,
+  Spin,
+  Tabs,
+  Tag,
+  Tooltip,
+  type MenuProps,
+} from 'antd'
+import {
+  DownOutlined,
+  ExclamationCircleOutlined,
+  SearchOutlined,
+} from '@ant-design/icons'
+import {
   BookOpen,
   CalendarClock,
   Check,
@@ -16,10 +38,8 @@ import {
   RotateCcw,
   Save,
   Scissors,
-  Search,
   Sparkles,
   UserCheck,
-  X,
   ZoomIn,
 } from 'lucide-react'
 import { KBChunkItem, KBDocDetailItem, KBDocRevisionItem, apiJSON } from '../lib/api'
@@ -146,17 +166,6 @@ export default function DocumentPreviewDrawer({
     }
   }
 
-  useEffect(() => {
-    if (!docId) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [docId, onClose])
-
-  if (!docId) return null
-
   const headings = Array.isArray(doc?.headings) ? doc!.headings : []
   const images = Array.isArray(doc?.images) ? doc!.images : []
 
@@ -165,6 +174,74 @@ export default function DocumentPreviewDrawer({
     navigator.clipboard?.writeText(doc.raw_markdown)
     setCopied(true)
     setTimeout(() => setCopied(false), 1800)
+  }
+
+  function exportMarkdown() {
+    if (!doc?.raw_markdown) return
+    const blob = new Blob([doc.raw_markdown || ''], { type: 'text/markdown;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const base = (doc.filename || 'document').replace(/\.[^.]+$/, '')
+    a.href = url
+    a.download = `${base}.md`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function handleRefreshUrl() {
+    if (!doc) return
+    setRefreshingUrl(true)
+    setEditNotice('')
+    try {
+      const res = await apiJSON<{
+        changed: boolean
+        raw_markdown?: string
+        char_count?: number
+        chunk_count?: number
+        message?: string
+      }>(`/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/refresh-url`, { method: 'POST' })
+      if (res.changed && res.raw_markdown) {
+        setDoc((prev) =>
+          prev
+            ? {
+                ...prev,
+                raw_markdown: res.raw_markdown!,
+                char_count: res.char_count ?? prev.char_count,
+                chunk_count: res.chunk_count ?? prev.chunk_count,
+              }
+            : prev,
+        )
+        reloadRevisions()
+        onUpdated?.()
+      }
+      setEditNotice(res.message || '网页原文同步完成')
+    } catch (e: any) {
+      setEditNotice('同步网页失败：' + (e?.message || '请稍后重试'))
+    } finally {
+      setRefreshingUrl(false)
+    }
+  }
+
+  async function handleAutoTag() {
+    if (!doc) return
+    setAutoTagging(true)
+    try {
+      const res = await apiJSON<{ tags: string[]; added_tags: string[]; summary: string }>(
+        `/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/auto-tag`,
+        { method: 'POST' },
+      )
+      setDoc((prev) => (prev ? { ...prev, tags: res.tags, summary: res.summary } : prev))
+      setEditNotice(
+        res.added_tags.length > 0
+          ? `智能打标完成：新增标签 ${res.added_tags.map((t) => `#${t}`).join(' ')}`
+          : `标签已是最新（${res.tags.map((t) => `#${t}`).join(' ')}）`,
+      )
+      onUpdated?.()
+    } catch (e: any) {
+      setEditNotice('智能打标失败：' + (e?.message || '权限不足'))
+    } finally {
+      setAutoTagging(false)
+    }
   }
 
   function scrollToHeading(headingText: string, idx: number) {
@@ -186,45 +263,117 @@ export default function DocumentPreviewDrawer({
     }
   }
 
+  const moreMenuItems: MenuProps['items'] = [
+    ...(doc?.raw_markdown
+      ? [
+          {
+            key: 'export',
+            label: '导出 Markdown (.md)',
+            icon: <Download className="h-3.5 w-3.5" />,
+            onClick: exportMarkdown,
+          },
+        ]
+      : []),
+    ...(canManageDocs && doc && doc.source_url && !editing
+      ? [
+          {
+            key: 'refresh-url',
+            label: refreshingUrl ? '同步网页中...' : '同步源网页原文',
+            icon: <RefreshCw className={`h-3.5 w-3.5 ${refreshingUrl ? 'animate-spin' : ''}`} />,
+            disabled: refreshingUrl,
+            onClick: handleRefreshUrl,
+          },
+        ]
+      : []),
+    ...(canManageDocs && doc && !editing
+      ? [
+          {
+            key: 'auto-tag',
+            label: autoTagging ? '智能打标中...' : '智能提取标签与摘要',
+            icon: <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />,
+            disabled: autoTagging,
+            onClick: handleAutoTag,
+          },
+          {
+            key: 'governance',
+            label: showGovBar ? '收起制度复核栏' : '设置制度责任人与复核期',
+            icon: <CalendarClock className="h-3.5 w-3.5" />,
+            onClick: () => {
+              setGovOwner(doc.owner_name || '')
+              setShowGovBar((v) => !v)
+            },
+          },
+        ]
+      : []),
+    ...(onOpenChunks || onOpenRechunk ? [{ type: 'divider' as const, key: 'div-chunk' }] : []),
+    ...(onOpenChunks
+      ? [
+          {
+            key: 'chunks',
+            label: '打开切片管理',
+            icon: <Eye className="h-3.5 w-3.5" />,
+            onClick: onOpenChunks,
+          },
+        ]
+      : []),
+    ...(onOpenRechunk
+      ? [
+          {
+            key: 'rechunk',
+            label: '一键重切向量',
+            icon: <Scissors className="h-3.5 w-3.5" />,
+            onClick: onOpenRechunk,
+          },
+        ]
+      : []),
+  ]
+
+  const reviewOverdue = doc?.review_due_at ? new Date(doc.review_due_at).getTime() <= Date.now() : false
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-[1px]"
-      onClick={onClose}
-    >
-      <div
-        className="flex h-full w-full max-w-5xl flex-col border-l border-[#EAECEF] bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Top Clean Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAECEF] px-6 py-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0B7A56]">
-              <BookOpen className="h-4.5 w-4.5" />
+    <>
+      <Drawer
+        open={Boolean(docId)}
+        onClose={onClose}
+        destroyOnHidden
+        width={1060}
+        styles={{
+          header: { padding: '12px 20px' },
+          body: { padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' },
+        }}
+        title={
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-[#0B7A56]">
+              <BookOpen className="h-4 w-4" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="truncate text-sm font-semibold text-[#1D2129]">
+                <span className="truncate text-sm font-semibold text-[#1F2329]">
                   {doc?.filename || '加载文档中...'}
-                </h3>
+                </span>
                 {doc?.parser_used && (() => {
                   const ch = describeParserChannel(doc.parser_used, doc.parser_trace)
                   return (
-                    <span
-                      className={`shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-medium ${ch.badgeClass}`}
-                      title={ch.tooltip}
-                    >
-                      {ch.isFallback ? `⚠ ${ch.label}` : ch.label}
-                    </span>
+                    <Tooltip title={ch.tooltip}>
+                      <Tag
+                        variant="filled"
+                        color={ch.isFallback ? 'warning' : 'success'}
+                        icon={ch.isFallback ? <ExclamationCircleOutlined /> : undefined}
+                        className="m-0 shrink-0 text-[10.5px]"
+                      >
+                        {ch.label}
+                      </Tag>
+                    </Tooltip>
                   )
                 })()}
               </div>
               {doc && (
-                <div className="mt-0.5 flex flex-wrap items-center gap-2.5 text-[11px] text-[#86909C]">
+                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-normal text-[#646A73]">
                   <span>{doc.char_count} 字符</span>
                   <span>·</span>
                   <span>
                     {doc.parent_chunk_count && doc.parent_chunk_count > 0
-                      ? `${doc.chunk_count} 切片（${doc.vector_count}/${Math.max(0, doc.chunk_count - doc.parent_chunk_count)} 可检索已向量化 · ${doc.parent_chunk_count} 父段落）`
+                      ? `${doc.chunk_count} 切片（${doc.vector_count}/${Math.max(0, doc.chunk_count - doc.parent_chunk_count)} 已向量化 · ${doc.parent_chunk_count} 父段落）`
                       : `${doc.chunk_count} 切片（${doc.vector_count} 已向量化）`}
                   </span>
                   {images.length > 0 && (
@@ -233,263 +382,126 @@ export default function DocumentPreviewDrawer({
                       <span className="text-[#0B7A56]">{images.length} 张归档图</span>
                     </>
                   )}
-                  {doc.object_key && (
-                    <>
-                      <span>·</span>
-                      <span className="text-[10px]">原件已安全归档</span>
-                    </>
-                  )}
                   {doc.owner_name && (
                     <>
                       <span>·</span>
-                      <span className="text-[#4E5969]">责任人：{doc.owner_name}</span>
+                      <span>责任人：{doc.owner_name}</span>
                     </>
                   )}
                   {doc.review_due_at && (
-                    <>
-                      <span>·</span>
-                      <span
-                        className={
-                          new Date(doc.review_due_at).getTime() <= Date.now()
-                            ? 'font-medium text-rose-600'
-                            : 'text-[#0B7A56]'
-                        }
-                      >
-                        {new Date(doc.review_due_at).getTime() <= Date.now() ? '⚠️ 已过复核期' : '下次复核'}{' '}
-                        {doc.review_due_at.slice(0, 10)}
-                      </span>
-                    </>
+                    <Tag variant="filled" color={reviewOverdue ? 'error' : 'success'} className="m-0 text-[10px]">
+                      {reviewOverdue ? '已过复核期' : '下次复核'} {doc.review_due_at.slice(0, 10)}
+                    </Tag>
                   )}
                 </div>
               )}
             </div>
           </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {canManageDocs && doc && doc.source_url && !editing && (
-              <button
-                type="button"
-                disabled={refreshingUrl}
-                onClick={async () => {
-                  setRefreshingUrl(true)
-                  setEditNotice('')
-                  try {
-                    const res = await apiJSON<{
-                      changed: boolean
-                      raw_markdown?: string
-                      char_count?: number
-                      chunk_count?: number
-                      message?: string
-                    }>(`/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/refresh-url`, { method: 'POST' })
-                    if (res.changed && res.raw_markdown) {
-                      setDoc((prev) =>
-                        prev
-                          ? {
-                              ...prev,
-                              raw_markdown: res.raw_markdown!,
-                              char_count: res.char_count ?? prev.char_count,
-                              chunk_count: res.chunk_count ?? prev.chunk_count,
-                            }
-                          : prev,
-                      )
-                      reloadRevisions()
-                      onUpdated?.()
-                    }
-                    setEditNotice(res.message || '网页原文同步完成')
-                  } catch (e: any) {
-                    setEditNotice('同步网页失败：' + (e?.message || '请稍后重试'))
-                  } finally {
-                    setRefreshingUrl(false)
-                  }
-                }}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
-                title={`重新抓取源网页并自动保留历史快照：${doc.source_url}`}
-              >
-                <RefreshCw className={`h-3.5 w-3.5 text-[#0D9468] ${refreshingUrl ? 'animate-spin' : ''}`} />
-                {refreshingUrl ? '同步中...' : '同步网页'}
-              </button>
-            )}
-            {canManageDocs && doc && !editing && (
-              <button
-                type="button"
-                disabled={autoTagging}
-                onClick={async () => {
-                  setAutoTagging(true)
-                  try {
-                    const res = await apiJSON<{ tags: string[]; added_tags: string[]; summary: string }>(
-                      `/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/auto-tag`,
-                      { method: 'POST' },
-                    )
-                    setDoc((prev) => (prev ? { ...prev, tags: res.tags, summary: res.summary } : prev))
-                    setEditNotice(
-                      res.added_tags.length > 0
-                        ? `智能打标完成：新增标签 ${res.added_tags.map((t) => `#${t}`).join(' ')}`
-                        : `标签已是最新（${res.tags.map((t) => `#${t}`).join(' ')}）`,
-                    )
-                    onUpdated?.()
-                  } catch (e: any) {
-                    setEditNotice('智能打标失败：' + (e?.message || '权限不足'))
-                  } finally {
-                    setAutoTagging(false)
-                  }
-                }}
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#EAECEF] bg-white px-2.5 text-xs font-medium text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56] disabled:opacity-50"
-                title="自动提取文档业务领域标签与摘要（零积分消耗）"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#0D9468]" />
-                {autoTagging ? '打标中...' : '智能打标'}
-              </button>
-            )}
-            {canManageDocs && doc && !editing && (
-              <button
-                type="button"
-                onClick={() => {
-                  setGovOwner(doc.owner_name || '')
-                  setShowGovBar((v) => !v)
-                }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium ${
-                  showGovBar
-                    ? 'border-[#0D9468] bg-[#EEF7F3] text-[#0B7A56]'
-                    : 'border-[#EAECEF] bg-white text-[#4E5969] hover:border-[#0D9468] hover:text-[#0B7A56]'
-                }`}
-              >
-                <CalendarClock className="h-3.5 w-3.5" />
-                制度复核
-              </button>
-            )}
+        }
+        extra={
+          <div className="flex items-center gap-2">
             {canManageDocs && doc && tab === 'markdown' && !editing && (
-              <button
-                type="button"
+              <Button
+                type="primary"
+                size="small"
+                icon={<Edit3 className="h-3.5 w-3.5" />}
                 onClick={() => {
                   setEditDraft(doc.raw_markdown || '')
                   setEditing(true)
                   setEditNotice('')
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0D9468]/35 bg-[#EEF7F3] px-3 text-xs font-medium text-[#0B7A56] hover:bg-[#DFF2E9]"
               >
-                <Edit3 className="h-3.5 w-3.5" />
                 在线编辑
-              </button>
+              </Button>
             )}
-            {onOpenChunks && (
-              <button
-                type="button"
-                onClick={onOpenChunks}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
-              >
-                <Eye className="h-3.5 w-3.5" />
-                切片管理
-              </button>
-            )}
-            {onOpenRechunk && (
-              <button
-                type="button"
-                onClick={onOpenRechunk}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#1D2129] hover:border-[#0D9468] hover:text-[#0B7A56]"
-              >
-                <Scissors className="h-3.5 w-3.5" />
-                一键重切
-              </button>
-            )}
-            <button
-              type="button"
+            <Button
+              size="small"
+              icon={copied ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
               onClick={copyMarkdown}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#4E5969] hover:bg-[#FAFAFA]"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? '已复制' : '复制全文'}
-            </button>
-            {doc?.raw_markdown && (
-              <button
-                type="button"
-                onClick={() => {
-                  const blob = new Blob([doc.raw_markdown || ''], { type: 'text/markdown;charset=utf-8' })
-                  const url = URL.createObjectURL(blob)
-                  const a = document.createElement('a')
-                  const base = (doc.filename || 'document').replace(/\.[^.]+$/, '')
-                  a.href = url
-                  a.download = `${base}.md`
-                  a.click()
-                  URL.revokeObjectURL(url)
-                }}
-                title="下载该文档的 Markdown 全文"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#EAECEF] bg-white px-3 text-xs font-medium text-[#4E5969] hover:bg-[#FAFAFA]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                导出 .md
-              </button>
+            </Button>
+            {moreMenuItems.length > 0 && (
+              <Dropdown menu={{ items: moreMenuItems }} trigger={['click']} placement="bottomRight">
+                <Button size="small">
+                  <span className="inline-flex items-center gap-1">
+                    <span>更多</span>
+                    <DownOutlined className="text-[10px]" />
+                  </span>
+                </Button>
+              </Dropdown>
             )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="关闭文档预览"
-              className="rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
-        </div>
-
-        {/* Fallback diagnostics banner when configured engine failed and fell back */}
+        }
+      >
+        {/* Fallback diagnostics banner */}
         {doc?.parser_trace?.fallback && (() => {
           const ch = describeParserChannel(doc.parser_used, doc.parser_trace)
           return (
-            <div className="border-b border-amber-200 bg-amber-50/90 px-6 py-2.5 text-xs text-amber-900">
-              <span className="font-semibold">
-                ⚠ 解析渠道已自动回退：原配置「{ch.requestedLabel || doc.parser_trace?.fallback_from || '指定引擎'}」失败，已改用「{ch.label.replace(/^回退→/, '')}」完成解析。
-              </span>
-              {ch.fallbackReason && (
-                <span className="ml-2 break-all font-mono text-[11px] text-amber-800">
-                  原因：{ch.fallbackReason}
-                </span>
-              )}
-            </div>
+            <Alert
+              type="warning"
+              banner
+              showIcon
+              title={`解析渠道已自动回退：原配置「${ch.requestedLabel || doc.parser_trace?.fallback_from || '指定引擎'}」失败，已改用「${ch.label.replace(/^回退→/, '')}」完成解析。`}
+              description={
+                ch.fallbackReason ? (
+                  <span className="break-all font-mono text-[11px]">原因：{ch.fallbackReason}</span>
+                ) : undefined
+              }
+            />
           )
         })()}
 
         {/* Policy Owner & Review Expiry Governance Bar */}
         {doc && showGovBar && (
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#C5E6D8] bg-[#F5FBF8] px-6 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EAECEF] bg-[#F6FBF9] px-5 py-2.5 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <UserCheck className="h-3.5 w-3.5 text-[#0D9468]" />
-              <span className="font-medium text-[#1D2129]">制度治理：</span>
-              <input
+              <span className="font-medium text-[#1F2329]">制度治理：</span>
+              <Input
                 id="doc-gov-owner"
                 name="doc_gov_owner"
                 aria-label="制度责任人"
+                size="small"
                 value={govOwner}
                 onChange={(e) => setGovOwner(e.target.value)}
                 placeholder="责任人（如：行政部-王琳）"
-                className="h-7 w-44 rounded-lg border border-[#D1D5DB] bg-white px-2.5 text-xs text-[#1D2129] focus:border-[#0D9468] focus:outline-none"
+                className="w-44"
               />
-              <select
+              <Select
                 id="doc-gov-cycle"
-                name="doc_gov_cycle"
                 aria-label="复核周期"
+                size="small"
                 value={govCycleDays}
-                onChange={(e) => setGovCycleDays(Number(e.target.value))}
-                className="h-7 rounded-lg border border-[#D1D5DB] bg-white px-2 text-xs text-[#1D2129]"
-              >
-                <option value={90}>每 90 天复核</option>
-                <option value={180}>每 180 天复核</option>
-                <option value={365}>每 365 天复核</option>
-              </select>
+                onChange={(v) => setGovCycleDays(Number(v))}
+                className="w-36"
+                options={[
+                  { value: 90, label: '每 90 天复核' },
+                  { value: 180, label: '每 180 天复核' },
+                  { value: 365, label: '每 365 天复核' },
+                ]}
+              />
             </div>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={savingGov}
+              <Button
+                type="primary"
+                size="small"
+                loading={savingGov}
+                icon={<Check className="h-3 w-3" />}
                 onClick={async () => {
                   setSavingGov(true)
                   try {
-                    const updated = await apiJSON<any>(`/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/governance`, {
-                      method: 'PUT',
-                      body: JSON.stringify({
-                        owner_name: govOwner.trim(),
-                        review_cycle_days: govCycleDays,
-                        mark_reviewed: true,
-                      }),
-                    })
+                    const updated = await apiJSON<any>(
+                      `/api/v1/knowledge-bases/${kbId}/documents/${doc.id}/governance`,
+                      {
+                        method: 'PUT',
+                        body: JSON.stringify({
+                          owner_name: govOwner.trim(),
+                          review_cycle_days: govCycleDays,
+                          mark_reviewed: true,
+                        }),
+                      },
+                    )
                     setDoc((prev) =>
                       prev
                         ? {
@@ -500,7 +512,9 @@ export default function DocumentPreviewDrawer({
                           }
                         : prev,
                     )
-                    setEditNotice(`已记录责任人并标记复核有效，下次复核提醒：${(updated.review_due_at || '').slice(0, 10)}`)
+                    setEditNotice(
+                      `已记录责任人并标记复核有效，下次复核提醒：${(updated.review_due_at || '').slice(0, 10)}`,
+                    )
                     setShowGovBar(false)
                     onUpdated?.()
                   } catch (e: any) {
@@ -509,63 +523,49 @@ export default function DocumentPreviewDrawer({
                     setSavingGov(false)
                   }
                 }}
-                className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
               >
-                <Check className="h-3 w-3" />
                 {savingGov ? '保存中...' : `标记已复核（+${govCycleDays} 天）`}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowGovBar(false)}
-                className="text-[11px] text-[#4E5969] hover:text-[#1D2129]"
-              >
+              </Button>
+              <Button size="small" type="text" onClick={() => setShowGovBar(false)}>
                 收起
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
-        {/* Parser Channel & Fallback Trace Strip (RAGFlow/WeKnora Diagnostics) */}
+        {/* Parser Channel & Fallback Trace Strip */}
         {doc?.parser_trace && (() => {
           const tr = doc.parser_trace
           const ch = describeParserChannel(doc.parser_used, tr)
           return (
-            <div
-              className={`flex flex-wrap items-center justify-between gap-2 border-b px-6 py-2 text-[11px] ${
-                ch.isFallback
-                  ? 'border-amber-200 bg-amber-50/70 text-amber-900'
-                  : 'border-[#EAECEF] bg-[#F8FAFC] text-[#4E5969]'
-              }`}
-            >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#F8F9FB] px-5 py-2 text-[11px] text-[#646A73]">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-[#1D2129]">解析通道链路：</span>
+                <span className="font-medium text-[#1F2329]">解析通道链路：</span>
                 {tr.requested_engine && (
-                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10.5px] border border-black/[0.06]">
+                  <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
                     请求 {tr.requested_engine}
-                  </span>
+                  </Tag>
                 )}
                 {tr.requested_engine && <span>→</span>}
-                <span className={`rounded px-1.5 py-0.5 font-medium ${ch.badgeClass}`}>
+                <Tag variant="filled" color={ch.isFallback ? 'warning' : 'success'} className="m-0 text-[10.5px]">
                   实际命中 {ch.label}
-                </span>
+                </Tag>
                 {tr.model_version && (
-                  <span className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#52525B] border border-black/[0.06]">
+                  <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
                     模型 {tr.model_version}
-                  </span>
+                  </Tag>
                 )}
                 {typeof tr.duration_ms === 'number' && tr.duration_ms > 0 && (
-                  <span className="font-mono text-[10.5px] text-[#71717A]">
+                  <span className="font-mono text-[10.5px]">
                     耗时 {tr.duration_ms >= 1000 ? `${(tr.duration_ms / 1000).toFixed(1)}s` : `${tr.duration_ms}ms`}
                   </span>
                 )}
                 {images.length > 0 && (
-                  <span className="font-mono text-[10.5px] text-[#0B7A56]">
-                    抽取插图 {images.length} 张
-                  </span>
+                  <span className="font-mono text-[10.5px] text-[#0B7A56]">抽取插图 {images.length} 张</span>
                 )}
               </div>
               {ch.isFallback && tr.fallback_reason && (
-                <div className="max-w-xl truncate font-mono text-[10.5px] text-amber-800" title={tr.fallback_reason}>
+                <div className="max-w-xl truncate font-mono text-[10.5px] text-[#B45309]" title={tr.fallback_reason}>
                   回退原因：{tr.fallback_reason}
                 </div>
               )}
@@ -574,85 +574,87 @@ export default function DocumentPreviewDrawer({
         })()}
 
         {/* Sub-Navigation Tabs */}
-        <div className="flex items-center gap-5 border-b border-[#EAECEF] bg-[#FAFAFA] px-6">
-          <button
-            type="button"
-            onClick={() => setTab('markdown')}
-            className={`inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition ${
-              tab === 'markdown'
-                ? 'border-[#0D9468] text-[#0B7A56]'
-                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
-            }`}
-          >
-            <FileText className="h-3.5 w-3.5" />
-            解析全文预览（Markdown / 表格 / Mermaid）
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('images')}
-            className={`inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition ${
-              tab === 'images'
-                ? 'border-[#0D9468] text-[#0B7A56]'
-                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
-            }`}
-          >
-            <ImageIcon className="h-3.5 w-3.5" />
-            多模态归档图集 ({images.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('chunks')
-              if (chunks.length === 0 && !loadingChunks) reloadChunks()
+        <div className="border-b border-[#EAECEF] bg-white px-5">
+          <Tabs
+            size="small"
+            activeKey={tab}
+            onChange={(key) => {
+              const next = key as typeof tab
+              setTab(next)
+              if (next === 'chunks' && chunks.length === 0 && !loadingChunks) reloadChunks()
+              if (next === 'revisions' && revisions.length === 0 && !loadingRevisions) reloadRevisions()
             }}
-            className={`inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition ${
-              tab === 'chunks'
-                ? 'border-[#0D9468] text-[#0B7A56]'
-                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            语义切片 ({doc?.chunk_count ?? chunks.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('revisions')
-              if (revisions.length === 0 && !loadingRevisions) reloadRevisions()
-            }}
-            className={`inline-flex items-center gap-1.5 border-b-2 py-2.5 text-xs font-medium transition ${
-              tab === 'revisions'
-                ? 'border-[#0D9468] text-[#0B7A56]'
-                : 'border-transparent text-[#4E5969] hover:text-[#1D2129]'
-            }`}
-          >
-            <History className="h-3.5 w-3.5" />
-            历史版本 ({revisions.length})
-          </button>
+            tabBarStyle={{ marginBottom: 0 }}
+            items={[
+              {
+                key: 'markdown',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <FileText className="h-3.5 w-3.5" />
+                    <span>解析全文预览</span>
+                  </span>
+                ),
+              },
+              {
+                key: 'images',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>多模态归档图集 ({images.length})</span>
+                  </span>
+                ),
+              },
+              {
+                key: 'chunks',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>语义切片 ({doc?.chunk_count ?? chunks.length})</span>
+                  </span>
+                ),
+              },
+              {
+                key: 'revisions',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <History className="h-3.5 w-3.5" />
+                    <span>历史版本 ({revisions.length})</span>
+                  </span>
+                ),
+              },
+            ]}
+          />
         </div>
 
         {/* Main Reader Body */}
         {loading ? (
-          <div className="flex flex-1 items-center justify-center text-xs text-[#86909C]">
-            正在加载解析文档与多模态图集...
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-xs text-[#646A73]">
+            <Spin />
+            <span>正在加载解析文档与多模态图集...</span>
           </div>
         ) : !doc ? (
-          <div className="flex flex-1 items-center justify-center text-xs text-[#86909C]">
-            未能加载文档内容
+          <div className="flex flex-1 items-center justify-center">
+            <Empty description="未能加载文档内容" />
           </div>
         ) : tab === 'revisions' ? (
-          <div className="flex min-h-0 flex-1 bg-[#FAFAFA]">
+          <div className="flex min-h-0 flex-1 bg-[#F5F6F8]">
             {loadingRevisions ? (
-              <div className="flex flex-1 items-center justify-center text-xs text-[#86909C]">
-                正在加载历史版本记录...
+              <div className="flex flex-1 flex-col items-center justify-center gap-3 text-xs text-[#646A73]">
+                <Spin />
+                <span>正在加载历史版本记录...</span>
               </div>
             ) : revisions.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-                <History className="h-8 w-8 text-[#C9CDD4]" />
-                <div className="text-sm font-medium text-[#1D2129]">暂无历史修订快照</div>
-                <p className="max-w-md text-xs leading-relaxed text-[#86909C]">
-                  每次点击右上角「在线编辑」修改制度正文后，系统都会自动保留上一版本快照，支持逐行红绿差异对比与一键回滚重索引。
-                </p>
+              <div className="flex flex-1 items-center justify-center p-8">
+                <Empty
+                  description={
+                    <div className="max-w-md text-xs text-[#646A73]">
+                      <div className="font-medium text-[#1F2329]">暂无历史修订快照</div>
+                      <div className="mt-1">
+                        每次点击右上角「在线编辑」修改制度正文后，系统都会自动保留上一版本快照，支持逐行红绿差异对比与一键回滚重索引。
+                      </div>
+                    </div>
+                  }
+                />
               </div>
             ) : (() => {
               const selectedRev = revisions.find((r) => r.id === selectedRevId) || revisions[0]
@@ -660,11 +662,11 @@ export default function DocumentPreviewDrawer({
               return (
                 <>
                   <aside className="w-64 shrink-0 overflow-y-auto border-r border-[#EAECEF] bg-white p-3.5">
-                    <div className="mb-2.5 flex items-center justify-between text-[11px] font-semibold text-[#4E5969]">
+                    <div className="mb-2.5 flex items-center justify-between text-xs font-semibold text-[#1F2329]">
                       <span>历史快照时间线</span>
-                      <span className="rounded bg-[#F2F3F5] px-1.5 py-0.5 text-[10px] font-normal text-[#86909C]">
+                      <Tag variant="filled" className="m-0 text-[10px]">
                         共 {revisions.length} 版
-                      </span>
+                      </Tag>
                     </div>
                     <div className="space-y-1.5">
                       {revisions.map((rev) => {
@@ -674,24 +676,24 @@ export default function DocumentPreviewDrawer({
                             key={rev.id}
                             type="button"
                             onClick={() => setSelectedRevId(rev.id)}
-                            className={`w-full rounded-xl border p-2.5 text-left transition ${
+                            className={`w-full rounded-md border p-2.5 text-left transition ${
                               active
-                                ? 'border-[#0D9468] bg-[#F5FBF8]'
-                                : 'border-[#EAECEF] bg-white hover:border-[#C5E6D8]'
+                                ? 'border-[#0D9468] bg-[#F6FBF9]'
+                                : 'border-[#EAECEF] bg-white hover:border-[#0D9468]/45'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-1">
-                              <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B7A56]">
+                              <Tag variant="filled" color="success" className="m-0 font-mono text-[10px]">
                                 v{rev.version_num}
-                              </span>
-                              <span className="text-[10px] text-[#86909C]">
+                              </Tag>
+                              <span className="text-[10px] text-[#8F959E]">
                                 {(rev.created_at || '').slice(0, 16).replace('T', ' ')}
                               </span>
                             </div>
-                            <div className="mt-1 truncate text-[11.5px] font-medium text-[#1D2129]">
+                            <div className="mt-1.5 truncate text-xs font-medium text-[#1F2329]">
                               {rev.change_note || '在线修订前自动快照'}
                             </div>
-                            <div className="mt-0.5 flex items-center justify-between text-[10px] text-[#86909C]">
+                            <div className="mt-0.5 flex items-center justify-between text-[10.5px] text-[#8F959E]">
                               <span className="truncate">{rev.edited_by_name || rev.edited_by || '管理员'}</span>
                               <span>{rev.char_count} 字</span>
                             </div>
@@ -702,43 +704,34 @@ export default function DocumentPreviewDrawer({
                   </aside>
 
                   <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#FAFAFA] px-5 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAECEF] bg-[#F8F9FB] px-5 py-2.5">
                       <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="font-semibold text-[#1D2129]">
+                        <span className="font-semibold text-[#1F2329]">
                           历史快照 v{selectedRev.version_num} → 当前生效版
                         </span>
-                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-emerald-700">
+                        <Tag variant="filled" color="success" className="m-0 font-mono text-[11px]">
                           +{diff.added} 行
-                        </span>
-                        <span className="rounded bg-rose-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-rose-600">
+                        </Tag>
+                        <Tag variant="filled" color="error" className="m-0 font-mono text-[11px]">
                           -{diff.removed} 行
-                        </span>
+                        </Tag>
                       </div>
                       <div className="flex items-center gap-2">
-                        <div className="inline-flex rounded-lg border border-[#EAECEF] bg-white p-0.5 text-[11px]">
-                          <button
-                            type="button"
-                            onClick={() => setRevViewMode('diff')}
-                            className={`rounded-md px-2.5 py-1 font-medium ${
-                              revViewMode === 'diff' ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969]'
-                            }`}
-                          >
-                            逐行对比
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setRevViewMode('preview')}
-                            className={`rounded-md px-2.5 py-1 font-medium ${
-                              revViewMode === 'preview' ? 'bg-[#EEF7F3] text-[#0B7A56]' : 'text-[#4E5969]'
-                            }`}
-                          >
-                            历史全文
-                          </button>
-                        </div>
+                        <Segmented
+                          size="small"
+                          value={revViewMode}
+                          onChange={(v) => setRevViewMode(v as 'diff' | 'preview')}
+                          options={[
+                            { value: 'diff', label: '逐行对比' },
+                            { value: 'preview', label: '历史全文' },
+                          ]}
+                        />
                         {canManageDocs && (
-                          <button
-                            type="button"
-                            disabled={rollingBack}
+                          <Button
+                            type="primary"
+                            size="small"
+                            loading={rollingBack}
+                            icon={<RotateCcw className="h-3 w-3" />}
                             onClick={async () => {
                               setRollingBack(true)
                               setEditNotice('')
@@ -770,11 +763,9 @@ export default function DocumentPreviewDrawer({
                                 setRollingBack(false)
                               }
                             }}
-                            className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                           >
-                            <RotateCcw className="h-3 w-3" />
                             {rollingBack ? '回滚中...' : `回滚至 v${selectedRev.version_num}`}
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -783,7 +774,7 @@ export default function DocumentPreviewDrawer({
                       {revViewMode === 'preview' ? (
                         <RichMarkdown content={selectedRev.content || '*（无内容）*'} />
                       ) : (
-                        <div className="overflow-x-auto rounded-xl border border-[#EAECEF] font-mono text-[11.5px] leading-relaxed">
+                        <div className="overflow-x-auto rounded-md border border-[#EAECEF] font-mono text-[11.5px] leading-relaxed">
                           {diff.rows.map((row, idx) => (
                             <div
                               key={idx}
@@ -795,10 +786,10 @@ export default function DocumentPreviewDrawer({
                                     : 'bg-white text-[#4E5969]'
                               }`}
                             >
-                              <span className="w-8 shrink-0 select-none text-right text-[10px] text-[#A1A1AA]">
+                              <span className="w-8 shrink-0 select-none text-right text-[10px] text-[#8F959E]">
                                 {row.oldLine ?? ''}
                               </span>
-                              <span className="w-8 shrink-0 select-none text-right text-[10px] text-[#A1A1AA]">
+                              <span className="w-8 shrink-0 select-none text-right text-[10px] text-[#8F959E]">
                                 {row.newLine ?? ''}
                               </span>
                               <span className="w-3 shrink-0 select-none font-bold">
@@ -816,60 +807,56 @@ export default function DocumentPreviewDrawer({
             })()}
           </div>
         ) : tab === 'chunks' ? (
-          <div className="flex min-h-0 flex-1 flex-col bg-[#FAFAFA]">
-            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EAECEF] bg-white px-6 py-3">
-              <div className="relative min-w-[220px] flex-1 max-w-md">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
-                <input
-                  value={chunkQuery}
-                  onChange={(e) => setChunkQuery(e.target.value)}
-                  placeholder="按切片正文或章节标题筛选..."
-                  className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] pl-8 pr-3 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px]">
+          <div className="flex min-h-0 flex-1 flex-col bg-[#F5F6F8]">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EAECEF] bg-white px-5 py-3">
+              <Input
+                allowClear
+                value={chunkQuery}
+                onChange={(e) => setChunkQuery(e.target.value)}
+                prefix={<SearchOutlined className="text-[#8F959E]" />}
+                placeholder="按切片正文或章节标题筛选..."
+                className="max-w-sm flex-1"
+              />
+              <div className="flex flex-wrap items-center gap-2">
                 {(() => {
                   const hasParentChild = chunks.some((c) => c.chunk_type === 'parent' || c.chunk_type === 'child')
-                  const opts: Array<{ id: 'all' | 'parent' | 'child' | 'text' | 'image'; label: string }> = hasParentChild
+                  const opts = hasParentChild
                     ? [
-                        { id: 'all', label: '全部切片' },
-                        { id: 'parent', label: '父段落' },
-                        { id: 'child', label: '子切片' },
-                        { id: 'image', label: '含图切片' },
+                        { value: 'all', label: '全部切片' },
+                        { value: 'parent', label: '父段落' },
+                        { value: 'child', label: '子切片' },
+                        { value: 'image', label: '含图切片' },
                       ]
                     : [
-                        { id: 'all', label: '全部切片' },
-                        { id: 'text', label: '纯文本切片' },
-                        { id: 'image', label: '含图切片' },
+                        { value: 'all', label: '全部切片' },
+                        { value: 'text', label: '纯文本切片' },
+                        { value: 'image', label: '含图切片' },
                       ]
-                  return opts.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setChunkTypeFilter(opt.id)}
-                      className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                        chunkTypeFilter === opt.id
-                          ? 'bg-[#0D9468] text-white'
-                          : 'border border-[#E5E7EB] bg-white text-[#4E5969] hover:border-[#0D9468]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))
+                  return (
+                    <Segmented
+                      size="small"
+                      value={chunkTypeFilter}
+                      onChange={(v) => setChunkTypeFilter(v as typeof chunkTypeFilter)}
+                      options={opts}
+                    />
+                  )
                 })()}
-                <button
-                  type="button"
+                <Button
+                  size="small"
+                  loading={loadingChunks}
+                  icon={<RefreshCw className="h-3 w-3" />}
                   onClick={reloadChunks}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-[#4E5969] hover:border-[#0D9468]"
                 >
-                  <RefreshCw className={`h-3 w-3 ${loadingChunks ? 'animate-spin' : ''}`} />
                   刷新
-                </button>
+                </Button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-5">
               {loadingChunks ? (
-                <div className="py-16 text-center text-xs text-[#86909C]">正在加载文档语义切片...</div>
+                <div className="flex flex-col items-center justify-center gap-3 py-16 text-xs text-[#646A73]">
+                  <Spin />
+                  <span>正在加载文档语义切片...</span>
+                </div>
               ) : (() => {
                 const q = chunkQuery.trim().toLowerCase()
                 const filtered = chunks.filter((c) => {
@@ -886,33 +873,35 @@ export default function DocumentPreviewDrawer({
                 })
                 if (filtered.length === 0) {
                   return (
-                    <div className="rounded-xl border border-dashed border-[#EAECEF] bg-white py-16 text-center text-xs text-[#86909C]">
-                      暂无匹配的语义切片
-                    </div>
+                    <Card variant="outlined" className="border-[#EAECEF] shadow-none">
+                      <Empty description="暂无匹配的语义切片" />
+                    </Card>
                   )
                 }
                 return (
                   <div className="space-y-3">
                     {filtered.map((c) => (
-                      <div key={c.id} className="rounded-xl border border-[#EAECEF] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
-                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 font-mono font-semibold text-[#0B7A56]">
+                      <Card key={c.id} size="small" variant="outlined" className="border-[#EAECEF] shadow-none">
+                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Tag variant="filled" color="success" className="m-0 font-mono text-[11px]">
                               #{c.chunk_index}
-                            </span>
+                            </Tag>
                             {c.chunk_type && (
-                              <span
-                                className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                              <Tag
+                                variant="filled"
+                                color={
                                   c.chunk_type === 'parent'
-                                    ? 'bg-indigo-50 text-indigo-700'
+                                    ? 'purple'
                                     : c.chunk_type === 'child'
-                                      ? 'bg-sky-50 text-sky-700'
+                                      ? 'processing'
                                       : c.chunk_type === 'image'
-                                        ? 'bg-rose-50 text-rose-700'
+                                        ? 'error'
                                         : c.chunk_type === 'question'
-                                          ? 'bg-amber-50 text-amber-700'
-                                          : 'bg-[#F2F3F5] text-[#4E5969]'
-                                }`}
+                                          ? 'warning'
+                                          : 'default'
+                                }
+                                className="m-0 text-[10.5px]"
                               >
                                 {c.chunk_type === 'parent'
                                   ? '父段落'
@@ -923,42 +912,47 @@ export default function DocumentPreviewDrawer({
                                       : c.chunk_type === 'question'
                                         ? '关联问法'
                                         : '正文'}
-                              </span>
+                              </Tag>
                             )}
                             {c.heading_path && (
-                              <span className="max-w-md truncate font-medium text-[#1D2129]">§ {c.heading_path}</span>
+                              <span className="max-w-md truncate font-medium text-[#1F2329]">§ {c.heading_path}</span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 text-[10.5px] text-[#86909C]">
+                          <div className="flex items-center gap-2 text-[11px] text-[#8F959E]">
                             <span>{c.char_count || (c.content || '').length} 字</span>
-                            <span
+                            <Tooltip
                               title={
                                 c.chunk_type === 'parent'
                                   ? '父子分层容器：不单独生成向量，由子切片命中后自动回溯完整父段落上下文'
                                   : undefined
                               }
-                              className={`rounded-full px-2 py-0.5 font-medium ${
-                                c.chunk_type === 'parent'
-                                  ? 'bg-indigo-50 text-indigo-700'
-                                  : c.has_vector
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : 'bg-amber-50 text-amber-700'
-                              }`}
                             >
-                              {c.chunk_type === 'parent' ? '父块容器' : c.has_vector ? '已向量化' : '待向量化'}
-                            </span>
-                            <button
-                              type="button"
+                              <Tag
+                                variant="filled"
+                                color={c.chunk_type === 'parent' ? 'purple' : c.has_vector ? 'success' : 'warning'}
+                                className="m-0 text-[10.5px]"
+                              >
+                                {c.chunk_type === 'parent' ? '父块容器' : c.has_vector ? '已向量化' : '待向量化'}
+                              </Tag>
+                            </Tooltip>
+                            <Button
+                              size="small"
+                              type="text"
+                              icon={
+                                copiedId === c.id ? (
+                                  <Check className="h-3 w-3 text-[#0D9468]" />
+                                ) : (
+                                  <Copy className="h-3 w-3" />
+                                )
+                              }
                               onClick={() => {
                                 navigator.clipboard?.writeText(c.content || '')
                                 setCopiedId(c.id)
                                 setTimeout(() => setCopiedId(''), 1200)
                               }}
-                              className="inline-flex items-center gap-1 rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[#4E5969] hover:border-[#0D9468]"
                             >
-                              {copiedId === c.id ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
                               复制
-                            </button>
+                            </Button>
                           </div>
                         </div>
                         <div className="flex flex-col gap-3 sm:flex-row">
@@ -974,7 +968,7 @@ export default function DocumentPreviewDrawer({
                                   caption: c.content || '',
                                 })
                               }
-                              className="group relative block w-full shrink-0 overflow-hidden rounded-lg border border-[#EAECEF] bg-[#FAFAFA] p-1.5 text-left transition hover:border-[#0D9468] sm:w-44"
+                              className="group relative block w-full shrink-0 overflow-hidden rounded-md border border-[#EAECEF] bg-[#F8F9FB] p-1.5 text-left transition hover:border-[#0D9468] sm:w-44"
                               title="点击放大对照 VLM 视图说明与 OCR"
                             >
                               <img src={c.image_url} alt={`chunk-${c.chunk_index}`} className="mx-auto max-h-32 rounded object-contain" />
@@ -983,21 +977,23 @@ export default function DocumentPreviewDrawer({
                               </span>
                             </button>
                           )}
-                          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#374151]">
+                          <p className="m-0 min-w-0 flex-1 whitespace-pre-wrap break-words text-xs leading-relaxed text-[#374151]">
                             {q
-                              ? (c.content || '').split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi')).map((part, idx) =>
-                                  part.toLowerCase() === q ? (
-                                    <mark key={idx} className="rounded bg-amber-200/80 px-0.5 text-[#18181B]">
-                                      {part}
-                                    </mark>
-                                  ) : (
-                                    part
-                                  ),
-                                )
+                              ? (c.content || '')
+                                  .split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'))
+                                  .map((part, idx) =>
+                                    part.toLowerCase() === q ? (
+                                      <mark key={idx} className="rounded bg-amber-200/80 px-0.5 text-[#1F2329]">
+                                        {part}
+                                      </mark>
+                                    ) : (
+                                      part
+                                    ),
+                                  )
                               : c.content}
                           </p>
                         </div>
-                      </div>
+                      </Card>
                     ))}
                   </div>
                 )
@@ -1005,28 +1001,27 @@ export default function DocumentPreviewDrawer({
             </div>
           </div>
         ) : tab === 'images' ? (
-          <div className="flex min-h-0 flex-1 flex-col bg-[#FAFAFA]">
+          <div className="flex min-h-0 flex-1 flex-col bg-[#F5F6F8]">
             {images.length > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EAECEF] bg-white px-6 py-3">
-                <div className="relative min-w-[220px] flex-1 max-w-md">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#86909C]" />
-                  <input
-                    value={imageQuery}
-                    onChange={(e) => setImageQuery(e.target.value)}
-                    placeholder="按 VLM 图像说明、OCR 文字或章节检索图集..."
-                    className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-[#FAFAFA] pl-8 pr-3 text-xs text-[#1D2129] focus:border-[#0D9468] focus:bg-white focus:outline-none"
-                  />
-                </div>
-                <span className="text-[11px] text-[#86909C]">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#EAECEF] bg-white px-5 py-3">
+                <Input
+                  allowClear
+                  value={imageQuery}
+                  onChange={(e) => setImageQuery(e.target.value)}
+                  prefix={<SearchOutlined className="text-[#8F959E]" />}
+                  placeholder="按 VLM 图像说明、OCR 文字或章节检索图集..."
+                  className="max-w-md flex-1"
+                />
+                <span className="text-xs text-[#646A73]">
                   共 {images.length} 张归档图（点击任意图片可放大对照 VLM 视图说明）
                 </span>
               </div>
             )}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-5">
               {images.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#EAECEF] bg-white py-20 text-center text-xs text-[#86909C]">
-                  本文档暂无抽取或上传的多模态图片（上传含图 PDF/DOCX/独立图片且开启 VLM 图像处理后自动归档至 RustFS）。
-                </div>
+                <Card variant="outlined" className="border-[#EAECEF] shadow-none">
+                  <Empty description="本文档暂无抽取或上传的多模态图片（上传含图 PDF/DOCX/独立图片且开启 VLM 图像处理后自动归档至 RustFS）。" />
+                </Card>
               ) : (() => {
                 const iq = imageQuery.trim().toLowerCase()
                 const filteredImgs = images.filter(
@@ -1038,49 +1033,60 @@ export default function DocumentPreviewDrawer({
                 return (
                   <div className="grid gap-4 sm:grid-cols-2">
                     {filteredImgs.map((im) => (
-                      <div
+                      <Card
                         key={im.chunk_id}
-                        className="group overflow-hidden rounded-xl border border-[#EAECEF] bg-white transition hover:border-[#0D9468]/40"
+                        size="small"
+                        variant="outlined"
+                        className="group overflow-hidden border-[#EAECEF] shadow-none"
+                        styles={{ body: { padding: 0 } }}
                       >
                         <button
                           type="button"
                           onClick={() => setLightboxImg(im)}
-                          className="relative block w-full bg-[#FAFAFA] p-3 text-left"
+                          className="relative block w-full bg-[#F8F9FB] p-3 text-left"
                         >
                           <img
                             src={im.image_url}
                             alt={`img-${im.chunk_index}`}
-                            className="mx-auto max-h-56 rounded-lg object-contain"
+                            className="mx-auto max-h-56 rounded-md object-contain"
                           />
-                          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-black/60 px-2 py-0.5 text-[10px] text-white opacity-0 transition group-hover:opacity-100">
+                          <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded bg-black/60 px-2 py-0.5 text-[10px] text-white opacity-0 transition group-hover:opacity-100">
                             <ZoomIn className="h-3 w-3" />
                             放大对照
                           </span>
                         </button>
-                        <div className="space-y-1.5 border-t border-[#F2F3F5] p-3.5 text-xs">
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#86909C]">
-                            <span className="font-mono font-semibold text-[#0B7A56]">Chunk #{im.chunk_index}</span>
-                            <div className="flex items-center gap-2">
+                        <div className="space-y-1.5 border-t border-[#EFEFF2] p-3.5 text-xs">
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-[#646A73]">
+                            <Tag variant="filled" color="success" className="m-0 font-mono text-[10.5px]">
+                              Chunk #{im.chunk_index}
+                            </Tag>
+                            <div className="flex items-center gap-1.5">
                               {im.heading_path && <span className="max-w-[160px] truncate">§ {im.heading_path}</span>}
-                              <button
-                                type="button"
+                              <Button
+                                size="small"
+                                type="text"
+                                icon={
+                                  copiedId === im.chunk_id ? (
+                                    <Check className="h-3 w-3 text-[#0D9468]" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )
+                                }
                                 onClick={() => {
                                   navigator.clipboard?.writeText(im.caption || '')
                                   setCopiedId(im.chunk_id)
                                   setTimeout(() => setCopiedId(''), 1200)
                                 }}
-                                className="inline-flex items-center gap-0.5 rounded border border-[#E5E7EB] px-1.5 py-0.5 text-[10px] text-[#4E5969] hover:border-[#0D9468]"
                               >
-                                {copiedId === im.chunk_id ? <Check className="h-2.5 w-2.5 text-[#0D9468]" /> : <Copy className="h-2.5 w-2.5" />}
                                 复制说明
-                              </button>
+                              </Button>
                             </div>
                           </div>
-                          <p className="line-clamp-5 whitespace-pre-wrap text-[11px] leading-relaxed text-[#4E5969]">
+                          <p className="m-0 line-clamp-5 whitespace-pre-wrap text-[11.5px] leading-relaxed text-[#4E5969]">
                             {im.caption || '（已归档原图；开启知识库「VLM 图像处理」并重解析即可生成视觉语义说明与 OCR）'}
                           </p>
                         </div>
-                      </div>
+                      </Card>
                     ))}
                   </div>
                 )
@@ -1088,13 +1094,13 @@ export default function DocumentPreviewDrawer({
             </div>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1">
+          <div className="flex min-h-0 flex-1 bg-white">
             {/* Optional Left TOC Outline */}
             {headings.length > 0 && (
-              <aside className="hidden w-60 shrink-0 overflow-y-auto border-r border-[#EAECEF] bg-[#FAFAFA] p-4 lg:block">
-                <div className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#4E5969]">
+              <aside className="hidden w-60 shrink-0 overflow-y-auto border-r border-[#EAECEF] bg-[#F8F9FB] p-4 lg:block">
+                <div className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[#1F2329]">
                   <ListTree className="h-3.5 w-3.5 text-[#0D9468]" />
-                  文档目录结构 ({headings.length})
+                  <span>文档目录结构 ({headings.length})</span>
                 </div>
                 <div className="space-y-1">
                   {headings.map((h, i) => (
@@ -1102,7 +1108,7 @@ export default function DocumentPreviewDrawer({
                       key={`${h}-${i}`}
                       type="button"
                       onClick={() => scrollToHeading(h, i)}
-                      className={`block w-full truncate rounded-md px-2 py-1 text-left text-[11px] transition ${
+                      className={`block w-full truncate rounded-md px-2 py-1 text-left text-[11.5px] transition ${
                         activeHeadingIdx === i
                           ? 'bg-[#EEF7F3] font-medium text-[#0B7A56]'
                           : 'text-[#4E5969] hover:bg-white hover:text-[#0B7A56]'
@@ -1115,15 +1121,12 @@ export default function DocumentPreviewDrawer({
                 </div>
                 {doc.tags && doc.tags.length > 0 && (
                   <div className="mt-5 border-t border-[#EAECEF] pt-3">
-                    <div className="mb-1.5 text-[10px] font-semibold text-[#86909C]">文档标签</div>
+                    <div className="mb-1.5 text-[11px] font-semibold text-[#646A73]">文档标签</div>
                     <div className="flex flex-wrap gap-1">
                       {doc.tags.map((tg) => (
-                        <span
-                          key={tg}
-                          className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]"
-                        >
+                        <Tag key={tg} variant="filled" color="success" className="m-0 text-[10.5px]">
                           #{tg}
-                        </span>
+                        </Tag>
                       ))}
                     </div>
                   </div>
@@ -1132,36 +1135,41 @@ export default function DocumentPreviewDrawer({
             )}
 
             {/* Right Rendered Markdown / Inline Quick Editor */}
-            <div ref={readerScrollRef} className="flex-1 overflow-y-auto p-7">
+            <div ref={readerScrollRef} className="flex-1 overflow-y-auto p-6">
               {editNotice && (
-                <div className="mb-4 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-2.5 text-xs font-medium text-[#0B7A56]">
-                  {editNotice}
-                </div>
+                <Alert
+                  type="success"
+                  showIcon
+                  closable
+                  onClose={() => setEditNotice('')}
+                  className="mb-4"
+                  title={editNotice}
+                />
               )}
               {editing ? (
                 <div className="flex h-full flex-col space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-[#18181B]">在线修改文档正文（自动留存历史快照并重索引）</span>
+                    <span className="font-semibold text-[#1F2329]">在线修改文档正文（自动留存历史快照并重索引）</span>
                     <div className="flex flex-wrap items-center gap-2">
-                      <input
+                      <Input
                         id="doc-edit-change-note"
                         name="doc_change_note"
                         aria-label="本次修订说明"
+                        size="small"
                         value={editChangeNote}
                         onChange={(e) => setEditChangeNote(e.target.value)}
                         placeholder="修订说明（可选，如：更新2026差旅标准）"
-                        className="h-8 w-56 rounded-lg border border-black/[0.1] bg-white px-2.5 text-xs text-[#18181B] focus:border-[#0D9468] focus:outline-none"
+                        className="w-56"
                       />
-                      <button
-                        type="button"
-                        onClick={() => setEditing(false)}
-                        className="rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
-                      >
+                      <Button size="small" onClick={() => setEditing(false)}>
                         取消
-                      </button>
-                      <button
-                        type="button"
-                        disabled={savingEdit || !editDraft.trim()}
+                      </Button>
+                      <Button
+                        type="primary"
+                        size="small"
+                        loading={savingEdit}
+                        disabled={!editDraft.trim()}
+                        icon={<Save className="h-3.5 w-3.5" />}
                         onClick={async () => {
                           if (!doc) return
                           setSavingEdit(true)
@@ -1202,21 +1210,19 @@ export default function DocumentPreviewDrawer({
                             setSavingEdit(false)
                           }
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#0D9468] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0B7A56] disabled:opacity-50"
                       >
-                        <Save className="h-3.5 w-3.5" />
                         {savingEdit ? '保存并重索引中...' : '保存并重索引'}
-                      </button>
+                      </Button>
                     </div>
                   </div>
-                  <textarea
+                  <Input.TextArea
                     id="doc-preview-inline-editor"
                     name="doc_inline_markdown"
                     aria-label="在线编辑文档 Markdown 正文"
                     value={editDraft}
                     onChange={(e) => setEditDraft(e.target.value)}
                     rows={22}
-                    className="min-h-[420px] w-full flex-1 rounded-xl border border-black/[0.12] bg-[#FAFAFB] p-4 font-mono text-xs leading-relaxed text-[#18181B] focus:border-[#0D9468] focus:bg-white focus:outline-none"
+                    className="flex-1 font-mono text-xs leading-relaxed"
                   />
                 </div>
               ) : (
@@ -1230,13 +1236,13 @@ export default function DocumentPreviewDrawer({
                       .trim()
                     if (!cleanSummary || cleanSummary === '-' || cleanSummary === '*') return null
                     return (
-                      <div className="mb-5 rounded-xl border border-[#C5E6D8] bg-[#EEF7F3]/45 px-4 py-3 text-xs leading-relaxed text-[#14532D]">
-                        <div className="mb-1 flex items-center gap-1.5 font-semibold text-[#0B7A56]">
-                          <Layers className="h-3.5 w-3.5" />
-                          自动摘要
-                        </div>
-                        {cleanSummary}
-                      </div>
+                      <Alert
+                        type="success"
+                        showIcon
+                        className="mb-5"
+                        title="自动摘要"
+                        description={<span className="text-xs leading-relaxed">{cleanSummary}</span>}
+                      />
                     )
                   })()}
                   <RichMarkdown content={doc.raw_markdown || '*（该文档暂无文本正文）*'} />
@@ -1245,66 +1251,54 @@ export default function DocumentPreviewDrawer({
             </div>
           </div>
         )}
-      </div>
+      </Drawer>
 
-      {/* Global Side-by-Side Image Lightbox (callable from BOTH 语义切片 & 多模态归档图集) */}
-      {lightboxImg && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-          onClick={() => setLightboxImg(null)}
-        >
-          <div
-            className="grid max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl md:grid-cols-12"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {/* Global Side-by-Side Image Lightbox */}
+      <Modal
+        open={Boolean(lightboxImg)}
+        onCancel={() => setLightboxImg(null)}
+        destroyOnHidden
+        footer={null}
+        width={960}
+        styles={{ body: { padding: 0 } }}
+        title={
+          lightboxImg ? (
+            <div className="flex items-center justify-between gap-2 pr-6">
+              <div className="flex min-w-0 items-center gap-2">
+                <Tag variant="filled" color="success" className="m-0 font-mono text-xs">
+                  Chunk #{lightboxImg.chunk_index}
+                </Tag>
+                {lightboxImg.heading_path && (
+                  <span className="truncate text-xs font-normal text-[#646A73]" title={lightboxImg.heading_path}>
+                    § {lightboxImg.heading_path}
+                  </span>
+                )}
+              </div>
+              <Button size="small" href={lightboxImg.image_url} target="_blank" rel="noreferrer">
+                新窗口原图
+              </Button>
+            </div>
+          ) : null
+        }
+      >
+        {lightboxImg && (
+          <div className="grid max-h-[75vh] overflow-hidden md:grid-cols-12">
             <div className="flex items-center justify-center bg-[#111827] p-4 md:col-span-7">
               <img
                 src={lightboxImg.image_url}
                 alt={`lightbox-${lightboxImg.chunk_index}`}
-                className="max-h-[80vh] max-w-full rounded-lg object-contain"
+                className="max-h-[68vh] max-w-full rounded-md object-contain"
               />
             </div>
-            <div className="flex min-h-0 min-w-0 max-h-[90vh] flex-col overflow-hidden border-l border-[#EAECEF] bg-white md:col-span-5">
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#EAECEF] px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="font-mono text-xs font-semibold text-[#0B7A56]">
-                    Chunk #{lightboxImg.chunk_index}
-                  </div>
-                  {lightboxImg.heading_path && (
-                    <div className="truncate text-[11px] text-[#86909C]" title={lightboxImg.heading_path}>
-                      § {lightboxImg.heading_path}
-                    </div>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <a
-                    href={lightboxImg.image_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="whitespace-nowrap rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-[11px] text-[#4E5969] hover:border-[#0D9468]"
-                  >
-                    新窗口原图
-                  </a>
-                  <button
-                    type="button"
-                    aria-label="关闭图片放大对照"
-                    onClick={() => setLightboxImg(null)}
-                    className="rounded-lg p-1 text-[#86909C] hover:bg-[#F2F3F5]"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 text-xs leading-relaxed text-[#374151]">
-                <div className="mb-2 text-[11px] font-semibold text-[#1D2129]">VLM 视觉语义理解与 OCR 说明</div>
-                <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
-                  {lightboxImg.caption || '暂无视觉说明（开启知识库「图像处理」VLM 模型并点击重新解析即可自动生成）。'}
-                </p>
-              </div>
+            <div className="flex max-h-[75vh] flex-col overflow-y-auto border-l border-[#EAECEF] bg-white p-4 text-xs leading-relaxed text-[#374151] md:col-span-5">
+              <div className="mb-2 font-semibold text-[#1F2329]">VLM 视觉语义理解与 OCR 说明</div>
+              <p className="m-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                {lightboxImg.caption || '暂无视觉说明（开启知识库「图像处理」VLM 模型并点击重新解析即可自动生成）。'}
+              </p>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </Modal>
+    </>
   )
 }

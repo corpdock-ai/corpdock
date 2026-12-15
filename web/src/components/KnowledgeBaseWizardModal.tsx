@@ -1,5 +1,21 @@
 import { useEffect, useState } from 'react'
 import {
+  Alert,
+  Button,
+  Checkbox,
+  Divider,
+  Input,
+  InputNumber,
+  Modal,
+  Segmented,
+  Select,
+  Slider,
+  Space,
+  Steps,
+  Switch,
+  Tag,
+} from 'antd'
+import {
   Box,
   Check,
   Database,
@@ -14,7 +30,6 @@ import {
   Settings2,
   Sparkles,
   Volume2,
-  X,
 } from 'lucide-react'
 import { DepartmentItem, KBItem, ModelItem, ParserCatalogItem, apiJSON } from '../lib/api'
 import { BrandIcon, OrgPickerField, SearchableSelect, detectModelBrand } from './ui'
@@ -70,6 +85,21 @@ const NAV_GROUPS: Array<{
     items: [{ id: 'storage', label: '存储引擎', icon: HardDrive }],
   },
 ]
+
+const WIZARD_STAGE_MAP: Record<WizardTab, number> = {
+  basic: 0,
+  models: 1,
+  vector: 1,
+  parser: 2,
+  chunking: 2,
+  image: 3,
+  audio: 3,
+  graph: 3,
+  advanced: 3,
+  storage: 3,
+}
+
+const STAGE_FIRST_TAB: WizardTab[] = ['basic', 'models', 'parser', 'graph']
 
 const FILE_TYPE_GROUPS = [
   {
@@ -345,8 +375,6 @@ export default function KnowledgeBaseWizardModal({
     }
   }, [open, mode, initialKB])
 
-  if (!open) return null
-
   const chatModels = models.filter((m) => (m.model_type || 'chat') === 'chat')
   const embModels = models.filter((m) => m.model_type === 'embedding')
   const rerankModels = models.filter((m) => m.model_type === 'rerank')
@@ -511,23 +539,24 @@ export default function KnowledgeBaseWizardModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]"
-      onClick={onClose}
+    <Modal
+      open={open}
+      onCancel={onClose}
+      destroyOnHidden
+      width={1020}
+      footer={null}
+      styles={{ body: { padding: 0 } }}
     >
-      <div
-        className="relative flex h-[88vh] w-[95vw] max-w-[1060px] overflow-hidden rounded-2xl border border-[#EAECEF] bg-white shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Left Navigation Rail (Exact Screenshot 3 Parity!) */}
-        <aside className="flex w-[210px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#FAFAFA]">
-          <div className="px-5 pt-5 pb-3 text-[15px] font-semibold text-[#1D2129]">
+      <div className="flex h-[82vh] max-h-[760px] overflow-hidden rounded-lg bg-white">
+        {/* Left Navigation Rail */}
+        <aside className="flex w-[204px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#F8F9FB]">
+          <div className="border-b border-[#EAECEF] px-5 py-4 text-[15px] font-semibold text-[#1F2329]">
             {mode === 'create' ? '新建知识库' : '知识库设置'}
           </div>
-          <nav className="flex-1 space-y-4 overflow-y-auto px-3 pb-5">
+          <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
             {NAV_GROUPS.map((grp) => (
               <div key={grp.title}>
-                <div className="mb-1 px-2.5 text-[11px] font-medium text-[#9CA3AF]">{grp.title}</div>
+                <div className="mb-1 px-2.5 text-[11px] font-medium text-[#8F959E]">{grp.title}</div>
                 <div className="space-y-0.5">
                   {grp.items.map((item) => {
                     const Icon = item.icon
@@ -537,13 +566,13 @@ export default function KnowledgeBaseWizardModal({
                         key={item.id}
                         type="button"
                         onClick={() => setTab(item.id)}
-                        className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                        className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition ${
                           active
                             ? 'bg-[#EEF7F3] font-semibold text-[#0B7A56]'
-                            : 'text-[#4E5969] hover:bg-[#EFEFEF]/70 hover:text-[#1D2129]'
+                            : 'text-[#4E5969] hover:bg-black/[0.04] hover:text-[#1F2329]'
                         }`}
                       >
-                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#0D9468]' : 'text-[#86909C]'}`} />
+                        <Icon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-[#0D9468]' : 'text-[#8F959E]'}`} />
                         <span>{item.label}</span>
                       </button>
                     )
@@ -556,87 +585,75 @@ export default function KnowledgeBaseWizardModal({
 
         {/* Right Content Area + Sticky Bottom Actions */}
         <div className="flex min-w-0 flex-1 flex-col bg-white">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭知识库向导"
-            className="absolute top-4 right-4 z-10 rounded-lg p-1.5 text-[#86909C] hover:bg-[#F2F3F5] hover:text-[#1D2129]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {mode === 'create' && (
+            <div className="border-b border-[#EAECEF] px-7 py-3 pr-12">
+              <Steps
+                size="small"
+                current={WIZARD_STAGE_MAP[tab]}
+                onChange={(idx) => setTab(STAGE_FIRST_TAB[idx] || 'basic')}
+                items={[
+                  { title: '基本信息' },
+                  { title: '模型与检索' },
+                  { title: '解析与分块' },
+                  { title: '多模态与图谱' },
+                ]}
+              />
+            </div>
+          )}
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-8 py-6">
-            {errMsg && (
-              <div className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-                {errMsg}
-              </div>
-            )}
+          <div className="min-h-0 flex-1 overflow-y-auto px-7 py-5">
+            {errMsg && <Alert type="error" showIcon title={errMsg} className="mb-4" closable onClose={() => setErrMsg('')} />}
 
-            {/* 1. BASIC INFO (Exact Screenshot 3 Layout!) */}
+            {/* 1. BASIC INFO */}
             {tab === 'basic' && (
-              <div className="space-y-5">
+              <div className="space-y-5 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">基本信息</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">设置知识库的名称、类型、索引策略与部门可见范围</p>
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">基本信息</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">设置知识库的名称、类型、索引策略与部门可见范围</p>
                 </div>
 
-                {/* KB Type Segmented Toggle */}
                 <div>
-                  <div className="mb-2 block text-xs font-semibold text-[#1D2129]">
+                  <div className="mb-2 font-semibold text-[#1F2329]">
                     知识库类型 <span className="text-rose-500">*</span>
                   </div>
-                  <div className="inline-flex overflow-hidden rounded-lg border border-[#E5E7EB]">
-                    {[
-                      { id: 'document', label: '文档' },
-                      { id: 'faq', label: '问答' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setKbType(opt.id as any)}
-                        className={`px-4 py-1.5 text-xs font-medium transition ${
-                          kbType === opt.id
-                            ? 'bg-[#0D9468] text-white'
-                            : 'bg-white text-[#4E5969] hover:bg-[#F7F8FA]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-1.5 text-[11px] text-[#86909C]">
-                    问答 (FAQ) 类型适合高频标准问答并享反例隔离与优先加权；文档类型支持全格式解析、父子分块与 团队文档。
+                  <Segmented
+                    value={kbType}
+                    onChange={(val) => setKbType(val as 'document' | 'faq')}
+                    options={[
+                      { value: 'document', label: '文档知识库' },
+                      { value: 'faq', label: '问答知识库 (FAQ)' },
+                    ]}
+                  />
+                  <p className="mt-1.5 mb-0 text-[11px] text-[#8F959E]">
+                    问答 (FAQ) 类型适合高频标准问答并享反例隔离与优先加权；文档类型支持全格式解析、父子分块与团队文档。
                   </p>
                 </div>
 
-                {/* Indexing Strategy Selectable Cards (RAG + Wiki NEW!) */}
                 <div>
-                  <div className="mb-1 block text-xs font-semibold text-[#1D2129]">
+                  <div className="mb-1 font-semibold text-[#1F2329]">
                     索引策略 <span className="text-rose-500">*</span>
                   </div>
-                  <p className="mb-2.5 text-[11px] text-[#86909C]">
+                  <p className="mt-0 mb-2.5 text-[11px] text-[#8F959E]">
                     配置文档上传后的处理管道，可以独立开启或关闭每种索引方式
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={() => setIndexRAG((v) => !v)}
-                      className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition ${
-                        indexRAG
-                          ? 'border-[#0D9468] bg-[#F2FBF6]'
-                          : 'border-[#EAECEF] bg-white hover:border-[#D1D5DB]'
+                      className={`flex items-start gap-2.5 rounded-lg border p-3.5 text-left transition ${
+                        indexRAG ? 'border-[#0D9468] bg-[#F2FBF6]' : 'border-[#EAECEF] bg-white hover:border-[#D0D5DD]'
                       }`}
                     >
                       <span
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                          indexRAG ? 'border-[#0D9468] bg-[#0D9468] text-white' : 'border-[#D1D5DB] bg-white'
+                          indexRAG ? 'border-[#0D9468] bg-[#0D9468] text-white' : 'border-[#D0D5DD] bg-white'
                         }`}
                       >
                         {indexRAG && <Check className="h-3 w-3" />}
                       </span>
                       <div>
-                        <div className="text-xs font-semibold text-[#1D2129]">RAG 检索</div>
-                        <div className="mt-0.5 text-[11px] text-[#64748B]">
+                        <div className="text-xs font-semibold text-[#1F2329]">RAG 检索</div>
+                        <div className="mt-0.5 text-[11px] text-[#646A73]">
                           对文档进行分块、向量化和关键词索引，支持混合检索
                         </div>
                       </div>
@@ -645,73 +662,63 @@ export default function KnowledgeBaseWizardModal({
                     <button
                       type="button"
                       onClick={() => setIndexWiki((v) => !v)}
-                      className={`flex items-start gap-2.5 rounded-xl border p-3.5 text-left transition ${
-                        indexWiki
-                          ? 'border-[#0D9468] bg-[#F2FBF6]'
-                          : 'border-[#EAECEF] bg-white hover:border-[#D1D5DB]'
+                      className={`flex items-start gap-2.5 rounded-lg border p-3.5 text-left transition ${
+                        indexWiki ? 'border-[#0D9468] bg-[#F2FBF6]' : 'border-[#EAECEF] bg-white hover:border-[#D0D5DD]'
                       }`}
                     >
                       <span
                         className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                          indexWiki ? 'border-[#0D9468] bg-[#0D9468] text-white' : 'border-[#D1D5DB] bg-white'
+                          indexWiki ? 'border-[#0D9468] bg-[#0D9468] text-white' : 'border-[#D0D5DD] bg-white'
                         }`}
                       >
                         {indexWiki && <Check className="h-3 w-3" />}
                       </span>
                       <div>
-                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1D2129]">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1F2329]">
                           <span>Wiki 知识库</span>
-                          <span className="rounded bg-[#EEF7F3] px-1.5 py-0.5 text-[9px] font-semibold text-[#0B7A56]">
+                          <Tag color="success" variant="filled" className="m-0 text-[10px]">
                             NEW
-                          </span>
+                          </Tag>
                         </div>
-                        <div className="mt-0.5 text-[11px] text-[#64748B]">
-                          自动创建互相关联的 团队文档 空间，构建结构化知识体系
+                        <div className="mt-0.5 text-[11px] text-[#646A73]">
+                          自动创建互相关联的团队文档空间，构建结构化知识体系
                         </div>
                       </div>
                     </button>
                   </div>
                 </div>
 
-                {/* Name & Description */}
                 <div>
-                  <label htmlFor="kbw-name" className="mb-1.5 block text-xs font-semibold text-[#1D2129]">
+                  <label htmlFor="kbw-name" className="mb-1.5 block font-semibold text-[#1F2329]">
                     知识库名称 <span className="text-rose-500">*</span>
                   </label>
-                  <input
+                  <Input
                     id="kbw-name"
                     name="kb_name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="请输入知识库名称"
-                    className="h-9 w-full rounded-lg border border-[#E5E7EB] px-3 text-xs focus:border-[#0D9468] focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="kbw-desc" className="mb-1.5 block text-xs font-semibold text-[#1D2129]">知识库描述</label>
-                  <div className="relative">
-                    <textarea
-                      id="kbw-desc"
-                      name="kb_desc"
-                      value={desc}
-                      maxLength={200}
-                      rows={3}
-                      onChange={(e) => setDesc(e.target.value)}
-                      placeholder="请输入知识库描述（可选）"
-                      className="w-full rounded-lg border border-[#E5E7EB] p-3 text-xs focus:border-[#0D9468] focus:outline-none"
-                    />
-                    <span className="absolute right-2.5 bottom-2 text-[10px] text-[#9CA3AF]">
-                      {desc.length}/200
-                    </span>
-                  </div>
+                  <label htmlFor="kbw-desc" className="mb-1.5 block font-semibold text-[#1F2329]">
+                    知识库描述
+                  </label>
+                  <Input.TextArea
+                    id="kbw-desc"
+                    name="kb_desc"
+                    value={desc}
+                    maxLength={200}
+                    showCount
+                    rows={3}
+                    onChange={(e) => setDesc(e.target.value)}
+                    placeholder="请输入知识库描述（可选）"
+                  />
                 </div>
 
-                {/* CorpDock Enterprise Dept RBAC */}
                 <div>
-                  <div className="mb-1.5 block text-xs font-semibold text-[#1D2129]">
-                    企业部门权限范围（SQL 硬隔离）
-                  </div>
+                  <div className="mb-1.5 font-semibold text-[#1F2329]">企业部门权限范围（SQL 硬隔离）</div>
                   <OrgPickerField
                     mode="departments"
                     departments={departments}
@@ -728,17 +735,19 @@ export default function KnowledgeBaseWizardModal({
 
             {/* 2. MODEL CONFIG */}
             {tab === 'models' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">模型配置</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">模型配置</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
                     为当前知识库绑定专用 Embedding、总结/图谱 LLM 与 ReRank 模型（留空则自动复用系统默认模型）
                   </p>
                 </div>
 
-                <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
+                <div className="space-y-4 rounded-lg bg-[#F8F9FB] p-5">
                   <div>
-                    <label htmlFor="kbw-emb-model" className="mb-1 block font-medium text-[#1D2129]">Embedding 向量模型</label>
+                    <label htmlFor="kbw-emb-model" className="mb-1.5 block font-medium text-[#1F2329]">
+                      Embedding 向量模型
+                    </label>
                     <SearchableSelect
                       id="kbw-emb-model"
                       ariaLabel="选择 Embedding 向量模型"
@@ -759,41 +768,35 @@ export default function KnowledgeBaseWizardModal({
                   </div>
 
                   <div>
-                    <label htmlFor="kbw-llm-model" className="mb-1 block font-medium text-[#1D2129]">
+                    <label htmlFor="kbw-llm-model" className="mb-1.5 block font-medium text-[#1F2329]">
                       对话 / 摘要 / 知识图谱 / HyDE 模型
                     </label>
-                    <select
+                    <Select
                       id="kbw-llm-model"
-                      name="llm_model_id"
                       value={llmModelId}
-                      onChange={(e) => setLlmModelId(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs"
-                    >
-                      <option value="">自动使用系统默认对话模型</option>
-                      {chatModels.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({m.model_id})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setLlmModelId(val)}
+                      className="w-full"
+                      options={[
+                        { value: '', label: '自动使用系统默认对话模型' },
+                        ...chatModels.map((m) => ({ value: m.id, label: `${m.name} (${m.model_id})` })),
+                      ]}
+                    />
                   </div>
 
                   <div>
-                    <label htmlFor="kbw-rerank-model" className="mb-1 block font-medium text-[#1D2129]">ReRank 重排模型</label>
-                    <select
+                    <label htmlFor="kbw-rerank-model" className="mb-1.5 block font-medium text-[#1F2329]">
+                      ReRank 重排模型
+                    </label>
+                    <Select
                       id="kbw-rerank-model"
-                      name="rerank_model_id"
                       value={rerankModelId}
-                      onChange={(e) => setRerankModelId(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-xs"
-                    >
-                      <option value="">自动匹配（优先已配置 ReRank API → 本地复合重排）</option>
-                      {rerankModels.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({m.model_id})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setRerankModelId(val)}
+                      className="w-full"
+                      options={[
+                        { value: '', label: '自动匹配（优先已配置 ReRank API → 本地复合重排）' },
+                        ...rerankModels.map((m) => ({ value: m.id, label: `${m.name} (${m.model_id})` })),
+                      ]}
+                    />
                   </div>
                 </div>
               </div>
@@ -801,171 +804,134 @@ export default function KnowledgeBaseWizardModal({
 
             {/* 3. VECTOR STORE & RETRIEVAL */}
             {tab === 'vector' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">向量存储与召回参数</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">向量存储与召回参数</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
                     由内置 PostgreSQL 17（语义向量 + 中文关键词混合 + 多跳关联推理）提供部门权限硬隔离检索
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[#0D9468]/40 bg-[#F2FBF6] p-4 text-xs">
-                  <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
-                    <Database className="h-4 w-4 text-[#0D9468]" />
-                    PostgreSQL 17 · 语义向量 + 中文混合检索
-                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-800">DEFAULT</span>
-                  </div>
-                  <p className="mt-1 text-[11px] text-[#4E5969]">
-                    单机低内存稳定运行，支持余弦相似度、中文三元组字面匹配、RRF 融合与 MMR 多样性去重
-                  </p>
-                </div>
+                <Alert
+                  type="success"
+                  showIcon
+                  icon={<Database className="h-4 w-4" />}
+                  title="PostgreSQL 17 · 语义向量 + 中文混合检索（默认引擎）"
+                  description="单机低内存稳定运行，支持余弦相似度、中文三元组字面匹配、RRF 融合与 MMR 多样性去重"
+                />
 
-                <div className="grid gap-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs sm:grid-cols-2">
+                <div className="grid gap-4 rounded-lg bg-[#F8F9FB] p-5 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="kbw-retrieval-mode" className="mb-1 block font-medium text-[#4E5969]">默认检索模式</label>
-                    <select
-                      id="kbw-retrieval-mode"
-                      name="retrieval_mode"
-                      value={retrievalMode}
-                      onChange={(e) => setRetrievalMode(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
-                    >
-                      <option value="hybrid">混合检索（语义向量 + 中文关键词 · 推荐）</option>
-                      <option value="vector">纯语义向量检索</option>
-                      <option value="keyword">纯中文关键词检索</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="kbw-sim-threshold" className="mb-1 block font-medium text-[#4E5969]">
-                      最低相关性阈值（支持自动降级）：{simThreshold.toFixed(2)}
+                    <label htmlFor="kbw-retrieval-mode" className="mb-1.5 block font-medium text-[#1F2329]">
+                      默认检索模式
                     </label>
-                    <input
-                      id="kbw-sim-threshold"
-                      name="similarity_threshold"
-                      type="range"
-                      min={0.05}
-                      max={0.8}
-                      step={0.01}
-                      value={simThreshold}
-                      onChange={(e) => setSimThreshold(parseFloat(e.target.value))}
-                      className="w-full accent-[#0D9468]"
+                    <Select
+                      id="kbw-retrieval-mode"
+                      value={retrievalMode}
+                      onChange={(val) => setRetrievalMode(val)}
+                      className="w-full"
+                      options={[
+                        { value: 'hybrid', label: '混合检索（语义向量 + 中文关键词 · 推荐）' },
+                        { value: 'vector', label: '纯语义向量检索' },
+                        { value: 'keyword', label: '纯中文关键词检索' },
+                      ]}
                     />
                   </div>
                   <div>
-                    <label htmlFor="kbw-vec-weight" className="mb-1 block font-medium text-[#4E5969]">
-                      向量权重 / 关键词权重：{vectorWeight.toFixed(2)} / {keywordWeight.toFixed(2)}
-                    </label>
-                    <input
-                      id="kbw-vec-weight"
-                      name="vector_weight"
-                      type="range"
+                    <div className="mb-1 flex items-center justify-between font-medium text-[#1F2329]">
+                      <span>最低相关性阈值（支持自动降级）</span>
+                      <span className="font-mono text-[#0D9468]">{simThreshold.toFixed(2)}</span>
+                    </div>
+                    <Slider min={0.05} max={0.8} step={0.01} value={simThreshold} onChange={setSimThreshold} />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between font-medium text-[#1F2329]">
+                      <span>向量权重 / 关键词权重</span>
+                      <span className="font-mono text-[#0D9468]">
+                        {vectorWeight.toFixed(2)} / {keywordWeight.toFixed(2)}
+                      </span>
+                    </div>
+                    <Slider
                       min={0}
                       max={1}
                       step={0.05}
                       value={vectorWeight}
-                      onChange={(e) => {
-                        const v = parseFloat(e.target.value)
+                      onChange={(v) => {
                         setVectorWeight(v)
                         setKeywordWeight(Number((1 - v).toFixed(2)))
                       }}
-                      className="w-full accent-[#0D9468]"
                     />
                   </div>
                   <div>
-                    <label htmlFor="kbw-mmr-lambda" className="mb-1 block font-medium text-[#4E5969]">
-                      MMR 去重系数 λ：{mmrLambda.toFixed(2)}
-                    </label>
-                    <div className="flex items-center gap-3">
-                      <input
-                        id="kbw-mmr-enabled"
-                        name="mmr_enabled"
-                        type="checkbox"
-                        aria-label="启用 MMR 多样性去重"
-                        className="h-4 w-4 accent-[#0D9468]"
-                        checked={mmrEnabled}
-                        onChange={(e) => setMmrEnabled(e.target.checked)}
-                      />
-                      <input
-                        id="kbw-mmr-lambda"
-                        name="mmr_lambda"
-                        type="range"
-                        min={0.3}
-                        max={1.0}
-                        step={0.05}
-                        disabled={!mmrEnabled}
-                        value={mmrLambda}
-                        onChange={(e) => setMmrLambda(parseFloat(e.target.value))}
-                        className="flex-1 accent-[#0D9468]"
-                      />
+                    <div className="mb-1 flex items-center justify-between font-medium text-[#1F2329]">
+                      <Space size={6}>
+                        <Switch size="small" checked={mmrEnabled} onChange={setMmrEnabled} />
+                        <span>MMR 多样性去重 λ</span>
+                      </Space>
+                      <span className="font-mono text-[#0D9468]">{mmrLambda.toFixed(2)}</span>
                     </div>
+                    <Slider
+                      min={0.3}
+                      max={1.0}
+                      step={0.05}
+                      disabled={!mmrEnabled}
+                      value={mmrLambda}
+                      onChange={setMmrLambda}
+                    />
                   </div>
                   <div>
-                    <label htmlFor="kbw-faq-boost" className="mb-1 block font-medium text-[#4E5969]">FAQ 精准优先加权系数</label>
-                    <input
+                    <label htmlFor="kbw-faq-boost" className="mb-1.5 block font-medium text-[#1F2329]">
+                      FAQ 精准优先加权系数
+                    </label>
+                    <InputNumber
                       id="kbw-faq-boost"
-                      name="faq_score_boost"
-                      type="number"
                       step={0.05}
                       min={1}
                       max={2}
                       value={faqBoost}
-                      onChange={(e) => setFaqBoost(parseFloat(e.target.value) || 1.25)}
-                      className="h-8 w-32 rounded-lg border border-[#E5E7EB] bg-white px-2.5 font-mono"
+                      onChange={(val) => setFaqBoost(Number(val) || 1.25)}
+                      className="w-36 font-mono"
                     />
                   </div>
                 </div>
               </div>
             )}
 
-            {/* 4. PARSER ENGINE RULES (Per File-Type Group) */}
+            {/* 4. PARSER ENGINE RULES */}
             {tab === 'parser' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">解析引擎规则</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">解析引擎规则</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
                     为不同文件格式分别指定最合适的解析引擎（支持按文件类型自动选择最佳解析方式，失败自动回退）
                   </p>
                 </div>
 
-                <div className="space-y-3">
+                <div className="divide-y divide-[#EAECEF] rounded-lg border border-[#EAECEF] bg-white">
                   {FILE_TYPE_GROUPS.map((grp) => {
                     const curEngine = parserRules.find((r) => r.group === grp.group)?.engine || grp.options[0].value
                     return (
-                      <div
-                        key={grp.group}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#EAECEF] bg-white p-4"
-                      >
+                      <div key={grp.group} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
                         <div>
-                          <div className="text-xs font-semibold text-[#1D2129]">{grp.label}</div>
+                          <div className="font-semibold text-[#1F2329]">{grp.label}</div>
                           <div className="mt-1.5 flex flex-wrap gap-1">
                             {grp.extensions.map((ext) => (
-                              <span
-                                key={ext}
-                                className="rounded bg-[#F2F3F5] px-1.5 py-0.5 font-mono text-[10px] text-[#4E5969]"
-                              >
+                              <Tag key={ext} variant="filled" className="m-0 font-mono text-[10px]">
                                 .{ext}
-                              </span>
+                              </Tag>
                             ))}
                           </div>
                         </div>
-                        <select
+                        <Select
                           id={`kbw-parser-${grp.group}`}
-                          name={`parser_${grp.group}`}
-                          aria-label={`${grp.label}解析引擎`}
                           value={curEngine}
-                          onChange={(e) => updateRuleEngine(grp.group, e.target.value)}
-                          className="h-9 w-72 rounded-lg border border-[#E5E7EB] bg-white px-2.5 text-xs"
-                        >
-                          {grp.options.map((opt) => {
-                            const avail = engineAvailMap[opt.value]
-                            return (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                                {avail === false ? ' [需先配置]' : ''}
-                              </option>
-                            )
-                          })}
-                        </select>
+                          onChange={(val) => updateRuleEngine(grp.group, val)}
+                          className="w-72"
+                          options={grp.options.map((opt) => ({
+                            value: opt.value,
+                            label: `${opt.label}${engineAvailMap[opt.value] === false ? ' [需先配置]' : ''}`,
+                          }))}
+                        />
                       </div>
                     )
                   })}
@@ -973,198 +939,142 @@ export default function KnowledgeBaseWizardModal({
               </div>
             )}
 
-            {/* 5. CHUNKING SETTINGS (4 Strategies + Parent-Child + Contextual + Live Debugger!) */}
+            {/* 5. CHUNKING SETTINGS */}
             {tab === 'chunking' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">分块设置</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">分块设置</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
                     支持智能标题分块、表格/代码块防截断、Small-to-Big 父子分层分块与 Contextual Retrieval 上下文前缀
                   </p>
                 </div>
 
-                <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
+                <div className="space-y-4 rounded-lg bg-[#F8F9FB] p-5">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="kbw-chunk-strategy" className="mb-1 block font-medium text-[#1D2129]">分块策略</label>
-                      <select
+                      <label htmlFor="kbw-chunk-strategy" className="mb-1.5 block font-medium text-[#1F2329]">
+                        分块策略
+                      </label>
+                      <Select
                         id="kbw-chunk-strategy"
-                        name="chunk_strategy"
                         value={chunkStrategy}
-                        onChange={(e) => setChunkStrategy(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
-                      >
-                        <option value="auto">智能自适应（auto · 推荐）</option>
-                        <option value="heading">Markdown 标题层级分块（heading）</option>
-                        <option value="heuristic">语义段落与句末标点分块（heuristic）</option>
-                        <option value="fixed">固定窗口滑动分块（fixed）</option>
-                      </select>
+                        onChange={setChunkStrategy}
+                        className="w-full"
+                        options={[
+                          { value: 'auto', label: '智能自适应（auto · 推荐）' },
+                          { value: 'heading', label: 'Markdown 标题层级分块（heading）' },
+                          { value: 'heuristic', label: '语义段落与句末标点分块（heuristic）' },
+                          { value: 'fixed', label: '固定窗口滑动分块（fixed）' },
+                        ]}
+                      />
                     </div>
-                    <div className="flex items-end gap-4 pb-1">
-                      <label className="inline-flex cursor-pointer items-center gap-1.5">
-                        <input
-                          id="kbw-preserve-tables"
-                          name="preserve_tables"
-                          type="checkbox"
-                          className="h-4 w-4 accent-[#0D9468]"
-                          checked={preserveTables}
-                          onChange={(e) => setPreserveTables(e.target.checked)}
-                        />
+                    <div className="flex items-end gap-5 pb-1">
+                      <Checkbox checked={preserveTables} onChange={(e) => setPreserveTables(e.target.checked)}>
                         表格/代码块防断
-                      </label>
-                      <label className="inline-flex cursor-pointer items-center gap-1.5">
-                        <input
-                          id="kbw-context-prefix"
-                          name="enable_context_prefix"
-                          type="checkbox"
-                          className="h-4 w-4 accent-[#0D9468]"
-                          checked={enableContextPrefix}
-                          onChange={(e) => setEnableContextPrefix(e.target.checked)}
-                        />
+                      </Checkbox>
+                      <Checkbox checked={enableContextPrefix} onChange={(e) => setEnableContextPrefix(e.target.checked)}>
                         上下文前缀增强
-                      </label>
+                      </Checkbox>
                     </div>
                   </div>
 
-                  {/* Parent-Child Hierarchical Toggle */}
-                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
+                  <Divider className="my-2" />
+
+                  <div className="flex items-center justify-between gap-4">
                     <div>
-                      <div className="font-semibold text-[#1D2129]">
+                      <div className="font-semibold text-[#1F2329]">
                         开启父子分层分块（Parent-Child · Small-to-Big）
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[#86909C]">
+                      <div className="mt-0.5 text-[11px] text-[#646A73]">
                         用小字块（{childChunkSize} 字）做高精度向量命中，召回后自动还原完整大父块（{parentChunkSize} 字）给大模型阅读
                       </div>
                     </div>
-                    <input
-                      id="kbw-parent-child"
-                      name="enable_parent_child"
-                      type="checkbox"
-                      className="h-4 w-4 accent-[#0D9468]"
-                      checked={enableParentChild}
-                      onChange={(e) => setEnableParentChild(e.target.checked)}
-                    />
-                  </label>
+                    <Switch checked={enableParentChild} onChange={setEnableParentChild} />
+                  </div>
 
                   {enableParentChild ? (
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="kbw-parent-size" className="mb-1 block font-medium text-[#4E5969]">
-                          父块大小：{parentChunkSize} 字符
-                        </label>
-                        <input
-                          id="kbw-parent-size"
-                          name="parent_chunk_size"
-                          type="range"
-                          min={800}
-                          max={6000}
-                          step={200}
-                          value={parentChunkSize}
-                          onChange={(e) => setParentChunkSize(Number(e.target.value))}
-                          className="w-full accent-[#0D9468]"
-                        />
+                        <div className="mb-1 flex justify-between font-medium text-[#1F2329]">
+                          <span>父块大小</span>
+                          <span className="font-mono text-[#0D9468]">{parentChunkSize} 字符</span>
+                        </div>
+                        <Slider min={800} max={6000} step={200} value={parentChunkSize} onChange={setParentChunkSize} />
                       </div>
                       <div>
-                        <label htmlFor="kbw-child-size" className="mb-1 block font-medium text-[#4E5969]">
-                          子块大小（向量索引）：{childChunkSize} 字符
-                        </label>
-                        <input
-                          id="kbw-child-size"
-                          name="child_chunk_size"
-                          type="range"
-                          min={150}
-                          max={1000}
-                          step={50}
-                          value={childChunkSize}
-                          onChange={(e) => setChildChunkSize(Number(e.target.value))}
-                          className="w-full accent-[#0D9468]"
-                        />
+                        <div className="mb-1 flex justify-between font-medium text-[#1F2329]">
+                          <span>子块大小（向量索引）</span>
+                          <span className="font-mono text-[#0D9468]">{childChunkSize} 字符</span>
+                        </div>
+                        <Slider min={150} max={1000} step={50} value={childChunkSize} onChange={setChildChunkSize} />
                       </div>
                     </div>
                   ) : (
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="kbw-chunk-size" className="mb-1 block font-medium text-[#4E5969]">
-                          分块大小：{chunkSize} 字符
-                        </label>
-                        <input
-                          id="kbw-chunk-size"
-                          name="chunk_size"
-                          type="range"
-                          min={200}
-                          max={3000}
-                          step={50}
-                          value={chunkSize}
-                          onChange={(e) => setChunkSize(Number(e.target.value))}
-                          className="w-full accent-[#0D9468]"
-                        />
+                        <div className="mb-1 flex justify-between font-medium text-[#1F2329]">
+                          <span>分块大小</span>
+                          <span className="font-mono text-[#0D9468]">{chunkSize} 字符</span>
+                        </div>
+                        <Slider min={200} max={3000} step={50} value={chunkSize} onChange={setChunkSize} />
                       </div>
                       <div>
-                        <label htmlFor="kbw-chunk-overlap" className="mb-1 block font-medium text-[#4E5969]">
-                          相邻重叠：{chunkOverlap} 字符
-                        </label>
-                        <input
-                          id="kbw-chunk-overlap"
-                          name="chunk_overlap"
-                          type="range"
-                          min={0}
-                          max={400}
-                          step={20}
-                          value={chunkOverlap}
-                          onChange={(e) => setChunkOverlap(Number(e.target.value))}
-                          className="w-full accent-[#0D9468]"
-                        />
+                        <div className="mb-1 flex justify-between font-medium text-[#1F2329]">
+                          <span>相邻重叠</span>
+                          <span className="font-mono text-[#0D9468]">{chunkOverlap} 字符</span>
+                        </div>
+                        <Slider min={0} max={400} step={20} value={chunkOverlap} onChange={setChunkOverlap} />
                       </div>
                     </div>
                   )}
                 </div>
 
                 {/* Live Interactive Chunking Debugger */}
-                <div className="space-y-2.5 rounded-xl border border-[#EAECEF] bg-white p-4 text-xs">
+                <div className="space-y-2.5 rounded-lg border border-[#EAECEF] bg-white p-4">
                   <div className="flex items-center justify-between">
-                    <label htmlFor="kbw-preview-sample" className="font-semibold text-[#1D2129]">实时分块效果调试器</label>
-                    <button
-                      type="button"
-                      disabled={previewing}
+                    <label htmlFor="kbw-preview-sample" className="font-semibold text-[#1F2329]">
+                      实时分块效果调试器
+                    </label>
+                    <Button
+                      size="small"
+                      type="primary"
+                      loading={previewing}
+                      icon={<Play className="h-3 w-3" />}
                       onClick={runChunkPreview}
-                      className="inline-flex h-7 items-center gap-1 rounded-lg bg-[#0D9468] px-3 text-[11px] font-medium text-white hover:bg-[#0B7A56]"
                     >
-                      <Play className="h-3 w-3" />
                       {previewing ? '预览中...' : '实时试切'}
-                    </button>
+                    </Button>
                   </div>
-                  <textarea
+                  <Input.TextArea
                     id="kbw-preview-sample"
                     name="preview_sample"
                     rows={4}
                     value={previewSample}
                     onChange={(e) => setPreviewSample(e.target.value)}
-                    className="w-full rounded-lg border border-[#E5E7EB] p-2.5 font-mono text-[11px]"
+                    className="font-mono text-[11px]"
                   />
                   {previewUnits.length > 0 && (
                     <div className="max-h-48 space-y-2 overflow-y-auto pt-1">
                       {previewUnits.map((u, idx) => (
                         <div
                           key={idx}
-                          className={`rounded-lg border p-2.5 text-[11px] ${
+                          className={`rounded-md border p-2.5 text-[11px] ${
                             u.chunk_type === 'parent'
-                              ? 'border-[#0D9468]/40 bg-[#F2FBF6]'
+                              ? 'border-[#C5E6D8] bg-[#F2FBF6]'
                               : u.chunk_type === 'child'
-                                ? 'ml-4 border-[#EAECEF] bg-[#FAFAFA]'
-                                : 'border-[#EAECEF] bg-[#FAFAFA]'
+                                ? 'ml-4 border-[#EAECEF] bg-[#F8F9FB]'
+                                : 'border-[#EAECEF] bg-[#F8F9FB]'
                           }`}
                         >
-                          <div className="mb-1 flex items-center gap-2 text-[10px] text-[#64748B]">
-                            <span className="rounded bg-white px-1.5 py-0.5 font-mono font-semibold text-[#1D2129]">
+                          <div className="mb-1 flex items-center gap-2 text-[10.5px] text-[#646A73]">
+                            <Tag variant="filled" className="m-0 font-mono text-[10px]">
                               #{idx + 1} · {u.chunk_type || 'text'}
-                            </span>
+                            </Tag>
                             {u.heading_path && <span className="truncate">{u.heading_path}</span>}
                             <span className="ml-auto font-mono">{(u.content || '').length} 字</span>
                           </div>
-                          {u.context_header && (
-                            <div className="mb-1 text-[10px] text-[#0B7A56]">{u.context_header}</div>
-                          )}
-                          <div className="line-clamp-3 whitespace-pre-wrap text-[#1D2129]">{u.content}</div>
+                          {u.context_header && <div className="mb-1 text-[10.5px] text-[#0B7A56]">{u.context_header}</div>}
+                          <div className="line-clamp-3 whitespace-pre-wrap text-[#1F2329]">{u.content}</div>
                         </div>
                       ))}
                     </div>
@@ -1173,91 +1083,85 @@ export default function KnowledgeBaseWizardModal({
               </div>
             )}
 
-            {/* 6. IMAGE PROCESSING (VLM Multimodal Caption + OCR) */}
+            {/* 6. IMAGE PROCESSING */}
             {tab === 'image' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">图像处理（多模态 VLM 识图与 OCR）</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">图像处理（多模态 VLM 识图与 OCR）</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
                     自动提取上传图片及 PDF/Word/PPT 内嵌插图并归档至对象存储，调用视觉 VLM 模型生成语义描述与 OCR 文字一并入库检索
                   </p>
                 </div>
 
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-4 py-3.5">
+                <div className="flex items-center justify-between rounded-lg border border-[#EAECEF] bg-white px-4 py-3">
                   <div>
-                    <div className="text-xs font-semibold text-[#1D2129]">启用文档插图与独立图片 VLM 多模态解析</div>
-                    <div className="mt-0.5 text-[11px] text-[#86909C]">
+                    <div className="font-semibold text-[#1F2329]">启用文档插图与独立图片 VLM 多模态解析</div>
+                    <div className="mt-0.5 text-[11px] text-[#646A73]">
                       让员工可以直接用文字搜到 PDF 财报图表、系统架构图与截图里的关键信息
                     </div>
                   </div>
-                  <input
-                    id="kbw-img-enabled"
-                    name="img_enabled"
-                    type="checkbox"
-                    className="h-4 w-4 accent-[#0D9468]"
-                    checked={imgEnabled}
-                    onChange={(e) => setImgEnabled(e.target.checked)}
-                  />
-                </label>
+                  <Switch checked={imgEnabled} onChange={setImgEnabled} />
+                </div>
 
                 {imgEnabled && (
-                  <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
+                  <div className="space-y-4 rounded-lg bg-[#F8F9FB] p-5">
                     <div>
-                      <label htmlFor="kbw-img-pipeline" className="mb-1 block font-medium text-[#1D2129]">视觉处理管线</label>
-                      <select
+                      <label htmlFor="kbw-img-pipeline" className="mb-1.5 block font-medium text-[#1F2329]">
+                        视觉处理管线
+                      </label>
+                      <Select
                         id="kbw-img-pipeline"
-                        name="img_pipeline"
                         value={imgPipeline}
-                        onChange={(e) => setImgPipeline(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
-                      >
-                        <option value="smart_vlm_ocr">智能双路（VLM 图表语义理解 + 结构化 OCR 提取 · 推荐）</option>
-                        <option value="vlm_caption">快速视觉摘要（仅生成图片语义描述）</option>
-                        <option value="ocr_only">纯文字提取（逐字 OCR 扫描件/表格）</option>
-                      </select>
+                        onChange={setImgPipeline}
+                        className="w-full"
+                        options={[
+                          { value: 'smart_vlm_ocr', label: '智能双路（VLM 图表语义理解 + 结构化 OCR 提取 · 推荐）' },
+                          { value: 'vlm_caption', label: '快速视觉摘要（仅生成图片语义描述）' },
+                          { value: 'ocr_only', label: '纯文字提取（逐字 OCR 扫描件/表格）' },
+                        ]}
+                      />
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="kbw-vlm-model" className="mb-1 block font-medium text-[#1D2129]">视觉模型 (VLM)</label>
-                        <select
+                        <label htmlFor="kbw-vlm-model" className="mb-1.5 block font-medium text-[#1F2329]">
+                          视觉模型 (VLM)
+                        </label>
+                        <Select
                           id="kbw-vlm-model"
-                          name="vlm_model_id"
                           value={vlmModelId}
-                          onChange={(e) => setVlmModelId(e.target.value)}
-                          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
-                        >
-                          <option value="">自动匹配已配置的视觉 VLM 模型</option>
-                          {vlmModels.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name} ({m.model_id})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setVlmModelId}
+                          className="w-full"
+                          options={[
+                            { value: '', label: '自动匹配已配置的视觉 VLM 模型' },
+                            ...vlmModels.map((m) => ({ value: m.id, label: `${m.name} (${m.model_id})` })),
+                          ]}
+                        />
                       </div>
                       <div>
-                        <label htmlFor="kbw-img-max" className="mb-1 block font-medium text-[#1D2129]">单文档最多解析插图数</label>
-                        <input
+                        <label htmlFor="kbw-img-max" className="mb-1.5 block font-medium text-[#1F2329]">
+                          单文档最多解析插图数
+                        </label>
+                        <InputNumber
                           id="kbw-img-max"
-                          name="img_max_per_doc"
-                          type="number"
                           min={1}
                           max={50}
                           value={imgMaxPerDoc}
-                          onChange={(e) => setImgMaxPerDoc(Number(e.target.value) || 12)}
-                          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 font-mono"
+                          onChange={(val) => setImgMaxPerDoc(Number(val) || 12)}
+                          className="w-full font-mono"
                         />
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="kbw-img-prompt" className="mb-1 block font-medium text-[#1D2129]">自定义识图提示词（可选）</label>
-                      <textarea
+                      <label htmlFor="kbw-img-prompt" className="mb-1.5 block font-medium text-[#1F2329]">
+                        自定义识图提示词（可选）
+                      </label>
+                      <Input.TextArea
                         id="kbw-img-prompt"
                         name="img_custom_prompt"
                         rows={2}
                         value={imgCustomPrompt}
                         onChange={(e) => setImgCustomPrompt(e.target.value)}
                         placeholder="例如：重点提取财务报表中的年份、营收数字和同比增速"
-                        className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2.5 text-xs"
                       />
                     </div>
                   </div>
@@ -1265,77 +1169,71 @@ export default function KnowledgeBaseWizardModal({
               </div>
             )}
 
-            {/* 7. AUDIO PROCESSING (ASR) */}
+            {/* 7. AUDIO PROCESSING */}
             {tab === 'audio' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">音频处理（语音转写 ASR）</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">音频处理（语音转写 ASR）</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
                     上传会议录音（.mp3 / .wav / .m4a / .flac）后自动调用 Whisper / SenseVoice 兼容接口转写为 Markdown 并入库检索
                   </p>
                 </div>
 
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-4 py-3.5">
+                <div className="flex items-center justify-between rounded-lg border border-[#EAECEF] bg-white px-4 py-3">
                   <div>
-                    <div className="text-xs font-semibold text-[#1D2129]">启用音频自动转写入库</div>
-                    <div className="mt-0.5 text-[11px] text-[#86909C]">
+                    <div className="font-semibold text-[#1F2329]">启用音频自动转写入库</div>
+                    <div className="mt-0.5 text-[11px] text-[#646A73]">
                       需先在「设置 → 模型管理 → 语音」添加 Whisper / SenseVoice 兼容模型
                     </div>
                   </div>
-                  <input
-                    id="kbw-audio-enabled"
-                    name="audio_enabled"
-                    type="checkbox"
-                    className="h-4 w-4 accent-[#0D9468]"
-                    checked={audioEnabled}
-                    onChange={(e) => setAudioEnabled(e.target.checked)}
-                  />
-                </label>
+                  <Switch checked={audioEnabled} onChange={setAudioEnabled} />
+                </div>
 
                 {audioEnabled && (
-                  <div className="space-y-3.5 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
+                  <div className="space-y-3.5 rounded-lg bg-[#F8F9FB] p-5">
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div>
-                        <label htmlFor="kbw-asr-model" className="mb-1 block font-medium text-[#1D2129]">语音识别模型 (ASR)</label>
-                        <select
+                        <label htmlFor="kbw-asr-model" className="mb-1.5 block font-medium text-[#1F2329]">
+                          语音识别模型 (ASR)
+                        </label>
+                        <Select
                           id="kbw-asr-model"
-                          name="asr_model_id"
                           value={asrModelId}
-                          onChange={(e) => setAsrModelId(e.target.value)}
-                          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
-                        >
-                          <option value="">自动使用默认语音模型</option>
-                          {audioModels.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name} ({m.model_id})
-                            </option>
-                          ))}
-                        </select>
+                          onChange={setAsrModelId}
+                          className="w-full"
+                          options={[
+                            { value: '', label: '自动使用默认语音模型' },
+                            ...audioModels.map((m) => ({ value: m.id, label: `${m.name} (${m.model_id})` })),
+                          ]}
+                        />
                       </div>
                       <div>
-                        <label htmlFor="kbw-audio-lang" className="mb-1 block font-medium text-[#1D2129]">识别语种</label>
-                        <select
+                        <label htmlFor="kbw-audio-lang" className="mb-1.5 block font-medium text-[#1F2329]">
+                          识别语种
+                        </label>
+                        <Select
                           id="kbw-audio-lang"
-                          name="audio_lang"
                           value={audioLang}
-                          onChange={(e) => setAudioLang(e.target.value)}
-                          className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
-                        >
-                          <option value="zh">中文（zh）</option>
-                          <option value="en">英文（en）</option>
-                          <option value="">自动检测</option>
-                        </select>
+                          onChange={setAudioLang}
+                          className="w-full"
+                          options={[
+                            { value: 'zh', label: '中文（zh）' },
+                            { value: 'en', label: '英文（en）' },
+                            { value: '', label: '自动检测' },
+                          ]}
+                        />
                       </div>
                     </div>
                     <div>
-                      <label htmlFor="kbw-audio-prompt" className="mb-1 block font-medium text-[#1D2129]">专业热词提示（可选）</label>
-                      <input
+                      <label htmlFor="kbw-audio-prompt" className="mb-1.5 block font-medium text-[#1F2329]">
+                        专业热词提示（可选）
+                      </label>
+                      <Input
                         id="kbw-audio-prompt"
                         name="audio_prompt"
                         value={audioPrompt}
                         onChange={(e) => setAudioPrompt(e.target.value)}
                         placeholder="例如：CorpDock、企坞、Eino、RustFS、差旅报销"
-                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-3"
                       />
                     </div>
                   </div>
@@ -1343,204 +1241,178 @@ export default function KnowledgeBaseWizardModal({
               </div>
             )}
 
-            {/* 8. KNOWLEDGE GRAPH (Customizable Entity & Relation Tags + AI Recommend!) */}
+            {/* 8. KNOWLEDGE GRAPH */}
             {tab === 'graph' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-base font-semibold text-[#1D2129]">知识图谱</h3>
-                    <p className="mt-0.5 text-xs text-[#86909C]">
-                      自定义企业领域实体与关系类型，支持文档上传自动构图及 PG17 多跳关联推理 跨文档多跳推理
+                    <h3 className="m-0 text-base font-semibold text-[#1F2329]">知识图谱</h3>
+                    <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
+                      自定义企业领域实体与关系类型，支持文档上传自动构图及 PG17 多跳关联推理跨文档多跳推理
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={recommendingTags}
+                  <Button
+                    size="small"
+                    loading={recommendingTags}
+                    icon={<Sparkles className="h-3.5 w-3.5" />}
                     onClick={recommendGraphTags}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#0D9468]/50 bg-[#F2FBF6] px-3 text-xs font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
                     {recommendingTags ? 'AI 推荐中...' : 'AI 推荐领域标签'}
-                  </button>
+                  </Button>
                 </div>
 
-                <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#EAECEF] bg-white px-4 py-3">
+                <div className="flex items-center justify-between rounded-lg border border-[#EAECEF] bg-white px-4 py-3">
                   <div>
-                    <div className="text-xs font-semibold text-[#1D2129]">启用知识图谱抽取与 多跳关联推理</div>
-                    <div className="mt-0.5 text-[11px] text-[#86909C]">
+                    <div className="font-semibold text-[#1F2329]">启用知识图谱抽取与多跳关联推理</div>
+                    <div className="mt-0.5 text-[11px] text-[#646A73]">
                       检索时自动沿实体关系多跳扩展，召回跨文档隐性关联切片
                     </div>
                   </div>
-                  <input
-                    id="kbw-graph-enabled"
-                    name="graph_enabled"
-                    type="checkbox"
-                    className="h-4 w-4 accent-[#0D9468]"
-                    checked={graphEnabled}
-                    onChange={(e) => setGraphEnabled(e.target.checked)}
-                  />
-                </label>
+                  <Switch checked={graphEnabled} onChange={setGraphEnabled} />
+                </div>
 
                 {graphEnabled && (
-                  <div className="space-y-4 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
+                  <div className="space-y-4 rounded-lg bg-[#F8F9FB] p-5">
                     <div className="grid gap-3 sm:grid-cols-3">
                       <div>
-                        <label htmlFor="kbw-graph-mode" className="mb-1 block font-medium text-[#4E5969]">抽取方式</label>
-                        <select
+                        <label htmlFor="kbw-graph-mode" className="mb-1.5 block font-medium text-[#1F2329]">
+                          抽取方式
+                        </label>
+                        <Select
                           id="kbw-graph-mode"
-                          name="graph_mode"
                           value={graphMode}
-                          onChange={(e) => setGraphMode(e.target.value)}
-                          className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2"
-                        >
-                          <option value="llm">LLM 深度实体关系抽取</option>
-                          <option value="rule">离线规则抽取（零 Token）</option>
-                        </select>
+                          onChange={setGraphMode}
+                          className="w-full"
+                          options={[
+                            { value: 'llm', label: 'LLM 深度实体关系抽取' },
+                            { value: 'rule', label: '离线规则抽取（零 Token）' },
+                          ]}
+                        />
                       </div>
                       <div>
-                        <label htmlFor="kbw-graph-hops" className="mb-1 block font-medium text-[#4E5969]">多跳深度</label>
-                        <select
+                        <label htmlFor="kbw-graph-hops" className="mb-1.5 block font-medium text-[#1F2329]">
+                          多跳深度
+                        </label>
+                        <Select
                           id="kbw-graph-hops"
-                          name="graph_max_hops"
                           value={graphMaxHops}
-                          onChange={(e) => setGraphMaxHops(Number(e.target.value))}
-                          className="h-8 w-full rounded-lg border border-[#E5E7EB] bg-white px-2"
-                        >
-                          <option value={1}>1-Hop</option>
-                          <option value={2}>2-Hop（推荐）</option>
-                        </select>
+                          onChange={(val) => setGraphMaxHops(Number(val))}
+                          className="w-full"
+                          options={[
+                            { value: 1, label: '1-Hop' },
+                            { value: 2, label: '2-Hop（推荐）' },
+                          ]}
+                        />
                       </div>
-                      <div className="flex flex-col justify-end gap-1.5 pb-1">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5">
-                          <input
-                            id="kbw-graph-auto-extract"
-                            name="graph_auto_extract"
-                            type="checkbox"
-                            className="accent-[#0D9468]"
-                            checked={graphAutoExtract}
-                            onChange={(e) => setGraphAutoExtract(e.target.checked)}
-                          />
+                      <div className="flex flex-col justify-end gap-1.5 pb-0.5">
+                        <Checkbox checked={graphAutoExtract} onChange={(e) => setGraphAutoExtract(e.target.checked)}>
                           上传文档自动构图
-                        </label>
-                        <label className="inline-flex cursor-pointer items-center gap-1.5">
-                          <input
-                            id="kbw-graph-auto-fuse"
-                            name="graph_auto_fuse"
-                            type="checkbox"
-                            className="accent-[#0D9468]"
-                            checked={graphAutoFuse}
-                            onChange={(e) => setGraphAutoFuse(e.target.checked)}
-                          />
+                        </Checkbox>
+                        <Checkbox checked={graphAutoFuse} onChange={(e) => setGraphAutoFuse(e.target.checked)}>
                           自动融合进 RRF 检索
-                        </label>
+                        </Checkbox>
                       </div>
                     </div>
 
-                    {/* Entity Type Tags */}
                     <div>
-                      <label htmlFor="kbw-new-entity-tag" className="mb-1.5 block font-medium text-[#1D2129]">实体类型标签</label>
-                      <div className="flex flex-wrap gap-1.5">
+                      <label htmlFor="kbw-new-entity-tag" className="mb-1.5 block font-medium text-[#1F2329]">
+                        实体类型标签
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {entityTypes.map((tag) => (
-                          <span
+                          <Tag
                             key={tag}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#0D9468]/30 bg-white px-2 py-0.5 text-[11px] text-[#1D2129]"
+                            closable
+                            onClose={() => setEntityTypes((prev) => prev.filter((x) => x !== tag))}
+                            className="m-0 bg-white"
                           >
                             {tag}
-                            <button
-                              type="button"
-                              aria-label={`移除实体类型 ${tag}`}
-                              onClick={() => setEntityTypes((prev) => prev.filter((x) => x !== tag))}
-                              className="text-[#9CA3AF] hover:text-rose-500"
-                            >
-                              ×
-                            </button>
-                          </span>
+                          </Tag>
                         ))}
-                        <div className="inline-flex items-center gap-1">
-                          <input
+                        <Space.Compact size="small">
+                          <Input
                             id="kbw-new-entity-tag"
                             name="new_entity_tag"
                             value={newEntityTag}
                             onChange={(e) => setNewEntityTag(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter' && newEntityTag.trim()) {
-                                e.preventDefault()
-                                if (!entityTypes.includes(newEntityTag.trim())) {
-                                  setEntityTypes([...entityTypes, newEntityTag.trim()])
-                                }
+                            onPressEnter={() => {
+                              if (newEntityTag.trim() && !entityTypes.includes(newEntityTag.trim())) {
+                                setEntityTypes([...entityTypes, newEntityTag.trim()])
                                 setNewEntityTag('')
                               }
                             }}
-                            placeholder="+ 添加实体类型"
-                            className="h-6 w-28 rounded-md border border-dashed border-[#D1D5DB] bg-white px-2 text-[11px]"
+                            placeholder="添加实体类型"
+                            className="w-28"
                           />
-                          <button
-                            type="button"
+                          <Button
                             aria-label="添加实体类型"
+                            icon={<Plus className="h-3 w-3" />}
                             onClick={() => {
                               if (newEntityTag.trim() && !entityTypes.includes(newEntityTag.trim())) {
                                 setEntityTypes([...entityTypes, newEntityTag.trim()])
                                 setNewEntityTag('')
                               }
                             }}
-                            className="rounded-md bg-white p-1 text-[#0D9468] hover:bg-[#EEF7F3]"
-                          >
-                            <Plus className="h-3 w-3" />
-                          </button>
-                        </div>
+                          />
+                        </Space.Compact>
                       </div>
                     </div>
 
-                    {/* Relation Type Tags */}
                     <div>
-                      <label htmlFor="kbw-new-rel-tag" className="mb-1.5 block font-medium text-[#1D2129]">关系类型标签</label>
-                      <div className="flex flex-wrap gap-1.5">
+                      <label htmlFor="kbw-new-rel-tag" className="mb-1.5 block font-medium text-[#1F2329]">
+                        关系类型标签
+                      </label>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {relationTypes.map((tag) => (
-                          <span
+                          <Tag
                             key={tag}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#0D9468]/30 bg-white px-2 py-0.5 text-[11px] text-[#1D2129]"
+                            closable
+                            onClose={() => setRelationTypes((prev) => prev.filter((x) => x !== tag))}
+                            className="m-0 bg-white"
                           >
                             {tag}
-                            <button
-                              type="button"
-                              aria-label={`移除关系类型 ${tag}`}
-                              onClick={() => setRelationTypes((prev) => prev.filter((x) => x !== tag))}
-                              className="text-[#9CA3AF] hover:text-rose-500"
-                            >
-                              ×
-                            </button>
-                          </span>
+                          </Tag>
                         ))}
-                        <input
-                          id="kbw-new-rel-tag"
-                          name="new_rel_tag"
-                          value={newRelTag}
-                          onChange={(e) => setNewRelTag(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && newRelTag.trim()) {
-                              e.preventDefault()
-                              if (!relationTypes.includes(newRelTag.trim())) {
+                        <Space.Compact size="small">
+                          <Input
+                            id="kbw-new-rel-tag"
+                            name="new_rel_tag"
+                            value={newRelTag}
+                            onChange={(e) => setNewRelTag(e.target.value)}
+                            onPressEnter={() => {
+                              if (newRelTag.trim() && !relationTypes.includes(newRelTag.trim())) {
                                 setRelationTypes([...relationTypes, newRelTag.trim()])
+                                setNewRelTag('')
                               }
-                              setNewRelTag('')
-                            }
-                          }}
-                          placeholder="+ 添加关系类型"
-                          className="h-6 w-28 rounded-md border border-dashed border-[#D1D5DB] bg-white px-2 text-[11px]"
-                        />
+                            }}
+                            placeholder="添加关系类型"
+                            className="w-28"
+                          />
+                          <Button
+                            aria-label="添加关系类型"
+                            icon={<Plus className="h-3 w-3" />}
+                            onClick={() => {
+                              if (newRelTag.trim() && !relationTypes.includes(newRelTag.trim())) {
+                                setRelationTypes([...relationTypes, newRelTag.trim()])
+                                setNewRelTag('')
+                              }
+                            }}
+                          />
+                        </Space.Compact>
                       </div>
                     </div>
 
                     <div>
-                      <label htmlFor="kbw-graph-instructions" className="mb-1 block font-medium text-[#1D2129]">自定义抽取指导（可选）</label>
-                      <textarea
+                      <label htmlFor="kbw-graph-instructions" className="mb-1.5 block font-medium text-[#1F2329]">
+                        自定义抽取指导（可选）
+                      </label>
+                      <Input.TextArea
                         id="kbw-graph-instructions"
                         name="graph_instructions"
                         rows={2}
                         value={graphInstructions}
                         onChange={(e) => setGraphInstructions(e.target.value)}
                         placeholder="例如：重点抽取合同甲方/乙方、付款节点金额、违约金比例及审批负责人"
-                        className="w-full rounded-lg border border-[#E5E7EB] bg-white p-2.5 text-xs"
                       />
                     </div>
                   </div>
@@ -1548,149 +1420,127 @@ export default function KnowledgeBaseWizardModal({
               </div>
             )}
 
-            {/* 9. ADVANCED SETTINGS (Question Gen + HyDE + Pluggable 3-Mode Rerank + Wiki Boost!) */}
+            {/* 9. ADVANCED SETTINGS */}
             {tab === 'advanced' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">高级检索与召回增强</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">
-                    组合 2026 主流开源 RAG 增强技术——全链路可插拔，哪块效果不满意直接一键切换
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">高级检索与召回增强</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
+                    组合主流开源 RAG 增强技术——全链路可插拔，按需开关
                   </p>
                 </div>
 
-                <div className="space-y-3 rounded-xl border border-[#EAECEF] bg-[#FAFAFA] p-5 text-xs">
-                  {/* Composite Reranker Mode */}
+                <div className="space-y-4 rounded-lg bg-[#F8F9FB] p-5">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <label htmlFor="kbw-rerank-mode" className="mb-1 block font-semibold text-[#1D2129]">可插拔 Rerank 精排模式</label>
-                      <select
+                      <label htmlFor="kbw-rerank-mode" className="mb-1.5 block font-semibold text-[#1F2329]">
+                        可插拔 Rerank 精排模式
+                      </label>
+                      <Select
                         id="kbw-rerank-mode"
-                        name="rerank_mode"
                         value={rerankMode}
-                        onChange={(e) => setRerankMode(e.target.value)}
-                        className="h-9 w-full rounded-lg border border-[#E5E7EB] bg-white px-2.5"
-                      >
-                        <option value="auto">智能自适应（优先远程 Cross-Encoder → 本地复合兜底）</option>
-                        <option value="remote">远程 Cross-Encoder（BGE-Reranker / Qwen3 / Jina）</option>
-                        <option value="llm">零外部服务 LLM Listwise 精排（用对话模型重排）</option>
-                        <option value="local">零延迟本地复合重排（中文 Bigram + 精确词覆盖）</option>
-                        <option value="off">关闭 Rerank（仅用 RRF 融合排序）</option>
-                      </select>
+                        onChange={setRerankMode}
+                        className="w-full"
+                        options={[
+                          { value: 'auto', label: '智能自适应（优先远程 Cross-Encoder → 本地兜底）' },
+                          { value: 'remote', label: '远程 Cross-Encoder（BGE-Reranker / Qwen3 / Jina）' },
+                          { value: 'llm', label: '零外部服务 LLM Listwise 精排' },
+                          { value: 'local', label: '零延迟本地复合重排（中文 Bigram + 精确词覆盖）' },
+                          { value: 'off', label: '关闭 Rerank（仅用 RRF 融合排序）' },
+                        ]}
+                      />
                     </div>
                     <div>
-                      <label htmlFor="kbw-wiki-boost" className="mb-1 block font-semibold text-[#1D2129]">
-                        Wiki 活文档加权系数：{wikiBoost.toFixed(1)}x
-                      </label>
-                      <input
-                        id="kbw-wiki-boost"
-                        name="wiki_boost_factor"
-                        type="range"
-                        min={1.0}
-                        max={2.0}
-                        step={0.1}
-                        value={wikiBoost}
-                        onChange={(e) => setWikiBoost(parseFloat(e.target.value))}
-                        className="mt-2 w-full accent-[#0D9468]"
-                      />
+                      <div className="mb-1 flex justify-between font-semibold text-[#1F2329]">
+                        <span>Wiki 活文档加权系数</span>
+                        <span className="font-mono text-[#0D9468]">{wikiBoost.toFixed(1)}x</span>
+                      </div>
+                      <Slider min={1.0} max={2.0} step={0.1} value={wikiBoost} onChange={setWikiBoost} />
                     </div>
                   </div>
 
-                  {/* Toggle switches */}
-                  {[
-                    {
-                      key: 'enable_hyde',
-                      checked: enableHyDE,
-                      onChange: setEnableHyDE,
-                      title: 'HyDE 假想文档检索增强',
-                      desc: '面对模糊短问句时，先生成一段假想答案再做向量检索，大幅提升概念型问题召回率',
-                    },
-                    {
-                      key: 'enable_parent_resolve',
-                      checked: enableParentResolve,
-                      onChange: setEnableParentResolve,
-                      title: '父子切片自动回溯（Small-to-Big）',
-                      desc: '命中细粒度子块/问句块后自动还原完整父章节上下文给智能体推理',
-                    },
-                    {
-                      key: 'enable_query_expansion',
-                      checked: enableQueryExpansion,
-                      onChange: setEnableQueryExpansion,
-                      title: '低召回多词查询扩展',
-                      desc: '初筛命中不足时自动拆词并行补搜，避免长中文问句漏召回',
-                    },
-                    {
-                      key: 'enable_neighbor_expand',
-                      checked: enableNeighborExpand,
-                      onChange: setEnableNeighborExpand,
-                      title: '命中片段自动携带 ±1 邻域上下文',
-                      desc: '防止跨段落表格或条件条款断章取义',
-                    },
-                  ].map((sw) => (
-                    <label
-                      key={sw.key}
-                      className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-[#EAECEF] bg-white px-4 py-2.5"
-                    >
-                      <div>
-                        <div className="font-medium text-[#1D2129]">{sw.title}</div>
-                        <div className="mt-0.5 text-[11px] text-[#86909C]">{sw.desc}</div>
-                      </div>
-                      <input
-                        id={`kbw-adv-${sw.key}`}
-                        name={sw.key}
-                        type="checkbox"
-                        className="h-4 w-4 accent-[#0D9468]"
-                        checked={sw.checked}
-                        onChange={(e) => sw.onChange(e.target.checked)}
-                      />
-                    </label>
-                  ))}
-
-                  {/* Synthetic Question Generation */}
-                  <div className="rounded-xl border border-[#EAECEF] bg-white p-3.5">
-                    <label className="flex cursor-pointer items-center justify-between">
-                      <div>
-                        <div className="font-semibold text-[#1D2129]">文档入库自动生成模拟提问（Question Generation）</div>
-                        <div className="mt-0.5 text-[11px] text-[#86909C]">
-                          为每个核心章节自动生成 1~5 个员工口语高频提问并建立独立问句向量索引
-                        </div>
-                      </div>
-                      <input
-                        id="kbw-question-gen"
-                        name="enable_question_gen"
-                        type="checkbox"
-                        className="h-4 w-4 accent-[#0D9468]"
-                        checked={enableQuestionGen}
-                        onChange={(e) => setEnableQuestionGen(e.target.checked)}
-                      />
-                    </label>
-                    {enableQuestionGen && (
-                      <div className="mt-3 grid gap-3 border-t border-[#F2F3F5] pt-3 sm:grid-cols-3">
+                  <div className="divide-y divide-[#EAECEF] rounded-lg border border-[#EAECEF] bg-white">
+                    {[
+                      {
+                        key: 'enable_hyde',
+                        checked: enableHyDE,
+                        onChange: setEnableHyDE,
+                        title: 'HyDE 假想文档检索增强',
+                        desc: '面对模糊短问句时，先生成一段假想答案再做向量检索，大幅提升概念型问题召回率',
+                      },
+                      {
+                        key: 'enable_parent_resolve',
+                        checked: enableParentResolve,
+                        onChange: setEnableParentResolve,
+                        title: '父子切片自动回溯（Small-to-Big）',
+                        desc: '命中细粒度子块/问句块后自动还原完整父章节上下文给智能体推理',
+                      },
+                      {
+                        key: 'enable_query_expansion',
+                        checked: enableQueryExpansion,
+                        onChange: setEnableQueryExpansion,
+                        title: '低召回多词查询扩展',
+                        desc: '初筛命中不足时自动拆词并行补搜，避免长中文问句漏召回',
+                      },
+                      {
+                        key: 'enable_neighbor_expand',
+                        checked: enableNeighborExpand,
+                        onChange: setEnableNeighborExpand,
+                        title: '命中片段自动携带 ±1 邻域上下文',
+                        desc: '防止跨段落表格或条件条款断章取义',
+                      },
+                    ].map((sw) => (
+                      <div key={sw.key} className="flex items-center justify-between gap-4 px-4 py-3">
                         <div>
-                          <label htmlFor="kbw-question-count" className="mb-1 block text-[11px] text-[#4E5969]">每段生成问题数</label>
-                          <input
-                            id="kbw-question-count"
-                            name="question_count"
-                            type="number"
-                            min={1}
-                            max={10}
-                            value={questionCount}
-                            onChange={(e) => setQuestionCount(Number(e.target.value) || 3)}
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5 font-mono"
-                          />
+                          <div className="font-medium text-[#1F2329]">{sw.title}</div>
+                          <div className="mt-0.5 text-[11px] text-[#646A73]">{sw.desc}</div>
                         </div>
-                        <div className="sm:col-span-2">
-                          <label htmlFor="kbw-question-instr" className="mb-1 block text-[11px] text-[#4E5969]">面向受众/生成提示（可选）</label>
-                          <input
-                            id="kbw-question-instr"
-                            name="question_instructions"
-                            value={questionInstr}
-                            onChange={(e) => setQuestionInstr(e.target.value)}
-                            placeholder="例如：面向销售与财务同事，侧重报销上限与审批人"
-                            className="h-8 w-full rounded-lg border border-[#E5E7EB] px-2.5"
-                          />
-                        </div>
+                        <Switch checked={sw.checked} onChange={sw.onChange} />
                       </div>
-                    )}
+                    ))}
+
+                    <div className="px-4 py-3">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <div className="font-medium text-[#1F2329]">文档入库自动生成模拟提问（Question Generation）</div>
+                          <div className="mt-0.5 text-[11px] text-[#646A73]">
+                            为每个核心章节自动生成 1~5 个员工口语高频提问并建立独立问句向量索引
+                          </div>
+                        </div>
+                        <Switch checked={enableQuestionGen} onChange={setEnableQuestionGen} />
+                      </div>
+                      {enableQuestionGen && (
+                        <div className="mt-3 grid gap-3 border-t border-[#F0F1F3] pt-3 sm:grid-cols-3">
+                          <div>
+                            <label htmlFor="kbw-question-count" className="mb-1 block text-[11px] text-[#646A73]">
+                              每段生成问题数
+                            </label>
+                            <InputNumber
+                              id="kbw-question-count"
+                              min={1}
+                              max={10}
+                              value={questionCount}
+                              onChange={(val) => setQuestionCount(Number(val) || 3)}
+                              className="w-full font-mono"
+                              size="small"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label htmlFor="kbw-question-instr" className="mb-1 block text-[11px] text-[#646A73]">
+                              面向受众/生成提示（可选）
+                            </label>
+                            <Input
+                              id="kbw-question-instr"
+                              size="small"
+                              name="question_instructions"
+                              value={questionInstr}
+                              onChange={(e) => setQuestionInstr(e.target.value)}
+                              placeholder="例如：面向销售与财务同事，侧重报销上限与审批人"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1698,50 +1548,45 @@ export default function KnowledgeBaseWizardModal({
 
             {/* 10. STORAGE ENGINE */}
             {tab === 'storage' && (
-              <div className="space-y-4">
+              <div className="space-y-4 text-xs">
                 <div>
-                  <h3 className="text-base font-semibold text-[#1D2129]">存储引擎</h3>
-                  <p className="mt-0.5 text-xs text-[#86909C]">
+                  <h3 className="m-0 text-base font-semibold text-[#1F2329]">存储引擎</h3>
+                  <p className="mt-0.5 mb-0 text-xs text-[#646A73]">
                     该知识库上传的原始文档与解析提取的内嵌图片将自动归档至平台激活的 S3 兼容对象存储
                   </p>
                 </div>
-                <div className="rounded-xl border border-[#0D9468]/40 bg-[#F2FBF6] p-4 text-xs">
-                  <div className="flex items-center gap-2 font-semibold text-[#1D2129]">
-                    <HardDrive className="h-4 w-4 text-[#0D9468]" />
-                    当前激活存储：{storageDriver}
-                  </div>
-                  <div className="mt-2 space-y-1 font-mono text-[11px] text-[#4E5969]">
-                    <div>原文件归档路径：kb-docs/{initialKB?.id || '<kb-id>'}/</div>
-                    <div>文档插图归档路径：kb-images/&lt;batch-id&gt;/</div>
-                  </div>
-                  <p className="mt-2 text-[11px] text-[#64748B]">
-                    如需切换至阿里云 OSS / 腾讯云 COS / AWS S3 或执行全量数据迁移，请前往「设置 → 存储引擎」。
-                  </p>
-                </div>
+                <Alert
+                  type="success"
+                  showIcon
+                  icon={<HardDrive className="h-4 w-4" />}
+                  title={`当前激活存储：${storageDriver}`}
+                  description={
+                    <div className="mt-1 space-y-1 text-[11px]">
+                      <div className="font-mono text-[#4E5969]">
+                        原文件归档路径：kb-docs/{initialKB?.id || '<kb-id>'}/
+                      </div>
+                      <div className="font-mono text-[#4E5969]">
+                        文档插图归档路径：kb-images/&lt;batch-id&gt;/
+                      </div>
+                      <div className="pt-1 text-[#646A73]">
+                        如需切换至阿里云 OSS / 腾讯云 COS / AWS S3 或执行全量数据迁移，请前往「设置 → 存储引擎」。
+                      </div>
+                    </div>
+                  }
+                />
               </div>
             )}
           </div>
 
-          {/* Sticky Footer Actions Matching Screenshot 3! */}
-          <div className="flex items-center justify-end gap-2.5 border-t border-[#EAECEF] bg-white px-7 py-3.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-9 rounded-lg border border-[#E5E7EB] bg-white px-4 text-xs font-medium text-[#4E5969] hover:bg-[#F7F8FA]"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSubmit}
-              className="h-9 rounded-lg bg-[#0D9468] px-5 text-xs font-medium text-white transition hover:bg-[#0B7A56] disabled:opacity-50"
-            >
-              {saving ? '保存中...' : mode === 'create' ? '创建知识库' : '保存设置'}
-            </button>
+          {/* Sticky Footer Actions */}
+          <div className="flex items-center justify-end gap-2 border-t border-[#EAECEF] bg-white px-7 py-3.5">
+            <Button onClick={onClose}>取消</Button>
+            <Button type="primary" loading={saving} onClick={handleSubmit}>
+              {mode === 'create' ? '创建知识库' : '保存设置'}
+            </Button>
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   )
 }

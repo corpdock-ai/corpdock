@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Drawer, Input, Modal, Segmented, Select, Tag, Tooltip } from 'antd'
+import { Prompts, Think, Welcome } from '@ant-design/x'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
 import DocumentPreviewDrawer from './DocumentPreviewDrawer'
 import ArtifactFileIcon, {
@@ -421,30 +423,34 @@ function ApprovalCard({
         : 'bg-amber-100/80 text-amber-800'
 
   return (
-    <div className={`rounded-xl border p-4 text-xs ${cardTone}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className={`flex items-center gap-2 font-medium ${titleTone}`}>
+    <div className="rounded-lg border border-[#EAECEF] bg-white p-4 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={`flex items-center gap-2 font-semibold ${titleTone}`}>
           <Hand className="h-4 w-4 shrink-0" />
           <span>{kindMeta.title}</span>
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${badgeTone}`}>
+          <Tag
+            color={kindMeta.tone === 'indigo' ? 'geekblue' : kindMeta.tone === 'rose' ? 'error' : 'warning'}
+            variant="filled"
+            className="m-0 text-[11px]"
+          >
             {kindMeta.badge}
-          </span>
+          </Tag>
         </div>
         <div className="flex items-center gap-1.5">
           {status === 'pending' && (
-            <span className="rounded-full bg-white/85 px-2 py-0.5 font-mono text-[10px] text-amber-800">
+            <Tag color="warning" variant="filled" className="m-0 font-mono text-[11px]">
               {formatElapsedWait(mountedAt, nowTick)}
-            </span>
+            </Tag>
           )}
-          <span className="rounded-full bg-white/90 px-2 py-0.5 font-mono text-[10px] text-[#52525B]">
+          <Tag variant="filled" className="m-0 font-mono text-[11px]">
             {String(meta.tool_name || '外部操作')}
-          </span>
+          </Tag>
         </div>
       </div>
 
-      <p className="mt-1.5 text-[12.5px] text-[#27272A]">{content}</p>
+      <p className="mt-2 mb-0 text-[13px] text-[#1F2329]">{content}</p>
       {reason && reason !== content && (
-        <div className="mt-1.5 rounded-lg bg-white/75 px-2.5 py-1.5 text-[11.5px] text-[#52525B]">
+        <div className="mt-2 rounded-md bg-[#F8F9FB] px-3 py-1.5 text-xs text-[#646A73]">
           确认提示：{reason}
         </div>
       )}
@@ -455,17 +461,16 @@ function ApprovalCard({
           meta.skill_name ? String(meta.skill_name) : undefined,
         )
         return (
-          <div className="mt-2 space-y-1.5">
-            {/* Human-Readable Intent Preview */}
+          <div className="mt-2.5 space-y-1.5">
             {!editingArgs && (
-              <div className="rounded-lg border border-black/[0.06] bg-white/90 px-3 py-2">
-                <div className="text-[11.5px] font-semibold text-[#18181B]">{intent.headline}</div>
+              <div className="rounded-md bg-[#F8F9FB] px-3 py-2">
+                <div className="text-xs font-medium text-[#1F2329]">{intent.headline}</div>
                 {intent.details.length > 0 && (
                   <div className="mt-1.5 space-y-1">
                     {intent.details.map((d, di) => (
-                      <div key={di} className="flex items-baseline gap-2 text-[11px]">
-                        <span className="shrink-0 text-[#8E95A2]">{d.label}：</span>
-                        <span className="break-all font-mono text-[#27272A]">{d.value}</span>
+                      <div key={di} className="flex items-baseline gap-2 text-[11.5px]">
+                        <span className="shrink-0 text-[#8F959E]">{d.label}：</span>
+                        <span className="break-all font-mono text-[#1F2329]">{d.value}</span>
                       </div>
                     ))}
                   </div>
@@ -474,17 +479,21 @@ function ApprovalCard({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
+              <Button
+                size="small"
+                type="text"
+                className="h-6 px-1 text-[11.5px] text-[#646A73]"
+                icon={showRawJson || editingArgs ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                 onClick={() => setShowRawJson((v) => !v)}
-                className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#71717A] hover:text-[#18181B]"
               >
-                {showRawJson || editingArgs ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-                <span>{editingArgs ? '正在编辑工具执行参数 (JSON)' : showRawJson ? '收起原始 JSON' : '查看原始 JSON 参数'}</span>
-              </button>
+                {editingArgs ? '正在编辑工具执行参数 (JSON)' : showRawJson ? '收起原始 JSON' : '查看原始 JSON 参数'}
+              </Button>
               {status === 'pending' && (
-                <button
-                  type="button"
+                <Button
+                  size="small"
+                  type="link"
+                  className="h-6 px-1 text-[11.5px]"
+                  icon={<Pencil className="h-3 w-3" />}
                   onClick={() => {
                     if (editingArgs) {
                       setEditingArgs(false)
@@ -494,106 +503,89 @@ function ApprovalCard({
                       setShowRawJson(true)
                     }
                   }}
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-white/80"
                 >
-                  <Pencil className="h-3 w-3" />
                   {editingArgs ? '取消修改' : '修改参数后放行'}
-                </button>
+                </Button>
               )}
             </div>
             {editingArgs ? (
               <div className="space-y-1">
-                <textarea
+                <Input.TextArea
                   aria-label="编辑工具 JSON 参数"
                   rows={4}
                   spellCheck={false}
+                  status={argsDraftValid ? undefined : 'error'}
                   value={argsDraft}
                   onChange={(e) => setArgsDraft(e.target.value)}
-                  className={`w-full rounded-lg border bg-white p-2.5 font-mono text-[11px] text-[#18181B] focus:outline-none ${
-                    argsDraftValid ? 'border-[#0D9468]' : 'border-rose-400'
-                  }`}
+                  className="font-mono text-[11.5px]"
                 />
-                <div className={`text-[10.5px] ${argsDraftValid ? 'text-[#0B7A56]' : 'text-rose-600'}`}>
-                  {argsDraftValid ? '✓ JSON 格式合法，点击下方「按修改后参数执行」立即生效' : '✗ JSON 格式有误，请检查引号或逗号'}
+                <div className={`text-[11px] ${argsDraftValid ? 'text-[#0D9468]' : 'text-[#DC2626]'}`}>
+                  {argsDraftValid ? 'JSON 格式合法，点击下方「按修改后参数执行」立即生效' : 'JSON 格式有误，请检查引号或逗号'}
                 </div>
               </div>
             ) : showRawJson ? (
-              <pre className="max-h-32 overflow-auto rounded-lg border border-black/[0.06] bg-white p-2.5 font-mono text-[11px] text-[#27272A]">
+              <pre className="max-h-32 overflow-auto rounded-md border border-[#EFEFF2] bg-[#FAFAFB] p-2.5 font-mono text-[11px] text-[#4E5969]">
                 {initialPrettyArgs}
               </pre>
             ) : null}
           </div>
         )
       })()}
-      {errorText && (
-        <div className="mt-2 rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] text-rose-700">
-          {errorText}
-        </div>
-      )}
+      {errorText && <Alert type="error" showIcon title={errorText} className="mt-2 py-1.5 text-xs" />}
 
       {status === 'pending' ? (
-        <div className="mt-3 space-y-2">
+        <div className="mt-3 space-y-2 border-t border-[#EFEFF2] pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
+            <Button
+              size="small"
+              type="primary"
+              loading={busy}
+              disabled={editingArgs && !argsDraftValid}
+              icon={!busy ? <Check className="h-3.5 w-3.5" /> : undefined}
               onClick={() => decide(true, false)}
-              disabled={busy || (editingArgs && !argsDraftValid)}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-3.5 py-1.5 font-medium text-white transition hover:bg-[#0A7C57] disabled:opacity-50"
             >
-              {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
               {busy ? '正在执行...' : editingArgs ? '按修改后参数执行' : '同意并继续'}
-            </button>
+            </Button>
             {canSelfConfirm && (
-              <button
-                type="button"
-                onClick={() => decide(true, true)}
-                disabled={busy}
-                title="本次放行，并在当前会话内记住此工具/技能免再次确认"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#0D9468]/35 bg-white px-3 py-1.5 font-medium text-[#0B7A56] transition hover:bg-[#EEF7F3] disabled:opacity-50"
-              >
-                <Unlock className="h-3.5 w-3.5" />
-                本会话免确认
-              </button>
+              <Tooltip title="本次放行，并在当前会话内记住此工具/技能免再次确认">
+                <Button
+                  size="small"
+                  disabled={busy}
+                  icon={<Unlock className="h-3.5 w-3.5" />}
+                  onClick={() => decide(true, true)}
+                >
+                  本会话免确认
+                </Button>
+              </Tooltip>
             )}
-            <button
-              type="button"
-              onClick={() => (rejectOpen ? decide(false, false) : setRejectOpen(true))}
+            <Button
+              size="small"
+              danger={rejectOpen}
               disabled={busy}
-              className="rounded-lg border border-black/[0.1] bg-white px-3 py-1.5 font-medium text-[#52525B] transition hover:bg-[#F4F5F7] disabled:opacity-50"
+              onClick={() => (rejectOpen ? decide(false, false) : setRejectOpen(true))}
             >
               {rejectOpen ? '确认拒绝' : '拒绝并给建议'}
-            </button>
+            </Button>
           </div>
           {rejectOpen && (
             <div className="flex items-center gap-2">
-              <input
-                type="text"
+              <Input
+                size="small"
                 aria-label="拒绝原因或修改建议"
                 value={guidance}
                 onChange={(e) => setGuidance(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    decide(false, false)
-                  }
-                }}
-                placeholder="告诉助手为什么拒绝或改用什么方案（可选，直接回车提交）..."
-                className="h-8 flex-1 rounded-lg border border-black/[0.12] bg-white px-2.5 text-xs text-[#18181B] placeholder:text-[#A1A1AA] focus:border-[#0D9468] focus:outline-none"
+                onPressEnter={() => decide(false, false)}
+                placeholder="告诉助手为什么拒绝或改用什么方案（可选，回车提交）..."
               />
-              <button
-                type="button"
-                onClick={() => decide(false, false)}
-                disabled={busy}
-                className="h-8 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
-              >
+              <Button size="small" danger type="primary" disabled={busy} onClick={() => decide(false, false)}>
                 提交拒绝
-              </button>
+              </Button>
             </div>
           )}
         </div>
       ) : (
-        <div className="mt-2.5 rounded-lg border border-black/[0.06] bg-white p-2.5">
-          <div className={`flex items-center gap-1.5 font-medium ${status === 'approved' ? 'text-[#0B7A56]' : 'text-rose-600'}`}>
+        <div className="mt-2.5 rounded-md bg-[#F8F9FB] p-2.5">
+          <div className={`flex items-center gap-1.5 font-medium ${status === 'approved' ? 'text-[#0B7A56]' : 'text-[#DC2626]'}`}>
             {status === 'approved' ? (
               <>
                 <CheckCircle2 className="h-3.5 w-3.5" />
@@ -610,7 +602,7 @@ function ApprovalCard({
             )}
           </div>
           {resultText && (
-            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#52525B]">
+            <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-[#646A73]">
               {resultText}
             </pre>
           )}
@@ -692,24 +684,10 @@ function CompactionDividerCard({
 }
 
 function ThinkingCard({ content }: { content: string }) {
-  const [open, setOpen] = useState(false)
   return (
-    <div className="text-xs">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] text-[#71717A] transition hover:bg-black/[0.04] hover:text-[#18181B]"
-      >
-        <Cpu className="h-3.5 w-3.5 text-[#8E95A2]" />
-        <span>思考过程</span>
-        {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-      </button>
-      {open && (
-        <div className="mt-1.5 ml-2.5 border-l-2 border-black/[0.1] pl-3.5 text-[12.5px] leading-relaxed whitespace-pre-wrap text-[#71717A]">
-          {content}
-        </div>
-      )}
-    </div>
+    <Think title="思考过程" defaultExpanded={false} className="text-xs">
+      <div className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-[#646A73]">{content}</div>
+    </Think>
   )
 }
 
@@ -994,7 +972,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
           onClick={() => setAuthModalOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white shadow-xl"
+            className="w-full max-w-md rounded-lg bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
@@ -1171,32 +1149,32 @@ function ExecutionTraceGroup({
 
   return (
     <div className="space-y-1.5">
-      <div className="overflow-hidden rounded-xl border border-black/[0.07] bg-[#FAFAFB] text-xs">
+      <div className="overflow-hidden rounded-lg border border-[#EAECEF] bg-[#FAFAFB] text-xs">
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left transition hover:bg-black/[0.025]"
+          className="flex w-full cursor-pointer items-center justify-between gap-2 border-0 bg-transparent px-3 py-2 text-left transition hover:bg-[#F2F3F5]"
         >
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Zap className="h-3.5 w-3.5 shrink-0 text-[#0D9468]" />
-            <span className="shrink-0 font-medium text-[#27272A]">
+            <span className="shrink-0 font-medium text-[#1F2329]">
               {toolItems.length > 0
                 ? `已完成 ${toolItems.length} 次工具调用`
                 : `已完成 ${thinkCount} 段自主思考`}
             </span>
             {uniqueLabels.length > 0 && (
-              <span className="truncate text-[11px] text-[#71717A]">
+              <span className="truncate text-[11.5px] text-[#646A73]">
                 {uniqueLabels.slice(0, 3).join(' · ')}
                 {uniqueLabels.length > 3 ? ` 等 ${uniqueLabels.length} 项` : ''}
               </span>
             )}
             {hasLoopGuard && (
-              <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+              <Tag color="warning" variant="filled" className="m-0 shrink-0 text-[10.5px]">
                 守卫已介入
-              </span>
+              </Tag>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-[#8E95A2]">
+          <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-[#8F959E]">
             {totalDurLabel && <span className="font-mono">{totalDurLabel}</span>}
             <span>{open ? '收起过程' : '查看过程'}</span>
             {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
@@ -1206,7 +1184,7 @@ function ExecutionTraceGroup({
         {!open && latestTodo && <TodoChecklistInline args={latestTodo.args} />}
 
         {open && (
-          <div className="border-t border-black/[0.06] bg-white px-3 py-2.5">
+          <div className="border-t border-[#EFEFF2] bg-white px-3 py-2.5">
             <div className="ml-1.5 space-y-2 border-l-2 border-[#E5E7EB] pl-3">
               {items.map((it, i) =>
                 it.kind === 'thinking' ? (
@@ -2524,7 +2502,7 @@ export default function AgentChatPanel({
       }}
     >
       {dragActive && (
-        <div className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#0D9468] bg-[#EEF7F3]/90 backdrop-blur-[2px]">
+        <div className="pointer-events-none absolute inset-3 z-40 flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-[#0D9468] bg-[#EEF7F3]/90 backdrop-blur-[2px]">
           <Paperclip className="mb-2 h-8 w-8 text-[#0D9468]" />
           <div className="text-sm font-semibold text-[#0B7A56]">松手即可上传文件或图片到当前对话</div>
           <div className="mt-1 text-xs text-[#4E5969]">支持 PDF、Word、Excel、CSV、Markdown 及各类截图（单次最多 5 份）</div>
@@ -2748,57 +2726,74 @@ export default function AgentChatPanel({
           >
             {blocks.length === 0 ? (
               compact ? (
-                <div className="flex flex-col items-center justify-center py-10 text-center">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0D9468]">
-                    <Sparkles className="h-5 w-5" />
-                  </div>
-                  <p className="mt-3 text-xs font-medium text-[#27272A]">随时向企坞小助手提问</p>
-                  <p className="mt-1 max-w-[260px] text-[11.5px] leading-relaxed text-[#8E95A2]">
-                    点击上方快捷建议，或在下方直接输入问题开始对话。
-                  </p>
+                <div className="py-8">
+                  <Welcome
+                    variant="borderless"
+                    icon={
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#EEF7F3] text-[#0D9468]">
+                        <Sparkles className="h-4 w-4" />
+                      </div>
+                    }
+                    title={<span className="text-sm font-semibold text-[#1F2329]">随时向企坞小助手提问</span>}
+                    description={
+                      <span className="text-xs text-[#646A73]">
+                        点击上方快捷建议，或在下方直接输入问题开始对话。
+                      </span>
+                    }
+                  />
                 </div>
               ) : (
-                <div className="flex flex-col items-center justify-center py-8">
-                  <div
-                    className="flex h-13 w-13 items-center justify-center rounded-2xl text-[18px] font-bold text-white shadow-[0_8px_20px_-8px_rgba(13,148,104,0.45)]"
-                    style={{
-                      background: `linear-gradient(135deg, ${agent?.avatar_color || '#0D9468'}, ${agent?.avatar_color || '#0D9468'}d8)`,
+                <div className="mx-auto w-full max-w-[740px] py-10">
+                  <Welcome
+                    variant="borderless"
+                    className="mb-7"
+                    icon={
+                      <div
+                        className="flex h-11 w-11 items-center justify-center rounded-lg text-base font-bold text-white"
+                        style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
+                      >
+                        {(agent?.name || '企').slice(0, 1)}
+                      </div>
+                    }
+                    title={
+                      <span className="text-[20px] font-semibold tracking-[-0.015em] text-[#1F2329]">
+                        {agent?.name ? `你好，我是 ${agent.name}` : '你好，今天想处理什么工作？'}
+                      </span>
+                    }
+                    description={
+                      <span className="text-[13px] text-[#646A73]">
+                        {agent?.welcome_message && !agent.welcome_message.includes('RAG') && !agent.welcome_message.includes('沙箱')
+                          ? agent.welcome_message
+                          : '直接提问、上传文档或粘贴截图，我会结合企业知识库为你整理答案与交付文件。'}
+                      </span>
+                    }
+                  />
+                  <Prompts
+                    title={<span className="text-xs font-medium text-[#8F959E]">你可以这样问我</span>}
+                    wrap
+                    styles={{
+                      list: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 },
+                      item: {
+                        borderRadius: 8,
+                        border: '1px solid #EAECEF',
+                        background: '#FFFFFF',
+                        padding: '12px 14px',
+                      },
                     }}
-                  >
-                    {(agent?.name || '企').slice(0, 1)}
-                  </div>
-                  <h2 className="mt-4 text-center text-[22px] font-semibold tracking-[-0.02em] text-[#18181B]">
-                    {agent?.name ? `你好，我是${agent.name}` : '你好，今天想处理什么工作？'}
-                  </h2>
-                  <p className="mt-1.5 max-w-md text-center text-[13.5px] leading-relaxed text-[#71717A]">
-                    {agent?.welcome_message && !agent.welcome_message.includes('RAG') && !agent.welcome_message.includes('沙箱')
-                      ? agent.welcome_message
-                      : '直接提问、上传文档或粘贴截图，我会结合公司资料为你整理答案与文件。'}
-                  </p>
-                  <div className="mt-8 grid w-full gap-3 sm:grid-cols-2">
-                    {starterList.slice(0, 4).map((sp, i) => {
+                    items={starterList.slice(0, 4).map((sp, i) => {
                       const StarterIcon = [FileSearch, Table2, BookOpen, ClipboardList][i % 4]
-                      const iconTint = [
-                        'bg-[#ECFDF5] text-[#059669]',
-                        'bg-[#EFF6FF] text-[#2563EB]',
-                        'bg-[#F5F3FF] text-[#7C3AED]',
-                        'bg-[#FFFBEB] text-[#D97706]',
-                      ][i % 4]
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => handleSend(sp)}
-                          className="cd-card-interactive group flex items-start gap-3 px-4 py-3.5 text-left text-[13px] leading-snug text-[#27272A]"
-                        >
-                          <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${iconTint}`}>
-                            <StarterIcon className="h-3.5 w-3.5" />
-                          </span>
-                          <span className="pt-0.5 group-hover:text-[#0B7A56] transition-colors">{sp}</span>
-                        </button>
-                      )
+                      return {
+                        key: `starter-${i}`,
+                        icon: <StarterIcon className="h-4 w-4 text-[#0D9468]" />,
+                        description: <span className="text-[13px] leading-snug text-[#1F2329]">{sp}</span>,
+                      }
                     })}
-                  </div>
+                    onItemClick={(info) => {
+                      const idx = Number(String(info.data.key).replace('starter-', ''))
+                      const text = starterList[idx]
+                      if (text) handleSend(text)
+                    }}
+                  />
                 </div>
               )
             ) : (
@@ -2878,7 +2873,7 @@ export default function AgentChatPanel({
                   return (
                     <div key={idx} id={`chat-turn-${idx}`} className="group flex flex-col items-end gap-1">
                       {isEditingThis ? (
-                        <div className="w-full max-w-[86%] rounded-2xl border border-[#0D9468] bg-white p-3 shadow-sm">
+                        <div className="w-full max-w-[86%] rounded-lg border border-[#0D9468] bg-white p-3 shadow-sm">
                           <textarea
                             id="chat-inline-edit-prompt"
                             name="chat_inline_edit_prompt"
@@ -2926,7 +2921,7 @@ export default function AgentChatPanel({
                       ) : (
                         <>
                           <div
-                            className={`max-w-[82%] space-y-2 rounded-2xl rounded-tr-sm px-4 py-2.5 text-[14.5px] leading-[1.65] whitespace-pre-wrap ${
+                            className={`max-w-[82%] space-y-2 rounded-lg rounded-tr-xs px-4 py-2.5 text-[14px] leading-[1.65] whitespace-pre-wrap ${
                               b.steered
                                 ? 'border border-amber-200 bg-amber-50/70 text-amber-950'
                                 : 'bg-[#F4F5F7] text-[#18181B]'
@@ -3182,7 +3177,7 @@ export default function AgentChatPanel({
                     key={idx}
                     id={`chat-turn-${idx}`}
                     className={`group space-y-2 transition ${
-                      isSearchMatch ? 'rounded-2xl bg-[#F6FBF9]/80 p-3 ring-2 ring-[#0D9468]/35' : ''
+                      isSearchMatch ? 'rounded-lg bg-[#F6FBF9]/80 p-3 ring-2 ring-[#0D9468]/35' : ''
                     }`}
                   >
                     <div className="flex items-center gap-2">
@@ -3913,7 +3908,7 @@ export default function AgentChatPanel({
             })()}
             {/* Floating @Mention or /Command Popover */}
             {pickerMode !== 'none' && (
-              <div className="mb-2 max-h-60 overflow-y-auto rounded-2xl border border-black/[0.08] bg-white p-3 text-xs shadow-xl">
+              <div className="mb-2 max-h-60 overflow-y-auto rounded-lg border border-[#EAECEF] bg-white p-3 text-xs shadow-lg">
                 <div className="mb-2 flex items-center justify-between border-b border-black/[0.06] pb-2">
                   <span className="font-medium text-[#18181B]">
                     {pickerMode === 'command'
@@ -4441,8 +4436,8 @@ export default function AgentChatPanel({
               </div>
             )}
 
-            {/* Unified Floating Input Card */}
-            <div className="rounded-2xl border border-black/[0.12] bg-white shadow-[0_2px_12px_rgba(0,0,0,0.04)] transition focus-within:border-[#0D9468]/60 focus-within:ring-2 focus-within:ring-[#0D9468]/10">
+            {/* Unified Floating Input Card (WeKnora × AntD crisp 8px shell) */}
+            <div className="rounded-lg border border-[#D9DCE2] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition focus-within:border-[#0D9468] focus-within:ring-2 focus-within:ring-[#0D9468]/12">
               {/* Active Mentions, Images & Uploaded Files */}
               {(scopedKBs.length > 0 ||
                 scopedDocs.length > 0 ||
@@ -4660,106 +4655,64 @@ export default function AgentChatPanel({
                   )}
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2">
                   {!compact && (
-                    <div
-                      className="inline-flex items-center rounded-lg border border-black/[0.08] bg-[#F8F9FA] p-0.5 text-[11px]"
-                      role="group"
+                    <Segmented
+                      size="small"
                       aria-label="助手执行确认模式"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setPermMode('plan_only')}
-                        title="只读规划模式（/plan）：只检索分析与出方案，不运行脚本也不改文件"
-                        className={`inline-flex h-6 items-center gap-1 rounded-md px-2 transition ${
-                          permMode === 'plan_only'
-                            ? 'bg-white font-medium text-indigo-700 shadow-xs'
-                            : 'text-[#71717A] hover:text-[#18181B]'
-                        }`}
-                      >
-                        <ClipboardList className="h-3 w-3" />
-                        <span className="hidden sm:inline">规划</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPermMode('confirm_writes')}
-                        title="写入确认模式（/ask）：运行脚本、改文件、写文档前均暂停弹出确认卡"
-                        className={`inline-flex h-6 items-center gap-1 rounded-md px-2 transition ${
-                          permMode === 'confirm_writes'
-                            ? 'bg-white font-medium text-amber-800 shadow-xs'
-                            : 'text-[#71717A] hover:text-[#18181B]'
-                        }`}
-                      >
-                        <Hand className="h-3 w-3" />
-                        <span className="hidden sm:inline">确认</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPermMode('default_safe')}
-                        title="智能安全模式（/auto）：默认平衡放行，标记需确认的技能与高危 MCP 暂停"
-                        className={`inline-flex h-6 items-center gap-1 rounded-md px-2 transition ${
-                          permMode === 'default_safe'
-                            ? 'bg-white font-medium text-[#0B7A56] shadow-xs'
-                            : 'text-[#71717A] hover:text-[#18181B]'
-                        }`}
-                      >
-                        <ShieldCheck className="h-3 w-3" />
-                        <span className="hidden sm:inline">智能</span>
-                      </button>
-                      {canEnableFullAccess && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (permMode === 'full_access') setPermMode('default_safe')
-                            else setConfirmFullModal(true)
-                          }}
-                          title="管理员完全访问模式：减少常规确认拦截（谨慎开启）"
-                          className={`inline-flex h-6 items-center gap-1 rounded-md px-2 transition ${
-                            permMode === 'full_access'
-                              ? 'bg-amber-100 font-medium text-amber-900 shadow-xs'
-                              : 'text-[#8E95A2] hover:text-amber-700'
-                          }`}
-                        >
-                          <ShieldAlert className="h-3 w-3" />
-                          <span className="hidden md:inline">全权</span>
-                        </button>
-                      )}
-                    </div>
+                      value={permMode}
+                      onChange={(val) => {
+                        const next = val as 'plan_only' | 'confirm_writes' | 'default_safe' | 'full_access'
+                        if (next === 'full_access') {
+                          if (permMode === 'full_access') setPermMode('default_safe')
+                          else setConfirmFullModal(true)
+                        } else {
+                          setPermMode(next)
+                        }
+                      }}
+                      options={[
+                        { label: '规划', value: 'plan_only' },
+                        { label: '确认', value: 'confirm_writes' },
+                        { label: '智能', value: 'default_safe' },
+                        ...(canEnableFullAccess ? [{ label: '全权', value: 'full_access' }] : []),
+                      ]}
+                    />
                   )}
 
                   {running ? (
                     <div className="flex shrink-0 items-center gap-1.5">
                       {prompt.trim() && (
-                        <button
-                          type="button"
-                          onClick={() => handleSteer()}
-                          disabled={steeringBusy}
-                          title="不中断当前回复，补充新的要求"
-                          className="inline-flex h-8 items-center gap-1 rounded-xl bg-amber-500 px-3 text-xs font-medium text-white transition hover:bg-amber-600 disabled:opacity-60"
-                        >
-                          <Zap className="h-3.5 w-3.5" />
-                          补充
-                        </button>
+                        <Tooltip title="不中断当前回复，补充新的要求">
+                          <Button
+                            size="small"
+                            loading={steeringBusy}
+                            icon={<Zap className="h-3.5 w-3.5" />}
+                            onClick={() => handleSteer()}
+                          >
+                            补充
+                          </Button>
+                        </Tooltip>
                       )}
-                      <button
-                        type="button"
+                      <Button
+                        size="small"
+                        danger
+                        type="primary"
+                        icon={<Square className="h-3 w-3 fill-current" />}
                         onClick={stopStreaming}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#18181B] px-3 text-xs font-medium text-white transition hover:bg-[#27272A]"
                       >
-                        <Square className="h-3 w-3 fill-current" />
                         停止
-                      </button>
+                      </Button>
                     </div>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => handleSend()}
+                    <Button
+                      size="small"
+                      type="primary"
+                      icon={<Send className="h-3.5 w-3.5" />}
                       disabled={!prompt.trim() && uploadedImages.length === 0}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[#0D9468] px-3.5 text-xs font-medium text-white transition hover:bg-[#0A7C57] disabled:bg-black/[0.08] disabled:text-[#A1A1AA]"
+                      onClick={() => handleSend()}
                     >
-                      <Send className="h-3.5 w-3.5" />
                       发送
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -4845,330 +4798,232 @@ export default function AgentChatPanel({
       )}
 
       {/* Right-Side Clean Reference Source Drawer */}
-      {activeCitations && (
-        <aside className="flex w-96 shrink-0 flex-col border-l border-black/[0.07] bg-white shadow-lg">
-          <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3">
-            <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#18181B]">
-              <BookOpen className="h-4 w-4 text-[#0D9468]" />
-              参考来源 ({activeCitations.list.length})
-            </div>
-            <button
-              type="button"
-              onClick={() => setActiveCitations(null)}
-              aria-label="关闭参考来源"
-              className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
-            {activeCitations.list.map((c, i) => {
-              const selected = activeCitations.selectedIdx === i
-              return (
-                <div
-                  key={c.chunk_id || i}
-                  ref={(el) => {
-                    citationCardRefs.current[i] = el
-                  }}
-                  onClick={() => setActiveCitations({ ...activeCitations, selectedIdx: i })}
-                  className={`cursor-pointer space-y-2 rounded-xl border p-3.5 transition ${
-                    selected
-                      ? 'border-[#0D9468] bg-[#F6FBF9] ring-2 ring-[#0D9468]/20'
-                      : 'border-black/[0.07] bg-white hover:border-black/[0.15]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10.5px] font-semibold ${
-                          selected
-                            ? 'bg-[#0D9468] text-white'
-                            : 'bg-[#EEF7F3] text-[#0B7A56]'
-                        }`}
-                      >
-                        {c.index}
-                      </span>
-                      <span className="min-w-0 break-all font-semibold text-[#18181B]">
-                        {c.title}
-                      </span>
-                    </div>
-                    <span className="shrink-0 whitespace-nowrap rounded-full bg-black/[0.05] px-2 py-0.5 text-[10px] text-[#52525B]">
-                      相关度 {Math.min(99, Math.round(c.score * 100))}%
-                    </span>
+      <Drawer
+        open={Boolean(activeCitations)}
+        onClose={() => setActiveCitations(null)}
+        width={400}
+        title={`参考来源 (${activeCitations?.list.length || 0})`}
+        styles={{ body: { padding: 14, background: '#F8F9FB' } }}
+      >
+        <div className="space-y-3 text-xs">
+          {(activeCitations?.list || []).map((c, i) => {
+            const selected = activeCitations?.selectedIdx === i
+            return (
+              <div
+                key={c.chunk_id || i}
+                ref={(el) => {
+                  citationCardRefs.current[i] = el
+                }}
+                onClick={() => activeCitations && setActiveCitations({ ...activeCitations, selectedIdx: i })}
+                className={`cursor-pointer space-y-2 rounded-lg border p-3.5 transition ${
+                  selected
+                    ? 'border-[#0D9468] bg-[#F6FBF9]'
+                    : 'border-[#EAECEF] bg-white hover:border-[#D1D5DB]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Tag color={selected ? 'green' : 'default'} variant="filled" className="m-0 font-mono text-[11px]">
+                      {c.index}
+                    </Tag>
+                    <span className="min-w-0 break-all font-semibold text-[#1F2329]">{c.title}</span>
                   </div>
-                  {c.heading_path && (
-                    <div className="inline-flex max-w-full items-center rounded-md bg-black/[0.04] px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
-                      <span className="truncate">章节：{c.heading_path}</span>
-                    </div>
-                  )}
-                  {c.image_url && (
-                    <button
-                      type="button"
+                  <Tag variant="filled" className="m-0 shrink-0 text-[10.5px]">
+                    相关度 {Math.min(99, Math.round(c.score * 100))}%
+                  </Tag>
+                </div>
+                {c.heading_path && (
+                  <Tag variant="filled" className="m-0 max-w-full truncate text-[11px]">
+                    章节：{c.heading_path}
+                  </Tag>
+                )}
+                {c.image_url && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setLightbox({ src: c.image_url!, alt: c.title })
+                    }}
+                    className="block w-full overflow-hidden rounded-md border border-[#EAECEF] bg-[#F8F9FB]"
+                  >
+                    <img
+                      src={c.image_url}
+                      alt={c.title}
+                      className="max-h-44 w-full cursor-zoom-in object-contain"
+                    />
+                  </button>
+                )}
+                <div className="whitespace-pre-wrap leading-relaxed text-[#4E5969]">{c.content}</div>
+                {c.neighbor && (
+                  <div className="rounded-md bg-[#F5F6F8] p-2.5 text-[11px] whitespace-pre-wrap text-[#646A73]">
+                    <div className="mb-0.5 font-medium text-[#8F959E]">相邻上下文</div>
+                    {c.neighbor}
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#8F959E]">
+                  <span className="truncate">来自：{c.kb_name}</span>
+                  {c.kb_id && c.document_id && (
+                    <Button
+                      size="small"
+                      icon={<Eye className="h-3 w-3" />}
                       onClick={(e) => {
                         e.stopPropagation()
-                        setLightbox({ src: c.image_url!, alt: c.title })
+                        setCitationDocReader({ kbId: c.kb_id, docId: c.document_id })
                       }}
-                      className="block w-full overflow-hidden rounded-lg border border-black/[0.07] bg-[#F8F9FA]"
                     >
-                      <img
-                        src={c.image_url}
-                        alt={c.title}
-                        className="max-h-44 w-full cursor-zoom-in object-contain"
-                      />
-                    </button>
+                      查看原文
+                    </Button>
                   )}
-                  <div className="whitespace-pre-wrap leading-relaxed text-[#27272A]">{c.content}</div>
-                  {c.neighbor && (
-                    <div className="rounded-lg bg-[#F8F9FA] p-2.5 text-[11px] whitespace-pre-wrap text-[#52525B]">
-                      <div className="mb-0.5 font-medium text-[#71717A]">相邻上下文</div>
-                      {c.neighbor}
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#8E95A2]">
-                    <span className="truncate">来自：{c.kb_name}</span>
-                    {c.kb_id && c.document_id && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setCitationDocReader({ kbId: c.kb_id, docId: c.document_id })
-                        }}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2 py-0.5 text-[11px] font-medium text-[#27272A] hover:bg-[#F4F5F7]"
-                      >
-                        <Eye className="h-3 w-3" />
-                        查看原文
-                      </button>
-                    )}
-                  </div>
                 </div>
-              )
-            })}
-          </div>
-        </aside>
-      )}
+              </div>
+            )
+          })}
+        </div>
+      </Drawer>
 
       {/* Save Answer to KB Modal */}
-      {saveKbContent !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-black/[0.07] px-5 py-3.5">
-              <h3 className="text-sm font-semibold text-[#18181B]">保存到公司知识库</h3>
-              <button
-                type="button"
-                aria-label="关闭保存弹窗"
-                onClick={() => setSaveKbContent(null)}
-                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="space-y-3 p-5 text-xs">
-              <div>
-                <label htmlFor="save-kb-target" className="mb-1 block font-medium text-[#52525B]">
-                  选择知识库
-                </label>
-                <select
-                  id="save-kb-target"
-                  name="save_kb_target"
-                  value={saveKbTargetId}
-                  onChange={(e) => setSaveKbTargetId(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[#18181B]"
-                >
-                  {allKBs.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {k.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="save-kb-filename" className="mb-1 block font-medium text-[#52525B]">
-                  文档名称
-                </label>
-                <input
-                  id="save-kb-filename"
-                  name="save_kb_filename"
-                  value={saveKbFilename}
-                  onChange={(e) => setSaveKbFilename(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-black/[0.12] px-3 text-[#18181B]"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-black/[0.07] px-5 py-3">
-              <button
-                type="button"
-                onClick={() => setSaveKbContent(null)}
-                className="rounded-lg border border-black/[0.1] px-4 py-1.5 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={saveAnswerToKB}
-                className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57]"
-              >
-                保存
-              </button>
-            </div>
+      <Modal
+        open={saveKbContent !== null}
+        onCancel={() => setSaveKbContent(null)}
+        title="保存到公司知识库"
+        okText="保存"
+        cancelText="取消"
+        onOk={saveAnswerToKB}
+        width={440}
+      >
+        <div className="space-y-3 py-2 text-xs">
+          <div>
+            <label htmlFor="save-kb-target" className="mb-1 block font-medium text-[#1F2329]">
+              选择知识库
+            </label>
+            <Select
+              id="save-kb-target"
+              className="w-full"
+              value={saveKbTargetId || undefined}
+              onChange={(v) => setSaveKbTargetId(v)}
+              options={allKBs.map((k) => ({ value: k.id, label: k.name }))}
+            />
+          </div>
+          <div>
+            <label htmlFor="save-kb-filename" className="mb-1 block font-medium text-[#1F2329]">
+              文档名称
+            </label>
+            <Input
+              id="save-kb-filename"
+              value={saveKbFilename}
+              onChange={(e) => setSaveKbFilename(e.target.value)}
+            />
           </div>
         </div>
-      )}
+      </Modal>
 
       {/* Save Answer to Team Wiki Modal */}
-      {saveWikiContent !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-black/[0.07] px-5 py-3.5">
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-[#0D9468]" />
-                <h3 className="text-sm font-semibold text-[#18181B]">沉淀到团队文档</h3>
-              </div>
-              <button
-                type="button"
-                aria-label="关闭沉淀文档弹窗"
-                onClick={() => setSaveWikiContent(null)}
-                className="rounded-lg p-1 text-[#8E95A2] hover:bg-black/[0.04]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+      <Modal
+        open={saveWikiContent !== null}
+        onCancel={() => setSaveWikiContent(null)}
+        title="沉淀到团队文档"
+        okText={savingWiki ? '保存中...' : '确认沉淀'}
+        cancelText="取消"
+        confirmLoading={savingWiki}
+        okButtonProps={{ disabled: !saveWikiSpaceId || !saveWikiTitle.trim() }}
+        onOk={async () => {
+          if (!saveWikiContent || !saveWikiSpaceId || !saveWikiTitle.trim()) return
+          setSavingWiki(true)
+          try {
+            await apiJSON(`/api/v1/wikis/${encodeURIComponent(saveWikiSpaceId)}/pages`, {
+              method: 'POST',
+              body: JSON.stringify({
+                title: saveWikiTitle.trim(),
+                page_type: saveWikiType,
+                summary: '由对话回复一键沉淀',
+                content_md: `# ${saveWikiTitle.trim()}\n\n${saveWikiContent}`,
+              }),
+            })
+            setSaveWikiContent(null)
+            showToast(`已沉淀为团队文档「${saveWikiTitle.trim()}」`)
+          } catch (e: any) {
+            showToast('沉淀失败：' + (e?.message || '请检查空间权限'))
+          } finally {
+            setSavingWiki(false)
+          }
+        }}
+        width={460}
+      >
+        <div className="space-y-3 py-2 text-xs">
+          <div>
+            <label htmlFor="save-wiki-space" className="mb-1 block font-medium text-[#1F2329]">
+              选择团队文档空间
+            </label>
+            <Select
+              id="save-wiki-space"
+              className="w-full"
+              value={saveWikiSpaceId || undefined}
+              onChange={(v) => setSaveWikiSpaceId(v)}
+              placeholder="暂无可用团队文档空间"
+              options={saveWikiSpaces.map((sp) => ({ value: sp.id, label: sp.name }))}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="col-span-2">
+              <label htmlFor="save-wiki-title" className="mb-1 block font-medium text-[#1F2329]">
+                页面标题
+              </label>
+              <Input
+                id="save-wiki-title"
+                value={saveWikiTitle}
+                onChange={(e) => setSaveWikiTitle(e.target.value)}
+                placeholder="如：差旅报销常见问题速查"
+              />
             </div>
-            <div className="space-y-3 p-5 text-xs">
-              <div>
-                <label htmlFor="save-wiki-space" className="mb-1 block font-medium text-[#52525B]">
-                  选择团队文档空间
-                </label>
-                <select
-                  id="save-wiki-space"
-                  name="save_wiki_space"
-                  value={saveWikiSpaceId}
-                  onChange={(e) => setSaveWikiSpaceId(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[#18181B]"
-                >
-                  {saveWikiSpaces.length === 0 ? (
-                    <option value="">暂无可用团队文档空间（请先在团队文档页新建）</option>
-                  ) : (
-                    saveWikiSpaces.map((sp) => (
-                      <option key={sp.id} value={sp.id}>
-                        {sp.name}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="col-span-2">
-                  <label htmlFor="save-wiki-title" className="mb-1 block font-medium text-[#52525B]">
-                    页面标题
-                  </label>
-                  <input
-                    id="save-wiki-title"
-                    name="save_wiki_title"
-                    value={saveWikiTitle}
-                    onChange={(e) => setSaveWikiTitle(e.target.value)}
-                    placeholder="如：差旅报销常见问题速查"
-                    className="h-9 w-full rounded-lg border border-black/[0.12] px-3 text-[#18181B]"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="save-wiki-type" className="mb-1 block font-medium text-[#52525B]">
-                    文档分类
-                  </label>
-                  <select
-                    id="save-wiki-type"
-                    name="save_wiki_type"
-                    value={saveWikiType}
-                    onChange={(e) => setSaveWikiType(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2 text-[#18181B]"
-                  >
-                    <option value="guide">指南</option>
-                    <option value="policy">制度</option>
-                    <option value="process">流程</option>
-                    <option value="concept">条目</option>
-                    <option value="overview">总览</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-black/[0.07] px-5 py-3">
-              <button
-                type="button"
-                onClick={() => setSaveWikiContent(null)}
-                className="rounded-lg border border-black/[0.1] px-4 py-1.5 text-xs text-[#52525B] hover:bg-[#F4F5F7]"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                disabled={savingWiki || !saveWikiSpaceId || !saveWikiTitle.trim()}
-                onClick={async () => {
-                  if (!saveWikiContent || !saveWikiSpaceId || !saveWikiTitle.trim()) return
-                  setSavingWiki(true)
-                  try {
-                    await apiJSON(`/api/v1/wikis/${encodeURIComponent(saveWikiSpaceId)}/pages`, {
-                      method: 'POST',
-                      body: JSON.stringify({
-                        title: saveWikiTitle.trim(),
-                        page_type: saveWikiType,
-                        summary: '由对话回复一键沉淀',
-                        content_md: `# ${saveWikiTitle.trim()}\n\n${saveWikiContent}`,
-                      }),
-                    })
-                    setSaveWikiContent(null)
-                    showToast(`已沉淀为团队文档「${saveWikiTitle.trim()}」`)
-                  } catch (e: any) {
-                    showToast('沉淀失败：' + (e?.message || '请检查空间权限'))
-                  } finally {
-                    setSavingWiki(false)
-                  }
-                }}
-                className="rounded-lg bg-[#0D9468] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#0A7C57] disabled:opacity-50"
-              >
-                {savingWiki ? '保存中...' : '确认沉淀'}
-              </button>
+            <div>
+              <label htmlFor="save-wiki-type" className="mb-1 block font-medium text-[#1F2329]">
+                文档分类
+              </label>
+              <Select
+                id="save-wiki-type"
+                className="w-full"
+                value={saveWikiType}
+                onChange={(v) => setSaveWikiType(v)}
+                options={[
+                  { value: 'guide', label: '指南' },
+                  { value: 'policy', label: '制度' },
+                  { value: 'process', label: '流程' },
+                  { value: 'concept', label: '条目' },
+                  { value: 'overview', label: '总览' },
+                ]}
+              />
             </div>
           </div>
         </div>
-      )}
+      </Modal>
 
       {/* Full-Access Risk Confirmation Modal */}
-      {confirmFullModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center gap-2 border-b border-amber-200/80 bg-amber-50/70 px-5 py-3.5 text-sm font-semibold text-amber-900">
-              <ShieldAlert className="h-4 w-4 text-amber-600" />
-              切换到「完全访问」模式？
-            </div>
-            <div className="space-y-2 p-5 text-xs leading-relaxed text-[#52525B]">
-              <p>开启后，助手在本次对话中可自动连续处理多步文件与数据操作；涉及外部系统修改时仍受公司审批规则保护。</p>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-black/[0.07] px-5 py-3">
-              <button
-                type="button"
-                onClick={() => setConfirmFullModal(false)}
-                className="rounded-lg border border-black/[0.1] px-4 py-1.5 text-xs text-[#52525B]"
-              >
-                保持安全模式
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPermMode('full_access')
-                  setConfirmFullModal(false)
-                  if (sessionId) {
-                    apiJSON(`/api/v1/sessions/${sessionId}`, {
-                      method: 'PATCH',
-                      body: JSON.stringify({ permission_mode: 'full_access' }),
-                    }).catch(() => {})
-                  }
-                }}
-                className="rounded-lg bg-amber-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-amber-700"
-              >
-                确认切换
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={confirmFullModal}
+        onCancel={() => setConfirmFullModal(false)}
+        title="切换到「完全访问」模式？"
+        okText="确认切换"
+        cancelText="保持安全模式"
+        okButtonProps={{ danger: true }}
+        onOk={() => {
+          setPermMode('full_access')
+          setConfirmFullModal(false)
+          if (sessionId) {
+            apiJSON(`/api/v1/sessions/${sessionId}`, {
+              method: 'PATCH',
+              body: JSON.stringify({ permission_mode: 'full_access' }),
+            }).catch(() => {})
+          }
+        }}
+        width={440}
+      >
+        <Alert
+          type="warning"
+          showIcon
+          title="开启后，助手在本次对话中可自动连续处理多步文件与数据操作；涉及外部系统修改时仍受公司审批规则保护。"
+          className="mt-2 text-xs"
+        />
+      </Modal>
 
       {/* Universal Inline Document & File Preview Modal (Wide Modal mode OR mobile/tablet fallback) */}
       {previewUrl && (
@@ -5179,7 +5034,7 @@ export default function AgentChatPanel({
           onClick={closeArtifactPreview}
         >
           <div
-            className="flex h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white shadow-2xl"
+            className="flex h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-lg border border-[#EAECEF] bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {renderPreviewHeader(previewUrl, false)}
