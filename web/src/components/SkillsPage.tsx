@@ -667,7 +667,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
           <div className="truncate text-xs font-medium text-[#1F2329]">{sk.category}</div>
           <Tag
             variant="filled"
-            color={sk.source === 'builtin' ? 'green' : undefined}
+            color={sk.source === 'builtin' ? 'success' : undefined}
             className="m-0 text-[10.5px]"
           >
             {sk.source === 'builtin' ? '官方内置' : '企业自建'}
@@ -687,7 +687,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
       key: 'depts',
       width: 124,
       render: (_, sk) => (
-        <Tag variant="filled" color="green" className="m-0 inline-flex max-w-full items-center gap-1 text-[11px]">
+        <Tag variant="filled" color="success" className="m-0 inline-flex max-w-full items-center gap-1 text-[11px]">
           <Lock className="h-2.5 w-2.5 shrink-0" />
           <span className="truncate">
             {(sk.allowed_dept_ids || ['dept-root']).map(deptLabel).join(', ')}
@@ -1015,7 +1015,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                   />
                   <span>显示在客户端</span>
                 </span>
-                <Tag variant="filled" color="green" className="m-0">
+                <Tag variant="filled" color="success" className="m-0">
                   当前精选 {featuredSkills.length} / {secCfg.featured_skills_limit || 20}
                 </Tag>
               </Space>
@@ -1114,7 +1114,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                       <Tag variant="filled" className="m-0 font-mono text-[11px] font-normal">
                         {c.skill_count} 个技能
                       </Tag>
-                      <Tag variant="filled" color="green" className="m-0 text-[11px] font-normal">
+                      <Tag variant="filled" color="success" className="m-0 text-[11px] font-normal">
                         可见：{(c.allowed_dept_ids || ['dept-root']).map(deptLabel).join(', ')}
                       </Tag>
                     </div>
@@ -1334,7 +1334,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                     <Tag variant="filled" className="m-0 font-mono text-[11px] font-normal">
                       /workspace/skills/{ideSkill.slug}/
                     </Tag>
-                    <Tag variant="filled" color="green" className="m-0 font-mono text-[11px] font-normal">
+                    <Tag variant="filled" color="success" className="m-0 font-mono text-[11px] font-normal">
                       {ideSkill.version}
                     </Tag>
                   </div>
@@ -1464,7 +1464,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                   {(ideSkill.env_vars || []).length > 0 && (
                     <div className="mb-1.5 flex flex-wrap gap-1">
                       {ideSkill.env_vars.map((ev: any) => (
-                        <Tag key={ev.key} variant="filled" color="green" className="m-0 font-mono text-[10.5px]">
+                        <Tag key={ev.key} variant="filled" color="success" className="m-0 font-mono text-[10.5px]">
                           {ev.key}=***
                         </Tag>
                       ))}
@@ -1718,7 +1718,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[13px] font-semibold text-[#1F2329]">{tpl.name}</span>
-                        <Tag variant="filled" color="green" className="m-0 text-[10.5px]">
+                        <Tag variant="filled" color="success" className="m-0 text-[10.5px]">
                           {tpl.badge}
                         </Tag>
                       </div>

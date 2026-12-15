@@ -525,7 +525,7 @@ export default function EvalWorkbench() {
           <div className="text-xs text-[#646A73]">{c.prompt}</div>
           <div className="flex flex-wrap gap-1 pt-0.5">
             {c.must_contain && c.must_contain.length > 0 && (
-              <Tag variant="filled" color="green" className="m-0 text-[11px]">
+              <Tag variant="filled" color="success" className="m-0 text-[11px]">
                 必含: {c.must_contain.join(' / ')}
               </Tag>
             )}
@@ -899,7 +899,7 @@ export default function EvalWorkbench() {
                               <span className="text-[#0D9468]">{r.credits_used.toFixed(3)} 积分</span>
                             ) : null}
                             {r.tools_used.length > 0 && (
-                              <Tag variant="filled" color="green" className="m-0 text-[10.5px]">
+                              <Tag variant="filled" color="success" className="m-0 text-[10.5px]">
                                 工具: {r.tools_used.join(', ')}
                               </Tag>
                             )}

@@ -337,7 +337,7 @@ export default function ContextInspectorPopover({
             </Tag>
           )}
           {Number(stats.kv_cache_hit_pct || 0) > 0 && (
-            <Tag color="green" variant="filled" icon={<ThunderboltOutlined />} className="m-0 text-[11px]">
+            <Tag color="success" variant="filled" icon={<ThunderboltOutlined />} className="m-0 text-[11px]">
               KV 缓存命中 {stats.kv_cache_hit_pct}%
             </Tag>
           )}
@@ -522,7 +522,7 @@ export default function ContextInspectorPopover({
         </span>
         <span className="font-mono text-[11px] text-[#1F2329]">{stats ? `${usagePct}%` : '上下文'}</span>
         {stats?.pinned_instructions && (
-          <Tag color="green" variant="filled" className="m-0 hidden px-1 text-[10px] leading-4 lg:inline-flex">
+          <Tag color="success" variant="filled" className="m-0 hidden px-1 text-[10px] leading-4 lg:inline-flex">
             固定规则
           </Tag>
         )}

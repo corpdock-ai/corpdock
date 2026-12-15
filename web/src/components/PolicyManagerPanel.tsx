@@ -266,7 +266,7 @@ export default function PolicyManagerPanel({
       render: (_: any, p) => (
         <div className="flex flex-wrap gap-1">
           {(p.scope_dept_ids || []).map((did) => (
-            <Tag key={did} color="green" variant="filled" className="m-0">
+            <Tag key={did} color="success" variant="filled" className="m-0">
               部门: {deptName(did)}
             </Tag>
           ))}

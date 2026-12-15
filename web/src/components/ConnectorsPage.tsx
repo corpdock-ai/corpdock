@@ -724,7 +724,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                         <span className="text-[13px] font-semibold text-[#1F2329] group-hover:text-[#0D9468]">
                           {tpl.name}
                         </span>
-                        <Tag variant="filled" color="green" className="m-0 text-[10.5px]">
+                        <Tag variant="filled" color="success" className="m-0 text-[10.5px]">
                           {tpl.badge}
                         </Tag>
                       </div>
@@ -850,7 +850,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                         <div className="space-y-1 rounded-md bg-[#F8F9FB] p-3 font-mono text-[11px] text-[#4E5969]">
                           <div className="flex items-center justify-between gap-2">
                             <span className="truncate">端点：{c.endpoint_url}</span>
-                            <Tag variant="filled" color="green" className="m-0 shrink-0 font-mono text-[10px]">
+                            <Tag variant="filled" color="success" className="m-0 shrink-0 font-mono text-[10px]">
                               {c.transport}
                             </Tag>
                           </div>
@@ -1374,7 +1374,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                             {probeResult.tools && probeResult.tools.length > 0 && (
                               <div className="flex flex-wrap gap-1">
                                 {probeResult.tools.slice(0, 8).map((t) => (
-                                  <Tag key={t.name} variant="filled" color="green" className="m-0 font-mono text-[10.5px]">
+                                  <Tag key={t.name} variant="filled" color="success" className="m-0 font-mono text-[10.5px]">
                                     {t.name}
                                   </Tag>
                                 ))}

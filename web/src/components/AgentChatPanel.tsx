@@ -4823,7 +4823,7 @@ export default function AgentChatPanel({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2">
-                    <Tag color={selected ? 'green' : 'default'} variant="filled" className="m-0 font-mono text-[11px]">
+                    <Tag color={selected ? 'success' : 'default'} variant="filled" className="m-0 font-mono text-[11px]">
                       {c.index}
                     </Tag>
                     <span className="min-w-0 break-all font-semibold text-[#1F2329]">{c.title}</span>

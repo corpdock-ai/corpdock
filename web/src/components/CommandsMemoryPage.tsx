@@ -538,7 +538,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                       className="flex flex-col justify-between gap-2 rounded-md bg-[#F8F9FB] p-3 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <Tag variant="filled" color="green" className="m-0 font-mono text-[11px] font-semibold">
+                        <Tag variant="filled" color="success" className="m-0 font-mono text-[11px] font-semibold">
                           /{pr.name}
                         </Tag>
                         {exists ? (
@@ -610,7 +610,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <Tag variant="filled" color="green" className="m-0 font-mono text-xs font-semibold">
+                        <Tag variant="filled" color="success" className="m-0 font-mono text-xs font-semibold">
                           /{cmd.name}
                         </Tag>
                         <Tag

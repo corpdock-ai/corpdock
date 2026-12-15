@@ -1205,12 +1205,12 @@ export default function KnowledgePage({
             {humanizeRerankMode(selectedKB.advanced_config?.rerank_mode)}
           </Tag>
           {selectedKB.image_processing_config?.enabled && (
-            <Tag color="magenta" variant="filled" className="m-0 text-[10.5px]">
+            <Tag variant="filled" className="m-0 text-[10.5px]">
               图片识别已开
             </Tag>
           )}
           {selectedKB.graph_config?.enabled && (
-            <Tag color="purple" variant="filled" className="m-0 text-[10.5px]">
+            <Tag variant="filled" className="m-0 text-[10.5px]">
               关联图谱已开
             </Tag>
           )}

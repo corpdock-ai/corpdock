@@ -350,7 +350,7 @@ export function OrgPickerField({
         {deptChips.map((d) => (
           <Tag
             key={`dept-${d.id}`}
-            color="green"
+            color="success"
             closable
             icon={<ApartmentOutlined />}
             className="m-0"

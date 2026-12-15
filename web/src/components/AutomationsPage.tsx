@@ -689,7 +689,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[13px] font-semibold text-[#1F2329]">{tpl.label}</span>
-                  <Tag variant="filled" color="green" className="m-0 shrink-0 text-[11px]">
+                  <Tag variant="filled" color="success" className="m-0 shrink-0 text-[11px]">
                     {describeCronCN(tpl.cron)}
                   </Tag>
                 </div>

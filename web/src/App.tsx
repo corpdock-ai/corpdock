@@ -873,7 +873,7 @@ export default function App() {
                                         </Tag>
                                       )}
                                       {s.has_pinned_rules && (
-                                        <Tag color="green" variant="filled" className="m-0 px-1 text-[10px] leading-4">
+                                        <Tag color="success" variant="filled" className="m-0 px-1 text-[10px] leading-4">
                                           规则
                                         </Tag>
                                       )}
@@ -1452,10 +1452,12 @@ export default function App() {
             ].map((item) => (
               <div
                 key={item.keys}
-                className="flex items-center justify-between gap-2 rounded-md border border-[#EFEFF2] bg-[#FAFAFB] px-3 py-2"
+                className="flex items-center justify-between gap-2.5 rounded-md border border-[#EFEFF2] bg-[#FAFAFB] px-3 py-2"
               >
                 <span className="text-[#4E5969]">{item.desc}</span>
-                <Tag className="m-0 shrink-0 font-mono text-[11px]">{item.keys}</Tag>
+                <kbd className="shrink-0 rounded border border-[#E2E5EA] bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#1F2329] shadow-[0_1px_0_rgba(15,23,42,0.04)]">
+                  {item.keys}
+                </kbd>
               </div>
             ))}
           </div>
@@ -1475,12 +1477,12 @@ export default function App() {
               ].map((item) => (
                 <div
                   key={item.keys}
-                  className="flex items-center justify-between gap-2 rounded-md bg-[#F6FBF9] px-2.5 py-2"
+                  className="flex items-center justify-between gap-2.5 rounded-md border border-[#EFEFF2] bg-[#FAFAFB] px-3 py-2"
                 >
                   <span className="text-[#4E5969]">{item.desc}</span>
-                  <Tag color="green" variant="filled" className="m-0 shrink-0 font-mono text-[11px]">
+                  <kbd className="shrink-0 rounded border border-[#E2E5EA] bg-white px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#1F2329] shadow-[0_1px_0_rgba(15,23,42,0.04)]">
                     {item.keys}
-                  </Tag>
+                  </kbd>
                 </div>
               ))}
             </div>

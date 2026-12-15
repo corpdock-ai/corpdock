@@ -532,7 +532,7 @@ export default function SettingsModal({
                     title={
                       <div className="flex items-center gap-2">
                         <span>我的 AI 工作简报与月度额度</span>
-                        <Tag color="green" variant="filled" className="m-0 text-[11px]">
+                        <Tag color="success" variant="filled" className="m-0 text-[11px]">
                           {meSummary.department_name || '总公司（全员）'}
                         </Tag>
                       </div>

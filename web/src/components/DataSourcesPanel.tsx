@@ -314,7 +314,7 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
       render: (_, ds) => (
         <div className="flex flex-wrap gap-1">
           {ds.allowed_dept_ids.map((id) => (
-            <Tag key={id} variant="filled" color="green" className="m-0 inline-flex items-center gap-1 text-[11px]">
+            <Tag key={id} variant="filled" color="success" className="m-0 inline-flex items-center gap-1 text-[11px]">
               <Lock className="h-2.5 w-2.5" />
               {deptLabel(id)}
             </Tag>
@@ -421,7 +421,7 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
         title={
           <span className="inline-flex flex-wrap items-center gap-2">
             <span>只读 SQL 数据源</span>
-            <Tag variant="filled" color="green" className="m-0 inline-flex items-center gap-1 font-normal text-xs">
+            <Tag variant="filled" color="success" className="m-0 inline-flex items-center gap-1 font-normal text-xs">
               <ShieldCheck className="h-3 w-3" />
               AES-256 托管 · 强制只读事务
             </Tag>
@@ -449,7 +449,7 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
         <SurfaceCard
           title="登记新的 PostgreSQL 只读业务库"
           extra={
-            <Tag variant="filled" color="green" className="m-0 inline-flex items-center gap-1 text-[11px]">
+            <Tag variant="filled" color="success" className="m-0 inline-flex items-center gap-1 text-[11px]">
               <ShieldCheck className="h-3 w-3" />
               强制 BEGIN TRANSACTION READ ONLY
             </Tag>
@@ -604,7 +604,7 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[#1F2329]">
                   <span>只读 SQL 探索工作台 · {consoleDS.name}</span>
-                  <Tag variant="filled" color="green" className="m-0 font-normal text-[11px]">
+                  <Tag variant="filled" color="success" className="m-0 font-normal text-[11px]">
                     READ ONLY · 上限 {consoleDS.max_rows} 行
                   </Tag>
                 </div>

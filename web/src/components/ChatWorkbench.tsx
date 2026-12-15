@@ -817,7 +817,7 @@ export default function ChatWorkbench({
               />
             </div>
             <div className="flex items-center gap-2">
-              <Tag color="green" variant="filled" className="m-0 font-mono text-[11px]">
+              <Tag color="success" variant="filled" className="m-0 font-mono text-[11px]">
                 命中 {chatSearchResult.matchedTurns} / {chatSearchResult.totalTurns} 轮
               </Tag>
               <Button
@@ -898,7 +898,7 @@ export default function ChatWorkbench({
                   {currentAgent.compaction_threshold_pct || 75}% 自动压缩
                 </Tag>
                 {currentAgent.enable_loop_guard !== false && (
-                  <Tag color="green" variant="filled" className="m-0 text-[11px]">
+                  <Tag color="success" variant="filled" className="m-0 text-[11px]">
                     防死循环护航
                   </Tag>
                 )}
@@ -930,7 +930,7 @@ export default function ChatWorkbench({
               {(currentAgent?.kb_ids || []).map((kid) => {
                 const k = (kbs || []).find((x) => x.id === kid)
                 return (
-                  <Tag key={kid} color="green" variant="filled" icon={<DatabaseOutlined />} className="m-0">
+                  <Tag key={kid} color="success" variant="filled" icon={<DatabaseOutlined />} className="m-0">
                     {k?.name || kid}
                   </Tag>
                 )
@@ -1022,7 +1022,7 @@ export default function ChatWorkbench({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <Tag
-                          color={f.group === 'outputs' ? 'green' : f.group === 'uploads' ? 'blue' : 'default'}
+                          color={f.group === 'outputs' ? 'success' : f.group === 'uploads' ? 'blue' : 'default'}
                           variant="filled"
                           className="m-0 px-1 text-[10px]"
                         >

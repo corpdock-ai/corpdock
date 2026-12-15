@@ -679,7 +679,7 @@ export default function AgentsWorkbench({
               <BrandIcon brand={detectModelBrand(ag.model_name)} size={13} />
               <span className="max-w-[140px] truncate font-medium">{ag.model_name || '默认模型'}</span>
             </div>
-            <Tag variant="filled" color="green" className="m-0 font-mono text-[10.5px]">
+            <Tag variant="filled" color="success" className="m-0 font-mono text-[10.5px]">
               {ag.version}
             </Tag>
           </div>
@@ -690,7 +690,7 @@ export default function AgentsWorkbench({
         key: 'channels',
         render: (_, ag) => (
           <div className="flex flex-wrap items-center gap-1">
-            <Tag variant="filled" color={ag.sandbox_enabled ? 'green' : undefined} className="m-0 inline-flex items-center gap-1 text-[11px]">
+            <Tag variant="filled" color={ag.sandbox_enabled ? 'success' : undefined} className="m-0 inline-flex items-center gap-1 text-[11px]">
               {ag.sandbox_enabled && <BrandIcon brand="docker" size={11} />}
               {ag.sandbox_enabled ? '沙箱隔离' : '纯知识库'}
             </Tag>
@@ -718,7 +718,7 @@ export default function AgentsWorkbench({
         key: 'scope',
         width: 110,
         render: (_, ag) => (
-          <Tag variant="filled" color="green" className="m-0 text-[11px]">
+          <Tag variant="filled" color="success" className="m-0 text-[11px]">
             {ag.publish_scope === 'all' ? '全员可见' : ag.publish_scope === 'none' ? '仅自测' : '指定部门'}
           </Tag>
         ),
@@ -1008,7 +1008,7 @@ export default function AgentsWorkbench({
                         </p>
 
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <Tag variant="filled" color="green" className="m-0 text-[11px]">
+                          <Tag variant="filled" color="success" className="m-0 text-[11px]">
                             {scopeLabel}
                           </Tag>
                           {ag.sandbox_enabled && (
@@ -1227,7 +1227,7 @@ export default function AgentsWorkbench({
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#4E5969]">
                     <span className="font-medium">自动关联知识库：</span>
                     {aiDraftResult.kb_ids.map((kid) => (
-                      <Tag key={kid} variant="filled" color="green" className="m-0 text-[11px]">
+                      <Tag key={kid} variant="filled" color="success" className="m-0 text-[11px]">
                         {kbs.find((k) => k.id === kid)?.name || kid}
                       </Tag>
                     ))}
@@ -1347,7 +1347,7 @@ export default function AgentsWorkbench({
       key: 'tag',
       width: 110,
       render: (tag: string) => (
-        <Tag variant="filled" color="green" className="m-0 font-mono text-xs">
+        <Tag variant="filled" color="success" className="m-0 font-mono text-xs">
           {tag}
         </Tag>
       ),
@@ -1468,7 +1468,7 @@ export default function AgentsWorkbench({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate text-[15px] font-semibold text-[#1F2329]">{selectedAgent.name}</span>
-                <Tag variant="filled" color="green" className="m-0 font-mono text-[11px]">
+                <Tag variant="filled" color="success" className="m-0 font-mono text-[11px]">
                   {selectedAgent.version}
                 </Tag>
                 <span className="hidden font-mono text-xs text-[#8F959E] sm:inline">
@@ -1482,7 +1482,7 @@ export default function AgentsWorkbench({
           </div>
           <Space wrap size={8}>
             {toast && (
-              <Tag variant="filled" color="green" className="m-0 py-1 text-xs">
+              <Tag variant="filled" color="success" className="m-0 py-1 text-xs">
                 {toast}
               </Tag>
             )}
@@ -1589,7 +1589,7 @@ export default function AgentsWorkbench({
                           <Tag
                             key={sp.id}
                             variant="filled"
-                            color={alreadyIn ? 'green' : undefined}
+                            color={alreadyIn ? 'success' : undefined}
                             className="m-0 cursor-pointer text-[11px]"
                             onClick={() => {
                               const res = appendGuardrailSnippet(editPrompt, sp.snippet)
@@ -1741,7 +1741,7 @@ export default function AgentsWorkbench({
                   <div className="space-y-3 rounded-md bg-[#F8F9FB] p-4">
                     <div className="flex items-center justify-between">
                       <span className="text-[13px] font-semibold text-[#1F2329]">右路 ReAct 循环与专属 Agentic RAG 调优</span>
-                      <Tag variant="filled" color="green" className="m-0 text-[11px]">
+                      <Tag variant="filled" color="success" className="m-0 text-[11px]">
                         纯右路自主调度
                       </Tag>
                     </div>
@@ -1961,7 +1961,7 @@ export default function AgentsWorkbench({
                                     <span className="truncate font-medium text-[#1F2329]">{t.label}</span>
                                     <Tag
                                       variant="filled"
-                                      color={t.risk === 'exec' ? 'gold' : t.risk === 'write' ? 'geekblue' : 'green'}
+                                      color={t.risk === 'exec' ? 'gold' : t.risk === 'write' ? 'geekblue' : 'success'}
                                       className="m-0 shrink-0 text-[10px]"
                                     >
                                       {t.risk === 'exec' ? '沙箱执行' : t.risk === 'write' ? '写入' : '只读'}
@@ -2072,7 +2072,7 @@ export default function AgentsWorkbench({
                               <div className="whitespace-nowrap text-[13px] font-semibold text-[#1F2329]">
                                 {preset.label}
                               </div>
-                              <Tag variant="filled" color="green" className="m-0 text-[10px]">
+                              <Tag variant="filled" color="success" className="m-0 text-[10px]">
                                 {preset.badge}
                               </Tag>
                             </div>
@@ -2092,7 +2092,7 @@ export default function AgentsWorkbench({
                         <Gauge className="h-4 w-4 text-[#0D9468]" />
                         <span>最大自主循环轮数</span>
                       </div>
-                      <Tag variant="filled" color="green" className="m-0 font-mono text-xs">
+                      <Tag variant="filled" color="success" className="m-0 font-mono text-xs">
                         当前上限：{editMaxIter} 轮
                       </Tag>
                     </div>
@@ -2306,7 +2306,7 @@ export default function AgentsWorkbench({
                         <Sparkles className="h-4 w-4 text-[#0D9468]" />
                         <span>回答严谨度与自动容灾</span>
                       </div>
-                      <Tag variant="filled" color="green" className="m-0 text-[11px]">
+                      <Tag variant="filled" color="success" className="m-0 text-[11px]">
                         多模型池故障转移已就绪
                       </Tag>
                     </div>
@@ -2896,7 +2896,7 @@ export default function AgentsWorkbench({
                       <Gauge className="h-3.5 w-3.5 text-[#0D9468]" />
                       平均自主循环深度
                     </span>
-                    <Tag variant="filled" color="green" className="m-0 shrink-0 font-mono text-[10.5px]">
+                    <Tag variant="filled" color="success" className="m-0 shrink-0 font-mono text-[10.5px]">
                       上限 {selectedAgent.max_iterations || 12} 轮
                     </Tag>
                   </div>
@@ -2966,7 +2966,7 @@ export default function AgentsWorkbench({
                       <ShieldCheck className="h-3.5 w-3.5 text-[#0D9468]" />
                       防死循环守卫干预
                     </span>
-                    <Tag variant="filled" color={selectedAgent.enable_loop_guard === false ? 'default' : 'green'} className="m-0 shrink-0 text-[10.5px]">
+                    <Tag variant="filled" color={selectedAgent.enable_loop_guard === false ? 'default' : 'success'} className="m-0 shrink-0 text-[10.5px]">
                       {selectedAgent.enable_loop_guard === false ? '未开启' : '实时护航中'}
                     </Tag>
                   </div>
@@ -3228,7 +3228,7 @@ export default function AgentsWorkbench({
                         />
                         <span className="font-mono font-semibold text-[#0D9468]">{v.version_tag}</span>
                         {idx === 0 && (
-                          <Tag variant="filled" color="green" className="m-0 text-[10px]">
+                          <Tag variant="filled" color="success" className="m-0 text-[10px]">
                             最新
                           </Tag>
                         )}

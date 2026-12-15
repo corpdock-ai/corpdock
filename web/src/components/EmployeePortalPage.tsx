@@ -845,7 +845,7 @@ export default function EmployeePortalPage({
                     <div className="flex items-center justify-between gap-2">
                       <Tag
                         variant="filled"
-                        color="green"
+                        color="success"
                         className="m-0 inline-flex items-center gap-1 font-mono text-xs font-semibold"
                       >
                         <Slash className="h-3 w-3" />
