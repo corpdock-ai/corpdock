@@ -1,0 +1,131 @@
+{
+  "dataset_id": "complex_pdf_hardware_and_nlp",
+  "dataset_name": "MMLongBench-Doc 硬件手册、产品目录与 ACL 顶会论文评测集 (230页 / 8.7MB)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "source": "https://huggingface.co/datasets/yubo2333/MMLongBench-Doc (Apple 2021 Catalog + Sony WH-1000XM4 151p Manual + ACL 2023 ProgramFC)",
+  "description": "3 份全新跨领域技术 PDF（55 页苹果企业方案目录 + 151 页索尼 WH-1000XM4 降噪耳机帮助手册 + 24 页 ACL 2023 ProgramFC 顶会论文，共 230 页），15 道 MMLongBench-Doc 官方真题，检验长手册配件/部件计数、技术故障条件、论文架构图色块识别、多表 F1 指标交叉抽取与反幻觉拒答",
+  "chunk_size": 800,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "2021-Apple-Catalog.pdf",
+      "file_path": ".cache/2021-Apple-Catalog.pdf"
+    },
+    {
+      "filename": "stereo_headset.pdf",
+      "file_path": ".cache/stereo_headset.pdf"
+    },
+    {
+      "filename": "2023.acl-long.386.pdf",
+      "file_path": ".cache/2023.acl-long.386.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "hw-app-01",
+      "query": "In 2021-Apple-Catalog.pdf, how many different iPad solutions are shown in the iPad solutions overview?",
+      "gold_docs": ["2021-Apple-Catalog.pdf"],
+      "expected_answers": ["4", "four"],
+      "answerable": true
+    },
+    {
+      "id": "hw-app-02",
+      "query": "In 2021-Apple-Catalog.pdf, can One40 only be used for Apple Watch? Answer Yes or No with supporting detail from the catalog.",
+      "gold_docs": ["2021-Apple-Catalog.pdf"],
+      "expected_answers": ["Yes", "Apple Watch"],
+      "answerable": true
+    },
+    {
+      "id": "hw-app-03",
+      "query": "In 2021-Apple-Catalog.pdf, regarding the MacBook high security solution, which feature number is missing/not presented in the illustration?",
+      "gold_docs": ["2021-Apple-Catalog.pdf"],
+      "expected_answers": ["4"],
+      "answerable": true
+    },
+    {
+      "id": "hw-app-04",
+      "query": "In 2021-Apple-Catalog.pdf, are there 11 different iPad solutions shown in the document?",
+      "gold_docs": ["2021-Apple-Catalog.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "hw-sony-01",
+      "query": "In stereo_headset.pdf (Sony WH-1000XM4 Help Guide), how many items are included in the package (checking the package contents)?",
+      "gold_docs": ["stereo_headset.pdf"],
+      "expected_answers": ["5", "five"],
+      "answerable": true
+    },
+    {
+      "id": "hw-sony-02",
+      "query": "In stereo_headset.pdf (Sony WH-1000XM4 Help Guide), how many parts of the headset are introduced in the Location and function of parts section?",
+      "gold_docs": ["stereo_headset.pdf"],
+      "expected_answers": ["20", "twenty"],
+      "answerable": true
+    },
+    {
+      "id": "hw-sony-03",
+      "query": "In stereo_headset.pdf (Sony WH-1000XM4 Help Guide), what happens if the USB AC adaptor supplies an output current of less than 1.5 A?",
+      "gold_docs": ["stereo_headset.pdf"],
+      "expected_answers": ["charging time", "10 minutes"],
+      "answerable": true
+    },
+    {
+      "id": "hw-sony-04",
+      "query": "In stereo_headset.pdf (Sony WH-1000XM4 Help Guide), how many numbered steps are needed to pair and connect the headset with a Mac computer?",
+      "gold_docs": ["stereo_headset.pdf"],
+      "expected_answers": ["4", "four"],
+      "answerable": true
+    },
+    {
+      "id": "hw-sony-05",
+      "query": "In stereo_headset.pdf (Sony WH-1000XM4 Help Guide), how many steps are needed to pair and connect the headset with Windows 9.0?",
+      "gold_docs": ["stereo_headset.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "hw-acl-01",
+      "query": "In 2023.acl-long.386.pdf (ProgramFC), what is the program execution function name shown with a blue background in the proposed model in Figure 1?",
+      "gold_docs": ["2023.acl-long.386.pdf"],
+      "expected_answers": ["Fact Checker", "Verify"],
+      "answerable": true
+    },
+    {
+      "id": "hw-acl-02",
+      "query": "In 2023.acl-long.386.pdf (ProgramFC), which type of semantic error has the lowest total percentage in the HOVER dataset error analysis?",
+      "gold_docs": ["2023.acl-long.386.pdf"],
+      "expected_answers": ["Subtask"],
+      "answerable": true
+    },
+    {
+      "id": "hw-acl-03",
+      "query": "In 2023.acl-long.386.pdf (ProgramFC), what is the performance of the InstructGPT model with Self-Ask in the closed-book setting on the dataset with the highest ProgramFC retrieval recall at 10?",
+      "gold_docs": ["2023.acl-long.386.pdf"],
+      "expected_answers": ["56.8"],
+      "answerable": true
+    },
+    {
+      "id": "hw-acl-04",
+      "query": "In 2023.acl-long.386.pdf (ProgramFC), list the F1 scores for ProgramFC on the different datasets with gold evidence in relation to Flan-T5-small.",
+      "gold_docs": ["2023.acl-long.386.pdf"],
+      "expected_answers": ["64.3", "62.4", "62.2"],
+      "answerable": true
+    },
+    {
+      "id": "hw-acl-05",
+      "query": "In 2023.acl-long.386.pdf (ProgramFC), which type of semantic error has the lowest total percentage in the FEVER dataset error analysis?",
+      "gold_docs": ["2023.acl-long.386.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "hw-acl-06",
+      "query": "In 2023.acl-long.386.pdf (ProgramFC), what are the program execution function names with a grey background in the proposed model in Figure 1?",
+      "gold_docs": ["2023.acl-long.386.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

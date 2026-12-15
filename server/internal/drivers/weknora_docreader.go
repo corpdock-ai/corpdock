@@ -753,7 +753,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	if opts.EnableVLM && w.Multimodal != nil && len(images) > 0 {
 		limit := opts.MaxImages
 		if limit <= 0 {
-			limit = 24
+			limit = 32
 		}
 		vlmConc := 6
 		vlmPrompt := opts.VLMPrompt
@@ -1247,7 +1247,14 @@ func vlmContextPriorityBoost(md string, pos int) float64 {
 	}
 	window := strings.ToLower(md[lo:hi])
 	for _, kw := range []string{
-		"table", "rohs", "hazardous", "specification", "appendix", "matrix", "chart", "figure", "fig.",
+		"figure 1", "fig. 1", "architecture", "framework", "overview", "rohs", "hazardous", "架构图", "流程图",
+	} {
+		if strings.Contains(window, kw) {
+			return 2.2
+		}
+	}
+	for _, kw := range []string{
+		"table", "specification", "appendix", "matrix", "chart", "figure", "fig.",
 		"diagram", "benchmark", "result", "summary", "表", "图", "规格", "参数", "清单", "附录", "架构", "流程",
 	} {
 		if strings.Contains(window, kw) {

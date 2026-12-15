@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
 )
+
+var asyncJobStartMu sync.Mutex
 
 type AsyncJobRecord struct {
 	ID          string          `json:"id"`
@@ -48,6 +51,8 @@ func (s *Server) recoverStaleAsyncJobs() {
 // startOrAttachAsyncJob deduplicates active jobs for the same (jobType, resourceID) so rapid double-clicks
 // or page refreshes attach cleanly to the running background task instead of spawning duplicate LLM calls.
 func (s *Server) startOrAttachAsyncJob(ctx context.Context, jobType, resourceID, createdBy, stage, message string) (AsyncJobRecord, bool, error) {
+	asyncJobStartMu.Lock()
+	defer asyncJobStartMu.Unlock()
 	if existing, ok := s.getLatestAsyncJob(ctx, jobType, resourceID); ok && (existing.Status == "running" || existing.Status == "queued") {
 		// Treat jobs stale for >20 minutes as dead so users are never permanently stuck
 		if time.Since(existing.UpdatedAt) < 20*time.Minute {
