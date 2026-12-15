@@ -200,7 +200,7 @@ func (s *Server) canAccessSession(ctx context.Context, sessionID string) bool {
 		// Non-existent session (e.g. brand-new upload before first chat turn) is permitted
 		return true
 	}
-	return ownerID == "" || ownerID == p.UserID
+	return ownerID != "" && ownerID == p.UserID
 }
 
 // canAccessWikiSpace verifies department-scoped RBAC before any single-space Wiki read/edit/export.

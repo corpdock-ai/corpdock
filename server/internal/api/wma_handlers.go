@@ -60,13 +60,9 @@ func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	sid := r.PathValue("id")
-	p := PrincipalFromContext(r.Context())
-	if !p.IsSuperAdmin() {
-		var ownerID string
-		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(user_id,'') FROM sessions WHERE id=$1`, sid).Scan(&ownerID); err == nil && ownerID != "" && ownerID != p.UserID {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他员工的私密会话记录"})
-			return
-		}
+	if !s.canAccessSession(r.Context(), sid) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权查看其他员工的私密会话记录"})
+		return
 	}
 	rows, err := s.store.Pool.Query(r.Context(), `
 		SELECT id, seq, event_type, content, metadata, created_at

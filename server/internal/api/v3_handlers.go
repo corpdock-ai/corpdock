@@ -949,7 +949,12 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 			ASRPrompt:   kbCfg.AudioProcessing.Prompt,
 		})
 		if pErr != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "文档解析失败: " + pErr.Error()})
+			status := http.StatusUnprocessableEntity
+			lowErr := strings.ToLower(pErr.Error())
+			if strings.Contains(lowErr, "connection refused") || strings.Contains(lowErr, "unavailable") || strings.Contains(lowErr, "deadline exceeded") {
+				status = http.StatusBadGateway
+			}
+			writeJSON(w, status, map[string]string{"error": "文档解析失败（文件可能损坏、加密或格式不兼容）: " + pErr.Error()})
 			return
 		}
 		md = rich.Markdown
@@ -959,7 +964,12 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	} else {
 		md, err = s.registry.Parser.ParseToMarkdown(r.Context(), cleanName, bytes.NewReader(rawBytes))
 		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "文档解析失败: " + err.Error()})
+			status := http.StatusUnprocessableEntity
+			lowErr := strings.ToLower(err.Error())
+			if strings.Contains(lowErr, "connection refused") || strings.Contains(lowErr, "unavailable") || strings.Contains(lowErr, "deadline exceeded") {
+				status = http.StatusBadGateway
+			}
+			writeJSON(w, status, map[string]string{"error": "文档解析失败（文件可能损坏、加密或格式不兼容）: " + err.Error()})
 			return
 		}
 		parseTrace = drivers.ParseTrace{RequestedEngine: parserUsed, ActualEngine: parserUsed}
