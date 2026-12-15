@@ -1383,39 +1383,9 @@ export default function KnowledgePage({
                   }
                 })}
               />
-
-              <Space size={2}>
-                <Popover
-                  open={kbInfoOpen}
-                  onOpenChange={setKbInfoOpen}
-                  trigger="click"
-                  placement="bottomLeft"
-                  content={infoPopoverContent}
-                >
-                  <Tooltip title="概览指标、体检与导入导出">
-                    <Button
-                      size="small"
-                      type={kbInfoOpen ? 'default' : 'text'}
-                      aria-label="知识库概览与运维操作"
-                      icon={<Info className="h-4 w-4" />}
-                    />
-                  </Tooltip>
-                </Popover>
-                {isAdmin && (
-                  <Tooltip title="知识库设置（10 标签向导）">
-                    <Button
-                      size="small"
-                      type="text"
-                      aria-label="知识库设置"
-                      icon={<Settings2 className="h-4 w-4" />}
-                      onClick={() => openEditWizard(selectedKB)}
-                    />
-                  </Tooltip>
-                )}
-              </Space>
             </div>
 
-            <Space size={8} wrap>
+            <Space size={6} wrap>
               {toast && (
                 <Tag color="success" variant="filled" className="m-0 inline-flex items-center gap-1 text-xs">
                   <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1432,6 +1402,33 @@ export default function KnowledgePage({
                 >
                   {secondaryToolLabel[detailTab]}
                 </Tag>
+              )}
+              <Popover
+                open={kbInfoOpen}
+                onOpenChange={setKbInfoOpen}
+                trigger="click"
+                placement="bottomRight"
+                content={infoPopoverContent}
+              >
+                <Tooltip title="概览指标、体检与导入导出">
+                  <Button
+                    size="small"
+                    type={kbInfoOpen ? 'default' : 'text'}
+                    aria-label="知识库概览与运维操作"
+                    icon={<Info className="h-4 w-4" />}
+                  />
+                </Tooltip>
+              </Popover>
+              {isAdmin && (
+                <Tooltip title="知识库设置（10 标签向导）">
+                  <Button
+                    size="small"
+                    type="text"
+                    aria-label="知识库设置"
+                    icon={<Settings2 className="h-4 w-4" />}
+                    onClick={() => openEditWizard(selectedKB)}
+                  />
+                </Tooltip>
               )}
               <ActionMenu
                 ariaLabel="调试与高级工具"
@@ -1556,9 +1553,8 @@ export default function KnowledgePage({
                   className="mb-0"
                   left={
                     <>
-                      <span className="text-xs font-semibold text-[#1F2329]">{selectedKB.name}</span>
                       <Tag variant="filled" className="m-0 text-[11px]">
-                        {docs.length} 个文档
+                        共 {docs.length} 篇文档
                       </Tag>
                       {allTags.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 pl-1">

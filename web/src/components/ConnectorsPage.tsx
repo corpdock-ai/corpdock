@@ -768,9 +768,6 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <h3 className="m-0 text-[14px] font-semibold text-[#1F2329]">{c.name}</h3>
-                                <Tag variant="filled" className="m-0 font-mono text-[10.5px]">
-                                  {c.slug}
-                                </Tag>
                                 <Tag
                                   variant="filled"
                                   color={
@@ -816,7 +813,8 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                                   </Tag>
                                 )}
                               </div>
-                              <p className="mt-1 mb-0 text-xs text-[#646A73]">
+                              <div className="mt-0.5 font-mono text-[11px] text-[#8F959E]">{c.slug}</div>
+                              <p className="mt-1.5 mb-0 text-xs leading-relaxed text-[#646A73]">
                                 {c.description || '企业级 MCP 外部业务连接器'}
                               </p>
                               {(c.last_status === 'offline' || c.last_status === 'error') && c.last_error && (

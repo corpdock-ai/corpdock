@@ -783,17 +783,19 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               )
             })}
 
-            {/* Dashed "+ 添加模型" Card */}
-            <button
-              type="button"
-              onClick={() => openCreate()}
-              className="flex min-h-[82px] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#D8DCE3] bg-white p-4 text-xs text-[#646A73] transition hover:border-[#0D9468] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
-            >
-              <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#F2F3F5] text-[#646A73]">
-                <Plus className="h-4 w-4" />
-              </span>
-              <span>添加模型</span>
-            </button>
+            {/* Only show quick dashed card when current filter view is empty (top-right already has primary "+ 添加模型") */}
+            {pagedModels.items.length === 0 && (
+              <button
+                type="button"
+                onClick={() => openCreate()}
+                className="flex min-h-[82px] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#D8DCE3] bg-white p-4 text-xs text-[#646A73] transition hover:border-[#0D9468] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
+              >
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#F2F3F5] text-[#646A73]">
+                  <Plus className="h-4 w-4" />
+                </span>
+                <span>添加模型</span>
+              </button>
+            )}
           </div>
 
           {filteredModels.length > modelPageSize && (

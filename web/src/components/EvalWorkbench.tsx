@@ -626,12 +626,12 @@ export default function EvalWorkbench() {
         />
       )}
 
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid items-stretch gap-4 lg:grid-cols-12">
         {/* Left Suites Column */}
         <div className="lg:col-span-4">
-          <SurfaceCard title={`评测集 (${suites.length})`} bodyPadding={0}>
+          <SurfaceCard title={`评测集 (${suites.length})`} bodyPadding={0} className="h-full">
             {suites.length === 0 ? (
-              <div className="py-10 px-4">
+              <div className="flex min-h-[300px] items-center justify-center px-4 py-10">
                 <Empty description="暂无回归评测集，点击右上角「预设与导入」立即体验。" />
               </div>
             ) : (
@@ -692,7 +692,10 @@ export default function EvalWorkbench() {
         {/* Right Suite Detail & Run Results */}
         <div className="space-y-4 lg:col-span-8">
           {!activeSuite ? (
-            <Card variant="outlined" className="border-[#EAECEF]">
+            <Card
+              variant="outlined"
+              className="flex h-full min-h-[344px] items-center justify-center border-[#EAECEF]"
+            >
               <Empty description="请选择左侧一个评测集查看用例并运行实弹评测。" />
             </Card>
           ) : (

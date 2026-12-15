@@ -15,7 +15,6 @@ import {
   Sparkles,
   Star,
   Terminal,
-  TrendingUp,
   Users,
 } from 'lucide-react'
 import {
@@ -82,7 +81,6 @@ export default function EmployeePortalPage({
   kbs,
   departments,
   currentUserRole,
-  onOpenExecutive,
   onOpenQuotaSettings,
   onReloadGlobal,
   onLaunchChat,
@@ -241,14 +239,6 @@ export default function EmployeePortalPage({
           subtitle="选择常用助手、精选技能或快捷指令，直接开始处理日常工作。"
           extra={
             <>
-              {isAdmin && onOpenExecutive && (
-                <Button
-                  icon={<TrendingUp className="h-3.5 w-3.5 text-[#0D9468]" />}
-                  onClick={onOpenExecutive}
-                >
-                  经营驾驶舱
-                </Button>
-              )}
               <div className="w-44">
                 <SearchableSelect
                   ariaLabel="按部门筛选应用"

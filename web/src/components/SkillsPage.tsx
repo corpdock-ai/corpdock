@@ -625,23 +625,24 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
     {
       title: '技能名称 / 包结构',
       key: 'name',
-      width: 230,
+      ellipsis: true,
       render: (_, sk) => (
-        <div className="flex items-start gap-2.5">
+        <div className="flex min-w-0 items-start gap-2.5">
           {renderSkillGlyph(sk.category || '', sk.slug || '')}
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => openSkillIDE(sk)}
-                className="truncate bg-transparent p-0 text-left text-[13px] font-semibold text-[#1F2329] hover:text-[#0D9468]"
+                title={sk.name}
+                className="min-w-0 truncate bg-transparent p-0 text-left text-[13px] font-semibold text-[#1F2329] hover:text-[#0D9468]"
               >
                 {sk.name}
               </button>
               {sk.is_featured && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-400" />}
               {sk.require_approval && (
                 <AntTooltip title={sk.approval_prompt || '执行该技能前会暂停并等待用户人工确认'}>
-                  <Tag variant="filled" color="geekblue" className="m-0 inline-flex items-center gap-0.5 text-[10.5px]">
+                  <Tag variant="filled" color="geekblue" className="m-0 inline-flex shrink-0 items-center gap-0.5 text-[10.5px]">
                     <Hand className="h-2.5 w-2.5" />
                     需确认
                   </Tag>
@@ -650,8 +651,8 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
             </div>
             <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] text-[#8F959E]">
               <span className="truncate">{sk.slug}</span>
-              <span>·</span>
-              <span className="text-[#0D9468]">{sk.file_count ?? 1} 文件</span>
+              <span className="shrink-0">·</span>
+              <span className="shrink-0 text-[#0D9468]">{sk.file_count ?? 1} 文件</span>
             </div>
           </div>
         </div>
@@ -660,10 +661,10 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
     {
       title: '分类 / 来源',
       key: 'category',
-      width: 112,
+      width: 108,
       render: (_, sk) => (
         <div className="space-y-1">
-          <div className="text-xs font-medium text-[#1F2329]">{sk.category}</div>
+          <div className="truncate text-xs font-medium text-[#1F2329]">{sk.category}</div>
           <Tag
             variant="filled"
             color={sk.source === 'builtin' ? 'green' : undefined}
@@ -678,17 +679,17 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
       title: '版本',
       dataIndex: 'version',
       key: 'version',
-      width: 68,
+      width: 66,
       render: (ver: string) => <span className="font-mono text-xs text-[#646A73]">{ver}</span>,
     },
     {
       title: '可见范围',
       key: 'depts',
-      width: 132,
+      width: 124,
       render: (_, sk) => (
-        <Tag variant="filled" color="green" className="m-0 inline-flex items-center gap-1 text-[11px]">
-          <Lock className="h-2.5 w-2.5" />
-          <span className="max-w-[130px] truncate">
+        <Tag variant="filled" color="green" className="m-0 inline-flex max-w-full items-center gap-1 text-[11px]">
+          <Lock className="h-2.5 w-2.5 shrink-0" />
+          <span className="truncate">
             {(sk.allowed_dept_ids || ['dept-root']).map(deptLabel).join(', ')}
           </span>
         </Tag>
@@ -697,7 +698,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
     {
       title: '安全扫描',
       key: 'scan',
-      width: 112,
+      width: 98,
       render: (_, sk) => {
         const isBlocked = sk.scan_status === 'blocked' && !sk.scan_override_by
         if (sk.scan_status === 'builtin_exempt') {
@@ -745,9 +746,9 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
     {
       title: '绑定 / 调用',
       key: 'usage',
-      width: 116,
+      width: 108,
       render: (_, sk) => (
-        <span className="font-mono text-xs text-[#646A73]">
+        <span className="whitespace-nowrap font-mono text-xs text-[#646A73]">
           {sk.bound_agent_count ?? 0} 助手 · {sk.invoke_count ?? 0} 次
         </span>
       ),
@@ -755,7 +756,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
     {
       title: '启用',
       key: 'enabled',
-      width: 64,
+      width: 62,
       render: (_, sk) => {
         const isBlocked = sk.scan_status === 'blocked' && !sk.scan_override_by
         return (
@@ -773,7 +774,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
     {
       title: '操作',
       key: 'actions',
-      width: 170,
+      width: 158,
       align: 'right',
       render: (_, sk) => (
         <Space size={4}>
@@ -973,11 +974,12 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
             <Table
               rowKey="id"
               size="middle"
+              tableLayout="fixed"
               columns={skillColumns}
               dataSource={skillsPager.items}
               pagination={false}
-              scroll={{ x: 'max-content' }}
               rowSelection={{
+                columnWidth: 44,
                 selectedRowKeys: selectedIds,
                 onChange: (keys) => setSelectedIds(keys as string[]),
               }}

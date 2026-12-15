@@ -60,11 +60,11 @@ interface StorageSettingsForm {
 }
 
 const PREFIX_TABS = [
-  { id: '', label: '全部对象' },
-  { id: 'kb-docs/', label: '知识库 (kb-docs/)' },
-  { id: 'artifacts/', label: '沙箱产物 (artifacts/)' },
-  { id: 'wiki/', label: 'Wiki (wiki/)' },
-  { id: 'skills/', label: '技能包 (skills/)' },
+  { id: '', label: '全部' },
+  { id: 'kb-docs/', label: '知识库' },
+  { id: 'artifacts/', label: '沙箱产物' },
+  { id: 'wiki/', label: 'Wiki' },
+  { id: 'skills/', label: '技能包' },
 ]
 
 export default function StorageCenterPage() {

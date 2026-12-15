@@ -14,8 +14,8 @@ interface PageHeaderProps {
  */
 export function PageHeader({ title, subtitle, extra, breadcrumb, className = '' }: PageHeaderProps) {
   return (
-    <div className={`mb-4 flex flex-wrap items-start justify-between gap-3 ${className}`}>
-      <div className="min-w-0">
+    <div className={`mb-4 flex flex-wrap items-start justify-between gap-3 md:flex-nowrap ${className}`}>
+      <div className="min-w-0 flex-1">
         {breadcrumb && <div className="mb-1 text-xs text-[#646A73]">{breadcrumb}</div>}
         <h1 className="m-0 text-[18px] font-semibold leading-snug tracking-[-0.01em] text-[#1F2329]">
           {title}

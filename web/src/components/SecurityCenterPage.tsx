@@ -1096,26 +1096,45 @@ export default function SecurityCenterPage() {
         />
       </SurfaceCard>
 
-      {/* Section 4: Built-in SSRF & Network Guard Info */}
-      <Alert
-        type="success"
-        showIcon
-        icon={<SafetyCertificateOutlined />}
-        title="已内置开启的企业级底层纵深防线（强制生效，不可绕过）"
-        description={
-          <Row gutter={[16, 8]} className="mt-1 text-xs">
-            <Col xs={24} md={8}>
-              <strong>大脑在外 / 沙盒在内</strong>：API Key 与 MCP 凭据 AES-256-GCM 仅留在 Go 控制面，零入箱。
-            </Col>
-            <Col xs={24} md={8}>
-              <strong>SSRF 双向防线</strong>：外网抓取拦截私网/回环 IP；插件配置瞬时阻断 169.254 / 100.100 云元数据。
-            </Col>
-            <Col xs={24} md={8}>
-              <strong>SQL 部门硬隔离</strong>：知识库检索与阅读在 PostgreSQL 查询层前置过滤，防跨部门越权。
-            </Col>
-          </Row>
+      {/* Section 4: Built-in SSRF & Network Guard Info (Calm Enterprise Architecture Card) */}
+      <SurfaceCard
+        title={
+          <Space size={6}>
+            <SafetyCertificateOutlined className="text-[#0D9468]" />
+            <span className="text-[13.5px] font-semibold text-[#1F2329]">已内置开启的企业级底层纵深防线</span>
+            <Tag variant="filled" color="success" className="m-0 text-[11px]">
+              强制生效 · 不可绕过
+            </Tag>
+          </Space>
         }
-      />
+      >
+        <Row gutter={[16, 12]}>
+          <Col xs={24} md={8}>
+            <div className="h-full rounded-md border border-[#F0F2F5] bg-[#FAFBFC] p-3">
+              <div className="text-xs font-semibold text-[#1F2329]">大脑在外 / 沙盒在内</div>
+              <p className="mt-1 mb-0 text-xs leading-relaxed text-[#646A73]">
+                API Key 与 MCP 凭据 AES-256-GCM 仅留在 Go 控制面，零入箱。
+              </p>
+            </div>
+          </Col>
+          <Col xs={24} md={8}>
+            <div className="h-full rounded-md border border-[#F0F2F5] bg-[#FAFBFC] p-3">
+              <div className="text-xs font-semibold text-[#1F2329]">SSRF 双向防线</div>
+              <p className="mt-1 mb-0 text-xs leading-relaxed text-[#646A73]">
+                外网抓取拦截私网/回环 IP；插件配置瞬时阻断 169.254 / 100.100 云元数据。
+              </p>
+            </div>
+          </Col>
+          <Col xs={24} md={8}>
+            <div className="h-full rounded-md border border-[#F0F2F5] bg-[#FAFBFC] p-3">
+              <div className="text-xs font-semibold text-[#1F2329]">SQL 部门硬隔离</div>
+              <p className="mt-1 mb-0 text-xs leading-relaxed text-[#646A73]">
+                知识库检索与阅读在 PostgreSQL 查询层前置过滤，防跨部门越权。
+              </p>
+            </div>
+          </Col>
+        </Row>
+      </SurfaceCard>
     </div>
   )
 }
