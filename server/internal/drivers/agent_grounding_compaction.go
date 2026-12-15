@@ -41,6 +41,21 @@ func FormatGroundingGuidance(toolNames []string) string {
 	return b.String()
 }
 
+// isEnglishDominantPrompt returns true when the user's latest prompt contains >= 4 Latin letters
+// and zero Han/CJK ideographs, so bilingual agents mirror English cleanly without drifting to Chinese.
+func isEnglishDominantPrompt(s string) bool {
+	latin := 0
+	for _, r := range s {
+		if unicode.Is(unicode.Han, r) {
+			return false
+		}
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+			latin++
+		}
+	}
+	return latin >= 4
+}
+
 // EstimateTextTokens provides a fast, dependency-free CJK+Latin token count approximation.
 // CJK runes average ~0.7 tokens/char; ASCII/Latin average ~0.28 tokens/char.
 func EstimateTextTokens(s string) int {

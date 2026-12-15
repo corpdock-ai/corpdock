@@ -743,14 +743,51 @@ export default function KnowledgePage({
     refreshKBs()
   }
 
+  async function pollReindexStatus(kbId?: string) {
+    const statusUrl = kbId
+      ? `/api/v1/knowledge-bases/reindex/status?kb_id=${encodeURIComponent(kbId)}`
+      : '/api/v1/knowledge-bases/reindex/status'
+    for (let i = 0; i < 180; i++) {
+      await new Promise((r) => setTimeout(r, 2000))
+      const st = await apiJSON<{
+        running?: boolean
+        job?: { status: string; message?: string; error?: string; result?: { message?: string } }
+      }>(statusUrl).catch(() => null)
+      const j = st?.job
+      if (!j || j.status === 'completed') {
+        notify(j?.result?.message || '语义向量重索引已完成')
+        refreshKBs()
+        if (selectedKB) loadDocs(selectedKB.id)
+        return
+      }
+      if (j.status === 'failed') {
+        notify(`失败：${j.error || j.message || '后台重算向量失败'}`)
+        return
+      }
+    }
+  }
+
   async function reindexVectors(kbId?: string) {
     setReindexing(true)
     try {
-      const url = kbId ? `/api/v1/knowledge-bases/reindex?kb_id=${kbId}` : '/api/v1/knowledge-bases/reindex'
-      const res = await apiJSON<{ ok: boolean; message?: string; error?: string }>(url, { method: 'POST' })
-      notify(res.ok ? res.message || '本库语义重索引完成' : `失败：${res.error}`)
-      refreshKBs()
-      if (selectedKB) loadDocs(selectedKB.id)
+      const url = kbId
+        ? `/api/v1/knowledge-bases/reindex?kb_id=${encodeURIComponent(kbId)}&async=true`
+        : '/api/v1/knowledge-bases/reindex?async=true'
+      const res = await apiJSON<{ ok: boolean; async?: boolean; message?: string; error?: string }>(url, {
+        method: 'POST',
+      })
+      if (!res.ok) {
+        notify(`失败：${res.error || '重算启动失败'}`)
+        return
+      }
+      if (res.async) {
+        notify('已在后台启动语义向量重算（刷新页面不中断）...')
+        await pollReindexStatus(kbId)
+      } else {
+        notify(res.message || '本库语义重索引完成')
+        refreshKBs()
+        if (selectedKB) loadDocs(selectedKB.id)
+      }
     } finally {
       setReindexing(false)
     }

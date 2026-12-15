@@ -21,6 +21,12 @@ func TestFormatGroundingGuidance_DynamicTools(t *testing.T) {
 	if !strings.Contains(g2, "联网隐私红线") || !strings.Contains(g2, "交付物真实性核验") {
 		t.Fatalf("expected web & sandbox guidance when enabled")
 	}
+	if !isEnglishDominantPrompt("Does LLaMA-1 apply QK-Norm?") {
+		t.Fatalf("expected English question to be detected as English-dominant")
+	}
+	if isEnglishDominantPrompt("请查询 QK-Norm 在 LLaMA-1 中的使用情况") {
+		t.Fatalf("expected mixed Chinese question NOT to be English-dominant")
+	}
 }
 
 func TestCompactInLoopMessages_TwoStage(t *testing.T) {

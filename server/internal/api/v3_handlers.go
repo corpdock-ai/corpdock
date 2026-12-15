@@ -1045,17 +1045,57 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
 	kbID := strings.TrimSpace(r.URL.Query().Get("kb_id"))
-	if kbID == "" && r.Body != nil {
+	asyncMode := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("async")), "true") || r.URL.Query().Get("async") == "1"
+	if r.Body != nil {
 		var body struct {
-			KBID string `json:"kb_id"`
+			KBID  string `json:"kb_id"`
+			Async bool   `json:"async"`
 		}
 		if json.NewDecoder(r.Body).Decode(&body) == nil {
-			kbID = strings.TrimSpace(body.KBID)
+			if kbID == "" {
+				kbID = strings.TrimSpace(body.KBID)
+			}
+			if body.Async {
+				asyncMode = true
+			}
 		}
 	}
 	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	if !ok {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "current knowledge engine is not pgvector"})
+		return
+	}
+	if asyncMode {
+		resID := kbID
+		if resID == "" {
+			resID = "all"
+		}
+		p := PrincipalFromContext(r.Context())
+		job, attached, err := s.startOrAttachAsyncJob(r.Context(), "kb_reindex", resID, p.DisplayName, "reindexing", "正在后台重算知识库 1024 维语义向量（刷新页面不中断）...")
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if !attached {
+			go func(jobID, targetKB string) {
+				bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+				defer cancel()
+				s.updateAsyncJobProgress(jobID, 25, "embedding", "正在批量调用 Embedding 模型重算所有知识切片向量...")
+				count, runErr := pgk.ReindexKB(bgCtx, targetKB)
+				if runErr != nil {
+					s.finishAsyncJob(jobID, nil, runErr)
+					return
+				}
+				msg := fmt.Sprintf("已完成 %d 个知识切片的 1024 维 pgvector 向量化入库", count)
+				s.finishAsyncJob(jobID, map[string]any{"ok": true, "chunks_embedded": count, "message": msg}, nil)
+			}(job.ID, kbID)
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"ok":       true,
+			"async":    true,
+			"attached": attached,
+			"job":      job,
+		})
 		return
 	}
 	count, err := pgk.ReindexKB(r.Context(), kbID)
@@ -1066,6 +1106,22 @@ func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
 	s.audit(r.Context(), r, "reindex_kb_vectors", "knowledge_base", kbID, map[string]any{"chunks_embedded": count})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "chunks_embedded": count, "message": fmt.Sprintf("已完成 %d 个知识切片的 1024 维 pgvector 向量化入库", count),
+	})
+}
+
+func (s *Server) handleGetReindexStatus(w http.ResponseWriter, r *http.Request) {
+	resID := strings.TrimSpace(r.URL.Query().Get("kb_id"))
+	if resID == "" {
+		resID = "all"
+	}
+	job, ok := s.getLatestAsyncJob(r.Context(), "kb_reindex", resID)
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{"running": false, "job": nil})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"running": job.Status == "running" || job.Status == "queued",
+		"job":     job,
 	})
 }
 

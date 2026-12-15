@@ -310,6 +310,7 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/export", s.handleExportKBZip)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/import-zip", s.handleImportKBZip)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/reindex", s.handleReindexKBs)
+	mux.HandleFunc("GET /api/v1/knowledge-bases/reindex/status", s.handleGetReindexStatus)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/search", s.handleSearchKB)
 
 	// v0.4 RAG Chunk Preview Debugger, Rerank & External RAGFlow Plugin APIs

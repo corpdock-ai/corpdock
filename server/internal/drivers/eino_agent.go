@@ -1211,9 +1211,14 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	if pinned := e.loadSessionPinnedInstructions(ctx, req.SessionID); pinned != "" {
 		pinnedBlock = "\n\n<session_pinned_rules>\n以下为员工在本会话中显式固定的长期工作规则（永不因上下文压缩丢失，请每轮严格遵守）：\n" + pinned + "\n</session_pinned_rules>"
 	}
+	isEnglishPrompt := isEnglishDominantPrompt(req.Prompt)
 	var turnBlock strings.Builder
 	if len(req.ScopedKBIDs) > 0 || len(req.ScopedDocIDs) > 0 {
-		fmt.Fprintf(&turnBlock, "\n\n## 本轮 @提及检索限定\n用户已通过 `@` 显式限定检索范围（kb_ids=%v, doc_ids=%v）。请优先调用 `kb_search` 检索上述范围并在回答正文使用 `[1][2]` 标注引用出处。", req.ScopedKBIDs, req.ScopedDocIDs)
+		if isEnglishPrompt {
+			fmt.Fprintf(&turnBlock, "\n\n## Turn Knowledge Scope\nThe user explicitly scoped retrieval to kb_ids=%v, doc_ids=%v. Call `kb_search` within this scope first and cite sources inline with `[1][2]`.", req.ScopedKBIDs, req.ScopedDocIDs)
+		} else {
+			fmt.Fprintf(&turnBlock, "\n\n## 本轮 @提及检索限定\n用户已通过 `@` 显式限定检索范围（kb_ids=%v, doc_ids=%v）。请优先调用 `kb_search` 检索上述范围并在回答正文使用 `[1][2]` 标注引用出处。", req.ScopedKBIDs, req.ScopedDocIDs)
+		}
 	}
 	if len(req.PreferredSkillSlugs) > 0 {
 		fmt.Fprintf(&turnBlock, "\n\n## 本轮 @提及优先技能\n用户点名使用技能：%v，请优先查阅其 `SKILL.md` / `references/` / `scripts/` 并严格按技能规范交付。", req.PreferredSkillSlugs)
@@ -1223,10 +1228,15 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	} else if req.ThinkingEffort == "low" {
 		turnBlock.WriteString("\n\n> 当前为快速作答模式，请直奔结论、言简意赅，优先给出关键答案。")
 	}
+	langRule := "\n\n## 语言一致性规范\n始终使用与用户提问一致的语言作答（用户用中文提问时全程保持中文，包括调用工具前的简短说明，避免突然输出英文过渡语）。"
+	if isEnglishPrompt {
+		langRule = "\n\n## Strict Language Mirroring Rule\nThe user's latest message is written in English. You MUST write your ENTIRE final response strictly in English (including conclusions, headings, tables, and refusals), even if retrieved document excerpts or VLM image OCR tables contain Chinese text."
+		turnBlock.WriteString("\n\n[Language Lock] Respond strictly in English to match the user's latest prompt.")
+	}
 	sysPrompt := AssembleSystemPromptSections(SystemPromptSections{
 		BasePrompt:        ag.SystemPrompt,
 		GroundingGuidance: FormatGroundingGuidance(registeredNames),
-		LanguageRule:      "\n\n## 语言一致性规范\n始终使用与用户提问一致的语言作答（用户用中文提问时全程保持中文，包括调用工具前的简短说明，避免突然输出英文过渡语）。",
+		LanguageRule:      langRule,
 		SkillsBlock:       skillsBlock,
 		KnowledgeProfile:  e.buildAuthorizedKnowledgeProfile(ctx, userDepts, ag.KBIDs),
 		UserMemories:      userMemBlock,
