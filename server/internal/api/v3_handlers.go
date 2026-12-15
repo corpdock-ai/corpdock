@@ -1044,6 +1044,7 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
+	principal := PrincipalFromContext(r.Context())
 	kbID := strings.TrimSpace(r.URL.Query().Get("kb_id"))
 	asyncMode := strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("async")), "true") || r.URL.Query().Get("async") == "1"
 	if r.Body != nil {
@@ -1059,6 +1060,15 @@ func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
 				asyncMode = true
 			}
 		}
+	}
+	if kbID == "" {
+		if !principal.IsSuperAdmin() {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可执行全库向量重建"})
+			return
+		}
+	} else if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权重建该知识库索引"})
+		return
 	}
 	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
 	if !ok {
@@ -1110,9 +1120,17 @@ func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetReindexStatus(w http.ResponseWriter, r *http.Request) {
+	principal := PrincipalFromContext(r.Context())
 	resID := strings.TrimSpace(r.URL.Query().Get("kb_id"))
 	if resID == "" {
+		if !principal.IsSuperAdmin() {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "仅企业超级管理员可查看全库重建状态"})
+			return
+		}
 		resID = "all"
+	} else if !s.canAccessKB(r.Context(), resID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库重建状态"})
+		return
 	}
 	job, ok := s.getLatestAsyncJob(r.Context(), "kb_reindex", resID)
 	if !ok {

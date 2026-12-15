@@ -1,0 +1,131 @@
+{
+  "dataset_id": "complex_pdf_enterprise_domains",
+  "dataset_name": "MMLongBench-Doc 多行业企业文档 PDF 评测集 (政府规划 + 汽车产品册 + 设备维修手册)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "source": "https://huggingface.co/datasets/yubo2333/MMLongBench-Doc (Florida Dept. of Health Plan + Toyota Camry E-Brochure + WMF 1500S Service Manual)",
+  "description": "3 份全新跨行业企业 PDF（佛罗里达州卫生部监管战略规划 0.5MB + 丰田凯美瑞产品电子图册 3.6MB + WMF 1500S 商用设备近百页操作与故障码手册 1.8MB），15 道 MMLongBench-Doc 官方真题，检验政策目标抽取、封面视觉识别、车型规格表、尾页故障码表精准查表与反幻觉拒答",
+  "chunk_size": 800,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "e79deb02a0c0e87511080836c5d4347b.pdf",
+      "file_path": ".cache/e79deb02a0c0e87511080836c5d4347b.pdf"
+    },
+    {
+      "filename": "camry_ebrochure.pdf",
+      "file_path": ".cache/camry_ebrochure.pdf"
+    },
+    {
+      "filename": "User_Manual_1500S_Classic_EN.pdf",
+      "file_path": ".cache/User_Manual_1500S_Classic_EN.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "dom-gov-01",
+      "query": "In e79deb02a0c0e87511080836c5d4347b.pdf, who produced the document revised in May 2016, and what is the name of the governor mentioned on the first page?",
+      "gold_docs": ["e79deb02a0c0e87511080836c5d4347b.pdf"],
+      "expected_answers": ["Florida Department of Health", "Rick Scott"],
+      "answerable": true
+    },
+    {
+      "id": "dom-gov-02",
+      "query": "In e79deb02a0c0e87511080836c5d4347b.pdf, what is the 2nd objective of Regulatory Efficiency?",
+      "gold_docs": ["e79deb02a0c0e87511080836c5d4347b.pdf"],
+      "expected_answers": ["45 days", "60 days"],
+      "answerable": true
+    },
+    {
+      "id": "dom-gov-03",
+      "query": "In e79deb02a0c0e87511080836c5d4347b.pdf, how many strengths and how many weaknesses are listed in Appendix C?",
+      "gold_docs": ["e79deb02a0c0e87511080836c5d4347b.pdf"],
+      "expected_answers": ["23", "21"],
+      "answerable": true
+    },
+    {
+      "id": "dom-gov-04",
+      "query": "In e79deb02a0c0e87511080836c5d4347b.pdf, how many appendices appear in the document?",
+      "gold_docs": ["e79deb02a0c0e87511080836c5d4347b.pdf"],
+      "expected_answers": ["5", "five"],
+      "answerable": true
+    },
+    {
+      "id": "dom-gov-05",
+      "query": "In e79deb02a0c0e87511080836c5d4347b.pdf, what is the address of the Florida Department of Science?",
+      "gold_docs": ["e79deb02a0c0e87511080836c5d4347b.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "dom-car-01",
+      "query": "In camry_ebrochure.pdf, what color is the car shown on the cover?",
+      "gold_docs": ["camry_ebrochure.pdf"],
+      "expected_answers": ["red", "Red"],
+      "answerable": true
+    },
+    {
+      "id": "dom-car-02",
+      "query": "In camry_ebrochure.pdf, what wireless network generation/technology does the car's Wi-Fi Connect use?",
+      "gold_docs": ["camry_ebrochure.pdf"],
+      "expected_answers": ["4G", "4G LTE"],
+      "answerable": true
+    },
+    {
+      "id": "dom-car-03",
+      "query": "In camry_ebrochure.pdf, what Camry trim models are introduced on pages 10 and 11?",
+      "gold_docs": ["camry_ebrochure.pdf"],
+      "expected_answers": ["SE", "XSE", "TRD", "LE Hybrid"],
+      "answerable": true
+    },
+    {
+      "id": "dom-car-04",
+      "query": "In camry_ebrochure.pdf, how many types of wheels are introduced in total?",
+      "gold_docs": ["camry_ebrochure.pdf"],
+      "expected_answers": ["7", "seven"],
+      "answerable": true
+    },
+    {
+      "id": "dom-car-05",
+      "query": "In camry_ebrochure.pdf, what color is the train on the cover?",
+      "gold_docs": ["camry_ebrochure.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "dom-eqp-01",
+      "query": "In User_Manual_1500S_Classic_EN.pdf, how many grams of ground coffee can be put in the manual insert?",
+      "gold_docs": ["User_Manual_1500S_Classic_EN.pdf"],
+      "expected_answers": ["16"],
+      "answerable": true
+    },
+    {
+      "id": "dom-eqp-02",
+      "query": "In User_Manual_1500S_Classic_EN.pdf, how many coffee quality levels can the coffee machine be set to?",
+      "gold_docs": ["User_Manual_1500S_Classic_EN.pdf"],
+      "expected_answers": ["7", "seven"],
+      "answerable": true
+    },
+    {
+      "id": "dom-eqp-03",
+      "query": "In User_Manual_1500S_Classic_EN.pdf, how many steps are listed for data exchange via USB?",
+      "gold_docs": ["User_Manual_1500S_Classic_EN.pdf"],
+      "expected_answers": ["9", "nine"],
+      "answerable": true
+    },
+    {
+      "id": "dom-eqp-04",
+      "query": "In User_Manual_1500S_Classic_EN.pdf, what are the error descriptions corresponding to error numbers 88 and 188?",
+      "gold_docs": ["User_Manual_1500S_Classic_EN.pdf"],
+      "expected_answers": ["over-temperature", "Heater error"],
+      "answerable": true
+    },
+    {
+      "id": "dom-eqp-05",
+      "query": "In User_Manual_1500S_Classic_EN.pdf, what are the error descriptions corresponding to error numbers 288 and 388?",
+      "gold_docs": ["User_Manual_1500S_Classic_EN.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

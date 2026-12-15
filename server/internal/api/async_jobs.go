@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -145,6 +146,7 @@ func (s *Server) getLatestAsyncJob(ctx context.Context, jobType, resourceID stri
 }
 
 func (s *Server) handleListAsyncJobs(w http.ResponseWriter, r *http.Request) {
+	principal := PrincipalFromContext(r.Context())
 	q := r.URL.Query()
 	jobType := strings.TrimSpace(q.Get("job_type"))
 	resourceID := strings.TrimSpace(q.Get("resource_id"))
@@ -154,7 +156,10 @@ func (s *Server) handleListAsyncJobs(w http.ResponseWriter, r *http.Request) {
 	args := []any{}
 	add := func(cond string, val any) {
 		args = append(args, val)
-		conds = append(conds, strings.Replace(cond, "?", "$"+string(rune('0'+len(args))), 1))
+		conds = append(conds, strings.Replace(cond, "?", fmt.Sprintf("$%d", len(args)), 1))
+	}
+	if !principal.IsSuperAdmin() {
+		add("created_by = ?", principal.UserID)
 	}
 	if jobType != "" {
 		add("job_type = ?", jobType)
