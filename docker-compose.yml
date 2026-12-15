@@ -63,7 +63,8 @@ services:
       GRPC_AUTH_TOKEN: ${DOCREADER_AUTH_TOKEN:-corpdock-docreader-secret-token-2026}
       DOCREADER_GRPC_PORT: "50051"
       DOCREADER_GRPC_MAX_WORKERS: "4"
-      DOCREADER_GRPC_MAX_FILE_SIZE_MB: "50"
+      DOCREADER_GRPC_MAX_FILE_SIZE_MB: "100"
+      DOCREADER_PDF_EMBED_MAX_IMAGES: "200"
       DOCREADER_IMAGE_OUTPUT_DIR: "/tmp/docreader"
     healthcheck:
       test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]

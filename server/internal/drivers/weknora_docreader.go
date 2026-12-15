@@ -3,6 +3,7 @@ package drivers
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -733,9 +735,9 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 	if opts.EnableVLM && w.Multimodal != nil && len(images) > 0 {
 		limit := opts.MaxImages
 		if limit <= 0 {
-			limit = 18
+			limit = 24
 		}
-		vlmConc := 4
+		vlmConc := 6
 		vlmPrompt := opts.VLMPrompt
 		if detectImageDominatedDocument(md, images, grpcMeta) {
 			if limit < 48 {
@@ -743,7 +745,7 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			}
 			vlmConc = 6
 			if strings.TrimSpace(vlmPrompt) == "" {
-				vlmPrompt = "这是扫描文档或演示文稿整页图像。请忠实完整地提取该页全部可见文字：保留标题、子标题、正文要点、表格行列数值、图表坐标与图例、引文出处（如杂志/机构名）及关键专有名词，禁止遗漏或概括省略关键数据。"
+				vlmPrompt = "这是扫描文档、演示文稿或整页图表图像。请忠实完整地提取该页全部可见文字：保留标题、子标题、正文要点、引文出处（如杂志/机构名）及关键专有名词；若含表格/矩阵（如合规清单、参数表、财报），必须逐行逐列完整输出每一行名称及单元格符号/数值（保留 X/O、化学符号 Pb/Hg/Cd 及中英文双语名称）；若含折线图/柱状图，须写明横纵坐标轴标签、刻度数值及图例，禁止遗漏或概括省略关键数据。"
 			}
 			log.Printf("[docreader] image-dominated/scanned PDF detected for %s (images=%d): raising VLM page budget to %d (conc=%d)", filename, len(images), limit, vlmConc)
 		}
@@ -979,7 +981,13 @@ func detectImageDominatedDocument(md string, images []core.ParsedImageAsset, met
 		return false
 	}
 	if meta != nil && strings.EqualFold(strings.TrimSpace(meta["image_source_type"]), "scanned_pdf") {
-		return true
+		pageCnt, _ := strconv.Atoi(strings.TrimSpace(meta["page_count"]))
+		scanCnt, _ := strconv.Atoi(strings.TrimSpace(meta["scanned_page_count"]))
+		// DocReader sets image_source_type="scanned_pdf" whenever even 1 cover page is scanned.
+		// Only enter 48-page full-scan mode if >=50% of pages are scanned (or counts are absent).
+		if pageCnt <= 0 || scanCnt*2 >= pageCnt {
+			return true
+		}
 	}
 	if len(images) < 4 {
 		return false
@@ -1199,9 +1207,38 @@ func firstSlice(a, b []string) []string {
 	return b
 }
 
-// selectTopImagesForVLM prioritizes high-information charts/diagrams/figures over small icons or
-// hash-ordered ZIP entries (MinerU Cloud names images by SHA-256 hash!), while returning selected
-// indices sorted by their actual appearance order in the Markdown document.
+// vlmContextPriorityBoost checks local Markdown surrounding an image reference for high-value
+// visual cues (tables, charts, compliance matrices, diagrams, appendices) so critical data tables
+// and figures naturally outrank decorative icons/photos.
+func vlmContextPriorityBoost(md string, pos int) float64 {
+	if pos < 0 || md == "" {
+		return 1.0
+	}
+	lo := pos - 240
+	if lo < 0 {
+		lo = 0
+	}
+	hi := pos + 240
+	if hi > len(md) {
+		hi = len(md)
+	}
+	window := strings.ToLower(md[lo:hi])
+	for _, kw := range []string{
+		"table", "rohs", "hazardous", "specification", "appendix", "matrix", "chart", "figure", "fig.",
+		"diagram", "benchmark", "result", "summary", "表", "图", "规格", "参数", "清单", "附录", "架构", "流程",
+	} {
+		if strings.Contains(window, kw) {
+			return 1.6
+		}
+	}
+	return 1.0
+}
+
+// selectTopImagesForVLM prioritizes high-information charts/diagrams/tables over small icons or
+// hash-ordered ZIP entries (MinerU Cloud names images by SHA-256 hash!), deduplicates repeated
+// byte-identical logos/icons, and combines stratified full-document coverage (50% of budget) with
+// global highest-information priority (50% of budget) so adjacent full-page tables never starve
+// each other. Selected indices are returned in actual document appearance order.
 func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int) []int {
 	if limit <= 0 || len(images) == 0 {
 		return nil
@@ -1210,13 +1247,20 @@ func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int)
 		idx      int
 		pos      int
 		size     int
+		score    float64
 		referred bool
 	}
+	seenHash := make(map[[32]byte]bool, len(images))
 	cands := make([]cand, 0, len(images))
 	for i, img := range images {
 		if len(img.Data) == 0 {
 			continue
 		}
+		sum := sha256.Sum256(img.Data)
+		if seenHash[sum] {
+			continue
+		}
+		seenHash[sum] = true
 		pos := -1
 		if img.PublicURL != "" {
 			pos = strings.Index(md, img.PublicURL)
@@ -1224,10 +1268,12 @@ func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int)
 		if pos < 0 && img.Filename != "" {
 			pos = strings.Index(md, img.Filename)
 		}
+		boost := vlmContextPriorityBoost(md, pos)
 		cands = append(cands, cand{
 			idx:      i,
 			pos:      pos,
 			size:     len(img.Data),
+			score:    float64(len(img.Data)) * boost,
 			referred: pos >= 0,
 		})
 	}
@@ -1245,10 +1291,6 @@ func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int)
 		return out
 	}
 
-	// Stratified document-spread selection: prioritize substantial referenced figures (>=8KB) partitioned
-	// into `limit` position buckets across the document, picking the largest figure per bucket so
-	// large decorative photos on a few pages never starve charts in other sections, while tiny <8KB
-	// icons only fill leftover slots.
 	const substantialImageBytes = 8192
 	var bigRef, smallRef, unrefCands []cand
 	for _, c := range cands {
@@ -1270,8 +1312,13 @@ func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int)
 	}
 	sortByPos(bigRef)
 	pickedMap := make(map[int]cand, limit)
+
+	// Pass 1 (50% of budget): stratified document-spread coverage so every section has visual context.
 	if len(bigRef) > 0 {
-		buckets := limit
+		buckets := (limit + 1) / 2
+		if buckets < 1 {
+			buckets = 1
+		}
 		if len(bigRef) < buckets {
 			buckets = len(bigRef)
 		}
@@ -1283,14 +1330,17 @@ func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int)
 			}
 			best := bigRef[lo]
 			for _, c := range bigRef[lo+1 : hi] {
-				if c.size > best.size {
+				if c.score > best.score {
 					best = c
 				}
 			}
 			pickedMap[best.idx] = best
 		}
 	}
-	fillBySize := func(pool []cand) {
+
+	// Pass 2 (remaining 50% of budget): global highest information-value figures/tables across the
+	// entire document so two massive full-page tables in the same section never evict each other.
+	fillByScore := func(pool []cand) {
 		if len(pickedMap) >= limit || len(pool) == 0 {
 			return
 		}
@@ -1300,7 +1350,7 @@ func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int)
 				rest = append(rest, c)
 			}
 		}
-		sort.SliceStable(rest, func(i, j int) bool { return rest[i].size > rest[j].size })
+		sort.SliceStable(rest, func(i, j int) bool { return rest[i].score > rest[j].score })
 		for _, c := range rest {
 			if len(pickedMap) >= limit {
 				break
@@ -1308,9 +1358,9 @@ func selectTopImagesForVLM(md string, images []core.ParsedImageAsset, limit int)
 			pickedMap[c.idx] = c
 		}
 	}
-	fillBySize(bigRef)
-	fillBySize(smallRef)
-	fillBySize(unrefCands)
+	fillByScore(bigRef)
+	fillByScore(smallRef)
+	fillByScore(unrefCands)
 	picked := make([]cand, 0, len(pickedMap))
 	for _, c := range pickedMap {
 		picked = append(picked, c)

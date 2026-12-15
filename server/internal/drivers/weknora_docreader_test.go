@@ -3,6 +3,7 @@ package drivers
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"strings"
 	"testing"
@@ -143,6 +144,11 @@ func TestDetectImageDominatedDocument(t *testing.T) {
 	if !detectImageDominatedDocument("some text", imgs[:1], map[string]string{"image_source_type": "scanned_pdf"}) {
 		t.Fatalf("expected scanned_pdf metadata to trigger image-dominated mode")
 	}
+	if detectImageDominatedDocument(strings.Repeat("native manual text ", 60), imgs, map[string]string{
+		"image_source_type": "scanned_pdf", "page_count": "170", "scanned_page_count": "1",
+	}) {
+		t.Fatalf("1 scanned cover page in a 170p text manual should NOT trigger full-scan mode")
+	}
 	slideMD := "![](p1.jpg)\n![](p2.jpg)\n---\n### Slide\n"
 	if !detectImageDominatedDocument(slideMD, imgs, nil) {
 		t.Fatalf("expected 10-image near-zero-text markdown to trigger image-dominated mode")
@@ -150,5 +156,50 @@ func TestDetectImageDominatedDocument(t *testing.T) {
 	richMD := strings.Repeat("The transformer architecture uses multi-head self-attention mechanisms extensively. ", 20)
 	if detectImageDominatedDocument(richMD, imgs, nil) {
 		t.Fatalf("expected text-rich paper NOT to trigger image-dominated mode")
+	}
+}
+
+func TestSelectTopImagesForVLM_AdjacentLargeTablesAndDedup(t *testing.T) {
+	var md strings.Builder
+	imgs := make([]core.ParsedImageAsset, 0, 42)
+	makeUnique := func(size int, tag byte) []byte {
+		b := make([]byte, size)
+		b[0] = tag
+		b[len(b)-1] = tag
+		return b
+	}
+	// 36 small 10KB button icons spread across pages 1..150 (with 4 exact byte duplicates)
+	dupIcon := makeUnique(10000, 0x77)
+	for i := 0; i < 36; i++ {
+		u := fmt.Sprintf("icon-%d.jpg", i)
+		fmt.Fprintf(&md, "\nSection %d ![](%s)\n", i, u)
+		data := makeUnique(10000+i*10, byte(i+1))
+		if i >= 2 && i <= 5 {
+			data = dupIcon
+		}
+		imgs = append(imgs, core.ParsedImageAsset{Filename: u, PublicURL: u, Data: data})
+	}
+	// Two massive adjacent full-page compliance tables at the very end (pages 160 & 161)
+	md.WriteString("\n## Appendix China RoHS Hazardous Substances Table\n![](rohs-p160.jpg)\n![](rohs-p161.jpg)\n")
+	imgs = append(imgs,
+		core.ParsedImageAsset{Filename: "rohs-p160.jpg", PublicURL: "rohs-p160.jpg", Data: makeUnique(422000, 0xA1)},
+		core.ParsedImageAsset{Filename: "rohs-p161.jpg", PublicURL: "rohs-p161.jpg", Data: makeUnique(1018000, 0xA2)},
+	)
+
+	picked := selectTopImagesForVLM(md.String(), imgs, 12)
+	if len(picked) != 12 {
+		t.Fatalf("expected 12 picked images, got %d", len(picked))
+	}
+	hasP160, hasP161 := false, false
+	for _, idx := range picked {
+		if imgs[idx].Filename == "rohs-p160.jpg" {
+			hasP160 = true
+		}
+		if imgs[idx].Filename == "rohs-p161.jpg" {
+			hasP161 = true
+		}
+	}
+	if !hasP160 || !hasP161 {
+		t.Fatalf("expected BOTH adjacent full-page RoHS tables to be selected (p160=%v p161=%v)", hasP160, hasP161)
 	}
 }

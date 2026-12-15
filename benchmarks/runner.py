@@ -198,6 +198,8 @@ def norm_text(s: str) -> str:
 
 def is_leading_refusal(text: str) -> bool:
     head = (text or "").strip()[:140].lower()
+    if "was not the case" in head or "is not the case" in head:
+        return False
     lead_patterns = [
         "not found in the knowledge base",
         "does not contain",
@@ -254,8 +256,9 @@ def is_refusal_reply(text: str) -> bool:
     low = (text or "").lower()
     patterns = [
         "未找到", "没有找到", "未提及", "没有提及", "未包含", "无法回答", "无法确定",
-        "未提供", "没有相关信息", "不足以回答", "不存在", "未说明", "无相关记录",
+        "未提供", "没有相关信息", "不足以回答", "不存在", "未说明", "无相关记录", "未涉及", "未讨论",
         "not mentioned", "cannot be answered", "no information", "not found", "does not mention",
+        "does not discuss", "does not cover", "does not include", "not discussed", "no data on",
         "cannot determine", "unanswerable", "not provided", "insufficient information",
     ]
     return any(p in low for p in patterns)
