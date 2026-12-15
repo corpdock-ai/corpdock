@@ -1,0 +1,156 @@
+{
+  "dataset_id": "complex_pdf_visual_infographics",
+  "dataset_name": "MMLongBench-Doc 视觉图表与跨页统计 PDF 专项评测集 (4.4MB / 4 份 Pew 图表报告)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "source": "https://huggingface.co/datasets/yubo2333/MMLongBench-Doc (Pew Research Center Official Chart Reports)",
+  "description": "4 份全新未见过的 Pew Research 官方多图表调研报告（国际合作抗疫 + 公众算法态度 + COVID-19 管控限制 + 美国经济民调），18 道 100% 来自 MMLongBench-Doc 官方人工标注的高难纯图表读数、跨图表差值计算、跨页样本量核算与反幻觉拒答真题",
+  "chunk_size": 800,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf",
+      "file_path": ".cache/PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf"
+    },
+    {
+      "filename": "PI_2018.11.19_algorithms_FINAL.pdf",
+      "file_path": ".cache/PI_2018.11.19_algorithms_FINAL.pdf"
+    },
+    {
+      "filename": "PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf",
+      "file_path": ".cache/PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf"
+    },
+    {
+      "filename": "PP_2019.01.17_Trump-economy_FINAL2.pdf",
+      "file_path": ".cache/PP_2019.01.17_Trump-economy_FINAL2.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "vis-covid-01",
+      "query": "In PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf, what percentage of people believe the EU will have more influence in world affairs after the coronavirus outbreak compared to before the outbreak?",
+      "gold_docs": ["PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf"],
+      "expected_answers": ["19%", "19"],
+      "answerable": true
+    },
+    {
+      "id": "vis-covid-02",
+      "query": "In PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf, in the United States, which ideological group has the highest proportion believing the U.S. will have less influence in world affairs after the coronavirus outbreak?",
+      "gold_docs": ["PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf"],
+      "expected_answers": ["Liberal", "liberal"],
+      "answerable": true
+    },
+    {
+      "id": "vis-covid-03",
+      "query": "In PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf, what percentage of Hispanics believe the U.S. can learn a great deal from other countries around the world about ways to slow the spread of coronavirus?",
+      "gold_docs": ["PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf"],
+      "expected_answers": ["53%", "53"],
+      "answerable": true
+    },
+    {
+      "id": "vis-covid-04",
+      "query": "In PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf, how much greater is the partisan divide in the U.S. compared to the U.K. regarding whether the handling of the coronavirus outbreak has been good/excellent?",
+      "gold_docs": ["PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf"],
+      "expected_answers": ["35%", "35 percentage points", "35 points", "35"],
+      "answerable": true
+    },
+    {
+      "id": "vis-covid-05",
+      "query": "In PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf, what percentage of African people believe that they will have more influence in world affairs after the coronavirus outbreak?",
+      "gold_docs": ["PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "vis-alg-01",
+      "query": "In PI_2018.11.19_algorithms_FINAL.pdf, among all the emotions that social media makes users feel, what was the 4th most popular emotion?",
+      "gold_docs": ["PI_2018.11.19_algorithms_FINAL.pdf"],
+      "expected_answers": ["Inspired", "inspired"],
+      "answerable": true
+    },
+    {
+      "id": "vis-alg-02",
+      "query": "In PI_2018.11.19_algorithms_FINAL.pdf, among U.S. adults who think it is acceptable for companies to use automated personal finance scores, what proportion says because it would be effective?",
+      "gold_docs": ["PI_2018.11.19_algorithms_FINAL.pdf"],
+      "expected_answers": ["31%", "31"],
+      "answerable": true
+    },
+    {
+      "id": "vis-alg-03",
+      "query": "In PI_2018.11.19_algorithms_FINAL.pdf, among all interviewees in the survey, what percentage of people aged 18-29 think it is possible for computers to make decisions without human bias?",
+      "gold_docs": ["PI_2018.11.19_algorithms_FINAL.pdf"],
+      "expected_answers": ["20%", "20"],
+      "answerable": true
+    },
+    {
+      "id": "vis-alg-04",
+      "query": "In PI_2018.11.19_algorithms_FINAL.pdf, according to the survey methodology and social media chart, how many U.S. adults expressed their opinions on whether social media provides an accurate picture of how society feels about important issues?",
+      "gold_docs": ["PI_2018.11.19_algorithms_FINAL.pdf"],
+      "expected_answers": ["4,548", "4548"],
+      "answerable": true
+    },
+    {
+      "id": "vis-alg-05",
+      "query": "In PI_2018.11.19_algorithms_FINAL.pdf, among all the emotions that social media makes users feel, what was the 23rd most popular emotion?",
+      "gold_docs": ["PI_2018.11.19_algorithms_FINAL.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "vis-rest-01",
+      "query": "In PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf, what percent of people cite not enough timely testing as a major reason the COVID-19 outbreak has continued?",
+      "gold_docs": ["PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf"],
+      "expected_answers": ["49%", "49"],
+      "answerable": true
+    },
+    {
+      "id": "vis-rest-02",
+      "query": "In PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf, what percent of White Americans disapprove of the way Donald Trump is handling his job as president?",
+      "gold_docs": ["PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf"],
+      "expected_answers": ["50%", "50"],
+      "answerable": true
+    },
+    {
+      "id": "vis-rest-03",
+      "query": "In PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf, what percent of Rep/Lean Rep people think cases have risen primarily because of more testing, and what percent think the federal government should be primarily responsible for COVID-19 control policy?",
+      "gold_docs": ["PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf"],
+      "expected_answers": ["62%", "30%"],
+      "answerable": true
+    },
+    {
+      "id": "vis-rest-04",
+      "query": "In PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf, what percent of Japanese Americans disapprove of the way Trump does as president?",
+      "gold_docs": ["PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "vis-econ-01",
+      "query": "In PP_2019.01.17_Trump-economy_FINAL2.pdf, what proportion of people say they are very confident in Trump's ability to handle an international crisis?",
+      "gold_docs": ["PP_2019.01.17_Trump-economy_FINAL2.pdf"],
+      "expected_answers": ["26%", "26"],
+      "answerable": true
+    },
+    {
+      "id": "vis-econ-02",
+      "query": "In PP_2019.01.17_Trump-economy_FINAL2.pdf, what is the percentage point difference between the proportion of people who are very confident in Trump's ability to make wise decisions about immigration policy and those who are not confident at all?",
+      "gold_docs": ["PP_2019.01.17_Trump-economy_FINAL2.pdf"],
+      "expected_answers": ["16%", "16 percentage points", "16 points", "16"],
+      "answerable": true
+    },
+    {
+      "id": "vis-econ-03",
+      "query": "In PP_2019.01.17_Trump-economy_FINAL2.pdf, in the year when 58% of people thought it was too early to tell if Trump was a successful president, what percentage believed that his economic policies had not much effect on the economic situation?",
+      "gold_docs": ["PP_2019.01.17_Trump-economy_FINAL2.pdf"],
+      "expected_answers": ["49%", "49"],
+      "answerable": true
+    },
+    {
+      "id": "vis-econ-04",
+      "query": "In PP_2019.01.17_Trump-economy_FINAL2.pdf, what is the percentage point difference between the proportion of people who are very confident in Trump's ability to make wise decisions about health policy and those who are not confident at all?",
+      "gold_docs": ["PP_2019.01.17_Trump-economy_FINAL2.pdf"],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

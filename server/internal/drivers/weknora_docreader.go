@@ -681,10 +681,23 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			grpcEngine = "builtin"
 		}
 		trace.RequestedEngine = grpcEngine
+		overrides := w.buildOverridesMap(ctx)
+		// Guard against silent Python-side fallback when self-hosted MinerU / PaddleOCR-VL endpoints are unconfigured
+		if grpcEngine == "mineru" && strings.TrimSpace(overrides["mineru_endpoint"]) == "" {
+			trace.Fallback = true
+			trace.FallbackFrom = "mineru"
+			trace.FallbackReason = "未配置自建 MinerU 服务地址 (mineru_endpoint)，已自动回退内置引擎"
+			grpcEngine = "builtin"
+		} else if grpcEngine == "paddleocr_vl" && strings.TrimSpace(overrides["paddleocr_vl_url"]) == "" {
+			trace.Fallback = true
+			trace.FallbackFrom = "paddleocr_vl"
+			trace.FallbackReason = "未配置自建 PaddleOCR-VL 服务地址 (paddleocr_vl_url)，已自动回退内置引擎"
+			grpcEngine = "builtin"
+		}
 		var grpcErr error
 		md, images, grpcMeta, grpcErr = w.parseViaGRPC(ctx, addr, filename, ext, data, grpcEngine)
 		if grpcErr != nil {
-			// Graceful fallback to builtin if a specialized engine (e.g. opendataloader / mineru / paddleocr_vl_cloud) failed
+			// Graceful fallback to builtin if a specialized engine (e.g. opendataloader / mineru / paddleocr_vl) failed
 			if grpcEngine != "builtin" {
 				log.Printf("[docreader] engine %s failed for %s: %v; falling back to builtin", grpcEngine, filename, grpcErr)
 				if fbMD, fbImgs, fbMeta, fbErr := w.parseViaGRPC(ctx, addr, filename, ext, data, "builtin"); fbErr == nil {
@@ -698,8 +711,13 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 				}
 			}
 		} else {
-			engineUsed = fmt.Sprintf("weknora-docreader:%s", grpcEngine)
-			trace.ActualEngine = engineUsed
+			if trace.Fallback && trace.FallbackFrom != "" {
+				engineUsed = fmt.Sprintf("weknora-docreader:%s (fallback<-%s)", grpcEngine, trace.FallbackFrom)
+				trace.ActualEngine = fmt.Sprintf("weknora-docreader:%s", grpcEngine)
+			} else {
+				engineUsed = fmt.Sprintf("weknora-docreader:%s", grpcEngine)
+				trace.ActualEngine = engineUsed
+			}
 		}
 		if grpcErr != nil {
 			// Plain-text UTF-8 fallback ONLY when gRPC service is unreachable in unit tests / dev

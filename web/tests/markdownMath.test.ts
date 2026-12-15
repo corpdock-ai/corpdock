@@ -30,3 +30,13 @@ test('preprocessMarkdownMath repairs MinerU unescaped underscores in \\text and 
   assert.ok(out.includes('\\textbf{其中}'), `expected nested \\mathrm unwrapped inside \\textbf, got: ${out}`)
   assert.ok(out.includes('x_i'), `expected genuine math subscript untouched, got: ${out}`)
 })
+
+test('preprocessMarkdownMath separates bare URLs from adjacent CJK punctuation without breaking markdown links', () => {
+  const input = '前端 http://localhost，后端 http://localhost:8080；容器内（http://host.docker.internal:11434）或任意 [链接](https://example.com/a) 与 `http://localhost，代码`'
+  const out = preprocessMarkdownMath(input)
+  assert.ok(out.includes('http://localhost ，后端'), `expected comma separated: ${out}`)
+  assert.ok(out.includes('http://localhost:8080 ；容器内'), `expected semicolon separated: ${out}`)
+  assert.ok(out.includes('http://host.docker.internal:11434 ）或任意'), `expected fullwidth paren separated: ${out}`)
+  assert.ok(out.includes('[链接](https://example.com/a)'), `expected markdown link untouched: ${out}`)
+  assert.ok(out.includes('`http://localhost，代码`'), `expected inline code untouched: ${out}`)
+})

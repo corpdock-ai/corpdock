@@ -203,3 +203,28 @@ func TestSelectTopImagesForVLM_AdjacentLargeTablesAndDedup(t *testing.T) {
 		t.Fatalf("expected BOTH adjacent full-page RoHS tables to be selected (p160=%v p161=%v)", hasP160, hasP161)
 	}
 }
+
+func TestParseRich_UnconfiguredSelfHostedEngineMarksFallback(t *testing.T) {
+	lis, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen failed: %v", err)
+	}
+	srv := grpc.NewServer()
+	docreaderpb.RegisterDocReaderServer(srv, &mockDocReaderServer{expectedToken: "tok-fallback"})
+	go srv.Serve(lis)
+	defer srv.Stop()
+
+	parser := NewWeKnoraDocReaderParser(lis.Addr().String(), "tok-fallback", nil, NewLocalObjectStore(t.TempDir()))
+	res, err := parser.ParseRich(context.Background(), "sample.pdf", bytes.NewReader([]byte("%PDF-1.4 mock")), DocParseOptions{
+		ForcedEngine: "mineru",
+	})
+	if err != nil {
+		t.Fatalf("ParseRich unexpected err: %v", err)
+	}
+	if !res.Trace.Fallback || res.Trace.FallbackFrom != "mineru" || res.Trace.ActualEngine != "weknora-docreader:builtin" {
+		t.Fatalf("expected explicit fallback trace from unconfigured mineru -> builtin, got %+v", res.Trace)
+	}
+	if !strings.Contains(res.EngineUsed, "fallback<-mineru") {
+		t.Fatalf("expected EngineUsed to display fallback<-mineru, got %q", res.EngineUsed)
+	}
+}

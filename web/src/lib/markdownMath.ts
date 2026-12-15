@@ -61,9 +61,21 @@ function escapeCurrencyDollarsInProse(segment: string): string {
     .join('')
 }
 
+function separateBareURLsFromCJK(segment: string): string {
+  // Prevent remark-gfm autolink from swallowing trailing fullwidth punctuation or CJK text
+  // (e.g. "http://localhost，后端" or "http://host.docker.internal:11434）或任意") into broken punycode hrefs.
+  // Skip URLs already inside Markdown link/image destinations like `](http://...)`.
+  return segment.replace(
+    /(^|[\s(（【「『《：:，,；;])((?:https?:\/\/)[A-Za-z0-9\-._~:/?#[\]@!$&'*+,;=%]+?)([，。；：、！？）】》」』\u4E00-\u9FFF])/g,
+    '$1$2 $3',
+  )
+}
+
 export function preprocessMarkdownMath(raw: string): string {
   if (!raw) return raw
-  if (!raw.includes('$') && !raw.includes('\\(') && !raw.includes('\\[')) {
+  const needsMath = raw.includes('$') || raw.includes('\\(') || raw.includes('\\[')
+  const needsURLFix = raw.includes('http://') || raw.includes('https://')
+  if (!needsMath && !needsURLFix) {
     return raw
   }
 
@@ -77,7 +89,9 @@ export function preprocessMarkdownMath(raw: string): string {
       return inlineParts
         .map((seg) => {
           if (seg.startsWith('`') && seg.endsWith('`')) return seg
-          return escapeCurrencyDollarsInProse(seg)
+          let next = needsMath ? escapeCurrencyDollarsInProse(seg) : seg
+          if (needsURLFix) next = separateBareURLsFromCJK(next)
+          return next
         })
         .join('')
     })

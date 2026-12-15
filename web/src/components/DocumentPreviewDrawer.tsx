@@ -1231,6 +1231,9 @@ export default function DocumentPreviewDrawer({
                     const cleanSummary = doc.summary
                       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
                       .replace(/!\[[^\]]*\]\([^\s)]*$/g, '')
+                      .replace(/\$\^\{[^}]*\}\$/g, '')
+                      .replace(/\$\^[^\s$]+\$/g, '')
+                      .replace(/\$\\(?:dagger|ddagger|ast|star|diamond|clubsuit|spadesuit)\$/g, '')
                       .replace(/^[-*•]\s*$/, '')
                       .replace(/\s+/g, ' ')
                       .trim()
