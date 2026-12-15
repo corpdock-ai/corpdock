@@ -11,6 +11,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Planned
 - External OIDC / SAML 2.0 enterprise IdP federation & multi-workspace tenancy (`v0.2.x`)
 
+## [0.1.213] - 2026-12-15
+
+### Added
+- **引入 4 大成熟纯 Go 开源库升级多格式解析与中文检索（零 CGO、Alpine 原生兼容）**：
+  - **`github.com/xuri/excelize/v2 v2.11.1`**：取代手写 OOXML 解析，完整支持 Excel 合并单元格值向下/向右继承、日期（`yyyy-mm-dd`）/百分比/货币数字样式格式化与公式缓存值提取（`corpdock:xlsx-excelize`）。
+  - **`github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.2` + `codeberg.org/readeck/go-readability/v2 v2.1.3`**：重构 `CleanHTMLToMarkdown` 与 `CleanWebPageToMarkdown`，为 `.html`/`.htm` 上传、网页 URL 导入与 `web_fetch` 补齐 Mozilla Readability 正文去噪（剔除侧边栏/导航/广告/脚本）、真实 DOM 表格与围栏代码块转换，并自动清理 VitePress/Docusaurus 标题零宽锚点噪音。
+  - **`github.com/go-ego/gse v1.3.3`**：内置纯 Go 中文搜索分词（`LoadDictEmbed("zh_s")` + `CutSearch`）并支持初始化后 `runtime.GC() + debug.FreeOSMemory()` 及时归还解析临时堆（常驻 RSS 直降 `85 MiB`），同时赋能超长中文复合词检索与词序无关的 FAQ 负向排除拦截。
+- **新增 5 类结构化多格式原生解析与渠道徽标（`markdown_normalize.go` / `weknora_docreader.go` / `parserLabel.ts` / `KnowledgePage.tsx`）**：
+  - 原生支持 `.xmind`（Zen JSON + 旧版 XML 思维导图大纲与备注，`corpdock:xmind-outline`）、`.csv`/`.tsv`（UTF-8/GBK 自动转 GFM Markdown 表格，跨块保留表头，`corpdock:csv-table`）、`.epub`（按 OPF `<spine>` 阅读顺序提取章节，`corpdock:epub-reader`）、`.mhtml`/`.mht`（浏览器网页归档，`corpdock:mhtml-archive`）与 `.eml`（RFC 2047 中文标题解码与邮件正文提取，`corpdock:eml-email`），前端补齐对应中文解析渠道标签与 `Wiki 同步` 徽标。
+- **PC 端聊天渲染与输出质量升级（`RichMarkdown.tsx` / `markdownMath.ts` / `agent_grounding_compaction.go`）**：
+  - 新增 `preprocessMarkdownMath` 预处理，支持将大模型输出的 `\[...\]` / `\(...\)` 自动转义为 KaTeX 公式，同时保护财报美元金额（如 `$1,577.00 ... $1,699.00`）免被 `remark-math` 误渲染成斜体乱码。
+  - 为 PC 端聊天 Markdown 表格新增顶部「复制表格」按钮（一键复制 TSV 直接粘贴至 Excel / 飞书表格）。
+  - 在 `FormatGroundingGuidance` 补齐强语言一致性护栏（Strict Language Mirroring），解决多轮中文工具回包后英文提问偶发漂移成中文回复的问题（多跳与长文测试语言漂移降至 `0`）。
+- **WeKnora 风格重排前清洗与跨文档多样性（`pg_knowledge.go` / `rag_v2_pipeline.go` / `rag_reranker.go`）**：
+  - 新增 `cleanTextForRerank`（剔除 base64/长 URL/表格分隔线噪声）并在送入跨编码器精排前补齐文档标题上下文，提升跨文档辨识度。
+  - 新增 `ApplyPerDocDiversityCap` 单文档软上限与保底回填机制，防止超长单文档在多跳场景垄断 Top-K 槽位（`MultiHop-RAG` 全证据召回 `AllEv@10` 提升 `+14.3%` / `+3.5%`）。
+
+### Fixed
+- **P0 安全修复：`wiki_read_page` 跨部门越权读取（IDOR）与会话属主加固（`wiki_v11_engine.go` / `eino_agent.go` / `rbac_guard.go` / `wma_handlers.go`）**：
+  - 新增 `GetPageScoped` 强制校验 `wiki_spaces.allowed_dept_ids && userDeptIDs`，阻断跨部门通过 Agent 工具参数猜测直接读取私密 Wiki 页面的风险；同步收紧 `canAccessSession` 对空 `ownerID` 会话的放行条件并统一复用至 `handleSessionEvents`。
+- **P1 缺陷修复：大批量长文档灌库零重试丢向量（`pg_knowledge.go`）**：
+  - 修复 `OpenAICompatEmbedding.embedUncached` 对 `len(texts) > 4` 索引批次误写死 `maxAttempts = 1` 导致上游 429/5xx 限流时整批丢向量的问题，升级为 3 次指数退避重试（尊重 `Retry-After`）并记录告警日志，实测千级长合同/IT 文档批次达 `100%` 向量化。
+- **P1 缺陷修复：FAQ 负向排除词序绕过、多工具引用覆盖与 `@资料` 范围泄漏（`rag_v8_weknora.go` / `eino_agent.go` / `agent_tools_v2.go`）**：
+  - `MatchesNegativeQuestion` 引入 `gse` 语义实词 100% 覆盖校验（兼顾防词序调换与防近义对误杀），并在 `kb_search` 同时传入 `OriginalQuery`；
+  - 新增 `mergeTurnCitations` 合并单轮多次检索/精读产生的引用并补齐 `kb_read_doc` / `kb_grep_chunks` / `kb_chunk_snippet` 的可点击引用徽标，同时在这 3 个工具上强制执行 `req.ScopedDocIDs` 单文档范围隔离。
+- **P1 缺陷修复：损坏/截断文件上传误报 500（`v3_handlers.go`）**：
+  - 解析失败由 `500 Internal Server Error` 修正为 `422 Unprocessable Entity`（仅在底层服务不可达/超时时返回 `502 Bad Gateway`），Fuzz 压测下 `5xx` 归零。
+
 ## [0.1.212] - 2026-12-15
 
 ### Added
