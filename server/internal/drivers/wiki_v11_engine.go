@@ -160,10 +160,10 @@ func formatWikiTitleHints(allTitles []string, selfTitle string) string {
 }
 
 // NormalizeGeneratedWikiLinks repairs LLM-emitted [[wikilinks]] against the actual planned page titles:
-// 1. Exact matches stay intact (preserving optional |Alias).
-// 2. Self-links or non-existent phantom links degrade cleanly to bold text instead of broken red links.
-// 3. Unambiguous partial title matches (e.g. [[知识库创建]] -> [[知识库创建、模型配置与文档入库指南|知识库创建]])
-//    auto-resolve to live clickable links.
+//  1. Exact matches stay intact (preserving optional |Alias).
+//  2. Self-links or non-existent phantom links degrade cleanly to bold text instead of broken red links.
+//  3. Unambiguous partial title matches (e.g. [[知识库创建]] -> [[知识库创建、模型配置与文档入库指南|知识库创建]])
+//     auto-resolve to live clickable links.
 func NormalizeGeneratedWikiLinks(md string, validTitles []string, selfTitle string) string {
 	exact := make(map[string]string, len(validTitles))
 	cleanValid := make([]string, 0, len(validTitles))
@@ -497,11 +497,11 @@ type plannedWikiPage struct {
 }
 
 type WikiGenerateResult struct {
-	SpaceID      string `json:"space_id"`
-	SourceType   string `json:"source_type"`
-	ModeUsed     string `json:"mode_used"`
-	PagesCreated int    `json:"pages_created"`
-	PagesUpdated int    `json:"pages_updated"`
+	SpaceID        string `json:"space_id"`
+	SourceType     string `json:"source_type"`
+	ModeUsed       string `json:"mode_used"`
+	PagesCreated   int    `json:"pages_created"`
+	PagesUpdated   int    `json:"pages_updated"`
 	PagesSkipped   int    `json:"pages_skipped_human_lock"`
 	MermaidTotal   int    `json:"mermaid_diagrams"`
 	SyncedKBChunks int    `json:"synced_kb_chunks,omitempty"`

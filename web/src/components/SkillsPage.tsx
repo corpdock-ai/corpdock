@@ -804,6 +804,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
             <Button
               size="small"
               type="text"
+              aria-label={`导出 ${sk.name} 技能包`}
               icon={<Download className="h-3.5 w-3.5" />}
               onClick={() =>
                 downloadWithAuth(`/api/v1/skills/${sk.id}/export-zip`, `${sk.slug || sk.id}.zip`).catch((e) =>
@@ -818,6 +819,7 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                 size="small"
                 type="text"
                 danger
+                aria-label={`删除 ${sk.name}`}
                 icon={<Trash2 className="h-3.5 w-3.5" />}
                 onClick={() => deleteSkill(sk)}
               />

@@ -47,7 +47,8 @@ export default function Pagination({
   unit = '条',
   className = '',
 }: PaginationProps) {
-  if (total === 0) return null
+  const minPageSize = pageSizeOptions.length > 0 ? Math.min(pageSize, ...pageSizeOptions) : pageSize
+  if (total === 0 || (page <= 1 && total <= minPageSize)) return null
 
   return (
     <div

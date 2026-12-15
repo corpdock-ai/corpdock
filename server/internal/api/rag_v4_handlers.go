@@ -235,6 +235,12 @@ func (s *Server) handleDeleteKB(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
+	// Delete companion KB-backed wiki spaces before deleting the KB so the FK's
+	// ON DELETE SET NULL never leaves orphaned wiki spaces/pages polluting RAG search.
+	var wikiDeleted int64
+	if tag, err := s.store.Pool.Exec(r.Context(), `DELETE FROM wiki_spaces WHERE source_type='kb' AND kb_id=$1`, id); err == nil {
+		wikiDeleted = tag.RowsAffected()
+	}
 	if _, err := s.store.Pool.Exec(r.Context(), `DELETE FROM knowledge_bases WHERE id=$1`, id); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -251,8 +257,8 @@ func (s *Server) handleDeleteKB(w http.ResponseWriter, r *http.Request) {
 		gcCount += s.gcStoragePrefix(r.Context(), fmt.Sprintf("kb-docs/%s/", id))
 		gcCount += s.gcStoragePrefix(r.Context(), fmt.Sprintf("kb-images/%s/", id))
 	}
-	s.audit(r.Context(), r, "delete_kb", "knowledge_base", id, map[string]any{"object_gc_count": gcCount})
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "object_gc_count": gcCount})
+	s.audit(r.Context(), r, "delete_kb", "knowledge_base", id, map[string]any{"object_gc_count": gcCount, "wiki_deleted": wikiDeleted})
+	writeJSON(w, http.StatusOK, map[string]any{"deleted": id, "object_gc_count": gcCount, "wiki_deleted": wikiDeleted})
 }
 
 // ==================== 2. DOCUMENTS & CHUNKS MANAGEMENT ====================
