@@ -32,21 +32,28 @@ python3 benchmarks/runner.py --suite complex_pdf_mega_44mb --mode e2e
 python3 benchmarks/runner.py --suite complex_pdf_enterprise_manuals --mode e2e
 ```
 
-## 内置可运行评测集一览（13 套）
+## 内置可运行评测集一览（20 套）
 
 - **7 套核心 RAG 基准 (`--suite core`)**：`cmrc2018_zh`、`drcd_zh`、`rgb_zh_fact`、`webqa_zh`、`tatqa_table`、`hotpotqa_multihop`、`squad_v2_refusal`（覆盖中英阅读理解、繁简跨语料、表格数值推理、多跳推理、事实拒答）。
-- **6 套大型复杂 PDF 多模态基准**：
+- **13 套大型复杂 PDF 多模态基准**：
   - `complex_pdf_formulas`（24 MB · 181 页，含 MMMU 117 页 447 图与 DeepSeek-R1 / Attention 公式论文）
   - `complex_pdf_cn_report`（3.74 MB · 196 页，中文高密公式书《南瓜书》）
   - `complex_pdf_mineru_lab`（7.5 MB · 64 页，DeepSeek-R1 + Attention + Bilibili 财报演示文稿，适合对比 `builtin` vs `mineru_cloud`）
-  - `complex_pdf_mineru_heavy`（37.3 MB，24.07 MB Chameleon + 9.35 MB MIMIC-IT + 3.85 MB Earlybird 图表 PPT，压测大文件 MinerU Cloud 链路）
+  - `complex_pdf_mineru_heavy`（37.3 MB，24.07 MB Chameleon + 9.35 MB MIMIC-IT + 3.85 MB Earlybird 41 页纯扫描图表 PPT）
   - `complex_pdf_mega_44mb`（80.8 MB 含 43.55 MB / 166 页 / 309 图 GPT-4V 与 24.07 MB Chameleon 论文）
-  - `complex_pdf_enterprise_manuals`（45.7 MB · 300+ 页，ThinkPad T480 硬件手册 + Pew STEM 116 页图表报告 + Mi Phone 手册）
+  - `complex_pdf_enterprise_manuals`（22 MB · 256 页，ThinkPad T480 硬件手册含第 160 页 RoHS 扫描合规表 + Pew STEM 116 页图表报告）
+  - `complex_pdf_financebench_10k`（9.4 MB · 3 份美股 SEC Form 10-K 年报：AMD + PepsiCo + 3M，4,195 切片）
+  - `complex_pdf_financebench_4industries`（6.1 MB · 4 份跨行业 SEC Form 10-K 年报：Boeing + American Express + Best Buy + CVS Health，4,141 切片）
+  - `complex_pdf_visual_infographics`（4.4 MB · 4 份 Pew Research 官方多图表调研报告，18 道纯图表读数与跨页差值真题）
+  - `complex_pdf_visual_slidedecks`（7.2 MB · 3 份 SlideShare 商业 PPT 幻灯片，112 页纯视觉截图/矩阵/信息图）
+  - `complex_pdf_enterprise_domains`（5.9 MB · 政府监管战略规划 + 丰田凯美瑞产品电子册 + WMF 1500S 百页故障码维修手册）
+  - `complex_pdf_zh_caict_whitepapers`（7.5 MB · 122 页中国信通院《人工智能发展报告 2024》与《人工智能治理蓝皮书 2024》中文白皮书）
+  - `complex_pdf_hardware_and_nlp`（8.7 MB · 230 页：Apple 2021 方案目录 + Sony WH-1000XM4 151 页手册 + ACL 2023 ProgramFC 顶会论文）
 
 ## 目录说明
 
-- `registry.json`：24 套评测集总档案（13 套本地内置可直接运行 + 11 套大规模外部基准元数据）。
-- `datasets/`：轻量化标准 JSON 评测集（已入库 Git，方便随时复现回归）。
-- `runner.py`：统一执行引擎（自动建临时知识库 → 上传文档/PDF → 检索或流式问答 → 评分 → 写入 `POST /api/v1/benchmarks/runs` → 自动清理临时知识库）。
+- `registry.json`：评测集元数据总档案。
+- `datasets/`：20 套轻量化标准 JSON 评测集（已入库 Git，方便随时复现回归）。
+- `runner.py`：统一执行引擎（自动建临时知识库 → 上传文档/PDF → 检索或流式问答 → 零误放过严格评分 → 写入 `POST /api/v1/benchmarks/runs` → 自动清理临时知识库与会话）。
 - `compare.py`：CLI 历史对比工具（对接 `GET /api/v1/benchmarks/compare` 与 `/summary`）。
-- `download_complex_pdfs.py`：自动拉取 12 份公开大型带公式/图表/多栏 PDF 到 `.cache/`（已被 `.gitignore` 忽略，不污染仓库体积）。
+- `download_complex_pdfs.py`：自动拉取 33 份公开大型复杂 PDF 到 `.cache/`（已被 `.gitignore` 忽略，不污染仓库体积）。

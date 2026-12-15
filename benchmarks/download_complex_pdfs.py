@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 CACHE = ROOT / ".cache"
 
 HF_MMLONG = "https://huggingface.co/datasets/yubo2333/MMLongBench-Doc/resolve/main/documents"
+GH_FINANCEBENCH = "https://raw.githubusercontent.com/patronus-ai/financebench/main/pdfs"
 
 PDF_SOURCES = [
     {
@@ -23,7 +24,6 @@ PDF_SOURCES = [
         "filename": "attention_1706.03762.pdf",
         "title": "Attention Is All You Need (2.16MB, 15p, Transformer 架构图 + Scaled Dot-Product 公式)",
         "url": "https://arxiv.org/pdf/1706.03762",
-        "local_fallback": "/Users/leo/.gemini/antigravity/brain/4012a2d4-0146-46c7-b97c-1618654820f4/scratch/real_docs/attention_is_all_you_need.pdf",
     },
     {
         "filename": "2311.16502v3.pdf",
@@ -62,7 +62,7 @@ PDF_SOURCES = [
     },
     {
         "filename": "t480_ug_en.pdf",
-        "title": "MMLongBench-Doc ThinkPad T480 140页硬件手册 (8.41MB, 端口示意表 + 拆机图 + 系统表)",
+        "title": "MMLongBench-Doc ThinkPad T480 140页硬件手册 (8.41MB, 端口示意表 + 拆机图 + RoHS 扫描表)",
         "url": f"{HF_MMLONG}/t480_ug_en.pdf",
     },
     {
@@ -70,11 +70,34 @@ PDF_SOURCES = [
         "title": "MMLongBench-Doc Pew Research STEM 116页统计图表报告 (13.63MB, 多系列统计图与跨页大表)",
         "url": f"{HF_MMLONG}/PS_2018.01.09_STEM_FINAL.pdf",
     },
-    {
-        "filename": "mi_phone.pdf",
-        "title": "MMLongBench-Doc Mi Phone 产品手册 (23.72MB, 硬件按键表 + 状态栏图标与功能图解)",
-        "url": f"{HF_MMLONG}/mi_phone.pdf",
-    },
+    # FinanceBench SEC Form 10-K filings (7 Fortune-500 companies)
+    {"filename": "AMD_2022_10K.pdf", "title": "FinanceBench AMD FY2022 SEC 10-K", "url": f"{GH_FINANCEBENCH}/AMD_2022_10K.pdf"},
+    {"filename": "PEPSICO_2022_10K.pdf", "title": "FinanceBench PepsiCo FY2022 SEC 10-K", "url": f"{GH_FINANCEBENCH}/PEPSICO_2022_10K.pdf"},
+    {"filename": "3M_2022_10K.pdf", "title": "FinanceBench 3M FY2022 SEC 10-K", "url": f"{GH_FINANCEBENCH}/3M_2022_10K.pdf"},
+    {"filename": "BOEING_2022_10K.pdf", "title": "FinanceBench Boeing FY2022 SEC 10-K", "url": f"{GH_FINANCEBENCH}/BOEING_2022_10K.pdf"},
+    {"filename": "AMERICANEXPRESS_2022_10K.pdf", "title": "FinanceBench American Express FY2022 SEC 10-K", "url": f"{GH_FINANCEBENCH}/AMERICANEXPRESS_2022_10K.pdf"},
+    {"filename": "BESTBUY_2023_10K.pdf", "title": "FinanceBench Best Buy FY2023 SEC 10-K", "url": f"{GH_FINANCEBENCH}/BESTBUY_2023_10K.pdf"},
+    {"filename": "CVSHEALTH_2022_10K.pdf", "title": "FinanceBench CVS Health FY2022 SEC 10-K", "url": f"{GH_FINANCEBENCH}/CVSHEALTH_2022_10K.pdf"},
+    # Pew Research Chart Reports (MMLongBench-Doc)
+    {"filename": "PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf", "title": "Pew International Cooperation COVID Chart Report", "url": f"{HF_MMLONG}/PG_2020.05.21_International-Cooperation-COVID_FINAL.pdf"},
+    {"filename": "PI_2018.11.19_algorithms_FINAL.pdf", "title": "Pew Public Attitudes on Algorithms Chart Report", "url": f"{HF_MMLONG}/PI_2018.11.19_algorithms_FINAL.pdf"},
+    {"filename": "PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf", "title": "Pew COVID-19 Restrictions Chart Report", "url": f"{HF_MMLONG}/PP_2020.08.06_COVID-19-Restrictions_FINAL-1.pdf"},
+    {"filename": "PP_2019.01.17_Trump-economy_FINAL2.pdf", "title": "Pew Economic Attitudes Chart Report", "url": f"{HF_MMLONG}/PP_2019.01.17_Trump-economy_FINAL2.pdf"},
+    # Visual SlideShare PPT Decks (MMLongBench-Doc)
+    {"filename": "bigdatatrends-120723191058-phpapp02_95.pdf", "title": "Big Data Trends Visual Slide Deck (53p)", "url": f"{HF_MMLONG}/bigdatatrends-120723191058-phpapp02_95.pdf"},
+    {"filename": "nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf", "title": "Nielsen 2015 Music Biz Visual Deck (36p)", "url": f"{HF_MMLONG}/nielsen2015musicbizpresentation-final-150526143534-lva1-app6891_95.pdf"},
+    {"filename": "germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf", "title": "Germanwings Digital Crisis Analysis Deck (23p)", "url": f"{HF_MMLONG}/germanwingsdigitalcrisisanalysis-150403064828-conversion-gate01_95.pdf"},
+    # Multi-domain Enterprise PDFs (Gov Plan + Automotive E-Brochure + Equipment Service Manual)
+    {"filename": "e79deb02a0c0e87511080836c5d4347b.pdf", "title": "Florida Dept. of Health Regulatory Strategic Plan", "url": f"{HF_MMLONG}/e79deb02a0c0e87511080836c5d4347b.pdf"},
+    {"filename": "camry_ebrochure.pdf", "title": "Toyota Camry Product E-Brochure", "url": f"{HF_MMLONG}/camry_ebrochure.pdf"},
+    {"filename": "User_Manual_1500S_Classic_EN.pdf", "title": "WMF 1500S Commercial Espresso Machine Service Manual (100p)", "url": f"{HF_MMLONG}/User_Manual_1500S_Classic_EN.pdf"},
+    # Chinese CAICT Official AI Whitepapers (122p)
+    {"filename": "caict_ai_2024_zh.pdf", "title": "中国信通院《人工智能发展报告（2024年）》（64页中文图表白皮书）", "url": "https://www.caict.ac.cn/kxyj/qwfb/bps/202412/P020241210548865982463.pdf"},
+    {"filename": "caict_ai_gov_2024_zh.pdf", "title": "中国信通院《人工智能治理蓝皮书（2024年）》（58页中文法规标准蓝皮书）", "url": "https://www.caict.ac.cn/kxyj/qwfb/bps/202412/P020241227660032159191.pdf"},
+    # Hardware Manual + Product Catalog + ACL Paper (230p)
+    {"filename": "2021-Apple-Catalog.pdf", "title": "Apple Solutions 2021 Product Catalog (55p)", "url": f"{HF_MMLONG}/2021-Apple-Catalog.pdf"},
+    {"filename": "stereo_headset.pdf", "title": "Sony WH-1000XM4 Wireless Stereo Headset Help Guide (151p)", "url": f"{HF_MMLONG}/stereo_headset.pdf"},
+    {"filename": "2023.acl-long.386.pdf", "title": "ACL 2023 ProgramFC Long Paper (24p)", "url": f"{HF_MMLONG}/2023.acl-long.386.pdf"},
 ]
 
 
