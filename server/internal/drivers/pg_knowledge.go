@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1028,7 +1030,7 @@ func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName str
 	body, _ := json.Marshal(payload)
 	url := strings.TrimRight(e.BaseURL, "/") + "/embeddings"
 
-	maxAttempts := 1
+	maxAttempts := 3
 	if len(texts) <= 4 {
 		// Interactive query path: fast-fail cold sockets in 10s and retry once on transient drop.
 		maxAttempts = 2
@@ -1039,6 +1041,8 @@ func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName str
 		var cancel context.CancelFunc
 		if len(texts) <= 4 {
 			attemptCtx, cancel = context.WithTimeout(ctx, queryEmbeddingAttemptTTL)
+		} else {
+			attemptCtx, cancel = context.WithTimeout(ctx, 25*time.Second)
 		}
 		req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, url, bytes.NewReader(body))
 		if err != nil {
@@ -1057,16 +1061,22 @@ func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName str
 			}
 			lastErr = err
 			if attempt+1 < maxAttempts && ctx.Err() == nil {
+				backoff := time.Duration(250*(attempt+1)) * time.Millisecond
+				if len(texts) > 4 {
+					backoff = time.Duration(500*(1<<attempt)) * time.Millisecond
+				}
 				select {
-				case <-time.After(150 * time.Millisecond):
+				case <-time.After(backoff):
 					continue
 				case <-ctx.Done():
 					return nil, ctx.Err()
 				}
 			}
+			log.Printf("[rag-embed] batch embed failed after %d attempts (n=%d, model=%s): %v", attempt+1, len(texts), modelName, lastErr)
 			return nil, lastErr
 		}
 		if resp.StatusCode >= 300 {
+			retryAfter := strings.TrimSpace(resp.Header.Get("Retry-After"))
 			b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 			resp.Body.Close()
 			if cancel != nil {
@@ -1074,13 +1084,21 @@ func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName str
 			}
 			lastErr = fmt.Errorf("embedding api status %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
 			if attempt+1 < maxAttempts && (resp.StatusCode == 429 || resp.StatusCode >= 500) && ctx.Err() == nil {
+				backoff := time.Duration(250*(attempt+1)) * time.Millisecond
+				if len(texts) > 4 {
+					backoff = time.Duration(500*(1<<attempt)) * time.Millisecond
+				}
+				if sec, pErr := strconv.Atoi(retryAfter); pErr == nil && sec > 0 && sec <= 4 {
+					backoff = time.Duration(sec) * time.Second
+				}
 				select {
-				case <-time.After(200 * time.Millisecond):
+				case <-time.After(backoff):
 					continue
 				case <-ctx.Done():
 					return nil, ctx.Err()
 				}
 			}
+			log.Printf("[rag-embed] batch embed HTTP failure after %d attempts (n=%d, model=%s): %v", attempt+1, len(texts), modelName, lastErr)
 			return nil, lastErr
 		}
 		var parsed struct {

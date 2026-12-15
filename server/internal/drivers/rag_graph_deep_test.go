@@ -252,3 +252,31 @@ func TestLightRAGClientMockAndSSRFGuard(t *testing.T) {
 		t.Fatalf("FetchGraphSnapshot failed: ents=%d rels=%d err=%v", len(ents), len(rels), err)
 	}
 }
+
+func TestOpenAICompatEmbedding_BatchRetryOn429And503(t *testing.T) {
+	attempts := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":"rate limit"}`))
+			return
+		}
+		if attempts == 2 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"upstream busy"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"embedding":[0.1,0.2]},{"embedding":[0.2,0.3]},{"embedding":[0.3,0.4]},{"embedding":[0.4,0.5]},{"embedding":[0.5,0.6]}]}`))
+	}))
+	defer ts.Close()
+
+	emb := &OpenAICompatEmbedding{BaseURL: ts.URL, APIKey: "k", Model: "bge-m3", Dims: 2}
+	vecs, err := emb.Embed(context.Background(), []string{"c1", "c2", "c3", "c4", "c5"})
+	if err != nil {
+		t.Fatalf("expected 5-chunk batch to succeed on attempt 3 after 429+503, got err=%v", err)
+	}
+	if len(vecs) != 5 || attempts != 3 {
+		t.Fatalf("expected 5 vectors and 3 attempts, got vecs=%d attempts=%d", len(vecs), attempts)
+	}
+}
