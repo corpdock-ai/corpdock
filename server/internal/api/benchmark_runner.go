@@ -184,12 +184,12 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 		},
 		{
 			BenchmarkName: "MultiHop-RAG / HotpotQA",
-			Domain:        "跨文档多跳桥接与对比推理",
-			DatasetIDs:    []string{"hotpotqa_multihop", "twowiki_multihop"},
-			NaiveRAG:      "55%–68% (单次 Top-K 易漏桥接页)",
+			Domain:        "跨文档多跳桥接、时序与对比推理",
+			DatasetIDs:    []string{"hotpotqa_multihop", "twowiki_multihop", "multihop_rag_news"},
+			NaiveRAG:      "52%–68% (单次 Top-K 易漏桥接页)",
 			OpenSourceRef: "75%–86% (混合检索 + 交叉重排)",
-			FrontierRef:   "88%–95% (Agent 多轮检索 / GraphRAG)",
-			SourceNote:    "MultiHop-RAG (OpenReview) 与 HotpotQA 社区 RAG 评测",
+			FrontierRef:   "88%–95% (Agent 多轮检索 / IRCoT)",
+			SourceNote:    "MultiHop-RAG (COLM 2024) 与 HotpotQA / 2Wiki 社区基线",
 		},
 		{
 			BenchmarkName: "LegalBench-RAG / 条款精检",
@@ -235,6 +235,15 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 			OpenSourceRef: "74%–84% (表格感知切分 + 重排)",
 			FrontierRef:   "88%–95% (表格结构保真 + 工具推理)",
 			SourceNote:    "Chen et al. FinQA / Zhu et al. TAT-QA 公开基线",
+		},
+		{
+			BenchmarkName: "arXiv 学术长论文与公式表格",
+			Domain:        "密集 LaTeX 公式 / 多栏大表 / 指标提取",
+			DatasetIDs:    []string{"complex_pdf_formulas", "complex_pdf_tech_specs", "complex_pdf_graphrag_qwen", "complex_pdf_rag_surveys"},
+			NaiveRAG:      "42%–58% (双栏错序/公式乱码/表头断行)",
+			OpenSourceRef: "76%–86% (版面分析 + 表格转 Markdown)",
+			FrontierRef:   "90%–98% (OpenDataLoader/Docling + 多步核验)",
+			SourceNote:    "OmniDocBench / Docling / OpenDataLoader 公开 PDF 解析对比",
 		},
 	}
 }

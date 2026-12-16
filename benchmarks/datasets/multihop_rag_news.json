@@ -1,0 +1,151 @@
+{
+  "dataset_id": "multihop_rag_news",
+  "dataset_name": "MultiHop-RAG 跨报道时序推理与冲突核查评测集 (15 题)",
+  "category": "rag_multihop",
+  "language": "en",
+  "source": "CorpDock MultiHop-RAG News Benchmark (Tang & Yang COLM 2024 methodology)",
+  "description": "8 篇带发布日期的科技/并购/监管新闻报道，检验 2~3 跳跨文章实体桥接、时间线排序、前后报道数据冲突识别与严格拒答",
+  "chunk_size": 700,
+  "chunk_overlap": 100,
+  "documents": [
+    {
+      "filename": "news_01_helios_chip_launch.md",
+      "content": "# TechDaily | 2025-03-14 | Helios Semiconductor Unveils Apex-9 AI Accelerator\n\nOn March 14, 2025, Helios Semiconductor announced its flagship Apex-9 AI accelerator manufactured on a 3nm process node. CEO Clara Vance confirmed that the Apex-9 delivers 1,800 TFLOPS of FP8 compute with 192 GB of HBM3e memory and a thermal design power (TDP) of 750W. Volume shipments were initially scheduled for Q4 2025 from its Dresden fab. Cloud provider NimbusCloud signed on as the launch anchor customer with an initial order of 12,000 chips."
+    },
+    {
+      "filename": "news_02_nimbuscloud_capex.md",
+      "content": "# CloudWatch Weekly | 2025-05-22 | NimbusCloud Expands European Sovereign AI Cluster\n\nNimbusCloud reported Q1 2025 revenue of $4.2 billion and announced a $1.65 billion capital expenditure plan for its Frankfurt-West sovereign AI region. The Frankfurt-West cluster will deploy 12,000 accelerators supplied by Helios Semiconductor under a multi-year supply contract. NimbusCloud CFO David Park stated that the facility is powered by a 90 MW dedicated hydroelectric PPA signed with NordGrid Energy."
+    },
+    {
+      "filename": "news_03_helios_delay_update.md",
+      "content": "# Silicon Wire | 2025-08-09 | Packaging Bottleneck Delays Helios Apex-9 Shipments to Q1 2026\n\nHelios Semiconductor revised its shipment guidance on August 9, 2025, pushing volume deliveries of the Apex-9 accelerator from Q4 2025 to February 2026 due to CoWoS-L substrate yield constraints at its packaging partner, PacificOSAT. Despite the delay, Helios increased the chip's HBM3e memory capacity on the production revision from 192 GB to 224 GB while keeping TDP unchanged at 750W."
+    },
+    {
+      "filename": "news_04_nordgrid_acquisition.md",
+      "content": "# EuroEnergy Briefing | 2025-09-18 | AlpinePower Completes Acquisition of NordGrid Energy\n\nZurich-based utility AlpinePower finalized its EUR 3.4 billion acquisition of NordGrid Energy on September 18, 2025. Under the merger agreement, AlpinePower assumed all existing long-term power purchase agreements (PPAs) held by NordGrid Energy, including the 90 MW Frankfurt-West hydroelectric contract. Former NordGrid CEO Henrik Solberg was appointed Head of Renewable Infrastructure at AlpinePower."
+    },
+    {
+      "filename": "news_05_pacificosat_expansion.md",
+      "content": "# AsiaFab Journal | 2025-10-03 | PacificOSAT Opens Second Advanced Packaging Line in Penang\n\nTo address the CoWoS-L yield bottleneck that delayed key accelerator customers in mid-2025, PacificOSAT commissioned Line 2 at its Penang, Malaysia campus on October 3, 2025. The new line raises monthly CoWoS-L wafer starts from 18,000 to 31,000 wafers per month. PacificOSAT Chief Operations Officer Mei-Ling Zhou noted that Line 2 achieved 94.2% pilot yield during September qualification runs."
+    },
+    {
+      "filename": "news_06_veridian_biotech_trial.md",
+      "content": "# MedSignal | 2025-06-11 | Veridian BioTech Reports Phase 3 Results for VRD-402\n\nVeridian BioTech published Phase 3 trial data for its oral autoimmune therapy VRD-402 on June 11, 2025. Across 840 enrolled patients, VRD-402 achieved a 68.5% remission rate at Week 24 versus 27.1% for placebo (p < 0.001). Veridian BioTech is headquartered in Basel, Switzerland, and its Phase 3 genomic analysis workload ran on NimbusCloud's sovereign European compute cluster."
+    },
+    {
+      "filename": "news_07_eu_regulator_ruling.md",
+      "content": "# Brussels Policy Desk | 2025-11-12 | EU Antitrust Authority Approves AlpinePower Tariff Framework\n\nOn November 12, 2025, the European Commission cleared AlpinePower's post-merger industrial tariff framework following its acquisition of NordGrid Energy, subject to one condition: AlpinePower must guarantee at least 15% of its newly added hydroelectric capacity to third-party non-affiliated data center operators through 2028. The ruling explicitly cited the Frankfurt-West AI cluster as an existing grandfathered contract unaffected by the 15% allocation rule."
+    },
+    {
+      "filename": "news_08_nimbuscloud_q4_earnings.md",
+      "content": "# MarketPulse | 2026-02-19 | NimbusCloud Confirms First Apex-9 Rack Deliveries and FY2025 Results\n\nNimbusCloud announced full-year FY2025 revenue of $18.4 billion on February 19, 2026. CEO Elena Rostova confirmed that the first 3,000 revised Apex-9 accelerators with 224 GB HBM3e arrived at the Frankfurt-West cluster on February 11, 2026, with the remaining 9,000 units scheduled through Q3 2026. Because of the packaging delay in 2025, actual FY2025 CapEx for Frankfurt-West came in at $1.20 billion, $450 million below the $1.65 billion plan announced in May 2025."
+    }
+  ],
+  "cases": [
+    {
+      "id": "mhnews-01",
+      "query": "Who is the parent company that currently holds the 90 MW hydroelectric PPA powering the data center cluster where Helios Semiconductor's launch anchor customer deploys Apex-9 chips?",
+      "gold_docs": ["news_01_helios_chip_launch.md", "news_02_nimbuscloud_capex.md", "news_04_nordgrid_acquisition.md"],
+      "expected_answers": ["AlpinePower"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-02",
+      "query": "Which city hosts the new advanced packaging line opened by the supplier whose CoWoS-L yield bottleneck delayed the Apex-9 accelerator?",
+      "gold_docs": ["news_03_helios_delay_update.md", "news_05_pacificosat_expansion.md"],
+      "expected_answers": ["Penang"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-03",
+      "query": "Did the HBM3e memory capacity of the Apex-9 accelerator change between the March 2025 announcement and the February 2026 delivery, and by how many GB?",
+      "gold_docs": ["news_01_helios_chip_launch.md", "news_03_helios_delay_update.md", "news_08_nimbuscloud_q4_earnings.md"],
+      "expected_answers": ["224", "192", "32"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-04",
+      "query": "Who is the CEO of the cloud provider that ran Veridian BioTech's Phase 3 genomic analysis workload?",
+      "gold_docs": ["news_06_veridian_biotech_trial.md", "news_08_nimbuscloud_q4_earnings.md"],
+      "expected_answers": ["Elena Rostova"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-05",
+      "query": "How much lower was NimbusCloud's actual FY2025 Frankfurt-West CapEx compared to the plan announced in May 2025?",
+      "gold_docs": ["news_02_nimbuscloud_capex.md", "news_08_nimbuscloud_q4_earnings.md"],
+      "expected_answers": ["450", "1.20"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-06",
+      "query": "Is the 90 MW hydroelectric contract powering NimbusCloud's Frankfurt-West cluster subject to the EU's November 2025 15% third-party capacity allocation condition?",
+      "gold_docs": ["news_02_nimbuscloud_capex.md", "news_04_nordgrid_acquisition.md", "news_07_eu_regulator_ruling.md"],
+      "expected_answers": ["No", "unaffected", "grandfathered"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-07",
+      "query": "Who is the Chief Operations Officer of the packaging partner responsible for the CoWoS-L bottleneck affecting Helios Semiconductor, and what pilot yield did its new Line 2 achieve?",
+      "gold_docs": ["news_03_helios_delay_update.md", "news_05_pacificosat_expansion.md"],
+      "expected_answers": ["Mei-Ling Zhou", "94.2%"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-08",
+      "query": "How many Apex-9 chips from NimbusCloud's original 12,000-chip anchor order remained to be delivered after the February 11, 2026 shipment?",
+      "gold_docs": ["news_01_helios_chip_launch.md", "news_08_nimbuscloud_q4_earnings.md"],
+      "expected_answers": ["9,000", "9000"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-09",
+      "query": "What role did Henrik Solberg take after the EUR 3.4 billion acquisition of the energy supplier that originally signed NimbusCloud's 90 MW PPA?",
+      "gold_docs": ["news_02_nimbuscloud_capex.md", "news_04_nordgrid_acquisition.md"],
+      "expected_answers": ["Head of Renewable Infrastructure", "AlpinePower"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-10",
+      "query": "Chronologically, which event occurred first: Veridian BioTech publishing Phase 3 results for VRD-402, or Helios Semiconductor announcing the Apex-9 shipment delay?",
+      "gold_docs": ["news_06_veridian_biotech_trial.md", "news_03_helios_delay_update.md"],
+      "expected_answers": ["Veridian BioTech", "June 11, 2025"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-11",
+      "query": "By how many wafers per month did PacificOSAT's Line 2 increase its CoWoS-L monthly capacity?",
+      "gold_docs": ["news_05_pacificosat_expansion.md"],
+      "expected_answers": ["13,000", "13000", "31,000"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-12",
+      "query": "What was the Week 24 remission rate advantage (in percentage points) of VRD-402 over placebo in the Phase 3 trial conducted by the Basel-based biotech running workloads on NimbusCloud?",
+      "gold_docs": ["news_06_veridian_biotech_trial.md"],
+      "expected_answers": ["41.4", "68.5%", "27.1%"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-13",
+      "query": "Compare the names of the CEO of Helios Semiconductor and the CFO of its launch anchor customer.",
+      "gold_docs": ["news_01_helios_chip_launch.md", "news_02_nimbuscloud_capex.md"],
+      "expected_answers": ["Clara Vance", "David Park"],
+      "answerable": true
+    },
+    {
+      "id": "mhnews-14",
+      "query": "What was Helios Semiconductor's full-year FY2025 net profit margin in the news corpus?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "mhnews-15",
+      "query": "What unit price per chip did NimbusCloud pay for the 12,000 Apex-9 accelerators?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

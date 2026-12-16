@@ -18,6 +18,7 @@ func TestIsRetryableLLMError(t *testing.T) {
 		errors.New("read tcp: connection reset by peer"),
 		errors.New("unexpected EOF"),
 		errors.New("net/http: TLS handshake timeout"),
+		errors.New("dial tcp: lookup api.siliconflow.cn on 127.0.0.11:53: no such host"),
 	}
 	for _, err := range retryable {
 		if !IsRetryableLLMError(err) {
@@ -164,5 +165,11 @@ func TestDetectLeakedPseudoToolCall(t *testing.T) {
 	}
 	if stripped := StripLeakedPseudoToolMarkup("结论：49%。\n" + dsmlLeak); stripped != "结论：49%。" {
 		t.Fatalf("expected DSML markup stripped cleanly, got %q", stripped)
+	}
+	if !ContainsStreamingPseudoToolMarker("正在检索中...\n<｜｜DSML") {
+		t.Fatalf("expected streaming DSML prefix to be suppressed")
+	}
+	if ContainsStreamingPseudoToolMarker("正常自然语言回答，引用 [1] 且包含 3 < 5。") {
+		t.Fatalf("unexpected false positive in streaming pseudo-tool detector")
 	}
 }

@@ -1456,7 +1456,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		}
 
 		var chunks []*schema.Message
+		var streamAccum strings.Builder
 		streamHasToolCall := false
+		streamSuppressedPseudoTool := false
 		for {
 			chunk, rErr := streamReader.Recv()
 			if errors.Is(rErr, io.EOF) {
@@ -1482,8 +1484,13 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			if chunk.ReasoningContent != "" {
 				emit(core.EventThinkingDelta, chunk.ReasoningContent, map[string]any{"step": step})
 			}
-			if chunk.Content != "" && !streamHasToolCall {
-				emit(core.EventMessageDelta, chunk.Content, map[string]any{"step": step})
+			if chunk.Content != "" && !streamHasToolCall && !streamSuppressedPseudoTool {
+				streamAccum.WriteString(chunk.Content)
+				if ContainsStreamingPseudoToolMarker(streamAccum.String()) {
+					streamSuppressedPseudoTool = true
+				} else {
+					emit(core.EventMessageDelta, chunk.Content, map[string]any{"step": step})
+				}
 			}
 		}
 		streamReader.Close()
@@ -1875,11 +1882,18 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 
 	e.syncArtifacts(ctx, req.SessionID, ag.dbID(), emit)
 	finalOut := e.synthesizeFinalAnswer(cbCtx, lm, messages, maxSteps,
-		fmt.Sprintf("已达到单次任务最大工具调用轮次上限（%d 步），工具调用阶段已结束。请基于目前所有已取得的真实工具证据和已生成的交付文件，向用户做清晰、完整、实事求是的最终总结；明确区分已完成项与尚未完成项，绝不宣称未执行的操作已成功。", maxSteps),
+		fmt.Sprintf("已达到单次任务最大工具调用轮次上限（%d 步），工具调用阶段已完全结束。严禁输出任何 XML/DSML 工具调用标签（如 <｜DSML｜...>）。请直接用自然语言基于目前所有已取得的真实工具证据和已生成的交付文件，向用户做清晰、完整、实事求是的最终总结。", maxSteps),
 		emit)
+	finalOut = StripLeakedPseudoToolMarkup(finalOut)
+	if len([]rune(strings.TrimSpace(finalOut))) < 20 {
+		// Retry once stripping all leaked pseudo-tool turns from history if the first synthesis emitted only DSML
+		finalOut = StripLeakedPseudoToolMarkup(e.synthesizeFinalAnswer(cbCtx, lm, messages, maxSteps,
+			"【最后总结】工具权限已关闭，禁止生成任何标签或函数调用。请直接用纯文本回答用户最开始的问题并给出已检索到的具体数字或结论。",
+			emit))
+	}
 	if strings.TrimSpace(finalOut) == "" {
 		if strings.TrimSpace(lastSubstantialDraft) != "" {
-			finalOut = lastSubstantialDraft
+			finalOut = StripLeakedPseudoToolMarkup(lastSubstantialDraft)
 		} else {
 			finalOut = fmt.Sprintf("已达到单次任务最大自主步数上限（%d 步），以上为已完成阶段的执行结果与产物。", maxSteps)
 		}
@@ -1942,6 +1956,8 @@ func (e *EinoAgentEngine) synthesizeFinalAnswer(
 	defer sr.Close()
 
 	var chunks []*schema.Message
+	var synthAccum strings.Builder
+	synthSuppressed := false
 	for {
 		chunk, rErr := sr.Recv()
 		if errors.Is(rErr, io.EOF) {
@@ -1954,8 +1970,13 @@ func (e *EinoAgentEngine) synthesizeFinalAnswer(
 			continue
 		}
 		chunks = append(chunks, chunk)
-		if chunk.Content != "" {
-			emit(core.EventMessageDelta, chunk.Content, map[string]any{"step": step + 1, "final_synthesis": true})
+		if chunk.Content != "" && !synthSuppressed {
+			synthAccum.WriteString(chunk.Content)
+			if ContainsStreamingPseudoToolMarker(synthAccum.String()) {
+				synthSuppressed = true
+			} else {
+				emit(core.EventMessageDelta, chunk.Content, map[string]any{"step": step + 1, "final_synthesis": true})
+			}
 		}
 	}
 	if len(chunks) == 0 {
@@ -1966,6 +1987,7 @@ func (e *EinoAgentEngine) synthesizeFinalAnswer(
 		return ""
 	}
 	clean, _ := StripOrphanThinkTags(resp.Content)
+	clean = StripLeakedPseudoToolMarkup(clean)
 	return strings.TrimSpace(clean)
 }
 

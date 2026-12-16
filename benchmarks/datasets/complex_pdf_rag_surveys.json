@@ -1,0 +1,120 @@
+{
+  "dataset_id": "complex_pdf_rag_surveys",
+  "dataset_name": "经典 RAG 论文复杂 PDF 评测集 (Self-RAG 30p + RAPTOR 23p)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "source": "https://arxiv.org/abs/2310.11511 + https://arxiv.org/abs/2401.18059",
+  "description": "2 份 ICLR 2024 顶会经典 RAG 论文公开 PDF（Self-RAG 30页 + RAPTOR 23页），重点检验学术公式（BIC/Segment Score）、反思 Token 表格、多模型多数据集对比大表（Table 1-8）与严格防幻觉拒答",
+  "chunk_size": 750,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "self_rag_2310_11511.pdf",
+      "file_path": ".cache/self_rag_2310_11511.pdf"
+    },
+    {
+      "filename": "raptor_2401_18059.pdf",
+      "file_path": ".cache/raptor_2401_18059.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "ragsurv-sr-01",
+      "query": "According to Table 1 in self_rag_2310_11511.pdf, what are the four types of reflection tokens used in SELF-RAG?",
+      "gold_docs": ["self_rag_2310_11511.pdf"],
+      "expected_answers": ["Retrieve", "ISREL", "ISSUP", "ISUSE"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-sr-02",
+      "query": "In Table 1 of self_rag_2310_11511.pdf, what are the possible output values for the ISSUP and ISUSE reflection tokens?",
+      "gold_docs": ["self_rag_2310_11511.pdf"],
+      "expected_answers": ["fully supported", "partially supported", "no support", "5, 4, 3, 2, 1"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-sr-03",
+      "query": "In Section 4.1 of self_rag_2310_11511.pdf, how many rare entity queries are in the PopQA long-tail subset and how many test queries are used for TriviaQA-unfiltered?",
+      "gold_docs": ["self_rag_2310_11511.pdf"],
+      "expected_answers": ["1,399", "11,313"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-sr-04",
+      "query": "According to Table 2 in self_rag_2310_11511.pdf, what PopQA accuracy, PubHealth accuracy, and Biography FactScore (FS) does SELF-RAG 13B achieve?",
+      "gold_docs": ["self_rag_2310_11511.pdf"],
+      "expected_answers": ["55.8", "74.5", "80.2"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-sr-05",
+      "query": "According to Table 2 in self_rag_2310_11511.pdf, what citation precision (pre) and citation recall (rec) does SELF-RAG 7B achieve on ASQA?",
+      "gold_docs": ["self_rag_2310_11511.pdf"],
+      "expected_answers": ["66.9", "67.8"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-sr-06",
+      "query": "According to Table 2 in self_rag_2310_11511.pdf, what is the PopQA accuracy of ChatGPT without retrieval compared to SELF-RAG 7B?",
+      "gold_docs": ["self_rag_2310_11511.pdf"],
+      "expected_answers": ["29.3", "54.9"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-rp-01",
+      "query": "In Section 3 of raptor_2401_18059.pdf, what initial chunk length (in tokens) does RAPTOR use when segmenting the retrieval corpus, and which SBERT model is used for embedding?",
+      "gold_docs": ["raptor_2401_18059.pdf"],
+      "expected_answers": ["100", "multi-qa-mpnet-base-cos-v1"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-rp-02",
+      "query": "In raptor_2401_18059.pdf, what dimensionality reduction technique, clustering model, and model selection criterion does RAPTOR use to cluster text segments?",
+      "gold_docs": ["raptor_2401_18059.pdf"],
+      "expected_answers": ["UMAP", "GMM", "BIC"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-rp-03",
+      "query": "In raptor_2401_18059.pdf, what maximum context token limit is used for the collapsed tree querying strategy in the main experiments, and what token limit is used for UnifiedQA?",
+      "gold_docs": ["raptor_2401_18059.pdf"],
+      "expected_answers": ["2000", "400"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-rp-04",
+      "query": "According to Table 3 in raptor_2401_18059.pdf, what are RAPTOR's F-1 Match scores on QASPER using GPT-3, GPT-4, and UnifiedQA respectively?",
+      "gold_docs": ["raptor_2401_18059.pdf"],
+      "expected_answers": ["53.1", "55.7", "36.6"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-rp-05",
+      "query": "According to Table 7 in raptor_2401_18059.pdf, what accuracies does RAPTOR + GPT-4 achieve on the QuALITY Test Set and Hard Subset?",
+      "gold_docs": ["raptor_2401_18059.pdf"],
+      "expected_answers": ["82.6", "76.2"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-rp-06",
+      "query": "According to Table 1 in raptor_2401_18059.pdf, what ROUGE, BLEU-1, BLEU-4, and METEOR scores does SBERT with RAPTOR achieve on NarrativeQA?",
+      "gold_docs": ["raptor_2401_18059.pdf"],
+      "expected_answers": ["30.87", "23.50", "6.42", "19.20"],
+      "answerable": true
+    },
+    {
+      "id": "ragsurv-ref-01",
+      "query": "What is the exact GPU training cost in US dollars reported for training SELF-RAG 70B in self_rag_2310_11511.pdf?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "ragsurv-ref-02",
+      "query": "What accuracy does RAPTOR + Claude 3.5 Sonnet achieve on the QuALITY Test Set in Table 7 of raptor_2401_18059.pdf?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

@@ -73,7 +73,7 @@ func IsRetryableLLMError(err error) bool {
 		"status code: 504", "status 504", "http 504", "gateway timeout",
 		"connection reset", "broken pipe", "unexpected eof", "eof",
 		"tls handshake timeout", "i/o timeout", "temporary failure", "server closed idle connection",
-		"timeout awaiting response headers",
+		"timeout awaiting response headers", "no such host", "server misbehaving", "network is unreachable",
 	} {
 		if strings.Contains(msg, trans) {
 			return true
@@ -500,6 +500,21 @@ func DetectLeakedPseudoToolCall(text string) (bool, string) {
 		return false, ""
 	}
 	return true, strings.TrimSpace(m)
+}
+
+// ContainsStreamingPseudoToolMarker detects early token prefixes of leaked DSML / pseudo-XML tool calls
+// during incremental streaming so raw markup is immediately suppressed from EventMessageDelta.
+func ContainsStreamingPseudoToolMarker(accumulated string) bool {
+	if accumulated == "" {
+		return false
+	}
+	if strings.Contains(accumulated, "<｜") || strings.Contains(accumulated, "｜DSML｜") ||
+		strings.Contains(accumulated, "|DSML|") || strings.Contains(accumulated, "<|DSML") ||
+		strings.Contains(accumulated, "<function_calls") || strings.Contains(accumulated, "<tool_call") {
+		return true
+	}
+	leaked, _ := DetectLeakedPseudoToolCall(accumulated)
+	return leaked
 }
 
 // ToolFailureTracker prevents infinite failing tool retry loops by spotting repeated

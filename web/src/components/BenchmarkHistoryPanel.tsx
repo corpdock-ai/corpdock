@@ -296,8 +296,8 @@ export function BenchmarkHistoryPanel() {
           setTargetKey(uniqLabels[0])
         }
       }
-    } catch {
-      // ignore
+    } catch (e: any) {
+      setSuitesWarning(e?.message || '加载系统基准评测数据失败，请确认管理员权限或稍后刷新重试')
     } finally {
       setLoading(false)
     }

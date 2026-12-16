@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **系统基准评测管理中心与纯 Go 一键批量压测引擎（`benchmark_runner.go` / `BenchmarkHistoryPanel.tsx` / `EvalWorkbench.tsx` / `docker-compose.yml`）**：
+  - 新增纯 Go 进程内一键批量评测后端（`GET /api/v1/benchmarks/suites`、`POST /api/v1/benchmarks/run-batch`、`GET /api/v1/benchmarks/batch-jobs`、`POST /api/v1/benchmarks/batch-jobs/{id}/cancel`），复用持久化 `async_jobs`（`job_type='benchmark_batch'`）实现 F5 刷新不断线、随时可中止与 `defer` 自动清理临时知识库及评测会话；通过 `docker-compose.yml` 只读挂载 `./benchmarks:/app/benchmarks:ro`。
+  - 升级「工具箱 → 效果评测 → 系统基准评测管理与对比」专属管理页：支持 6 个预设分组一键勾选、单集/多选启动（支持 `retrieval`/`e2e`、解析引擎切换与用例截断）、实时进度条与中止、**9 项主流开源基准竞品横向对照表**（FinanceBench、MMLongBench-Doc、MultiHop-RAG/HotpotQA、LegalBench-RAG、CMRC/DRCD/RGB、PubMedQA、RAGBench-TechQA、FinQA/TAT-QA、arXiv 学术长论文与公式表格）、失败用例一键筛选详情弹窗与异常权限提示。
+  - 将 [`benchmarks/`](./benchmarks/README.md) 扩充至 **30 套内置一键可跑基准评测集**（覆盖 **39 份公开复杂 PDF**），新增 10 套权威基准：`legal_contract_rag`、`pubmedqa_bio_en`（HuggingFace `qiaojin/PubMedQA`）、`twowiki_multihop`（HuggingFace `framolfese/2WikiMultihopQA`）、`multihop_rag_news`（MultiHop-RAG 跨报道时序推理）、`rag_adversarial_stress`（企业级 5 类对抗陷阱）、`code_api_docs_rag`（RAGBench-TechQA 排障）、`finqa_zh_reports`（FinQA-ZH 中文年报计算）、`complex_pdf_tech_specs`（arXiv DeepSeek-R1 86 页 + IBM Docling 9 页）、`complex_pdf_graphrag_qwen`（Microsoft GraphRAG 26 页 + Qwen2.5）、`complex_pdf_rag_surveys`（ICLR 2024 Self-RAG 30 页 + RAPTOR 23 页）。
 - **持久化后台异步任务引擎与防重并发机制（`026_async_jobs.sql` / `async_jobs.go` / `KBGraphPanel.tsx` / `WikiPage.tsx` / `KnowledgePage.tsx`）**：
   - 新增 PostgreSQL 持久化任务表 `async_jobs` 与统一查询/附着 API（`GET /api/v1/jobs`、`GET /api/v1/jobs/{id}`），使 **知识图谱抽取**、**Living Wiki 生成** 与 **知识库重算向量化（`POST /api/v1/knowledge-bases/reindex?async=true`）** 全部转为 F5 刷新不中断的后台持久任务，并在页面顶部实时展示阶段进度条与重连状态。
   - 引入 `asyncJobStartMu` 进程内互斥锁消除快速双击创建重复异步任务的 TOCTOU 竞态，并在 `GET /api/v1/jobs`、`POST /api/v1/knowledge-bases/reindex` 与 `GET .../reindex/status` 上强制执行超管/部门级 RBAC 隔离。
@@ -32,6 +36,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - `ImportFAQ` 与 `UpdateChunkContent` 全面切至知识库专属 Embedding 与 24 条分批容错向量化，消除超 64 条 FAQ 批量导入触发上游 batch 上限的问题。
 
 ### Fixed
+- **P0 DeepSeek DSML 伪工具标签全链路恢复与拦截、DNS 瞬断退避及 UI 交互漏洞修复（`agent_resilience.go` / `eino_agent.go` / `agent_grounding_compaction.go` / `KnowledgePage.tsx` / `ChatWorkbench.tsx`）**：
+  - 修复 DeepSeek V4.1 Flash 在多步检索中偶发输出 `<｜｜DSML｜｜ calls>` 伪标签的 P0 缺陷：参考 vLLM/SGLang 方案实现 `ParseLeakedDSMLToolCalls` 无损解析回原生 `schema.ToolCall`、`ContainsStreamingPseudoToolMarker` 流式逐 token 实时拦截，以及 `synthesizeFinalAnswer` / `maxSteps` 收尾清洗兜底（`complex_pdf_visual_infographics` 实测从 `94.4%` 跃升至 **`100.0% (18/18)`**，均耗时 `-36.1%`、P95 `-66.3%`）。
+  - 在 `IsRetryableLLMError` 补齐 `no such host` / `server misbehaving` / `network is unreachable` 瞬时 DNS 抖动自动指数退避重试；在 `FormatGroundingGuidance` 补齐 IRCoT 多跳桥接实体追查规则。
+  - 修复 [`KnowledgePage.tsx`](./web/src/components/KnowledgePage.tsx) 知识库顶部「概览与运维操作」按钮因 `<Popover><Tooltip>` 嵌套 + 双重触发导致点击无反应的交互缺陷；补齐 [`ChatWorkbench.tsx`](./web/src/components/ChatWorkbench.tsx) 会话置顶/重命名/删除及 [`BenchmarkHistoryPanel.tsx`](./web/src/components/BenchmarkHistoryPanel.tsx) 数据加载的显式错误提示；修正取消不存在批量评测任务时返回准确 HTTP `404`。
 - **诚实解析通道回退守卫、知识库级联清理与核心缺陷修复**：
   - `weknora_docreader.go` 在调用 gRPC 前显式预检自部署 `mineru_endpoint` / `paddleocr_vl_url`，杜绝未配置引擎被上游静默伪装成功的问题，清晰回报 `fallback=true`、`fallback_from` 与中文降级原因。
   - 修复 [`enterprise_innovations_handlers.go`](./server/internal/api/enterprise_innovations_handlers.go) `handleExportKBGovernanceCSV` 中两处错误 SQL 列名（`c.document_id` → `c.doc_id`、`d.updated_at` → `d.created_at`）导致治理 CSV 静默导出空表头的 P1 缺陷。

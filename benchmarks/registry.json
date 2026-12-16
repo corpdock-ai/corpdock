@@ -458,6 +458,30 @@
       "core": true,
       "source": "CorpDock Chinese Financial Table Calculation Suite (FinQA methodology)",
       "notes": "检验中文年报多表数值读取、同比增速、毛利率、研发费用率、资产负债率变化、净现比与现金分红总额计算，以及未披露指标拒答"
+    },
+    {
+      "id": "multihop_rag_news",
+      "name": "MultiHop-RAG 跨报道时序推理与冲突核查评测集 (15 题)",
+      "category": "rag_multihop",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/multihop_rag_news.json",
+      "cases": 15,
+      "core": true,
+      "source": "CorpDock MultiHop-RAG News Benchmark (Tang & Yang COLM 2024 methodology)",
+      "notes": "8 篇带日期科技/并购/监管报道，检验 2~3 跳跨文章桥接、时间线排序、前后报道数据变更追踪与严格防幻觉拒答"
+    },
+    {
+      "id": "complex_pdf_rag_surveys",
+      "name": "经典 RAG 论文复杂 PDF 评测集 (Self-RAG 30p + RAPTOR 23p)",
+      "category": "complex_pdf_multimodal",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/complex_pdf_rag_surveys.json",
+      "cases": 14,
+      "core": true,
+      "source": "https://arxiv.org/abs/2310.11511 + https://arxiv.org/abs/2401.18059",
+      "notes": "2 份 ICLR 2024 顶会经典 RAG 论文公开 PDF（Self-RAG 30页 + RAPTOR 23页），重点检验反思 Token 表格、UMAP/GMM/BIC 算法参数与多数据集对比大表"
     }
   ]
 }

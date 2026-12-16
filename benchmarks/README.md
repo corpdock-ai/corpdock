@@ -5,7 +5,7 @@
 ## 快速开始
 
 ```bash
-# 1. 查看全部已注册的 39 套评测集（其中 28 套内置可直接运行）
+# 1. 查看全部已注册的 41 套评测集（其中 30 套内置可直接运行）
 make eval-list
 # 或: python3 benchmarks/runner.py --list
 
@@ -22,7 +22,7 @@ python3 benchmarks/runner.py --suite core --retrieval-mode vector --rerank-mode 
 make eval-compare
 python3 benchmarks/compare.py --base-label vec-openai-small --target-label vec-bge-m3
 
-# 5. 下载并压测大型复杂 PDF 评测集（共 37 份公开 PDF，缓存于 .cache/ 不入 Git）
+# 5. 下载并压测大型复杂 PDF 评测集（共 39 份公开 PDF，缓存于 .cache/ 不入 Git）
 make eval-download-pdfs
 # 5a. 中文 196 页高密数学公式书（《南瓜书》）走 MinerU Cloud 端到端评测
 python3 benchmarks/runner.py --suite complex_pdf_cn_report --parser-engine mineru_cloud --mode e2e
@@ -32,17 +32,18 @@ python3 benchmarks/runner.py --suite complex_pdf_mega_44mb --mode e2e
 python3 benchmarks/runner.py --suite complex_pdf_enterprise_manuals --mode e2e
 ```
 
-## 内置可运行评测集一览（28 套）
+## 内置可运行评测集一览（30 套）
 
 - **7 套核心 RAG 基准 (`--suite core`)**：`cmrc2018_zh`、`drcd_zh`、`rgb_zh_fact`、`webqa_zh`、`tatqa_table`、`hotpotqa_multihop`、`squad_v2_refusal`（覆盖中英阅读理解、繁简跨语料、表格数值推理、多跳推理、事实拒答）。
-- **6 套专业领域与对抗压测基准**：
+- **7 套专业领域、多跳与对抗压测基准**：
   - `legal_contract_rag`（LegalBench-RAG 风格企业 SaaS 法务合同 MSA/DPA/SLA/NDA 条款精检，15 题）
   - `pubmedqa_bio_en`（HuggingFace `qiaojin/PubMedQA` 20 篇真实临床循证摘要，20 题）
   - `twowiki_multihop`（HuggingFace `framolfese/2WikiMultihopQA` 跨文档多跳桥接与对比推理，20 题）
+  - `multihop_rag_news`（MultiHop-RAG 风格跨报道时序推理、数据演进追踪与冲突核查，15 题）
   - `rag_adversarial_stress`（企业级对抗压测：新旧版本冲突 / 孪生型号混淆 / 前提翻转 / 单位换算 / 拒答，16 题）
   - `code_api_docs_rag`（RAGBench-TechQA 风格 pgvector/Docker/Nginx 研发排障与错误码精检，14 题）
   - `finqa_zh_reports`（FinQA-ZH 中文上市公司年报多表指标读取与跨期同比/分红计算，11 题）
-- **15 套大型复杂 PDF 多模态基准**：
+- **16 套大型复杂 PDF 多模态基准**：
   - `complex_pdf_formulas`（24 MB · 181 页，含 MMMU 117 页 447 图与 DeepSeek-R1 / Attention 公式论文）
   - `complex_pdf_cn_report`（3.74 MB · 196 页，中文高密公式书《南瓜书》）
   - `complex_pdf_mineru_lab`（7.5 MB · 64 页，DeepSeek-R1 + Attention + Bilibili 财报演示文稿，适合对比四引擎）
@@ -58,11 +59,12 @@ python3 benchmarks/runner.py --suite complex_pdf_enterprise_manuals --mode e2e
   - `complex_pdf_hardware_and_nlp`（8.7 MB · 230 页：Apple 2021 方案目录 + Sony WH-1000XM4 151 页手册 + ACL 2023 ProgramFC 顶会论文）
   - `complex_pdf_tech_specs`（10.3 MB · 95 页：arXiv DeepSeek-R1 86 页 + IBM Docling 9 页技术报告多表与管线基准）
   - `complex_pdf_graphrag_qwen`（8.6 MB · Microsoft Research GraphRAG 26 页 + Qwen2.5 技术报告架构与多表基准）
+  - `complex_pdf_rag_surveys`（3.8 MB · ICLR 2024 经典 RAG 论文 Self-RAG 30 页 + RAPTOR 23 页公式与多表基准）
 
 ## 目录说明
 
 - `registry.json`：评测集元数据总档案。
-- `datasets/`：28 套轻量化标准 JSON 评测集（已入库 Git，方便随时复现回归）。
+- `datasets/`：30 套轻量化标准 JSON 评测集（已入库 Git，方便随时复现回归）。
 - `runner.py`：CLI 执行引擎（自动建临时知识库 → 上传文档/PDF → 检索或流式问答 → 零误放过严格评分 → 写入 `POST /api/v1/benchmarks/runs` → 自动清理临时知识库与会话）。
 - `compare.py`：CLI 历史对比工具（对接 `GET /api/v1/benchmarks/compare` 与 `/summary`）。
-- `download_complex_pdfs.py`：自动拉取 37 份公开大型复杂 PDF 到 `.cache/`（已被 `.gitignore` 忽略，不污染仓库体积）。
+- `download_complex_pdfs.py`：自动拉取 39 份公开大型复杂 PDF 到 `.cache/`（已被 `.gitignore` 忽略，不污染仓库体积）。
