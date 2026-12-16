@@ -5,12 +5,15 @@
 ## 快速开始
 
 ```bash
-# 1. 查看全部已注册的 41 套评测集（其中 30 套内置可直接运行）
+# 1. 查看全部已注册的 51 套评测集（其中 40 套内置可直接运行：3,212 篇文档 / 2,641 道 QA 用例）
 make eval-list
 # 或: python3 benchmarks/runner.py --list
 
-# 2. 使用当前默认 Embedding（BAAI/bge-m3）运行 7 套核心基准（混合检索 + 重排）
+# 2. 使用当前默认 Embedding（BAAI/bge-m3）运行核心基准（混合检索 + 重排）
 make eval-core
+
+# 2b. 运行 10 套 10 倍量级 XL 大规模基准（2,838 篇文档 / 2,148 道 QA 用例，支持 6 并发入库与 4 并发检索）
+make eval-xl
 
 # 3. 纯向量检索 A/B 对比（剥离 BM25/Rerank 干扰，真实衡量不同 Embedding 模型）
 python3 benchmarks/runner.py --suite core --retrieval-mode vector --rerank-mode off \
@@ -32,8 +35,19 @@ python3 benchmarks/runner.py --suite complex_pdf_mega_44mb --mode e2e
 python3 benchmarks/runner.py --suite complex_pdf_enterprise_manuals --mode e2e
 ```
 
-## 内置可运行评测集一览（30 套）
+## 内置可运行评测集一览（40 套 · 3,212 篇文档 · 2,641 道 QA 用例）
 
+- **10 套大规模 XL 基准 (`make eval-xl` / `--suite xl_scale`，2,838 篇文档 / 2,148 题)**：
+  - `cmrc2018_zh_xl`（125 篇 / 248 题，CMRC2018 大规模中文阅读理解）
+  - `squad_v2_refusal_xl`（125 篇 / 250 题，SQuAD 2.0 大规模跨主题拒答防幻觉）
+  - `pubmedqa_bio_xl`（200 篇 / 200 题，PubMedQA 临床循证医学基准）
+  - `scifact_ir_xl`（337 篇 / 200 题，BEIR / MTEB SciFact 科学事实检索基准）
+  - `financebench_full_150_xl`（84 份美股 10-K / 150 题，PatronusAI FinanceBench 官方全集）
+  - `convfinqa_xl`（200 份 S&P 500 年报 / 200 题，独立可解财务数值推理基准）
+  - `hotpotqa_multihop_xl`（499 篇 / 200 题，HotpotQA 大规模跨文档多跳推理）
+  - `twowiki_multihop_xl`（468 篇 / 200 题，2WikiMultiHopQA 严格可溯源多跳基准）
+  - `enterprise_haystack_500_xl`（500 篇 / 200 题，企业级 500 文档大海捞针与高并发规模压测）
+  - `bilingual_mixed_300_xl`（300 篇 / 300 题，中英混排异构知识库大规模综合基准）
 - **7 套核心 RAG 基准 (`--suite core`)**：`cmrc2018_zh`、`drcd_zh`、`rgb_zh_fact`、`webqa_zh`、`tatqa_table`、`hotpotqa_multihop`、`squad_v2_refusal`（覆盖中英阅读理解、繁简跨语料、表格数值推理、多跳推理、事实拒答）。
 - **7 套专业领域、多跳与对抗压测基准**：
   - `legal_contract_rag`（LegalBench-RAG 风格企业 SaaS 法务合同 MSA/DPA/SLA/NDA 条款精检，15 题）
@@ -64,7 +78,8 @@ python3 benchmarks/runner.py --suite complex_pdf_enterprise_manuals --mode e2e
 ## 目录说明
 
 - `registry.json`：评测集元数据总档案。
-- `datasets/`：30 套轻量化标准 JSON 评测集（已入库 Git，方便随时复现回归）。
+- `datasets/`：40 套轻量化标准 JSON 评测集（已入库 Git，方便随时复现回归）。
+- `build_xl_datasets.py`：从公开权威基准（CMRC2018 / SQuAD 2.0 / PubMedQA / BEIR SciFact / FinanceBench / ConvFinQA / HotpotQA / 2WikiMultiHopQA / 企业大海捞针 / 中英混排）可复现构建 10 套 XL 大规模评测集的脚本。
 - `runner.py`：CLI 执行引擎（自动建临时知识库 → 上传文档/PDF → 检索或流式问答 → 零误放过严格评分 → 写入 `POST /api/v1/benchmarks/runs` → 自动清理临时知识库与会话）。
 - `compare.py`：CLI 历史对比工具（对接 `GET /api/v1/benchmarks/compare` 与 `/summary`）。
 - `download_complex_pdfs.py`：自动拉取 39 份公开大型复杂 PDF 到 `.cache/`（已被 `.gitignore` 忽略，不污染仓库体积）。

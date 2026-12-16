@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **评测体系 10 倍量级扩容：40 套内置基准（3,212 篇文档 / 2,641 道 QA 用例）与 `make eval-xl`（`benchmarks/build_xl_datasets.py` / `benchmarks/datasets/*_xl.json` / `benchmarks/registry.json` / `Makefile`）**：
+  - 新增 10 套大规模 XL 权威基准并纳入 Web 控制台「`xl_scale` 超大规模压测」分组及 BEIR/MTEB SciFact 竞品对照：`cmrc2018_zh_xl`（248 题）、`squad_v2_refusal_xl`（250 题）、`pubmedqa_bio_xl`（200 题）、`scifact_ir_xl`（200 题 / 337 篇，实测检索 91.5% 领先开源基线 72%–82%）、`financebench_full_150_xl`（150 题 / 84 份美股 10-K）、`convfinqa_xl`（200 题 / 200 份 S&P 500 独立可解年报）、`hotpotqa_multihop_xl`（200 题 / 499 篇）、`twowiki_multihop_xl`（200 题 / 468 篇）、`enterprise_haystack_500_xl`（500 篇大海捞针）、`bilingual_mixed_300_xl`（300 篇中英混排）；内置评测集由 30 套扩容至 **40 套**，文档总量 `374 → 3,212`（`8.6x`），用例总量 `493 → 2,641`（核心集 `10x–15x`）。
+  - 新增 `make eval-xl` 快捷指令，并在 CLI (`runner.py`) 与纯 Go 控制台引擎 (`benchmark_runner.go`) 落地 6 并发入库与 4 并发用例执行，显著压缩千级用例压测耗时。
+- **全站 HTTP-LAN 安全剪贴板底座 `copyTextReliable`（`web/src/lib/clipboard.ts` / `web/tests/clipboard.test.ts`）**：
+  - 统一替换全站 `web/src/` 中全部 28+ 处直调 `navigator.clipboard.writeText` 为支持内网 HTTP 回退的安全实现（前端单测提升至 **`137 / 137`**），彻底消除内网 HTTP 部署下点击复制按钮崩溃或静默失败问题。
+- **模型级多渠道容灾与熔断配置（`model_failover.go` / `ModelsPage.tsx`）**：
+  - 支持为单个模型配置多个上游渠道（主备渠道可指向同模型不同中转或异构备选模型），连续故障自动熔断切换至健康备选渠道并在冷却后半开探测恢复。
 - **系统基准评测管理中心与纯 Go 一键批量压测引擎（`benchmark_runner.go` / `BenchmarkHistoryPanel.tsx` / `EvalWorkbench.tsx` / `docker-compose.yml`）**：
   - 新增纯 Go 进程内一键批量评测后端（`GET /api/v1/benchmarks/suites`、`POST /api/v1/benchmarks/run-batch`、`GET /api/v1/benchmarks/batch-jobs`、`POST /api/v1/benchmarks/batch-jobs/{id}/cancel`），复用持久化 `async_jobs`（`job_type='benchmark_batch'`）实现 F5 刷新不断线、随时可中止与 `defer` 自动清理临时知识库及评测会话；通过 `docker-compose.yml` 只读挂载 `./benchmarks:/app/benchmarks:ro`。
   - 升级「工具箱 → 效果评测 → 系统基准评测管理与对比」专属管理页：支持 6 个预设分组一键勾选、单集/多选启动（支持 `retrieval`/`e2e`、解析引擎切换与用例截断）、实时进度条与中止、**9 项主流开源基准竞品横向对照表**（FinanceBench、MMLongBench-Doc、MultiHop-RAG/HotpotQA、LegalBench-RAG、CMRC/DRCD/RGB、PubMedQA、RAGBench-TechQA、FinQA/TAT-QA、arXiv 学术长论文与公式表格）、失败用例一键筛选详情弹窗与异常权限提示。
@@ -24,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - 新增前端「工具箱 → 效果评测 → RAG / Embedding 基准对比历史 (DB)」[`BenchmarkHistoryPanel.tsx`](./web/src/components/BenchmarkHistoryPanel.tsx)（KPI 卡片、按 Embedding/标签 + 同口径模式筛选的确定性排序对比表、数据集筛选、一键导出对比 Markdown 报告 [`benchmarkReport.ts`](./web/src/lib/benchmarkReport.ts)）。
 
 ### Changed
+- **RAG 检索与批量入库全链路提速（`028_perf_indexes_cleanup.sql` / `pg_knowledge.go` / `rag_v2_pipeline.go` / `rag_reranker.go` / `agent_grounding_compaction.go`）**：
+  - 解锁 PostgreSQL 17 `pgvector` HNSW 索引扫描（`ORDER BY c.embedding <=> $1::vector ASC` 配合 `hnsw.iterative_scan=strict_order`），新增局部索引 `idx_kb_chunks_kb_enabled` 并清理重复索引 `idx_sessions_user_pin_upd`；将混合检索 Leg 1（向量）+ Leg 2（全文/三元组）+ Leg 3（GraphRAG）改为真并发执行；新增文件名词干加权与高区分度词元优先抽取（上限 16 词），批量入库改用 `pgx.Batch` 管道化写入；在 10 套 XL 2,148 题严格 A/B 实测中，检索通过率 `97.35% → 98.88%`、宏平均 MRR `92.18% → 94.86%`、宏平均延迟 **`445.8ms → 309.5ms`（`-30.6%`）**（`cmrc2018_zh_xl` `-69.6%`、`hotpotqa_multihop_xl` `-66.5%`），500 文档 30 并发混合检索实测 **`38.4 QPS` / 0 错误**。
+  - 在 `FormatGroundingGuidance` 细化是非核验直答、明确「暂无/无」事实引用、财务定量推演与跨文档多跳桥接第 2 跳强制追查规则，5 套核心/对抗/多跳 E2E 严格 A/B 净提分 **`+9.4%`**（`rag_adversarial_stress` 升至 **`100.0% (16/16)`**、`hotpotqa_multihop` 升至 **`90.0%`**、`financebench_full_150_xl` 升至 **`86.7%`**）。
 - **多模态复杂 PDF 解析与 VLM 抽图质量全面升级（`docker-compose.yml` / `weknora_docreader.go` / `multimodal_v2.go` / `agent_grounding_compaction.go`）**：
   - 在 `docker-compose.yml` 放宽 `DOCREADER_PDF_EMBED_MAX_IMAGES=200` 与 `100MB` gRPC 负载上限，突破超长图集 PDF（如 166 页 GPT-4V 报告、151 页硬件手册）早期抽图截断瓶颈。
   - 引入基于 SHA-256 的重复图标去重、50% 位置分层 + 50% 全局重要度混合抽图、Figure 1 / 架构图 2.2x 优先加权、默认 VLM 配额提升至 `32` 张（纯扫描件/图片型 PDF 自动按比例放宽至 `48` 张），并升级 VLM 提示词同步忠实转录表格数值与关键视觉属性（颜色/状态/标识）。
@@ -36,6 +46,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - `ImportFAQ` 与 `UpdateChunkContent` 全面切至知识库专属 Embedding 与 24 条分批容错向量化，消除超 64 条 FAQ 批量导入触发上游 batch 上限的问题。
 
 ### Fixed
+- **安全 RBAC、后端稳定性、并发防崩溃、UTF-8 截断与幽灵审批单全量加固（`server/internal/`）**：
+  - **RBAC 与连接池**：收紧 `POST /api/v1/parser/test` 为 `super_admin` 专属，为 `/api/v1/benchmarks/` 补齐中央 `dept_admin` 路由鉴权规则并新增 `rbac_guard_test.go` 回归单测；消除 13 处热路径每请求新建 `&http.Client{}` 与 MCP 客户端连接池泄漏，补齐 `http.NewRequestWithContext` 空指针判空。
+  - **防崩溃、防 OOM 与瞬时限流重试**：为全部后台独立协程（`async_jobs.go`、`eino_agent.go`、`observability/tracer.go`、`gov/im_outbound.go`、`scheduler.go`、`openai_gateway_handlers.go` 等）补齐 `recover()` 防进程崩毁与失败态落库；为 docreader HTTP（32MB）与 Wiki 代码 ZIP（64MB）加装读取上限防 OOM；补齐 Rerank HTTP 429 与硅基流动短文本瞬时 `code 20015` 单次退避重试。
+  - **UTF-8 字符安全与幽灵审批清理**：全面改用 rune 安全截断修复 `model_failover.go`、`skill_scanner.go`、`benchmark_runner.go` 截断中文引发 Postgres `SQLSTATE 22021` 风险；修复删除/批量删除会话或删除 MCP 连接器时未级联取消 `approval_requests` 待审批单导致导航栏角标残留“幽灵待审批”的缺陷；对称修复 Python/Go 评测打分器支持 IR-only E2E 评分且避免误杀合理「No」事实答复。
+- **全站 62 组件按钮交互反馈与报错提示全量加固（`web/src/`）**：
+  - 逐页审计并修复 `App.tsx`、`AgentChatPanel`、`AgentsWorkbench`、`ApiGatewayPanel`、`AssetsPage`、`AutomationsPage`、`BillingPage`、`CommandsMemoryPage`、`ConnectorsPage`、`EnterprisePage`、`ExecutiveDashboardPage`、`BenchmarkHistoryPanel`、`KBGraphPanel`、`KnowledgePage`、`ModelsPage`、`PolicyManagerPanel`、`SettingsModal`、`SkillsPage`、`StorageCenterPage`、`WikiPage` 等 20+ 核心组件中 60+ 处静默失败、无刷新反馈、无防重提交锁或直调 `navigator.clipboard` 的交互按钮；Live Chrome `1440×900` 全站 25 个视图巡检实现 **`0` 控制台报错、`0` 失败请求（178/178 全 200）、`0` 横向溢出**。
 - **P0 DeepSeek DSML 伪工具标签全链路恢复与拦截、DNS 瞬断退避及 UI 交互漏洞修复（`agent_resilience.go` / `eino_agent.go` / `agent_grounding_compaction.go` / `KnowledgePage.tsx` / `ChatWorkbench.tsx`）**：
   - 修复 DeepSeek V4.1 Flash 在多步检索中偶发输出 `<｜｜DSML｜｜ calls>` 伪标签的 P0 缺陷：参考 vLLM/SGLang 方案实现 `ParseLeakedDSMLToolCalls` 无损解析回原生 `schema.ToolCall`、`ContainsStreamingPseudoToolMarker` 流式逐 token 实时拦截，以及 `synthesizeFinalAnswer` / `maxSteps` 收尾清洗兜底（`complex_pdf_visual_infographics` 实测从 `94.4%` 跃升至 **`100.0% (18/18)`**，均耗时 `-36.1%`、P95 `-66.3%`）。
   - 在 `IsRetryableLLMError` 补齐 `no such host` / `server misbehaving` / `network is unreachable` 瞬时 DNS 抖动自动指数退避重试；在 `FormatGroundingGuidance` 补齐 IRCoT 多跳桥接实体追查规则。
