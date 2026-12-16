@@ -603,6 +603,7 @@ func (s *Server) handleRunBenchmarkBatch(w http.ResponseWriter, r *http.Request)
 	})
 
 	go func() {
+		defer s.recoverAsyncJob(job.ID, "benchmark_batch")
 		defer func() {
 			cancel()
 			benchCancelMu.Lock()

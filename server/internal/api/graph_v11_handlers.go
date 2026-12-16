@@ -42,6 +42,7 @@ func (s *Server) handleExtractKBGraphV11(w http.ResponseWriter, r *http.Request)
 		}
 		if !attached {
 			go func(jobID, targetKB, reqMode, customInst string) {
+				defer s.recoverAsyncJob(jobID, "graph_extract")
 				bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 				defer cancel()
 				res, runErr := pgk.ExtractKBGraphV11WithProgress(bgCtx, targetKB, reqMode, customInst, func(pct int, stage, msg string) {

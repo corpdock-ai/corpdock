@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -577,6 +578,11 @@ func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request
 			if s.imAsyncSem != nil {
 				defer func() { <-s.imAsyncSem }()
 			}
+			defer func() {
+				if rec := recover(); rec != nil {
+					log.Printf("[im-async:%s] recovered panic (msg=%s): %v", plat, m.MessageID, rec)
+				}
+			}()
 			bgCtx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 			defer cancel()
 			res := s.executeIMBridgeMessage(bgCtx, nil, plat, m.ExternalUserID, m.ChatID, m.Text, true)

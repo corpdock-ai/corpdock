@@ -1088,6 +1088,7 @@ func (s *Server) handleReindexKBs(w http.ResponseWriter, r *http.Request) {
 		}
 		if !attached {
 			go func(jobID, targetKB string) {
+				defer s.recoverAsyncJob(jobID, "kb_reindex")
 				bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 				defer cancel()
 				s.updateAsyncJobProgress(jobID, 25, "embedding", "正在批量调用 Embedding 模型重算所有知识切片向量...")

@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -125,6 +127,15 @@ func (s *Server) finishAsyncJob(jobID string, result any, runErr error) {
 		SET status='completed', progress_pct=100, stage='completed', message='后台任务已完成', result_json=$2::jsonb, finished_at=NOW(), updated_at=NOW()
 		WHERE id=$1
 	`, jobID, string(raw))
+}
+
+// recoverAsyncJob must be deferred directly inside detached background job goroutines so an
+// unexpected panic logs a stack trace and marks the async_jobs row failed instead of crashing the server.
+func (s *Server) recoverAsyncJob(jobID, label string) {
+	if rec := recover(); rec != nil {
+		log.Printf("[async-job:%s] recovered panic (job=%s): %v\n%s", label, jobID, rec, string(debug.Stack()))
+		s.finishAsyncJob(jobID, nil, fmt.Errorf("后台任务发生内部异常 (%s): %v", label, rec))
+	}
 }
 
 func (s *Server) getLatestAsyncJob(ctx context.Context, jobType, resourceID string) (AsyncJobRecord, bool) {

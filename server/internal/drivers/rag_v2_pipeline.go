@@ -1107,6 +1107,11 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 	// Auto Knowledge Graph extraction when configured on KB
 	if kbCfg.Graph.Enabled && kbCfg.Graph.AutoExtractOnUpload {
 		go func(kID string, gCfg KBGraphConfig) {
+			defer func() {
+				if rec := recover(); rec != nil {
+					log.Printf("[rag-v2] recovered panic during auto graph extract (kb=%s): %v", kID, rec)
+				}
+			}()
 			bgCtx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 			defer cancel()
 			instr := gCfg.CustomInstructions

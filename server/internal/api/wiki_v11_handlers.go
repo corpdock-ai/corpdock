@@ -227,6 +227,7 @@ func (s *Server) handleGenerateWiki(w http.ResponseWriter, r *http.Request) {
 		}
 		if !attached {
 			go func(jobID, sid string, force bool, gran string) {
+				defer s.recoverAsyncJob(jobID, "wiki_generate")
 				bgCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 				defer cancel()
 				res, runErr := s.wikiEngine().GenerateWikiWithProgress(bgCtx, sid, force, gran, func(pct int, stage, msg string) {

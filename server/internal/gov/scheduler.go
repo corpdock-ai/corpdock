@@ -106,6 +106,15 @@ func (s *AutomationScheduler) RunTaskBackgroundWithTrigger(taskID, agentID, prom
 	sid := "sess-auto-" + uuid.NewString()[:6]
 	runID := "run-" + uuid.NewString()[:8]
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[automation:%s] recovered panic (run=%s): %v", taskID, runID, rec)
+				errCtx, errCancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer errCancel()
+				_, _ = s.store.Pool.Exec(errCtx, `UPDATE automation_runs SET status='failed', error_text=$2, finished_at=NOW() WHERE id=$1`, runID, fmt.Sprintf("panic: %v", rec))
+				_, _ = s.store.Pool.Exec(errCtx, `UPDATE automation_tasks SET last_status='failed' WHERE id=$1`, taskID)
+			}
+		}()
 		bgCtx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
 		started := time.Now()
