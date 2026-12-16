@@ -7,12 +7,30 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/cloudwego/eino/schema"
 )
+
+var mcpSharedHTTPClient = &http.Client{
+	Timeout: 35 * time.Second,
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   5 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       60 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+	},
+}
 
 // MCPToolDesc describes a single tool discovered from a remote MCP server via tools/list.
 type MCPToolDesc struct {
@@ -35,7 +53,7 @@ func NewMCPClient(endpoint, authToken string) *MCPClient {
 	return &MCPClient{
 		Endpoint:  strings.TrimSpace(endpoint),
 		AuthToken: strings.TrimSpace(authToken),
-		HTTP:      &http.Client{Timeout: 35 * time.Second},
+		HTTP:      mcpSharedHTTPClient,
 	}
 }
 

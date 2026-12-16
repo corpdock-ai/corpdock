@@ -231,8 +231,8 @@ func (cb *ModelCircuitBreaker) RecordFailure(providerID, channelID string, cfg F
 	st.consecutiveFailures++
 	st.totalFailures++
 	st.lastFailureAt = now
-	if len(errMsg) > 280 {
-		errMsg = errMsg[:280]
+	if r := []rune(errMsg); len(r) > 280 {
+		errMsg = string(r[:280])
 	}
 	st.lastError = errMsg
 	if multiChannelActive && cfg.Enabled && st.consecutiveFailures >= cfg.FailureThreshold {
