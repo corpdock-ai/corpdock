@@ -60,6 +60,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
 
   // Batch import modal (append / replace + dry_run preview)
   const [batchOpen, setBatchOpen] = useState(false)
+  const [batchBusy, setBatchBusy] = useState(false)
   const [batchMode, setBatchMode] = useState<'append' | 'replace'>('append')
   const [batchJson, setBatchJson] = useState(
     JSON.stringify(
@@ -174,6 +175,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
   }
 
   async function runBatch(dryRun: boolean) {
+    setBatchBusy(true)
     try {
       const parsed = JSON.parse(batchJson)
       const res = await apiJSON<any>(`/api/v1/knowledge-bases/${kbId}/faq/batch`, {
@@ -182,6 +184,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
       })
       if (dryRun) {
         setDryRunResult(res)
+        onNotify(`去重预检完成：可新增 ${res.added ?? 0} 条，重复 ${res.duplicates ?? 0} 条`)
       } else {
         setBatchOpen(false)
         setDryRunResult(null)
@@ -191,6 +194,8 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
       }
     } catch (e: any) {
       onNotify(`JSON 解析或导入失败：${e.message}`)
+    } finally {
+      setBatchBusy(false)
     }
   }
 
@@ -200,18 +205,18 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
       label: '导出 CSV 表格',
       icon: <Download className="h-3.5 w-3.5" />,
       onClick: () =>
-        downloadWithAuth(`/api/v1/knowledge-bases/${kbId}/faq/export?format=csv`, `faq-${kbId}.csv`).catch((e) =>
-          onNotify('导出失败: ' + e.message),
-        ),
+        downloadWithAuth(`/api/v1/knowledge-bases/${kbId}/faq/export?format=csv`, `faq-${kbId}.csv`)
+          .then(() => onNotify('已导出 FAQ CSV 表格'))
+          .catch((e) => onNotify('导出失败: ' + e.message)),
     },
     {
       key: 'json',
       label: '导出 JSON 数据',
       icon: <Download className="h-3.5 w-3.5" />,
       onClick: () =>
-        downloadWithAuth(`/api/v1/knowledge-bases/${kbId}/faq/export?format=json`, `faq-${kbId}.json`).catch((e) =>
-          onNotify('导出失败: ' + e.message),
-        ),
+        downloadWithAuth(`/api/v1/knowledge-bases/${kbId}/faq/export?format=json`, `faq-${kbId}.json`)
+          .then(() => onNotify('已导出 FAQ JSON 数据'))
+          .catch((e) => onNotify('导出失败: ' + e.message)),
     },
   ]
 
@@ -510,9 +515,9 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
         title="批量 FAQ 导入（SHA-256 去重预检）"
         footer={
           <Space size={8}>
-            <Button onClick={() => setBatchOpen(false)}>取消</Button>
-            <Button onClick={() => runBatch(true)}>先执行去重预检 (Dry Run)</Button>
-            <Button type="primary" onClick={() => runBatch(false)}>
+            <Button onClick={() => setBatchOpen(false)} disabled={batchBusy}>取消</Button>
+            <Button loading={batchBusy} onClick={() => runBatch(true)}>先执行去重预检 (Dry Run)</Button>
+            <Button type="primary" loading={batchBusy} onClick={() => runBatch(false)}>
               确认写入
             </Button>
           </Space>

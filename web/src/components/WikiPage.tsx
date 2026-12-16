@@ -116,6 +116,7 @@ export default function WikiPage({
   const [editTitle, setEditTitle] = useState('')
   const [editMD, setEditMD] = useState('')
   const [savingPage, setSavingPage] = useState(false)
+  const [restoringRev, setRestoringRev] = useState<number | null>(null)
   const [splitPreview, setSplitPreview] = useState(true)
   const [showLinkPicker, setShowLinkPicker] = useState(false)
   const editorRef = useRef<HTMLTextAreaElement>(null)
@@ -447,13 +448,20 @@ export default function WikiPage({
 
   async function handleRestoreRevision(rev: number) {
     if (!activeSpaceId || !activePage) return
-    const restored = await apiJSON<WikiPageItem>(
-      `/api/v1/wikis/${activeSpaceId}/pages/${activePage.id}/restore`,
-      { method: 'POST', body: JSON.stringify({ revision: rev }) },
-    )
-    await loadPages(activeSpaceId, restored.id)
-    await loadRevisions(activeSpaceId, restored.id)
-    notify(`已回滚至历史版本 v${rev}（生成新版本 v${restored.revision}）`)
+    setRestoringRev(rev)
+    try {
+      const restored = await apiJSON<WikiPageItem>(
+        `/api/v1/wikis/${activeSpaceId}/pages/${activePage.id}/restore`,
+        { method: 'POST', body: JSON.stringify({ revision: rev }) },
+      )
+      await loadPages(activeSpaceId, restored.id)
+      await loadRevisions(activeSpaceId, restored.id)
+      notify(`已回滚至历史版本 v${rev}（生成新版本 v${restored.revision}）`)
+    } catch (e: any) {
+      notify(`回滚失败：${e?.message || '请稍后重试'}`)
+    } finally {
+      setRestoringRev(null)
+    }
   }
 
   async function handleSyncToKB() {
@@ -1525,6 +1533,7 @@ export default function WikiPage({
                       </Button>
                       <Button
                         size="small"
+                        loading={restoringRev === rv.revision}
                         icon={<RotateCcw className="h-3 w-3" />}
                         onClick={() => handleRestoreRevision(rv.revision)}
                       >

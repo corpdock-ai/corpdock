@@ -153,6 +153,7 @@ export default function TracesPage({
 
   // External Observability (OTLP / Langfuse) Modal
   const [showObsModal, setShowObsModal] = useState(false)
+  const [savingObs, setSavingObs] = useState(false)
   const [obsCfg, setObsCfg] = useState<ObservabilitySettings>({
     otlp_enabled: false,
     otlp_endpoint: 'http://127.0.0.1:4318',
@@ -213,18 +214,29 @@ export default function TracesPage({
   }
 
   async function saveObs(testAfter: boolean) {
-    await apiJSON('/api/v1/observability/settings', {
-      method: 'PUT',
-      body: JSON.stringify(obsCfg),
-    })
-    if (testAfter) {
-      const res = await apiJSON<Record<string, any>>('/api/v1/observability/test', {
-        method: 'POST',
+    setSavingObs(true)
+    try {
+      await apiJSON('/api/v1/observability/settings', {
+        method: 'PUT',
         body: JSON.stringify(obsCfg),
       })
-      setObsNotice(JSON.stringify(res))
-    } else {
-      setObsNotice('外部监控导出配置已保存到 PostgreSQL（下次对话即时生效）')
+      if (testAfter) {
+        const res = await apiJSON<Record<string, any>>('/api/v1/observability/test', {
+          method: 'POST',
+          body: JSON.stringify(obsCfg),
+        })
+        setObsNotice(JSON.stringify(res))
+        messageApi.success('已保存并完成测试 Trace 推送')
+      } else {
+        setObsNotice('外部监控导出配置已保存到 PostgreSQL（下次对话即时生效）')
+        messageApi.success('外部监控导出配置已保存')
+      }
+    } catch (e: any) {
+      const errMsg = e?.message || '保存或推送测试 Trace 失败'
+      setObsNotice(`操作失败：${errMsg}`)
+      messageApi.error(errMsg)
+    } finally {
+      setSavingObs(false)
     }
   }
 
@@ -1498,9 +1510,9 @@ export default function TracesPage({
         onCancel={() => setShowObsModal(false)}
         footer={
           <Space size={8}>
-            <Button onClick={() => setShowObsModal(false)}>关闭</Button>
-            <Button onClick={() => saveObs(true)}>保存并推送测试 Trace</Button>
-            <Button type="primary" onClick={() => saveObs(false)}>
+            <Button onClick={() => setShowObsModal(false)} disabled={savingObs}>关闭</Button>
+            <Button loading={savingObs} onClick={() => saveObs(true)}>保存并推送测试 Trace</Button>
+            <Button type="primary" loading={savingObs} onClick={() => saveObs(false)}>
               仅保存配置
             </Button>
           </Space>

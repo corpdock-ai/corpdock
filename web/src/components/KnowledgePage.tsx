@@ -357,6 +357,7 @@ export default function KnowledgePage({
   const [previewDoc, setPreviewDoc] = useState<KBDocItem | null>(null)
   const [chunks, setChunks] = useState<KBChunkItem[]>([])
   const [editingChunkId, setEditingChunkId] = useState<string | null>(null)
+  const [busyChunkId, setBusyChunkId] = useState<string | null>(null)
   const [editingChunkText, setEditingChunkText] = useState('')
   const [chunkSearch, setChunkSearch] = useState('')
   const [chunkStatusFilter, setChunkStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all')
@@ -719,28 +720,46 @@ export default function KnowledgePage({
   async function openChunkInspector(doc: KBDocItem) {
     setInspectDoc(doc)
     setEditingChunkId(null)
-    const res = await apiJSON<{ items: KBChunkItem[] }>(
-      `/api/v1/knowledge-bases/${doc.kb_id}/documents/${doc.id}/chunks`,
-    )
-    setChunks(res.items || [])
+    try {
+      const res = await apiJSON<{ items: KBChunkItem[] }>(
+        `/api/v1/knowledge-bases/${doc.kb_id}/documents/${doc.id}/chunks`,
+      )
+      setChunks(res.items || [])
+    } catch (e: any) {
+      notify(`加载文档切片失败：${e?.message || '请稍后重试'}`)
+    }
   }
 
   async function saveChunkEdit(ch: KBChunkItem, newText: string, enabled: boolean) {
-    await apiJSON(`/api/v1/knowledge-bases/${ch.kb_id}/chunks/${ch.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ content: newText, enabled }),
-    })
-    setEditingChunkId(null)
-    notify('切片已更新并自动重新计算 1024 维向量')
-    if (inspectDoc) openChunkInspector(inspectDoc)
+    setBusyChunkId(ch.id)
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${ch.kb_id}/chunks/${ch.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ content: newText, enabled }),
+      })
+      setEditingChunkId(null)
+      notify('切片已更新并自动重新计算 1024 维向量')
+      if (inspectDoc) await openChunkInspector(inspectDoc)
+    } catch (e: any) {
+      notify(`更新切片失败：${e?.message || '需部门主管或超管权限'}`)
+    } finally {
+      setBusyChunkId(null)
+    }
   }
 
   async function deleteChunk(ch: KBChunkItem) {
-    await apiJSON(`/api/v1/knowledge-bases/${ch.kb_id}/chunks/${ch.id}`, { method: 'DELETE' })
-    notify('切片已删除')
-    if (inspectDoc) openChunkInspector(inspectDoc)
-    if (selectedKB) loadDocs(selectedKB.id)
-    refreshKBs()
+    setBusyChunkId(ch.id)
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${ch.kb_id}/chunks/${ch.id}`, { method: 'DELETE' })
+      notify('切片已删除')
+      if (inspectDoc) await openChunkInspector(inspectDoc)
+      if (selectedKB) loadDocs(selectedKB.id)
+      refreshKBs()
+    } catch (e: any) {
+      notify(`删除切片失败：${e?.message || '需部门主管或超管权限'}`)
+    } finally {
+      setBusyChunkId(null)
+    }
   }
 
   async function pollReindexStatus(kbId?: string) {
@@ -2862,6 +2881,7 @@ export default function KnowledgePage({
                                 <Button
                                   size="small"
                                   type="text"
+                                  loading={busyChunkId === ch.id}
                                   onClick={() => saveChunkEdit(ch, ch.content, !ch.enabled)}
                                 >
                                   {ch.enabled ? '停用' : '启用'}
@@ -2869,6 +2889,7 @@ export default function KnowledgePage({
                                 <Button
                                   size="small"
                                   type="text"
+                                  disabled={busyChunkId === ch.id}
                                   icon={<Edit3 className="h-3 w-3" />}
                                   onClick={() => {
                                     setEditingChunkId(ch.id)
@@ -2881,6 +2902,7 @@ export default function KnowledgePage({
                                   size="small"
                                   type="text"
                                   danger
+                                  loading={busyChunkId === ch.id}
                                   icon={<Trash2 className="h-3 w-3" />}
                                   onClick={() => deleteChunk(ch)}
                                 >
@@ -2906,6 +2928,7 @@ export default function KnowledgePage({
                                   <Button
                                     size="small"
                                     type="primary"
+                                    loading={busyChunkId === ch.id}
                                     onClick={() => saveChunkEdit(ch, editingChunkText, ch.enabled)}
                                   >
                                     保存并重算向量

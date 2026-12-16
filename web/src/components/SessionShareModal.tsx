@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { apiJSON } from '../lib/api'
+import { copyTextReliable } from '../lib/clipboard'
 
 interface ShareRecord {
   id: string
@@ -35,6 +36,7 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
   const [includeTools, setIncludeTools] = useState(false)
   const [expiresDays, setExpiresDays] = useState(7)
   const [creating, setCreating] = useState(false)
+  const [revokingToken, setRevokingToken] = useState('')
   const [shares, setShares] = useState<ShareRecord[]>([])
   const [copiedToken, setCopiedToken] = useState('')
   const [msg, setMsg] = useState('')
@@ -44,7 +46,9 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
     try {
       const res = await apiJSON<{ items: ShareRecord[] }>(`/api/v1/sessions/${sessionId}/shares`)
       setShares(res.items || [])
-    } catch {}
+    } catch (e: any) {
+      setMsg(e?.message ? `加载分享记录失败：${e.message}` : '加载分享记录失败')
+    }
   }
 
   useEffect(() => {
@@ -69,9 +73,13 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
         }),
       })
       const fullURL = `${window.location.origin}${res.share_path}`
-      navigator.clipboard?.writeText(fullURL)
+      const copied = await copyTextReliable(fullURL)
       setCopiedToken(res.token)
-      setMsg('已生成只读脱敏分享链接并复制到剪贴板，可直接发到飞书 / 钉钉 / 企微群。')
+      setMsg(
+        copied
+          ? '已生成只读脱敏分享链接并复制到剪贴板，可直接发到飞书 / 钉钉 / 企微群。'
+          : '已生成只读脱敏分享链接（当前环境限制自动复制，请点击下方复制按钮或直接选中链接）。',
+      )
       await loadShares()
     } catch (e: any) {
       setMsg(e?.message || '生成分享链接失败')
@@ -81,9 +89,16 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
   }
 
   async function handleRevoke(token: string) {
-    await apiJSON(`/api/v1/shares/${encodeURIComponent(token)}`, { method: 'DELETE' })
-    setMsg('分享链接已即时吊销，外部访问将返回失效提示')
-    await loadShares()
+    setRevokingToken(token)
+    try {
+      await apiJSON(`/api/v1/shares/${encodeURIComponent(token)}`, { method: 'DELETE' })
+      setMsg('分享链接已即时吊销，外部访问将返回失效提示')
+      await loadShares()
+    } catch (e: any) {
+      setMsg(e?.message ? `吊销失败：${e.message}` : '吊销分享链接失败')
+    } finally {
+      setRevokingToken('')
+    }
   }
 
   const isErrorMsg = msg.includes('失败')
@@ -227,10 +242,15 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
                                   <Copy className="h-3.5 w-3.5" />
                                 )
                               }
-                              onClick={() => {
-                                navigator.clipboard?.writeText(full)
-                                setCopiedToken(sh.token)
-                                setTimeout(() => setCopiedToken(''), 1500)
+                              onClick={async () => {
+                                const ok = await copyTextReliable(full)
+                                if (ok) {
+                                  setCopiedToken(sh.token)
+                                  setMsg('已复制只读分享链接到剪贴板')
+                                  setTimeout(() => setCopiedToken(''), 1500)
+                                } else {
+                                  setMsg('复制失败，请手动选中链接复制')
+                                }
                               }}
                             />
                           </Tooltip>
@@ -251,6 +271,7 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
                               type="text"
                               danger
                               aria-label="即时吊销"
+                              loading={revokingToken === sh.token}
                               icon={<Ban className="h-3.5 w-3.5" />}
                               onClick={() => handleRevoke(sh.token)}
                             />
