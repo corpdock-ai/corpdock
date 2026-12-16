@@ -416,17 +416,21 @@ export default function SettingsModal({
   if (!open) return null
 
   async function saveDefaultGraphConfig() {
-    await apiJSON('/api/v1/graph/plugins', {
-      method: 'PUT',
-      body: JSON.stringify({
-        ...graphPlugins,
-        default_mode: graphPlugins.default_mode || 'llm',
-        graphrag_auto_fuse: !!graphPlugins.graphrag_auto_fuse,
-        max_hops: Number(graphPlugins.max_hops) || 2,
-      }),
-    })
-    notify('PostgreSQL 17 检索与多跳关联推理默认配置已保存')
-    loadPluggableStates()
+    try {
+      await apiJSON('/api/v1/graph/plugins', {
+        method: 'PUT',
+        body: JSON.stringify({
+          ...graphPlugins,
+          default_mode: graphPlugins.default_mode || 'llm',
+          graphrag_auto_fuse: !!graphPlugins.graphrag_auto_fuse,
+          max_hops: Number(graphPlugins.max_hops) || 2,
+        }),
+      })
+      notify('PostgreSQL 17 检索与多跳关联推理默认配置已保存')
+      loadPluggableStates()
+    } catch (err: any) {
+      notify(err?.message || '保存图谱默认配置失败')
+    }
   }
 
   async function saveDefaultSandboxConfig() {
@@ -443,9 +447,13 @@ export default function SettingsModal({
         options: ['docker'],
       },
     }
-    await apiJSON('/api/v1/system/modules', { method: 'PUT', body: JSON.stringify(next) })
-    setModulesCfg(next)
-    notify('Docker 断网沙箱默认配置已保存')
+    try {
+      await apiJSON('/api/v1/system/modules', { method: 'PUT', body: JSON.stringify(next) })
+      setModulesCfg(next)
+      notify('Docker 断网沙箱默认配置已保存')
+    } catch (err: any) {
+      notify(err?.message || '保存沙箱配置失败')
+    }
   }
 
   async function saveDefaultWikiConfig() {
@@ -456,9 +464,13 @@ export default function SettingsModal({
       default_granularity: wikiPlugins.default_granularity || 'standard',
       auto_mermaid: wikiPlugins.auto_mermaid !== false,
     }
-    await apiJSON('/api/v1/wiki/plugins', { method: 'PUT', body: JSON.stringify(next) })
-    setWikiPlugins(next)
-    notify('CorpDock 双源 Wiki 默认配置已保存')
+    try {
+      await apiJSON('/api/v1/wiki/plugins', { method: 'PUT', body: JSON.stringify(next) })
+      setWikiPlugins(next)
+      notify('CorpDock 双源 Wiki 默认配置已保存')
+    } catch (err: any) {
+      notify(err?.message || '保存 Wiki 默认配置失败')
+    }
   }
 
   const menuItems: MenuProps['items'] = visibleGroups.map((grp) => ({

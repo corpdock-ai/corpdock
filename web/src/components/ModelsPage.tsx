@@ -572,9 +572,13 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
       cancelText: '取消',
       okButtonProps: { danger: true },
       onOk: async () => {
-        await apiJSON(`/api/v1/models/${m.id}`, { method: 'DELETE' })
-        message.success(`已删除 ${m.name}`)
-        onReloadGlobal()
+        try {
+          await apiJSON(`/api/v1/models/${m.id}`, { method: 'DELETE' })
+          message.success(`已删除 ${m.name}`)
+          onReloadGlobal()
+        } catch (err: any) {
+          message.error(err?.message || '删除模型失败')
+        }
       },
     })
   }

@@ -442,17 +442,25 @@ export default function AssetsPage({
   }
 
   async function destroyRuntime(id: string) {
-    await apiJSON(`/api/v1/runtimes/${id}`, { method: 'DELETE' })
-    message.success('沙箱容器已销毁并释放资源')
-    refreshAll()
+    try {
+      await apiJSON(`/api/v1/runtimes/${id}`, { method: 'DELETE' })
+      message.success('沙箱容器已销毁并释放资源')
+      refreshAll()
+    } catch (err: any) {
+      message.error(err?.message || '销毁沙箱失败')
+    }
   }
 
   async function sweepRuntimes() {
-    const res = await apiJSON<{ reaped: number; message?: string }>('/api/v1/runtimes/sweep?force_all=1', {
-      method: 'POST',
-    })
-    message.success(res.message || `已回收 ${res.reaped} 个闲置沙箱`)
-    refreshAll()
+    try {
+      const res = await apiJSON<{ reaped: number; message?: string }>('/api/v1/runtimes/sweep?force_all=1', {
+        method: 'POST',
+      })
+      message.success(res.message || `已回收 ${res.reaped} 个闲置沙箱`)
+      refreshAll()
+    } catch (err: any) {
+      message.error(err?.message || '回收沙箱失败')
+    }
   }
 
   const metaMap: Record<AssetsSection, { title: string; subtitle: string; createLabel?: string }> = {
@@ -820,9 +828,13 @@ export default function AssetsPage({
             cancelText="取消"
             okButtonProps={{ danger: true }}
             onConfirm={async () => {
-              await apiJSON(`/api/v1/credentials/${cr.id}`, { method: 'DELETE' })
-              message.success('凭据已删除')
-              refreshAll()
+              try {
+                await apiJSON(`/api/v1/credentials/${cr.id}`, { method: 'DELETE' })
+                message.success('凭据已删除')
+                refreshAll()
+              } catch (err: any) {
+                message.error(err?.message || '删除凭据失败')
+              }
             }}
           >
             <Tooltip title="删除凭据">

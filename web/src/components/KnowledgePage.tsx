@@ -489,11 +489,15 @@ export default function KnowledgePage({
   }
 
   async function deleteKB(id: string) {
-    await apiJSON(`/api/v1/knowledge-bases/${id}`, { method: 'DELETE' })
-    setSelectedKbId(null)
-    notify('知识库已删除')
-    refreshKBs()
-    onReloadGlobal?.()
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${id}`, { method: 'DELETE' })
+      setSelectedKbId(null)
+      notify('知识库已删除')
+      refreshKBs()
+      onReloadGlobal?.()
+    } catch (err: any) {
+      notify(err?.message || '删除知识库失败')
+    }
   }
 
   async function uploadFiles(files: FileList | File[]) {

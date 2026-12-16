@@ -2007,34 +2007,46 @@ export default function AgentChatPanel({
   }
 
   async function submitFeedback(traceId: string, rating: 'up' | 'down') {
-    await apiJSON(`/api/v1/traces/${traceId}/feedback`, {
-      method: 'POST',
-      body: JSON.stringify({ rating }),
-    })
-    setFeedbackMap((prev) => ({ ...prev, [traceId]: rating }))
-    showToast(rating === 'up' ? '感谢反馈' : '已收到反馈，我们会持续改进')
+    try {
+      await apiJSON(`/api/v1/traces/${traceId}/feedback`, {
+        method: 'POST',
+        body: JSON.stringify({ rating }),
+      })
+      setFeedbackMap((prev) => ({ ...prev, [traceId]: rating }))
+      showToast(rating === 'up' ? '感谢反馈' : '已收到反馈，我们会持续改进')
+    } catch (err: any) {
+      showToast(err?.message || '提交反馈失败')
+    }
   }
 
   async function forkAtSeq(seq?: number) {
     if (!sessionId) return
-    const res = await apiJSON<{ id: string; title: string }>(`/api/v1/sessions/${sessionId}/fork`, {
-      method: 'POST',
-      body: JSON.stringify({ up_to_seq: seq || 0 }),
-    })
-    showToast(`已新建分支对话：${res.title}`)
-    onForkedSession?.(res.id)
+    try {
+      const res = await apiJSON<{ id: string; title: string }>(`/api/v1/sessions/${sessionId}/fork`, {
+        method: 'POST',
+        body: JSON.stringify({ up_to_seq: seq || 0 }),
+      })
+      showToast(`已新建分支对话：${res.title}`)
+      onForkedSession?.(res.id)
+    } catch (err: any) {
+      showToast(err?.message || '创建分支对话失败')
+    }
   }
 
   async function rewindToSeq(seq?: number) {
     if (!sessionId || !seq) return
     if (!confirm('确认回到这一轮对话？后续回复将被清除。')) return
-    await apiJSON(`/api/v1/sessions/${sessionId}/rewind`, {
-      method: 'POST',
-      body: JSON.stringify({ up_to_seq: seq }),
-    })
-    const evRes = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${sessionId}/events`)
-    onEventsChange(evRes.items || [])
-    showToast('已回到指定轮次')
+    try {
+      await apiJSON(`/api/v1/sessions/${sessionId}/rewind`, {
+        method: 'POST',
+        body: JSON.stringify({ up_to_seq: seq }),
+      })
+      const evRes = await apiJSON<{ items: AgentEvent[] }>(`/api/v1/sessions/${sessionId}/events`)
+      onEventsChange(evRes.items || [])
+      showToast('已回到指定轮次')
+    } catch (err: any) {
+      showToast(err?.message || '回退对话失败')
+    }
   }
 
   async function submitEditedUserTurn(blockSeq: number | undefined, nextText: string) {
@@ -2063,12 +2075,16 @@ export default function AgentChatPanel({
   async function saveAnswerToKB() {
     if (!saveKbContent || !saveKbTargetId) return
     const fn = (saveKbFilename.trim() || `精选笔记-${new Date().toISOString().slice(0, 10)}`) + '.md'
-    await apiJSON(`/api/v1/knowledge-bases/${saveKbTargetId}/documents`, {
-      method: 'POST',
-      body: JSON.stringify({ filename: fn, content: saveKbContent }),
-    })
-    setSaveKbContent(null)
-    showToast(`已保存到知识库：${fn}`)
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${saveKbTargetId}/documents`, {
+        method: 'POST',
+        body: JSON.stringify({ filename: fn, content: saveKbContent }),
+      })
+      setSaveKbContent(null)
+      showToast(`已保存到知识库：${fn}`)
+    } catch (err: any) {
+      showToast(err?.message || '保存到知识库失败')
+    }
   }
 
   function closeArtifactPreview() {
