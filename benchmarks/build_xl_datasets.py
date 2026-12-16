@@ -351,10 +351,22 @@ def build_convfinqa_xl():
             last_q = qm[-1]
             ctx = inp[:last_q.start()].strip()
             q = last_q.group(0).strip()
-        if len(ctx) < 100 or len(q) < 10:
+        if len(ctx) < 100 or len(q) < 15:
+            continue
+        q_low = q.lower().strip()
+        # Skip multi-turn pronoun follow-ups that cannot be answered without prior dialog turns
+        if re.match(r"^(and|so|then|what about|how about|now)\b", q_low) or any(
+            bad in q_low for bad in [
+                "that divided", "that times", "that less", "that change", "that number",
+                "that balance", "that amount", "this change", "was it in", "were they in",
+                "does this represent", "does that represent", "what is that ", "how much is that",
+                "in relation to that", "what is the percent change?", "what is the percentage change?",
+                "what was the percent change?", "what was the percentage change?", "over 100?", "by 100?", "by 1000?",
+            ]
+        ):
             continue
         chash = hashlib.md5(ctx[:400].encode("utf-8")).hexdigest()[:10]
-        if chash in seen_ctx and seen_ctx[chash][1] >= 2:
+        if chash in seen_ctx and seen_ctx[chash][1] >= 1:
             continue
         if chash not in seen_ctx:
             fname = f"convfinqa_{len(docs)+1:03d}.md"

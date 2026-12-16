@@ -572,7 +572,10 @@ def run_suite(
                 if cits_cnt > 0:
                     citation_hits += 1
                 if answerable:
-                    ans_ok = (not is_leading_refusal(reply)) and match_expected_answer(expected, reply)
+                    if expected:
+                        ans_ok = (not is_leading_refusal(reply)) and match_expected_answer(expected, reply)
+                    else:
+                        ans_ok = (rank > 0) and bool(reply.strip()) and (not is_leading_refusal(reply))
                     if ans_ok:
                         answer_hits += 1
                     passed = ans_ok and not case_err
