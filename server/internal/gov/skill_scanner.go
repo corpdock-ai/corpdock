@@ -138,8 +138,8 @@ func ScanSkillFiles(files []SkillFileEntry) ScanReport {
 			for _, r := range skillScanRules {
 				if r.pattern.MatchString(line) {
 					snip := trimmed
-					if len(snip) > 140 {
-						snip = snip[:140] + "..."
+					if rs := []rune(snip); len(rs) > 140 {
+						snip = string(rs[:140]) + "..."
 					}
 					findings = append(findings, ScanFinding{
 						RuleID:      r.id,

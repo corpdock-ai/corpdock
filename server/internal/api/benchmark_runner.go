@@ -1580,8 +1580,8 @@ func benchMatchGoldDoc(item map[string]any, goldDocs []string) bool {
 	}
 	content, _ := item["content"].(string)
 	contentHead := strings.ToLower(content)
-	if len(contentHead) > 200 {
-		contentHead = contentHead[:200]
+	if rs := []rune(contentHead); len(rs) > 200 {
+		contentHead = string(rs[:200])
 	}
 	for _, gd := range goldDocs {
 		g := strings.ToLower(gd)
