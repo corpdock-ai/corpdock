@@ -121,15 +121,16 @@ func classifyBenchmarkGroup(ds benchmarkDatasetFile) (string, string, string) {
 	case id == "hotpotqa_multihop" || id == "tatqa_table" || id == "squad_v2_refusal" ||
 		strings.Contains(id, "multihop") || strings.Contains(id, "adversarial") || strings.Contains(id, "refusal"):
 		return "reasoning_table", "多跳表格与反幻觉", "HotpotQA / 2Wiki 多跳推理、TAT-QA 财务计算、SQuAD 2.0 拒答与对抗压测"
-	case strings.Contains(id, "financebench") || strings.Contains(cat, "financial"):
-		return "finance_10k", "世界500强财报 (10-K)", "PatronusAI FinanceBench 真实美股上市公司 SEC Form 10-K 财务年报"
+	case strings.Contains(id, "financebench") || strings.Contains(id, "finqa") || strings.Contains(cat, "financial"):
+		return "finance_10k", "财务年报与指标计算", "PatronusAI FinanceBench 美股 SEC 10-K 与中文上市公司跨期财报计算"
 	case strings.Contains(id, "visual") || strings.Contains(id, "slidedeck") || strings.Contains(id, "infographic"):
 		return "visual_charts", "视觉图表与 PPT", "Pew 信息图与 SlideShare 多模态幻灯片图表理解评测"
 	case strings.Contains(id, "formula") || strings.Contains(id, "mineru") || strings.Contains(id, "mega") ||
-		strings.Contains(id, "cn_report") || strings.Contains(id, "manual") || strings.Contains(id, "hardware"):
-		return "academic_manuals", "学术公式与超长手册", "公式论文、196页《南瓜书》、82MB GPT-4V、41页扫描件与256页硬件手册"
+		strings.Contains(id, "cn_report") || strings.Contains(id, "manual") || strings.Contains(id, "hardware") ||
+		strings.Contains(id, "tech_specs") || strings.Contains(id, "graphrag"):
+		return "academic_manuals", "学术论文与超长手册", "公式论文、DeepSeek-R1/Docling/GraphRAG/Qwen2.5 报告、196页《南瓜书》、82MB GPT-4V 与256页硬件手册"
 	default:
-		return "industry_domain", "行业白皮书与专业领域", "中国信通院白皮书、法务合同、生物医学与企业垂直文档集"
+		return "industry_domain", "法务医疗运维与白皮书", "信通院中文白皮书、企业法务合同、PubMedQA 生物医学与 DevOps 排障手册"
 	}
 }
 
@@ -207,6 +208,33 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 			OpenSourceRef: "88%–95% (BGE-M3 + 中文分词混合检索)",
 			FrontierRef:   "96%–100% (混合召回 + BGE Reranker v2)",
 			SourceNote:    "CMRC2018 / DRCD / RGB 中文 RAG 公开基线",
+		},
+		{
+			BenchmarkName: "PubMedQA (生物医学临床循证)",
+			Domain:        "临床试验摘要 Yes/No/Maybe 证据推理",
+			DatasetIDs:    []string{"pubmedqa_bio_en"},
+			NaiveRAG:      "62%–70% (易混淆背景与结论)",
+			OpenSourceRef: "75%–79% (人类专家基线 78%)",
+			FrontierRef:   "80%–85% (医学领域精排 + 循证护栏)",
+			SourceNote:    "Jin et al. PubMedQA 官方排行榜与人类专家基线",
+		},
+		{
+			BenchmarkName: "RAGBench-TechQA (研发排障工单)",
+			Domain:        "错误码 / 配置参数 / 运维手册定位",
+			DatasetIDs:    []string{"code_api_docs_rag"},
+			NaiveRAG:      "54%–66% (纯向量易漏精确错误码)",
+			OpenSourceRef: "78%–86% (BM25/pg_trgm 混合精确匹配)",
+			FrontierRef:   "90%+ (精确字面 grep + 混合重排)",
+			SourceNote:    "Galileo RAGBench TechQA 公开评测基准",
+		},
+		{
+			BenchmarkName: "FinQA / TAT-QA (表格财务计算)",
+			Domain:        "中英文财报多表数值读取与同比/比率计算",
+			DatasetIDs:    []string{"tatqa_table", "finqa_zh_reports"},
+			NaiveRAG:      "48%–62% (切块截断表头或算错单位)",
+			OpenSourceRef: "74%–84% (表格感知切分 + 重排)",
+			FrontierRef:   "88%–95% (表格结构保真 + 工具推理)",
+			SourceNote:    "Chen et al. FinQA / Zhu et al. TAT-QA 公开基线",
 		},
 	}
 }

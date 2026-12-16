@@ -1,11 +1,11 @@
 # CorpDock 内置自动化评测与 A/B 对比套件 (`benchmarks/`)
 
-本目录为 CorpDock 仓库自带的标准化评测框架，支持一行命令直接对本地或远端 CorpDock 服务进行 RAG 检索、端到端问答、超大型复杂图文/公式 PDF 解析，以及 Embedding / Rerank / Chat / Parser 引擎切换后的量化 A/B 对比。每次评测都会自动写入 PostgreSQL 的 `benchmark_runs` 表，并可在前端「设置 → 效果评测 → RAG / Embedding 基准对比历史 (DB)」可视化查看对比矩阵与导出 Markdown 报告。
+本目录为 CorpDock 仓库自带的标准化评测框架，支持通过 **Web 控制台（「工具箱 → 效果评测 → 系统基准评测管理与对比」）一键按分组/多选批量压测（F5 刷新不断线）** 或一行 CLI 命令，对本地/远端 CorpDock 服务进行 RAG 检索、端到端问答、超大型复杂图文/公式 PDF 解析，以及 Embedding / Rerank / Chat / Parser 引擎切换后的量化 A/B 对比与开源竞品榜单横向参考。每次评测都会自动写入 PostgreSQL 的 `benchmark_runs` 表。
 
 ## 快速开始
 
 ```bash
-# 1. 查看全部已注册的 24 套评测集（其中 13 套内置可直接运行）
+# 1. 查看全部已注册的 39 套评测集（其中 28 套内置可直接运行）
 make eval-list
 # 或: python3 benchmarks/runner.py --list
 
@@ -22,7 +22,7 @@ python3 benchmarks/runner.py --suite core --retrieval-mode vector --rerank-mode 
 make eval-compare
 python3 benchmarks/compare.py --base-label vec-openai-small --target-label vec-bge-m3
 
-# 5. 下载并压测大型复杂 PDF 评测集（共 12 份公开 PDF，150+ MB，缓存于 .cache/ 不入 Git）
+# 5. 下载并压测大型复杂 PDF 评测集（共 37 份公开 PDF，缓存于 .cache/ 不入 Git）
 make eval-download-pdfs
 # 5a. 中文 196 页高密数学公式书（《南瓜书》）走 MinerU Cloud 端到端评测
 python3 benchmarks/runner.py --suite complex_pdf_cn_report --parser-engine mineru_cloud --mode e2e
@@ -32,28 +32,37 @@ python3 benchmarks/runner.py --suite complex_pdf_mega_44mb --mode e2e
 python3 benchmarks/runner.py --suite complex_pdf_enterprise_manuals --mode e2e
 ```
 
-## 内置可运行评测集一览（20 套）
+## 内置可运行评测集一览（28 套）
 
 - **7 套核心 RAG 基准 (`--suite core`)**：`cmrc2018_zh`、`drcd_zh`、`rgb_zh_fact`、`webqa_zh`、`tatqa_table`、`hotpotqa_multihop`、`squad_v2_refusal`（覆盖中英阅读理解、繁简跨语料、表格数值推理、多跳推理、事实拒答）。
-- **13 套大型复杂 PDF 多模态基准**：
+- **6 套专业领域与对抗压测基准**：
+  - `legal_contract_rag`（LegalBench-RAG 风格企业 SaaS 法务合同 MSA/DPA/SLA/NDA 条款精检，15 题）
+  - `pubmedqa_bio_en`（HuggingFace `qiaojin/PubMedQA` 20 篇真实临床循证摘要，20 题）
+  - `twowiki_multihop`（HuggingFace `framolfese/2WikiMultihopQA` 跨文档多跳桥接与对比推理，20 题）
+  - `rag_adversarial_stress`（企业级对抗压测：新旧版本冲突 / 孪生型号混淆 / 前提翻转 / 单位换算 / 拒答，16 题）
+  - `code_api_docs_rag`（RAGBench-TechQA 风格 pgvector/Docker/Nginx 研发排障与错误码精检，14 题）
+  - `finqa_zh_reports`（FinQA-ZH 中文上市公司年报多表指标读取与跨期同比/分红计算，11 题）
+- **15 套大型复杂 PDF 多模态基准**：
   - `complex_pdf_formulas`（24 MB · 181 页，含 MMMU 117 页 447 图与 DeepSeek-R1 / Attention 公式论文）
   - `complex_pdf_cn_report`（3.74 MB · 196 页，中文高密公式书《南瓜书》）
-  - `complex_pdf_mineru_lab`（7.5 MB · 64 页，DeepSeek-R1 + Attention + Bilibili 财报演示文稿，适合对比 `builtin` vs `mineru_cloud`）
+  - `complex_pdf_mineru_lab`（7.5 MB · 64 页，DeepSeek-R1 + Attention + Bilibili 财报演示文稿，适合对比四引擎）
   - `complex_pdf_mineru_heavy`（37.3 MB，24.07 MB Chameleon + 9.35 MB MIMIC-IT + 3.85 MB Earlybird 41 页纯扫描图表 PPT）
   - `complex_pdf_mega_44mb`（80.8 MB 含 43.55 MB / 166 页 / 309 图 GPT-4V 与 24.07 MB Chameleon 论文）
   - `complex_pdf_enterprise_manuals`（22 MB · 256 页，ThinkPad T480 硬件手册含第 160 页 RoHS 扫描合规表 + Pew STEM 116 页图表报告）
-  - `complex_pdf_financebench_10k`（9.4 MB · 3 份美股 SEC Form 10-K 年报：AMD + PepsiCo + 3M，4,195 切片）
-  - `complex_pdf_financebench_4industries`（6.1 MB · 4 份跨行业 SEC Form 10-K 年报：Boeing + American Express + Best Buy + CVS Health，4,141 切片）
+  - `complex_pdf_financebench_10k`（9.4 MB · 3 份美股 SEC Form 10-K 年报：AMD + PepsiCo + 3M）
+  - `complex_pdf_financebench_4industries`（6.1 MB · 4 份跨行业 SEC Form 10-K 年报：Boeing + American Express + Best Buy + CVS Health）
   - `complex_pdf_visual_infographics`（4.4 MB · 4 份 Pew Research 官方多图表调研报告，18 道纯图表读数与跨页差值真题）
   - `complex_pdf_visual_slidedecks`（7.2 MB · 3 份 SlideShare 商业 PPT 幻灯片，112 页纯视觉截图/矩阵/信息图）
   - `complex_pdf_enterprise_domains`（5.9 MB · 政府监管战略规划 + 丰田凯美瑞产品电子册 + WMF 1500S 百页故障码维修手册）
   - `complex_pdf_zh_caict_whitepapers`（7.5 MB · 122 页中国信通院《人工智能发展报告 2024》与《人工智能治理蓝皮书 2024》中文白皮书）
   - `complex_pdf_hardware_and_nlp`（8.7 MB · 230 页：Apple 2021 方案目录 + Sony WH-1000XM4 151 页手册 + ACL 2023 ProgramFC 顶会论文）
+  - `complex_pdf_tech_specs`（10.3 MB · 95 页：arXiv DeepSeek-R1 86 页 + IBM Docling 9 页技术报告多表与管线基准）
+  - `complex_pdf_graphrag_qwen`（8.6 MB · Microsoft Research GraphRAG 26 页 + Qwen2.5 技术报告架构与多表基准）
 
 ## 目录说明
 
 - `registry.json`：评测集元数据总档案。
-- `datasets/`：20 套轻量化标准 JSON 评测集（已入库 Git，方便随时复现回归）。
-- `runner.py`：统一执行引擎（自动建临时知识库 → 上传文档/PDF → 检索或流式问答 → 零误放过严格评分 → 写入 `POST /api/v1/benchmarks/runs` → 自动清理临时知识库与会话）。
+- `datasets/`：28 套轻量化标准 JSON 评测集（已入库 Git，方便随时复现回归）。
+- `runner.py`：CLI 执行引擎（自动建临时知识库 → 上传文档/PDF → 检索或流式问答 → 零误放过严格评分 → 写入 `POST /api/v1/benchmarks/runs` → 自动清理临时知识库与会话）。
 - `compare.py`：CLI 历史对比工具（对接 `GET /api/v1/benchmarks/compare` 与 `/summary`）。
-- `download_complex_pdfs.py`：自动拉取 33 份公开大型复杂 PDF 到 `.cache/`（已被 `.gitignore` 忽略，不污染仓库体积）。
+- `download_complex_pdfs.py`：自动拉取 37 份公开大型复杂 PDF 到 `.cache/`（已被 `.gitignore` 忽略，不污染仓库体积）。
