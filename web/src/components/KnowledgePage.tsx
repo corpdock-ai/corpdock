@@ -1354,7 +1354,6 @@ export default function KnowledgePage({
                   aria-label="知识库概览与运维操作"
                   title="概览指标、体检与导入导出"
                   icon={<Info className="h-4 w-4" />}
-                  onClick={() => setKbInfoOpen((v) => !v)}
                 />
               </Popover>
               {isAdmin && (

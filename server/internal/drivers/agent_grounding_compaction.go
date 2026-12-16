@@ -30,6 +30,7 @@ func FormatGroundingGuidance(toolNames []string) string {
 	}
 	if len(kbTools) > 0 {
 		b.WriteString("- **企业知识优先路由**（可用工具：" + strings.Join(kbTools, ", ") + "）：下方 `<authorized_enterprise_knowledge>` 中的目录与示例文件名仅为路由线索，不能代替全文检索；遇到与企业制度、项目或业务相关的问题，优先查授权知识库/Wiki 并在正文用 `[1][2]` 精准标注来源。\n")
+		b.WriteString("- **多跳桥接实体追查（IRCoT）**：当首轮检索只查到中间线索（如引用到的另一份文档名、负责人/导演/母公司或关联实体名）而尚未拿到最终答案时，**不要急于拒答**，须先以该桥接实体或文档名再发起 1 次 `kb_search` / `kb_grep_chunks` 追查，确认库中确实缺失后再如实说明未找到。\n")
 	}
 	if slices.Contains(toolNames, "web_search") || slices.Contains(toolNames, "web_fetch") || slices.Contains(toolNames, "browser_browse") {
 		b.WriteString("- **联网隐私红线**：仅在本地知识库缺失或需外部最新公开信息时调用联网工具；**严禁**将公司内部机密文档、员工信息、财务数据或私有代码片段拼入公网搜索词。\n")
