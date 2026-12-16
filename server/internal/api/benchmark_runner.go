@@ -116,6 +116,8 @@ func classifyBenchmarkGroup(ds benchmarkDatasetFile) (string, string, string) {
 	id := strings.ToLower(ds.DatasetID)
 	cat := strings.ToLower(ds.Category)
 	switch {
+	case strings.HasSuffix(id, "_xl"):
+		return "xl_scale", "大规模 XL 压测集", "10 倍量级大规模基准（100～500 文档 / 150～300 题，覆盖 CMRC/SQuAD2/HotpotQA/2Wiki/PubMedQA/BEIR SciFact/FinanceBench 全集/ConvFinQA/中英混排/500 文档企业大海捞针）"
 	case id == "cmrc2018_zh" || id == "drcd_zh" || id == "rgb_zh_fact" || id == "webqa_zh":
 		return "core_zh", "核心中文基准", "CMRC2018 / DRCD / RGB / WebQA 四大标准中文阅读理解与抗噪集"
 	case id == "hotpotqa_multihop" || id == "tatqa_table" || id == "squad_v2_refusal" ||
@@ -167,7 +169,7 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 		{
 			BenchmarkName: "FinanceBench (SEC 10-K)",
 			Domain:        "美股上市公司年报多表财务",
-			DatasetIDs:    []string{"complex_pdf_financebench_10k", "complex_pdf_financebench_4industries"},
+			DatasetIDs:    []string{"complex_pdf_financebench_10k", "complex_pdf_financebench_4industries", "financebench_full_150_xl"},
 			NaiveRAG:      "25%–30% (向量切分易丢表头)",
 			OpenSourceRef: "65%–78% (表格版面解析+重排)",
 			FrontierRef:   "82%–91% (多步 Agentic RAG)",
@@ -185,7 +187,7 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 		{
 			BenchmarkName: "MultiHop-RAG / HotpotQA",
 			Domain:        "跨文档多跳桥接、时序与对比推理",
-			DatasetIDs:    []string{"hotpotqa_multihop", "twowiki_multihop", "multihop_rag_news"},
+			DatasetIDs:    []string{"hotpotqa_multihop", "twowiki_multihop", "multihop_rag_news", "hotpotqa_multihop_xl", "twowiki_multihop_xl"},
 			NaiveRAG:      "52%–68% (单次 Top-K 易漏桥接页)",
 			OpenSourceRef: "75%–86% (混合检索 + 交叉重排)",
 			FrontierRef:   "88%–95% (Agent 多轮检索 / IRCoT)",
@@ -203,7 +205,7 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 		{
 			BenchmarkName: "中文百科与抗噪 (CMRC / DRCD / RGB)",
 			Domain:        "简体/繁体中文事实检索与抗干扰",
-			DatasetIDs:    []string{"cmrc2018_zh", "drcd_zh", "rgb_zh_fact", "webqa_zh"},
+			DatasetIDs:    []string{"cmrc2018_zh", "drcd_zh", "rgb_zh_fact", "webqa_zh", "cmrc2018_zh_xl"},
 			NaiveRAG:      "72%–82% (通用英文向量中文偏弱)",
 			OpenSourceRef: "88%–95% (BGE-M3 + 中文分词混合检索)",
 			FrontierRef:   "96%–100% (混合召回 + BGE Reranker v2)",
@@ -212,7 +214,7 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 		{
 			BenchmarkName: "PubMedQA (生物医学临床循证)",
 			Domain:        "临床试验摘要 Yes/No/Maybe 证据推理",
-			DatasetIDs:    []string{"pubmedqa_bio_en"},
+			DatasetIDs:    []string{"pubmedqa_bio_en", "pubmedqa_bio_xl"},
 			NaiveRAG:      "62%–70% (易混淆背景与结论)",
 			OpenSourceRef: "75%–79% (人类专家基线 78%)",
 			FrontierRef:   "80%–85% (医学领域精排 + 循证护栏)",
@@ -230,7 +232,7 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 		{
 			BenchmarkName: "FinQA / TAT-QA (表格财务计算)",
 			Domain:        "中英文财报多表数值读取与同比/比率计算",
-			DatasetIDs:    []string{"tatqa_table", "finqa_zh_reports"},
+			DatasetIDs:    []string{"tatqa_table", "finqa_zh_reports", "convfinqa_xl"},
 			NaiveRAG:      "48%–62% (切块截断表头或算错单位)",
 			OpenSourceRef: "74%–84% (表格感知切分 + 重排)",
 			FrontierRef:   "88%–95% (表格结构保真 + 工具推理)",
@@ -244,6 +246,15 @@ func publishedCompetitorBaselines() []CompetitorBaselineRef {
 			OpenSourceRef: "76%–86% (版面分析 + 表格转 Markdown)",
 			FrontierRef:   "90%–98% (OpenDataLoader/Docling + 多步核验)",
 			SourceNote:    "OmniDocBench / Docling / OpenDataLoader 公开 PDF 解析对比",
+		},
+		{
+			BenchmarkName: "BEIR / MTEB SciFact (科学文献检索)",
+			Domain:        "大规模科研摘要证据召回与抗硬干扰",
+			DatasetIDs:    []string{"scifact_ir_xl"},
+			NaiveRAG:      "58%–66% (单路密集向量易受专业词混淆)",
+			OpenSourceRef: "72%–82% (BM25 + BGE-M3 混合检索)",
+			FrontierRef:   "85%–94% (混合召回 + Cross-Encoder 精排)",
+			SourceNote:    "BEIR / MTEB SciFact 公开检索排行榜 (Recall@5 / nDCG)",
 		},
 	}
 }
@@ -322,7 +333,7 @@ func (s *Server) handleListBenchmarkSuites(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	groupOrder := []string{"core_zh", "reasoning_table", "finance_10k", "visual_charts", "academic_manuals", "industry_domain"}
+	groupOrder := []string{"xl_scale", "core_zh", "reasoning_table", "finance_10k", "visual_charts", "academic_manuals", "industry_domain"}
 	groupMap := map[string]*BenchmarkGroupInfo{}
 	suites := make([]BenchmarkSuiteSummary, 0, len(datasets))
 
@@ -899,37 +910,73 @@ func (s *Server) runSingleBenchmarkSuite(
 	}()
 
 	tIngest := time.Now()
+	var ingestMu sync.Mutex
 	docsOK, docsFailed, totalChunks := 0, 0, 0
+	var pdfDocs, textDocs []benchmarkDatasetDoc
 	for _, doc := range ds.Documents {
+		if strings.TrimSpace(doc.FilePath) != "" {
+			pdfDocs = append(pdfDocs, doc)
+		} else {
+			textDocs = append(textDocs, doc)
+		}
+	}
+	for _, doc := range pdfDocs {
 		if ctx.Err() != nil {
 			outcome.Error = "任务已中止"
 			return outcome
 		}
-		if strings.TrimSpace(doc.FilePath) != "" {
-			fp := filepath.Join(benchRoot, filepath.Clean(doc.FilePath))
-			fname := firstNonEmptyLocal(doc.Filename, filepath.Base(fp))
-			stU, uRes, uErr := benchUploadFile(ctx, client, baseURL, authHeader, kbID, fp, fname)
-			if uErr == nil && (stU == http.StatusOK || stU == http.StatusCreated) {
-				docsOK++
-				if cc, ok := uRes["chunk_count"].(float64); ok {
-					totalChunks += int(cc)
-				}
-			} else {
-				docsFailed++
+		fp := filepath.Join(benchRoot, filepath.Clean(doc.FilePath))
+		fname := firstNonEmptyLocal(doc.Filename, filepath.Base(fp))
+		stU, uRes, uErr := benchUploadFile(ctx, client, baseURL, authHeader, kbID, fp, fname)
+		if uErr == nil && (stU == http.StatusOK || stU == http.StatusCreated) {
+			docsOK++
+			if cc, ok := uRes["chunk_count"].(float64); ok {
+				totalChunks += int(cc)
 			}
 		} else {
-			stU, uRes, uErr := benchHTTPJSON(ctx, client, baseURL, authHeader, http.MethodPost, "/api/v1/knowledge-bases/"+kbID+"/documents", map[string]any{
-				"filename": doc.Filename,
-				"content":  doc.Content,
-			})
-			if uErr == nil && (stU == http.StatusOK || stU == http.StatusCreated) {
-				docsOK++
-				if cc, ok := uRes["chunk_count"].(float64); ok {
-					totalChunks += int(cc)
+			docsFailed++
+		}
+	}
+	if len(textDocs) > 0 {
+		workers := 6
+		if len(textDocs) < workers {
+			workers = len(textDocs)
+		}
+		jobs := make(chan benchmarkDatasetDoc, len(textDocs))
+		for _, d := range textDocs {
+			jobs <- d
+		}
+		close(jobs)
+		var wg sync.WaitGroup
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for doc := range jobs {
+					if ctx.Err() != nil {
+						return
+					}
+					stU, uRes, uErr := benchHTTPJSON(ctx, client, baseURL, authHeader, http.MethodPost, "/api/v1/knowledge-bases/"+kbID+"/documents", map[string]any{
+						"filename": doc.Filename,
+						"content":  doc.Content,
+					})
+					ingestMu.Lock()
+					if uErr == nil && (stU == http.StatusOK || stU == http.StatusCreated) {
+						docsOK++
+						if cc, ok := uRes["chunk_count"].(float64); ok {
+							totalChunks += int(cc)
+						}
+					} else {
+						docsFailed++
+					}
+					ingestMu.Unlock()
 				}
-			} else {
-				docsFailed++
-			}
+			}()
+		}
+		wg.Wait()
+		if ctx.Err() != nil {
+			outcome.Error = "任务已中止"
+			return outcome
 		}
 	}
 	ingestMs := time.Since(tIngest).Milliseconds()

@@ -1,0 +1,2852 @@
+{
+  "dataset_id": "squad_v2_refusal_xl",
+  "dataset_name": "SQuAD 2.0-XL 大规模跨主题防幻觉拒答基准 (250 题)",
+  "category": "hallucination_xl",
+  "language": "en",
+  "source": "https://huggingface.co/datasets/rajpurkar/squad_v2 (validation)",
+  "description": "12.5 倍量级 SQuAD 2.0 跨主题基准（125 道可答 + 125 道不可答陷阱，横跨几十个独立维基主题避免同主题段落误碰），高强度检验检索精度与防幻觉拒答边界",
+  "chunk_size": 700,
+  "chunk_overlap": 100,
+  "documents": [
+    {
+      "filename": "sq2xl_001_1973_oil_crisis.md",
+      "content": "# 1973_oil_crisis\n\nThe 1973 oil crisis began in October 1973 when the members of the Organization of Arab Petroleum Exporting Countries (OAPEC, consisting of the Arab members of OPEC plus Egypt and Syria) proclaimed an oil embargo. By the end of the embargo in March 1974, the price of oil had risen from US$3 per barrel to nearly $12 globally; US prices were significantly higher. The embargo caused an oil crisis, or \"shock\", with many short- and long-term effects on global politics and the global economy. It was later called the \"first oil shock\", followed by the 1979 oil crisis, termed the \"second oil shock.\""
+    },
+    {
+      "filename": "sq2xl_002_1973_oil_crisis.md",
+      "content": "# 1973_oil_crisis\n\nThe crisis had a major impact on international relations and created a rift within NATO. Some European nations and Japan sought to disassociate themselves from United States foreign policy in the Middle East to avoid being targeted by the boycott. Arab oil producers linked any future policy changes to peace between the belligerents. To address this, the Nixon Administration began multilateral negotiations with the combatants. They arranged for Israel to pull back from the Sinai Peninsula and the Golan Heights. By January 18, 1974, US Secretary of State Henry Kissinger had negotiated an Israeli troop withdrawal from parts of the Sinai Peninsula. The promise of a negotiated settlement between Israel and Syria was enough to convince Arab oil producers to lift the embargo in March 1974."
+    },
+    {
+      "filename": "sq2xl_003_1973_oil_crisis.md",
+      "content": "# 1973_oil_crisis\n\nOn August 15, 1971, the United States unilaterally pulled out of the Bretton Woods Accord. The US abandoned the Gold Exchange Standard whereby the value of the dollar had been pegged to the price of gold and all other currencies were pegged to the dollar, whose value was left to \"float\" (rise and fall according to market demand). Shortly thereafter, Britain followed, floating the pound sterling. The other industrialized nations followed suit with their respective currencies. Anticipating that currency values would fluctuate unpredictably for a time, the industrialized nations increased their reserves (by expanding their money supplies) in amounts far greater than before. The result was a depreciation of the dollar and other industrialized nations' currencies. Because oil was priced in dollars, oil producers' real income decreased. In September 1971, OPEC issued a joint communiqué stating that, from then on, they would price oil in terms of a fixed amount of gold."
+    },
+    {
+      "filename": "sq2xl_004_1973_oil_crisis.md",
+      "content": "# 1973_oil_crisis\n\nThis contributed to the \"Oil Shock\". After 1971, OPEC was slow to readjust prices to reflect this depreciation. From 1947 to 1967, the dollar price of oil had risen by less than two percent per year. Until the oil shock, the price had also remained fairly stable versus other currencies and commodities. OPEC ministers had not developed institutional mechanisms to update prices in sync with changing market conditions, so their real incomes lagged. The substantial price increases of 1973–1974 largely returned their prices and corresponding incomes to Bretton Woods levels in terms of commodities such as gold."
+    },
+    {
+      "filename": "sq2xl_005_Amazon_rainforest.md",
+      "content": "# Amazon_rainforest\n\nThe Amazon rainforest (Portuguese: Floresta Amazônica or Amazônia; Spanish: Selva Amazónica, Amazonía or usually Amazonia; French: Forêt amazonienne; Dutch: Amazoneregenwoud), also known in English as Amazonia or the Amazon Jungle, is a moist broadleaf forest that covers most of the Amazon basin of South America. This basin encompasses 7,000,000 square kilometres (2,700,000 sq mi), of which 5,500,000 square kilometres (2,100,000 sq mi) are covered by the rainforest. This region includes territory belonging to nine nations. The majority of the forest is contained within Brazil, with 60% of the rainforest, followed by Peru with 13%, Colombia with 10%, and with minor amounts in Venezuela, Ecuador, Bolivia, Guyana, Suriname and French Guiana. States or departments in four nations contain \"Amazonas\" in their names. The Amazon represents over half of the planet's remaining rainforests, and comprises the largest and most biodiverse tract of tropical rainforest in the world, with an estimated 390 billion individual trees divided into 16,000 species."
+    },
+    {
+      "filename": "sq2xl_006_Amazon_rainforest.md",
+      "content": "# Amazon_rainforest\n\nFollowing the Cretaceous–Paleogene extinction event, the extinction of the dinosaurs and the wetter climate may have allowed the tropical rainforest to spread out across the continent. From 66–34 Mya, the rainforest extended as far south as 45°. Climate fluctuations during the last 34 million years have allowed savanna regions to expand into the tropics. During the Oligocene, for example, the rainforest spanned a relatively narrow band. It expanded again during the Middle Miocene, then retracted to a mostly inland formation at the last glacial maximum. However, the rainforest still managed to thrive during these glacial periods, allowing for the survival and evolution of a broad diversity of species."
+    },
+    {
+      "filename": "sq2xl_007_Amazon_rainforest.md",
+      "content": "# Amazon_rainforest\n\nDuring the mid-Eocene, it is believed that the drainage basin of the Amazon was split along the middle of the continent by the Purus Arch. Water on the eastern side flowed toward the Atlantic, while to the west water flowed toward the Pacific across the Amazonas Basin. As the Andes Mountains rose, however, a large basin was created that enclosed a lake; now known as the Solimões Basin. Within the last 5–10 million years, this accumulating water broke through the Purus Arch, joining the easterly flow toward the Atlantic."
+    },
+    {
+      "filename": "sq2xl_008_Amazon_rainforest.md",
+      "content": "# Amazon_rainforest\n\nThere is evidence that there have been significant changes in Amazon rainforest vegetation over the last 21,000 years through the Last Glacial Maximum (LGM) and subsequent deglaciation. Analyses of sediment deposits from Amazon basin paleolakes and from the Amazon Fan indicate that rainfall in the basin during the LGM was lower than for the present, and this was almost certainly associated with reduced moist tropical vegetation cover in the basin. There is debate, however, over how extensive this reduction was. Some scientists argue that the rainforest was reduced to small, isolated refugia separated by open forest and grassland; other scientists argue that the rainforest remained largely intact but extended less far to the north, south, and east than is seen today. This debate has proved difficult to resolve because the practical limitations of working in the rainforest mean that data sampling is biased away from the center of the Amazon basin, and both explanations are reasonably well supported by the available data."
+    },
+    {
+      "filename": "sq2xl_009_Black_Death.md",
+      "content": "# Black_Death\n\nThe Black Death is thought to have originated in the arid plains of Central Asia, where it then travelled along the Silk Road, reaching Crimea by 1343. From there, it was most likely carried by Oriental rat fleas living on the black rats that were regular passengers on merchant ships. Spreading throughout the Mediterranean and Europe, the Black Death is estimated to have killed 30–60% of Europe's total population. In total, the plague reduced the world population from an estimated 450 million down to 350–375 million in the 14th century. The world population as a whole did not recover to pre-plague levels until the 17th century. The plague recurred occasionally in Europe until the 19th century."
+    },
+    {
+      "filename": "sq2xl_010_Black_Death.md",
+      "content": "# Black_Death\n\nThe plague disease, caused by Yersinia pestis, is enzootic (commonly present) in populations of fleas carried by ground rodents, including marmots, in various areas including Central Asia, Kurdistan, Western Asia, Northern India and Uganda. Nestorian graves dating to 1338–39 near Lake Issyk Kul in Kyrgyzstan have inscriptions referring to plague and are thought by many epidemiologists to mark the outbreak of the epidemic, from which it could easily have spread to China and India. In October 2010, medical geneticists suggested that all three of the great waves of the plague originated in China. In China, the 13th century Mongol conquest caused a decline in farming and trading. However, economic recovery had been observed at the beginning of the 14th century. In the 1330s a large number of natural disasters and plagues led to widespread famine, starting in 1331, with a deadly plague arriving soon after. Epidemics that may have included plague killed an estimated 25 million Chinese and other Asians during the 15 years before it reached Constantinople in 1347."
+    },
+    {
+      "filename": "sq2xl_011_Black_Death.md",
+      "content": "# Black_Death\n\nPlague was reportedly first introduced to Europe via Genoese traders at the port city of Kaffa in the Crimea in 1347. After a protracted siege, during which the Mongol army under Jani Beg was suffering from the disease, the army catapulted the infected corpses over the city walls of Kaffa to infect the inhabitants. The Genoese traders fled, taking the plague by ship into Sicily and the south of Europe, whence it spread north. Whether or not this hypothesis is accurate, it is clear that several existing conditions such as war, famine, and weather contributed to the severity of the Black Death."
+    },
+    {
+      "filename": "sq2xl_012_Black_Death.md",
+      "content": "# Black_Death\n\nFrom Italy, the disease spread northwest across Europe, striking France, Spain, Portugal and England by June 1348, then turned and spread east through Germany and Scandinavia from 1348 to 1350. It was introduced in Norway in 1349 when a ship landed at Askøy, then spread to Bjørgvin (modern Bergen) and Iceland. Finally it spread to northwestern Russia in 1351. The plague was somewhat less common in parts of Europe that had smaller trade relations with their neighbours, including the Kingdom of Poland, the majority of the Basque Country, isolated parts of Belgium and the Netherlands, and isolated alpine villages throughout the continent."
+    },
+    {
+      "filename": "sq2xl_013_Civil_disobedience.md",
+      "content": "# Civil_disobedience\n\nOne of its earliest massive implementations was brought about by Egyptians against the British occupation in the 1919 Revolution. Civil disobedience is one of the many ways people have rebelled against what they deem to be unfair laws. It has been used in many nonviolent resistance movements in India (Gandhi's campaigns for independence from the British Empire), in Czechoslovakia's Velvet Revolution and in East Germany to oust their communist governments, In South Africa in the fight against apartheid, in the American Civil Rights Movement, in the Singing Revolution to bring independence to the Baltic countries from the Soviet Union, recently with the 2003 Rose Revolution in Georgia and the 2004 Orange Revolution in Ukraine, among other various movements worldwide."
+    },
+    {
+      "filename": "sq2xl_014_Civil_disobedience.md",
+      "content": "# Civil_disobedience\n\nOne of the oldest depictions of civil disobedience is in Sophocles' play Antigone, in which Antigone, one of the daughters of former King of Thebes, Oedipus, defies Creon, the current King of Thebes, who is trying to stop her from giving her brother Polynices a proper burial. She gives a stirring speech in which she tells him that she must obey her conscience rather than human law. She is not at all afraid of the death he threatens her with (and eventually carries out), but she is afraid of how her conscience will smite her if she does not do this."
+    },
+    {
+      "filename": "sq2xl_015_Civil_disobedience.md",
+      "content": "# Civil_disobedience\n\nFollowing the Peterloo massacre of 1819, poet Percy Shelley wrote the political poem The Mask of Anarchy later that year, that begins with the images of what he thought to be the unjust forms of authority of his time—and then imagines the stirrings of a new form of social action. It is perhaps the first modern[vague] statement of the principle of nonviolent protest. A version was taken up by the author Henry David Thoreau in his essay Civil Disobedience, and later by Gandhi in his doctrine of Satyagraha. Gandhi's Satyagraha was partially influenced and inspired by Shelley's nonviolence in protest and political action. In particular, it is known that Gandhi would often quote Shelley's Masque of Anarchy to vast audiences during the campaign for a free India."
+    },
+    {
+      "filename": "sq2xl_016_Civil_disobedience.md",
+      "content": "# Civil_disobedience\n\nIt has been argued that the term \"civil disobedience\" has always suffered from ambiguity and in modern times, become utterly debased. Marshall Cohen notes, \"It has been used to describe everything from bringing a test-case in the federal courts to taking aim at a federal official. Indeed, for Vice President Agnew it has become a code-word describing the activities of muggers, arsonists, draft evaders, campaign hecklers, campus militants, anti-war demonstrators, juvenile delinquents and political assassins.\""
+    },
+    {
+      "filename": "sq2xl_017_Computational_complexi.md",
+      "content": "# Computational_complexity_theory\n\nComputational complexity theory is a branch of the theory of computation in theoretical computer science that focuses on classifying computational problems according to their inherent difficulty, and relating those classes to each other. A computational problem is understood to be a task that is in principle amenable to being solved by a computer, which is equivalent to stating that the problem may be solved by mechanical application of mathematical steps, such as an algorithm."
+    },
+    {
+      "filename": "sq2xl_018_Computational_complexi.md",
+      "content": "# Computational_complexity_theory\n\nA problem is regarded as inherently difficult if its solution requires significant resources, whatever the algorithm used. The theory formalizes this intuition, by introducing mathematical models of computation to study these problems and quantifying the amount of resources needed to solve them, such as time and storage. Other complexity measures are also used, such as the amount of communication (used in communication complexity), the number of gates in a circuit (used in circuit complexity) and the number of processors (used in parallel computing). One of the roles of computational complexity theory is to determine the practical limits on what computers can and cannot do."
+    },
+    {
+      "filename": "sq2xl_019_Computational_complexi.md",
+      "content": "# Computational_complexity_theory\n\nClosely related fields in theoretical computer science are analysis of algorithms and computability theory. A key distinction between analysis of algorithms and computational complexity theory is that the former is devoted to analyzing the amount of resources needed by a particular algorithm to solve a problem, whereas the latter asks a more general question about all possible algorithms that could be used to solve the same problem. More precisely, it tries to classify problems that can or cannot be solved with appropriately restricted resources. In turn, imposing restrictions on the available resources is what distinguishes computational complexity from computability theory: the latter theory asks what kind of problems can, in principle, be solved algorithmically."
+    },
+    {
+      "filename": "sq2xl_020_Computational_complexi.md",
+      "content": "# Computational_complexity_theory\n\nA computational problem can be viewed as an infinite collection of instances together with a solution for every instance. The input string for a computational problem is referred to as a problem instance, and should not be confused with the problem itself. In computational complexity theory, a problem refers to the abstract question to be solved. In contrast, an instance of this problem is a rather concrete utterance, which can serve as the input for a decision problem. For example, consider the problem of primality testing. The instance is a number (e.g. 15) and the solution is \"yes\" if the number is prime and \"no\" otherwise (in this case \"no\"). Stated another way, the instance is a particular input to the problem, and the solution is the output corresponding to the given input."
+    },
+    {
+      "filename": "sq2xl_021_Construction.md",
+      "content": "# Construction\n\nConstruction is the process of constructing a building or infrastructure. Construction differs from manufacturing in that manufacturing typically involves mass production of similar items without a designated purchaser, while construction typically takes place on location for a known client. Construction as an industry comprises six to nine percent of the gross domestic product of developed countries. Construction starts with planning,[citation needed] design, and financing and continues until the project is built and ready for use."
+    },
+    {
+      "filename": "sq2xl_022_Construction.md",
+      "content": "# Construction\n\nLarge-scale construction requires collaboration across multiple disciplines. An architect normally manages the job, and a construction manager, design engineer, construction engineer or project manager supervises it. For the successful execution of a project, effective planning is essential. Those involved with the design and execution of the infrastructure in question must consider zoning requirements, the environmental impact of the job, the successful scheduling, budgeting, construction-site safety, availability and transportation of building materials, logistics, inconvenience to the public caused by construction delays and bidding, etc. The largest construction projects are referred to as megaprojects."
+    },
+    {
+      "filename": "sq2xl_023_Construction.md",
+      "content": "# Construction\n\nIn general, there are three sectors of construction: buildings, infrastructure and industrial. Building construction is usually further divided into residential and non-residential (commercial/institutional). Infrastructure is often called heavy/highway, heavy civil or heavy engineering. It includes large public works, dams, bridges, highways, water/wastewater and utility distribution. Industrial includes refineries, process chemical, power generation, mills and manufacturing plants. There are other ways to break the industry into sectors or markets."
+    },
+    {
+      "filename": "sq2xl_024_Construction.md",
+      "content": "# Construction\n\nEngineering News-Record (ENR) is a trade magazine for the construction industry. Each year, ENR compiles and reports on data about the size of design and construction companies. They publish a list of the largest companies in the United States (Top-40) and also a list the largest global firms (Top-250, by amount of work they are doing outside their home country). In 2014, ENR compiled the data in nine market segments. It was divided as transportation, petroleum, buildings, power, industrial, water, manufacturing, sewer/waste, telecom, hazardous waste plus a tenth category for other projects. In their reporting on the Top 400, they used data on transportation, sewer, hazardous waste and water to rank firms as heavy contractors."
+    },
+    {
+      "filename": "sq2xl_025_Ctenophora.md",
+      "content": "# Ctenophora\n\nCtenophora (/tᵻˈnɒfərə/; singular ctenophore, /ˈtɛnəfɔːr/ or /ˈtiːnəfɔːr/; from the Greek κτείς kteis 'comb' and φέρω pherō 'carry'; commonly known as comb jellies) is a phylum of animals that live in marine waters worldwide. Their most distinctive feature is the ‘combs’ – groups of cilia which they use for swimming – they are the largest animals that swim by means of cilia. Adults of various species range from a few millimeters to 1.5 m (4 ft 11 in) in size. Like cnidarians, their bodies consist of a mass of jelly, with one layer of cells on the outside and another lining the internal cavity. In ctenophores, these layers are two cells deep, while those in cnidarians are only one cell deep. Some authors combined ctenophores and cnidarians in one phylum, Coelenterata, as both groups rely on water flow through the body cavity for both digestion and respiration. Increasing awareness of the differences persuaded more recent authors to classify them as separate phyla."
+    },
+    {
+      "filename": "sq2xl_026_Ctenophora.md",
+      "content": "# Ctenophora\n\nAlmost all ctenophores are predators, taking prey ranging from microscopic larvae and rotifers to the adults of small crustaceans; the exceptions are juveniles of two species, which live as parasites on the salps on which adults of their species feed. In favorable circumstances, ctenophores can eat ten times their own weight in a day. Only 100–150 species have been validated, and possibly another 25 have not been fully described and named. The textbook examples are cydippids with egg-shaped bodies and a pair of retractable tentacles fringed with tentilla (\"little tentacles\") that are covered with colloblasts, sticky cells that capture prey. The phylum has a wide range of body forms, including the flattened, deep-sea platyctenids, in which the adults of most species lack combs, and the coastal beroids, which lack tentacles and prey on other ctenophores by using huge mouths armed with groups of large, stiffened cilia that act as teeth. These variations enable different species to build huge populations in the same area, because they specialize in different types of prey, which they capture by as wide a range of methods as spiders use."
+    },
+    {
+      "filename": "sq2xl_027_Ctenophora.md",
+      "content": "# Ctenophora\n\nMost species are hermaphrodites—a single animal can produce both eggs and sperm, meaning it can fertilize its own egg, not needing a mate. Some are simultaneous hermaphrodites, which can produce both eggs and sperm at the same time. Others are sequential hermaphrodites, in which the eggs and sperm mature at different times. Fertilization is generally external, although platyctenids' eggs are fertilized inside their parents' bodies and kept there until they hatch. The young are generally planktonic and in most species look like miniature cydippids, gradually changing into their adult shapes as they grow. The exceptions are the beroids, whose young are miniature beroids with large mouths and no tentacles, and the platyctenids, whose young live as cydippid-like plankton until they reach near-adult size, but then sink to the bottom and rapidly metamorphose into the adult form. In at least some species, juveniles are capable of reproduction before reaching the adult size and shape. The combination of hermaphroditism and early reproduction enables small populations to grow at an explosive rate."
+    },
+    {
+      "filename": "sq2xl_028_Ctenophora.md",
+      "content": "# Ctenophora\n\nCtenophores may be abundant during the summer months in some coastal locations, but in other places they are uncommon and difficult to find. In bays where they occur in very high numbers, predation by ctenophores may control the populations of small zooplanktonic organisms such as copepods, which might otherwise wipe out the phytoplankton (planktonic plants), which are a vital part of marine food chains. One ctenophore, Mnemiopsis, has accidentally been introduced into the Black Sea, where it is blamed for causing fish stocks to collapse by eating both fish larvae and organisms that would otherwise have fed the fish. The situation was aggravated by other factors, such as over-fishing and long-term environmental changes that promoted the growth of the Mnemiopsis population. The later accidental introduction of Beroe helped to mitigate the problem, as Beroe preys on other ctenophores."
+    },
+    {
+      "filename": "sq2xl_029_Economic_inequality.md",
+      "content": "# Economic_inequality\n\nA study by the World Institute for Development Economics Research at United Nations University reports that the richest 1% of adults alone owned 40% of global assets in the year 2000. The three richest people in the world possess more financial assets than the lowest 48 nations combined. The combined wealth of the \"10 million dollar millionaires\" grew to nearly $41 trillion in 2008. A January 2014 report by Oxfam claims that the 85 wealthiest individuals in the world have a combined wealth equal to that of the bottom 50% of the world's population, or about 3.5 billion people. According to a Los Angeles Times analysis of the report, the wealthiest 1% owns 46% of the world's wealth; the 85 richest people, a small part of the wealthiest 1%, own about 0.7% of the human population's wealth, which is the same as the bottom half of the population. More recently, in January 2015, Oxfam reported that the wealthiest 1 percent will own more than half of the global wealth by 2016. An October 2014 study by Credit Suisse also claims that the top 1% now own nearly half of the world's wealth and that the accelerating disparity could trigger a recession. In October 2015, Credit Suisse published a study which shows global inequality continues to increase, and that half of the world's wealth is now in the hands of those in the top percentile, whose assets each exceed $759,900. A 2016 report by Oxfam claims that the 62 wealthiest individuals own as much wealth as the poorer half of the global population combined. Oxfam's claims have however been questioned on the basis of the methodology used: by using net wealth (adding up assets and subtracting debts), the Oxfam report, for instance, finds that there are more poor people in the United States and Western Europe than in China (due to a greater tendency to take on debts).[unreliable source?][unreliable source?] Anthony Shorrocks, the lead author of the Credit Suisse report which is one of the sources of Oxfam's data, considers the criticism about debt to be a \"silly argument\" and \"a non-issue . . . a diversion.\""
+    },
+    {
+      "filename": "sq2xl_030_Economic_inequality.md",
+      "content": "# Economic_inequality\n\nAccording to PolitiFact the top 400 richest Americans \"have more wealth than half of all Americans combined.\" According to the New York Times on July 22, 2014, the \"richest 1 percent in the United States now own more wealth than the bottom 90 percent\". Inherited wealth may help explain why many Americans who have become rich may have had a \"substantial head start\". In September 2012, according to the Institute for Policy Studies, \"over 60 percent\" of the Forbes richest 400 Americans \"grew up in substantial privilege\"."
+    },
+    {
+      "filename": "sq2xl_031_Economic_inequality.md",
+      "content": "# Economic_inequality\n\nNeoclassical economics views inequalities in the distribution of income as arising from differences in value added by labor, capital and land. Within labor income distribution is due to differences in value added by different classifications of workers. In this perspective, wages and profits are determined by the marginal value added of each economic actor (worker, capitalist/business owner, landlord). Thus, in a market economy, inequality is a reflection of the productivity gap between highly-paid professions and lower-paid professions."
+    },
+    {
+      "filename": "sq2xl_032_Economic_inequality.md",
+      "content": "# Economic_inequality\n\nIn Marxian analysis, capitalist firms increasingly substitute capital equipment for labor inputs (workers) under competitive pressure to reduce costs and maximize profits. Over the long-term, this trend increases the organic composition of capital, meaning that less workers are required in proportion to capital inputs, increasing unemployment (the \"reserve army of labour\"). This process exerts a downward pressure on wages. The substitution of capital equipment for labor (mechanization and automation) raises the productivity of each worker, resulting in a situation of relatively stagnant wages for the working class amidst rising levels of property income for the capitalist class."
+    },
+    {
+      "filename": "sq2xl_033_European_Union_law.md",
+      "content": "# European_Union_law\n\nEuropean Union law is a body of treaties and legislation, such as Regulations and Directives, which have direct effect or indirect effect on the laws of European Union member states. The three sources of European Union law are primary law, secondary law and supplementary law. The main sources of primary law are the Treaties establishing the European Union. Secondary sources include regulations and directives which are based on the Treaties. The legislature of the European Union is principally composed of the European Parliament and the Council of the European Union, which under the Treaties may establish secondary law to pursue the objective set out in the Treaties."
+    },
+    {
+      "filename": "sq2xl_034_European_Union_law.md",
+      "content": "# European_Union_law\n\nEuropean Union law is applied by the courts of member states and the Court of Justice of the European Union. Where the laws of member states provide for lesser rights European Union law can be enforced by the courts of member states. In case of European Union law which should have been transposed into the laws of member states, such as Directives, the European Commission can take proceedings against the member state under the Treaty on the Functioning of the European Union. The European Court of Justice is the highest court able to interpret European Union law. Supplementary sources of European Union law include case law by the Court of Justice, international law and general principles of European Union law."
+    },
+    {
+      "filename": "sq2xl_035_European_Union_law.md",
+      "content": "# European_Union_law\n\nAlthough the European Union does not have a codified constitution, like every political body it has laws which \"constitute\" its basic governance structure. The EU's primary constitutional sources are the Treaty on European Union (TEU) and the Treaty on the Functioning of the European Union (TFEU), which have been agreed or adhered to among the governments of all 28 member states. The Treaties establish the EU's institutions, list their powers and responsibilities, and explain the areas in which the EU can legislate with Directives or Regulations. The European Commission has the initiative to propose legislation. During the ordinary legislative procedure, the Council (which are ministers from member state governments) and the European Parliament (elected by citizens) can make amendments and must give their consent for laws to pass. The Commission oversees departments and various agencies that execute or enforce EU law. The \"European Council\" (rather than the Council, made up of different government Ministers) is composed of the Prime Ministers or executive Presidents of the member states. It appoints the Commissioners and the board of the European Central Bank. The European Court of Justice is the supreme judicial body which interprets EU law, and develops it through precedent. The Court can review the legality of the EU institutions' actions, in compliance with the Treaties. It can also decide upon claims for breach of EU laws from member states and citizens."
+    },
+    {
+      "filename": "sq2xl_036_European_Union_law.md",
+      "content": "# European_Union_law\n\nThe primary law of the EU consists mainly of the founding treaties, the \"core\" treaties being the Treaty on European Union (TEU) and the Treaty on the Functioning of the European Union (TFEU). The Treaties contain formal and substantive provisions, which frame policies of the European Union institutions and determine the division of competences between the European Union and its member states. The TEU establishes that European Union law applies to the metropolitan territories of the member states, as well as certain islands and overseas territories, including Madeira, the Canary Islands and the French overseas departments. European Union law also applies in territories where a member state is responsible for external relations, for example Gibraltar and the Åland islands. The TEU allows the European Council to make specific provisions for regions, as for example done for customs matters in Gibraltar and Saint-Pierre-et-Miquelon. The TEU specifically excludes certain regions, for example the Faroe Islands, from the jurisdiction of European Union law. Treaties apply as soon as they enter into force, unless stated otherwise, and are generally concluded for an unlimited period. The TEU provides that commitments entered into by the member states between themselves before the treaty was signed no longer apply.[vague] All EU member states are regarded as subject to the general obligation of the principle of cooperation, as stated in the TEU, whereby member states are obliged not to take measure which could jeopardise the attainment of the TEU objectives. The Court of Justice of the European Union can interpret the Treaties, but it cannot rule on their validity, which is subject to international law. Individuals may rely on primary law in the Court of Justice of the European Union if the Treaty provisions have a direct effect and they are sufficiently clear, precise and unconditional."
+    },
+    {
+      "filename": "sq2xl_037_Force.md",
+      "content": "# Force\n\nPhilosophers in antiquity used the concept of force in the study of stationary and moving objects and simple machines, but thinkers such as Aristotle and Archimedes retained fundamental errors in understanding force. In part this was due to an incomplete understanding of the sometimes non-obvious force of friction, and a consequently inadequate view of the nature of natural motion. A fundamental error was the belief that a force is required to maintain motion, even at a constant velocity. Most of the previous misunderstandings about motion and force were eventually corrected by Galileo Galilei and Sir Isaac Newton. With his mathematical insight, Sir Isaac Newton formulated laws of motion that were not improved-on for nearly three hundred years. By the early 20th century, Einstein developed a theory of relativity that correctly predicted the action of forces on objects with increasing momenta near the speed of light, and also provided insight into the forces produced by gravitation and inertia."
+    },
+    {
+      "filename": "sq2xl_038_Force.md",
+      "content": "# Force\n\nWith modern insights into quantum mechanics and technology that can accelerate particles close to the speed of light, particle physics has devised a Standard Model to describe forces between particles smaller than atoms. The Standard Model predicts that exchanged particles called gauge bosons are the fundamental means by which forces are emitted and absorbed. Only four main interactions are known: in order of decreasing strength, they are: strong, electromagnetic, weak, and gravitational.:2–10:79 High-energy particle physics observations made during the 1970s and 1980s confirmed that the weak and electromagnetic forces are expressions of a more fundamental electroweak interaction."
+    },
+    {
+      "filename": "sq2xl_039_Force.md",
+      "content": "# Force\n\nAristotle provided a philosophical discussion of the concept of a force as an integral part of Aristotelian cosmology. In Aristotle's view, the terrestrial sphere contained four elements that come to rest at different \"natural places\" therein. Aristotle believed that motionless objects on Earth, those composed mostly of the elements earth and water, to be in their natural place on the ground and that they will stay that way if left alone. He distinguished between the innate tendency of objects to find their \"natural place\" (e.g., for heavy bodies to fall), which led to \"natural motion\", and unnatural or forced motion, which required continued application of a force. This theory, based on the everyday experience of how objects move, such as the constant application of a force needed to keep a cart moving, had conceptual trouble accounting for the behavior of projectiles, such as the flight of arrows. The place where the archer moves the projectile was at the start of the flight, and while the projectile sailed through the air, no discernible efficient cause acts on it. Aristotle was aware of this problem and proposed that the air displaced through the projectile's path carries the projectile to its target. This explanation demands a continuum like air for change of place in general."
+    },
+    {
+      "filename": "sq2xl_040_Force.md",
+      "content": "# Force\n\nThe shortcomings of Aristotelian physics would not be fully corrected until the 17th century work of Galileo Galilei, who was influenced by the late Medieval idea that objects in forced motion carried an innate force of impetus. Galileo constructed an experiment in which stones and cannonballs were both rolled down an incline to disprove the Aristotelian theory of motion early in the 17th century. He showed that the bodies were accelerated by gravity to an extent that was independent of their mass and argued that objects retain their velocity unless acted on by a force, for example friction."
+    },
+    {
+      "filename": "sq2xl_041_French_and_Indian_War.md",
+      "content": "# French_and_Indian_War\n\nThe French and Indian War (1754–1763) was the North American theater of the worldwide Seven Years' War. The war was fought between the colonies of British America and New France, with both sides supported by military units from their parent countries of Great Britain and France, as well as Native American allies. At the start of the war, the French North American colonies had a population of roughly 60,000 European settlers, compared with 2 million in the British North American colonies. The outnumbered French particularly depended on the Indians. Long in conflict, the metropole nations declared war on each other in 1756, escalating the war from a regional affair into an intercontinental conflict."
+    },
+    {
+      "filename": "sq2xl_042_French_and_Indian_War.md",
+      "content": "# French_and_Indian_War\n\nThe war was fought primarily along the frontiers between New France and the British colonies, from Virginia in the South to Nova Scotia in the North. It began with a dispute over control of the confluence of the Allegheny and Monongahela rivers, called the Forks of the Ohio, and the site of the French Fort Duquesne and present-day Pittsburgh, Pennsylvania. The dispute erupted into violence in the Battle of Jumonville Glen in May 1754, during which Virginia militiamen under the command of 22-year-old George Washington ambushed a French patrol."
+    },
+    {
+      "filename": "sq2xl_043_French_and_Indian_War.md",
+      "content": "# French_and_Indian_War\n\nIn 1755, six colonial governors in North America met with General Edward Braddock, the newly arrived British Army commander, and planned a four-way attack on the French. None succeeded and the main effort by Braddock was a disaster; he was defeated in the Battle of the Monongahela on July 9, 1755 and died a few days later. British operations in 1755, 1756 and 1757 in the frontier areas of Pennsylvania and New York all failed, due to a combination of poor management, internal divisions, and effective Canadian scouts, French regular forces, and Indian warrior allies. In 1755, the British captured Fort Beauséjour on the border separating Nova Scotia from Acadia; soon afterward they ordered the expulsion of the Acadians. Orders for the deportation were given by William Shirley, Commander-in-Chief, North America, without direction from Great Britain. The Acadians, both those captured in arms and those who had sworn the loyalty oath to His Britannic Majesty, were expelled. Native Americans were likewise driven off their land to make way for settlers from New England."
+    },
+    {
+      "filename": "sq2xl_044_French_and_Indian_War.md",
+      "content": "# French_and_Indian_War\n\nAfter the disastrous 1757 British campaigns (resulting in a failed expedition against Louisbourg and the Siege of Fort William Henry, which was followed by Indian torture and massacres of British victims), the British government fell. William Pitt came to power and significantly increased British military resources in the colonies at a time when France was unwilling to risk large convoys to aid the limited forces it had in New France. France concentrated its forces against Prussia and its allies in the European theatre of the war. Between 1758 and 1760, the British military launched a campaign to capture the Colony of Canada. They succeeded in capturing territory in surrounding colonies and ultimately Quebec. Though the British were later defeated at Sainte Foy in Quebec, the French ceded Canada in accordance with the 1763 treaty."
+    },
+    {
+      "filename": "sq2xl_045_Fresno__California.md",
+      "content": "# Fresno,_California\n\nFresno (/ˈfrɛznoʊ/ FREZ-noh), the county seat of Fresno County, is a city in the U.S. state of California. As of 2015, the city's population was 520,159, making it the fifth-largest city in California, the largest inland city in California and the 34th-largest in the nation. Fresno is in the center of the San Joaquin Valley and is the largest city in the Central Valley, which contains the San Joaquin Valley. It is approximately 220 miles (350 km) northwest of Los Angeles, 170 miles (270 km) south of the state capital, Sacramento, or 185 miles (300 km) south of San Francisco. The name Fresno means \"ash tree\" in Spanish, and an ash leaf is featured on the city's flag."
+    },
+    {
+      "filename": "sq2xl_046_Fresno__California.md",
+      "content": "# Fresno,_California\n\nIn 1872, the Central Pacific Railroad established a station near Easterby's—by now a hugely productive wheat farm—for its new Southern Pacific line. Soon there was a store around the station and the store grew the town of Fresno Station, later called Fresno. Many Millerton residents, drawn by the convenience of the railroad and worried about flooding, moved to the new community. Fresno became an incorporated city in 1885. By 1931 the Fresno Traction Company operated 47 streetcars over 49 miles of track."
+    },
+    {
+      "filename": "sq2xl_047_Fresno__California.md",
+      "content": "# Fresno,_California\n\nBefore World War II, Fresno had many ethnic neighborhoods, including Little Armenia, German Town, Little Italy, and Chinatown. In 1940, the Census Bureau reported Fresno's population as 94.0% white, 3.3% black and 2.7% Asian. (Incongruously, Chinatown was primarily a Japanese neighborhood and today Japanese-American businesses still remain). During 1942, Pinedale, in what is now North Fresno, was the site of the Pinedale Assembly Center, an interim facility for the relocation of Fresno area Japanese Americans to internment camps. The Fresno Fairgrounds was also utilized as an assembly center."
+    },
+    {
+      "filename": "sq2xl_048_Fresno__California.md",
+      "content": "# Fresno,_California\n\nIn September 1958, Bank of America launched a new product called BankAmericard in Fresno. After a troubled gestation during which its creator resigned, BankAmericard went on to become the first successful credit card; that is, a financial instrument that was usable across a large number of merchants and also allowed cardholders to revolve a balance (earlier financial products could do one or the other but not both). In 1976, BankAmericard was renamed and spun off into a separate company known today as Visa Inc."
+    },
+    {
+      "filename": "sq2xl_049_Geology.md",
+      "content": "# Geology\n\nThere are three major types of rock: igneous, sedimentary, and metamorphic. The rock cycle is an important concept in geology which illustrates the relationships between these three types of rock, and magma. When a rock crystallizes from melt (magma and/or lava), it is an igneous rock. This rock can be weathered and eroded, and then redeposited and lithified into a sedimentary rock, or be turned into a metamorphic rock due to heat and pressure that change the mineral content of the rock which gives it a characteristic fabric. The sedimentary rock can then be subsequently turned into a metamorphic rock due to heat and pressure and is then weathered, eroded, deposited, and lithified, ultimately becoming a sedimentary rock. Sedimentary rock may also be re-eroded and redeposited, and metamorphic rock may also undergo additional metamorphism. All three types of rocks may be re-melted; when this happens, a new magma is formed, from which an igneous rock may once again crystallize."
+    },
+    {
+      "filename": "sq2xl_050_Geology.md",
+      "content": "# Geology\n\nIn the 1960s, a series of discoveries, the most important of which was seafloor spreading, showed that the Earth's lithosphere, which includes the crust and rigid uppermost portion of the upper mantle, is separated into a number of tectonic plates that move across the plastically deforming, solid, upper mantle, which is called the asthenosphere. There is an intimate coupling between the movement of the plates on the surface and the convection of the mantle: oceanic plate motions and mantle convection currents always move in the same direction, because the oceanic lithosphere is the rigid upper thermal boundary layer of the convecting mantle. This coupling between rigid plates moving on the surface of the Earth and the convecting mantle is called plate tectonics."
+    },
+    {
+      "filename": "sq2xl_051_Geology.md",
+      "content": "# Geology\n\nThe development of plate tectonics provided a physical basis for many observations of the solid Earth. Long linear regions of geologic features could be explained as plate boundaries. Mid-ocean ridges, high regions on the seafloor where hydrothermal vents and volcanoes exist, were explained as divergent boundaries, where two plates move apart. Arcs of volcanoes and earthquakes were explained as convergent boundaries, where one plate subducts under another. Transform boundaries, such as the San Andreas fault system, resulted in widespread powerful earthquakes. Plate tectonics also provided a mechanism for Alfred Wegener's theory of continental drift, in which the continents move across the surface of the Earth over geologic time. They also provided a driving force for crustal deformation, and a new setting for the observations of structural geology. The power of the theory of plate tectonics lies in its ability to combine all of these observations into a single theory of how the lithosphere moves over the convecting mantle."
+    },
+    {
+      "filename": "sq2xl_052_Geology.md",
+      "content": "# Geology\n\nSeismologists can use the arrival times of seismic waves in reverse to image the interior of the Earth. Early advances in this field showed the existence of a liquid outer core (where shear waves were not able to propagate) and a dense solid inner core. These advances led to the development of a layered model of the Earth, with a crust and lithosphere on top, the mantle below (separated within itself by seismic discontinuities at 410 and 660 kilometers), and the outer core and inner core below that. More recently, seismologists have been able to create detailed images of wave speeds inside the earth in the same way a doctor images a body in a CT scan. These images have led to a much more detailed view of the interior of the Earth, and have replaced the simplified layered model with a much more dynamic model."
+    },
+    {
+      "filename": "sq2xl_053_Harvard_University.md",
+      "content": "# Harvard_University\n\nEstablished originally by the Massachusetts legislature and soon thereafter named for John Harvard (its first benefactor), Harvard is the United States' oldest institution of higher learning, and the Harvard Corporation (formally, the President and Fellows of Harvard College) is its first chartered corporation. Although never formally affiliated with any denomination, the early College primarily trained Congregationalist and Unitarian clergy. Its curriculum and student body were gradually secularized during the 18th century, and by the 19th century Harvard had emerged as the central cultural establishment among Boston elites. Following the American Civil War, President Charles W. Eliot's long tenure (1869–1909) transformed the college and affiliated professional schools into a modern research university; Harvard was a founding member of the Association of American Universities in 1900. James Bryant Conant led the university through the Great Depression and World War II and began to reform the curriculum and liberalize admissions after the war. The undergraduate college became coeducational after its 1977 merger with Radcliffe College."
+    },
+    {
+      "filename": "sq2xl_054_Harvard_University.md",
+      "content": "# Harvard_University\n\nHarvard is a large, highly residential research university. The nominal cost of attendance is high, but the University's large endowment allows it to offer generous financial aid packages. It operates several arts, cultural, and scientific museums, alongside the Harvard Library, which is the world's largest academic and private library system, comprising 79 individual libraries with over 18 million volumes. Harvard's alumni include eight U.S. presidents, several foreign heads of state, 62 living billionaires, 335 Rhodes Scholars, and 242 Marshall Scholars. To date, some 150 Nobel laureates, 18 Fields Medalists and 13 Turing Award winners have been affiliated as students, faculty, or staff."
+    },
+    {
+      "filename": "sq2xl_055_Harvard_University.md",
+      "content": "# Harvard_University\n\nThe University is organized into eleven separate academic units—ten faculties and the Radcliffe Institute for Advanced Study—with campuses throughout the Boston metropolitan area: its 209-acre (85 ha) main campus is centered on Harvard Yard in Cambridge, approximately 3 miles (5 km) northwest of Boston; the business school and athletics facilities, including Harvard Stadium, are located across the Charles River in the Allston neighborhood of Boston and the medical, dental, and public health schools are in the Longwood Medical Area. Harvard's $37.6 billion financial endowment is the largest of any academic institution."
+    },
+    {
+      "filename": "sq2xl_056_Harvard_University.md",
+      "content": "# Harvard_University\n\nHarvard was formed in 1636 by vote of the Great and General Court of the Massachusetts Bay Colony. It was initially called \"New College\" or \"the college at New Towne\". In 1638, the college became home for North America's first known printing press, carried by the ship John of London. In 1639, the college was renamed Harvard College after deceased clergyman John Harvard, who was an alumnus of the University of Cambridge. He had left the school £779 and his library of some 400 books. The charter creating the Harvard Corporation was granted in 1650."
+    },
+    {
+      "filename": "sq2xl_057_Huguenot.md",
+      "content": "# Huguenot\n\nHuguenot numbers peaked near an estimated two million by 1562, concentrated mainly in the southern and central parts of France, about one-eighth the number of French Catholics. As Huguenots gained influence and more openly displayed their faith, Catholic hostility grew, in spite of increasingly liberal political concessions and edicts of toleration from the French crown. A series of religious conflicts followed, known as the Wars of Religion, fought intermittently from 1562 to 1598. The wars finally ended with the granting of the Edict of Nantes, which granted the Huguenots substantial religious, political and military autonomy."
+    },
+    {
+      "filename": "sq2xl_058_Huguenot.md",
+      "content": "# Huguenot\n\nA term used originally in derision, Huguenot has unclear origins. Various hypotheses have been promoted. The nickname may have been a combined reference to the Swiss politician Besançon Hugues (died 1532) and the religiously conflicted nature of Swiss republicanism in his time, using a clever derogatory pun on the name Hugues by way of the Dutch word Huisgenoten (literally housemates), referring to the connotations of a somewhat related word in German Eidgenosse (Confederates as in \"a citizen of one of the states of the Swiss Confederacy\"). Geneva was John Calvin's adopted home and the centre of the Calvinist movement. In Geneva, Hugues, though Catholic, was a leader of the \"Confederate Party\", so called because it favoured independence from the Duke of Savoy through an alliance between the city-state of Geneva and the Swiss Confederation. The label Huguenot was purportedly first applied in France to those conspirators (all of them aristocratic members of the Reformed Church) involved in the Amboise plot of 1560: a foiled attempt to wrest power in France from the influential House of Guise. The move would have had the side effect of fostering relations with the Swiss. Thus, Hugues plus Eidgenosse by way of Huisgenoten supposedly became Huguenot, a nickname associating the Protestant cause with politics unpopular in France.[citation needed]"
+    },
+    {
+      "filename": "sq2xl_059_Huguenot.md",
+      "content": "# Huguenot\n\nThe availability of the Bible in vernacular languages was important to the spread of the Protestant movement and development of the Reformed church in France. The country had a long history of struggles with the papacy by the time the Protestant Reformation finally arrived. Around 1294, a French version of the Scriptures was prepared by the Roman Catholic priest, Guyard de Moulin. A two-volume illustrated folio paraphrase version based on his manuscript, by Jean de Rély, was printed in Paris in 1487."
+    },
+    {
+      "filename": "sq2xl_060_Huguenot.md",
+      "content": "# Huguenot\n\nMontpellier was among the most important of the 66 \"villes de sûreté\" that the Edict of 1598 granted to the Huguenots. The city's political institutions and the university were all handed over to the Huguenots. Tension with Paris led to a siege by the royal army in 1622. Peace terms called for the dismantling of the city's fortifications. A royal citadel was built and the university and consulate were taken over by the Catholic party. Even before the Edict of Alès (1629), Protestant rule was dead and the ville de sûreté was no more.[citation needed]"
+    },
+    {
+      "filename": "sq2xl_061_Immune_system.md",
+      "content": "# Immune_system\n\nThe immune system is a system of many biological structures and processes within an organism that protects against disease. To function properly, an immune system must detect a wide variety of agents, known as pathogens, from viruses to parasitic worms, and distinguish them from the organism's own healthy tissue. In many species, the immune system can be classified into subsystems, such as the innate immune system versus the adaptive immune system, or humoral immunity versus cell-mediated immunity. In humans, the blood–brain barrier, blood–cerebrospinal fluid barrier, and similar fluid–brain barriers separate the peripheral immune system from the neuroimmune system which protects the brain."
+    },
+    {
+      "filename": "sq2xl_062_Immune_system.md",
+      "content": "# Immune_system\n\nDisorders of the immune system can result in autoimmune diseases, inflammatory diseases and cancer. Immunodeficiency occurs when the immune system is less active than normal, resulting in recurring and life-threatening infections. In humans, immunodeficiency can either be the result of a genetic disease such as severe combined immunodeficiency, acquired conditions such as HIV/AIDS, or the use of immunosuppressive medication. In contrast, autoimmunity results from a hyperactive immune system attacking normal tissues as if they were foreign organisms. Common autoimmune diseases include Hashimoto's thyroiditis, rheumatoid arthritis, diabetes mellitus type 1, and systemic lupus erythematosus. Immunology covers the study of all aspects of the immune system."
+    },
+    {
+      "filename": "sq2xl_063_Immune_system.md",
+      "content": "# Immune_system\n\nImmunology is a science that examines the structure and function of the immune system. It originates from medicine and early studies on the causes of immunity to disease. The earliest known reference to immunity was during the plague of Athens in 430 BC. Thucydides noted that people who had recovered from a previous bout of the disease could nurse the sick without contracting the illness a second time. In the 18th century, Pierre-Louis Moreau de Maupertuis made experiments with scorpion venom and observed that certain dogs and mice were immune to this venom. This and other observations of acquired immunity were later exploited by Louis Pasteur in his development of vaccination and his proposed germ theory of disease. Pasteur's theory was in direct opposition to contemporary theories of disease, such as the miasma theory. It was not until Robert Koch's 1891 proofs, for which he was awarded a Nobel Prize in 1905, that microorganisms were confirmed as the cause of infectious disease. Viruses were confirmed as human pathogens in 1901, with the discovery of the yellow fever virus by Walter Reed."
+    },
+    {
+      "filename": "sq2xl_064_Immune_system.md",
+      "content": "# Immune_system\n\nThe immune system protects organisms from infection with layered defenses of increasing specificity. In simple terms, physical barriers prevent pathogens such as bacteria and viruses from entering the organism. If a pathogen breaches these barriers, the innate immune system provides an immediate, but non-specific response. Innate immune systems are found in all plants and animals. If pathogens successfully evade the innate response, vertebrates possess a second layer of protection, the adaptive immune system, which is activated by the innate response. Here, the immune system adapts its response during an infection to improve its recognition of the pathogen. This improved response is then retained after the pathogen has been eliminated, in the form of an immunological memory, and allows the adaptive immune system to mount faster and stronger attacks each time this pathogen is encountered."
+    },
+    {
+      "filename": "sq2xl_065_Imperialism.md",
+      "content": "# Imperialism\n\nImperialism is a type of advocacy of empire. Its name originated from the Latin word \"imperium\", which means to rule over large territories. Imperialism is \"a policy of extending a country's power and influence through colonization, use of military force, or other means\". Imperialism has greatly shaped the contemporary world. It has also allowed for the rapid spread of technologies and ideas. The term imperialism has been applied to Western (and Japanese) political and economic dominance especially in Asia and Africa in the 19th and 20th centuries. Its precise meaning continues to be debated by scholars. Some writers, such as Edward Said, use the term more broadly to describe any system of domination and subordination organised with an imperial center and a periphery."
+    },
+    {
+      "filename": "sq2xl_066_Imperialism.md",
+      "content": "# Imperialism\n\nImperialism is defined as \"A policy of extending a country’s power and influence through diplomacy or military force.\" Imperialism is particularly focused on the control that one group, often a state power, has on another group of people. This is often through various forms of \"othering\" (see other) based on racial, religious, or cultural stereotypes. There are \"formal\" or \"informal\" imperialisms. \"Formal imperialism\" is defined as \"physical control or full-fledged colonial rule\". \"Informal imperialism\" is less direct; however, it is still a powerful form of dominance."
+    },
+    {
+      "filename": "sq2xl_067_Imperialism.md",
+      "content": "# Imperialism\n\nThe definition of imperialism has not been finalized for centuries and was confusedly seen to represent the policies of major powers, or simply, general-purpose aggressiveness. Further on, some writers[who?] used the term imperialism, in slightly more discriminating fashion, to mean all kinds of domination or control by a group of people over another. To clear out this confusion about the definition of imperialism one could speak of \"formal\" and \"informal\" imperialism, the first meaning physical control or \"full-fledged colonial rule\" while the second implied less direct rule though still containing perceivable kinds of dominance. Informal rule is generally less costly than taking over territories formally. This is because, with informal rule, the control is spread more subtly through technological superiority, enforcing land officials into large debts that cannot be repaid, ownership of private industries thus expanding the controlled area, or having countries agree to uneven trade agreements forcefully."
+    },
+    {
+      "filename": "sq2xl_068_Imperialism.md",
+      "content": "# Imperialism\n\n\"The word ‘empire’ comes from the Latin word imperium; for which the closest modern English equivalent would perhaps be ‘sovereignty’, or simply ‘rule’\". The greatest distinction of an empire is through the amount of land that a nation has conquered and expanded. Political power grew from conquering land, however cultural and economic aspects flourished through sea and trade routes. A distinction about empires is \"that although political empires were built mostly by expansion overland, economic and cultural influences spread at least as much by sea\". Some of the main aspects of trade that went overseas consisted of animals and plant products. European empires in Asia and Africa \"have come to be seen as the classic forms of imperialism: and indeed most books on the subject confine themselves to the European seaborne empires\". European expansion caused the world to be divided by how developed and developing nation are portrayed through the world systems theory. The two main regions are the core and the periphery. The core consists of high areas of income and profit; the periphery is on the opposing side of the spectrum consisting of areas of low income and profit. These critical theories of Geo-politics have led to increased discussion of the meaning and impact of imperialism on the modern post-colonial world. The Russian leader Lenin suggested that \"imperialism was the highest form of capitalism, claiming that imperialism developed after colonialism, and was distinguished from colonialism by monopoly capitalism\". This idea from Lenin stresses how important new political world order has become in our modern era. Geopolitics now focuses on states becoming major economic players in the market; some states today are viewed as empires due to their political and economic authority over other nations."
+    },
+    {
+      "filename": "sq2xl_069_Intergovernmental_Pane.md",
+      "content": "# Intergovernmental_Panel_on_Climate_Change\n\nThe Intergovernmental Panel on Climate Change (IPCC) is a scientific intergovernmental body under the auspices of the United Nations, set up at the request of member governments. It was first established in 1988 by two United Nations organizations, the World Meteorological Organization (WMO) and the United Nations Environment Programme (UNEP), and later endorsed by the United Nations General Assembly through Resolution 43/53. Membership of the IPCC is open to all members of the WMO and UNEP. The IPCC produces reports that support the United Nations Framework Convention on Climate Change (UNFCCC), which is the main international treaty on climate change. The ultimate objective of the UNFCCC is to \"stabilize greenhouse gas concentrations in the atmosphere at a level that would prevent dangerous anthropogenic [i.e., human-induced] interference with the climate system\". IPCC reports cover \"the scientific, technical and socio-economic information relevant to understanding the scientific basis of risk of human-induced climate change, its potential impacts and options for adaptation and mitigation.\""
+    },
+    {
+      "filename": "sq2xl_070_Intergovernmental_Pane.md",
+      "content": "# Intergovernmental_Panel_on_Climate_Change\n\nKorean economist Hoesung Lee is the chair of the IPCC since October 8, 2015, following the election of the new IPCC Bureau. Before this election, the IPCC was led by his vice-Chair Ismail El Gizouli, who was designated acting Chair after the resignation of Rajendra K. Pachauri in February 2015. The previous chairs were Rajendra K. Pachauri, elected in May 2002; Robert Watson in 1997; and Bert Bolin in 1988. The chair is assisted by an elected bureau including vice-chairs, working group co-chairs, and a secretariat."
+    },
+    {
+      "filename": "sq2xl_071_Intergovernmental_Pane.md",
+      "content": "# Intergovernmental_Panel_on_Climate_Change\n\nThe IPCC Panel is composed of representatives appointed by governments and organizations. Participation of delegates with appropriate expertise is encouraged. Plenary sessions of the IPCC and IPCC Working groups are held at the level of government representatives. Non Governmental and Intergovernmental Organizations may be allowed to attend as observers. Sessions of the IPCC Bureau, workshops, expert and lead authors meetings are by invitation only. Attendance at the 2003 meeting included 350 government officials and climate change experts. After the opening ceremonies, closed plenary sessions were held. The meeting report states there were 322 persons in attendance at Sessions with about seven-eighths of participants being from governmental organizations."
+    },
+    {
+      "filename": "sq2xl_072_Intergovernmental_Pane.md",
+      "content": "# Intergovernmental_Panel_on_Climate_Change\n\nThe IPCC receives funding through the IPCC Trust Fund, established in 1989 by the United Nations Environment Programme (UNEP) and the World Meteorological Organization (WMO), Costs of the Secretary and of housing the secretariat are provided by the WMO, while UNEP meets the cost of the Depute Secretary. Annual cash contributions to the Trust Fund are made by the WMO, by UNEP, and by IPCC Members; the scale of payments is determined by the IPCC Panel, which is also responsible for considering and adopting by consensus the annual budget. The organisation is required to comply with the Financial Regulations and Rules of the WMO."
+    },
+    {
+      "filename": "sq2xl_073_Islamism.md",
+      "content": "# Islamism\n\nIslamism, also known as Political Islam (Arabic: إسلام سياسي‎ islām siyāsī), is an Islamic revival movement often characterized by moral conservatism, literalism, and the attempt \"to implement Islamic values in all spheres of life.\" Islamism favors the reordering of government and society in accordance with the Shari'a. The different Islamist movements have been described as \"oscillating between two poles\": at one end is a strategy of Islamization of society through state power seized by revolution or invasion; at the other \"reformist\" pole Islamists work to Islamize society gradually \"from the bottom up\". The movements have \"arguably altered the Middle East more than any trend since the modern states gained independence\", redefining \"politics and even borders\" according to one journalist (Robin Wright)."
+    },
+    {
+      "filename": "sq2xl_074_Islamism.md",
+      "content": "# Islamism\n\nModerate and reformist Islamists who accept and work within the democratic process include parties like the Tunisian Ennahda Movement. Jamaat-e-Islami of Pakistan is basically a socio-political and democratic Vanguard party but has also gained political influence through military coup d'état in past. The Islamist groups like Hezbollah in Lebanon and Hamas in Palestine participate in democratic and political process as well as armed attacks, seeking to abolish the state of Israel. Radical Islamist organizations like al-Qaeda and the Egyptian Islamic Jihad, and groups such as the Taliban, entirely reject democracy, often declaring as kuffar those Muslims who support it (see takfirism), as well as calling for violent/offensive jihad or urging and conducting attacks on a religious basis."
+    },
+    {
+      "filename": "sq2xl_075_Islamism.md",
+      "content": "# Islamism\n\nAnother major division within Islamism is between what Graham E. Fuller has described as the fundamentalist \"guardians of the tradition\" (Salafis, such as those in the Wahhabi movement) and the \"vanguard of change and Islamic reform\" centered around the Muslim Brotherhood. Olivier Roy argues that \"Sunni pan-Islamism underwent a remarkable shift in the second half of the 20th century\" when the Muslim Brotherhood movement and its focus on Islamisation of pan-Arabism was eclipsed by the Salafi movement with its emphasis on \"sharia rather than the building of Islamic institutions,\" and rejection of Shia Islam. Following the Arab Spring, Roy has described Islamism as \"increasingly interdependent\" with democracy in much of the Arab Muslim world, such that \"neither can now survive without the other.\" While Islamist political culture itself may not be democratic, Islamists need democratic elections to maintain their legitimacy. At the same time, their popularity is such that no government can call itself democratic that excludes mainstream Islamist groups."
+    },
+    {
+      "filename": "sq2xl_076_Islamism.md",
+      "content": "# Islamism\n\nIslamism is a controversial concept not just because it posits a political role for Islam but also because its supporters believe their views merely reflect Islam, while the contrary idea that Islam is, or can be, apolitical is an error. Scholars and observers who do not believe that Islam is merely a political ideology include Fred Halliday, John Esposito and Muslim intellectuals like Javed Ahmad Ghamidi. Hayri Abaza argues the failure to distinguish between Islam and Islamism leads many in the West to support illiberal Islamic regimes, to the detriment of progressive moderates who seek to separate religion from politics."
+    },
+    {
+      "filename": "sq2xl_077_Jacksonville__Florida.md",
+      "content": "# Jacksonville,_Florida\n\nJacksonville is the largest city by population in the U.S. state of Florida, and the largest city by area in the contiguous United States. It is the county seat of Duval County, with which the city government consolidated in 1968. Consolidation gave Jacksonville its great size and placed most of its metropolitan population within the city limits; with an estimated population of 853,382 in 2014, it is the most populous city proper in Florida and the Southeast, and the 12th most populous in the United States. Jacksonville is the principal city in the Jacksonville metropolitan area, with a population of 1,345,596 in 2010."
+    },
+    {
+      "filename": "sq2xl_078_Jacksonville__Florida.md",
+      "content": "# Jacksonville,_Florida\n\nJacksonville is in the First Coast region of northeast Florida and is centered on the banks of the St. Johns River, about 25 miles (40 km) south of the Georgia state line and about 340 miles (550 km) north of Miami. The Jacksonville Beaches communities are along the adjacent Atlantic coast. The area was originally inhabited by the Timucua people, and in 1564 was the site of the French colony of Fort Caroline, one of the earliest European settlements in what is now the continental United States. Under British rule, settlement grew at the narrow point in the river where cattle crossed, known as Wacca Pilatka to the Seminole and the Cow Ford to the British. A platted town was established there in 1822, a year after the United States gained Florida from Spain; it was named after Andrew Jackson, the first military governor of the Florida Territory and seventh President of the United States."
+    },
+    {
+      "filename": "sq2xl_079_Jacksonville__Florida.md",
+      "content": "# Jacksonville,_Florida\n\nHarbor improvements since the late 19th century have made Jacksonville a major military and civilian deep-water port. Its riverine location facilitates two United States Navy bases and the Port of Jacksonville, Florida's third largest seaport. The two US Navy bases, Blount Island Command and the nearby Naval Submarine Base Kings Bay form the third largest military presence in the United States. Significant factors in the local economy include services such as banking, insurance, healthcare and logistics. As with much of Florida, tourism is also important to the Jacksonville area, particularly tourism related to golf. People from Jacksonville may be called \"Jacksonvillians\" or \"Jaxsons\" (also spelled \"Jaxons\")."
+    },
+    {
+      "filename": "sq2xl_080_Jacksonville__Florida.md",
+      "content": "# Jacksonville,_Florida\n\nThe area of the modern city of Jacksonville has been inhabited for thousands of years. On Black Hammock Island in the national Timucuan Ecological and Historic Preserve, a University of North Florida team discovered some of the oldest remnants of pottery in the United States, dating to 2500 BC. In the 16th century, the beginning of the historical era, the region was inhabited by the Mocama, a coastal subgroup of the Timucua people. At the time of contact with Europeans, all Mocama villages in present-day Jacksonville were part of the powerful chiefdom known as the Saturiwa, centered around the mouth of the St. Johns River. One early map shows a village called Ossachite at the site of what is now downtown Jacksonville; this may be the earliest recorded name for that area."
+    },
+    {
+      "filename": "sq2xl_081_Normans.md",
+      "content": "# Normans\n\nThe Normans (Norman: Nourmands; French: Normands; Latin: Normanni) were the people who in the 10th and 11th centuries gave their name to Normandy, a region in France. They were descended from Norse (\"Norman\" comes from \"Norseman\") raiders and pirates from Denmark, Iceland and Norway who, under their leader Rollo, agreed to swear fealty to King Charles III of West Francia. Through generations of assimilation and mixing with the native Frankish and Roman-Gaulish populations, their descendants would gradually merge with the Carolingian-based cultures of West Francia. The distinct cultural and ethnic identity of the Normans emerged initially in the first half of the 10th century, and it continued to evolve over the succeeding centuries."
+    },
+    {
+      "filename": "sq2xl_082_Normans.md",
+      "content": "# Normans\n\nThe Norman dynasty had a major political, cultural and military impact on medieval Europe and even the Near East. The Normans were famed for their martial spirit and eventually for their Christian piety, becoming exponents of the Catholic orthodoxy into which they assimilated. They adopted the Gallo-Romance language of the Frankish land they settled, their dialect becoming known as Norman, Normaund or Norman French, an important literary language. The Duchy of Normandy, which they formed by treaty with the French crown, was a great fief of medieval France, and under Richard I of Normandy was forged into a cohesive and formidable principality in feudal tenure. The Normans are noted both for their culture, such as their unique Romanesque architecture and musical traditions, and for their significant military accomplishments and innovations. Norman adventurers founded the Kingdom of Sicily under Roger II after conquering southern Italy on the Saracens and Byzantines, and an expedition on behalf of their duke, William the Conqueror, led to the Norman conquest of England at the Battle of Hastings in 1066. Norman cultural and military influence spread from these new European centres to the Crusader states of the Near East, where their prince Bohemond I founded the Principality of Antioch in the Levant, to Scotland and Wales in Great Britain, to Ireland, and to the coasts of north Africa and the Canary Islands."
+    },
+    {
+      "filename": "sq2xl_083_Normans.md",
+      "content": "# Normans\n\nThe English name \"Normans\" comes from the French words Normans/Normanz, plural of Normant, modern French normand, which is itself borrowed from Old Low Franconian Nortmann \"Northman\" or directly from Old Norse Norðmaðr, Latinized variously as Nortmannus, Normannus, or Nordmannus (recorded in Medieval Latin, 9th century) to mean \"Norseman, Viking\"."
+    },
+    {
+      "filename": "sq2xl_084_Normans.md",
+      "content": "# Normans\n\nIn the course of the 10th century, the initially destructive incursions of Norse war bands into the rivers of France evolved into more permanent encampments that included local women and personal property. The Duchy of Normandy, which began in 911 as a fiefdom, was established by the treaty of Saint-Clair-sur-Epte between King Charles III of West Francia and the famed Viking ruler Rollo, and was situated in the former Frankish kingdom of Neustria. The treaty offered Rollo and his men the French lands between the river Epte and the Atlantic coast in exchange for their protection against further Viking incursions. The area corresponded to the northern part of present-day Upper Normandy down to the river Seine, but the Duchy would eventually extend west beyond the Seine. The territory was roughly equivalent to the old province of Rouen, and reproduced the Roman administrative structure of Gallia Lugdunensis II (part of the former Gallia Lugdunensis)."
+    },
+    {
+      "filename": "sq2xl_085_Oxygen.md",
+      "content": "# Oxygen\n\nOxygen is a chemical element with symbol O and atomic number 8. It is a member of the chalcogen group on the periodic table and is a highly reactive nonmetal and oxidizing agent that readily forms compounds (notably oxides) with most elements. By mass, oxygen is the third-most abundant element in the universe, after hydrogen and helium. At standard temperature and pressure, two atoms of the element bind to form dioxygen, a colorless and odorless diatomic gas with the formula O\n2. Diatomic oxygen gas constitutes 20.8% of the Earth's atmosphere. However, monitoring of atmospheric oxygen levels show a global downward trend, because of fossil-fuel burning. Oxygen is the most abundant element by mass in the Earth's crust as part of oxide compounds such as silicon dioxide, making up almost half of the crust's mass."
+    },
+    {
+      "filename": "sq2xl_086_Oxygen.md",
+      "content": "# Oxygen\n\nMany major classes of organic molecules in living organisms, such as proteins, nucleic acids, carbohydrates, and fats, contain oxygen, as do the major inorganic compounds that are constituents of animal shells, teeth, and bone. Most of the mass of living organisms is oxygen as it is a part of water, the major constituent of lifeforms. Oxygen is used in cellular respiration and released by photosynthesis, which uses the energy of sunlight to produce oxygen from water. It is too chemically reactive to remain a free element in air without being continuously replenished by the photosynthetic action of living organisms. Another form (allotrope) of oxygen, ozone (O\n3), strongly absorbs UVB radiation and consequently the high-altitude ozone layer helps protect the biosphere from ultraviolet radiation, but is a pollutant near the surface where it is a by-product of smog. At even higher low earth orbit altitudes, sufficient atomic oxygen is present to cause erosion for spacecraft."
+    },
+    {
+      "filename": "sq2xl_087_Oxygen.md",
+      "content": "# Oxygen\n\nIn the late 17th century, Robert Boyle proved that air is necessary for combustion. English chemist John Mayow (1641–1679) refined this work by showing that fire requires only a part of air that he called spiritus nitroaereus or just nitroaereus. In one experiment he found that placing either a mouse or a lit candle in a closed container over water caused the water to rise and replace one-fourteenth of the air's volume before extinguishing the subjects. From this he surmised that nitroaereus is consumed in both respiration and combustion."
+    },
+    {
+      "filename": "sq2xl_088_Oxygen.md",
+      "content": "# Oxygen\n\nIn the meantime, on August 1, 1774, an experiment conducted by the British clergyman Joseph Priestley focused sunlight on mercuric oxide (HgO) inside a glass tube, which liberated a gas he named \"dephlogisticated air\". He noted that candles burned brighter in the gas and that a mouse was more active and lived longer while breathing it. After breathing the gas himself, he wrote: \"The feeling of it to my lungs was not sensibly different from that of common air, but I fancied that my breast felt peculiarly light and easy for some time afterwards.\" Priestley published his findings in 1775 in a paper titled \"An Account of Further Discoveries in Air\" which was included in the second volume of his book titled Experiments and Observations on Different Kinds of Air. Because he published his findings first, Priestley is usually given priority in the discovery."
+    },
+    {
+      "filename": "sq2xl_089_Packet_switching.md",
+      "content": "# Packet_switching\n\nStarting in the late 1950s, American computer scientist Paul Baran developed the concept Distributed Adaptive Message Block Switching with the goal to provide a fault-tolerant, efficient routing method for telecommunication messages as part of a research program at the RAND Corporation, funded by the US Department of Defense. This concept contrasted and contradicted the theretofore established principles of pre-allocation of network bandwidth, largely fortified by the development of telecommunications in the Bell System. The new concept found little resonance among network implementers until the independent work of Donald Davies at the National Physical Laboratory (United Kingdom) (NPL) in the late 1960s. Davies is credited with coining the modern name packet switching and inspiring numerous packet switching networks in Europe in the decade following, including the incorporation of the concept in the early ARPANET in the United States."
+    },
+    {
+      "filename": "sq2xl_090_Packet_switching.md",
+      "content": "# Packet_switching\n\nPacket switching contrasts with another principal networking paradigm, circuit switching, a method which pre-allocates dedicated network bandwidth specifically for each communication session, each having a constant bit rate and latency between nodes. In cases of billable services, such as cellular communication services, circuit switching is characterized by a fee per unit of connection time, even when no data is transferred, while packet switching may be characterized by a fee per unit of information transmitted, such as characters, packets, or messages."
+    },
+    {
+      "filename": "sq2xl_091_Packet_switching.md",
+      "content": "# Packet_switching\n\nPacket mode communication may be implemented with or without intermediate forwarding nodes (packet switches or routers). Packets are normally forwarded by intermediate network nodes asynchronously using first-in, first-out buffering, but may be forwarded according to some scheduling discipline for fair queuing, traffic shaping, or for differentiated or guaranteed quality of service, such as weighted fair queuing or leaky bucket. In case of a shared physical medium (such as radio or 10BASE5), the packets may be delivered according to a multiple access scheme."
+    },
+    {
+      "filename": "sq2xl_092_Packet_switching.md",
+      "content": "# Packet_switching\n\nBaran developed the concept of distributed adaptive message block switching during his research at the RAND Corporation for the US Air Force into survivable communications networks, first presented to the Air Force in the summer of 1961 as briefing B-265, later published as RAND report P-2626 in 1962, and finally in report RM 3420 in 1964. Report P-2626 described a general architecture for a large-scale, distributed, survivable communications network. The work focuses on three key ideas: use of a decentralized network with multiple paths between any two points, dividing user messages into message blocks, later called packets, and delivery of these messages by store and forward switching."
+    },
+    {
+      "filename": "sq2xl_093_Pharmacy.md",
+      "content": "# Pharmacy\n\nThe word pharmacy is derived from its root word pharma which was a term used since the 15th–17th centuries. However, the original Greek roots from pharmakos imply sorcery or even poison. In addition to pharma responsibilities, the pharma offered general medical advice and a range of services that are now performed solely by other specialist practitioners, such as surgery and midwifery. The pharma (as it was referred to) often operated through a retail shop which, in addition to ingredients for medicines, sold tobacco and patent medicines. Often the place that did this was called an apothecary and several languages have this as the dominant term, though their practices are more akin to a modern pharmacy, in English the term apothecary would today be seen as outdated or only approproriate if herbal remedies were on offer to a large extent. The pharmas also used many other herbs not listed. The Greek word Pharmakeia (Greek: φαρμακεία) derives from pharmakon (φάρμακον), meaning \"drug\", \"medicine\" (or \"poison\").[n 1]"
+    },
+    {
+      "filename": "sq2xl_094_Pharmacy.md",
+      "content": "# Pharmacy\n\nPharmacists are healthcare professionals with specialised education and training who perform various roles to ensure optimal health outcomes for their patients through the quality use of medicines. Pharmacists may also be small-business proprietors, owning the pharmacy in which they practice. Since pharmacists know about the mode of action of a particular drug, and its metabolism and physiological effects on the human body in great detail, they play an important role in optimisation of a drug treatment for an individual."
+    },
+    {
+      "filename": "sq2xl_095_Pharmacy.md",
+      "content": "# Pharmacy\n\nA Pharmacy Technician in the UK is considered a health care professional and often does not work under the direct supervision of a pharmacist (if employed in a hospital pharmacy) but instead is supervised and managed by other senior pharmacy technicians. In the UK the role of a PhT has grown and responsibility has been passed on to them to manage the pharmacy department and specialised areas in pharmacy practice allowing pharmacists the time to specialise in their expert field as medication consultants spending more time working with patients and in research. A pharmacy technician once qualified has to register as a professional on the General Pharmaceutical Council (GPhC) register. The GPhC is the governing body for pharmacy health care professionals and this is who regulates the practice of pharmacists and pharmacy technicians."
+    },
+    {
+      "filename": "sq2xl_096_Pharmacy.md",
+      "content": "# Pharmacy\n\nIn Ancient Greece, Diocles of Carystus (4th century BC) was one of several men studying the medicinal properties of plants. He wrote several treatises on the topic. The Greek physician Pedanius Dioscorides is famous for writing a five volume book in his native Greek Περί ύλης ιατρικής in the 1st century AD. The Latin translation De Materia Medica (Concerning medical substances) was used a basis for many medieval texts, and was built upon by many middle eastern scientists during the Islamic Golden Age. The title coined the term materia medica."
+    },
+    {
+      "filename": "sq2xl_097_Prime_number.md",
+      "content": "# Prime_number\n\nA prime number (or a prime) is a natural number greater than 1 that has no positive divisors other than 1 and itself. A natural number greater than 1 that is not a prime number is called a composite number. For example, 5 is prime because 1 and 5 are its only positive integer factors, whereas 6 is composite because it has the divisors 2 and 3 in addition to 1 and 6. The fundamental theorem of arithmetic establishes the central role of primes in number theory: any integer greater than 1 can be expressed as a product of primes that is unique up to ordering. The uniqueness in this theorem requires excluding 1 as a prime because one can include arbitrarily many instances of 1 in any factorization, e.g., 3, 1 · 3, 1 · 1 · 3, etc. are all valid factorizations of 3."
+    },
+    {
+      "filename": "sq2xl_098_Prime_number.md",
+      "content": "# Prime_number\n\nThe property of being prime (or not) is called primality. A simple but slow method of verifying the primality of a given number n is known as trial division. It consists of testing whether n is a multiple of any integer between 2 and . Algorithms much more efficient than trial division have been devised to test the primality of large numbers. These include the Miller–Rabin primality test, which is fast but has a small probability of error, and the AKS primality test, which always produces the correct answer in polynomial time but is too slow to be practical. Particularly fast methods are available for numbers of special forms, such as Mersenne numbers. As of January 2016[update], the largest known prime number has 22,338,618 decimal digits."
+    },
+    {
+      "filename": "sq2xl_099_Prime_number.md",
+      "content": "# Prime_number\n\nThere are infinitely many primes, as demonstrated by Euclid around 300 BC. There is no known simple formula that separates prime numbers from composite numbers. However, the distribution of primes, that is to say, the statistical behaviour of primes in the large, can be modelled. The first result in that direction is the prime number theorem, proven at the end of the 19th century, which says that the probability that a given, randomly chosen number n is prime is inversely proportional to its number of digits, or to the logarithm of n."
+    },
+    {
+      "filename": "sq2xl_100_Prime_number.md",
+      "content": "# Prime_number\n\nMany questions regarding prime numbers remain open, such as Goldbach's conjecture (that every even integer greater than 2 can be expressed as the sum of two primes), and the twin prime conjecture (that there are infinitely many pairs of primes whose difference is 2). Such questions spurred the development of various branches of number theory, focusing on analytic or algebraic aspects of numbers. Primes are used in several routines in information technology, such as public-key cryptography, which makes use of properties such as the difficulty of factoring large numbers into their prime factors. Prime numbers give rise to various generalizations in other mathematical domains, mainly algebra, such as prime elements and prime ideals."
+    },
+    {
+      "filename": "sq2xl_101_Private_school.md",
+      "content": "# Private_school\n\nPrivate schools, also known as independent schools, non-governmental, or nonstate schools, are not administered by local, state or national governments; thus, they retain the right to select their students and are funded in whole or in part by charging their students tuition, rather than relying on mandatory taxation through public (government) funding; at some private schools students may be able to get a scholarship, which makes the cost cheaper, depending on a talent the student may have (e.g. sport scholarship, art scholarship, academic scholarship), financial need, or tax credit scholarships that might be available."
+    },
+    {
+      "filename": "sq2xl_102_Private_school.md",
+      "content": "# Private_school\n\nIn the United Kingdom and several other Commonwealth countries including Australia and Canada, the use of the term is generally restricted to primary and secondary educational levels; it is almost never used of universities and other tertiary institutions. Private education in North America covers the whole gamut of educational activity, ranging from pre-school to tertiary level institutions. Annual tuition fees at K-12 schools range from nothing at so called 'tuition-free' schools to more than $45,000 at several New England preparatory schools."
+    },
+    {
+      "filename": "sq2xl_103_Private_school.md",
+      "content": "# Private_school\n\nThe secondary level includes schools offering years 7 through 12 (year twelve is known as lower sixth) and year 13 (upper sixth). This category includes university-preparatory schools or \"prep schools\", boarding schools and day schools. Tuition at private secondary schools varies from school to school and depends on many factors, including the location of the school, the willingness of parents to pay, peer tuitions and the school's financial endowment. High tuition, schools claim, is used to pay higher salaries for the best teachers and also used to provide enriched learning environments, including a low student to teacher ratio, small class sizes and services, such as libraries, science laboratories and computers. Some private schools are boarding schools and many military academies are privately owned or operated as well."
+    },
+    {
+      "filename": "sq2xl_104_Private_school.md",
+      "content": "# Private_school\n\nReligiously affiliated and denominational schools form a subcategory of private schools. Some such schools teach religious education, together with the usual academic subjects to impress their particular faith's beliefs and traditions in the students who attend. Others use the denomination as more of a general label to describe on what the founders based their belief, while still maintaining a fine distinction between academics and religion. They include parochial schools, a term which is often used to denote Roman Catholic schools. Other religious groups represented in the K-12 private education sector include Protestants, Jews, Muslims and the Orthodox Christians."
+    },
+    {
+      "filename": "sq2xl_105_Rhine.md",
+      "content": "# Rhine\n\nThe Rhine (Romansh: Rein, German: Rhein, French: le Rhin, Dutch: Rijn) is a European river that begins in the Swiss canton of Graubünden in the southeastern Swiss Alps, forms part of the Swiss-Austrian, Swiss-Liechtenstein border, Swiss-German and then the Franco-German border, then flows through the Rhineland and eventually empties into the North Sea in the Netherlands. The biggest city on the river Rhine is Cologne, Germany with a population of more than 1,050,000 people. It is the second-longest river in Central and Western Europe (after the Danube), at about 1,230 km (760 mi),[note 2][note 1] with an average discharge of about 2,900 m3/s (100,000 cu ft/s)."
+    },
+    {
+      "filename": "sq2xl_106_Rhine.md",
+      "content": "# Rhine\n\nThe variant forms of the name of the Rhine in modern languages are all derived from the Gaulish name Rēnos, which was adapted in Roman-era geography (1st century BC) as Greek Ῥῆνος (Rhēnos), Latin Rhenus.[note 3] The spelling with Rh- in English Rhine as well as in German Rhein and French Rhin is due to the influence of Greek orthography, while the vocalisation -i- is due to the Proto-Germanic adoption of the Gaulish name as *Rīnaz, via Old Frankish giving Old English Rín, Old High German Rīn, Dutch Rijn (formerly also spelled Rhijn)). The diphthong in modern German Rhein (also adopted in Romansh Rein, Rain) is a Central German development of the early modern period, the Alemannic name Rī(n) retaining the older vocalism,[note 4] as does Ripuarian Rhing, while Palatine has diphthongized Rhei, Rhoi. Spanish is with French in adopting the Germanic vocalism Rin-, while Italian, Occitan and Portuguese retain the Latin Ren-."
+    },
+    {
+      "filename": "sq2xl_107_Rhine.md",
+      "content": "# Rhine\n\nThe length of the Rhine is conventionally measured in \"Rhine-kilometers\" (Rheinkilometer), a scale introduced in 1939 which runs from the Old Rhine Bridge at Constance (0 km) to Hoek van Holland (1036.20 km). The river length is significantly shortened from the river's natural course due to number of canalisation projects completed in the 19th and 20th century.[note 7] The \"total length of the Rhine\", to the inclusion of Lake Constance and the Alpine Rhine is more difficult to measure objectively; it was cited as 1,232 kilometres (766 miles) by the Dutch Rijkswaterstaat in 2010.[note 1]"
+    },
+    {
+      "filename": "sq2xl_108_Rhine.md",
+      "content": "# Rhine\n\nNear Tamins-Reichenau the Anterior Rhine and the Posterior Rhine join and form the Rhine. The river makes a distinctive turn to the north near Chur. This section is nearly 86 km long, and descends from a height of 599 m to 396 m. It flows through a wide glacial alpine valley known as the Rhine Valley (German: Rheintal). Near Sargans a natural dam, only a few metres high, prevents it from flowing into the open Seeztal valley and then through Lake Walen and Lake Zurich into the river Aare. The Alpine Rhine begins in the most western part of the Swiss canton of Graubünden, and later forms the border between Switzerland to the West and Liechtenstein and later Austria to the East."
+    },
+    {
+      "filename": "sq2xl_109_Scottish_Parliament.md",
+      "content": "# Scottish_Parliament\n\nFollowing a referendum in 1997, in which the Scottish electorate voted for devolution, the current Parliament was convened by the Scotland Act 1998, which sets out its powers as a devolved legislature. The Act delineates the legislative competence of the Parliament – the areas in which it can make laws – by explicitly specifying powers that are \"reserved\" to the Parliament of the United Kingdom. The Scottish Parliament has the power to legislate in all areas that are not explicitly reserved to Westminster. The British Parliament retains the ability to amend the terms of reference of the Scottish Parliament, and can extend or reduce the areas in which it can make laws. The first meeting of the new Parliament took place on 12 May 1999."
+    },
+    {
+      "filename": "sq2xl_110_Scottish_Parliament.md",
+      "content": "# Scottish_Parliament\n\nFor the next three hundred years, Scotland was directly governed by the Parliament of Great Britain and the subsequent Parliament of the United Kingdom, both seated at Westminster, and the lack of a Parliament of Scotland remained an important element in Scottish national identity. Suggestions for a 'devolved' Parliament were made before 1914, but were shelved due to the outbreak of the First World War. A sharp rise in nationalism in Scotland during the late 1960s fuelled demands for some form of home rule or complete independence, and in 1969 prompted the incumbent Labour government of Harold Wilson to set up the Kilbrandon Commission to consider the British constitution. One of the principal objectives of the commission was to examine ways of enabling more self-government for Scotland, within the unitary state of the United Kingdom. Kilbrandon published his report in 1973 recommending the establishment of a directly elected Scottish Assembly to legislate for the majority of domestic Scottish affairs."
+    },
+    {
+      "filename": "sq2xl_111_Scottish_Parliament.md",
+      "content": "# Scottish_Parliament\n\nDuring this time, the discovery of oil in the North Sea and the following \"It's Scotland's oil\" campaign of the Scottish National Party (SNP) resulted in rising support for Scottish independence, as well as the SNP. The party argued that the revenues from the oil were not benefitting Scotland as much as they should. The combined effect of these events led to Prime Minister Wilson committing his government to some form of devolved legislature in 1974. However, it was not until 1978 that final legislative proposals for a Scottish Assembly were passed by the United Kingdom Parliament."
+    },
+    {
+      "filename": "sq2xl_112_Scottish_Parliament.md",
+      "content": "# Scottish_Parliament\n\nUnder the terms of the Scotland Act 1978, an elected assembly would be set up in Edinburgh provided that the majority of the Scottish electorate voted for it in a referendum to be held on 1 March 1979 that represented at least 40% of the total electorate. The 1979 Scottish devolution referendum to establish a devolved Scottish Assembly failed. Although the vote was 51.6% in favour of a Scottish Assembly, this figure did not equal the 40% of the total electorate threshold deemed necessary to pass the measure, as 32.9% of the eligible voting population did not, or had been unable to, vote."
+    },
+    {
+      "filename": "sq2xl_113_Sky__United_Kingdom.md",
+      "content": "# Sky_(United_Kingdom)\n\nFormed in November 1990 by the equal merger of Sky Television and British Satellite Broadcasting, BSkyB became the UK's largest digital subscription television company. Following BSkyB's 2014 acquisition of Sky Italia and a majority 90.04% interest in Sky Deutschland in November 2014, its holding company British Sky Broadcasting Group plc changed its name to Sky plc. The United Kingdom operations also changed the company name from British Sky Broadcasting Limited to Sky UK Limited, still trading as Sky."
+    },
+    {
+      "filename": "sq2xl_114_Sky__United_Kingdom.md",
+      "content": "# Sky_(United_Kingdom)\n\nFollowing a lengthy legal battle with the European Commission, which deemed the exclusivity of the rights to be against the interests of competition and the consumer, BSkyB's monopoly came to an end from the 2007–08 season. In May 2006, the Irish broadcaster Setanta Sports was awarded two of the six Premier League packages that the English FA offered to broadcasters. Sky picked up the remaining four for £1.3bn. In February 2015, Sky bid £4.2bn for a package of 120 premier league games across the three seasons from 2016. This represented an increase of 70% on the previous contract and was said to be £1bn more than the company had expected to pay. The move has been followed by staff cuts, increased subscription prices (including 9% in Sky's family package) and the dropping of the 3D channel."
+    },
+    {
+      "filename": "sq2xl_115_Sky__United_Kingdom.md",
+      "content": "# Sky_(United_Kingdom)\n\nWhile BSkyB had been excluded from being a part of the ONdigital consortium, thereby making them a competitor by default, BSkyB was able to join ITV Digital's free-to-air replacement, Freeview, in which it holds an equal stake with the BBC, ITV, Channel 4 and National Grid Wireless. Prior to October 2005, three BSkyB channels were available on this platform: Sky News, Sky Three, and Sky Sports News. Initially BSkyB provided Sky Travel to the service. However, this was replaced by Sky Three on 31 October 2005, which was itself later re-branded as 'Pick TV' in 2011."
+    },
+    {
+      "filename": "sq2xl_116_Sky__United_Kingdom.md",
+      "content": "# Sky_(United_Kingdom)\n\nBSkyB initially charged additional subscription fees for using a Sky+ PVR with their service; waiving the charge for subscribers whose package included two or more premium channels. This changed as from 1 July 2007, and now customers that have Sky+ and subscribe to any BSkyB subscription package get Sky+ included at no extra charge. Customers that do not subscribe to BSkyB's channels can still pay a monthly fee to enable Sky+ functions. In January 2010 BSkyB discontinued the Sky+ Box, limited the standard Sky Box to Multiroom upgrade only and started to issue the Sky+HD Box as standard, thus giving all new subscribers the functions of Sky+. In February 2011 BSkyB discontinued the non-HD variant of its Multiroom box, offering a smaller version of the SkyHD box without Sky+ functionality. In September 2007, Sky launched a new TV advertising campaign targeting Sky+ at women. As of 31 March 2008, Sky had 3,393,000 Sky+ users."
+    },
+    {
+      "filename": "sq2xl_117_Southern_California.md",
+      "content": "# Southern_California\n\nSouthern California, often abbreviated SoCal, is a geographic and cultural region that generally comprises California's southernmost 10 counties. The region is traditionally described as \"eight counties\", based on demographics and economic ties: Imperial, Los Angeles, Orange, Riverside, San Bernardino, San Diego, Santa Barbara, and Ventura. The more extensive 10-county definition, including Kern and San Luis Obispo counties, is also used based on historical political divisions. Southern California is a major economic center for the state of California and the United States."
+    },
+    {
+      "filename": "sq2xl_118_Southern_California.md",
+      "content": "# Southern_California\n\nThe 8- and 10-county definitions are not used for the greater Southern California Megaregion, one of the 11 megaregions of the United States. The megaregion's area is more expansive, extending east into Las Vegas, Nevada, and south across the Mexican border into Tijuana."
+    },
+    {
+      "filename": "sq2xl_119_Southern_California.md",
+      "content": "# Southern_California\n\nSouthern California includes the heavily built-up urban area stretching along the Pacific coast from Ventura, through the Greater Los Angeles Area and the Inland Empire, and down to Greater San Diego. Southern California's population encompasses seven metropolitan areas, or MSAs: the Los Angeles metropolitan area, consisting of Los Angeles and Orange counties; the Inland Empire, consisting of Riverside and San Bernardino counties; the San Diego metropolitan area; the Oxnard–Thousand Oaks–Ventura metropolitan area; the Santa Barbara metro area; the San Luis Obispo metropolitan area; and the El Centro area. Out of these, three are heavy populated areas: the Los Angeles area with over 12 million inhabitants, the Riverside-San Bernardino area with over four million inhabitants, and the San Diego area with over 3 million inhabitants. For CSA metropolitan purposes, the five counties of Los Angeles, Orange, Riverside, San Bernardino, and Ventura are all combined to make up the Greater Los Angeles Area with over 17.5 million people. With over 22 million people, southern California contains roughly 60 percent of California's population."
+    },
+    {
+      "filename": "sq2xl_120_Southern_California.md",
+      "content": "# Southern_California\n\nTo the east is the Colorado Desert and the Colorado River at the border with Arizona, and the Mojave Desert at the border with the state of Nevada. To the south is the Mexico–United States border."
+    },
+    {
+      "filename": "sq2xl_121_Steam_engine.md",
+      "content": "# Steam_engine\n\nSteam engines are external combustion engines, where the working fluid is separate from the combustion products. Non-combustion heat sources such as solar power, nuclear power or geothermal energy may be used. The ideal thermodynamic cycle used to analyze this process is called the Rankine cycle. In the cycle, water is heated and transforms into steam within a boiler operating at a high pressure. When expanded through pistons or turbines, mechanical work is done. The reduced-pressure steam is then condensed and pumped back into the boiler."
+    },
+    {
+      "filename": "sq2xl_122_Steam_engine.md",
+      "content": "# Steam_engine\n\nThe first commercially successful true engine, in that it could generate power and transmit it to a machine, was the atmospheric engine, invented by Thomas Newcomen around 1712. It was an improvement over Savery's steam pump, using a piston as proposed by Papin. Newcomen's engine was relatively inefficient, and in most cases was used for pumping water. It worked by creating a partial vacuum by condensing steam under a piston within a cylinder. It was employed for draining mine workings at depths hitherto impossible, and also for providing a reusable water supply for driving waterwheels at factories sited away from a suitable \"head\". Water that had passed over the wheel was pumped back up into a storage reservoir above the wheel."
+    },
+    {
+      "filename": "sq2xl_123_Steam_engine.md",
+      "content": "# Steam_engine\n\nThe first full-scale working railway steam locomotive was built by Richard Trevithick in the United Kingdom and, on 21 February 1804, the world's first railway journey took place as Trevithick's unnamed steam locomotive hauled a train along the tramway from the Pen-y-darren ironworks, near Merthyr Tydfil to Abercynon in south Wales. The design incorporated a number of important innovations that included using high-pressure steam which reduced the weight of the engine and increased its efficiency. Trevithick visited the Newcastle area later in 1804 and the colliery railways in north-east England became the leading centre for experimentation and development of steam locomotives."
+    },
+    {
+      "filename": "sq2xl_124_Steam_engine.md",
+      "content": "# Steam_engine\n\nThe Rankine cycle and most practical steam engines have a water pump to recycle or top up the boiler water, so that they may be run continuously. Utility and industrial boilers commonly use multi-stage centrifugal pumps; however, other types are used. Another means of supplying lower-pressure boiler feed water is an injector, which uses a steam jet usually supplied from the boiler. Injectors became popular in the 1850s but are no longer widely used, except in applications such as steam locomotives."
+    },
+    {
+      "filename": "sq2xl_125_University_of_Chicago.md",
+      "content": "# University_of_Chicago\n\nThe University of Chicago (UChicago, Chicago, or U of C) is a private research university in Chicago. The university, established in 1890, consists of The College, various graduate programs, interdisciplinary committees organized into four academic research divisions and seven professional schools. Beyond the arts and sciences, Chicago is also well known for its professional schools, which include the Pritzker School of Medicine, the University of Chicago Booth School of Business, the Law School, the School of Social Service Administration, the Harris School of Public Policy Studies, the Graham School of Continuing Liberal and Professional Studies and the Divinity School. The university currently enrolls approximately 5,000 students in the College and around 15,000 students overall."
+    }
+  ],
+  "cases": [
+    {
+      "id": "sq2xl-5725b33f6a3f",
+      "query": "When did the 1973 oil crisis begin?",
+      "gold_docs": [
+        "sq2xl_001_1973_oil_crisis.md"
+      ],
+      "expected_answers": [
+        "October 1973",
+        "October",
+        "1973"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725b5a689a1",
+      "query": "Why did the European nations and Japan separated themselves from United States during the crisis?",
+      "gold_docs": [
+        "sq2xl_002_1973_oil_crisis.md"
+      ],
+      "expected_answers": [
+        "to avoid being targeted by the boycott"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725b76389a1",
+      "query": "When did the United States withdraw from the Bretton Woods Accord?",
+      "gold_docs": [
+        "sq2xl_003_1973_oil_crisis.md"
+      ],
+      "expected_answers": [
+        "On August 15, 1971",
+        "August 15, 1971"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725b92e3864",
+      "query": "From 1947 to 1967, how much did the price of oil increase?",
+      "gold_docs": [
+        "sq2xl_004_1973_oil_crisis.md"
+      ],
+      "expected_answers": [
+        "risen by less than two percent per year",
+        "less than two percent per year",
+        "by less than two percent per year"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a38a8d2a4b2",
+      "query": "When did OPEC begin?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a38aa28a4b2",
+      "query": "How did the crisis impact Arabs?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a38ab9fa4b2",
+      "query": "In what year did OPEC pull out of the Bretton Woods Accord?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a38ace7a4b2",
+      "query": "How much had the price of gold risen after 1971?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5725b81b271a",
+      "query": "Which name is also used to describe the Amazon rainforest in English?",
+      "gold_docs": [
+        "sq2xl_005_Amazon_rainforest.md"
+      ],
+      "expected_answers": [
+        "also known in English as Amazonia or the Amazon Jungle,",
+        "Amazonia or the Amazon Jungle",
+        "Amazonia"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725be0f271a",
+      "query": "Which type of climate may have allowed the rainforest to spread across the continent?",
+      "gold_docs": [
+        "sq2xl_006_Amazon_rainforest.md"
+      ],
+      "expected_answers": [
+        "the wetter climate may have allowed the tropical rainforest to spread out across the continent.",
+        "wetter"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725c071271a",
+      "query": "In which point did the drainage basin of the Amazon split?",
+      "gold_docs": [
+        "sq2xl_007_Amazon_rainforest.md"
+      ],
+      "expected_answers": [
+        "During the mid-Eocene, it is believed that the drainage basin of the Amazon was split along the middle of the continent by the Purus Arch.",
+        "During the mid-Eocene",
+        "mid-Eocene"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725c41eec44",
+      "query": "What does LGM stands for?",
+      "gold_docs": [
+        "sq2xl_008_Amazon_rainforest.md"
+      ],
+      "expected_answers": [
+        "Last Glacial Maximum"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a0c6698f559",
+      "query": "Amazonia or the Amazon jungle are no longer used to refer to what?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a0c677bf559",
+      "query": "What type of climate stop reinforced from spreading across the continent?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a0c6a7ef559",
+      "query": "What split the Amazon drainage basin along the northern part of the continent?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a0c6c78f559",
+      "query": "There have been insignificant changes in the Amazon rain forest vegetation through the last what",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-572646847089",
+      "query": "Where did the black death originate?",
+      "gold_docs": [
+        "sq2xl_009_Black_Death.md"
+      ],
+      "expected_answers": [
+        "the arid plains of Central Asia",
+        "Central Asia"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572647935951",
+      "query": "What does it mean for a disease to be enzootic?",
+      "gold_docs": [
+        "sq2xl_010_Black_Death.md"
+      ],
+      "expected_answers": [
+        "commonly present"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57264845f149",
+      "query": "Who introduced plague to Europe?",
+      "gold_docs": [
+        "sq2xl_011_Black_Death.md"
+      ],
+      "expected_answers": [
+        "Genoese traders"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572648ed5951",
+      "query": "Which direction did the disease first move in?",
+      "gold_docs": [
+        "sq2xl_012_Black_Death.md"
+      ],
+      "expected_answers": [
+        "northwest across Europe",
+        "northwest"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a2eb84ba837",
+      "query": "In what year did the Black Death originate in Central Asia?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a2eb95ca837",
+      "query": "In what year did plague disease spread to Central Asia?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a2eba17a837",
+      "query": "In what year did Jani Beg become leader of the Mongol army?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a2ebaada837",
+      "query": "In what month and year did the Black Death spread into France?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-57271c235951",
+      "query": "What is it called when people in society rebel against laws they think are unfair?",
+      "gold_docs": [
+        "sq2xl_013_Civil_disobedience.md"
+      ],
+      "expected_answers": [
+        "Civil disobedience"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57271f125951",
+      "query": "Sophocles demonstrated civil disobedience in a play that was called?",
+      "gold_docs": [
+        "sq2xl_014_Civil_disobedience.md"
+      ],
+      "expected_answers": [
+        "Antigone"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727213c7089",
+      "query": "After the Peterloo massacre what poet wrote The Massacre of Anarchy?",
+      "gold_docs": [
+        "sq2xl_015_Civil_disobedience.md"
+      ],
+      "expected_answers": [
+        "Percy Shelley"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572726c97089",
+      "query": "Vice President Agnew describes Civil disobedience in what activities?",
+      "gold_docs": [
+        "sq2xl_016_Civil_disobedience.md"
+      ],
+      "expected_answers": [
+        "muggers, arsonists, draft evaders, campaign hecklers, campus militants, anti-war demonstrators, juvenile delinquents and political assassins",
+        "civil disobedience",
+        "activities of muggers, arsonists, draft evaders, campaign hecklers, campus militants, anti-war demonstrators, juvenile delinquents and political assassins"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a66413dc2b1",
+      "query": "What is the definition of Germany adopting a Communist government?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a664314c2b1",
+      "query": "What play by Oedipus, demonstrates civil disobedience?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a664447c2b1",
+      "query": "In what year was the Satyagraha massacre?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a664612c2b1",
+      "query": "What had Vice President Agnew always suffered from?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-56e16182e343",
+      "query": "What branch of theoretical computer science deals with broadly classifying computational problems by difficulty and class of relationship?",
+      "gold_docs": [
+        "sq2xl_017_Computational_complexi.md"
+      ],
+      "expected_answers": [
+        "Computational complexity theory"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-56e16839cd28",
+      "query": "What measure of a computational problem broadly defines the inherent difficulty of the solution?",
+      "gold_docs": [
+        "sq2xl_018_Computational_complexi.md"
+      ],
+      "expected_answers": [
+        "if its solution requires significant resources",
+        "its solution requires significant resources"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-56e17644e343",
+      "query": "What two fields of theoretical computer science closely mirror computational complexity theory?",
+      "gold_docs": [
+        "sq2xl_019_Computational_complexi.md"
+      ],
+      "expected_answers": [
+        "analysis of algorithms and computability theory"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-56e17a7ccd28",
+      "query": "What is the name given to the input string of a computational problem?",
+      "gold_docs": [
+        "sq2xl_020_Computational_complexi.md"
+      ],
+      "expected_answers": [
+        "problem instance",
+        "a problem instance"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad5316b5b96",
+      "query": "What is computational complexity principle?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad532575b96",
+      "query": "What measure of computational problem broadly defines the inherent simplicity of the solution?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad5344b5b96",
+      "query": "What are two fields of theoretical computer science that closely mirror computational simplicity theory?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad5364c5b96",
+      "query": "What can be viewed as a limited collection of instances together with a solution for every instance?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-57273a465951",
+      "query": "What is the process of constructing a building or infrastructure?",
+      "gold_docs": [
+        "sq2xl_021_Construction.md"
+      ],
+      "expected_answers": [
+        "Construction"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57273cca7089",
+      "query": "Who normally manages a construction job?",
+      "gold_docs": [
+        "sq2xl_022_Construction.md"
+      ],
+      "expected_answers": [
+        "An architect",
+        "architect"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57273d8bf149",
+      "query": "What are the three sectors of construction?",
+      "gold_docs": [
+        "sq2xl_023_Construction.md"
+      ],
+      "expected_answers": [
+        "buildings, infrastructure and industrial"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57273e50dd62",
+      "query": "What is Engineering News-Record?",
+      "gold_docs": [
+        "sq2xl_024_Construction.md"
+      ],
+      "expected_answers": [
+        "a trade magazine for the construction industry",
+        "trade magazine for the construction industry"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a234eef82b0",
+      "query": "What involves limited production with a designated purchase?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a2350d582b0",
+      "query": "What is primarily and independent effort?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a2352f782b0",
+      "query": "What are buildings, stuctures and industrial?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a23548782b0",
+      "query": "What is a trade magazine for design industry?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5725c0f289a1",
+      "query": "What is a ctenophora?",
+      "gold_docs": [
+        "sq2xl_025_Ctenophora.md"
+      ],
+      "expected_answers": [
+        "phylum of animals that live in marine waters",
+        "a phylum of animals",
+        "comb jellies"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725c337271a",
+      "query": "How many species of Ctenophora have been validated?",
+      "gold_docs": [
+        "sq2xl_026_Ctenophora.md"
+      ],
+      "expected_answers": [
+        "100–150 species",
+        "100–150"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725c57a89a1",
+      "query": "What is unique about  a hermaphrodite?",
+      "gold_docs": [
+        "sq2xl_027_Ctenophora.md"
+      ],
+      "expected_answers": [
+        "can produce both eggs and sperm, meaning it can fertilize its own egg",
+        "it can fertilize its own egg",
+        "a single animal can produce both eggs and sperm"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725c6973864",
+      "query": "What does the Beroe eat?",
+      "gold_docs": [
+        "sq2xl_028_Ctenophora.md"
+      ],
+      "expected_answers": [
+        "other ctenophores",
+        "ctenophores"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a8349a2e607",
+      "query": "What are cnidarians commonly called?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a834af4e607",
+      "query": "How do rotifers act as when looking for a meal?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a834caae607",
+      "query": "How do plankton reproduce?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a834dbde607",
+      "query": "When are copepod populations abundant?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5727e6cbff5b",
+      "query": "What percentage of global assets does the richest 1% of people have?",
+      "gold_docs": [
+        "sq2xl_029_Economic_inequality.md"
+      ],
+      "expected_answers": [
+        "40%",
+        "40"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727e8424b86",
+      "query": "How many Americans are richer than more than half of all citizens?",
+      "gold_docs": [
+        "sq2xl_030_Economic_inequality.md"
+      ],
+      "expected_answers": [
+        "400"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727e9523acd",
+      "query": "What philosophy of thought  addresses wealth inequality?",
+      "gold_docs": [
+        "sq2xl_031_Economic_inequality.md"
+      ],
+      "expected_answers": [
+        "Neoclassical economics"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727ea45ff5b",
+      "query": "What pushes businesses to increase pressures on workers?",
+      "gold_docs": [
+        "sq2xl_032_Economic_inequality.md"
+      ],
+      "expected_answers": [
+        "reduce costs and maximize profits",
+        "substitution of capital equipment for labor",
+        "pressure to reduce costs and maximize profits"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad242e5d7d0",
+      "query": "What percentage of global assets does the richest 10% of people have?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad2434fd7d0",
+      "query": "How many Americans are richer than less than half of all citizens?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad243a7d7d0",
+      "query": "What philosophy of thought addresses wealth equality?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad2442bd7d0",
+      "query": "What pushes businesses to decrease pressures on workers?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5725b7f389a1",
+      "query": "What is European Union Law?",
+      "gold_docs": [
+        "sq2xl_033_European_Union_law.md"
+      ],
+      "expected_answers": [
+        "a body of treaties and legislation",
+        "a body of treaties and legislation, such as Regulations and Directives, which have direct effect or indirect effect on the laws of European Union member states",
+        "a body of treaties and legislation, such as Regulations and Directives"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725bbec271a",
+      "query": "Who applies European Union law?",
+      "gold_docs": [
+        "sq2xl_034_European_Union_law.md"
+      ],
+      "expected_answers": [
+        "courts of member states and the Court of Justice of the European Union",
+        "the courts of member states and the Court of Justice of the European Union"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725c743ec44",
+      "query": "What are the two primary constitutional sources of the European Union?",
+      "gold_docs": [
+        "sq2xl_035_European_Union_law.md"
+      ],
+      "expected_answers": [
+        "Treaty on European Union (TEU) and the Treaty on the Functioning of the European Union (TFEU)",
+        "the Treaty on European Union (TEU) and the Treaty on the Functioning of the European Union (TFEU)"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725ca4389a1",
+      "query": "Which treaty provides that the European Union law be applied to metropolitan territories of member states?",
+      "gold_docs": [
+        "sq2xl_036_European_Union_law.md"
+      ],
+      "expected_answers": [
+        "Treaty on European Union (TEU)"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad108f9645d",
+      "query": "What are the three sources of American Union Law?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad10e0f645d",
+      "query": "Who applies American Union law?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad10ece645d",
+      "query": "Who has a codified constitution?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad10f94645d",
+      "query": "What is not the primary law of the EU?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-573735e8c3c5",
+      "query": "What concept did philosophers in antiquity use to study simple machines?",
+      "gold_docs": [
+        "sq2xl_037_Force.md"
+      ],
+      "expected_answers": [
+        "force",
+        "the concept of force"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57373a9fc3c5",
+      "query": "What has partical physics made to describe sub-atomic forces?",
+      "gold_docs": [
+        "sq2xl_038_Force.md"
+      ],
+      "expected_answers": [
+        "Standard Model",
+        "a Standard Model"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57373d0cc3c5",
+      "query": "Who provided a philosophical discussion of force?",
+      "gold_docs": [
+        "sq2xl_039_Force.md"
+      ],
+      "expected_answers": [
+        "Aristotle"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57373f80c3c5",
+      "query": "When were the shortcomings of Aristotle's physics overcome?",
+      "gold_docs": [
+        "sq2xl_040_Force.md"
+      ],
+      "expected_answers": [
+        "17th century",
+        "the 17th century"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad25efad7d0",
+      "query": "Who used the concept of antiquity in the study of stationary and moving objects?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad25f82d7d0",
+      "query": "What can decelerate particles close to the speed of light?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad2605dd7d0",
+      "query": "Who provided a discussion on the concept of time as an integral part of Aristotelian cosmology?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad26103d7d0",
+      "query": "The shortcomings of Aristotelian physics would not be corrected until the 16th century work of whom?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5733cf61d058",
+      "query": "When was the French and Indian War?",
+      "gold_docs": [
+        "sq2xl_041_French_and_Indian_War.md"
+      ],
+      "expected_answers": [
+        "1754–1763"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5733cff84776",
+      "query": "Where was war fought?",
+      "gold_docs": [
+        "sq2xl_042_French_and_Indian_War.md"
+      ],
+      "expected_answers": [
+        "primarily along the frontiers between New France and the British colonies",
+        "between New France and the British colonies",
+        "frontiers between New France and the British colonies",
+        "along the frontiers",
+        "Virginia in the South to Nova Scotia in the North"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5733d13e4776",
+      "query": "When did colonial governors meet with General Edward Braddock about attack on the french?",
+      "gold_docs": [
+        "sq2xl_043_French_and_Indian_War.md"
+      ],
+      "expected_answers": [
+        "1755"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5733d249d058",
+      "query": "Who increased British military resources in colonies?",
+      "gold_docs": [
+        "sq2xl_044_French_and_Indian_War.md"
+      ],
+      "expected_answers": [
+        "William Pitt"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad3a01a604f",
+      "query": "When wasn't the French and Indian War?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3a076604f",
+      "query": "Where wasn't war fought?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3a16d604f",
+      "query": "When did colonial governors meet with General Edward Braddock about peace with the french?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3a1cd604f",
+      "query": "Who decreased British military resources in colonies?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5725ce4d3864",
+      "query": "Which city is the fifth-largest city in California?",
+      "gold_docs": [
+        "sq2xl_045_Fresno__California.md"
+      ],
+      "expected_answers": [
+        "Fresno"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725cfd0271a",
+      "query": "The Central Pacific Railroad established a station for its new line in what year?",
+      "gold_docs": [
+        "sq2xl_046_Fresno__California.md"
+      ],
+      "expected_answers": [
+        "1872"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725d183271a",
+      "query": "In 1940, what percentage of the population in Fresno was Asian?",
+      "gold_docs": [
+        "sq2xl_047_Fresno__California.md"
+      ],
+      "expected_answers": [
+        "2.7%"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725d34aec44",
+      "query": "What new product did Bank of America introduce in 1958?",
+      "gold_docs": [
+        "sq2xl_048_Fresno__California.md"
+      ],
+      "expected_answers": [
+        "BankAmericard"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a7b054521c2",
+      "query": "What is the population of Los Angeles?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a7b05cd21c2",
+      "query": "When was the Central Pacific Railroad founded?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a7b064b21c2",
+      "query": "What was the white population in 1942 in Fresno?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a7b070121c2",
+      "query": "What month did the BankAmericard creator resign?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-572657d9dd62",
+      "query": "An igneous rock is a rock that crystallizes from what?",
+      "gold_docs": [
+        "sq2xl_049_Geology.md"
+      ],
+      "expected_answers": [
+        "melt (magma and/or lava)",
+        "melt",
+        "rock crystallizes from melt (magma and/or lava)"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57265d087089",
+      "query": "What was the most important discovery that led to the understanding that Earth's lithosphere is separated into tectonic plates?",
+      "gold_docs": [
+        "sq2xl_050_Geology.md"
+      ],
+      "expected_answers": [
+        "seafloor spreading"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57265f605951",
+      "query": "What is the area called where two plates move apart?",
+      "gold_docs": [
+        "sq2xl_051_Geology.md"
+      ],
+      "expected_answers": [
+        "divergent boundaries"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57266193dd62",
+      "query": "What types of waves do seismologists use to image the interior of the Earth?",
+      "gold_docs": [
+        "sq2xl_052_Geology.md"
+      ],
+      "expected_answers": [
+        "seismic waves",
+        "seismic"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a57c667770d",
+      "query": "What are three types of crystallization?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a57ca90770d",
+      "query": "When was the most important discovery about thermal boundaries made?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a57cc97770d",
+      "query": "What did the theory regarding the San Andreas fault do?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a57cf7a770d",
+      "query": "What do seismologists use to map the Earth's crust?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5727aa413acd",
+      "query": "What individual is the school named after?",
+      "gold_docs": [
+        "sq2xl_053_Harvard_University.md"
+      ],
+      "expected_answers": [
+        "John Harvard"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727aeac3acd",
+      "query": "What is the worlds largest academic and private library system?",
+      "gold_docs": [
+        "sq2xl_054_Harvard_University.md"
+      ],
+      "expected_answers": [
+        "Harvard Library",
+        "Harvard"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727aec03acd",
+      "query": "What is the major US city that the is the university located?",
+      "gold_docs": [
+        "sq2xl_055_Harvard_University.md"
+      ],
+      "expected_answers": [
+        "Boston metropolitan area",
+        "Boston"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727afa82ca1",
+      "query": "In what year was the school formed?",
+      "gold_docs": [
+        "sq2xl_056_Harvard_University.md"
+      ],
+      "expected_answers": [
+        "1636"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a81ee4b3101",
+      "query": "What distinction does Radcliffe College have among universities?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a81f2843101",
+      "query": "What is the cost of living near Harvard?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a81f0f03101",
+      "query": "How much did it cost to build Harvard Stadium?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a81f84e3101",
+      "query": "What was the ship of John of London called?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-57105da9a58d",
+      "query": "Where was France's Huguenot population largely centered?",
+      "gold_docs": [
+        "sq2xl_057_Huguenot.md"
+      ],
+      "expected_answers": [
+        "the southern and central parts of France",
+        "southern and central parts of France,",
+        "about one-eighth"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57106185b654",
+      "query": "The term Huguenot was originally meant to confer?",
+      "gold_docs": [
+        "sq2xl_058_Huguenot.md"
+      ],
+      "expected_answers": [
+        "derision"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57106644b654",
+      "query": "What helped spread Protestantism in France?",
+      "gold_docs": [
+        "sq2xl_059_Huguenot.md"
+      ],
+      "expected_answers": [
+        "availability of the Bible in vernacular languages",
+        "the Bible in vernacular languages",
+        "The availability of the Bible in vernacular languages"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57106d2fb654",
+      "query": "What were the towns granted to the Huguenots in 1598 collectively called?",
+      "gold_docs": [
+        "sq2xl_060_Huguenot.md"
+      ],
+      "expected_answers": [
+        "villes de sûreté",
+        "\"villes de sûreté\""
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad23fded7d0",
+      "query": "When did the Huguenot movement start?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad241c7d7d0",
+      "query": "In what year was Swiss politician Besancon Hugues born?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad243abd7d0",
+      "query": "In what year did the Protestant Reformation arrive in France?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad24a2ad7d0",
+      "query": "What was the result in Montpellier of the Edict of Ales in 1629?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5728eff82ca1",
+      "query": "The immune system protects organisms against what?",
+      "gold_docs": [
+        "sq2xl_061_Immune_system.md"
+      ],
+      "expected_answers": [
+        "disease"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5728f2e26aef",
+      "query": "What happens when the immune system less active than normal?",
+      "gold_docs": [
+        "sq2xl_062_Immune_system.md"
+      ],
+      "expected_answers": [
+        "Immunodeficiency",
+        "Immunodeficiency occurs"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5728f3724b86",
+      "query": "Who won the Nobel Prize in 1905?",
+      "gold_docs": [
+        "sq2xl_063_Immune_system.md"
+      ],
+      "expected_answers": [
+        "Robert Koch"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5728f6446aef",
+      "query": "What type of immune systems are found in all plants and animals?",
+      "gold_docs": [
+        "sq2xl_064_Immune_system.md"
+      ],
+      "expected_answers": [
+        "Innate immune systems",
+        "Innate"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad49c34ba00",
+      "query": "What is the system of many biological structures and processes that protect an organism from cold?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad49faaba00",
+      "query": "What is not caused by disorders of the immune system?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad4a049ba00",
+      "query": "What is a science that examines the structure and function of the brain?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad4a110ba00",
+      "query": "What exposes organisms to infection?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-573060b48ab7",
+      "query": "The word imperialism has it's origins in which ancient language?",
+      "gold_docs": [
+        "sq2xl_065_Imperialism.md"
+      ],
+      "expected_answers": [
+        "Latin"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-573062662461",
+      "query": "Imperialism extends a country's power and what?",
+      "gold_docs": [
+        "sq2xl_066_Imperialism.md"
+      ],
+      "expected_answers": [
+        "influence"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57306797396d",
+      "query": "A forced trade agreement between two countries would be an example of what?",
+      "gold_docs": [
+        "sq2xl_067_Imperialism.md"
+      ],
+      "expected_answers": [
+        "\"informal\" imperialism",
+        "Informal rule",
+        "informal\" imperialism",
+        "imperialism"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-573081c2069b",
+      "query": "The amount of land a country controls is its greatest what?",
+      "gold_docs": [
+        "sq2xl_068_Imperialism.md"
+      ],
+      "expected_answers": [
+        "distinction"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5acff36377cf",
+      "query": "The word imperialism has it's origins in which modern language?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5acff3b377cf",
+      "query": "Imperialism does not extend a country's power and what?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5acff4b177cf",
+      "query": "A forced trade agreement between two countries is not an example of what?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5acff55577cf",
+      "query": "The amount of land a country controls is its worst what?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-57293b843f37",
+      "query": "What organization is the IPCC a part of?",
+      "gold_docs": [
+        "sq2xl_069_Intergovernmental_Pane.md"
+      ],
+      "expected_answers": [
+        "the United Nations"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57293bc91d04",
+      "query": "Who is the chair of the IPCC?",
+      "gold_docs": [
+        "sq2xl_070_Intergovernmental_Pane.md"
+      ],
+      "expected_answers": [
+        "Hoesung Lee"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57293c246aef",
+      "query": "Who is on the IPCC Panel?",
+      "gold_docs": [
+        "sq2xl_071_Intergovernmental_Pane.md"
+      ],
+      "expected_answers": [
+        "representatives appointed by governments and organizations"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57293ca73f37",
+      "query": "When was the IPCC Trust Fund founded?",
+      "gold_docs": [
+        "sq2xl_072_Intergovernmental_Pane.md"
+      ],
+      "expected_answers": [
+        "1989"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a3e2a953787",
+      "query": "What is the intergovernmental body under the control of the United States?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a3e2ba43787",
+      "query": "Who is the President of the IPCC?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a3e2dc03787",
+      "query": "Which non-governmental groups are participants of the plenary sessions?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a3e2f073787",
+      "query": "To what trust does the IPCC give funding?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-572ff626947a",
+      "query": "What is an Islamic revival movement?",
+      "gold_docs": [
+        "sq2xl_073_Islamism.md"
+      ],
+      "expected_answers": [
+        "Islamism"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572ff760b2c2",
+      "query": "What process do moderate and reformist Islamists work within the boundaries of?",
+      "gold_docs": [
+        "sq2xl_074_Islamism.md"
+      ],
+      "expected_answers": [
+        "democratic",
+        "democratic process"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572ff86004bc",
+      "query": "What exists between fundamentalist Islamism and reformist Islamism?",
+      "gold_docs": [
+        "sq2xl_075_Islamism.md"
+      ],
+      "expected_answers": [
+        "major division",
+        "division"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572ff932a23a",
+      "query": "What type of role that Islamism seeks makes it a somewhat controversial concept?",
+      "gold_docs": [
+        "sq2xl_076_Islamism.md"
+      ],
+      "expected_answers": [
+        "political"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5acfe40a77cf",
+      "query": "What is a non-Islamic revival movement?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5acfe5ce77cf",
+      "query": "What process do moderate and reformist Islamists not work within the boundaries of?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5acfe69177cf",
+      "query": "What exists between fundamentalist Islamism and non-reformist Islamism?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5acfe6eb77cf",
+      "query": "What type of role that Islamism seeks makes it not a controversial concept?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5727c94bff5b",
+      "query": "Which Florida city has the biggest population?",
+      "gold_docs": [
+        "sq2xl_077_Jacksonville__Florida.md"
+      ],
+      "expected_answers": [
+        "Jacksonville"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727cb4b2ca1",
+      "query": "What river runs alongside Jacksonville?",
+      "gold_docs": [
+        "sq2xl_078_Jacksonville__Florida.md"
+      ],
+      "expected_answers": [
+        "St. Johns",
+        "St. Johns River"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727cd7dff5b",
+      "query": "What is the ranking of the military forces in Jacksonville?",
+      "gold_docs": [
+        "sq2xl_079_Jacksonville__Florida.md"
+      ],
+      "expected_answers": [
+        "third largest",
+        "third largest military presence"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57280e1aff5b",
+      "query": "The area where Jacksonville currently sits has been inhabited for how many years?",
+      "gold_docs": [
+        "sq2xl_080_Jacksonville__Florida.md"
+      ],
+      "expected_answers": [
+        "thousands",
+        "thousands of years"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a1c539bb4fb",
+      "query": "Which Florida city has a smallest population?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a1c55b4b4fb",
+      "query": "What cities 340 km from Jacksonville?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a1c60f0b4fb",
+      "query": "What has made Jacksonville a major military and civilian court since the 1900s?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a1c6968b4fb",
+      "query": "What area remained uninhabited for thousands of years?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-56ddde6b9a69",
+      "query": "In what country is Normandy located?",
+      "gold_docs": [
+        "sq2xl_081_Normans.md"
+      ],
+      "expected_answers": [
+        "France"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-56dddf4066d3",
+      "query": "Who was the duke in the battle of Hastings?",
+      "gold_docs": [
+        "sq2xl_082_Normans.md"
+      ],
+      "expected_answers": [
+        "William the Conqueror"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-56dde0379a69",
+      "query": "What is the original meaning of the word Norman?",
+      "gold_docs": [
+        "sq2xl_083_Normans.md"
+      ],
+      "expected_answers": [
+        "Viking",
+        "Norseman, Viking"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-56dde0ba66d3",
+      "query": "When was the Duchy of Normandy founded?",
+      "gold_docs": [
+        "sq2xl_084_Normans.md"
+      ],
+      "expected_answers": [
+        "911"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad39d53604f",
+      "query": "Who gave their name to Normandy in the 1000's and 1100's",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3a266604f",
+      "query": "What type of major impact did the Norman dynasty have on modern Europe?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3ab70604f",
+      "query": "What name comes from the English words Normans/Normanz?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3ad61604f",
+      "query": "when did Nors encampments ivolve into destructive incursions?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-571a484210f8",
+      "query": "The atomic number of the periodic table for oxygen?",
+      "gold_docs": [
+        "sq2xl_085_Oxygen.md"
+      ],
+      "expected_answers": [
+        "8"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-571a49de4faf",
+      "query": "Oxygen is released in cellular respiration by?",
+      "gold_docs": [
+        "sq2xl_086_Oxygen.md"
+      ],
+      "expected_answers": [
+        "photosynthesis"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-571a4b0f10f8",
+      "query": "Who proved that air is necessary for combustion?",
+      "gold_docs": [
+        "sq2xl_087_Oxygen.md"
+      ],
+      "expected_answers": [
+        "Robert Boyle",
+        "Boyle"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-571a4d1a4faf",
+      "query": "\"An Account of Further Discoveries in Air\" was published by who in 1775?",
+      "gold_docs": [
+        "sq2xl_088_Oxygen.md"
+      ],
+      "expected_answers": [
+        "Joseph Priestley",
+        "Priestley"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad21646d7d0",
+      "query": "What element has an atomic symbol of O?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad21e1ad7d0",
+      "query": "What are examples of organic proteins?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad22a95d7d0",
+      "query": "What did John Mayow prove that air is necessary for?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad22cd0d7d0",
+      "query": "Who conducted an experiment on August 4, 1774?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5725d34089a1",
+      "query": "What did Paul Baran develop",
+      "gold_docs": [
+        "sq2xl_089_Packet_switching.md"
+      ],
+      "expected_answers": [
+        "Paul Baran developed the concept Distributed Adaptive Message Block Switching",
+        "the concept Distributed Adaptive Message Block Switching",
+        "Distributed Adaptive Message Block Switching"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5725d52f89a1",
+      "query": "Packet Switching contrast with what other principal",
+      "gold_docs": [
+        "sq2xl_090_Packet_switching.md"
+      ],
+      "expected_answers": [
+        "circuit switching"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5726219489a1",
+      "query": "In cases of shared physical medium how are they delivered",
+      "gold_docs": [
+        "sq2xl_091_Packet_switching.md"
+      ],
+      "expected_answers": [
+        "the packets may be delivered according to a multiple access scheme",
+        "according to a multiple access scheme",
+        "multiple access scheme"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572624953864",
+      "query": "What did Baran develop during research at RAND",
+      "gold_docs": [
+        "sq2xl_092_Packet_switching.md"
+      ],
+      "expected_answers": [
+        "the concept of distributed adaptive message block switching",
+        "concept of distributed adaptive message block switching"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a5504e1134f",
+      "query": "In the late 1950s what concept was developed?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a55068b134f",
+      "query": "What is Circuit Switching?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a5507df134f",
+      "query": "What kind of communication can be implemented?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a5508f5134f",
+      "query": "What was developed in the summer of 1961?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5726d8bd7089",
+      "query": "What word is the word pharmacy taken from?",
+      "gold_docs": [
+        "sq2xl_093_Pharmacy.md"
+      ],
+      "expected_answers": [
+        "its root word pharma",
+        "pharma"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5726d9935951",
+      "query": "What type of professionals are pharmacists?",
+      "gold_docs": [
+        "sq2xl_094_Pharmacy.md"
+      ],
+      "expected_answers": [
+        "healthcare professionals",
+        "healthcare",
+        "healthcare professionals with specialised education"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5726da89dd62",
+      "query": "Who oversees a Pharmacy Technician in the UK?",
+      "gold_docs": [
+        "sq2xl_095_Pharmacy.md"
+      ],
+      "expected_answers": [
+        "other senior pharmacy technicians",
+        "senior pharmacy technicians"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5726db5add62",
+      "query": "Who was a man studying medicinal applicants of plants in Ancient Greece?",
+      "gold_docs": [
+        "sq2xl_096_Pharmacy.md"
+      ],
+      "expected_answers": [
+        "Diocles of Carystus"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a6cb5c14eec",
+      "query": "What did pharma not sell?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a6cb66c4eec",
+      "query": "What type of professionals do pharmacists lack?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a6cb7ce4eec",
+      "query": "Who is not required to oversee a Pharmacy Technician in the UK?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a6cb89e4eec",
+      "query": "Who is a man studying medicinal applicants of plants in Modern Greece?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-57296d571d04",
+      "query": "What is the only divisor besides 1 that a prime number can have?",
+      "gold_docs": [
+        "sq2xl_097_Prime_number.md"
+      ],
+      "expected_answers": [
+        "itself"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57296f293f37",
+      "query": "What is the name of the property that designates a number as being prime or not?",
+      "gold_docs": [
+        "sq2xl_098_Prime_number.md"
+      ],
+      "expected_answers": [
+        "primality"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572970c11d04",
+      "query": "How many prime numbers exist?",
+      "gold_docs": [
+        "sq2xl_099_Prime_number.md"
+      ],
+      "expected_answers": [
+        "infinitely many",
+        "infinitely"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5729727baf94",
+      "query": "What is the name of the supposition that any number larger than 2 can be represented as the sum of two primes?",
+      "gold_docs": [
+        "sq2xl_100_Prime_number.md"
+      ],
+      "expected_answers": [
+        "Goldbach's conjecture"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a89117e19b9",
+      "query": "What is the only divisor besides 1 that a product can have?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a89128d3b25",
+      "query": "What is the name of the property that designates a number as being efficient or not?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a8913713b25",
+      "query": "How many chosen numbers exist?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a89150d3b25",
+      "query": "What is the name of the supposition that any number larger than 1 can be represented as the sum of two primes?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-572746addd62",
+      "query": "Along with non-governmental and nonstate schools, what is another name for private schools?",
+      "gold_docs": [
+        "sq2xl_101_Private_school.md"
+      ],
+      "expected_answers": [
+        "independent",
+        "independent schools"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572747127089",
+      "query": "What is the yearly cost of some notable prep schools in New England?",
+      "gold_docs": [
+        "sq2xl_102_Private_school.md"
+      ],
+      "expected_answers": [
+        "$45,000",
+        "more than $45,000"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727478cf149",
+      "query": "What is another term for year 12 of education?",
+      "gold_docs": [
+        "sq2xl_103_Private_school.md"
+      ],
+      "expected_answers": [
+        "lower sixth"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5727482bf149",
+      "query": "What religion's schools does the term 'parochial schools' generally refer to?",
+      "gold_docs": [
+        "sq2xl_104_Private_school.md"
+      ],
+      "expected_answers": [
+        "Roman Catholic"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a6787d4f038",
+      "query": "What is another name for a public school?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a678908f038",
+      "query": "How much does it cost yearly to go to a UK university?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a678aa6f038",
+      "query": "What is another term used for library?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a678dcef038",
+      "query": "What category are schools put into that maintain a line between academics and religion?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-572f5533a23a",
+      "query": "Where does the Rhine empty?",
+      "gold_docs": [
+        "sq2xl_105_Rhine.md"
+      ],
+      "expected_answers": [
+        "North Sea",
+        "the North Sea in the Netherlands"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572f55e8a23a",
+      "query": "Where does the name Rhine derive from?",
+      "gold_docs": [
+        "sq2xl_106_Rhine.md"
+      ],
+      "expected_answers": [
+        "Gaulish name Rēnos",
+        "Rēnos",
+        "the Gaulish name Rēnos"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572f567cb2c2",
+      "query": "What is the conventional method to measure the Rhine?",
+      "gold_docs": [
+        "sq2xl_107_Rhine.md"
+      ],
+      "expected_answers": [
+        "Rhine-kilometers",
+        "\"Rhine-kilometers\""
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572f5703a23a",
+      "query": "Near Chur, which direction does the Rhine turn?",
+      "gold_docs": [
+        "sq2xl_108_Rhine.md"
+      ],
+      "expected_answers": [
+        "north"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad25e17d7d0",
+      "query": "What is the smallest nation that the Rhine runs through?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad262fbd7d0",
+      "query": "Where are the variant forms of the name of the Rhine in ancient languages derived from?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad2649ad7d0",
+      "query": "What is the length of the Old Rhine Bridge at Constance?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad2660dd7d0",
+      "query": "Where does the Rhine make a distinctive turn to the south?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-572fac17947a",
+      "query": "When was the current parliament of Scotland convened?",
+      "gold_docs": [
+        "sq2xl_109_Scottish_Parliament.md"
+      ],
+      "expected_answers": [
+        "Following a referendum in 1997",
+        "1998"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572facb0a23a",
+      "query": "What remained an important issue in Scottish national identity for many years?",
+      "gold_docs": [
+        "sq2xl_110_Scottish_Parliament.md"
+      ],
+      "expected_answers": [
+        "lack of a Parliament of Scotland",
+        "the lack of a Parliament of Scotland"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572fad30a23a",
+      "query": "Which sea was oil discovered in?",
+      "gold_docs": [
+        "sq2xl_111_Scottish_Parliament.md"
+      ],
+      "expected_answers": [
+        "North",
+        "North Sea",
+        "the North Sea"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-572fadcbb2c2",
+      "query": "Where was an elected assembly to be set up, under the terms of the Scotland Act of 1978?",
+      "gold_docs": [
+        "sq2xl_112_Scottish_Parliament.md"
+      ],
+      "expected_answers": [
+        "Edinburgh"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad0213377cf",
+      "query": "What act convened the old parliament of Scotland?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad0225377cf",
+      "query": "What was not considered an important element in Scottish national identity?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad0247477cf",
+      "query": "Discovery of gas in the North Sea resulted in what?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad025df77cf",
+      "query": "51.6% was not in favor of what?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-57092322efce",
+      "query": "What company was formed by the merger of Sky Television and British Satellite Broadcasting?",
+      "gold_docs": [
+        "sq2xl_113_Sky__United_Kingdom.md"
+      ],
+      "expected_answers": [
+        "BSkyB"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57094a79efce",
+      "query": "What year was Setanta Sports awarded Primeier Leage rights to broadcast?",
+      "gold_docs": [
+        "sq2xl_114_Sky__United_Kingdom.md"
+      ],
+      "expected_answers": [
+        "2006"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57094b4f9928",
+      "query": "What consortium was BSkyB excluded from?",
+      "gold_docs": [
+        "sq2xl_115_Sky__United_Kingdom.md"
+      ],
+      "expected_answers": [
+        "ONdigital"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-57094ca7efce",
+      "query": "What service did BSkyB chare additional subscription fees for?",
+      "gold_docs": [
+        "sq2xl_116_Sky__United_Kingdom.md"
+      ],
+      "expected_answers": [
+        "Sky+ PVR"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5a2c08aebfd0",
+      "query": "What company was angry about the merger of Sky Television and British Satellite Broadcasting?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a2c0c2fbfd0",
+      "query": "Which company had a short legal battle with the European Commission?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a2c14b4bfd0",
+      "query": "What consortium was BSkyB included with?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5a2c16e3bfd0",
+      "query": "What service did BSkyB give away for free unconditionally?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5705e26d75f0",
+      "query": "What is Southern California often abbreviated as?",
+      "gold_docs": [
+        "sq2xl_117_Southern_California.md"
+      ],
+      "expected_answers": [
+        "SoCal"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5705e33f52bb",
+      "query": "What is the name of the region that is not defined by the eight or 10 county definitions?",
+      "gold_docs": [
+        "sq2xl_118_Southern_California.md"
+      ],
+      "expected_answers": [
+        "Southern California Megaregion",
+        "the greater Southern California Megaregion"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5705e3f252bb",
+      "query": "Which coastline does Southern California touch?",
+      "gold_docs": [
+        "sq2xl_119_Southern_California.md"
+      ],
+      "expected_answers": [
+        "Pacific"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5705e4fe75f0",
+      "query": "What is the name of the water body that is found to the east?",
+      "gold_docs": [
+        "sq2xl_120_Southern_California.md"
+      ],
+      "expected_answers": [
+        "Colorado River",
+        "the Colorado River"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad0178577cf",
+      "query": "What counties does the more extensive eight county definition of SoCal include?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad0185a77cf",
+      "query": "What is one of the 10 megaregions in the United States?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad01a6277cf",
+      "query": "What percent of California's 22 million people live in southern California?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad01c8877cf",
+      "query": "What desert is to the south near Arizona?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-57112686b654",
+      "query": "Along with geothermal and nuclear, what is a notable non-combustion heat source?",
+      "gold_docs": [
+        "sq2xl_121_Steam_engine.md"
+      ],
+      "expected_answers": [
+        "solar",
+        "solar power",
+        "solar power, nuclear power or geothermal energy"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-571126dfa58d",
+      "query": "What was the first true engine that was commercially successful?",
+      "gold_docs": [
+        "sq2xl_122_Steam_engine.md"
+      ],
+      "expected_answers": [
+        "atmospheric engine",
+        "the atmospheric engine"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-571127a5a58d",
+      "query": "In what country was a full-scale working railway steam locomotive first invented?",
+      "gold_docs": [
+        "sq2xl_123_Steam_engine.md"
+      ],
+      "expected_answers": [
+        "United Kingdom"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-571135b8a58d",
+      "query": "What device is used to recycle the boiler water in most steam engines?",
+      "gold_docs": [
+        "sq2xl_124_Steam_engine.md"
+      ],
+      "expected_answers": [
+        "water pump"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5ad3bd8f604f",
+      "query": "Along with geothermal and nuclear, what is a notable combustion heat source?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3c637604f",
+      "query": "What was the first true vacuum that was commercially successful?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3cd43604f",
+      "query": "In what country was a full-scale working railway steam centre first invented?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-5ad3e83e604f",
+      "query": "What device is used to recycle the boiler water in most jet engines?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "sq2xl-57283c464b86",
+      "query": "What kind of university is the University of Chicago?",
+      "gold_docs": [
+        "sq2xl_125_University_of_Chicago.md"
+      ],
+      "expected_answers": [
+        "a private research university",
+        "private research",
+        "private research university"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "sq2xl-5acf774877cf",
+      "query": "The city of Pritzker is home to which University?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

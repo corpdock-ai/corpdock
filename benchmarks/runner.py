@@ -6,6 +6,7 @@ CorpDock 内置统一基准评测引擎 (benchmarks/runner.py)
 - 每次评测自动写入 CorpDock PostgreSQL (POST /api/v1/benchmarks/runs)，支持随时通过 compare.py 或 Web UI 做历史 A/B 对比
 """
 import argparse
+import concurrent.futures
 import json
 import mimetypes
 import os
@@ -386,48 +387,54 @@ def run_suite(
     }
 
     try:
-        # 2. Ingest all documents (text markdown OR binary local PDFs)
-        for doc in ds.get("documents", []):
-            if doc.get("file_path"):
-                fp = ROOT / doc["file_path"]
-                if not fp.exists():
-                    raise RuntimeError(f"缺少 PDF 测试文件 {fp}，请先运行: python3 benchmarks/download_complex_pdfs.py")
-                st_u, ures = client.upload_file(kb_id, fp, doc.get("filename") or fp.name, timeout=480)
-                if st_u in (200, 201):
-                    ingest_stats["docs_ok"] += 1
-                    ingest_stats["total_chunks"] += int(ures.get("chunk_count") or ures.get("chunks") or 0)
-                    img_cnt = ures.get("images_count") if ures.get("images_count") is not None else ures.get("images", 0)
-                    ingest_stats["parser_traces"].append({
-                        "filename": doc.get("filename") or fp.name,
-                        "parser_used": ures.get("parser_used") or "",
-                        "parser_trace": ures.get("parser_trace") or {},
-                        "chunk_count": ures.get("chunk_count") or 0,
-                        "image_count": img_cnt,
-                        "size_kb": round(fp.stat().st_size / 1024, 1),
-                    })
-                    print(
-                        f"  + PDF {fp.name} ({fp.stat().st_size/1024:.0f}KB) -> "
-                        f"chunks={ures.get('chunk_count', '?')} images={img_cnt} "
-                        f"parser={ures.get('parser_used', '?')}"
-                    )
-                else:
-                    ingest_stats["docs_failed"] += 1
-                    ingest_stats["parser_traces"].append({
-                        "filename": doc.get("filename") or fp.name,
-                        "error": str(ures)[:300],
-                    })
-                    print(f"  ! PDF FAILED {fp.name}: HTTP {st_u} {str(ures)[:200]}")
+        # 2. Ingest all documents (PDFs sequentially for bounded DocReader RAM; text docs 6-way concurrent for 5x XL speedup!)
+        pdf_docs = [d for d in ds.get("documents", []) if d.get("file_path")]
+        text_docs = [d for d in ds.get("documents", []) if not d.get("file_path")]
+        for doc in pdf_docs:
+            fp = ROOT / doc["file_path"]
+            if not fp.exists():
+                raise RuntimeError(f"缺少 PDF 测试文件 {fp}，请先运行: python3 benchmarks/download_complex_pdfs.py")
+            st_u, ures = client.upload_file(kb_id, fp, doc.get("filename") or fp.name, timeout=480)
+            if st_u in (200, 201):
+                ingest_stats["docs_ok"] += 1
+                ingest_stats["total_chunks"] += int(ures.get("chunk_count") or ures.get("chunks") or 0)
+                img_cnt = ures.get("images_count") if ures.get("images_count") is not None else ures.get("images", 0)
+                ingest_stats["parser_traces"].append({
+                    "filename": doc.get("filename") or fp.name,
+                    "parser_used": ures.get("parser_used") or "",
+                    "parser_trace": ures.get("parser_trace") or {},
+                    "chunk_count": ures.get("chunk_count") or 0,
+                    "image_count": img_cnt,
+                    "size_kb": round(fp.stat().st_size / 1024, 1),
+                })
+                print(
+                    f"  + PDF {fp.name} ({fp.stat().st_size/1024:.0f}KB) -> "
+                    f"chunks={ures.get('chunk_count', '?')} images={img_cnt} "
+                    f"parser={ures.get('parser_used', '?')}"
+                )
             else:
-                st_u, ures = client.req_json("POST", f"/api/v1/knowledge-bases/{kb_id}/documents", {
+                ingest_stats["docs_failed"] += 1
+                ingest_stats["parser_traces"].append({
+                    "filename": doc.get("filename") or fp.name,
+                    "error": str(ures)[:300],
+                })
+                print(f"  ! PDF FAILED {fp.name}: HTTP {st_u} {str(ures)[:200]}")
+
+        if text_docs:
+            def _ingest_text(doc):
+                return doc["filename"], client.req_json("POST", f"/api/v1/knowledge-bases/{kb_id}/documents", {
                     "filename": doc["filename"],
                     "content": doc["content"],
                 })
-                if st_u in (200, 201):
-                    ingest_stats["docs_ok"] += 1
-                    ingest_stats["total_chunks"] += int(ures.get("chunk_count") or ures.get("chunks") or 0)
-                else:
-                    ingest_stats["docs_failed"] += 1
-                    print(f"  ! Doc FAILED {doc['filename']}: HTTP {st_u} {str(ures)[:180]}")
+            workers = min(6, len(text_docs))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+                for fname, (st_u, ures) in ex.map(_ingest_text, text_docs):
+                    if st_u in (200, 201):
+                        ingest_stats["docs_ok"] += 1
+                        ingest_stats["total_chunks"] += int(ures.get("chunk_count") or ures.get("chunks") or 0)
+                    else:
+                        ingest_stats["docs_failed"] += 1
+                        print(f"  ! Doc FAILED {fname}: HTTP {st_u} {str(ures)[:180]}")
 
         ingest_ms = int((time.time() - t_ingest) * 1000)
 
@@ -467,22 +474,44 @@ def run_suite(
         refusal_total = 0
         refusal_ok = 0
 
+        # Pre-fetch searches concurrently (4-way) in retrieval mode for 4x faster XL benchmarking!
+        prefetched_search = {}
+        if mode == "retrieval" and len(cases) > 8:
+            def _do_search(item):
+                i_idx, c_obj = item
+                t0 = time.time()
+                st_s, sres = client.req_json("POST", "/api/v1/knowledge-bases/search", {
+                    "query": c_obj["query"],
+                    "kb_ids": [kb_id],
+                    "top_k": top_k,
+                    "retrieval_mode": retrieval_mode,
+                    "rerank_mode": rerank_mode,
+                    "use_rerank": rerank_mode != "off",
+                })
+                return i_idx, st_s, sres, int((time.time() - t0) * 1000)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                for i_idx, st_s, sres, q_ms in ex.map(_do_search, enumerate(cases, 1)):
+                    prefetched_search[i_idx] = (st_s, sres, q_ms)
+
         for idx, c in enumerate(cases, 1):
             query = c["query"]
             gold_docs = c.get("gold_docs") or []
             expected = c.get("expected_answers") or []
             answerable = c.get("answerable", True)
 
-            t_q = time.time()
-            st_s, sres = client.req_json("POST", "/api/v1/knowledge-bases/search", {
-                "query": query,
-                "kb_ids": [kb_id],
-                "top_k": top_k,
-                "retrieval_mode": retrieval_mode,
-                "rerank_mode": rerank_mode,
-                "use_rerank": rerank_mode != "off",
-            })
-            q_ms = int((time.time() - t_q) * 1000)
+            if idx in prefetched_search:
+                st_s, sres, q_ms = prefetched_search[idx]
+            else:
+                t_q = time.time()
+                st_s, sres = client.req_json("POST", "/api/v1/knowledge-bases/search", {
+                    "query": query,
+                    "kb_ids": [kb_id],
+                    "top_k": top_k,
+                    "retrieval_mode": retrieval_mode,
+                    "rerank_mode": rerank_mode,
+                    "use_rerank": rerank_mode != "off",
+                })
+                q_ms = int((time.time() - t_q) * 1000)
             items = (sres.get("items") or []) if st_s == 200 else []
 
             # Compute retrieval Recall@K & MRR

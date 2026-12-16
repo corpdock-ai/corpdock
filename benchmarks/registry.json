@@ -482,6 +482,126 @@
       "core": true,
       "source": "https://arxiv.org/abs/2310.11511 + https://arxiv.org/abs/2401.18059",
       "notes": "2 份 ICLR 2024 顶会经典 RAG 论文公开 PDF（Self-RAG 30页 + RAPTOR 23页），重点检验反思 Token 表格、UMAP/GMM/BIC 算法参数与多数据集对比大表"
+    },
+    {
+      "id": "cmrc2018_zh_xl",
+      "name": "CMRC2018-XL 大规模中文阅读理解基准 (248 题 / 125 篇)",
+      "category": "rag_zh_xl",
+      "language": "zh",
+      "bundled": true,
+      "path": "datasets/cmrc2018_zh_xl.json",
+      "cases": 248,
+      "core": true,
+      "source": "https://huggingface.co/datasets/hfl/cmrc2018 (validation)",
+      "notes": "10 倍量级中文阅读理解基准，压测百文档级中文语义向量召回与精排稳定性"
+    },
+    {
+      "id": "squad_v2_refusal_xl",
+      "name": "SQuAD 2.0-XL 大规模跨主题防幻觉拒答基准 (250 题 / 125 篇)",
+      "category": "hallucination_xl",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/squad_v2_refusal_xl.json",
+      "cases": 250,
+      "core": true,
+      "source": "https://huggingface.co/datasets/rajpurkar/squad_v2 (validation)",
+      "notes": "12.5 倍量级跨主题防幻觉拒答基准（125 可答 + 125 不可答，分散覆盖全部 35 个独立主题）"
+    },
+    {
+      "id": "pubmedqa_bio_xl",
+      "name": "PubMedQA-XL 大规模临床循证医学基准 (200 篇 / 200 题)",
+      "category": "rag_biomedical_xl",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/pubmedqa_bio_xl.json",
+      "cases": 200,
+      "core": true,
+      "source": "https://huggingface.co/datasets/qiaojin/PubMedQA (pqa_labeled)",
+      "notes": "10 倍量级生物医学循证基准（200 篇真实 PubMed 临床研究摘要与 Yes/No/Maybe 结论）"
+    },
+    {
+      "id": "scifact_ir_xl",
+      "name": "BEIR / MTEB SciFact-XL 科学文献事实检索基准 (200 题 / 337 篇)",
+      "category": "rag_scientific_xl",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/scifact_ir_xl.json",
+      "cases": 200,
+      "core": true,
+      "source": "https://huggingface.co/datasets/mteb/scifact (BEIR test split)",
+      "notes": "权威 BEIR/MTEB SciFact 科学论文证据检索评测集（含 150 篇硬干扰负例）"
+    },
+    {
+      "id": "financebench_full_150_xl",
+      "name": "PatronusAI FinanceBench 官方全集 (150 题 / 84 份美股财报)",
+      "category": "rag_financial_xl",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/financebench_full_150_xl.json",
+      "cases": 150,
+      "core": true,
+      "source": "https://huggingface.co/datasets/PatronusAI/financebench (150 full set)",
+      "notes": "完整收录 PatronusAI FinanceBench 官方全部 150 道美股 SEC 财报计算与抽取题"
+    },
+    {
+      "id": "convfinqa_xl",
+      "name": "ConvFinQA-XL S&P 500 财务报表数值推理基准 (200 题 / 100 篇)",
+      "category": "rag_financial_xl",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/convfinqa_xl.json",
+      "cases": 200,
+      "core": true,
+      "source": "https://huggingface.co/datasets/FinGPT/fingpt-convfinqa (test split)",
+      "notes": "200 道真实 S&P 500 上市公司年报表格与附注数值计算题"
+    },
+    {
+      "id": "hotpotqa_multihop_xl",
+      "name": "HotpotQA-XL 大规模跨文档多跳推理基准 (200 题 / 499 篇)",
+      "category": "multihop_xl",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/hotpotqa_multihop_xl.json",
+      "cases": 200,
+      "core": true,
+      "source": "https://huggingface.co/datasets/hotpotqa/hotpot_qa (distractor validation)",
+      "notes": "10 倍量级 HotpotQA 跨文档多跳基准（近 500 篇混合维基文档与干扰项）"
+    },
+    {
+      "id": "twowiki_multihop_xl",
+      "name": "2WikiMultiHopQA-XL 大规模严格可溯源多跳基准 (200 题 / 468 篇)",
+      "category": "multihop_xl",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/twowiki_multihop_xl.json",
+      "cases": 200,
+      "core": true,
+      "source": "https://huggingface.co/datasets/framolfese/2WikiMultihopQA (validation)",
+      "notes": "10 倍量级 2WikiMultiHopQA 跨文档多跳基准（200 道 100% 原文可证题 / 468 篇）"
+    },
+    {
+      "id": "enterprise_haystack_500_xl",
+      "name": "企业级 500 文档大海捞针与高并发规模压测集 (500 篇 / 200 题)",
+      "category": "rag_scale_xl",
+      "language": "zh",
+      "bundled": true,
+      "path": "datasets/enterprise_haystack_500_xl.json",
+      "cases": 200,
+      "core": true,
+      "source": "CorpDock 500-Document Enterprise Haystack Scale Stress Benchmark",
+      "notes": "500 份 10 部门混合企业档案 + 200 道精确捞针/版本覆盖/跨文档两跳/严格拒答题"
+    },
+    {
+      "id": "bilingual_mixed_300_xl",
+      "name": "中英混排异构知识库大规模综合基准 (300 篇 / 300 题)",
+      "category": "rag_bilingual_xl",
+      "language": "zh+en",
+      "bundled": true,
+      "path": "datasets/bilingual_mixed_300_xl.json",
+      "cases": 300,
+      "core": true,
+      "source": "hfl/cmrc2018 + qiaojin/PubMedQA + PatronusAI/financebench",
+      "notes": "150 篇中文百科 + 100 篇英文医学 + 50 份英文美股年报混存同一知识库压测跨语种检索"
     }
   ]
 }
