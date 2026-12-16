@@ -359,7 +359,7 @@ export default function WikiBacklinkGraph({
         </svg>
 
         {hoveredNode && (
-          <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-2.5 rounded-lg border border-[#EAECEF] bg-white/95 px-3 py-2 text-[11px] shadow-xs">
+          <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-2.5 rounded-xl border border-black/[0.07] bg-white/95 px-4 py-2.5 text-[11px] shadow-xs">
             {hoveredNode.isBroken ? (
               <AlertCircle className="h-4 w-4 text-rose-500" />
             ) : hoveredNode.isOrphan ? (

@@ -463,7 +463,7 @@ export default function TracesPage({
     ]
 
     return (
-      <div className="flex h-full flex-col bg-[#F5F6F8]">
+      <div className="flex h-full flex-col bg-[#F7F8FA]">
         {contextHolder}
 
         {/* Crisp Detail Header: Clean Back + Trace ID + 1 Dropdown + Max 1 Primary Action */}
@@ -593,7 +593,7 @@ export default function TracesPage({
         {/* 2-Pane Waterfall + Inspector */}
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden p-5 lg:grid-cols-12">
           {/* Left: Span Tree & Waterfall */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-[#EAECEF] bg-white lg:col-span-7">
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-black/[0.07] bg-white lg:col-span-7">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0F1F3] px-4 py-2.5">
               <Space size={8}>
                 <span className="text-xs font-semibold text-[#1F2329]">调用链路瀑布图 (Trace Waterfall)</span>
@@ -708,7 +708,7 @@ export default function TracesPage({
           </div>
 
           {/* Right: Span Detail Inspector */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-[#EAECEF] bg-white lg:col-span-5">
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-black/[0.07] bg-white lg:col-span-5">
             <div className="flex items-center justify-between gap-2 border-b border-[#F0F1F3] px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-2">
                 {selectedSpan ? (
@@ -982,7 +982,7 @@ export default function TracesPage({
 
   // ==================== LIST VIEW (TRACE / SESSION) ====================
   const hasAdvancedActive = Boolean(
-    userId || sessionId || traceId || feedbackFilter || slowOnly || hitlOnly || subagentOnly || compactionOnly,
+    channelFilter || userId || sessionId || traceId || feedbackFilter || slowOnly || hitlOnly || subagentOnly || compactionOnly,
   )
 
   const traceColumns: ColumnsType<TraceItem> = [
@@ -1185,7 +1185,7 @@ export default function TracesPage({
   ]
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+    <div className="dock-page">
       {contextHolder}
 
       <PageHeader
@@ -1230,7 +1230,6 @@ export default function TracesPage({
             <SearchableSelect
               id="traces-filter-agent"
               ariaLabel="按智能体筛选"
-              size="sm"
               allowClear
               clearLabel="全部助手"
               placeholder="全部助手"
@@ -1239,25 +1238,6 @@ export default function TracesPage({
               value={agentId}
               onChange={(val) => setAgentId(val)}
               options={agents.map((a) => ({ value: a.id, label: a.name, sublabel: a.slug }))}
-            />
-            <SearchableSelect
-              id="traces-filter-channel"
-              ariaLabel="按来源渠道筛选"
-              size="sm"
-              searchable={false}
-              className="w-36"
-              value={channelFilter}
-              onChange={(val) => setChannelFilter(val)}
-              options={[
-                { value: '', label: '全部渠道' },
-                { value: 'web', label: 'Web 工作台', icon: <BrandIcon brand="web" size={14} /> },
-                { value: 'feishu', label: '飞书', icon: <BrandIcon brand="feishu" size={14} /> },
-                { value: 'dingtalk', label: '钉钉', icon: <BrandIcon brand="dingtalk" size={14} /> },
-                { value: 'wecom', label: '企业微信', icon: <BrandIcon brand="wecom" size={14} /> },
-                { value: 'openai_api', label: 'OpenAI API', icon: <BrandIcon brand="openai" size={14} /> },
-                { value: 'cron', label: '定时自动化' },
-                { value: 'eval', label: '回归评测' },
-              ]}
             />
             <Select
               id="traces-filter-status"
@@ -1302,6 +1282,25 @@ export default function TracesPage({
             <>
               <Divider className="my-2" />
               <div className="flex flex-wrap items-center gap-2">
+                <SearchableSelect
+                  id="traces-filter-channel"
+                  ariaLabel="按来源渠道筛选"
+                  size="sm"
+                  searchable={false}
+                  className="w-36"
+                  value={channelFilter}
+                  onChange={(val) => setChannelFilter(val)}
+                  options={[
+                    { value: '', label: '全部渠道' },
+                    { value: 'web', label: 'Web 工作台', icon: <BrandIcon brand="web" size={14} /> },
+                    { value: 'feishu', label: '飞书', icon: <BrandIcon brand="feishu" size={14} /> },
+                    { value: 'dingtalk', label: '钉钉', icon: <BrandIcon brand="dingtalk" size={14} /> },
+                    { value: 'wecom', label: '企业微信', icon: <BrandIcon brand="wecom" size={14} /> },
+                    { value: 'openai_api', label: 'OpenAI API', icon: <BrandIcon brand="openai" size={14} /> },
+                    { value: 'cron', label: '定时自动化' },
+                    { value: 'eval', label: '回归评测' },
+                  ]}
+                />
                 <Input
                   id="traces-filter-user"
                   name="user_id"

@@ -578,7 +578,7 @@ export default function EvalWorkbench() {
   ]
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5 px-6 py-5 sm:px-8">
+    <div className="dock-page">
       <input
         ref={importInputRef}
         id="eval-import-json"

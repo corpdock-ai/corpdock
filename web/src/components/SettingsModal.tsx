@@ -341,7 +341,9 @@ export default function SettingsModal({
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (document.querySelector('.ant-modal-wrap:not([style*="display: none"]), .ant-drawer-open, .ant-select-open')) return
+      onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -470,15 +472,16 @@ export default function SettingsModal({
   }))
 
   return (
-    <div className="fixed inset-0 z-50 flex bg-[#F5F6F8] text-[#1F2329]">
+    <div className="dock-settings bg-[#F7F8FA] text-[#18181B]" role="dialog" aria-modal="true" aria-label="系统管理">
       {msgContextHolder}
 
-      {/* Left MaxKB × WeKnora Admin Navigation Sidebar */}
-      <aside className="flex w-[236px] shrink-0 flex-col border-r border-[#EAECEF] bg-white">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#EFEFF2] px-3.5">
+      {/* Settings navigation */}
+      <aside className="dock-rail flex w-[244px] shrink-0 flex-col border-r border-black/[0.07]">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-[#EFEFF2] px-3.5">
           <Button
             type="text"
             size="small"
+            autoFocus
             icon={<ArrowLeftOutlined />}
             onClick={onClose}
             className="font-medium text-[#1F2329]"
@@ -501,9 +504,9 @@ export default function SettingsModal({
         </div>
       </aside>
 
-      {/* Right Full-Viewport Enterprise Admin Console */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#F5F6F8]">
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#EAECEF] bg-white px-6">
+      {/* Settings content */}
+      <div className="flex min-w-0 flex-1 flex-col bg-[#F7F8FA]">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#EAECEF] bg-white px-6">
           <div className="flex items-center gap-2 text-[13px]">
             <AppstoreOutlined className="text-[#8F959E]" />
             <span className="text-[#646A73]">系统管理</span>
@@ -515,11 +518,11 @@ export default function SettingsModal({
           </Button>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div key={section} className="min-h-0 flex-1 overflow-y-auto">
           <Suspense fallback={<SettingsPanelLoader />}>
             {/* 1. GENERAL & WORKSPACE PREFERENCES */}
             {section === 'general' && (
-              <div className="mx-auto w-full max-w-[1160px] space-y-4 p-6">
+              <div className="dock-page">
                 <PageHeader
                   title="常规与工作台显示"
                   subtitle="查看个人 AI 月度额度与三端绑定状态，按需定制品牌标识与工作台导航。"
@@ -1023,7 +1026,7 @@ export default function SettingsModal({
 
             {/* 5A. VECTORSTORE / GRAPH */}
             {section === 'vectorstore' && (
-              <div className="mx-auto w-full max-w-[1160px] space-y-4 p-6">
+              <div className="dock-page">
                 <PageHeader
                   title="检索、向量与图谱引擎"
                   subtitle="默认内置 PostgreSQL 17（语义向量 + 中文关键词混合检索 + 多跳关联图谱），天然实现部门级权限硬隔离。"
@@ -1112,7 +1115,7 @@ export default function SettingsModal({
 
             {/* 5D. SANDBOX */}
             {section === 'sandbox' && (
-              <div className="mx-auto w-full max-w-[1160px] space-y-4 p-6">
+              <div className="dock-page">
                 <PageHeader
                   title="沙箱配置"
                   subtitle="默认内置断网 Docker 沙箱 + 离线 Semble 代码语义检索（大脑在外、沙盒在内、密钥零入箱）。"
@@ -1217,7 +1220,7 @@ export default function SettingsModal({
 
             {/* 5E. WIKI ENGINE */}
             {section === 'wiki_engine' && (
-              <div className="mx-auto w-full max-w-[1160px] space-y-4 p-6">
+              <div className="dock-page">
                 <PageHeader
                   title="团队文档与代码 DeepWiki 引擎"
                   subtitle="默认内置 CorpDock 双源 Wiki 引擎，统一支撑企业知识库活文档与私有代码仓离线 Semble DeepWiki 合成。"
@@ -1283,7 +1286,7 @@ export default function SettingsModal({
 
             {/* 6. PLATFORM VERSION & HEALTH */}
             {section === 'about' && (
-              <div className="mx-auto w-full max-w-[1160px] space-y-4 p-6">
+              <div className="dock-page">
                 <PageHeader
                   title="版本与平台运行状态"
                   subtitle="CorpDock（企坞）面向中小企业的全链路可插拔企业 AI 办公工作台 · Apache-2.0 开源协议"

@@ -52,8 +52,8 @@ export default function Pagination({
 
   return (
     <div
-      className={`flex flex-wrap items-center justify-end border-t border-[#EFEFF2] bg-[#FAFAFB] px-4 ${
-        compact ? 'py-2' : 'py-2.5'
+      className={`flex flex-wrap items-center justify-end gap-2 rounded-b-2xl border-t border-black/[0.06] bg-[#FAFAFB] px-5 ${
+        compact ? 'py-2' : 'py-3'
       } ${className}`}
     >
       <AntPagination
@@ -64,7 +64,7 @@ export default function Pagination({
         showSizeChanger={Boolean(onPageSizeChange && total > Math.min(...pageSizeOptions))}
         pageSizeOptions={pageSizeOptions.map(String)}
         showTotal={(t, range) => (
-          <span className="text-xs text-[#646A73]">
+          <span className="text-xs text-[#646A73] tabular-nums">
             第 {range[0]}-{range[1]} {unit} / 共 {t} {unit}
           </span>
         )}

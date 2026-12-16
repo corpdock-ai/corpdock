@@ -372,7 +372,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
   const autosPager = usePagination(filteredAutos, 8)
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5 px-6 py-5 sm:px-8">
+    <div className="dock-page">
       <PageHeader
         className="mb-0"
         title="定时任务"
@@ -688,7 +688,8 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
           </div>
           <div className="grid gap-3 md:grid-cols-3">
             {OFFICE_AUTO_TEMPLATES.map((tpl) => (
-              <div
+              <button
+                type="button"
                 key={tpl.label}
                 onClick={() => {
                   setEditingId('')
@@ -702,7 +703,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                   setFEnabled(true)
                   setModalOpen(true)
                 }}
-                className="flex cursor-pointer flex-col justify-between gap-2 rounded-lg border border-[#EAECEF] bg-[#F8F9FB] p-4 transition hover:border-[#0D9468]/50 hover:bg-white"
+                className="dock-tile flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border border-black/[0.08] bg-white p-5 text-left hover:bg-[#F6FBF9]"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[13px] font-semibold text-[#1F2329]">{tpl.label}</span>
@@ -712,7 +713,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                 </div>
                 <p className="m-0 line-clamp-2 text-xs leading-relaxed text-[#646A73]">{tpl.prompt}</p>
                 <span className="text-xs font-medium text-[#0D9468]">使用此模板创建 →</span>
-              </div>
+              </button>
             ))}
           </div>
         </Card>

@@ -25,7 +25,7 @@ export default function Switch({
       id={id}
       checked={checked}
       disabled={disabled}
-      size={size === 'sm' ? 'small' : 'default'}
+      size={size === 'sm' ? 'small' : 'medium'}
       aria-label={ariaLabel}
       onChange={(next) => onChange(next)}
     />

@@ -336,7 +336,7 @@ export default function DocumentPreviewDrawer({
         open={Boolean(docId)}
         onClose={onClose}
         destroyOnHidden
-        width={1060}
+        size={1060}
         styles={{
           header: { padding: '12px 20px' },
           body: { padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' },

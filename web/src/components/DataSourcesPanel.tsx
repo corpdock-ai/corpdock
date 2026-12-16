@@ -415,7 +415,7 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
   )
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5 px-6 py-5 sm:px-8">
+    <div className="dock-page">
       <PageHeader
         className="mb-0"
         title={

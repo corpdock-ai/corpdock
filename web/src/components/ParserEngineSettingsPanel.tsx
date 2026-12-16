@@ -124,7 +124,7 @@ export default function ParserEngineSettingsPanel() {
   }
 
   return (
-    <div className="p-6">
+    <div className="dock-page">
       <PageHeader
         title="解析引擎"
         subtitle="文档解析引擎状态及配置。此处设置优先于服务端环境变量，留空则使用环境变量默认值。"
@@ -173,7 +173,7 @@ export default function ParserEngineSettingsPanel() {
               >
                 <div className="flex items-start gap-3.5">
                   <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-sm font-semibold ${badgeStyle}`}
+                    className={`flex size-11 shrink-0 items-center justify-center rounded-xl text-sm font-semibold ${badgeStyle}`}
                   >
                     {eng.badge}
                   </div>
@@ -211,7 +211,7 @@ export default function ParserEngineSettingsPanel() {
         open={Boolean(activeEngine)}
         onClose={() => setActiveEngine(null)}
         destroyOnHidden
-        width={460}
+        size={460}
         title={
           activeEngine ? (
             <div className="flex items-center gap-2.5">

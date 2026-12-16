@@ -741,8 +741,9 @@ export default function WikiPage({
           }`}
         >
           {/* LEFT SIDEBAR: Clean Borderless Tree */}
-          <aside className="flex w-[260px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#F8F9FB]">
-            <div className="space-y-2.5 border-b border-[#EAECEF] p-3">
+          {activeSpace && (
+          <aside className="flex w-[264px] shrink-0 flex-col border-r border-black/[0.07] bg-[#FAFAFB]">
+            <div className="space-y-3 border-b border-black/[0.07] p-4">
               <Input
                 id="wiki-page-search"
                 name="wiki_page_search"
@@ -806,9 +807,9 @@ export default function WikiPage({
             {/* Grouped Collapsible Tree */}
             <div className="flex-1 space-y-2 overflow-y-auto p-2.5">
               {filteredPages.length === 0 ? (
-                <div className="py-10 text-center text-xs text-[#8F959E]">
-                  {pages.length === 0 ? '点击上方「整理」自动合成活文档' : '未找到匹配的页面'}
-                </div>
+                pages.length > 0 && (
+                  <div className="py-10 text-center text-xs text-[#747C89]">未找到匹配的页面</div>
+                )
               ) : (
                 groupedPages.map((grp) => {
                   const isCollapsed = !!collapsedGroups[grp.type]
@@ -894,6 +895,7 @@ export default function WikiPage({
               </button>
             )}
           </aside>
+          )}
 
           {/* CENTER PURE WHITE BORDERLESS READING / WRITING CANVAS */}
           <div className="min-w-0 flex-1 overflow-y-auto bg-white">
@@ -927,10 +929,23 @@ export default function WikiPage({
               </div>
             ) : !activePage ? (
               <div className="flex h-full items-center justify-center py-24">
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请在左侧目录选择一个 Wiki 页面开始阅读" />
+                <div className="flex flex-col items-center gap-4 text-center">
+                  <span className="flex size-14 items-center justify-center rounded-2xl bg-[#EEF7F3] text-[#0B7A56]">
+                    <BookOpen size={26} />
+                  </span>
+                  <p className="m-0 text-[15px] font-medium text-[#52525B]">
+                    {!activeSpace ? '创建空间，开始整理团队文档' : pages.length ? '请在左侧目录选择一个 Wiki 页面开始阅读' : '在这个空间创建第一篇文档'}
+                  </p>
+                  {!activeSpace && !embeddedKbId && (
+                    <Button type="primary" onClick={() => setShowCreateSpace(true)}>新建空间</Button>
+                  )}
+                  {activeSpace && !pages.length && !showCreatePage && (
+                    <Button type="primary" onClick={() => setShowCreatePage(true)}>新建文档</Button>
+                  )}
+                </div>
               </div>
             ) : (
-              <div className="mx-auto max-w-[820px] px-10 py-7">
+              <div className="mx-auto max-w-[900px] px-10 py-10">
                 {/* Clean Top Breadcrumb + Minimal Action Bar */}
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[#F0F1F3] pb-3">
                   <Breadcrumb
@@ -1266,7 +1281,7 @@ export default function WikiPage({
                     <article
                       ref={readingArticleRef}
                       data-i18n-ignore="true"
-                      className="max-w-none text-[14.5px] leading-7 text-[#1F2329] [&_blockquote]:my-3.5 [&_blockquote]:rounded-r-md [&_blockquote]:border-l-4 [&_blockquote]:border-[#0D9468] [&_blockquote]:bg-[#EEF7F3]/45 [&_blockquote]:px-4 [&_blockquote]:py-2.5 [&_code]:rounded [&_code]:bg-[#F4F5F7] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12.5px] [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-7 [&_h2]:mb-3 [&_h2]:border-b [&_h2]:border-[#F0F1F3] [&_h2]:pb-2 [&_h2]:text-[16.5px] [&_h2]:font-semibold [&_h2]:text-[#1F2329] [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-[14.5px] [&_h3]:font-semibold [&_li]:my-1.5 [&_ol]:my-2.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2.5 [&_p]:leading-7 [&_pre]:my-3.5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[#1F2329] [&_pre]:p-4 [&_pre]:text-xs [&_pre]:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#EAECEF] [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_th]:border [&_th]:border-[#EAECEF] [&_th]:bg-[#F8F9FB] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_ul]:my-2.5 [&_ul]:list-disc [&_ul]:pl-5"
+                      className="max-w-none text-[15px] leading-[1.9] text-[#1F2329] [&_blockquote]:my-3.5 [&_blockquote]:rounded-r-md [&_blockquote]:border-l-4 [&_blockquote]:border-[#0D9468] [&_blockquote]:bg-[#EEF7F3]/45 [&_blockquote]:px-4 [&_blockquote]:py-2.5 [&_code]:rounded [&_code]:bg-[#F4F5F7] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12.5px] [&_h1]:mb-3 [&_h1]:text-xl [&_h1]:font-bold [&_h2]:mt-7 [&_h2]:mb-3 [&_h2]:border-b [&_h2]:border-[#F0F1F3] [&_h2]:pb-2 [&_h2]:text-[16.5px] [&_h2]:font-semibold [&_h2]:text-[#1F2329] [&_h3]:mt-5 [&_h3]:mb-2 [&_h3]:text-[14.5px] [&_h3]:font-semibold [&_li]:my-1.5 [&_ol]:my-2.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2.5 [&_p]:leading-7 [&_pre]:my-3.5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-[#1F2329] [&_pre]:p-4 [&_pre]:text-xs [&_pre]:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 [&_table]:my-4 [&_table]:w-full [&_table]:border-collapse [&_td]:border [&_td]:border-[#EAECEF] [&_td]:px-3 [&_td]:py-2 [&_td]:text-xs [&_th]:border [&_th]:border-[#EAECEF] [&_th]:bg-[#F8F9FB] [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_ul]:my-2.5 [&_ul]:list-disc [&_ul]:pl-5"
                     >
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
@@ -1385,7 +1400,7 @@ export default function WikiPage({
       <Drawer
         open={showInspector}
         onClose={() => setShowInspector(false)}
-        width={360}
+        size={360}
         destroyOnHidden
         title="页面检视与质量体检"
         styles={{ body: { padding: 16 } }}

@@ -196,7 +196,7 @@ export default function SessionShareModal({ open, sessionId, defaultTitle, onClo
                   return (
                     <div
                       key={sh.id}
-                      className="flex items-center justify-between gap-2 rounded-md border border-[#EAECEF] bg-[#F8F9FB] px-3 py-2"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-black/[0.07] bg-[#FAFAFB] px-4 py-3"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">

@@ -420,7 +420,7 @@ export default function SecurityCenterPage() {
   const dlpTerms: string[] = Array.isArray(cfg.custom_dlp_terms) ? cfg.custom_dlp_terms : []
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5 p-6">
+    <div className="dock-page">
       {contextHolder}
 
       <PageHeader

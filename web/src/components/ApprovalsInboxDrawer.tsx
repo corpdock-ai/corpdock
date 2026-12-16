@@ -320,7 +320,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
     <Drawer
       open={open}
       onClose={onClose}
-      size={560}
+      size={620}
       destroyOnHidden
       title={
         <div className="flex items-center gap-2.5">
@@ -467,7 +467,7 @@ export default function ApprovalsInboxDrawer({ open, onClose, onUpdatedCount }: 
         )}
 
         {policyOpen && (
-          <div className="mt-3 space-y-2.5 rounded-lg bg-[#F8F9FB] p-3.5 text-xs">
+          <div className="mt-3 space-y-3 rounded-xl bg-[#F7F8FA] p-4 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[#1F2329]">企业审批策略矩阵</span>
               <span className="text-[11px] text-[#86909C]">仅超管可保存修改</span>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Input, Modal, Segmented, Select, Tag, Tooltip } from 'antd'
-import { Prompts, Think, Welcome } from '@ant-design/x'
+import { Think, Welcome } from '@ant-design/x'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
 import DocumentPreviewDrawer from './DocumentPreviewDrawer'
 import ArtifactFileIcon, {
@@ -2743,57 +2743,44 @@ export default function AgentChatPanel({
                   />
                 </div>
               ) : (
-                <div className="mx-auto w-full max-w-[740px] py-10">
-                  <Welcome
-                    variant="borderless"
-                    className="mb-7"
-                    icon={
-                      <div
-                        className="flex h-11 w-11 items-center justify-center rounded-lg text-base font-bold text-white"
-                        style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
-                      >
-                        {(agent?.name || '企').slice(0, 1)}
-                      </div>
-                    }
-                    title={
-                      <span className="text-[20px] font-semibold tracking-[-0.015em] text-[#1F2329]">
-                        {agent?.name ? `你好，我是 ${agent.name}` : '你好，今天想处理什么工作？'}
-                      </span>
-                    }
-                    description={
-                      <span className="text-[13px] text-[#646A73]">
-                        {agent?.welcome_message && !agent.welcome_message.includes('RAG') && !agent.welcome_message.includes('沙箱')
-                          ? agent.welcome_message
-                          : '直接提问、上传文档或粘贴截图，我会结合企业知识库为你整理答案与交付文件。'}
-                      </span>
-                    }
-                  />
-                  <Prompts
-                    title={<span className="text-xs font-medium text-[#8F959E]">你可以这样问我</span>}
-                    wrap
-                    styles={{
-                      list: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 },
-                      item: {
-                        borderRadius: 8,
-                        border: '1px solid #EAECEF',
-                        background: '#FFFFFF',
-                        padding: '12px 14px',
-                      },
-                    }}
-                    items={starterList.slice(0, 4).map((sp, i) => {
-                      const StarterIcon = [FileSearch, Table2, BookOpen, ClipboardList][i % 4]
-                      return {
-                        key: `starter-${i}`,
-                        icon: <StarterIcon className="h-4 w-4 text-[#0D9468]" />,
-                        description: <span className="text-[13px] leading-snug text-[#1F2329]">{sp}</span>,
-                      }
-                    })}
-                    onItemClick={(info) => {
-                      const idx = Number(String(info.data.key).replace('starter-', ''))
-                      const text = starterList[idx]
-                      if (text) handleSend(text)
-                    }}
-                  />
+                <div className="mx-auto w-full max-w-[740px] py-9">
+                  <div className="mb-9 flex flex-col items-center text-center">
+                    <div
+                      className="mb-5 flex size-14 items-center justify-center rounded-[18px] text-xl font-semibold text-white shadow-sm ring-6 ring-[#F2F7F5]"
+                      style={{ backgroundColor: agent?.avatar_color || '#0D9468' }}
+                    >
+                      {(agent?.name || '企').slice(0, 1)}
+                    </div>
+                    <h1 className="m-0 text-[24px] font-semibold tracking-tight text-[#18181B]">
+                      {agent?.name ? `你好，我是 ${agent.name}` : '你好，今天想处理什么工作？'}
+                    </h1>
+                    <p className="mt-2 mb-0 max-w-xl text-[13px] leading-6 text-[#646A73]">
+                      {agent?.welcome_message && !agent.welcome_message.includes('RAG') && !agent.welcome_message.includes('沙箱')
+                        ? <span data-i18n-ignore="true">{agent.welcome_message}</span>
+                        : '直接提问、上传文档或粘贴截图，我会结合企业知识库为你整理答案与交付文件。'}
+                    </p>
+                  </div>
+                  {starterList.length > 0 && (
+                    <div className="grid grid-cols-2 gap-3" role="group" aria-label="你可以这样问我">
+                      {starterList.slice(0, 4).map((sp, i) => {
+                        const StarterIcon = [FileSearch, Table2, BookOpen, ClipboardList][i]
+                        const tint = ['bg-blue-50 text-blue-600', 'bg-emerald-50 text-emerald-700', 'bg-violet-50 text-violet-600', 'bg-amber-50 text-amber-700'][i]
+                        return (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => handleSend(sp)}
+                            className="dock-tile flex cursor-pointer items-center gap-3 rounded-2xl border border-black/[0.08] bg-white p-4 text-left text-[13px] leading-5 text-[#343940] shadow-xs hover:bg-[#FAFDFC]"
+                          >
+                            <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tint}`}>
+                              <StarterIcon size={18} />
+                            </span>
+                            <span className="min-w-0 break-words">{sp}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
                 </div>
               )
             ) : (
@@ -4437,7 +4424,7 @@ export default function AgentChatPanel({
             )}
 
             {/* Unified Floating Input Card (WeKnora × AntD crisp 8px shell) */}
-            <div className="rounded-lg border border-[#D9DCE2] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)] transition focus-within:border-[#0D9468] focus-within:ring-2 focus-within:ring-[#0D9468]/12">
+            <div className="dock-composer">
               {/* Active Mentions, Images & Uploaded Files */}
               {(scopedKBs.length > 0 ||
                 scopedDocs.length > 0 ||
@@ -4801,7 +4788,7 @@ export default function AgentChatPanel({
       <Drawer
         open={Boolean(activeCitations)}
         onClose={() => setActiveCitations(null)}
-        width={400}
+        size={400}
         title={`参考来源 (${activeCitations?.list.length || 0})`}
         styles={{ body: { padding: 14, background: '#F8F9FB' } }}
       >

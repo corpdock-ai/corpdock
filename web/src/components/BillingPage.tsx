@@ -407,7 +407,7 @@ export default function BillingPage() {
   ]
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+    <div className="dock-page">
       {contextHolder}
 
       <PageHeader

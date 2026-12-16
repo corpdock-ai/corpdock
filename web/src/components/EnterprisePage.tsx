@@ -1111,7 +1111,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
   ]
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+    <div className="dock-page">
       {contextHolder}
 
       <PageHeader title={meta.title} subtitle={meta.subtitle} />

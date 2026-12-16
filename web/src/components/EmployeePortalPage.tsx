@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Card, Input, Progress, Tag, Tooltip } from 'antd'
+import { Alert, Button, Card, Empty, Input, Progress, Tag, Tooltip } from 'antd'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -208,11 +208,11 @@ export default function EmployeePortalPage({
         allowed.includes(deptFilter)
       if (!deptOk) return false
       if (!keyword.trim()) return true
-      const kw = keyword.toLowerCase()
+      const kw = keyword.trim().toLowerCase()
       return (
         a.name.toLowerCase().includes(kw) ||
-        a.description.toLowerCase().includes(kw) ||
-        a.slug.toLowerCase().includes(kw)
+        (a.description || '').toLowerCase().includes(kw) ||
+        (a.slug || '').toLowerCase().includes(kw)
       )
     })
     .sort((a, b) => {
@@ -267,7 +267,7 @@ export default function EmployeePortalPage({
   const showStarterPacksEarly = visibleAgents.length < 6
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-6 px-6 py-5 sm:px-8">
+    <div className="dock-page">
       {/* Unified Single-Row App Hub Header */}
       <div className="space-y-3">
         <PageHeader
@@ -280,12 +280,15 @@ export default function EmployeePortalPage({
                 <SearchableSelect
                   ariaLabel="按部门筛选应用"
                   value={deptFilter}
-                  onChange={setDeptFilter}
+                  onChange={(id) => setDeptFilter(id || 'dept-root')}
                   placeholder="全部部门"
-                  options={departments.map((d) => ({
-                    value: d.id,
-                    label: d.name,
-                  }))}
+                  options={[
+                    { value: 'dept-root', label: '全部部门' },
+                    ...departments.filter((d) => d.id !== 'dept-root').map((d) => ({
+                      value: d.id,
+                      label: d.name,
+                    })),
+                  ]}
                 />
               </div>
               <Input
@@ -317,7 +320,7 @@ export default function EmployeePortalPage({
                 ? '#F59E0B'
                 : '#0D9468'
           return (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#EAECEF] bg-white px-4 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DDEBE5] bg-[#F6FBF9] px-4 py-3 text-xs">
               <div className="flex flex-wrap items-center gap-3.5">
                 <span className="font-medium text-[#1F2329]">
                   本月个人额度
@@ -390,7 +393,17 @@ export default function EmployeePortalPage({
           <span className="text-xs text-[#8F959E]">点击星标置顶常用助手，点击卡片立即对话</span>
         </div>
 
-        {visibleAgents.length === 0 ? (
+        {visibleAgents.length === 0 && (keyword.trim() || onlyFavAgents || deptFilter !== 'dept-root') ? (
+          <Card>
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未找到匹配项">
+              <Button onClick={() => {
+                setKeyword('')
+                setOnlyFavAgents(false)
+                setDeptFilter('dept-root')
+              }}>重置</Button>
+            </Empty>
+          </Card>
+        ) : visibleAgents.length === 0 ? (
           <Card variant="outlined" className="border-[#EAECEF]">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="max-w-2xl space-y-1">
@@ -445,7 +458,7 @@ export default function EmployeePortalPage({
                       className="group h-full border-[#EAECEF] transition-colors hover:border-[#0D9468]/45"
                       styles={{
                         body: {
-                          padding: 16,
+                          padding: 20,
                           height: '100%',
                           display: 'flex',
                           flexDirection: 'column',
@@ -457,8 +470,8 @@ export default function EmployeePortalPage({
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="flex min-w-0 items-center gap-3">
                             <div
-                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
-                              style={{ backgroundColor: avatarBg }}
+                              className="flex size-11 shrink-0 items-center justify-center rounded-[14px] text-base font-semibold"
+                              style={{ color: avatarBg, backgroundColor: `color-mix(in srgb, ${avatarBg} 11%, white)` }}
                             >
                               {a.name.slice(0, 1)}
                             </div>
@@ -613,7 +626,7 @@ export default function EmployeePortalPage({
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${vis.bg} ${vis.text}`}>
+                      <div className={`flex size-11 items-center justify-center rounded-[14px] ${vis.bg} ${vis.text}`}>
                         <PackIcon className="h-[18px] w-[18px]" />
                       </div>
                       {pk.installed ? (
@@ -954,7 +967,7 @@ export default function EmployeePortalPage({
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className={`flex h-9 w-9 items-center justify-center rounded-lg ${vis.bg} ${vis.text}`}>
+                      <div className={`flex size-11 items-center justify-center rounded-[14px] ${vis.bg} ${vis.text}`}>
                         <PackIcon className="h-[18px] w-[18px]" />
                       </div>
                       {pk.installed ? (

@@ -1,3 +1,4 @@
+import { WorkspaceMark } from './ui/WorkspaceMark'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Input, Segmented } from 'antd'
 import {
@@ -157,21 +158,16 @@ export default function LoginPage({ branding, onLoggedIn }: Props) {
   }
 
   return (
-    <div className="relative flex min-h-screen w-full bg-[#F5F6F8] text-[#1F2329]">
+    <div className="dock-login relative flex min-h-screen w-full bg-[#FAFAFB] text-[#18181B]">
       <div className="fixed top-4 right-5 z-20 flex items-center gap-2">
         <LanguageSwitcher variant="compact" />
       </div>
 
-      <div className="mx-auto flex min-h-screen w-full max-w-[1040px] flex-col items-center justify-center gap-12 px-6 py-10 lg:flex-row lg:justify-between">
-        {/* Left Enterprise Overview (MaxKB × WeKnora understated style) */}
-        <div className="hidden max-w-[460px] flex-1 flex-col justify-center lg:flex">
+      <div className="mx-auto flex min-h-screen w-full max-w-[1100px] flex-col items-center justify-center gap-12 px-6 py-10 lg:flex-row lg:justify-between">
+        {/* Workspace identity */}
+        <div className="hidden max-w-[500px] flex-1 flex-col justify-center lg:flex">
           <div className="flex items-center gap-3">
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-base font-bold text-white"
-              style={{ backgroundColor: accentHex }}
-            >
-              {branding.company_short || 'C'}
-            </div>
+            <WorkspaceMark branding={branding} size={44} />
             <div>
               <div className="text-[18px] font-semibold tracking-tight text-[#1F2329]">
                 {branding.company_name || '企坞 CorpDock'}
@@ -182,16 +178,12 @@ export default function LoginPage({ branding, onLoggedIn }: Props) {
             </div>
           </div>
 
-          <h1 className="mt-8 mb-0 text-[26px] font-semibold leading-snug tracking-tight text-[#1F2329]">
+          <h1 className="mt-12 mb-0 text-[34px] font-semibold leading-snug tracking-tight text-[#1F2329]">
             安全可控的企业级
             <br />
             <span style={{ color: accentHex }}>AI 知识库与自主智能体</span>平台
           </h1>
-          <p className="mt-3 mb-0 text-[13px] leading-relaxed text-[#646A73]">
-            私有化部署、多模态文档解析与向量重排检索，结合断网隔离沙箱与企业/个人双态 MCP 治理，让团队高效协作且数据零外泄。
-          </p>
-
-          <div className="mt-7 divide-y divide-[#EAECEF] rounded-lg border border-[#EAECEF] bg-white">
+          <div className="mt-9 space-y-5">
             {[
               {
                 icon: <BookOutlined className="text-[#0D9468]" />,
@@ -209,8 +201,8 @@ export default function LoginPage({ branding, onLoggedIn }: Props) {
                 desc: '加盐 PBKDF2 密码保护、离职秒停与全链路操作审计留痕。',
               },
             ].map((item) => (
-              <div key={item.title} className="flex items-start gap-3 px-4 py-3.5">
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-sm">
+              <div key={item.title} className="flex items-start gap-4">
+                <div className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-xl bg-white text-base shadow-xs">
                   {item.icon}
                 </div>
                 <div>
@@ -223,14 +215,9 @@ export default function LoginPage({ branding, onLoggedIn }: Props) {
         </div>
 
         {/* Right Clean Enterprise Auth Card */}
-        <div className="w-full max-w-[408px] shrink-0">
+        <div className="w-full max-w-[440px] shrink-0">
           <div className="mb-6 flex flex-col items-center text-center lg:hidden">
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-base font-bold text-white"
-              style={{ backgroundColor: accentHex }}
-            >
-              {branding.company_short || 'C'}
-            </div>
+            <WorkspaceMark branding={branding} size={44} />
             <h1 className="mt-3 mb-0 text-base font-semibold text-[#1F2329]">
               {branding.company_name || '企坞 CorpDock'}
             </h1>
@@ -241,11 +228,11 @@ export default function LoginPage({ branding, onLoggedIn }: Props) {
 
           <Card
             variant="outlined"
-            className="border-[#E5E7EB] shadow-[0_6px_24px_-8px_rgba(15,23,42,0.08)]"
-            styles={{ body: { padding: 28 } }}
+            className="rounded-[24px] border-black/[0.07] shadow-[0_18px_64px_-24px_rgba(20,49,42,0.19)]"
+            styles={{ body: { padding: 36 } }}
           >
             <div className="mb-5">
-              <h2 className="m-0 text-[18px] font-semibold text-[#1F2329]">
+              <h2 className="m-0 text-[22px] font-semibold text-[#18181B]">
                 {tab === 'login' ? '登录工作台' : '创建企业账号'}
               </h2>
               <p className="mt-1 mb-0 text-xs text-[#646A73]">

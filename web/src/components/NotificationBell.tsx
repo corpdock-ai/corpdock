@@ -78,7 +78,7 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
   })
 
   const popoverContent = (
-    <div className="w-80 overflow-hidden sm:w-96">
+    <div className="w-[410px] overflow-hidden rounded-2xl">
       {/* Header */}
       <div className="flex items-center justify-between border-b border-[#EAECEF] px-4 py-3">
         <div className="flex items-center gap-2">
@@ -101,7 +101,7 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
       </div>
 
       {/* Filter Bar */}
-      <div className="border-b border-[#EAECEF] bg-[#F8F9FB] px-3 py-2">
+      <div className="border-b border-[#EAECEF] bg-[#FAFAFB] px-4 py-3">
         <Segmented
           size="small"
           block
@@ -116,7 +116,7 @@ export default function NotificationBell({ onNavigate, refreshSignal = 0 }: Prop
       </div>
 
       {/* Notification List */}
-      <div className="max-h-[360px] divide-y divide-[#F2F3F5] overflow-y-auto">
+      <div className="max-h-[min(55vh,480px)] divide-y divide-[#F2F3F5] overflow-y-auto">
         {shown.length === 0 ? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}

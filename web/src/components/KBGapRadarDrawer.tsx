@@ -78,7 +78,7 @@ export default function KBGapRadarDrawer({ open, kbs, onClose, onFixed }: Props)
       open={open}
       onClose={onClose}
       destroyOnHidden
-      width={480}
+      size={480}
       title={
         <div className="flex items-center gap-2.5">
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-600">

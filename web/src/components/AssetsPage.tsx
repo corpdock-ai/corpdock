@@ -964,7 +964,7 @@ export default function AssetsPage({
   ]
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-4 px-6 py-6 sm:px-8">
+    <div className="dock-page">
       <PageHeader
         title={currentMeta.title}
         subtitle={currentMeta.subtitle}
@@ -1302,7 +1302,7 @@ export default function AssetsPage({
 
           {artViewMode === 'grid' ? (
             artifactsPager.items.length === 0 ? (
-              <Card variant="outlined" className="border-[#EAECEF] shadow-none">
+              <Card variant="outlined" className="border-[#EAECEF] py-12">
                 <Empty description="暂无匹配文件，可在对话中让助手生成表格、报告或图表。" />
               </Card>
             ) : (
@@ -1329,12 +1329,12 @@ export default function AssetsPage({
                         variant="outlined"
                         hoverable={canPreview}
                         onClick={() => (canPreview ? openArtifactPreview(a) : undefined)}
-                        className={`group overflow-hidden shadow-none ${
+                        className={`group overflow-hidden shadow-xs ${
                           isChecked ? 'border-[#0D9468]' : 'border-[#EAECEF]'
                         } ${canPreview ? 'cursor-pointer' : ''}`}
                         styles={{ body: { padding: 0 } }}
                       >
-                        <div className={`relative flex h-28 items-center justify-center overflow-hidden ${tintBg}`}>
+                        <div className={`relative flex h-36 items-center justify-center overflow-hidden ${tintBg}`}>
                           {isImg ? (
                             <AuthImageThumbnail
                               url={a.download_url}
@@ -1926,7 +1926,7 @@ export default function AssetsPage({
         open={Boolean(previewArtifact)}
         onClose={closePreviewArtifact}
         destroyOnHidden
-        width={960}
+        size={960}
         styles={{
           header: { padding: '12px 20px' },
           body: { padding: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' },

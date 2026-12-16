@@ -117,7 +117,7 @@ export default function OnboardingTourModal({ open, onClose, onNavigate }: Props
             <p className="mt-1.5 mb-0 text-xs leading-relaxed text-[#646A73]">{cur.desc}</p>
           </div>
 
-          <div className="space-y-2.5 rounded-lg bg-[#F8F9FB] p-4">
+          <div className="space-y-2.5 rounded-2xl bg-[#F7F8FA] p-5">
             {cur.tips.map((tip, i) => (
               <div key={i} className="flex items-start gap-2 text-xs text-[#27272A]">
                 <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0D9468]" />

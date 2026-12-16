@@ -265,13 +265,13 @@ export default function CommandPaletteModal({
       footer={null}
       closable={false}
       destroyOnHidden
-      width={580}
+      width={660}
       style={{ top: '12vh' }}
-      styles={{ body: { padding: 0 }, container: { padding: 0, overflow: 'hidden', borderRadius: 8 } }}
+      styles={{ body: { padding: 0 }, container: { padding: 0, overflow: 'hidden', borderRadius: 18 } }}
     >
       <div onKeyDown={handleKeyDown} className="overflow-hidden bg-white">
         {/* Search Input Row */}
-        <div className="flex items-center gap-2 border-b border-[#EAECEF] px-3.5 py-2.5">
+        <div className="flex items-center gap-2 border-b border-[#EAECEF] px-5 py-4">
           <Input
             id="cmd-palette-search"
             name="command_search"
@@ -302,7 +302,7 @@ export default function CommandPaletteModal({
         </div>
 
         {/* Results List */}
-        <div className="max-h-[420px] overflow-y-auto p-2">
+        <div className="max-h-[min(52vh,500px)] overflow-y-auto p-3">
           {filtered.length === 0 ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}

@@ -765,7 +765,7 @@ export default function AgentsWorkbench({
     ]
 
     return (
-      <div className="mx-auto w-full max-w-[1440px] space-y-5 px-6 py-5 sm:px-8">
+      <div className="dock-page">
         <input
           id="agent-blueprint-import-input"
           name="agent_blueprint_file"
@@ -952,7 +952,7 @@ export default function AgentsWorkbench({
                       className="group h-full border-[#EAECEF] hover:border-[#0D9468]/45"
                       styles={{
                         body: {
-                          padding: 16,
+                          padding: 20,
                           height: '100%',
                           display: 'flex',
                           flexDirection: 'column',
@@ -964,8 +964,8 @@ export default function AgentsWorkbench({
                         <div className="flex items-start justify-between gap-2.5">
                           <div className="flex min-w-0 items-center gap-3">
                             <div
-                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
-                              style={{ backgroundColor: avatarBg }}
+                              className="flex size-11 shrink-0 items-center justify-center rounded-[14px] text-base font-semibold"
+                              style={{ color: avatarBg, backgroundColor: `color-mix(in srgb, ${avatarBg} 11%, white)` }}
                             >
                               {ag.name.slice(0, 1)}
                             </div>
@@ -1447,7 +1447,7 @@ export default function AgentsWorkbench({
   ]
 
   return (
-    <div className="flex h-full flex-col bg-[#F5F6F8]">
+    <div className="flex h-full flex-col bg-[#F7F8FA]">
       {/* Unified Compact Header + AntD Tabs */}
       <div className="shrink-0 border-b border-[#EAECEF] bg-white px-6 pt-3.5">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -1460,7 +1460,7 @@ export default function AgentsWorkbench({
               />
             </AntTooltip>
             <div
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold text-white"
+              className="flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-semibold text-white"
               style={{ backgroundColor: selectedAgent.avatar_color || '#0D9468' }}
             >
               {selectedAgent.name.slice(0, 1)}
@@ -1500,7 +1500,7 @@ export default function AgentsWorkbench({
                     { value: 'none', label: '企业下发：仅管理员调试' },
                   ]}
                 />
-                <Button type="primary" onClick={() => setShowNewVerModal(true)}>
+                <Button onClick={() => setShowNewVerModal(true)}>
                   发布新版本
                 </Button>
               </>
@@ -1529,7 +1529,7 @@ export default function AgentsWorkbench({
       {detailTab === 'config' && (
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-hidden p-5 lg:grid-cols-12">
           {/* Left Config Panel */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-[#EAECEF] bg-white lg:col-span-7">
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-black/[0.07] bg-white lg:col-span-7">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#F0F2F5] px-5 py-3">
               <Segmented
                 size="small"
@@ -2421,7 +2421,7 @@ export default function AgentsWorkbench({
           </div>
 
           {/* Right Live Debug Chat Column */}
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-[#EAECEF] bg-white lg:col-span-5">
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-black/[0.07] bg-white lg:col-span-5">
             <AgentChatPanel
               agent={selectedAgent}
               modelProviderId={editModelId}

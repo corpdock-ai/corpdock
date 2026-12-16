@@ -134,7 +134,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
       />
 
       {loading ? (
-        <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-[#EAECEF] bg-white py-16 text-xs text-[#646A73]">
+        <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-black/[0.07] bg-white py-16 text-xs text-[#646A73]">
           <Spin />
           <span>正在加载图片画廊...</span>
         </div>
@@ -163,7 +163,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
               return (
                 <div
                   key={it.id}
-                  className="group flex flex-col overflow-hidden rounded-lg border border-[#EAECEF] bg-white transition hover:border-[#0D9468]/45"
+                  className="dock-tile group flex flex-col overflow-hidden rounded-2xl border border-black/[0.07] bg-white transition hover:border-[#0D9468]/45"
                 >
                   <button
                     type="button"
@@ -222,7 +222,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
           </div>
 
           {filtered.length > 0 && (
-            <div className="overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
+            <div className="overflow-hidden rounded-2xl border border-black/[0.07] bg-white">
               <Pagination
                 total={paged.total}
                 page={paged.page}

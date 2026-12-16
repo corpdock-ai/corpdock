@@ -86,24 +86,23 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
   const brand = cfg?.primary_color || '#0D9468'
 
   return (
-    <div className="flex h-screen w-screen flex-col bg-[#F5F6F8] text-[#1F2329]">
+    <div className="flex h-screen w-screen flex-col bg-[#F7F8FA] text-[#1F2329]">
       {/* Brand Header */}
       <header
-        className="flex shrink-0 items-center justify-between px-5 py-3 text-white"
-        style={{ backgroundColor: brand }}
+        className="flex shrink-0 items-center justify-between border-b border-black/[0.07] bg-white px-6 py-4 text-[#18181B]"
       >
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white/20">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: brand }}>
             <Bot className="h-4 w-4 text-white" />
           </div>
           <div>
             <div className="text-sm font-semibold leading-snug">{cfg?.page_title || 'CorpDock 网页嵌入助手'}</div>
-            <div className="text-[11px] text-white/80">
+            <div className="text-[11px] text-[#646A73]">
               {cfg?.name || channelId} · 服务端锁定专属智能体与限流保护
             </div>
           </div>
         </div>
-        <span className="rounded-md bg-white/15 px-2 py-0.5 font-mono text-[10.5px] text-white">
+        <span className="rounded-lg bg-[#F4F5F7] px-2 py-1 text-[11px] text-[#646A73]">
           Powered by CorpDock
         </span>
       </header>
@@ -141,7 +140,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
         {messages.map((m, idx) => (
           <div key={idx} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div
-              className={`max-w-[85%] rounded-lg px-4 py-3 text-[13px] leading-relaxed ${
+              className={`max-w-[85%] rounded-2xl px-5 py-3.5 text-[14px] leading-relaxed ${
                 m.role === 'user'
                   ? 'text-white'
                   : 'border border-[#EAECEF] bg-white text-[#1F2329]'
@@ -163,7 +162,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
                   ))}
                 </div>
               )}
-              <div className="prose prose-xs max-w-none break-words">
+              <div data-i18n-ignore="true" className="prose prose-xs max-w-none break-words">
                 <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown>
               </div>
             </div>
@@ -187,9 +186,10 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
       </div>
 
       {/* Composer */}
-      <div className="border-t border-[#EAECEF] bg-white px-5 py-3">
-        <div className="mx-auto flex max-w-3xl items-center gap-2">
+      <div className="px-5 pb-5 pt-2">
+        <div className="dock-composer mx-auto flex max-w-3xl items-center gap-2 p-3">
           <Input
+            variant="borderless"
             id="embed-chat-input"
             name="embed_chat_input"
             aria-label="输入问题"

@@ -87,7 +87,7 @@ export default function WebSearchSettingsPanel() {
   }
 
   return (
-    <div className="w-full space-y-4 p-6">
+    <div className="dock-page">
       <PageHeader
         title="网络搜索"
         subtitle={

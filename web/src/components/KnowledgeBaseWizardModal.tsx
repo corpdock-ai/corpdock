@@ -542,9 +542,9 @@ export default function KnowledgeBaseWizardModal({
       footer={null}
       styles={{ body: { padding: 0 } }}
     >
-      <div className="flex h-[82vh] max-h-[760px] overflow-hidden rounded-lg bg-white">
+      <div className="flex h-[82vh] max-h-[760px] overflow-hidden rounded-2xl bg-white">
         {/* Left Navigation Rail */}
-        <aside className="flex w-[204px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#F8F9FB]">
+        <aside className="flex w-[228px] shrink-0 flex-col border-r border-[#EAECEF] bg-[#F8F9FB]">
           <div className="border-b border-[#EAECEF] px-5 py-4 text-[15px] font-semibold text-[#1F2329]">
             {mode === 'create' ? '新建知识库' : '知识库设置'}
           </div>
@@ -561,7 +561,7 @@ export default function KnowledgeBaseWizardModal({
                         key={item.id}
                         type="button"
                         onClick={() => setTab(item.id)}
-                        className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition ${
+                        className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] transition ${
                           active
                             ? 'bg-[#EEF7F3] font-semibold text-[#0B7A56]'
                             : 'text-[#4E5969] hover:bg-black/[0.04] hover:text-[#1F2329]'

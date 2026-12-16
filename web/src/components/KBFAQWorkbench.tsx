@@ -287,7 +287,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
       {/* FAQ Entry Rows */}
       <div className="space-y-2.5">
         {faqPager.items.map((e) => (
-          <div key={e.id} className="rounded-lg border border-[#EAECEF] bg-white p-4 text-xs">
+          <div key={e.id} className="rounded-2xl border border-black/[0.07] bg-white p-4 text-xs">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <HelpCircle className="h-4 w-4 shrink-0 text-[#0D9468]" />
@@ -384,7 +384,7 @@ export default function KBFAQWorkbench({ kbId, onNotify, onChanged }: Props) {
       </div>
 
       {faqPager.total > faqPager.pageSize && (
-        <div className="overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
+        <div className="overflow-hidden rounded-2xl border border-black/[0.07] bg-white">
           <Pagination
             total={faqPager.total}
             page={faqPager.page}

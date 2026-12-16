@@ -581,7 +581,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
   ]
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5 px-6 py-5 sm:px-8">
+    <div className="dock-page">
       <PageHeader
         className="mb-0"
         title="连接器管理"
@@ -717,7 +717,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
                   <div
                     key={tpl.id}
                     onClick={() => openWizardFromTemplate(tpl)}
-                    className="group flex cursor-pointer flex-col justify-between rounded-lg border border-[#EAECEF] bg-[#F8F9FB] p-4 transition hover:border-[#0D9468] hover:bg-white"
+                    className="dock-tile group flex cursor-pointer flex-col justify-between rounded-2xl border border-black/[0.08] bg-white p-5 hover:bg-[#F6FBF9]"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">

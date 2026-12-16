@@ -1,3 +1,5 @@
+import { WorkspaceMark } from './components/ui/WorkspaceMark'
+import { LayoutGrid, BookOpenText, Library, FolderClosed, Bot, CalendarClock, Blocks, ChevronRight } from 'lucide-react'
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   Alert,
@@ -16,13 +18,9 @@ import {
   Tooltip,
 } from 'antd'
 import {
-  AppstoreOutlined,
   BookOutlined,
-  ClockCircleOutlined,
-  DatabaseOutlined,
   DeleteOutlined,
   EditOutlined,
-  FileTextOutlined,
   ForkOutlined,
   KeyOutlined,
   LogoutOutlined,
@@ -37,7 +35,6 @@ import {
   SafetyOutlined,
   SearchOutlined,
   SettingOutlined,
-  ToolOutlined,
   UpOutlined,
 } from '@ant-design/icons'
 import {
@@ -451,24 +448,24 @@ export default function App() {
   const navMenuItems: MenuProps['items'] = useMemo(() => {
     const workspaceChildren: MenuProps['items'] = []
     if (workspacePrefs.showPortal) {
-      workspaceChildren.push({ key: 'portal', icon: <AppstoreOutlined />, label: '应用广场' })
+      workspaceChildren.push({ key: 'portal', icon: <LayoutGrid size={17} strokeWidth={1.8} />, label: '应用广场' })
     }
-    workspaceChildren.push({ key: 'knowledge', icon: <DatabaseOutlined />, label: '知识库' })
+    workspaceChildren.push({ key: 'knowledge', icon: <Library size={17} strokeWidth={1.8} />, label: '知识库' })
     if (workspacePrefs.showWiki) {
-      workspaceChildren.push({ key: 'wiki', icon: <BookOutlined />, label: '团队文档' })
+      workspaceChildren.push({ key: 'wiki', icon: <BookOpenText size={17} strokeWidth={1.8} />, label: '团队文档' })
     }
     if (workspacePrefs.showArtifacts) {
-      workspaceChildren.push({ key: 'artifacts', icon: <FileTextOutlined />, label: '文件中心' })
+      workspaceChildren.push({ key: 'artifacts', icon: <FolderClosed size={17} strokeWidth={1.8} />, label: '文件中心' })
     }
 
     const buildChildren: MenuProps['items'] = [
-      { key: 'agents', icon: <RobotOutlined />, label: '助手管理' },
+      { key: 'agents', icon: <Bot size={17} strokeWidth={1.8} />, label: '助手管理' },
     ]
     if (workspacePrefs.showAutomations) {
-      buildChildren.push({ key: 'automations', icon: <ClockCircleOutlined />, label: '定时任务' })
+      buildChildren.push({ key: 'automations', icon: <CalendarClock size={17} strokeWidth={1.8} />, label: '定时任务' })
     }
     if (workspacePrefs.showToolbox) {
-      buildChildren.push({ key: 'toolbox', icon: <ToolOutlined />, label: '工具箱' })
+      buildChildren.push({ key: 'toolbox', icon: <Blocks size={17} strokeWidth={1.8} />, label: '工具箱' })
     }
 
     if (collapsed && !mobileNavOpen) {
@@ -482,7 +479,7 @@ export default function App() {
 
   if (authChecking) {
     return (
-      <div className="flex h-screen w-screen items-center justify-center bg-[#F5F6F8]">
+      <div className="flex h-screen w-screen items-center justify-center bg-[#F7F8FA]">
         <Spin description="正在检查登录状态..." />
       </div>
     )
@@ -490,7 +487,7 @@ export default function App() {
 
   if (authRequired || !currentUser) {
     return (
-      <Suspense fallback={<div className="flex h-screen w-screen items-center justify-center bg-[#F5F6F8]"><Spin /></div>}>
+      <Suspense fallback={<div className="flex h-screen w-screen items-center justify-center bg-[#F7F8FA]"><Spin /></div>}>
         <LoginPage
           branding={branding}
           onLoggedIn={(user) => {
@@ -570,21 +567,16 @@ export default function App() {
   const renderSidebarBody = (isDrawer = false) => {
     const isNarrow = collapsed && !isDrawer
     return (
-      <div className="flex h-full flex-col bg-white">
+      <div className="dock-rail flex h-full flex-col">
         {/* Top Brand Row */}
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#EFEFF2] px-3">
+        <div className="flex h-15 shrink-0 items-center justify-between px-3.5">
           {!isNarrow && (
             <button
               type="button"
               onClick={startNewChat}
               className="flex min-w-0 cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-left"
             >
-              <span
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white"
-                style={{ backgroundColor: branding.accent_hex || '#0D9468' }}
-              >
-                {branding.company_short || 'C'}
-              </span>
+              <WorkspaceMark branding={branding} />
               <span className="truncate text-[14px] font-semibold tracking-tight text-[#1F2329]">
                 {branding.company_name || '企坞 CorpDock'}
               </span>
@@ -592,39 +584,25 @@ export default function App() {
           )}
           <div className={`flex items-center gap-0.5 ${isNarrow ? 'mx-auto' : ''}`}>
             {!isNarrow && (
-              <>
-                <Tooltip title="企坞小助手（页面答疑）">
-                  <Button
-                    size="small"
-                    type={copilotOpen ? 'primary' : 'text'}
-                    ghost={copilotOpen}
-                    aria-label="企坞小助手"
-                    icon={<RobotOutlined />}
-                    onClick={() => {
-                      setMobileNavOpen(false)
-                      setCopilotOpen((v) => !v)
-                    }}
-                  />
-                </Tooltip>
-                <Tooltip title="全局搜索 (⌘K)">
-                  <Button
-                    size="small"
-                    type="text"
-                    aria-label="全局搜索"
-                    icon={<SearchOutlined />}
-                    onClick={() => {
-                      setMobileNavOpen(false)
-                      setCmdkOpen(true)
-                    }}
-                  />
-                </Tooltip>
-              </>
+              <Tooltip title="全局搜索 (⌘K)">
+                <Button
+                  size="small"
+                  type="text"
+                  aria-label="全局搜索"
+                  icon={<SearchOutlined />}
+                  onClick={() => {
+                    setMobileNavOpen(false)
+                    setCmdkOpen(true)
+                  }}
+                />
+              </Tooltip>
             )}
             {!isDrawer && (
               <Tooltip title={collapsed ? '展开侧边栏' : '收起侧边栏'}>
                 <Button
                   size="small"
                   type="text"
+                  aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
                   icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
                   onClick={() => setCollapsed((v) => !v)}
                 />
@@ -634,25 +612,22 @@ export default function App() {
         </div>
 
         {/* Primary New Chat Action */}
-        <div className="px-2.5 pt-2.5 pb-1">
+        <div className="px-3 pt-1 pb-1.5">
           <Button
-            type={nav === 'chat' && !activeSidebarSessionId ? 'primary' : 'default'}
+            type="default"
             block
             icon={<PlusOutlined />}
             onClick={startNewChat}
             className={isNarrow ? 'px-0' : 'flex items-center justify-between'}
           >
             {!isNarrow && (
-              <span className="flex flex-1 items-center justify-between">
-                <span>新对话</span>
-                <span className="font-mono text-[10px] opacity-65">⌘K</span>
-              </span>
+              <span className="flex-1 text-left">新对话</span>
             )}
           </Button>
         </div>
 
         {/* AntD Grouped Navigation Menu */}
-        <div className="py-1">
+        <div className="shrink-0 pb-3">
           <Menu
             mode="inline"
             inlineCollapsed={isNarrow}
@@ -931,6 +906,19 @@ export default function App() {
             <div className="mb-1.5 flex items-center justify-between gap-1">
               <LanguageSwitcher variant="compact" direction="up" align="left" />
               <div className="flex items-center gap-0.5">
+                <Tooltip title="企坞小助手（页面答疑）">
+                  <Button
+                    size="small"
+                    type={copilotOpen ? 'primary' : 'text'}
+                    ghost={copilotOpen}
+                    aria-label="企坞小助手"
+                    icon={<RobotOutlined />}
+                    onClick={() => {
+                      setMobileNavOpen(false)
+                      setCopilotOpen((v) => !v)
+                    }}
+                  />
+                </Tooltip>
                 <Tooltip title="快捷键速查 (⌘/)">
                   <Button
                     size="small"
@@ -995,9 +983,10 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#F5F6F8] text-[#1F2329]">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#F7F8FA] text-[#1F2329]">
       {/* Desktop Left Sidebar */}
       <aside
+        inert={settingsOpen}
         className={`hidden shrink-0 border-r border-[#EAECEF] bg-white transition-all duration-150 md:block ${
           collapsed ? 'w-[64px]' : 'w-[244px]'
         }`}
@@ -1010,7 +999,7 @@ export default function App() {
         open={mobileNavOpen}
         onClose={() => setMobileNavOpen(false)}
         placement="left"
-        width={264}
+        size={264}
         closable={false}
         styles={{ body: { padding: 0 } }}
       >
@@ -1018,10 +1007,10 @@ export default function App() {
       </Drawer>
 
       {/* Right Workspace Area */}
-      <div className={`flex min-w-0 flex-1 flex-col ${nav === 'chat' || nav === 'wiki' ? 'bg-white' : 'bg-[#F5F6F8]'}`}>
-        {/* Crisp 48px Enterprise Top Bar (Non-Chat Pages) */}
+      <div inert={settingsOpen} className={`flex min-w-0 flex-1 flex-col ${nav === 'chat' || nav === 'wiki' ? 'bg-white' : 'bg-[#F7F8FA]'}`}>
+        {/* Workspace breadcrumb */}
         {nav !== 'chat' && (
-          <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[#EAECEF] bg-white px-4 sm:px-5">
+          <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-black/[0.07] bg-white px-7">
             <div className="flex min-w-0 items-center gap-2">
               <Button
                 size="small"
@@ -1031,7 +1020,11 @@ export default function App() {
                 className="md:hidden"
                 onClick={() => setMobileNavOpen(true)}
               />
-              <span className="truncate text-[14px] font-semibold text-[#1F2329]">{DAILY_TITLES[nav]}</span>
+              <span className="text-[#737986]">
+                {['agents', 'automations', 'toolbox'].includes(nav) ? '构建与自动化' : '工作台'}
+              </span>
+              <ChevronRight size={14} className="text-[#A4AAB3]" />
+              <span className="truncate font-medium">{DAILY_TITLES[nav]}</span>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
@@ -1144,7 +1137,7 @@ export default function App() {
         )}
 
         {/* Main Workspace Canvas */}
-        <main key={personaNonce} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        <main data-workspace={nav} key={personaNonce} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
           <Suspense fallback={<PageLoader />}>
             {nav === 'chat' && (
               <ChatWorkbench

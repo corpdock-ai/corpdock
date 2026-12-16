@@ -112,11 +112,11 @@ export default function PlatformCopilotDrawer({
     <Drawer
       open={open}
       onClose={onClose}
-      size={400}
+      size={440}
       destroyOnHidden
       title={
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-[#0D9468]">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#EEF7F3] text-[#0D9468]">
             <Sparkles className="h-4 w-4" />
           </span>
           <div className="min-w-0">
@@ -140,7 +140,7 @@ export default function PlatformCopilotDrawer({
             <Tag
               key={i}
               onClick={() => setPrefill(p)}
-              className="m-0 cursor-pointer whitespace-normal rounded-md border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] leading-snug text-[#1F2329] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
+              className="m-0 cursor-pointer whitespace-normal rounded-xl border-black/[0.08] bg-white px-3 py-2 text-[11px] leading-snug text-[#1F2329] transition hover:border-[#0D9468] hover:text-[#0B7A56]"
             >
               {p}
             </Tag>

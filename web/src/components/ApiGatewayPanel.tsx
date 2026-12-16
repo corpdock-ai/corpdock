@@ -366,7 +366,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
   ]
 
   return (
-    <div className="w-full space-y-4 p-6">
+    <div className="dock-page">
       <PageHeader
         title={
           <span className="inline-flex items-center gap-2">

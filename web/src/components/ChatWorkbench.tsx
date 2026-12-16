@@ -575,7 +575,7 @@ export default function ChatWorkbench({
       {/* Main Chat Area */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Single Unified 48px Top Bar */}
-        <div className="flex h-12 shrink-0 items-center justify-between gap-1.5 border-b border-black/[0.06] bg-white px-2.5 sm:gap-2 sm:px-5">
+        <div className="flex h-14 shrink-0 items-center justify-between gap-1.5 border-b border-black/[0.06] bg-white px-2.5 sm:gap-2 sm:px-7">
           <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
             {headerLeading}
             <SearchableSelect
@@ -887,7 +887,7 @@ export default function ChatWorkbench({
       <Drawer
         open={showCapDrawer}
         onClose={() => setShowCapDrawer(false)}
-        width={360}
+        size={360}
         title={`助手可用能力 (${activeAgentTools.length})`}
         styles={{ body: { padding: 14, background: '#F8F9FB' } }}
       >

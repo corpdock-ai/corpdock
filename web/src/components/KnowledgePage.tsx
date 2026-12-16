@@ -1239,7 +1239,7 @@ export default function KnowledgePage({
     )
 
     return (
-      <div className="mx-auto max-w-[1440px] space-y-4 px-6 py-4">
+      <div className="dock-page">
         <input
           id="kbp-zip-import"
           name="kb_zip_import"
@@ -3359,7 +3359,7 @@ export default function KnowledgePage({
   ]
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-4 px-6 py-5">
+    <div className="dock-page">
       <PageHeader
         className="mb-0"
         title="知识库"
@@ -3533,7 +3533,7 @@ export default function KnowledgePage({
               }
             />
 
-            {/* MaxKB-Inspired Crisp 8px KB Cards Grid */}
+            {/* Knowledge library */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
               {paginateItems(visibleKBs, kbPage, kbPageSize).items.map((kb) => {
                 const isFAQ = kb.kb_type === 'faq'
@@ -3548,13 +3548,13 @@ export default function KnowledgePage({
                       setSelectedKbId(kb.id)
                       setDetailTab('docs')
                     }}
-                    className="group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-lg border border-[#EAECEF] bg-white p-4 transition hover:border-[#0D9468]/50 hover:shadow-xs"
+                    className="dock-tile group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-2xl border border-black/[0.07] bg-white p-5 shadow-xs"
                   >
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-3">
                           <div
-                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${
+                            className={`flex size-11 shrink-0 items-center justify-center rounded-[14px] ${
                               isFAQ ? 'bg-amber-50 text-amber-600' : 'bg-[#EEF7F3] text-[#0D9468]'
                             }`}
                           >
@@ -3638,18 +3638,29 @@ export default function KnowledgePage({
                 )
               })}
 
-              {/* Dashed + Create KB Card */}
-              <button
-                type="button"
-                onClick={openCreateWizard}
-                className="flex min-h-[156px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-[#D0D5DD] bg-white/80 p-5 text-[#646A73] transition hover:border-[#0D9468] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
-              >
-                <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#F2F3F5]">
-                  <Plus className="h-4 w-4" />
-                </span>
-                <span className="text-xs font-medium">新建知识库</span>
-                <span className="text-[11px] text-[#8F959E]">支持文档、常见问题与图文资料</span>
-              </button>
+              {visibleKBs.length === 0 && (kbKeyword.trim() || kbScopeTab !== 'all') ? (
+                <Card className="col-span-full">
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="未找到匹配项">
+                    <Button onClick={() => {
+                      setKbKeyword('')
+                      setKbScopeTab('all')
+                      setKbPage(1)
+                    }}>重置</Button>
+                  </Empty>
+                </Card>
+              ) : kbs.length === 0 && (
+                <button
+                  type="button"
+                  onClick={openCreateWizard}
+                  className="col-span-full flex min-h-[240px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[#D0D5DD] bg-white/80 p-5 text-[#646A73] transition hover:border-[#0D9468] hover:bg-[#F6FBF9] hover:text-[#0B7A56]"
+                >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#F2F3F5]">
+                    <Plus className="h-4 w-4" />
+                  </span>
+                  <span className="text-xs font-medium">新建知识库</span>
+                  <span className="text-[11px] text-[#8F959E]">支持文档、常见问题与图文资料</span>
+                </button>
+              )}
             </div>
 
             {visibleKBs.length > kbPageSize && (

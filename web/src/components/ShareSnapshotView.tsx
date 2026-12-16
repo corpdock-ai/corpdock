@@ -1,3 +1,4 @@
+import { WorkspaceMark } from './ui/WorkspaceMark'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Divider, Space, Spin, Tag } from 'antd'
 import {
@@ -16,7 +17,6 @@ import {
   DEFAULT_WORKSPACE_BRANDING,
   WorkspaceBranding,
   buildWorkspacePageTitle,
-  resolveBrandAccentHex,
 } from '../lib/brandPresets'
 import { classifyAutoResumePrompt } from '../lib/agentRuntime'
 import { compactUsedCitations } from '../lib/citations'
@@ -80,9 +80,7 @@ export default function ShareSnapshotView({ token }: Props) {
       .finally(() => setLoading(false))
   }, [token])
 
-  const accentHex = resolveBrandAccentHex(branding.accent_preset)
   const brandTitle = branding.company_name || '企坞 CorpDock'
-  const logoBadge = (branding.company_short || '').trim()
 
   useEffect(() => {
     document.title = buildWorkspacePageTitle({
@@ -114,7 +112,7 @@ export default function ShareSnapshotView({ token }: Props) {
   }
 
   return (
-    <div className="relative min-h-screen bg-[#F5F6F8] text-[#1F2329]">
+    <div className="relative min-h-screen bg-[#F7F8FA] text-[#1F2329]">
       {/* Subtle Enterprise Compliance Diagonal Watermark */}
       {data && (
         <div
@@ -132,12 +130,7 @@ export default function ShareSnapshotView({ token }: Props) {
       <header className="sticky top-0 z-20 border-b border-[#EAECEF] bg-white/95 backdrop-blur-xs print:hidden">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-2.5">
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white"
-              style={{ backgroundColor: accentHex }}
-            >
-              {logoBadge ? logoBadge.slice(0, 2) : <Bot className="h-4 w-4" />}
-            </div>
+            <WorkspaceMark branding={branding} size={34} />
             <div>
               <div className="flex items-center gap-2 text-sm font-semibold text-[#1F2329]">
                 <span>{brandTitle}</span>
@@ -196,14 +189,14 @@ export default function ShareSnapshotView({ token }: Props) {
             </div>
           </Card>
         ) : data ? (
-          <div className="space-y-5">
+          <div className="space-y-7">
             {/* Editorial Report Header Card */}
             <Card
               variant="outlined"
               className="border-[#EAECEF] shadow-none"
-              styles={{ body: { padding: '24px 28px' } }}
+              styles={{ body: { padding: '28px 32px' } }}
             >
-              <h1 className="m-0 text-[20px] font-semibold tracking-[-0.01em] text-[#1F2329]">
+              <h1 data-i18n-ignore="true" className="m-0 text-[24px] font-semibold tracking-[-0.01em] text-[#1F2329]">
                 {data.title}
               </h1>
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#4E5969]">
@@ -254,7 +247,7 @@ export default function ShareSnapshotView({ token }: Props) {
                     }
                     return (
                       <div key={idx} className="flex justify-end">
-                        <div className="max-w-[85%] rounded-lg border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-3 text-sm leading-relaxed text-[#14532D]">
+                        <div data-i18n-ignore="true" className="max-w-[85%] rounded-2xl rounded-tr-sm whitespace-pre-wrap break-words border border-[#C5E6D8] bg-[#EEF7F3] px-4 py-3 text-sm leading-relaxed text-[#14532D]">
                           {item.content}
                         </div>
                       </div>
@@ -272,7 +265,7 @@ export default function ShareSnapshotView({ token }: Props) {
                         key={idx}
                         variant="outlined"
                         className="border-[#EAECEF] shadow-none"
-                        styles={{ body: { padding: '24px 28px' } }}
+                        styles={{ body: { padding: '28px 32px' } }}
                       >
                         {item.tools && item.tools.length > 0 && (
                           <div className="mb-4 flex flex-wrap items-center gap-1.5 border-b border-[#EAECEF] pb-3 text-[11px] text-[#646A73]">
@@ -286,7 +279,7 @@ export default function ShareSnapshotView({ token }: Props) {
                           </div>
                         )}
 
-                        <div className="text-sm leading-relaxed text-[#1F2329]">
+                        <div data-i18n-ignore="true" className="text-[15px] leading-7 text-[#18181B]">
                           <RichMarkdown
                             content={compacted.content}
                             citations={usedCitations.map((c, ci) => ({

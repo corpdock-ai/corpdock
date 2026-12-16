@@ -402,7 +402,7 @@ export default function ExecutiveDashboardPage({
   ]
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-5 p-6">
+    <div className="dock-page">
       {contextHolder}
 
       {/* Header: Max 1 Primary Button */}
@@ -613,10 +613,10 @@ export default function ExecutiveDashboardPage({
             variant="outlined"
             hoverable
             onClick={() => onJumpSection?.('billing')}
-            className="h-full border-[#EAECEF] shadow-none"
+            className="h-full border-black/[0.07]"
             styles={{ body: { padding: 16 } }}
           >
-            <div className="mb-1 flex items-center justify-between text-xs text-[#646A73]">
+            <div className="mb-3 flex items-center justify-between gap-2 text-[13px] text-[#646A73]">
               <span className="font-medium">近 30 天累计消耗积分</span>
               <WalletOutlined className="text-sm text-[#0D9468]" />
             </div>
@@ -624,7 +624,7 @@ export default function ExecutiveDashboardPage({
               <Statistic
                 value={formatCredits(sav?.total_credits_30d ?? 0, { decimals: 2 })}
                 suffix={<span className="text-xs font-normal text-[#646A73]">积分</span>}
-                styles={{ content: { fontSize: 22, fontWeight: 600, color: '#1F2329', lineHeight: 1.3 } }}
+                styles={{ content: { fontSize: 24, fontWeight: 600, color: '#1F2329', lineHeight: 1.3 } }}
               />
               {Number(sav?.cache_hit_pct || 0) > 0 && (
                 <Tooltip
@@ -653,10 +653,10 @@ export default function ExecutiveDashboardPage({
             variant="outlined"
             hoverable
             onClick={() => onJumpSection?.('org')}
-            className="h-full border-[#EAECEF] shadow-none"
+            className="h-full border-black/[0.07]"
             styles={{ body: { padding: 16 } }}
           >
-            <div className="mb-1 flex items-center justify-between text-xs text-[#646A73]">
+            <div className="mb-3 flex items-center justify-between gap-2 text-[13px] text-[#646A73]">
               <span className="font-medium">近 30 天团队采用率</span>
               <TeamOutlined className="text-sm text-[#4E5969]" />
             </div>
@@ -664,7 +664,7 @@ export default function ExecutiveDashboardPage({
               <Statistic
                 value={adp?.adoption_rate_pct ?? 0}
                 suffix="%"
-                styles={{ content: { fontSize: 22, fontWeight: 600, color: '#1F2329', lineHeight: 1.3 } }}
+                styles={{ content: { fontSize: 24, fontWeight: 600, color: '#1F2329', lineHeight: 1.3 } }}
               />
               <span className="text-xs text-[#646A73]">
                 {adp?.active_employees_30d ?? 0} / {adp?.total_employees ?? 0} 人活跃
@@ -687,10 +687,10 @@ export default function ExecutiveDashboardPage({
             variant="outlined"
             hoverable
             onClick={() => onJumpSection?.('traces')}
-            className="h-full border-[#EAECEF] shadow-none"
+            className="h-full border-black/[0.07]"
             styles={{ body: { padding: 16 } }}
           >
-            <div className="mb-1 flex items-center justify-between text-xs text-[#646A73]">
+            <div className="mb-3 flex items-center justify-between gap-2 text-[13px] text-[#646A73]">
               <span className="font-medium">回答满意度与响应</span>
               <LikeOutlined className="text-sm text-[#0D9468]" />
             </div>
@@ -698,7 +698,7 @@ export default function ExecutiveDashboardPage({
               <Statistic
                 value={adp?.satisfaction_pct ?? 100}
                 suffix="%"
-                styles={{ content: { fontSize: 22, fontWeight: 600, color: '#1F2329', lineHeight: 1.3 } }}
+                styles={{ content: { fontSize: 24, fontWeight: 600, color: '#1F2329', lineHeight: 1.3 } }}
               />
               <Space size={8} className="text-xs text-[#646A73]">
                 <span className="inline-flex items-center gap-1">
@@ -726,10 +726,10 @@ export default function ExecutiveDashboardPage({
             variant="outlined"
             hoverable
             onClick={() => onJumpSection?.('security')}
-            className="h-full border-[#EAECEF] shadow-none"
+            className="h-full border-black/[0.07]"
             styles={{ body: { padding: 16 } }}
           >
-            <div className="mb-1 flex items-center justify-between text-xs text-[#646A73]">
+            <div className="mb-3 flex items-center justify-between gap-2 text-[13px] text-[#646A73]">
               <span className="font-medium">企业安全防护简报</span>
               <SafetyCertificateOutlined className="text-sm text-[#0D9468]" />
             </div>
@@ -737,7 +737,7 @@ export default function ExecutiveDashboardPage({
               <Statistic
                 value={sec?.rbac_blocks_30d ?? 0}
                 suffix={<span className="text-xs font-normal text-[#646A73]">次越权拦截</span>}
-                styles={{ content: { fontSize: 22, fontWeight: 600, color: '#1F2329', lineHeight: 1.3 } }}
+                styles={{ content: { fontSize: 24, fontWeight: 600, color: '#1F2329', lineHeight: 1.3 } }}
               />
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-[#646A73]">
