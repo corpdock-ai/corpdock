@@ -1460,6 +1460,8 @@ func benchIsLeadingRefusal(text string) bool {
 		"does not state",
 		"does not specify",
 		"does not mention",
+		"does not support",
+		"not supported by",
 		"not mentioned in the knowledge base",
 		"cannot be answered from the knowledge base",
 		"知识库中未找到",
@@ -1467,6 +1469,8 @@ func benchIsLeadingRefusal(text string) bool {
 		"未在知识库中找到",
 		"未明确说明",
 		"无法从知识库中回答",
+		"不支持该前提",
+		"与原文口径不符",
 	}
 	for _, p := range patterns {
 		if strings.Contains(head, p) {
@@ -1480,9 +1484,9 @@ func benchIsRefusalReply(text string) bool {
 	low := strings.ToLower(text)
 	patterns := []string{
 		"未找到", "没有找到", "未提及", "没有提及", "未包含", "无法回答", "无法确定",
-		"未提供", "没有相关信息", "不足以回答", "不存在", "未说明", "无相关记录", "未涉及", "未讨论",
+		"未提供", "没有相关信息", "不足以回答", "不存在", "未说明", "无相关记录", "未涉及", "未讨论", "不支持该前提", "与原文口径不符",
 		"not mentioned", "cannot be answered", "no information", "not found", "does not mention",
-		"does not discuss", "does not cover", "does not include", "not discussed", "no data on",
+		"does not discuss", "does not cover", "does not include", "does not contain", "does not support", "not supported by", "not discussed", "no data on",
 		"cannot determine", "unanswerable", "not provided", "insufficient information",
 	}
 	for _, p := range patterns {
