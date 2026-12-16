@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Badge,
@@ -1050,9 +1051,9 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
                           size="small"
                           type="text"
                           icon={<Copy className="h-3 w-3" />}
-                          onClick={() => {
-                            navigator.clipboard?.writeText(r.result_summary)
-                            notify('已复制本次自动汇报正文')
+                          onClick={async () => {
+                            const ok = await copyTextReliable(r.result_summary)
+                            notify(ok ? '已复制本次自动汇报正文' : '复制失败，请手动选中复制')
                           }}
                         >
                           复制汇报

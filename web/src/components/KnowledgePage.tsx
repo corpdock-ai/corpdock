@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Badge,
@@ -2329,9 +2330,12 @@ export default function KnowledgePage({
                             rerank_score: Number(h.rerank_score.toFixed(4)),
                           })),
                         }
-                        navigator.clipboard?.writeText(JSON.stringify(payload, null, 2))
-                        setDiagCopied(true)
-                        setTimeout(() => setDiagCopied(false), 2000)
+                        void copyTextReliable(JSON.stringify(payload, null, 2)).then((ok) => {
+                          if (ok) {
+                            setDiagCopied(true)
+                            setTimeout(() => setDiagCopied(false), 2000)
+                          }
+                        })
                       }}
                     >
                       {diagCopied ? '已复制诊断' : '复制诊断 JSON'}

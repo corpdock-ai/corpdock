@@ -394,9 +394,9 @@ export default function SecurityCenterPage() {
                 size="small"
                 icon={<CopyOutlined />}
                 className="px-1"
-                onClick={() => {
-                  navigator.clipboard?.writeText(`${window.location.origin}${sh.share_path}`)
-                  notify('已复制脱敏只读外链地址')
+                onClick={async () => {
+                  const ok = await copyTextReliable(`${window.location.origin}${sh.share_path}`)
+                  notify(ok ? '已复制脱敏只读外链地址' : '复制失败，请手动选中复制')
                 }}
               >
                 复制

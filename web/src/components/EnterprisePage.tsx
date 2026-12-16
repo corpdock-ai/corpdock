@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Badge,
@@ -1669,10 +1670,10 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                       size="small"
                                       icon={<CopyOutlined />}
                                       className="h-auto p-0 text-xs"
-                                      onClick={() => {
+                                      onClick={async () => {
                                         const u = `${window.location.origin}/api/v1/channels/${ch.platform}/webhook`
-                                        navigator.clipboard?.writeText(u)
-                                        notify(`已复制 ${ch.name} Webhook 回调地址`)
+                                        const ok = await copyTextReliable(u)
+                                        notify(ok ? `已复制 ${ch.name} Webhook 回调地址` : '复制失败，请手动选中复制')
                                       }}
                                     >
                                       复制地址
@@ -2444,10 +2445,10 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                   size="small"
                                   type="primary"
                                   icon={<CopyOutlined />}
-                                  onClick={() => {
+                                  onClick={async () => {
                                     const snippet = `<iframe src="${window.location.origin}/embed/${codePreviewChannel.id}?token=${codePreviewChannel.publish_token}" width="420" height="640" style="border:none;border-radius:16px;box-shadow:0 8px 30px rgba(0,0,0,0.12);" allow="clipboard-write"></iframe>`
-                                    navigator.clipboard.writeText(snippet)
-                                    notify('iframe 嵌入代码已复制')
+                                    const ok = await copyTextReliable(snippet)
+                                    notify(ok ? 'iframe 嵌入代码已复制' : '复制失败，请手动选中复制')
                                   }}
                                 >
                                   复制代码
@@ -3158,9 +3159,9 @@ export default function EnterprisePage({ section, agents, models, departments, o
                     <Button
                       size="small"
                       icon={<CopyOutlined />}
-                      onClick={() => {
-                        navigator.clipboard?.writeText(obResult.welcome_markdown || '')
-                        notify('已复制《新员工 AI 入职欢迎包》，可直接发送给新同事')
+                      onClick={async () => {
+                        const ok = await copyTextReliable(obResult.welcome_markdown || '')
+                        notify(ok ? '已复制《新员工 AI 入职欢迎包》，可直接发送给新同事' : '复制失败，请手动选中复制')
                       }}
                     >
                       一键复制欢迎包

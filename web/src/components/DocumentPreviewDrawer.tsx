@@ -952,9 +952,12 @@ export default function DocumentPreviewDrawer({
                                 )
                               }
                               onClick={() => {
-                                navigator.clipboard?.writeText(c.content || '')
-                                setCopiedId(c.id)
-                                setTimeout(() => setCopiedId(''), 1200)
+                                void copyTextReliable(c.content || '').then((ok) => {
+                                  if (ok) {
+                                    setCopiedId(c.id)
+                                    setTimeout(() => setCopiedId(''), 1200)
+                                  }
+                                })
                               }}
                             >
                               复制
@@ -1079,9 +1082,12 @@ export default function DocumentPreviewDrawer({
                                   )
                                 }
                                 onClick={() => {
-                                  navigator.clipboard?.writeText(im.caption || '')
-                                  setCopiedId(im.chunk_id)
-                                  setTimeout(() => setCopiedId(''), 1200)
+                                  void copyTextReliable(im.caption || '').then((ok) => {
+                                    if (ok) {
+                                      setCopiedId(im.chunk_id)
+                                      setTimeout(() => setCopiedId(''), 1200)
+                                    }
+                                  })
                                 }}
                               >
                                 复制说明

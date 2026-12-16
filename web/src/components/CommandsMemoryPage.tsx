@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Button,
@@ -989,9 +990,9 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
               <Button
                 size="small"
                 icon={<Copy className="h-3 w-3" />}
-                onClick={() => {
-                  navigator.clipboard.writeText(IMPORT_PROMPT_TEMPLATE)
-                  notify('提取提示词已复制')
+                onClick={async () => {
+                  const ok = await copyTextReliable(IMPORT_PROMPT_TEMPLATE)
+                  notify(ok ? '提取提示词已复制' : '复制失败，请手动选中复制')
                 }}
               >
                 复制提示词

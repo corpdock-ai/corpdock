@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Button,
@@ -418,8 +419,9 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
         lines.push(`  ${s} -->|"${safeLabel(r.relation)}"| ${t}`)
       }
     }
-    navigator.clipboard?.writeText(lines.join('\n'))
-    onNotify(`已复制 Mermaid 图谱代码（${idMap.size} 个实体）`)
+    void copyTextReliable(lines.join('\n')).then((ok) =>
+      onNotify(ok ? `已复制 Mermaid 图谱代码（${idMap.size} 个实体）` : '复制失败，请手动选中复制'),
+    )
   }
 
   function exportGraphJSON() {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import { Button, Empty, Input, Modal, Space, Spin, Tag, Tooltip } from 'antd'
 import {
   ArrowUpRight,
@@ -348,9 +349,12 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                         size="small"
                         icon={<Copy className="h-3 w-3" />}
                         onClick={() => {
-                          navigator.clipboard?.writeText(cleanGalleryCaption(activeItem.caption))
-                          setCopiedId(activeItem.id)
-                          setTimeout(() => setCopiedId(''), 1800)
+                          void copyTextReliable(cleanGalleryCaption(activeItem.caption)).then((ok) => {
+                            if (ok) {
+                              setCopiedId(activeItem.id)
+                              setTimeout(() => setCopiedId(''), 1800)
+                            }
+                          })
                         }}
                       >
                         {copiedId === activeItem.id ? '已复制' : '复制说明'}

@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Button,
@@ -1306,8 +1307,9 @@ export default function SettingsModal({
                           `Active Drivers (${Object.keys(driversInfo || {}).length}): ${Object.entries(driversInfo || {}).map(([k, v]) => `${k}=${v}`).join('; ')}`,
                           `Readiness: ${diagInfo ? `${diagInfo.readiness_passed}/${diagInfo.readiness_total}` : '-'} (zero-secret diagnostic snapshot)`,
                         ].filter(Boolean)
-                        navigator.clipboard?.writeText(lines.join('\n'))
-                        notify('已复制零密钥排障诊断快照')
+                        void copyTextReliable(lines.join('\n')).then((ok) =>
+                          notify(ok ? '已复制零密钥排障诊断快照' : '复制失败，请手动选中复制'),
+                        )
                       }}
                     >
                       复制排障诊断快照
@@ -1430,10 +1432,10 @@ export default function SettingsModal({
                       </div>
                       <Button
                         size="small"
-                        onClick={() => {
+                        onClick={async () => {
                           const yml = `scrape_configs:\n  - job_name: 'corpdock'\n    metrics_path: '/metrics'\n    static_configs:\n      - targets: ['${window.location.host}']`
-                          navigator.clipboard?.writeText(yml)
-                          notify('已复制 Prometheus scrape_configs 配置片段')
+                          const ok = await copyTextReliable(yml)
+                          notify(ok ? '已复制 Prometheus scrape_configs 配置片段' : '复制失败，请手动选中复制')
                         }}
                       >
                         复制 Prometheus YAML

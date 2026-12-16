@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   App,
@@ -384,9 +385,9 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
             <Tooltip title="点击复制 OpenAI Base URL">
               <Button
                 icon={<Copy className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  navigator.clipboard?.writeText(baseURL)
-                  message.success('已复制 OpenAI Base URL')
+                onClick={async () => {
+                  const ok = await copyTextReliable(baseURL)
+                  ok ? message.success('已复制 OpenAI Base URL') : message.error('复制失败，请手动选中复制')
                 }}
               >
                 <span className="font-mono text-xs">{baseURL}</span>
@@ -452,9 +453,9 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
                 type="primary"
                 size="small"
                 icon={<Copy className="h-3 w-3" />}
-                onClick={() => {
-                  navigator.clipboard?.writeText(newlyCreatedKey.api_key)
-                  message.success('已复制完整 API Key 到剪贴板')
+                onClick={async () => {
+                  const ok = await copyTextReliable(newlyCreatedKey.api_key)
+                  ok ? message.success('已复制完整 API Key 到剪贴板') : message.error('复制失败，请手动选中复制')
                 }}
               >
                 复制完整密钥
@@ -566,9 +567,9 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
           <Button
             size="small"
             icon={<Copy className="h-3 w-3" />}
-            onClick={() => {
-              navigator.clipboard?.writeText(snippets[snippetTab])
-              message.success('已复制接入代码片段')
+            onClick={async () => {
+              const ok = await copyTextReliable(snippets[snippetTab])
+              ok ? message.success('已复制接入代码片段') : message.error('复制失败，请手动选中复制')
             }}
             className="absolute right-2.5 top-2.5"
           >

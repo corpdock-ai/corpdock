@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Area,
   AreaChart,
@@ -470,10 +471,15 @@ export default function ExecutiveDashboardPage({
               <Button
                 size="small"
                 icon={reportCopied ? <CheckOutlined /> : <CopyOutlined />}
-                onClick={() => {
-                  navigator.clipboard?.writeText(reportCard.report_markdown)
-                  setReportCopied(true)
-                  setTimeout(() => setReportCopied(false), 2000)
+                onClick={async () => {
+                  const ok = await copyTextReliable(reportCard.report_markdown)
+                  if (ok) {
+                    setReportCopied(true)
+                    notify('已复制企业 AI 经营简报 Markdown')
+                    setTimeout(() => setReportCopied(false), 2000)
+                  } else {
+                    notify('复制失败，请手动选中复制', 'error')
+                  }
                 }}
               >
                 {reportCopied ? '已复制' : '复制简报'}
@@ -572,9 +578,9 @@ export default function ExecutiveDashboardPage({
                       <Button
                         size="small"
                         icon={<CopyOutlined />}
-                        onClick={() => {
-                          navigator.clipboard?.writeText(md)
-                          notify('全员上手指南（Markdown/群公告版）已复制')
+                        onClick={async () => {
+                          const ok = await copyTextReliable(md)
+                          notify(ok ? '全员上手指南（Markdown/群公告版）已复制' : '复制失败，请手动选中复制', ok ? 'success' : 'error')
                         }}
                       >
                         复制群发公告

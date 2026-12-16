@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Badge,
@@ -546,9 +547,12 @@ export default function AgentsWorkbench({
   }
 
   function copyText(text: string) {
-    navigator.clipboard?.writeText(text)
-    setCopiedId(text)
-    setTimeout(() => setCopiedId(''), 1500)
+    void copyTextReliable(text).then((ok) => {
+      if (ok) {
+        setCopiedId(text)
+        setTimeout(() => setCopiedId(''), 1500)
+      }
+    })
   }
 
   function toggleItem(arr: string[], id: string, setter: (v: string[]) => void) {
@@ -2634,9 +2638,12 @@ export default function AgentsWorkbench({
                         size="small"
                         icon={dispatchCopied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
                         onClick={() => {
-                          navigator.clipboard?.writeText(dispatchResult.announcement_markdown)
-                          setDispatchCopied(true)
-                          setTimeout(() => setDispatchCopied(false), 2000)
+                          void copyTextReliable(dispatchResult.announcement_markdown).then((ok) => {
+                            if (ok) {
+                              setDispatchCopied(true)
+                              setTimeout(() => setDispatchCopied(false), 2000)
+                            }
+                          })
                         }}
                       >
                         {dispatchCopied ? '已复制' : '复制通知文案'}

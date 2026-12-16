@@ -1,5 +1,6 @@
 import { Children, ReactNode, Suspense, cloneElement, isValidElement, lazy, useMemo, useRef, useState } from 'react'
 import { Button, Spin, Tooltip } from 'antd'
+import { copyTextReliable } from '../lib/clipboard'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -95,9 +96,12 @@ export function HighlightedCodeBlock({ lang, code }: { lang: string; code: strin
           size="small"
           icon={copied ? <Check className="h-3 w-3 text-[#0D9468]" /> : <Copy className="h-3 w-3" />}
           onClick={() => {
-            navigator.clipboard?.writeText(code)
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1500)
+            void copyTextReliable(code).then((ok) => {
+              if (ok) {
+                setCopied(true)
+                setTimeout(() => setCopied(false), 1500)
+              }
+            })
           }}
           className="h-6 px-2 text-[11px] text-[#4E5969]"
         >
@@ -124,9 +128,12 @@ function CopyableMarkdownTable({ children }: { children?: ReactNode }) {
         .join('\t'),
     )
     if (rows.length > 0) {
-      navigator.clipboard?.writeText(rows.join('\n'))
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1600)
+      void copyTextReliable(rows.join('\n')).then((ok) => {
+        if (ok) {
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1600)
+        }
+      })
     }
   }
 

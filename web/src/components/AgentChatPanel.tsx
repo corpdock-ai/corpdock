@@ -853,9 +853,12 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   }
 
   function copyActive() {
-    navigator.clipboard?.writeText(tab === 'result' ? block.result || '' : formattedArgs)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+    void copyTextReliable(tab === 'result' ? block.result || '' : formattedArgs).then((ok) => {
+      if (ok) {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1500)
+      }
+    })
   }
 
   return (
@@ -2235,9 +2238,14 @@ export default function AgentChatPanel({
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard?.writeText(p.text || '')
-                  setCanvasCopied(true)
-                  setTimeout(() => setCanvasCopied(false), 1600)
+                  void copyTextReliable(p.text || '').then((ok) => {
+                    if (ok) {
+                      setCanvasCopied(true)
+                      setTimeout(() => setCanvasCopied(false), 1600)
+                    } else {
+                      showToast('复制失败，请手动选中复制')
+                    }
+                  })
                 }}
                 className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-white px-2 py-1.5 text-xs font-medium text-[#52525B] transition hover:bg-[#F4F5F7]"
                 title="复制完整文本/源码"
@@ -3140,8 +3148,9 @@ export default function AgentChatPanel({
                           <button
                             type="button"
                             onClick={() => {
-                              navigator.clipboard?.writeText(b.content)
-                              showToast('已复制报错详情')
+                              void copyTextReliable(b.content).then((ok) =>
+                                showToast(ok ? '已复制报错详情' : '复制失败，请手动选中复制'),
+                              )
                             }}
                             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-rose-700/80 hover:bg-white/80"
                           >
@@ -3373,9 +3382,14 @@ export default function AgentChatPanel({
                           <button
                             type="button"
                             onClick={() => {
-                              navigator.clipboard?.writeText(b.content)
-                              setCopiedIdx(idx)
-                              setTimeout(() => setCopiedIdx(null), 1500)
+                              void copyTextReliable(b.content).then((ok) => {
+                                if (ok) {
+                                  setCopiedIdx(idx)
+                                  setTimeout(() => setCopiedIdx(null), 1500)
+                                } else {
+                                  showToast('复制失败，请手动选中复制')
+                                }
+                              })
                             }}
                             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-black/[0.04] hover:text-[#18181B]"
                             title="复制回答"
@@ -3389,9 +3403,14 @@ export default function AgentChatPanel({
                               type="button"
                               onClick={() => {
                                 const attributed = formatAnswerWithAttribution(b.content, b.citations)
-                                navigator.clipboard?.writeText(attributed)
-                                setCopiedIdx(idx + 10000)
-                                setTimeout(() => setCopiedIdx(null), 1800)
+                                void copyTextReliable(attributed).then((ok) => {
+                                  if (ok) {
+                                    setCopiedIdx(idx + 10000)
+                                    setTimeout(() => setCopiedIdx(null), 1800)
+                                  } else {
+                                    showToast('复制失败，请手动选中复制')
+                                  }
+                                })
                               }}
                               className="inline-flex items-center gap-1 rounded-lg px-2 py-1 transition hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
                               title="复制回答正文并附带制度出处落款，方便直接发群汇报"
@@ -3653,8 +3672,13 @@ export default function AgentChatPanel({
                                         <button
                                           type="button"
                                           onClick={() => {
-                                            navigator.clipboard?.writeText(String(b.doneMeta?.trace_id || ''))
-                                            showToast('已复制 Trace ID，可在「对话追踪」中定位排查')
+                                            void copyTextReliable(String(b.doneMeta?.trace_id || '')).then((ok) =>
+                                              showToast(
+                                                ok
+                                                  ? '已复制 Trace ID，可在「对话追踪」中定位排查'
+                                                  : '复制失败，请手动选中复制',
+                                              ),
+                                            )
                                           }}
                                           className="shrink-0 rounded-md border border-black/[0.08] bg-[#FAFAFA] px-1.5 py-0.5 text-[10.5px] font-medium text-[#52525B] transition hover:border-[#0D9468]/40 hover:bg-[#EEF7F3] hover:text-[#0B7A56]"
                                         >

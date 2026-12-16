@@ -1,4 +1,5 @@
 import { WorkspaceMark } from './ui/WorkspaceMark'
+import { copyTextReliable } from '../lib/clipboard'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Card, Divider, Space, Spin, Tag } from 'antd'
 import {
@@ -106,9 +107,12 @@ export default function ShareSnapshotView({ token }: Props) {
       }
       lines.push(it.role === 'user' ? `## 提问\n\n${it.content}\n` : `## AI 分析与回复\n\n${it.content}\n`)
     }
-    navigator.clipboard?.writeText(lines.join('\n'))
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
+    void copyTextReliable(lines.join('\n')).then((ok) => {
+      if (ok) {
+        setCopied(true)
+        setTimeout(() => setCopied(false), 1800)
+      }
+    })
   }
 
   return (
