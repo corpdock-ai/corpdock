@@ -422,6 +422,42 @@
       "core": true,
       "source": "https://huggingface.co/datasets/framolfese/2WikiMultihopQA (validation)",
       "notes": "20 道真实 2WikiMultiHopQA 跨文档桥接与实体对比推理题（每题必须跨 2 篇以上独立维基文档联合推导）"
+    },
+    {
+      "id": "code_api_docs_rag",
+      "name": "RAGBench-TechQA 风格研发排障与运维手册评测集 (pgvector/Docker/Nginx)",
+      "category": "rag_techqa",
+      "language": "zh",
+      "bundled": true,
+      "path": "datasets/code_api_docs_rag.json",
+      "cases": 14,
+      "core": true,
+      "source": "CorpDock DevOps & TechQA Benchmark (RAGBench-TechQA methodology)",
+      "notes": "3 份高密度技术运维与故障排障手册，检验错误码精准定位、配置参数无损提取、退出码排障与严格防幻觉拒答"
+    },
+    {
+      "id": "complex_pdf_graphrag_qwen",
+      "name": "Microsoft GraphRAG + Qwen2.5 架构与多表基准 PDF 评测集 (8.6MB)",
+      "category": "complex_pdf_multimodal",
+      "language": "en",
+      "bundled": true,
+      "path": "datasets/complex_pdf_graphrag_qwen.json",
+      "cases": 12,
+      "core": true,
+      "source": "https://arxiv.org/abs/2404.16130 + https://arxiv.org/abs/2412.15115",
+      "notes": "2 份公开 arXiv 顶级技术论文（Microsoft GraphRAG 26页 6.7MB + Qwen2.5 技术报告 1.9MB），检验大规模多列模型架构表、评测分数表、GraphRAG 社区检测配置参数与反幻觉拒答"
+    },
+    {
+      "id": "finqa_zh_reports",
+      "name": "FinQA-ZH 中文上市公司年报跨期财务指标计算评测集 (11 题)",
+      "category": "rag_financial_zh",
+      "language": "zh",
+      "bundled": true,
+      "path": "datasets/finqa_zh_reports.json",
+      "cases": 11,
+      "core": true,
+      "source": "CorpDock Chinese Financial Table Calculation Suite (FinQA methodology)",
+      "notes": "检验中文年报多表数值读取、同比增速、毛利率、研发费用率、资产负债率变化、净现比与现金分红总额计算，以及未披露指标拒答"
     }
   ]
 }

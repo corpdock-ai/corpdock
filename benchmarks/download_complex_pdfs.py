@@ -101,6 +101,8 @@ PDF_SOURCES = [
     # Round 6 — Frontier AI & Document Parsing Technical Reports (arXiv Open Access)
     {"filename": "deepseek_r1_2501.12948.pdf", "title": "DeepSeek-R1 Technical Report (86p, GRPO & Table 3)", "url": "https://arxiv.org/pdf/2501.12948.pdf"},
     {"filename": "docling_2408.09869.pdf", "title": "IBM Research Docling Technical Report (9p, TableFormer & Table 1)", "url": "https://arxiv.org/pdf/2408.09869.pdf"},
+    {"filename": "microsoft_graphrag_2404.16130.pdf", "title": "Microsoft Research GraphRAG Paper (26p, Leiden & QFS)", "url": "https://arxiv.org/pdf/2404.16130.pdf"},
+    {"filename": "qwen25_2412.15115.pdf", "title": "Qwen2.5 Technical Report (Model Architecture & Tables 1-8)", "url": "https://arxiv.org/pdf/2412.15115.pdf"},
 ]
 
 

@@ -1,0 +1,106 @@
+{
+  "dataset_id": "complex_pdf_graphrag_qwen",
+  "dataset_name": "Microsoft GraphRAG + Qwen2.5 架构与多表基准 PDF 评测集 (8.6MB)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "source": "https://arxiv.org/abs/2404.16130 + https://arxiv.org/abs/2412.15115",
+  "description": "2 份公开 arXiv 顶级技术论文（Microsoft GraphRAG 26页 6.7MB + Qwen2.5 技术报告 1.9MB），检验大规模多列模型架构表、评测分数表、GraphRAG 社区检测配置参数与反幻觉拒答",
+  "chunk_size": 750,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "microsoft_graphrag_2404.16130.pdf",
+      "file_path": ".cache/microsoft_graphrag_2404.16130.pdf"
+    },
+    {
+      "filename": "qwen25_2412.15115.pdf",
+      "file_path": ".cache/qwen25_2412.15115.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "gq-gr-01",
+      "query": "In microsoft_graphrag_2404.16130.pdf, what community detection algorithm does GraphRAG use, and what fixed context window size was used for generating community summaries?",
+      "gold_docs": ["microsoft_graphrag_2404.16130.pdf"],
+      "expected_answers": ["Leiden", "8k", "8,000"],
+      "answerable": true
+    },
+    {
+      "id": "gq-gr-02",
+      "query": "In Section 4.1.3 of microsoft_graphrag_2404.16130.pdf, how many minutes did graph indexing take for the Podcast dataset with a 600 token window?",
+      "gold_docs": ["microsoft_graphrag_2404.16130.pdf"],
+      "expected_answers": ["281"],
+      "answerable": true
+    },
+    {
+      "id": "gq-gr-03",
+      "query": "In microsoft_graphrag_2404.16130.pdf, what is the name of the control evaluation criterion that evaluates concision in opposition to comprehensiveness and diversity?",
+      "gold_docs": ["microsoft_graphrag_2404.16130.pdf"],
+      "expected_answers": ["Directness"],
+      "answerable": true
+    },
+    {
+      "id": "gq-gr-04",
+      "query": "In the entity extraction example of microsoft_graphrag_2404.16130.pdf, which company acquired NeoChip (NC) and in what year?",
+      "gold_docs": ["microsoft_graphrag_2404.16130.pdf"],
+      "expected_answers": ["Quantum Systems", "2016"],
+      "answerable": true
+    },
+    {
+      "id": "gq-qw-01",
+      "query": "According to Table 1 in qwen25_2412.15115.pdf, how many layers, Q/KV attention heads, context length, and what license does Qwen2.5-32B have?",
+      "gold_docs": ["qwen25_2412.15115.pdf"],
+      "expected_answers": ["64", "40", "128K", "Apache 2.0"],
+      "answerable": true
+    },
+    {
+      "id": "gq-qw-02",
+      "query": "According to Table 1 in qwen25_2412.15115.pdf, how many layers and Q/KV heads does Qwen2.5-72B have, and does it use Tie Embedding?",
+      "gold_docs": ["qwen25_2412.15115.pdf"],
+      "expected_answers": ["80", "64", "No"],
+      "answerable": true
+    },
+    {
+      "id": "gq-qw-03",
+      "query": "According to Table 2 in qwen25_2412.15115.pdf, what are the MMLU and TruthfulQA scores of the base Qwen2.5-72B model?",
+      "gold_docs": ["qwen25_2412.15115.pdf"],
+      "expected_answers": ["86.1", "60.4"],
+      "answerable": true
+    },
+    {
+      "id": "gq-qw-04",
+      "query": "According to Table 6 in qwen25_2412.15115.pdf, what scores does Qwen2.5-72B Instruct achieve on MATH, GSM8K, and MBPP?",
+      "gold_docs": ["qwen25_2412.15115.pdf"],
+      "expected_answers": ["83.1", "95.8", "88.2"],
+      "answerable": true
+    },
+    {
+      "id": "gq-qw-05",
+      "query": "According to Table 8 in qwen25_2412.15115.pdf, what scores does Qwen2.5-7B Instruct achieve on MATH, GSM8K, and HumanEval?",
+      "gold_docs": ["qwen25_2412.15115.pdf"],
+      "expected_answers": ["75.5", "91.6", "84.8"],
+      "answerable": true
+    },
+    {
+      "id": "gq-qw-06",
+      "query": "In qwen25_2412.15115.pdf, what are the two distinct stages of Qwen2.5's Reinforcement Learning process?",
+      "gold_docs": ["qwen25_2412.15115.pdf"],
+      "expected_answers": ["Offline RL", "Online RL"],
+      "answerable": true
+    },
+    {
+      "id": "gq-ref-01",
+      "query": "According to Table 1 in qwen25_2412.15115.pdf, what is the layer count and open-source license of Qwen2.5-100B?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "gq-ref-02",
+      "query": "What F1 score did Microsoft GraphRAG report on the Chinese CMRC2018 dataset in microsoft_graphrag_2404.16130.pdf?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

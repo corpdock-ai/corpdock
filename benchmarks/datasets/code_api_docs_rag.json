@@ -1,0 +1,188 @@
+{
+  "dataset_id": "code_api_docs_rag",
+  "dataset_name": "RAGBench-TechQA 风格研发排障与运维手册评测集 (pgvector/Docker/Nginx)",
+  "category": "rag_techqa",
+  "language": "zh",
+  "source": "CorpDock DevOps & TechQA Benchmark (RAGBench-TechQA methodology)",
+  "description": "3 份高密度技术运维与故障排障手册，检验错误码精准定位、配置参数无损提取、退出码排障与严格防幻觉拒答",
+  "chunk_size": 550,
+  "chunk_overlap": 80,
+  "documents": [
+    {
+      "filename": "pgvector_hnsw_tuning.md",
+      "content": "# PostgreSQL 17 & pgvector 0.8 生产调优手册\n\n## 1. HNSW 索引参数规范\n- 默认建索引参数：`m = 16`，`ef_construction = 64`。\n- 当单库向量切片超过 500,000 条时，建议调整为 `m = 24`、`ef_construction = 128`，并将 `maintenance_work_mem` 临时提升至 `2GB`（否则建索引耗时增加 4 倍以上）。\n- 查询期召回调优：`SET LOCAL hnsw.ef_search = 100;`（默认值 40，调至 100 可将 Top-10 召回率从 91% 提升至 98.5%，延迟仅增加约 3ms）。\n- 维度上限：`vector` 类型在 HNSW 下最高支持 `2000` 维；超过 2000 维（如 3072 维）必须改用 `halfvec` 类型（支持最高 `4000` 维）或降维至 `1024`/`1536`。\n\n## 2. 常见故障排障 (Error Codes)\n- `ERROR: expected 1024 dimensions, not 1536`：原因是在同一列混用了不同维度的 Embedding 模型（如从 OpenAI `text-embedding-3-small` 1536 维切换到 `BAAI/bge-m3` 1024 维）。修复方案：执行知识库全量 `POST /api/v1/knowledge-bases/reindex?async=true` 重建向量列。\n- `SQLSTATE 53300 (too many clients already)`：pgx 连接池超出 `max_connections`（默认 100）。修复方案：将 Go 服务 `PGX_MAX_CONNS` 控制在 `32`，并把 PostgreSQL `max_connections` 调至 `200`。\n"
+    },
+    {
+      "filename": "docker_sandbox_ops.md",
+      "content": "# 企业隔离沙箱容器运维与排障指南\n\n## 1. 安全基线限制\n- 每个会话沙箱容器强制启用 `--cap-drop=ALL`、`--security-opt=no-new-privileges:true`、`--network=none`（默认断网防数据外泄）。\n- 单容器资源硬上限：CPU `1.0` 核、内存 `512MB`、PIDs 上限 `128`、工作区磁盘配额 `256MB`。\n- 空闲回收策略：`IdleSweeper` 每 `3` 分钟扫描一次，空闲超过 `15` 分钟自动销毁容器但保留归档产物至对象存储 RustFS。\n\n## 2. 典型退出码排查\n- Exit Code `137` (SIGKILL)：触发容器 cgroup OOM Killer（超出 512MB 内存上限）。解决：使用流式分块读取大 CSV（如 pandas `chunksize=50000`）替代一次性读入全表。\n- Exit Code `124`：命令执行超过单步超时上限（默认 `45` 秒）。解决：拆分长脚本或降低循环规模。\n- Exit Code `126`：脚本缺少可执行权限或挂载卷为 `noexec`。解决：显式使用 `python3 script.py` 或 `sh script.sh` 执行。\n"
+    },
+    {
+      "filename": "eino_sse_gateway_runbook.md",
+      "content": "# CorpDock API 网关与 SSE 流式故障排查手册\n\n## 1. Nginx 反向代理 SSE 必配项\n- 若前端出现对话流卡顿 60 秒后一次性吐出全部文本（无打字机效果），99% 是 Nginx 开启了代理缓冲。\n- 必须在 `/api/v1/chat/stream` location 中显式配置：`proxy_buffering off;`、`proxy_cache off;`、`proxy_read_timeout 300s;`、`chunked_transfer_encoding on;`。\n\n## 2. OpenAI 兼容网关错误码\n- `HTTP 401 invalid_api_key`：API Key 必须以 `cd_sk_` 开头；若已过期或被吊销、或对应员工账号被停用，网关立即拒绝并记录 `api_key_auth_denied` 审计事件。\n- `HTTP 429 rate_limit_exceeded`：单 Key 默认限流 `60` 次/分钟，或部门月度积分池已耗尽（超过 100% 且未开启超额透支）。\n- `HTTP 422 unprocessable_entity`：上传的 PDF/Office 文件损坏、加密受密码保护或为空文件（不会误报 500）。\n"
+    }
+  ],
+  "cases": [
+    {
+      "id": "techqa-01",
+      "query": "pgvector 单库超过 50 万条切片时，HNSW 索引的 m、ef_construction 和 maintenance_work_mem 推荐调成多少？",
+      "gold_docs": [
+        "pgvector_hnsw_tuning.md"
+      ],
+      "expected_answers": [
+        "24",
+        "128",
+        "2GB"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-02",
+      "query": "pgvector 的 vector 类型在 HNSW 索引下最高支持多少维？如果模型是 3072 维应该怎么处理？",
+      "gold_docs": [
+        "pgvector_hnsw_tuning.md"
+      ],
+      "expected_answers": [
+        "2000",
+        "halfvec",
+        "4000"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-03",
+      "query": "将 hnsw.ef_search 从默认 40 调到 100 后，Top-10 召回率和延迟分别有什么变化？",
+      "gold_docs": [
+        "pgvector_hnsw_tuning.md"
+      ],
+      "expected_answers": [
+        "91%",
+        "98.5%",
+        "3ms"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-04",
+      "query": "遇到 `ERROR: expected 1024 dimensions, not 1536` 报错是什么原因？调用哪个 API 修复？",
+      "gold_docs": [
+        "pgvector_hnsw_tuning.md"
+      ],
+      "expected_answers": [
+        "reindex",
+        "维度"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-05",
+      "query": "出现 PostgreSQL SQLSTATE 53300 报错时，手册建议把 PGX_MAX_CONNS 和 max_connections 分别设为多少？",
+      "gold_docs": [
+        "pgvector_hnsw_tuning.md"
+      ],
+      "expected_answers": [
+        "32",
+        "200"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-06",
+      "query": "沙箱容器的单容器 CPU、内存和 PIDs 硬上限分别是多少？",
+      "gold_docs": [
+        "docker_sandbox_ops.md"
+      ],
+      "expected_answers": [
+        "1.0",
+        "512MB",
+        "128"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-07",
+      "query": "沙箱容器返回退出码 137 是什么原因？手册推荐怎么解决大 CSV 读取问题？",
+      "gold_docs": [
+        "docker_sandbox_ops.md"
+      ],
+      "expected_answers": [
+        "OOM",
+        "512MB",
+        "chunksize=50000"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-08",
+      "query": "沙箱 IdleSweeper 每隔几分钟扫描一次，容器空闲超过几分钟会被自动销毁？",
+      "gold_docs": [
+        "docker_sandbox_ops.md"
+      ],
+      "expected_answers": [
+        "3",
+        "15"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-09",
+      "query": "沙箱命令返回退出码 124 代表什么，单步默认超时是多少秒？",
+      "gold_docs": [
+        "docker_sandbox_ops.md"
+      ],
+      "expected_answers": [
+        "超时",
+        "45"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-10",
+      "query": "前端 SSE 对话流卡顿 60 秒后一次性吐出全部文本是什么原因？Nginx 需要配置哪几个关键指令？",
+      "gold_docs": [
+        "eino_sse_gateway_runbook.md"
+      ],
+      "expected_answers": [
+        "proxy_buffering off",
+        "proxy_read_timeout 300s"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-11",
+      "query": "CorpDock OpenAI 兼容网关的 API Key 必须以什么前缀开头？单 Key 默认每分钟限流多少次？",
+      "gold_docs": [
+        "eino_sse_gateway_runbook.md"
+      ],
+      "expected_answers": [
+        "cd_sk_",
+        "60"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-12",
+      "query": "上传损坏或加密的 PDF 文件时，网关返回什么 HTTP 状态码？",
+      "gold_docs": [
+        "eino_sse_gateway_runbook.md"
+      ],
+      "expected_answers": [
+        "422"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "techqa-13",
+      "query": "手册中关于 Kubernetes HPA 自动扩缩容的 CPU 阈值百分比配置是多少？",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "techqa-14",
+      "query": "pgvector 在 MySQL 8.4 上的官方安装命令是什么？",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

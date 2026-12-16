@@ -1,0 +1,149 @@
+{
+  "dataset_id": "finqa_zh_reports",
+  "dataset_name": "FinQA-ZH 中文上市公司年报跨期财务指标计算评测集 (11 题)",
+  "category": "rag_financial_zh",
+  "language": "zh",
+  "source": "CorpDock Chinese Financial Table Calculation Suite (FinQA methodology)",
+  "description": "检验中文年报多表数值读取、同比增速、毛利率、研发费用率、资产负债率变化、净现比与现金分红总额计算，以及未披露指标拒答",
+  "chunk_size": 650,
+  "chunk_overlap": 100,
+  "documents": [
+    {
+      "filename": "huaxing_smart_2025_annual.md",
+      "content": "# 华星智造股份有限公司 2025 年度财务报告摘要（单位：人民币亿元）\n\n## 一、核心利润表与现金流数据（2023–2025）\n| 财务指标 | 2023 年度 | 2024 年度 | 2025 年度 |\n|---|---:|---:|---:|\n| 营业总收入 | 42.50 | 51.00 | 63.75 |\n| 营业成本 | 27.20 | 31.62 | 38.25 |\n| 归母净利润 | 5.10 | 6.80 | 9.52 |\n| 经营活动现金流净额 | 6.20 | 8.15 | 11.40 |\n| 研发费用 | 4.68 | 5.61 | 7.65 |\n| 期末资产总计 | 68.00 | 79.50 | 96.00 |\n| 期末负债合计 | 27.20 | 30.21 | 33.60 |\n\n## 二、分业务板块营收结构（2025 年度）\n| 业务板块 | 2025 营收（亿元） | 同比增长率 | 毛利率 |\n|---|---:|---:|---:|\n| 工业机器人本体 | 31.88 | +28.0% | 38.5% |\n| 智能视觉检测系统 | 19.12 | +35.0% | 51.2% |\n| 自动化产线集成 | 12.75 | +8.5% | 26.0% |\n\n## 三、分红与股本说明\n- 2025 年末总股本为 `8.00` 亿股；董事会拟定每 10 股派发现金红利 `3.60` 元（含税），不送红股，不以公积金转增股本。\n- 2025 年末前五大客户合计销售额占年度总营收比重为 `24.6%`，其中第一大客户占比 `8.2%`，不存在单一客户依赖风险。\n"
+    }
+  ],
+  "cases": [
+    {
+      "id": "finzh-01",
+      "query": "华星智造 2025 年度营业总收入同比增长了多少百分比？",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "25%",
+        "25.0%",
+        "25"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-02",
+      "query": "华星智造 2025 年度的综合毛利率（(营业总收入-营业成本)/营业总收入）是多少？",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "40%",
+        "40.0%",
+        "40"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-03",
+      "query": "华星智造 2025 年度归母净利润较 2024 年度增长了多少亿元？同比增速是多少？",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "2.72",
+        "40%",
+        "40.0%"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-04",
+      "query": "华星智造 2025 年度的研发费用率（研发费用/营业总收入）是多少？",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "12%",
+        "12.0%",
+        "12"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-05",
+      "query": "华星智造 2025 年末的资产负债率（期末负债合计/期末资产总计）是多少？较 2023 年末下降了多少个百分点？",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "35%",
+        "35.0%",
+        "5",
+        "40%"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-06",
+      "query": "2025 年华星智造的净现比（经营活动现金流净额 / 归母净利润）约是多少？（保留两位小数）",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "1.20",
+        "1.197",
+        "1.2"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-07",
+      "query": "2025 年华星智造哪个业务板块毛利率最高？该板块营收占总营收的比例约是多少？",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "智能视觉检测系统",
+        "51.2%",
+        "30%"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-08",
+      "query": "按照每 10 股派发 3.60 元、总股本 8.00 亿股计算，华星智造 2025 年度拟派发现金红利总额是多少亿元？占归母净利润的现金分红比例约是多少？",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "2.88",
+        "30.25%",
+        "30.3%"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-09",
+      "query": "华星智造 2025 年前五大客户和第一大客户销售占比分别是多少？",
+      "gold_docs": [
+        "huaxing_smart_2025_annual.md"
+      ],
+      "expected_answers": [
+        "24.6%",
+        "8.2%"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "finzh-10",
+      "query": "华星智造 2025 年的海外出口营收金额和北美市场占比分别是多少？",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "finzh-11",
+      "query": "华星智造 2026 年第一季度业绩预告的净利润区间是多少？",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}
