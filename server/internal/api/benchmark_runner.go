@@ -1351,7 +1351,11 @@ func benchStreamChat(ctx context.Context, client *http.Client, baseURL, authHead
 		rawBody, _ := json.Marshal(payload)
 		t0 := time.Now()
 		reqCtx, reqCancel := context.WithTimeout(ctx, 130*time.Second)
-		req, _ := http.NewRequestWithContext(reqCtx, http.MethodPost, baseURL+"/api/v1/chat/stream", bytes.NewReader(rawBody))
+		req, reqErr := http.NewRequestWithContext(reqCtx, http.MethodPost, baseURL+"/api/v1/chat/stream", bytes.NewReader(rawBody))
+		if reqErr != nil {
+			reqCancel()
+			return "", 0, "invalid chat stream url: " + reqErr.Error(), time.Since(t0).Milliseconds()
+		}
 		req.Header.Set("Authorization", authHeader)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "text/event-stream")

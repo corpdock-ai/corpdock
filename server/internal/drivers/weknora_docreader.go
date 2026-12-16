@@ -526,11 +526,10 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, rawEndpoint, bytes.NewReader(data))
 		if err == nil {
 			req.Header.Set("X-Filename", filename)
-			client := &http.Client{Timeout: 90 * time.Second}
-			if resp, err := client.Do(req); err == nil {
+			if resp, err := multimodalHTTPClient.Do(req); err == nil {
 				defer resp.Body.Close()
 				if resp.StatusCode == http.StatusOK {
-					if b, rErr := io.ReadAll(resp.Body); rErr == nil && strings.TrimSpace(string(b)) != "" {
+					if b, rErr := io.ReadAll(io.LimitReader(resp.Body, 32<<20)); rErr == nil && strings.TrimSpace(string(b)) != "" {
 						return &ParseRichResult{
 							Markdown:   string(b),
 							EngineUsed: active,

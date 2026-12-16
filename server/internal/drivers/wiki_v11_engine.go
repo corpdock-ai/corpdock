@@ -924,10 +924,14 @@ func (w *WikiEngine) generateCodeDeepWiki(ctx context.Context, sp WikiSpace, for
 	if err != nil {
 		return nil, fmt.Errorf("读取已上传代码包 (%s) 失败: %w", sp.CodeObjectKey, err)
 	}
-	zipBytes, err := io.ReadAll(rc)
+	const maxCodeZipBytes = 64 << 20
+	zipBytes, err := io.ReadAll(io.LimitReader(rc, maxCodeZipBytes+1))
 	_ = rc.Close()
 	if err != nil {
 		return nil, err
+	}
+	if len(zipBytes) > maxCodeZipBytes {
+		return nil, fmt.Errorf("代码仓压缩包超过 64MB 安全上限，请剔除构建产物与大二进制文件后重新上传")
 	}
 
 	digests, treeText, err := ExtractCodeDigestFromZip(zipBytes)
