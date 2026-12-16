@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
@@ -26,65 +27,83 @@ func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(description,''), COALESCE(capabilities,'{}'::jsonb),
 		       input_price_per_1m, output_price_per_1m, cached_input_price_per_1m,
 		       allowed_dept_ids, COALESCE(visible_channels, ARRAY['web','feishu','dingtalk','wecom']),
-		       COALESCE(sort_order,100), enabled, updated_at
+		       COALESCE(sort_order,100), enabled, COALESCE(failover_config,'{}'::jsonb), updated_at
 		FROM model_providers
+		ORDER BY sort_order ASC, is_default DESC, created_at ASC
 	`
-	var args []any
-	if mType != "" {
-		q += ` WHERE model_type=$1`
-		args = append(args, mType)
-	}
-	q += ` ORDER BY sort_order ASC, is_default DESC, created_at ASC`
 
-	rows, err := s.store.Pool.Query(r.Context(), q, args...)
+	rows, err := s.store.Pool.Query(r.Context(), q)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	defer rows.Close()
 
-	items := make([]map[string]any, 0)
+	type scannedModel struct {
+		id, name, ptype, modelType, source, baseURL, decKey, modelID, desc string
+		dims, sortOrder                                                    int
+		isDef, enabled                                                     bool
+		caps                                                               json.RawMessage
+		fc                                                                 drivers.FailoverConfig
+		inP, outP, cacheP                                                  float64
+		depts, channels                                                    []string
+		ts                                                                 time.Time
+	}
+	allScanned := make([]scannedModel, 0)
+	byID := make(map[string]modelSummaryBrief)
 	for rows.Next() {
-		var id, name, ptype, modelType, source, baseURL, encKey, modelID, desc string
-		var dims, sortOrder int
-		var isDef, enabled bool
-		var caps json.RawMessage
-		var inP, outP, cacheP float64
-		var depts, channels []string
-		var ts time.Time
-		if rows.Scan(&id, &name, &ptype, &modelType, &source, &baseURL, &encKey, &modelID, &dims, &isDef, &desc, &caps, &inP, &outP, &cacheP, &depts, &channels, &sortOrder, &enabled, &ts) == nil {
-			dec, _ := s.vault.Decrypt(encKey)
-			items = append(items, map[string]any{
-				"id": id, "name": name, "provider_type": ptype, "model_type": modelType, "source": source,
-				"base_url": baseURL, "has_api_key": dec != "", "masked_api_key": crypto.Mask(dec),
-				"model_id": modelID, "dimensions": dims, "is_default": isDef, "description": desc,
-				"capabilities": caps, "input_price_per_1m": inP, "output_price_per_1m": outP,
-				"cached_input_price_per_1m": cacheP, "allowed_dept_ids": depts,
-				"visible_channels": channels, "sort_order": sortOrder, "enabled": enabled, "updated_at": ts,
-			})
+		var m scannedModel
+		var encKey string
+		var fcRaw []byte
+		if rows.Scan(&m.id, &m.name, &m.ptype, &m.modelType, &m.source, &m.baseURL, &encKey, &m.modelID, &m.dims, &m.isDef, &m.desc, &m.caps, &m.inP, &m.outP, &m.cacheP, &m.depts, &m.channels, &m.sortOrder, &m.enabled, &fcRaw, &m.ts) == nil {
+			m.decKey, _ = s.vault.Decrypt(encKey)
+			m.fc = drivers.ParseFailoverConfig(fcRaw)
+			byID[m.id] = modelSummaryBrief{
+				ID: m.id, Name: m.name, BaseURL: m.baseURL, ModelID: m.modelID, Enabled: m.enabled, HasKey: m.decKey != "",
+			}
+			allScanned = append(allScanned, m)
 		}
+	}
+
+	items := make([]map[string]any, 0, len(allScanned))
+	for _, m := range allScanned {
+		if mType != "" && m.modelType != mType {
+			continue
+		}
+		items = append(items, map[string]any{
+			"id": m.id, "name": m.name, "provider_type": m.ptype, "model_type": m.modelType, "source": m.source,
+			"base_url": m.baseURL, "has_api_key": m.decKey != "", "masked_api_key": crypto.Mask(m.decKey),
+			"model_id": m.modelID, "dimensions": m.dims, "is_default": m.isDef, "description": m.desc,
+			"capabilities": m.caps, "input_price_per_1m": m.inP, "output_price_per_1m": m.outP,
+			"cached_input_price_per_1m": m.cacheP, "allowed_dept_ids": m.depts,
+			"visible_channels": m.channels, "sort_order": m.sortOrder, "enabled": m.enabled,
+			"failover_config":  s.presentFailoverConfigForAPI(m.fc, byID),
+			"failover_runtime": buildFailoverRuntimeSnapshot(m.id, m.name, m.baseURL, m.modelID, m.fc, byID),
+			"updated_at":       m.ts,
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Name             string          `json:"name"`
-		ProviderType     string          `json:"provider_type"`
-		ModelType        string          `json:"model_type"` // chat | embedding | rerank | vlm
-		Source           string          `json:"source"`
-		BaseURL          string          `json:"base_url"`
-		APIKey           string          `json:"api_key"`
-		ModelID          string          `json:"model_id"`
-		Dimensions       int             `json:"dimensions"`
-		Description      string          `json:"description"`
-		Capabilities     json.RawMessage `json:"capabilities"`
-		IsDefault        bool            `json:"is_default"`
-		InputPricePer1M  *float64        `json:"input_price_per_1m"`
-		OutputPricePer1M *float64        `json:"output_price_per_1m"`
-		CachedPricePer1M *float64        `json:"cached_input_price_per_1m"`
-		AllowedDeptIDs   []string        `json:"allowed_dept_ids"`
-		VisibleChannels  []string        `json:"visible_channels"`
+		Name             string               `json:"name"`
+		ProviderType     string               `json:"provider_type"`
+		ModelType        string               `json:"model_type"` // chat | embedding | rerank | vlm
+		Source           string               `json:"source"`
+		BaseURL          string               `json:"base_url"`
+		APIKey           string               `json:"api_key"`
+		ModelID          string               `json:"model_id"`
+		Dimensions       int                  `json:"dimensions"`
+		Description      string               `json:"description"`
+		Capabilities     json.RawMessage      `json:"capabilities"`
+		IsDefault        bool                 `json:"is_default"`
+		InputPricePer1M  *float64             `json:"input_price_per_1m"`
+		OutputPricePer1M *float64             `json:"output_price_per_1m"`
+		CachedPricePer1M *float64             `json:"cached_input_price_per_1m"`
+		AllowedDeptIDs   []string             `json:"allowed_dept_ids"`
+		VisibleChannels  []string             `json:"visible_channels"`
+		FailoverConfig   *failoverConfigInput `json:"failover_config"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" || body.BaseURL == "" || body.ModelID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name, base_url and model_id are required"})
@@ -134,13 +153,22 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 	if body.CachedPricePer1M != nil && *body.CachedPricePer1M >= 0 {
 		cachedPrice = *body.CachedPricePer1M
 	}
+	fcJSON := "{}"
+	if body.FailoverConfig != nil {
+		var fcErr error
+		fcJSON, fcErr = s.sanitizeAndEncryptFailoverConfig(r.Context(), nil, id, body.FailoverConfig)
+		if fcErr != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fcErr.Error()})
+			return
+		}
+	}
 	if body.IsDefault {
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE model_providers SET is_default=FALSE WHERE model_type=$1`, body.ModelType)
 	}
 	_, err = s.store.Pool.Exec(r.Context(), `
-		INSERT INTO model_providers (id, name, provider_type, model_type, source, base_url, api_key_encrypted, model_id, dimensions, is_default, description, capabilities, input_price_per_1m, output_price_per_1m, cached_input_price_per_1m, allowed_dept_ids, visible_channels)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17)
-	`, id, body.Name, body.ProviderType, body.ModelType, body.Source, body.BaseURL, enc, body.ModelID, body.Dimensions, body.IsDefault, body.Description, caps, inPrice, outPrice, cachedPrice, body.AllowedDeptIDs, body.VisibleChannels)
+		INSERT INTO model_providers (id, name, provider_type, model_type, source, base_url, api_key_encrypted, model_id, dimensions, is_default, description, capabilities, input_price_per_1m, output_price_per_1m, cached_input_price_per_1m, allowed_dept_ids, visible_channels, failover_config)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17,$18::jsonb)
+	`, id, body.Name, body.ProviderType, body.ModelType, body.Source, body.BaseURL, enc, body.ModelID, body.Dimensions, body.IsDefault, body.Description, caps, inPrice, outPrice, cachedPrice, body.AllowedDeptIDs, body.VisibleChannels, fcJSON)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -152,21 +180,22 @@ func (s *Server) handleCreateModel(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
-		Name             string          `json:"name"`
-		ModelType        string          `json:"model_type"`
-		BaseURL          string          `json:"base_url"`
-		APIKey           string          `json:"api_key"`
-		ModelID          string          `json:"model_id"`
-		Dimensions       *int            `json:"dimensions"`
-		Description      *string         `json:"description"`
-		Capabilities     json.RawMessage `json:"capabilities"`
-		AllowedDeptIDs   []string        `json:"allowed_dept_ids"`
-		VisibleChannels  []string        `json:"visible_channels"`
-		SortOrder        *int            `json:"sort_order"`
-		IsDefault        *bool           `json:"is_default"`
-		Enabled          *bool           `json:"enabled"`
-		InputPricePer1M  *float64        `json:"input_price_per_1m"`
-		OutputPricePer1M *float64        `json:"output_price_per_1m"`
+		Name             string               `json:"name"`
+		ModelType        string               `json:"model_type"`
+		BaseURL          string               `json:"base_url"`
+		APIKey           string               `json:"api_key"`
+		ModelID          string               `json:"model_id"`
+		Dimensions       *int                 `json:"dimensions"`
+		Description      *string              `json:"description"`
+		Capabilities     json.RawMessage      `json:"capabilities"`
+		AllowedDeptIDs   []string             `json:"allowed_dept_ids"`
+		VisibleChannels  []string             `json:"visible_channels"`
+		SortOrder        *int                 `json:"sort_order"`
+		IsDefault        *bool                `json:"is_default"`
+		Enabled          *bool                `json:"enabled"`
+		InputPricePer1M  *float64             `json:"input_price_per_1m"`
+		OutputPricePer1M *float64             `json:"output_price_per_1m"`
+		FailoverConfig   *failoverConfigInput `json:"failover_config"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -195,6 +224,17 @@ func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 		enc, _ := s.vault.Encrypt(body.APIKey)
 		encPtr = &enc
 	}
+	var fcPtr *string
+	if body.FailoverConfig != nil {
+		var existingFC []byte
+		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(failover_config,'{}'::jsonb) FROM model_providers WHERE id=$1`, id).Scan(&existingFC)
+		fcStr, fcErr := s.sanitizeAndEncryptFailoverConfig(r.Context(), existingFC, id, body.FailoverConfig)
+		if fcErr != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": fcErr.Error()})
+			return
+		}
+		fcPtr = &fcStr
+	}
 	_, err := s.store.Pool.Exec(r.Context(), `
 		UPDATE model_providers
 		SET name=COALESCE(NULLIF($2,''), name),
@@ -212,12 +252,16 @@ func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 		    enabled=COALESCE($14, enabled),
 		    input_price_per_1m=COALESCE($15, input_price_per_1m),
 		    output_price_per_1m=COALESCE($16, output_price_per_1m),
+		    failover_config=COALESCE($17::jsonb, failover_config),
 		    updated_at=NOW()
 		WHERE id=$1
-	`, id, body.Name, body.ModelType, body.BaseURL, encPtr, body.ModelID, body.Dimensions, body.Description, capsPtr, body.AllowedDeptIDs, body.VisibleChannels, body.SortOrder, body.IsDefault, body.Enabled, body.InputPricePer1M, body.OutputPricePer1M)
+	`, id, body.Name, body.ModelType, body.BaseURL, encPtr, body.ModelID, body.Dimensions, body.Description, capsPtr, body.AllowedDeptIDs, body.VisibleChannels, body.SortOrder, body.IsDefault, body.Enabled, body.InputPricePer1M, body.OutputPricePer1M, fcPtr)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
+	}
+	if fcPtr != nil {
+		drivers.GlobalModelCircuitBreaker.ResetProvider(id)
 	}
 	s.audit(r.Context(), r, "update_model", "model_provider", id, map[string]any{"name": body.Name, "model_id": body.ModelID})
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "updated"})
@@ -377,6 +421,8 @@ func probeModelEndpoint(ctx context.Context, baseURL, apiKey, modelID, modelType
 func (s *Server) handleProbeModel(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ModelProviderID string `json:"model_provider_id"`
+		ChannelID       string `json:"channel_id"`
+		RefModelID      string `json:"ref_model_id"`
 		BaseURL         string `json:"base_url"`
 		APIKey          string `json:"api_key"`
 		ModelID         string `json:"model_id"`
@@ -386,14 +432,45 @@ func (s *Server) handleProbeModel(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
+	baseURL := strings.TrimSpace(body.BaseURL)
 	apiKey := strings.TrimSpace(body.APIKey)
-	if apiKey == "" && strings.TrimSpace(body.ModelProviderID) != "" && s.store != nil && s.vault != nil {
-		var encKey string
-		if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(api_key_encrypted,'') FROM model_providers WHERE id=$1`, strings.TrimSpace(body.ModelProviderID)).Scan(&encKey); err == nil && encKey != "" {
-			apiKey, _ = s.vault.Decrypt(encKey)
+	modelID := strings.TrimSpace(body.ModelID)
+	modelType := strings.TrimSpace(body.ModelType)
+
+	// Support 1-click probing of a referenced pool model (mode="model_ref")
+	if strings.TrimSpace(body.RefModelID) != "" && s.store != nil && s.vault != nil {
+		var rBase, rEnc, rMid, rType string
+		if err := s.store.Pool.QueryRow(r.Context(), `SELECT base_url, COALESCE(api_key_encrypted,''), model_id, COALESCE(model_type,'chat') FROM model_providers WHERE id=$1`, strings.TrimSpace(body.RefModelID)).Scan(&rBase, &rEnc, &rMid, &rType); err == nil {
+			baseURL = rBase
+			modelID = rMid
+			if modelType == "" {
+				modelType = rType
+			}
+			if rEnc != "" {
+				apiKey, _ = s.vault.Decrypt(rEnc)
+			}
+		}
+	} else if apiKey == "" && strings.TrimSpace(body.ModelProviderID) != "" && s.store != nil && s.vault != nil {
+		if chID := strings.TrimSpace(body.ChannelID); chID != "" {
+			// Decrypt stored encrypted key for a saved inline backup channel
+			var fcRaw []byte
+			if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(failover_config,'{}'::jsonb) FROM model_providers WHERE id=$1`, strings.TrimSpace(body.ModelProviderID)).Scan(&fcRaw); err == nil {
+				fc := drivers.ParseFailoverConfig(fcRaw)
+				for _, ch := range fc.Channels {
+					if ch.ID == chID && ch.APIKeyEncrypted != "" {
+						apiKey, _ = s.vault.Decrypt(ch.APIKeyEncrypted)
+						break
+					}
+				}
+			}
+		} else {
+			var encKey string
+			if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(api_key_encrypted,'') FROM model_providers WHERE id=$1`, strings.TrimSpace(body.ModelProviderID)).Scan(&encKey); err == nil && encKey != "" {
+				apiKey, _ = s.vault.Decrypt(encKey)
+			}
 		}
 	}
-	res := probeModelEndpoint(r.Context(), body.BaseURL, apiKey, body.ModelID, body.ModelType)
+	res := probeModelEndpoint(r.Context(), baseURL, apiKey, modelID, modelType)
 	if blocked, _ := res["ssrf_blocked"].(bool); blocked {
 		writeJSON(w, http.StatusBadRequest, res)
 		return

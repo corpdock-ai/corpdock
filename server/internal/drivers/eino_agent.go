@@ -156,6 +156,8 @@ type loadedModel struct {
 	ModelID          string
 	SupportsVision   bool
 	MaxContextTokens int
+	Failover         FailoverConfig
+	Channels         []ResolvedChannel
 }
 
 type boundMCPTool struct {
@@ -348,13 +350,15 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 		var id, name, base, encKey, mid string
 		var vision bool
 		var maxCtx int
-		if err := e.store.Pool.QueryRow(ctx, q, args...).Scan(&id, &name, &base, &encKey, &mid, &vision, &maxCtx); err != nil {
+		var fcRaw []byte
+		if err := e.store.Pool.QueryRow(ctx, q, args...).Scan(&id, &name, &base, &encKey, &mid, &vision, &maxCtx, &fcRaw); err != nil {
 			return false
 		}
 		if maxCtx <= 0 {
 			maxCtx = InferModelContextWindow(mid)
 		}
 		lm.ID, lm.Name, lm.BaseURL, lm.ModelID, lm.SupportsVision, lm.MaxContextTokens = id, name, base, mid, vision, maxCtx
+		lm.Failover = ParseFailoverConfig(fcRaw)
 		if encKey != "" {
 			if dec, err := e.vault.Decrypt(encKey); err == nil && dec != "" {
 				lm.APIKey = dec
@@ -365,58 +369,135 @@ func (e *EinoAgentEngine) loadAgentAndModel(ctx context.Context, agentID, overri
 	}
 
 	if overrideModelID != "" {
-		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0) FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
+		if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0), COALESCE(failover_config, '{}'::jsonb) FROM model_providers WHERE id=$1 AND enabled=TRUE`, overrideModelID) {
 			// keep loaded metadata even if no key
 		}
 	} else {
 		// Try agent's configured model first; if it has no API key yet, fallback to any default model that DOES have a key!
 		loadedKey := false
 		if targetModel != "" {
-			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0) FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
+			loadedKey = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0), COALESCE(failover_config, '{}'::jsonb) FROM model_providers WHERE id=$1 AND enabled=TRUE`, targetModel)
 		}
 		if !loadedKey {
-			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
+			if !tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0), COALESCE(failover_config, '{}'::jsonb) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' AND api_key_encrypted <> '' ORDER BY is_default DESC, sort_order ASC, updated_at DESC LIMIT 1`) {
 				// No key in DB at all; load default chat metadata for display
-				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
+				_ = tryLoadModel(`SELECT id, name, base_url, api_key_encrypted, model_id, COALESCE((capabilities->>'supports_vision')::boolean, FALSE), COALESCE((capabilities->>'max_context_tokens')::int, 0), COALESCE(failover_config, '{}'::jsonb) FROM model_providers WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat' ORDER BY is_default DESC, sort_order ASC LIMIT 1`)
 				if e.cfg.LLMAPIKey != "" {
 					lm.APIKey = e.cfg.LLMAPIKey
 				}
 			}
 		}
 	}
+	lm.Channels = e.resolveModelChannels(ctx, lm)
 
 	return ag, lm
 }
 
-// loadBackupChatModel finds the next healthy enabled chat model in model_providers for automatic failover.
-func (e *EinoAgentEngine) loadBackupChatModel(ctx context.Context, excludeID string) (loadedModel, bool) {
-	if e.store == nil || e.store.Pool == nil {
-		return loadedModel{}, false
+// resolveModelChannels builds the ordered execution chain [primary, backup1, backup2, ...].
+// When failover is disabled or zero valid backup channels exist, returns ONLY [primary] (strict single-channel mode).
+func (e *EinoAgentEngine) resolveModelChannels(ctx context.Context, lm loadedModel) []ResolvedChannel {
+	primary := ResolvedChannel{
+		ChannelID:        PrimaryChannelID,
+		Label:            strings.TrimSpace(lm.Name) + "（主渠道）",
+		BaseURL:          lm.BaseURL,
+		APIKey:           lm.APIKey,
+		ModelID:          lm.ModelID,
+		SourceModelID:    lm.ID,
+		IsPrimary:        true,
+		SupportsVision:   lm.SupportsVision,
+		MaxContextTokens: lm.MaxContextTokens,
 	}
-	var lm loadedModel
-	var encKey string
-	err := e.store.Pool.QueryRow(ctx, `
-		SELECT id, name, base_url, api_key_encrypted, model_id,
-		       COALESCE((capabilities->>'supports_vision')::boolean, FALSE),
-		       COALESCE((capabilities->>'max_context_tokens')::int, 96000)
-		FROM model_providers
-		WHERE enabled=TRUE AND COALESCE(model_type,'chat')='chat'
-		  AND id <> $1 AND api_key_encrypted <> ''
-		ORDER BY is_default DESC, sort_order ASC, updated_at DESC
-		LIMIT 1
-	`, excludeID).Scan(&lm.ID, &lm.Name, &lm.BaseURL, &encKey, &lm.ModelID, &lm.SupportsVision, &lm.MaxContextTokens)
-	if err != nil || encKey == "" {
-		return loadedModel{}, false
+	out := []ResolvedChannel{primary}
+	if !lm.Failover.Enabled || len(lm.Failover.Channels) == 0 || e.store == nil || e.store.Pool == nil {
+		return out
 	}
-	dec, err := e.vault.Decrypt(encKey)
-	if err != nil || strings.TrimSpace(dec) == "" {
-		return loadedModel{}, false
+	seenIDs := map[string]bool{PrimaryChannelID: true}
+	for idx, ch := range lm.Failover.Channels {
+		if !ch.Enabled {
+			continue
+		}
+		cid := strings.TrimSpace(ch.ID)
+		if cid == "" {
+			cid = fmt.Sprintf("ch-%d", idx+1)
+		}
+		if seenIDs[cid] {
+			continue
+		}
+		mode := strings.ToLower(strings.TrimSpace(ch.Mode))
+		if mode == "model_ref" {
+			refID := strings.TrimSpace(ch.RefModelID)
+			if refID == "" || refID == lm.ID {
+				continue
+			}
+			var rName, rBase, rEncKey, rMid string
+			var rVision bool
+			var rMaxCtx int
+			err := e.store.Pool.QueryRow(ctx, `
+				SELECT name, base_url, api_key_encrypted, model_id,
+				       COALESCE((capabilities->>'supports_vision')::boolean, FALSE),
+				       COALESCE((capabilities->>'max_context_tokens')::int, 0)
+				FROM model_providers
+				WHERE id=$1 AND enabled=TRUE AND api_key_encrypted <> ''
+			`, refID).Scan(&rName, &rBase, &rEncKey, &rMid, &rVision, &rMaxCtx)
+			if err != nil || rEncKey == "" {
+				continue
+			}
+			dec, dErr := e.vault.Decrypt(rEncKey)
+			if dErr != nil || strings.TrimSpace(dec) == "" {
+				continue
+			}
+			if rMaxCtx <= 0 {
+				rMaxCtx = InferModelContextWindow(rMid)
+			}
+			label := strings.TrimSpace(ch.Label)
+			if label == "" {
+				label = rName
+			}
+			seenIDs[cid] = true
+			out = append(out, ResolvedChannel{
+				ChannelID:        cid,
+				Label:            label,
+				BaseURL:          rBase,
+				APIKey:           dec,
+				ModelID:          rMid,
+				SourceModelID:    refID,
+				IsPrimary:        false,
+				SupportsVision:   rVision,
+				MaxContextTokens: rMaxCtx,
+			})
+			continue
+		}
+		// Inline custom backup channel (can use same model_id e.g. deepseek-v4.1-flash or another model_id)
+		baseURL := strings.TrimSpace(ch.BaseURL)
+		if baseURL == "" || ch.APIKeyEncrypted == "" {
+			continue
+		}
+		dec, dErr := e.vault.Decrypt(ch.APIKeyEncrypted)
+		if dErr != nil || strings.TrimSpace(dec) == "" {
+			continue
+		}
+		mid := strings.TrimSpace(ch.ModelID)
+		if mid == "" {
+			mid = lm.ModelID
+		}
+		label := strings.TrimSpace(ch.Label)
+		if label == "" {
+			label = fmt.Sprintf("备用渠道 #%d", idx+1)
+		}
+		seenIDs[cid] = true
+		out = append(out, ResolvedChannel{
+			ChannelID:        cid,
+			Label:            label,
+			BaseURL:          baseURL,
+			APIKey:           dec,
+			ModelID:          mid,
+			SourceModelID:    lm.ID,
+			IsPrimary:        false,
+			SupportsVision:   lm.SupportsVision,
+			MaxContextTokens: lm.MaxContextTokens,
+		})
 	}
-	lm.APIKey = dec
-	if lm.MaxContextTokens <= 0 {
-		lm.MaxContextTokens = 96000
-	}
-	return lm, true
+	return out
 }
 
 func (e *EinoAgentEngine) loadConnectors(ctx context.Context, connIDs []string) []loadedConnector {
@@ -1174,13 +1255,37 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		}
 		return cm, nil
 	}
+	// Resolve active starting channel via per-model circuit breaker:
+	// Single-channel models strictly stick to primary; multi-channel models skip tripped/cooling channels immediately.
+	if len(lm.Channels) == 0 {
+		lm.Channels = []ResolvedChannel{{
+			ChannelID: PrimaryChannelID, Label: lm.Name + "（主渠道）",
+			BaseURL: lm.BaseURL, APIKey: lm.APIKey, ModelID: lm.ModelID,
+			SourceModelID: lm.ID, IsPrimary: true,
+			SupportsVision: lm.SupportsVision, MaxContextTokens: lm.MaxContextTokens,
+		}}
+	}
+	isMultiChannel := lm.Failover.Enabled && len(lm.Channels) > 1
+	startOrder := GlobalModelCircuitBreaker.OrderedCandidates(lm.ID, lm.Channels, lm.Failover)
+	activeCh := startOrder[0]
+	if !activeCh.IsPrimary {
+		lm.BaseURL = activeCh.BaseURL
+		lm.APIKey = activeCh.APIKey
+		lm.ModelID = activeCh.ModelID
+		if activeCh.MaxContextTokens > 0 {
+			lm.MaxContextTokens = activeCh.MaxContextTokens
+		}
+		emit(core.EventThinking, fmt.Sprintf("主渠道正处于故障熔断冷却中，本轮已自动直连备用渠道「%s (%s)」", activeCh.Label, activeCh.ModelID), map[string]any{
+			"model_failover": true, "circuit_skip_primary": true, "to_channel": activeCh.ChannelID, "to_model": activeCh.ModelID,
+		})
+	}
+
 	chatModel, err := newBoundChatModel(lm)
 	if err != nil {
 		emit(core.EventError, "初始化 Eino ChatModel 失败: "+err.Error(), nil)
 		emit(core.EventDone, "", nil)
 		return
 	}
-	failoverUsed := false
 
 	// Assemble system prompt in strict Most-Static -> Least-Static order for optimal KV-cache prefix reuse
 	registeredNames := make([]string, 0, len(tools))
@@ -1422,26 +1527,66 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				}, nil)
 			}
 		}
-		// Automatic Multi-Model Pool Failover when primary model is rate-limited / unavailable
-		if err != nil && ctx.Err() == nil && !failoverUsed {
-			if backupLM, ok := e.loadBackupChatModel(ctx, lm.ID); ok {
-				if backupCM, bErr := newBoundChatModel(backupLM); bErr == nil {
-					failoverUsed = true
-					oldName := lm.Name
-					lm = backupLM
-					chatModel = backupCM
+		// Per-Model Ordered Multi-Channel Failover & Circuit Breaker Cascade
+		// - Single-channel models (no backup channels configured) strictly stay on primary and never silently hop models.
+		// - Multi-channel models record consecutive failures, trip primary after FailureThreshold for CooldownSeconds,
+		//   and cascade in-request across all configured backup channels (same model_id or cross-model) in priority order.
+		if err == nil {
+			GlobalModelCircuitBreaker.RecordSuccess(lm.ID, activeCh.ChannelID)
+		} else if ctx.Err() == nil {
+			consec, tripped := GlobalModelCircuitBreaker.RecordFailure(lm.ID, activeCh.ChannelID, lm.Failover, isMultiChannel, err.Error())
+			if isMultiChannel {
+				tried := map[string]bool{activeCh.ChannelID: true}
+				candidates := GlobalModelCircuitBreaker.OrderedCandidates(lm.ID, lm.Channels, lm.Failover)
+				for _, nextCh := range candidates {
+					if ctx.Err() != nil {
+						break
+					}
+					if tried[nextCh.ChannelID] {
+						continue
+					}
+					tried[nextCh.ChannelID] = true
+					nextLM := lm
+					nextLM.BaseURL = nextCh.BaseURL
+					nextLM.APIKey = nextCh.APIKey
+					nextLM.ModelID = nextCh.ModelID
+					nextLM.SupportsVision = nextCh.SupportsVision
+					if nextCh.MaxContextTokens > 0 {
+						nextLM.MaxContextTokens = nextCh.MaxContextTokens
+					}
+					nextCM, bErr := newBoundChatModel(nextLM)
+					if bErr != nil {
+						continue
+					}
+					prevLabel := activeCh.Label
+					lm = nextLM
+					chatModel = nextCM
+					activeCh = nextCh
 					cbHandler = recorder.EinoCallbackHandler(lm.ModelID)
 					cbCtx = callbacks.InitCallbacks(ctx, &callbacks.RunInfo{
 						Name:      "chat_model",
 						Type:      lm.ModelID,
 						Component: "ChatModel",
 					}, cbHandler)
-					emit(core.EventThinking, fmt.Sprintf("主模型「%s」临时不可用，已自动无缝故障转移至备用模型「%s (%s)」继续本轮推理", oldName, backupLM.Name, backupLM.ModelID), map[string]any{
-						"model_failover": true, "from_model": oldName, "to_model": backupLM.ModelID,
+					notice := fmt.Sprintf("渠道「%s」本次调用异常（连续失败 %d/%d 次），已自动切换至备用渠道「%s (%s)」重试本轮推理",
+						prevLabel, consec, lm.Failover.FailureThreshold, nextCh.Label, nextCh.ModelID)
+					if tripped {
+						notice = fmt.Sprintf("渠道「%s」连续失败 %d/%d 次已触发熔断冷却（%ds），已自动切换至备用渠道「%s (%s)」继续本轮推理",
+							prevLabel, consec, lm.Failover.FailureThreshold, lm.Failover.CooldownSeconds, nextCh.Label, nextCh.ModelID)
+					}
+					emit(core.EventThinking, notice, map[string]any{
+						"model_failover": true, "circuit_tripped": tripped,
+						"from_channel": prevLabel, "to_channel": nextCh.ChannelID,
+						"to_channel_label": nextCh.Label, "to_model": nextCh.ModelID,
 					})
 					streamReader, err = RetryWithBackoff(cbCtx, 2, 800*time.Millisecond, func(_ int) (*schema.StreamReader[*schema.Message], error) {
 						return chatModel.Stream(cbCtx, messages)
 					}, nil)
+					if err == nil {
+						GlobalModelCircuitBreaker.RecordSuccess(lm.ID, activeCh.ChannelID)
+						break
+					}
+					consec, tripped = GlobalModelCircuitBreaker.RecordFailure(lm.ID, activeCh.ChannelID, lm.Failover, isMultiChannel, err.Error())
 				}
 			}
 		}
@@ -1469,6 +1614,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 				if ctx.Err() != nil {
 					emit(core.EventMessage, "当前任务已手动停止。", map[string]any{"canceled": true, "steps": step - 1})
 				} else {
+					GlobalModelCircuitBreaker.RecordFailure(lm.ID, activeCh.ChannelID, lm.Failover, isMultiChannel, rErr.Error())
 					emit(core.EventError, fmt.Sprintf("第 %d 轮读取模型流中断: %v", step, rErr), nil)
 				}
 				emit(core.EventDone, "", nil)

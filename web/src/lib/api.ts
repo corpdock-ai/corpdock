@@ -269,11 +269,59 @@ export interface CitationItem {
   parent_resolved?: boolean
 }
 
+export interface ModelFailoverChannel {
+  id: string
+  label: string
+  mode: 'inline' | 'model_ref'
+  base_url?: string
+  api_key?: string
+  has_api_key?: boolean
+  masked_api_key?: string
+  model_id?: string
+  ref_model_id?: string
+  ref_model_name?: string
+  ref_model_code?: string
+  ref_base_url?: string
+  ref_enabled?: boolean
+  enabled: boolean
+}
+
+export interface ModelFailoverConfig {
+  enabled: boolean
+  failure_threshold: number
+  cooldown_seconds: number
+  channels: ModelFailoverChannel[]
+}
+
+export interface ModelChannelCircuitState {
+  channel_id: string
+  label: string
+  model_id: string
+  base_url: string
+  is_primary: boolean
+  state: 'closed' | 'open' | 'half_open'
+  consecutive_failures: number
+  total_failures: number
+  total_successes: number
+  cooldown_remaining_sec: number
+  last_error?: string
+  last_failure_at?: string
+  last_success_at?: string
+}
+
+export interface ModelFailoverRuntime {
+  multi_channel_active: boolean
+  active_channel_id: string
+  active_channel_label: string
+  tripped_count: number
+  channel_states: ModelChannelCircuitState[]
+}
+
 export interface ModelItem {
   id: string
   name: string
   provider_type: string
-  model_type?: 'chat' | 'embedding' | 'rerank' | 'vlm' | 'audio'
+  model_type?: 'chat' | 'embedding' | 'rerank' | 'vlm' | 'audio' | 'image'
   source?: 'builtin' | 'custom'
   base_url: string
   has_api_key: boolean
@@ -295,6 +343,8 @@ export interface ModelItem {
   cached_input_price_per_1m?: number
   allowed_dept_ids: string[]
   enabled: boolean
+  failover_config?: ModelFailoverConfig
+  failover_runtime?: ModelFailoverRuntime
 }
 
 export interface SessionItem {

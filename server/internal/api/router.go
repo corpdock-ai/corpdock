@@ -361,6 +361,7 @@ func NewServer(
 	mux.HandleFunc("PUT /api/v1/models/{id}", s.handleUpdateModel)
 	mux.HandleFunc("DELETE /api/v1/models/{id}", s.handleDeleteModel)
 	mux.HandleFunc("POST /api/v1/models/{id}/test", s.handleTestModel)
+	mux.HandleFunc("POST /api/v1/models/{id}/failover/reset", s.handleResetModelFailover)
 	mux.HandleFunc("POST /api/v1/models/compare", s.handleCompareModels)
 
 	// Unified WorkBuddy Enterprise Policy Engine (Restrict / Block + Permission Lookup) & Security Center

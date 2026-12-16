@@ -31,16 +31,20 @@ import {
   WalletOutlined,
 } from '@ant-design/icons'
 import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Code2,
   Download,
   Edit3,
   Filter,
+  GitBranch,
   Image as ImageIcon,
   LayoutGrid,
   MessageSquare,
   PlayCircle,
   Plus,
+  RotateCcw,
   Save,
   Scale,
   Shield,
@@ -49,7 +53,7 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react'
-import { DepartmentItem, KBItem, ModelItem, UserItem, apiJSON } from '../lib/api'
+import { DepartmentItem, KBItem, ModelFailoverChannel, ModelItem, UserItem, apiJSON } from '../lib/api'
 import { formatArenaMarkdownReport, resolveArenaCredits } from '../lib/arenaReport'
 import { formatCredits } from '../lib/credits'
 import { paginateItems } from '../lib/pagination'
@@ -186,6 +190,13 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   const [mOutPrice, setMOutPrice] = useState('0.28')
   const [mIsDefault, setMIsDefault] = useState(false)
   const [mDepts, setMDepts] = useState<string[]>(['dept-root'])
+  const [mFailoverEnabled, setMFailoverEnabled] = useState(true)
+  const [mFailoverThreshold, setMFailoverThreshold] = useState(3)
+  const [mFailoverCooldown, setMFailoverCooldown] = useState(120)
+  const [mFailoverChannels, setMFailoverChannels] = useState<ModelFailoverChannel[]>([])
+  const [probingChId, setProbingChId] = useState('')
+  const [chProbeResults, setChProbeResults] = useState<Record<string, { ok: boolean; latency_ms?: number; error?: string }>>({})
+  const [resettingFailover, setResettingFailover] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -259,6 +270,11 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
     setMOutPrice('0.28')
     setMIsDefault(false)
     setMDepts(['dept-root'])
+    setMFailoverEnabled(true)
+    setMFailoverThreshold(3)
+    setMFailoverCooldown(120)
+    setMFailoverChannels([])
+    setChProbeResults({})
     setModalProbeResult(null)
     setShowModal(true)
   }
@@ -280,8 +296,114 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
     setMOutPrice(String(m.output_price_per_1m ?? 0.42))
     setMIsDefault(m.is_default)
     setMDepts(m.allowed_dept_ids?.length ? m.allowed_dept_ids : ['dept-root'])
+    const fc = m.failover_config
+    setMFailoverEnabled(fc ? fc.enabled : true)
+    setMFailoverThreshold(fc?.failure_threshold || 3)
+    setMFailoverCooldown(fc?.cooldown_seconds || 120)
+    setMFailoverChannels(
+      (fc?.channels || []).map((ch) => ({
+        ...ch,
+        api_key: '',
+      })),
+    )
+    setChProbeResults({})
     setModalProbeResult(null)
     setShowModal(true)
+  }
+
+  function addBackupChannel(mode: 'inline' | 'model_ref') {
+    const id = `ch-${Math.random().toString(36).slice(2, 10)}`
+    if (mode === 'model_ref') {
+      const candidate = models.find(
+        (x) =>
+          x.id !== editingModel?.id &&
+          ((x.model_type || 'chat') === 'chat' || x.model_type === 'vlm') &&
+          !mFailoverChannels.some((c) => c.mode === 'model_ref' && c.ref_model_id === x.id),
+      )
+      setMFailoverChannels((prev) => [
+        ...prev,
+        {
+          id,
+          label: candidate ? `${candidate.name}（备选模型）` : '复用模型备渠',
+          mode: 'model_ref',
+          ref_model_id: candidate?.id || '',
+          enabled: true,
+        },
+      ])
+    } else {
+      setMFailoverChannels((prev) => [
+        ...prev,
+        {
+          id,
+          label: `备用渠道 #${prev.length + 1}`,
+          mode: 'inline',
+          base_url: '',
+          api_key: '',
+          model_id: mModelId || '',
+          enabled: true,
+        },
+      ])
+    }
+    setMFailoverEnabled(true)
+  }
+
+  function moveBackupChannel(idx: number, delta: -1 | 1) {
+    setMFailoverChannels((prev) => {
+      const target = idx + delta
+      if (target < 0 || target >= prev.length) return prev
+      const next = [...prev]
+      const [item] = next.splice(idx, 1)
+      next.splice(target, 0, item)
+      return next
+    })
+  }
+
+  async function probeBackupChannel(ch: ModelFailoverChannel) {
+    setProbingChId(ch.id)
+    try {
+      const body: any = {
+        model_provider_id: editingModel?.id || '',
+        model_type: mType,
+      }
+      if (ch.mode === 'model_ref') {
+        if (!ch.ref_model_id) {
+          message.warning('请先选择要复用的备选模型')
+          return
+        }
+        body.ref_model_id = ch.ref_model_id
+      } else {
+        if (!ch.base_url?.trim()) {
+          message.warning('请先填写该备用渠道的 API Base URL')
+          return
+        }
+        body.channel_id = ch.id
+        body.base_url = ch.base_url.trim()
+        body.api_key = (ch.api_key || '').trim()
+        body.model_id = (ch.model_id || mModelId).trim()
+      }
+      const res = await apiJSON<{ ok: boolean; latency_ms?: number; error?: string }>('/api/v1/models/probe', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      })
+      setChProbeResults((prev) => ({ ...prev, [ch.id]: res }))
+    } catch (e: any) {
+      setChProbeResults((prev) => ({ ...prev, [ch.id]: { ok: false, error: e?.message || '探测失败' } }))
+    } finally {
+      setProbingChId('')
+    }
+  }
+
+  async function resetModelFailoverCircuit(modelId: string) {
+    setResettingFailover(true)
+    try {
+      await apiJSON(`/api/v1/models/${modelId}/failover/reset`, { method: 'POST' })
+      message.success('已重置该模型所有渠道的熔断与失败计数，立即恢复主渠道优先')
+      onReloadGlobal()
+    } catch (e: any) {
+      message.error(`重置失败：${e?.message || '未知错误'}`)
+    } finally {
+      setResettingFailover(false)
+    }
   }
 
   function openArena() {
@@ -346,6 +468,23 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
         },
       }
       if (mKey.trim()) payload.api_key = mKey.trim()
+      if (mType === 'chat' || mType === 'vlm') {
+        payload.failover_config = {
+          enabled: mFailoverEnabled && mFailoverChannels.length > 0,
+          failure_threshold: Math.max(1, Math.min(10, Number(mFailoverThreshold) || 3)),
+          cooldown_seconds: Math.max(15, Math.min(3600, Number(mFailoverCooldown) || 120)),
+          channels: mFailoverChannels.map((ch) => ({
+            id: ch.id,
+            label: (ch.label || '').trim(),
+            mode: ch.mode,
+            base_url: ch.mode === 'inline' ? (ch.base_url || '').trim() : '',
+            api_key: ch.mode === 'inline' ? (ch.api_key || '').trim() : '',
+            model_id: ch.mode === 'inline' ? (ch.model_id || '').trim() : '',
+            ref_model_id: ch.mode === 'model_ref' ? (ch.ref_model_id || '').trim() : '',
+            enabled: ch.enabled,
+          })),
+        }
+      }
 
       if (editingModel) {
         await apiJSON(`/api/v1/models/${editingModel.id}`, {
@@ -464,7 +603,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   const pagedModels = paginateItems(filteredModels, modelPage, modelPageSize)
 
   return (
-    <div className="h-full space-y-4 p-6">
+    <div className="dock-page">
       <PageHeader
         title={
           <span className="inline-flex items-center gap-2">
@@ -763,6 +902,26 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                             未填 Key
                           </Tag>
                         )}
+                        {m.failover_config?.enabled && (m.failover_config.channels || []).some((c) => c.enabled) && (
+                          <Tooltip
+                            title={
+                              m.failover_runtime?.tripped_count
+                                ? `主渠道熔断中，当前流量路由至：${m.failover_runtime.active_channel_label}`
+                                : `已配置 ${(m.failover_config.channels || []).filter((c) => c.enabled).length} 个备用渠道（连续失败 ${m.failover_config.failure_threshold} 次熔断 ${m.failover_config.cooldown_seconds}s）`
+                            }
+                          >
+                            <Tag
+                              variant="filled"
+                              color={m.failover_runtime?.tripped_count ? 'warning' : 'cyan'}
+                              className="m-0 inline-flex items-center gap-0.5 text-[10px]"
+                            >
+                              <GitBranch className="h-2.5 w-2.5" />
+                              {m.failover_runtime?.tripped_count
+                                ? '熔断·已切备渠'
+                                : `主+${(m.failover_config.channels || []).filter((c) => c.enabled).length}备渠`}
+                            </Tag>
+                          </Tooltip>
+                        )}
                       </div>
 
                       {tr && (
@@ -821,7 +980,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
         open={showTestDrawer}
         onClose={() => setShowTestDrawer(false)}
         destroyOnHidden
-        width={480}
+        size={480}
         title="模型连通性测试"
         extra={
           <Button
@@ -885,7 +1044,7 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
         open={showModal}
         onCancel={() => setShowModal(false)}
         destroyOnHidden
-        width={640}
+        width={720}
         title={editingModel ? `编辑模型 · ${editingModel.name}` : '添加模型'}
         footer={
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1073,6 +1232,281 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
               )}
             </div>
           </div>
+
+          {(mType === 'chat' || mType === 'vlm') && (
+            <div className="space-y-3 rounded-lg border border-[#EAECEF] bg-[#FAFAFB] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <GitBranch className="h-3.5 w-3.5 text-[#0D9468]" />
+                  <span className="font-semibold text-[#1F2329]">多渠道容灾与连续故障自动切换</span>
+                  {mFailoverChannels.length === 0 ? (
+                    <Tag variant="filled" className="m-0 text-[10px]">
+                      单渠道直连
+                    </Tag>
+                  ) : (
+                    <Tag variant="filled" color={mFailoverEnabled ? 'cyan' : 'default'} className="m-0 text-[10px]">
+                      主 + {mFailoverChannels.filter((c) => c.enabled).length} 备用渠道
+                    </Tag>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {editingModel?.failover_runtime &&
+                    (editingModel.failover_runtime.tripped_count > 0 ||
+                      editingModel.failover_runtime.channel_states.some((s) => s.consecutive_failures > 0)) && (
+                      <Button
+                        size="small"
+                        loading={resettingFailover}
+                        icon={<RotateCcw className="h-3 w-3" />}
+                        onClick={() => resetModelFailoverCircuit(editingModel.id)}
+                      >
+                        重置熔断
+                      </Button>
+                    )}
+                  <Button size="small" icon={<Plus className="h-3 w-3" />} onClick={() => addBackupChannel('inline')}>
+                    自定义备用渠道
+                  </Button>
+                  <Button size="small" icon={<Plus className="h-3 w-3" />} onClick={() => addBackupChannel('model_ref')}>
+                    复用已有模型
+                  </Button>
+                </div>
+              </div>
+
+              <div className="text-[11px] leading-relaxed text-[#646A73]">
+                未配备用渠道时始终固定使用主渠道（绝不隐式漂移）。配置备用渠道后，支持填同模型不同端点（如另一条{' '}
+                <code className="rounded bg-[#EFEFF2] px-1">deepseek-v4.1-flash</code>）或不同模型兜底：单次失败按序重试，连续失败达阈值自动熔断冷却并直切下一健康渠道，冷却到期自动探测恢复主渠道。
+              </div>
+
+              {mFailoverChannels.length > 0 && (
+                <>
+                  <div className="flex flex-wrap items-center gap-4 rounded-md border border-[#EFEFF2] bg-white px-3 py-2">
+                    <div className="inline-flex items-center gap-1.5">
+                      <Switch
+                        id="model-failover-enabled"
+                        ariaLabel="启用多渠道故障切换"
+                        size="sm"
+                        checked={mFailoverEnabled}
+                        onChange={setMFailoverEnabled}
+                      />
+                      <span className="text-[#1F2329]">启用自动切换</span>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className="text-[#646A73]">连续失败</span>
+                      <InputNumber
+                        size="small"
+                        min={1}
+                        max={10}
+                        value={mFailoverThreshold}
+                        onChange={(v) => setMFailoverThreshold(Number(v) || 3)}
+                        style={{ width: 64 }}
+                      />
+                      <span className="text-[#646A73]">次触发熔断</span>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className="text-[#646A73]">冷却</span>
+                      <InputNumber
+                        size="small"
+                        min={15}
+                        max={3600}
+                        step={30}
+                        value={mFailoverCooldown}
+                        onChange={(v) => setMFailoverCooldown(Number(v) || 120)}
+                        style={{ width: 76 }}
+                      />
+                      <span className="text-[#646A73]">秒后自动探测恢复</span>
+                    </div>
+                  </div>
+
+                  {editingModel?.failover_runtime?.channel_states &&
+                    editingModel.failover_runtime.channel_states.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="text-[#646A73]">实时状态：</span>
+                        {editingModel.failover_runtime.channel_states.map((st) => (
+                          <Tag
+                            key={st.channel_id}
+                            variant="filled"
+                            color={st.state === 'open' ? 'error' : st.state === 'half_open' ? 'warning' : 'success'}
+                            className="m-0 text-[10.5px]"
+                          >
+                            {st.label} ·{' '}
+                            {st.state === 'open'
+                              ? `熔断冷却 ${st.cooldown_remaining_sec}s`
+                              : st.state === 'half_open'
+                                ? '半开待探测'
+                                : st.consecutive_failures > 0
+                                  ? `异常 ${st.consecutive_failures} 次`
+                                  : '健康'}
+                          </Tag>
+                        ))}
+                      </div>
+                    )}
+
+                  <div className="space-y-2">
+                    {mFailoverChannels.map((ch, idx) => {
+                      const pr = chProbeResults[ch.id]
+                      const refOptions = models
+                        .filter((x) => x.id !== editingModel?.id && ((x.model_type || 'chat') === 'chat' || x.model_type === 'vlm'))
+                        .map((x) => ({
+                          value: x.id,
+                          label: `${x.name} (${x.model_id})${x.has_api_key ? '' : ' [未填Key]'}`,
+                        }))
+                      return (
+                        <div key={ch.id} className="space-y-2 rounded-md border border-[#E5E7EB] bg-white p-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <Tag variant="filled" color="blue" className="m-0 font-mono text-[10px]">
+                                备选 #{idx + 1}
+                              </Tag>
+                              <Tag variant="filled" className="m-0 text-[10px]">
+                                {ch.mode === 'model_ref' ? '复用已有模型' : '自定义渠道'}
+                              </Tag>
+                              <Switch
+                                id={`failover-ch-en-${ch.id}`}
+                                ariaLabel={`启用备用渠道 ${idx + 1}`}
+                                size="sm"
+                                checked={ch.enabled}
+                                onChange={(checked) =>
+                                  setMFailoverChannels((prev) =>
+                                    prev.map((item) => (item.id === ch.id ? { ...item, enabled: checked } : item)),
+                                  )
+                                }
+                              />
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="small"
+                                type="text"
+                                disabled={idx === 0}
+                                icon={<ArrowUp className="h-3 w-3" />}
+                                onClick={() => moveBackupChannel(idx, -1)}
+                              />
+                              <Button
+                                size="small"
+                                type="text"
+                                disabled={idx === mFailoverChannels.length - 1}
+                                icon={<ArrowDown className="h-3 w-3" />}
+                                onClick={() => moveBackupChannel(idx, 1)}
+                              />
+                              <Button
+                                size="small"
+                                loading={probingChId === ch.id}
+                                icon={<PlayCircle className="h-3 w-3 text-[#0D9468]" />}
+                                onClick={() => probeBackupChannel(ch)}
+                              >
+                                探测
+                              </Button>
+                              <Button
+                                size="small"
+                                type="text"
+                                danger
+                                icon={<Trash2 className="h-3 w-3" />}
+                                onClick={() => setMFailoverChannels((prev) => prev.filter((item) => item.id !== ch.id))}
+                              />
+                            </div>
+                          </div>
+
+                          {ch.mode === 'model_ref' ? (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <div>
+                                <div className="mb-1 text-[11px] text-[#646A73]">渠道备注名</div>
+                                <Input
+                                  size="small"
+                                  value={ch.label}
+                                  placeholder="如 硅基流动 DeepSeek-V3 兜底"
+                                  onChange={(e) =>
+                                    setMFailoverChannels((prev) =>
+                                      prev.map((item) => (item.id === ch.id ? { ...item, label: e.target.value } : item)),
+                                    )
+                                  }
+                                />
+                              </div>
+                              <div>
+                                <div className="mb-1 text-[11px] text-[#646A73]">复用的模型池目标 *</div>
+                                <Select
+                                  size="small"
+                                  className="w-full"
+                                  value={ch.ref_model_id || undefined}
+                                  placeholder="选择模型池中其他已配置对话模型"
+                                  options={refOptions}
+                                  onChange={(v) =>
+                                    setMFailoverChannels((prev) =>
+                                      prev.map((item) => (item.id === ch.id ? { ...item, ref_model_id: v } : item)),
+                                    )
+                                  }
+                                />
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <div>
+                                <div className="mb-1 text-[11px] text-[#646A73]">渠道名称</div>
+                                <Input
+                                  size="small"
+                                  value={ch.label}
+                                  placeholder="如 官方直连 / 备用中转"
+                                  onChange={(e) =>
+                                    setMFailoverChannels((prev) =>
+                                      prev.map((item) => (item.id === ch.id ? { ...item, label: e.target.value } : item)),
+                                    )
+                                  }
+                                />
+                              </div>
+                              <div>
+                                <div className="mb-1 text-[11px] text-[#646A73]">模型 ID（留空默认同主模型）</div>
+                                <Input
+                                  size="small"
+                                  value={ch.model_id || ''}
+                                  placeholder={`留空沿用 ${mModelId || '主模型'}，或填如 deepseek-chat`}
+                                  onChange={(e) =>
+                                    setMFailoverChannels((prev) =>
+                                      prev.map((item) => (item.id === ch.id ? { ...item, model_id: e.target.value } : item)),
+                                    )
+                                  }
+                                />
+                              </div>
+                              <div>
+                                <div className="mb-1 text-[11px] text-[#646A73]">API Base URL *</div>
+                                <Input
+                                  size="small"
+                                  value={ch.base_url || ''}
+                                  placeholder="https://api.deepseek.com/v1"
+                                  onChange={(e) =>
+                                    setMFailoverChannels((prev) =>
+                                      prev.map((item) => (item.id === ch.id ? { ...item, base_url: e.target.value } : item)),
+                                    )
+                                  }
+                                />
+                              </div>
+                              <div>
+                                <div className="mb-1 text-[11px] text-[#646A73]">
+                                  API Key {ch.has_api_key ? `（已密文保存 ${ch.masked_api_key || ''}，留空不变）` : '*'}
+                                </div>
+                                <Input.Password
+                                  size="small"
+                                  value={ch.api_key || ''}
+                                  placeholder={ch.has_api_key ? '留空保留已加密密钥' : 'sk-...'}
+                                  onChange={(e) =>
+                                    setMFailoverChannels((prev) =>
+                                      prev.map((item) => (item.id === ch.id ? { ...item, api_key: e.target.value } : item)),
+                                    )
+                                  }
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {pr && (
+                            <div className={`text-[11px] ${pr.ok ? 'text-[#0B7A56]' : 'text-[#DC2626]'}`}>
+                              {pr.ok ? `✓ 备用渠道连通正常 · ${pr.latency_ms}ms` : `✗ 探测失败：${pr.error || '请检查地址或密钥'}`}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {modalProbeResult && (
             <Alert
