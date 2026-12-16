@@ -2400,9 +2400,13 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                           size="small"
                                           icon={<ReloadOutlined />}
                                           onClick={async () => {
-                                            await apiJSON(`/api/v1/embed-channels/${ec.id}/rotate-token`, { method: 'POST' })
-                                            notify('em_ 嵌入凭证已轮换，旧凭证立即失效')
-                                            loadEnterpriseData()
+                                            try {
+                                              await apiJSON(`/api/v1/embed-channels/${ec.id}/rotate-token`, { method: 'POST' })
+                                              notify('em_ 嵌入凭证已轮换，旧凭证立即失效')
+                                              loadEnterpriseData()
+                                            } catch (err: any) {
+                                              notify(err?.message || '轮换嵌入凭证失败', 'error')
+                                            }
                                           }}
                                         >
                                           轮换 Token
@@ -2413,9 +2417,13 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                           cancelText="取消"
                                           okButtonProps={{ danger: true }}
                                           onConfirm={async () => {
-                                            await apiJSON(`/api/v1/embed-channels/${ec.id}`, { method: 'DELETE' })
-                                            notify('嵌入渠道已删除')
-                                            loadEnterpriseData()
+                                            try {
+                                              await apiJSON(`/api/v1/embed-channels/${ec.id}`, { method: 'DELETE' })
+                                              notify('嵌入渠道已删除')
+                                              loadEnterpriseData()
+                                            } catch (err: any) {
+                                              notify(err?.message || '删除嵌入渠道失败', 'error')
+                                            }
                                           }}
                                         >
                                           <Button

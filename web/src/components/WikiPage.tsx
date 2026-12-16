@@ -338,12 +338,16 @@ export default function WikiPage({
 
   async function handleDeleteSpace(id: string) {
     if (!confirm('确认删除该 Wiki 空间及其所有页面和历史版本？')) return
-    await apiJSON(`/api/v1/wikis/${id}`, { method: 'DELETE' })
-    setActiveSpaceId('')
-    setPages([])
-    setActivePageId('')
-    notify('已删除 Wiki 空间')
-    loadSpaces()
+    try {
+      await apiJSON(`/api/v1/wikis/${id}`, { method: 'DELETE' })
+      setActiveSpaceId('')
+      setPages([])
+      setActivePageId('')
+      notify('已删除 Wiki 空间')
+      loadSpaces()
+    } catch (err: any) {
+      notify(err?.message || '删除 Wiki 空间失败')
+    }
   }
 
   async function handleUploadCodeZip(file: File) {

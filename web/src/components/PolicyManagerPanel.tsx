@@ -183,25 +183,38 @@ export default function PolicyManagerPanel({
   }
 
   async function togglePolicy(p: ResourcePolicyItem) {
-    await apiJSON(`/api/v1/policies/${p.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ enabled: !p.enabled }),
-    })
-    loadPolicies()
+    try {
+      await apiJSON(`/api/v1/policies/${p.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: !p.enabled }),
+      })
+      notify(p.enabled ? '已停用策略' : '已启用策略')
+      loadPolicies()
+    } catch (err: any) {
+      notify(err?.message || '切换策略状态失败', 'error')
+    }
   }
 
   async function deletePolicy(id: string) {
-    await apiJSON(`/api/v1/policies/${id}`, { method: 'DELETE' })
-    notify('策略已删除')
-    loadPolicies()
+    try {
+      await apiJSON(`/api/v1/policies/${id}`, { method: 'DELETE' })
+      notify('策略已删除')
+      loadPolicies()
+    } catch (err: any) {
+      notify(err?.message || '删除策略失败', 'error')
+    }
   }
 
   async function runLookup(uid?: string) {
     const target = uid || lookupUserId
-    const res = await apiJSON<any>(
-      `/api/v1/policies/evaluate?resource_type=${resourceType}&user_id=${encodeURIComponent(target)}`,
-    )
-    setEvalResult(res)
+    try {
+      const res = await apiJSON<any>(
+        `/api/v1/policies/evaluate?resource_type=${resourceType}&user_id=${encodeURIComponent(target)}`,
+      )
+      setEvalResult(res)
+    } catch (err: any) {
+      notify(err?.message || '权限生效评估失败', 'error')
+    }
   }
 
   function deptName(id: string) {

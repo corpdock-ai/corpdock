@@ -346,19 +346,28 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
 
   async function deleteConnector(c: ConnectorItem) {
     if (!confirm(`确认删除连接器「${c.name}」？`)) return
-    await apiJSON(`/api/v1/connectors/${c.id}`, { method: 'DELETE' })
-    notify('连接器已删除')
-    loadAll()
-    onReloadGlobal()
+    try {
+      await apiJSON(`/api/v1/connectors/${c.id}`, { method: 'DELETE' })
+      notify('连接器已删除')
+      loadAll()
+      onReloadGlobal()
+    } catch (err: any) {
+      notify(err?.message || '删除连接器失败')
+    }
   }
 
   async function toggleEnabled(c: ConnectorItem) {
-    await apiJSON(`/api/v1/connectors/${c.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ enabled: !c.enabled }),
-    })
-    loadAll()
-    onReloadGlobal()
+    try {
+      await apiJSON(`/api/v1/connectors/${c.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: !c.enabled }),
+      })
+      notify(c.enabled ? `已停用连接器「${c.name}」` : `已启用连接器「${c.name}」`)
+      loadAll()
+      onReloadGlobal()
+    } catch (err: any) {
+      notify(err?.message || '切换连接器状态失败')
+    }
   }
 
   async function syncConnector(c: ConnectorItem) {
@@ -404,12 +413,16 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
   }
 
   async function resolveApproval(id: string, approved: boolean) {
-    await apiJSON(`/api/v1/approvals/${id}/decision`, {
-      method: 'POST',
-      body: JSON.stringify({ approved }),
-    })
-    notify(approved ? '已批准高危 MCP 工具执行' : '已拒绝该高危操作请求')
-    loadAll()
+    try {
+      await apiJSON(`/api/v1/approvals/${id}/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ approved }),
+      })
+      notify(approved ? '已批准高危 MCP 工具执行' : '已拒绝该高危操作请求')
+      loadAll()
+    } catch (err: any) {
+      notify(err?.message || '处理审批请求失败')
+    }
   }
 
   async function savePersonalBinding() {

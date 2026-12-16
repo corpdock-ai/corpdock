@@ -534,16 +534,24 @@ export default function AgentsWorkbench({
   }
 
   async function handleClone(id: string) {
-    await apiJSON(`/api/v1/agents/${id}/clone`, { method: 'POST' })
-    onReload()
-    flash('已复制 Agent 副本')
+    try {
+      await apiJSON(`/api/v1/agents/${id}/clone`, { method: 'POST' })
+      onReload()
+      flash('已复制 Agent 副本')
+    } catch (err: any) {
+      flash(err?.message || '复制 Agent 失败')
+    }
   }
 
   async function handleDelete(id: string) {
-    await apiJSON(`/api/v1/agents/${id}`, { method: 'DELETE' })
-    if (selectedId === id) setSelectedId(null)
-    onReload()
-    flash('已删除 Agent')
+    try {
+      await apiJSON(`/api/v1/agents/${id}`, { method: 'DELETE' })
+      if (selectedId === id) setSelectedId(null)
+      onReload()
+      flash('已删除 Agent')
+    } catch (err: any) {
+      flash(err?.message || '删除 Agent 失败')
+    }
   }
 
   function copyText(text: string) {
@@ -1438,8 +1446,14 @@ export default function AgentsWorkbench({
               danger
               className="px-1"
               onClick={async () => {
-                await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions/${v.id}`, { method: 'DELETE' })
-                loadDetailData(selectedAgent.id)
+                if (!window.confirm(`确认删除历史版本「${v.version_tag || v.id}」？`)) return
+                try {
+                  await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions/${v.id}`, { method: 'DELETE' })
+                  flash(`已删除版本 ${v.version_tag || v.id}`)
+                  loadDetailData(selectedAgent.id)
+                } catch (err: any) {
+                  flash(err?.message || '删除版本失败')
+                }
               }}
             >
               删除

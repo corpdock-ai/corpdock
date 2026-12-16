@@ -240,10 +240,14 @@ export default function StorageCenterPage() {
   }
 
   async function handleDeleteObject(key: string) {
-    await apiJSON(`/api/v1/storage/objects?key=${encodeURIComponent(key)}`, { method: 'DELETE' })
-    message.success(`已删除对象 ${key}`)
-    await loadAll()
-    await loadObjects(prefix)
+    try {
+      await apiJSON(`/api/v1/storage/objects?key=${encodeURIComponent(key)}`, { method: 'DELETE' })
+      message.success(`已删除对象 ${key}`)
+      await loadAll()
+      await loadObjects(prefix)
+    } catch (err: any) {
+      message.error(err?.message || '删除存储对象失败')
+    }
   }
 
   const pagedObjs = paginateItems(objects, objPage, objPageSize)

@@ -144,15 +144,23 @@ export default function ApiGatewayPanel({ agents }: Props) {
   }
 
   async function revokeKey(k: APIKeyRecord) {
-    await apiJSON(`/api/v1/api-keys/${k.id}/revoke`, { method: 'POST' })
-    message.success(`密钥「${k.name}」已吊销，外部调用立即失效`)
-    await loadAll()
+    try {
+      await apiJSON(`/api/v1/api-keys/${k.id}/revoke`, { method: 'POST' })
+      message.success(`密钥「${k.name}」已吊销，外部调用立即失效`)
+      await loadAll()
+    } catch (err: any) {
+      message.error(err?.message || '吊销密钥失败')
+    }
   }
 
   async function deleteKey(k: APIKeyRecord) {
-    await apiJSON(`/api/v1/api-keys/${k.id}`, { method: 'DELETE' })
-    message.success(`密钥「${k.name}」已删除`)
-    await loadAll()
+    try {
+      await apiJSON(`/api/v1/api-keys/${k.id}`, { method: 'DELETE' })
+      message.success(`密钥「${k.name}」已删除`)
+      await loadAll()
+    } catch (err: any) {
+      message.error(err?.message || '删除密钥失败')
+    }
   }
 
   async function runLiveGatewayTest() {

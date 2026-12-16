@@ -294,19 +294,27 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
   }
 
   async function toggleEnable(a: AutomationItem) {
-    await apiJSON(`/api/v1/automations/${a.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ enabled: !a.enabled }),
-    })
-    notify(a.enabled ? '定时任务已暂停' : '定时任务已恢复运行')
-    loadAll()
+    try {
+      await apiJSON(`/api/v1/automations/${a.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: !a.enabled }),
+      })
+      notify(a.enabled ? '定时任务已暂停' : '定时任务已恢复运行')
+      loadAll()
+    } catch (err: any) {
+      notify(err?.message || '更新定时任务状态失败')
+    }
   }
 
   async function removeAutomation(a: AutomationItem) {
     if (!confirm(`确认删除自动化任务「${a.name}」？`)) return
-    await apiJSON(`/api/v1/automations/${a.id}`, { method: 'DELETE' })
-    notify('定时任务已删除')
-    loadAll()
+    try {
+      await apiJSON(`/api/v1/automations/${a.id}`, { method: 'DELETE' })
+      notify('定时任务已删除')
+      loadAll()
+    } catch (err: any) {
+      notify(err?.message || '删除定时任务失败')
+    }
   }
 
   async function runNow(a: AutomationItem) {
