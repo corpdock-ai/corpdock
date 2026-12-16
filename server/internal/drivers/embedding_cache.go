@@ -53,6 +53,25 @@ var rerankHTTPClient = &http.Client{
 	},
 }
 
+// ragAuxHTTPClient is shared by auxiliary RAG LLM helpers (HyDE, LLM listwise rerank) to reuse
+// TLS/HTTP2 sockets instead of leaking per-call http.Client transports under load.
+var ragAuxHTTPClient = &http.Client{
+	Timeout: 25 * time.Second,
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   5 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       45 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 20 * time.Second,
+	},
+}
+
 type embedCacheEntry struct {
 	vec       []float32
 	expiresAt time.Time

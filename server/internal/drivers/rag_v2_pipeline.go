@@ -20,6 +20,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // ==================== 1. KB V2.0 FULL CONFIGURATION TYPES ====================
@@ -376,21 +377,54 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 		"top_n":            len(docs),
 		"return_documents": false,
 	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+apiKey)
+	var raw []byte
+	var lastErr error
+	for attempt := 0; attempt < 2; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	resp, err := rerankHTTPClient.Do(req)
-	if err != nil {
-		return nil, err
+		resp, err := rerankHTTPClient.Do(req)
+		if err != nil {
+			lastErr = err
+			if attempt == 0 && ctx.Err() == nil {
+				select {
+				case <-time.After(300 * time.Millisecond):
+					continue
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			return nil, lastErr
+		}
+		raw, _ = io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+		retryAfter := strings.TrimSpace(resp.Header.Get("Retry-After"))
+		statusCode := resp.StatusCode
+		resp.Body.Close()
+		if statusCode < 300 {
+			lastErr = nil
+			break
+		}
+		lastErr = fmt.Errorf("rerank HTTP %d", statusCode)
+		if attempt == 0 && (statusCode == 429 || statusCode >= 500) && ctx.Err() == nil {
+			backoff := 400 * time.Millisecond
+			if retryAfter == "1" {
+				backoff = 1 * time.Second
+			}
+			select {
+			case <-time.After(backoff):
+				continue
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+		}
+		return nil, lastErr
 	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	if resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("rerank HTTP %d", resp.StatusCode)
+	if lastErr != nil {
+		return nil, lastErr
 	}
 	var parsed struct {
 		Results []struct {
@@ -444,7 +478,7 @@ func callLLMListwiseRerank(ctx context.Context, baseURL, apiKey, modelID, query 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	resp, err := (&http.Client{Timeout: 25 * time.Second}).Do(req)
+	resp, err := ragAuxHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -643,7 +677,7 @@ func (p *PGKnowledgeEngine) GenerateHyDEPassage(ctx context.Context, query strin
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	resp, err := ragAuxHTTPClient.Do(req)
 	if err != nil {
 		log.Printf("[hyde] request failed (model=%s): %v", modelID, err)
 		return "", false
@@ -877,7 +911,7 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 	// Pre-assign IDs so child chunks can reference parent DB IDs cleanly
 	ids := make([]string, len(units))
 	for i := range units {
-		ids[i] = "chk-" + uuid.NewString()[:8]
+		ids[i] = "chk-" + uuid.NewString()[:12]
 	}
 
 	// Build embedding inputs (for parent-child mode, embed child chunks + flat text chunks; skip duplicating embeddings on huge parents unless no children)
@@ -908,6 +942,7 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 	}
 
 	inserted := 0
+	chunkBatch := &pgx.Batch{}
 	for i, u := range units {
 		parentID := ""
 		if u.ParentIndex >= 0 && u.ParentIndex < len(ids) {
@@ -918,22 +953,28 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 			metaJSON = []byte("{}")
 		}
 		vec, hasVec := vecByUnit[i]
-		var err error
 		if hasVec {
-			_, err = p.store.Pool.Exec(ctx, `
+			chunkBatch.Queue(`
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, parent_chunk_id, content, embedding, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::vector,$11::jsonb,TRUE)
 			`, ids[i], kbID, docID, i, u.HeadingPath, u.ContextHeader, u.ChunkType, parentID, u.Content, formatVector(vec), string(metaJSON))
 		} else {
-			_, err = p.store.Pool.Exec(ctx, `
+			chunkBatch.Queue(`
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, parent_chunk_id, content, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,TRUE)
 			`, ids[i], kbID, docID, i, u.HeadingPath, u.ContextHeader, u.ChunkType, parentID, u.Content, string(metaJSON))
 		}
-		if err != nil {
+	}
+	br := p.store.Pool.SendBatch(ctx, chunkBatch)
+	for range units {
+		if _, err := br.Exec(); err != nil {
+			_ = br.Close()
 			return inserted, err
 		}
 		inserted++
+	}
+	if err := br.Close(); err != nil {
+		return inserted, err
 	}
 
 	// Store dedicated Multimodal Image Chunks when images have VLM captions / OCR or archived RustFS URLs
@@ -991,21 +1032,29 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 			imgVecByIdx[meaningfulIdxs[k]] = vec
 		}
 	}
-	for imgIdx, pi := range prepImgs {
-		imgChunkID := "chk-img-" + uuid.NewString()[:6]
-		vec := imgVecByIdx[imgIdx]
-		if len(vec) == 1024 {
-			_, _ = p.store.Pool.Exec(ctx, `
-				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, embedding, metadata, enabled)
-				VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::vector,$10::jsonb,TRUE)
-			`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, formatVector(vec), pi.metaJSON)
-		} else {
-			_, _ = p.store.Pool.Exec(ctx, `
-				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, metadata, enabled)
-				VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::jsonb,TRUE)
-			`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, pi.metaJSON)
+	if len(prepImgs) > 0 {
+		imgBatch := &pgx.Batch{}
+		for imgIdx, pi := range prepImgs {
+			imgChunkID := "chk-img-" + uuid.NewString()[:12]
+			vec := imgVecByIdx[imgIdx]
+			if len(vec) == 1024 {
+				imgBatch.Queue(`
+					INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, embedding, metadata, enabled)
+					VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::vector,$10::jsonb,TRUE)
+				`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, formatVector(vec), pi.metaJSON)
+			} else {
+				imgBatch.Queue(`
+					INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, metadata, enabled)
+					VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::jsonb,TRUE)
+				`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, pi.metaJSON)
+			}
 		}
-		inserted++
+		imgBR := p.store.Pool.SendBatch(ctx, imgBatch)
+		for range prepImgs {
+			_, _ = imgBR.Exec()
+			inserted++
+		}
+		_ = imgBR.Close()
 	}
 
 	// Optional Synthetic Question Generation (WeKnora KBAdvancedSettings pattern; capped at first 6 chunks for fast upload latency)
@@ -1026,7 +1075,7 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 				}
 				genLimit++
 				for _, qText := range qs {
-					qChunkID := "chk-q-" + uuid.NewString()[:6]
+					qChunkID := "chk-q-" + uuid.NewString()[:12]
 					var vec []float32
 					if emb != nil {
 						if vs, eErr := emb.Embed(ctx, []string{qText}); eErr == nil && len(vs) == 1 && len(vs[0]) == 1024 {

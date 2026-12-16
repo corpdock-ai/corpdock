@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -19,6 +20,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 // RAGPluginSettings persists global Rerank API & external RAGFlow server configurations (keys AES-encrypted).
@@ -206,26 +208,31 @@ func (p *PGKnowledgeEngine) IndexStructured(ctx context.Context, kbID, docID, fi
 		vecMap, _ = embedBatchedSafe(ctx, emb, texts, 24)
 	}
 
+	batch := &pgx.Batch{}
 	for i, c := range chunks {
-		chunkID := "chk-" + uuid.NewString()[:8]
+		chunkID := "chk-" + uuid.NewString()[:12]
 		metaJSON, _ := json.Marshal(c.Metadata)
 		if vec, ok := vecMap[i]; ok && len(vec) == 1024 {
-			_, err := p.store.Pool.Exec(ctx, `
+			batch.Queue(`
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, embedding, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,$6,$7::vector,$8::jsonb,TRUE)
 			`, chunkID, kbID, docID, i, c.HeadingPath, c.Content, formatVector(vec), string(metaJSON))
-			if err != nil {
-				return err
-			}
 		} else {
-			_, err := p.store.Pool.Exec(ctx, `
+			batch.Queue(`
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE)
 			`, chunkID, kbID, docID, i, c.HeadingPath, c.Content, string(metaJSON))
-			if err != nil {
-				return err
-			}
 		}
+	}
+	br := p.store.Pool.SendBatch(ctx, batch)
+	for range chunks {
+		if _, err := br.Exec(); err != nil {
+			_ = br.Close()
+			return err
+		}
+	}
+	if err := br.Close(); err != nil {
+		return err
 	}
 
 	if headings == nil {
@@ -278,8 +285,9 @@ func (p *PGKnowledgeEngine) ImportFAQ(ctx context.Context, kbID, filename string
 		vecMap, _ = embedBatchedSafe(ctx, emb, texts, 24)
 	}
 
+	faqBatch := &pgx.Batch{}
 	for i, pr := range pairs {
-		chunkID := "chk-" + uuid.NewString()[:8]
+		chunkID := "chk-" + uuid.NewString()[:12]
 		metaJSON, _ := json.Marshal(map[string]any{
 			"doc_type": "faq",
 			"question": pr.Question,
@@ -288,19 +296,26 @@ func (p *PGKnowledgeEngine) ImportFAQ(ctx context.Context, kbID, filename string
 		})
 		hp := "FAQ: " + pr.Question
 		if vec, ok := vecMap[i]; ok && len(vec) == 1024 {
-			_, err = p.store.Pool.Exec(ctx, `
+			faqBatch.Queue(`
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, embedding, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,$6,$7::vector,$8::jsonb,TRUE)
 			`, chunkID, kbID, docID, i, hp, texts[i], formatVector(vec), string(metaJSON))
 		} else {
-			_, err = p.store.Pool.Exec(ctx, `
+			faqBatch.Queue(`
 				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, content, metadata, enabled)
 				VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,TRUE)
 			`, chunkID, kbID, docID, i, hp, texts[i], string(metaJSON))
 		}
-		if err != nil {
+	}
+	faqBR := p.store.Pool.SendBatch(ctx, faqBatch)
+	for i := range pairs {
+		if _, err = faqBR.Exec(); err != nil {
+			_ = faqBR.Close()
 			return docID, i, err
 		}
+	}
+	if err = faqBR.Close(); err != nil {
+		return docID, len(pairs), err
 	}
 	_, _ = p.store.Pool.Exec(ctx, `UPDATE kb_documents SET status='indexed' WHERE id=$1`, docID)
 	return docID, len(pairs), nil
@@ -608,173 +623,239 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	candLimit := max(24, req.TopK*4)
 	var vecHits, kwHits []RankedHit
 
-	// Leg 1: pgvector 1024d Cosine Similarity (+ Zero-LLM Compound Sub-Query Expansion + Optional HyDE)
+	gcfg := p.LoadGraphPluginSettings(ctx)
+	wantGraph := gcfg.GraphRAGAutoFuse
+	if req.UseGraph != nil {
+		wantGraph = *req.UseGraph
+	}
+	var graphRes *GraphQueryResult
+	var graphErr error
+
+	// Run Leg 1 (Embedding + HNSW pgvector), Leg 2 (pg_trgm + FTS + filename-stem), and optional 2-Hop GraphRAG concurrently
+	// so PostgreSQL lexical & graph lookups overlap completely with upstream Embedding API latency!
+	var legsWG sync.WaitGroup
+
+	// Leg 1: pgvector 1024d Cosine Similarity via HNSW index (ORDER BY c.embedding <=> $1::vector ASC)
 	if (req.RetrievalMode == "hybrid" || req.RetrievalMode == "vector") && q != "" {
-		if emb := p.resolveEmbeddingForKB(ctx, kbCfg); emb != nil {
-			embedQueries := make([]string, 0, 1+len(subQueries)+1)
-			embedQueries = append(embedQueries, q)
-			embedQueries = append(embedQueries, subQueries...)
-			if wantHyDE {
-				if hydeText, ok := p.GenerateHyDEPassage(ctx, q, kbCfg.LLMModelID); ok {
-					embedQueries = append(embedQueries, hydeText)
-					hydeUsed = true
+		legsWG.Add(1)
+		go func() {
+			defer legsWG.Done()
+			if emb := p.resolveEmbeddingForKB(ctx, kbCfg); emb != nil {
+				embedQueries := make([]string, 0, 1+len(subQueries)+1)
+				embedQueries = append(embedQueries, q)
+				embedQueries = append(embedQueries, subQueries...)
+				if wantHyDE {
+					if hydeText, ok := p.GenerateHyDEPassage(ctx, q, kbCfg.LLMModelID); ok {
+						embedQueries = append(embedQueries, hydeText)
+						hydeUsed = true
+					}
 				}
-			}
-			if vecs, err := emb.Embed(ctx, embedQueries); err == nil && len(vecs) >= 1 && len(vecs[0]) == 1024 {
-				perQueryLists := make([][]RankedHit, 0, len(vecs))
-				for _, qVec := range vecs {
-					if len(qVec) != 1024 {
-						continue
-					}
-					vecStr := formatVector(qVec)
-					sqlV := `
-						SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
-						       COALESCE(d.doc_type,'document'), GREATEST(0, 1.0 - (c.embedding <=> $1::vector)) AS vscore
-						FROM kb_chunks c
-						JOIN kb_documents d ON d.id = c.doc_id
-						JOIN knowledge_bases kb ON kb.id = c.kb_id
-						WHERE c.enabled = TRUE AND c.embedding IS NOT NULL
-						  AND kb.allowed_dept_ids && $2::text[]
-					`
-					args := []any{vecStr, req.UserDeptIDs}
-					if len(req.KBIDs) > 0 {
-						args = append(args, req.KBIDs)
-						sqlV += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
-					}
-					if len(req.DocIDs) > 0 {
-						args = append(args, req.DocIDs)
-						sqlV += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(args))
-					}
-					if len(req.Tags) > 0 {
-						args = append(args, req.Tags)
-						sqlV += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(args), len(args))
-					}
-					args = append(args, candLimit)
-					sqlV += fmt.Sprintf(` ORDER BY vscore DESC LIMIT $%d`, len(args))
-					var qList []RankedHit
-					if rows, err := p.store.Pool.Query(ctx, sqlV, args...); err == nil {
-						for rows.Next() {
-							var h RankedHit
-							if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.VectorScore) == nil {
-								qList = append(qList, h)
+				vecs, embErr := emb.Embed(ctx, embedQueries)
+				if (embErr != nil || len(vecs) == 0) && len(embedQueries) > 1 {
+					// Fallback to single primary query if compound batch hit transient upstream rejection
+					vecs, embErr = emb.Embed(ctx, []string{q})
+				}
+				if embErr == nil && len(vecs) >= 1 && len(vecs[0]) == 1024 {
+					rawLists := make([][]RankedHit, len(vecs))
+					queryOneVec := func(idx int, qVec []float32) {
+						if len(qVec) != 1024 {
+							return
+						}
+						vecStr := formatVector(qVec)
+						sqlV := `
+							SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
+							       COALESCE(d.doc_type,'document'), GREATEST(0, 1.0 - (c.embedding <=> $1::vector)) AS vscore
+							FROM kb_chunks c
+							JOIN kb_documents d ON d.id = c.doc_id
+							JOIN knowledge_bases kb ON kb.id = c.kb_id
+							WHERE c.enabled = TRUE AND c.embedding IS NOT NULL
+							  AND kb.allowed_dept_ids && $2::text[]
+						`
+						args := []any{vecStr, req.UserDeptIDs}
+						if len(req.KBIDs) > 0 {
+							args = append(args, req.KBIDs)
+							sqlV += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
+						}
+						if len(req.DocIDs) > 0 {
+							args = append(args, req.DocIDs)
+							sqlV += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(args))
+						}
+						if len(req.Tags) > 0 {
+							args = append(args, req.Tags)
+							sqlV += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(args), len(args))
+						}
+						args = append(args, candLimit)
+						// ORDER BY distance ASC enables pgvector HNSW index (with hnsw.iterative_scan=strict_order).
+						sqlV += fmt.Sprintf(` ORDER BY c.embedding <=> $1::vector ASC LIMIT $%d`, len(args))
+						var qList []RankedHit
+						if rows, err := p.store.Pool.Query(ctx, sqlV, args...); err == nil {
+							for rows.Next() {
+								var h RankedHit
+								if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.VectorScore) == nil {
+									qList = append(qList, h)
+								}
 							}
+							rows.Close()
 						}
-						rows.Close()
+						rawLists[idx] = qList
 					}
-					if len(qList) > 0 {
-						perQueryLists = append(perQueryLists, qList)
+					if len(vecs) == 1 {
+						queryOneVec(0, vecs[0])
+					} else {
+						var vecWG sync.WaitGroup
+						for i, qv := range vecs {
+							vecWG.Add(1)
+							go func(idx int, v []float32) {
+								defer vecWG.Done()
+								queryOneVec(idx, v)
+							}(i, qv)
+						}
+						vecWG.Wait()
 					}
-				}
-				if len(perQueryLists) == 1 {
-					vecHits = perQueryLists[0]
-				} else if len(perQueryLists) > 1 {
-					// Round-robin interleave across [original, sub1, sub2, ...]:
-					// Rank #1 of original, Rank #1 of sub1, Rank #1 of sub2, Rank #2 of original, ...
-					// Guarantees BOTH hops of a multi-hop query enter Top-3 without generic distractors outscoring via sum!
-					seenVec := make(map[string]int, candLimit*2)
-					maxLen := 0
-					for _, lst := range perQueryLists {
-						if len(lst) > maxLen {
-							maxLen = len(lst)
+					perQueryLists := make([][]RankedHit, 0, len(rawLists))
+					for _, lst := range rawLists {
+						if len(lst) > 0 {
+							perQueryLists = append(perQueryLists, lst)
 						}
 					}
-					for rank := 0; rank < maxLen && len(vecHits) < candLimit; rank++ {
+					if len(perQueryLists) == 1 {
+						vecHits = perQueryLists[0]
+					} else if len(perQueryLists) > 1 {
+						// Round-robin interleave across [original, sub1, sub2, ...]:
+						// Rank #1 of original, Rank #1 of sub1, Rank #1 of sub2, Rank #2 of original, ...
+						// Guarantees BOTH hops of a multi-hop query enter Top-3 without generic distractors outscoring via sum!
+						seenVec := make(map[string]int, candLimit*2)
+						maxLen := 0
 						for _, lst := range perQueryLists {
-							if rank >= len(lst) {
-								continue
+							if len(lst) > maxLen {
+								maxLen = len(lst)
 							}
-							h := lst[rank]
-							if idx, dup := seenVec[h.ChunkID]; dup {
-								if h.VectorScore > vecHits[idx].VectorScore {
-									vecHits[idx].VectorScore = h.VectorScore
+						}
+						for rank := 0; rank < maxLen && len(vecHits) < candLimit; rank++ {
+							for _, lst := range perQueryLists {
+								if rank >= len(lst) {
+									continue
 								}
-							} else {
-								seenVec[h.ChunkID] = len(vecHits)
-								vecHits = append(vecHits, h)
-								if len(vecHits) >= candLimit {
-									break
+								h := lst[rank]
+								if idx, dup := seenVec[h.ChunkID]; dup {
+									if h.VectorScore > vecHits[idx].VectorScore {
+										vecHits[idx].VectorScore = h.VectorScore
+									}
+								} else {
+									seenVec[h.ChunkID] = len(vecHits)
+									vecHits = append(vecHits, h)
+									if len(vecHits) >= candLimit {
+										break
+									}
 								}
 							}
 						}
 					}
 				}
 			}
-		}
+		}()
 	}
 
-	// Leg 2: PostgreSQL 17 Always-On Bilingual Keyword Retrieval (pg_trgm + OR tsquery + single-SQL unnest term coverage)
+	// Leg 2: PostgreSQL 17 Always-On Bilingual Keyword + Filename-Stem Retrieval (pg_trgm + OR tsquery + unnest coverage)
 	if req.RetrievalMode == "hybrid" || req.RetrievalMode == "keyword" {
-		escapedQ := escapeLikePattern(q)
-		terms := extractKeywords(q)
-		orTSQuery := buildSafeOrTSQuery(terms)
-		escapedTerms := make([]string, 0, len(terms))
-		for _, t := range terms {
-			if et := escapeLikePattern(t); et != "" {
-				escapedTerms = append(escapedTerms, et)
-			}
-		}
-		sqlK := `
-			SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
-			       COALESCE(d.doc_type,'document'),
-			       LEAST(1.0,
-			         COALESCE(word_similarity($1, c.content), 0) * 0.45
-			         + COALESCE(word_similarity($1, COALESCE(c.heading_path,'') || ' ' || d.filename), 0) * 0.20
-			         + (CASE WHEN $1 <> '' AND c.content ILIKE '%' || $2 || '%' ESCAPE '\' THEN 0.45 ELSE 0.0 END)
-			         + COALESCE(ts_rank(c.tsv, plainto_tsquery('simple', $1)), 0) * 0.25
-			         + (CASE WHEN $4 <> '' THEN COALESCE(ts_rank_cd(c.tsv, to_tsquery('simple', $4)), 0) * 0.35 ELSE 0.0 END)
-			         + (CASE WHEN COALESCE(array_length($5::text[], 1), 0) > 0 THEN
-			              COALESCE((
-			                SELECT COUNT(*)::float / GREATEST(1, array_length($5::text[], 1))
-			                FROM unnest($5::text[]) AS kw
-			                WHERE c.content ILIKE '%' || kw || '%' ESCAPE '\'
-			                   OR COALESCE(c.heading_path,'') ILIKE '%' || kw || '%' ESCAPE '\'
-			              ), 0) * 0.55
-			            ELSE 0.0 END)
-			       ) AS kscore
-			FROM kb_chunks c
-			JOIN kb_documents d ON d.id = c.doc_id
-			JOIN knowledge_bases kb ON kb.id = c.kb_id
-			WHERE c.enabled = TRUE
-			  AND COALESCE(c.chunk_type,'text') <> 'parent'
-			  AND kb.allowed_dept_ids && $3::text[]
-			  AND (
-			    $1 = ''
-			    OR c.content ILIKE '%' || $2 || '%' ESCAPE '\'
-			    OR word_similarity($1, c.content) > 0.12
-			    OR c.tsv @@ plainto_tsquery('simple', $1)
-			    OR ($4 <> '' AND c.tsv @@ to_tsquery('simple', $4))
-			    OR (COALESCE(array_length($5::text[], 1), 0) > 0 AND EXISTS (
-			          SELECT 1 FROM unnest($5::text[]) AS kw
-			          WHERE c.content ILIKE '%' || kw || '%' ESCAPE '\'
-			             OR COALESCE(c.heading_path,'') ILIKE '%' || kw || '%' ESCAPE '\'
-			       ))
-			  )
-		`
-		args := []any{q, escapedQ, req.UserDeptIDs, orTSQuery, escapedTerms}
-		if len(req.KBIDs) > 0 {
-			args = append(args, req.KBIDs)
-			sqlK += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
-		}
-		if len(req.DocIDs) > 0 {
-			args = append(args, req.DocIDs)
-			sqlK += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(args))
-		}
-		if len(req.Tags) > 0 {
-			args = append(args, req.Tags)
-			sqlK += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(args), len(args))
-		}
-		args = append(args, candLimit)
-		sqlK += fmt.Sprintf(` ORDER BY kscore DESC, c.chunk_index ASC LIMIT $%d`, len(args))
-		if rows, err := p.store.Pool.Query(ctx, sqlK, args...); err == nil {
-			for rows.Next() {
-				var h RankedHit
-				if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.KeywordScore) == nil {
-					kwHits = append(kwHits, h)
+		legsWG.Add(1)
+		go func() {
+			defer legsWG.Done()
+			escapedQ := escapeLikePattern(q)
+			terms := extractKeywords(q)
+			orTSQuery := buildSafeOrTSQuery(terms)
+			escapedTerms := make([]string, 0, len(terms))
+			filenameTerms := make([]string, 0, len(terms))
+			for _, t := range terms {
+				if et := escapeLikePattern(t); et != "" {
+					escapedTerms = append(escapedTerms, et)
+					if isSpecificFilenameToken(t) {
+						filenameTerms = append(filenameTerms, et)
+					}
 				}
 			}
-			rows.Close()
-		}
+			sqlK := `
+				SELECT c.id, d.id, kb.id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content,
+				       COALESCE(d.doc_type,'document'),
+				       LEAST(1.0,
+				         COALESCE(word_similarity($1, c.content), 0) * 0.45
+				         + COALESCE(word_similarity($1, COALESCE(c.heading_path,'') || ' ' || d.filename), 0) * 0.20
+				         + (CASE WHEN $1 <> '' AND c.content ILIKE '%' || $2 || '%' ESCAPE '\' THEN 0.45 ELSE 0.0 END)
+				         + COALESCE(ts_rank(c.tsv, plainto_tsquery('simple', $1)), 0) * 0.25
+				         + (CASE WHEN $4 <> '' THEN COALESCE(ts_rank_cd(c.tsv, to_tsquery('simple', $4)), 0) * 0.35 ELSE 0.0 END)
+				         + (CASE WHEN COALESCE(array_length($5::text[], 1), 0) > 0 THEN
+				              COALESCE((
+				                SELECT COUNT(*)::float / GREATEST(1, array_length($5::text[], 1))
+				                FROM unnest($5::text[]) AS kw
+				                WHERE c.content ILIKE '%' || kw || '%' ESCAPE '\'
+				                   OR COALESCE(c.heading_path,'') ILIKE '%' || kw || '%' ESCAPE '\'
+				              ), 0) * 0.55
+				            ELSE 0.0 END)
+				         + (CASE WHEN COALESCE(array_length($6::text[], 1), 0) > 0 AND EXISTS (
+				              SELECT 1 FROM unnest($6::text[]) AS fkw
+				              WHERE regexp_replace(d.filename, '\.[^.]+$', '') ILIKE '%' || fkw || '%' ESCAPE '\'
+				            ) THEN 0.55 ELSE 0.0 END)
+				       ) AS kscore
+				FROM kb_chunks c
+				JOIN kb_documents d ON d.id = c.doc_id
+				JOIN knowledge_bases kb ON kb.id = c.kb_id
+				WHERE c.enabled = TRUE
+				  AND COALESCE(c.chunk_type,'text') <> 'parent'
+				  AND kb.allowed_dept_ids && $3::text[]
+				  AND (
+				    $1 = ''
+				    OR c.content ILIKE '%' || $2 || '%' ESCAPE '\'
+				    OR word_similarity($1, c.content) > 0.12
+				    OR c.tsv @@ plainto_tsquery('simple', $1)
+				    OR ($4 <> '' AND c.tsv @@ to_tsquery('simple', $4))
+				    OR (COALESCE(array_length($5::text[], 1), 0) > 0 AND EXISTS (
+				          SELECT 1 FROM unnest($5::text[]) AS kw
+				          WHERE c.content ILIKE '%' || kw || '%' ESCAPE '\'
+				             OR COALESCE(c.heading_path,'') ILIKE '%' || kw || '%' ESCAPE '\'
+				       ))
+				    OR (COALESCE(array_length($6::text[], 1), 0) > 0 AND EXISTS (
+				          SELECT 1 FROM unnest($6::text[]) AS fkw
+				          WHERE regexp_replace(d.filename, '\.[^.]+$', '') ILIKE '%' || fkw || '%' ESCAPE '\'
+				       ))
+				  )
+			`
+			args := []any{q, escapedQ, req.UserDeptIDs, orTSQuery, escapedTerms, filenameTerms}
+			if len(req.KBIDs) > 0 {
+				args = append(args, req.KBIDs)
+				sqlK += fmt.Sprintf(` AND kb.id = ANY($%d::text[])`, len(args))
+			}
+			if len(req.DocIDs) > 0 {
+				args = append(args, req.DocIDs)
+				sqlK += fmt.Sprintf(` AND d.id = ANY($%d::text[])`, len(args))
+			}
+			if len(req.Tags) > 0 {
+				args = append(args, req.Tags)
+				sqlK += fmt.Sprintf(` AND (d.tags && $%d::text[] OR c.tag_name = ANY($%d::text[]))`, len(args), len(args))
+			}
+			args = append(args, candLimit)
+			sqlK += fmt.Sprintf(` ORDER BY kscore DESC, c.chunk_index ASC LIMIT $%d`, len(args))
+			if rows, err := p.store.Pool.Query(ctx, sqlK, args...); err == nil {
+				for rows.Next() {
+					var h RankedHit
+					if rows.Scan(&h.ChunkID, &h.DocumentID, &h.KBID, &h.KBName, &h.Title, &h.HeadingPath, &h.Content, &h.DocType, &h.KeywordScore) == nil {
+						kwHits = append(kwHits, h)
+					}
+				}
+				rows.Close()
+			}
+		}()
 	}
+
+	// Leg 3 (Optional): 2-Hop GraphRAG overlaps with Leg 1/2
+	if wantGraph && q != "" {
+		legsWG.Add(1)
+		go func() {
+			defer legsWG.Done()
+			graphRes, graphErr = p.QueryGraph2Hop(ctx, q, req.UserDeptIDs, req.KBIDs, gcfg.MaxHops)
+		}()
+	}
+
+	legsWG.Wait()
 
 	// 3. Weighted RRF Fusion + Optional 2-Hop GraphRAG Fusion + FAQ Boost + Negative-Question Anti-Match Filter
 	fused := FuseRRF(vecHits, kwHits, req.VectorWeight, req.KeywordWeight, req.FAQBoost)
@@ -786,39 +867,32 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 	graphUsed := false
 	var graphPaths []GraphPathEdge
 	graphSummary := ""
-	gcfg := p.LoadGraphPluginSettings(ctx)
-	wantGraph := gcfg.GraphRAGAutoFuse
-	if req.UseGraph != nil {
-		wantGraph = *req.UseGraph
-	}
-	if wantGraph && q != "" {
-		if gres, err := p.QueryGraph2Hop(ctx, q, req.UserDeptIDs, req.KBIDs, gcfg.MaxHops); err == nil && (len(gres.Paths) > 0 || len(gres.LinkedChunks) > 0) {
-			graphUsed = true
-			graphPaths = gres.Paths
-			graphSummary = gres.SummaryText
-			seenChunk := map[string]int{}
-			for i, h := range fused {
-				seenChunk[h.ChunkID] = i
-			}
-			for _, gh := range gres.LinkedChunks {
-				if idx, ok := seenChunk[gh.ChunkID]; ok {
-					// Boost chunks corroborated by 2-hop Knowledge Graph paths
-					fused[idx].Score = math.Min(1.0, fused[idx].Score+0.12)
-					if !strings.Contains(fused[idx].MatchType, "graph") {
-						fused[idx].MatchType += "+graph"
-					}
-				} else {
-					if gh.Score < 0.55 {
-						gh.Score = 0.55
-					}
-					fused = append(fused, gh)
-					seenChunk[gh.ChunkID] = len(fused) - 1
-				}
-			}
-			// Re-sort after GraphRAG fusion so newly discovered 2-hop bridge chunks are NEVER truncated
-			// before entering the cross-encoder reranker pool!
-			sort.SliceStable(fused, func(i, j int) bool { return fused[i].Score > fused[j].Score })
+	if wantGraph && q != "" && graphErr == nil && graphRes != nil && (len(graphRes.Paths) > 0 || len(graphRes.LinkedChunks) > 0) {
+		graphUsed = true
+		graphPaths = graphRes.Paths
+		graphSummary = graphRes.SummaryText
+		seenChunk := map[string]int{}
+		for i, h := range fused {
+			seenChunk[h.ChunkID] = i
 		}
+		for _, gh := range graphRes.LinkedChunks {
+			if idx, ok := seenChunk[gh.ChunkID]; ok {
+				// Boost chunks corroborated by 2-hop Knowledge Graph paths
+				fused[idx].Score = math.Min(1.0, fused[idx].Score+0.12)
+				if !strings.Contains(fused[idx].MatchType, "graph") {
+					fused[idx].MatchType += "+graph"
+				}
+			} else {
+				if gh.Score < 0.55 {
+					gh.Score = 0.55
+				}
+				fused = append(fused, gh)
+				seenChunk[gh.ChunkID] = len(fused) - 1
+			}
+		}
+		// Re-sort after GraphRAG fusion so newly discovered 2-hop bridge chunks are NEVER truncated
+		// before entering the cross-encoder reranker pool!
+		sort.SliceStable(fused, func(i, j int) bool { return fused[i].Score > fused[j].Score })
 	}
 
 	// 3.5 Parent-Child Small-to-Big Resolution + Wiki Boost (1.3x) + Multimodal Image Metadata
@@ -1186,8 +1260,10 @@ func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName str
 			if cancel != nil {
 				cancel()
 			}
-			lastErr = fmt.Errorf("embedding api status %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
-			if attempt+1 < maxAttempts && (resp.StatusCode == 429 || resp.StatusCode >= 500) && ctx.Err() == nil {
+			bodyStr := strings.TrimSpace(string(b))
+			lastErr = fmt.Errorf("embedding api status %d: %s", resp.StatusCode, bodyStr)
+			transientShort400 := resp.StatusCode == 400 && strings.Contains(bodyStr, "20015") && allTextsWithinRunes(safeTexts, 2400)
+			if attempt+1 < maxAttempts && (resp.StatusCode == 429 || resp.StatusCode >= 500 || transientShort400) && ctx.Err() == nil {
 				backoff := time.Duration(250*(attempt+1)) * time.Millisecond
 				if len(texts) > 4 {
 					backoff = time.Duration(500*(1<<attempt)) * time.Millisecond
@@ -1225,6 +1301,15 @@ func (e *OpenAICompatEmbedding) embedUncached(ctx context.Context, modelName str
 		return out, nil
 	}
 	return nil, lastErr
+}
+
+func allTextsWithinRunes(texts []string, maxRunes int) bool {
+	for _, t := range texts {
+		if len([]rune(t)) > maxRunes {
+			return false
+		}
+	}
+	return len(texts) > 0
 }
 
 // Legacy helper retained for unit test compatibility
@@ -1401,10 +1486,106 @@ func extractKeywords(q string) []string {
 	flushLatin()
 	flushCJK()
 
-	if len(out) > 10 {
-		out = out[:10]
+	if len(out) > 16 {
+		// Prioritize high-specificity tokens (quoted entities, codes/digits/acronyms/filenames, longer domain terms)
+		// before truncating so late-sentence rare entities are never chopped off in long queries.
+		type scoredKw struct {
+			tok   string
+			score int
+			idx   int
+		}
+		ranked := make([]scoredKw, len(out))
+		for i, tok := range out {
+			ranked[i] = scoredKw{tok: tok, score: keywordSpecificityScore(tok, i), idx: i}
+		}
+		sort.SliceStable(ranked, func(i, j int) bool {
+			if ranked[i].score != ranked[j].score {
+				return ranked[i].score > ranked[j].score
+			}
+			return ranked[i].idx < ranked[j].idx
+		})
+		out = make([]string, 16)
+		for i := 0; i < 16; i++ {
+			out[i] = ranked[i].tok
+		}
 	}
 	return out
+}
+
+func keywordSpecificityScore(tok string, origIdx int) int {
+	score := 0
+	runes := []rune(tok)
+	hasDigit, hasDelim, hasCJK := false, false, false
+	upperCount := 0
+	hasInternalUpper := false
+	for i, r := range runes {
+		switch {
+		case r >= '0' && r <= '9':
+			hasDigit = true
+		case r >= 'A' && r <= 'Z':
+			upperCount++
+			if i > 0 {
+				hasInternalUpper = true
+			}
+		case r == '_' || r == '-':
+			hasDelim = true
+		case r >= 0x4e00 && r <= 0x9fff:
+			hasCJK = true
+		}
+	}
+	if hasDelim {
+		score += 40
+	}
+	if hasDigit {
+		score += 35
+	}
+	if upperCount >= 2 || hasInternalUpper {
+		// True acronyms / identifiers (MDA5, EB1, GDP, WeKnora, SKU)
+		score += 30
+	} else if upperCount == 1 && origIdx > 0 && len(runes) >= 3 {
+		// Mid-sentence capitalized proper nouns (ignore routine sentence-initial capitalization)
+		score += 12
+	}
+	if hasCJK && len(runes) >= 3 {
+		score += 25
+	} else if !hasCJK && len(runes) >= 7 {
+		score += 18
+	}
+	return score
+}
+
+var genericFileExtTokens = map[string]bool{
+	"md": true, "markdown": true, "pdf": true, "doc": true, "docx": true, "txt": true,
+	"csv": true, "tsv": true, "xls": true, "xlsx": true, "ppt": true, "pptx": true,
+	"json": true, "html": true, "htm": true, "xml": true, "png": true, "jpg": true,
+	"jpeg": true, "webp": true, "file": true, "document": true, "based": true,
+}
+
+// isSpecificFilenameToken returns true when a keyword is specific enough to match against document filename stems
+// (e.g. "convfinqa_004", "SOP-2026", "员工手册", "财报") without matching generic words or extensions.
+func isSpecificFilenameToken(tok string) bool {
+	low := strings.ToLower(strings.TrimSpace(tok))
+	if genericFileExtTokens[low] {
+		return false
+	}
+	runes := []rune(low)
+	hasCJK := false
+	hasDelimOrDigit := false
+	for _, r := range runes {
+		if r >= 0x4e00 && r <= 0x9fff {
+			hasCJK = true
+		}
+		if (r >= '0' && r <= '9') || r == '_' || r == '-' {
+			hasDelimOrDigit = true
+		}
+	}
+	if hasCJK {
+		return len(runes) >= 3
+	}
+	if hasDelimOrDigit {
+		return len(runes) >= 4
+	}
+	return len(runes) >= 6
 }
 
 // decomposeCompoundQuery deterministically splits two-hop / comparative bilingual queries
@@ -1475,12 +1656,15 @@ func decomposeCompoundQuery(q string) []string {
 			return subs
 		}
 	}
-	if idx := strings.Index(low, " and "); idx > 3 && idx+5 < len(q)-2 {
+	if idx := strings.Index(low, " and "); idx > 3 && idx+5 < len(q)-2 && q[idx-1] != ',' {
 		words := strings.Fields(q)
 		for i, w := range words {
 			if strings.EqualFold(w, "and") && i > 0 && i < len(words)-1 {
 				leftTok := words[i-1]
 				rightTok := words[i+1]
+				if strings.HasSuffix(leftTok, ",") || strings.HasSuffix(leftTok, ";") {
+					continue
+				}
 				// Strip trailing punctuation on rightTok for clean detection, keep suffix intact
 				prefix := strings.Join(words[:i-1], " ")
 				suffix := strings.Join(words[i+2:], " ")
@@ -1588,7 +1772,7 @@ func buildSafeOrTSQuery(terms []string) string {
 				safe = append(safe, s)
 			}
 		}
-		if len(safe) >= 8 {
+		if len(safe) >= 16 {
 			break
 		}
 	}

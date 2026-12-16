@@ -60,4 +60,34 @@ func TestDecomposeCompoundQuery_BilingualMultiHop(t *testing.T) {
 	if len(s5) != 0 {
 		t.Fatalf("expected no decomposition for simple query, got %v", s5)
 	}
+
+	// 6. Comma-preceded follow-up ("Based on file.md, and in 2007?") should NOT split into bogus coordination
+	s6 := decomposeCompoundQuery("Based on convfinqa_004.md, and in 2007?")
+	if len(s6) != 0 {
+		t.Fatalf("expected no bogus coordination split for comma-and follow-up, got %v", s6)
+	}
+}
+
+func TestExtractKeywords_LongQuerySpecificityAndFilenameTokens(t *testing.T) {
+	longQ := "Find scientific evidence regarding the claim: The benefits of colchicine were achieved with effective widespread use of secondary prevention strategies such as high-dose statins and MDA5."
+	terms := extractKeywords(longQ)
+	joined := strings.ToLower(strings.Join(terms, " "))
+	for _, must := range []string{"colchicine", "high-dose", "statins", "mda5"} {
+		if !strings.Contains(joined, must) {
+			t.Fatalf("expected late high-specificity term %q to survive extraction, got %v", must, terms)
+		}
+	}
+	orQ := buildSafeOrTSQuery(terms)
+	if !strings.Contains(orQ, "mda5") || !strings.Contains(orQ, "statins") {
+		t.Fatalf("expected mda5 and statins in OR tsquery, got %q", orQ)
+	}
+
+	if !isSpecificFilenameToken("convfinqa_004") || !isSpecificFilenameToken("SOP-2026") || !isSpecificFilenameToken("员工手册") {
+		t.Fatalf("expected specific filename tokens to be accepted")
+	}
+	for _, generic := range []string{"md", "pdf", "docx", "file", "based", "202"} {
+		if isSpecificFilenameToken(generic) {
+			t.Fatalf("expected generic token %q to be rejected as filename token", generic)
+		}
+	}
 }
