@@ -185,15 +185,19 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
       include_files: cIncludeFiles,
       enabled: cEnabled,
     }
-    if (editCmdId) {
-      await apiJSON(`/api/v1/commands/${editCmdId}`, { method: 'PUT', body: JSON.stringify(payload) })
-      notify('自定义指令已更新')
-    } else {
-      await apiJSON('/api/v1/commands', { method: 'POST', body: JSON.stringify(payload) })
-      notify('自定义 / 指令已创建，对话工作台输入 / 即可唤起')
+    try {
+      if (editCmdId) {
+        await apiJSON(`/api/v1/commands/${editCmdId}`, { method: 'PUT', body: JSON.stringify(payload) })
+        notify('自定义指令已更新')
+      } else {
+        await apiJSON('/api/v1/commands', { method: 'POST', body: JSON.stringify(payload) })
+        notify('自定义 / 指令已创建，对话工作台输入 / 即可唤起')
+      }
+      setCmdModal(false)
+      loadAll()
+    } catch (err: any) {
+      notify(`保存指令失败：${err?.message || '请稍后重试'}`)
     }
-    setCmdModal(false)
-    loadAll()
   }
 
   async function deleteCmd(cmd: CustomCommandItem) {
@@ -226,25 +230,29 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
 
   async function saveMem() {
     if (!mContent.trim()) return
-    if (editMemId) {
-      await apiJSON(`/api/v1/memories/${editMemId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ category: mCategory, content: mContent.trim(), status: mStatus }),
-      })
-      notify('长期记忆已更新')
-    } else {
-      await apiJSON('/api/v1/memories', {
-        method: 'POST',
-        body: JSON.stringify({
-          category: mCategory,
-          content: mContent.trim(),
-          status: mStatus,
-        }),
-      })
-      notify('长期记忆已写入，后续新会话将自动注入上下文')
+    try {
+      if (editMemId) {
+        await apiJSON(`/api/v1/memories/${editMemId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ category: mCategory, content: mContent.trim(), status: mStatus }),
+        })
+        notify('长期记忆已更新')
+      } else {
+        await apiJSON('/api/v1/memories', {
+          method: 'POST',
+          body: JSON.stringify({
+            category: mCategory,
+            content: mContent.trim(),
+            status: mStatus,
+          }),
+        })
+        notify('长期记忆已写入，后续新会话将自动注入上下文')
+      }
+      setMemModal(false)
+      loadAll()
+    } catch (err: any) {
+      notify(`保存长期记忆失败：${err?.message || '请稍后重试'}`)
     }
-    setMemModal(false)
-    loadAll()
   }
 
   async function updateMemStatus(m: UserMemoryItem, status: string) {

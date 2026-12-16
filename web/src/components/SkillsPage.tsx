@@ -278,9 +278,13 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
 
   async function deleteIDEFile(p: string) {
     if (!ideSkill) return
-    await apiJSON(`/api/v1/skills/${ideSkill.id}/files?path=${encodeURIComponent(p)}`, { method: 'DELETE' })
-    notify(`已删除文件 ${p}`)
-    await openSkillIDE(ideSkill)
+    try {
+      await apiJSON(`/api/v1/skills/${ideSkill.id}/files?path=${encodeURIComponent(p)}`, { method: 'DELETE' })
+      notify(`已删除文件 ${p}`)
+      await openSkillIDE(ideSkill)
+    } catch (err: any) {
+      notify(`删除文件失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function saveIDEScopeAndEnv() {
@@ -293,20 +297,24 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
     if (envKey.trim() && envVal.trim()) {
       payload.env_vars = { [envKey.trim()]: envVal.trim() }
     }
-    await apiJSON(`/api/v1/skills/${ideSkill.id}`, {
-      method: 'PUT',
-      body: JSON.stringify(payload),
-    })
-    setEnvKey('')
-    setEnvVal('')
-    notify(
-      ideRequireApproval
-        ? '技能可见范围、人工确认门禁（已开启）与加密变量已更新'
-        : '技能可见范围、人工确认门禁与加密变量已更新',
-    )
-    await openSkillIDE(ideSkill)
-    await loadAll()
-    onReloadGlobal()
+    try {
+      await apiJSON(`/api/v1/skills/${ideSkill.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      })
+      setEnvKey('')
+      setEnvVal('')
+      notify(
+        ideRequireApproval
+          ? '技能可见范围、人工确认门禁（已开启）与加密变量已更新'
+          : '技能可见范围、人工确认门禁与加密变量已更新',
+      )
+      await openSkillIDE(ideSkill)
+      await loadAll()
+      onReloadGlobal()
+    } catch (err: any) {
+      notify(`更新技能配置失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function installSkillTemplate(tpl: EnterpriseSkillTemplate) {
@@ -474,47 +482,65 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
   }
 
   async function toggleFeatured(sk: SkillItem) {
-    await apiJSON(`/api/v1/skills/${sk.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ is_featured: !sk.is_featured }),
-    })
-    await loadAll()
+    try {
+      await apiJSON(`/api/v1/skills/${sk.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ is_featured: !sk.is_featured }),
+      })
+      notify(sk.is_featured ? `已取消推荐「${sk.name}」` : `已设为精选推荐「${sk.name}」`)
+      await loadAll()
+    } catch (err: any) {
+      notify(`更新推荐状态失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function saveSecPatch(patch: Record<string, any>) {
-    const updated = await apiJSON<any>('/api/v1/security/settings', {
-      method: 'PUT',
-      body: JSON.stringify(patch),
-    })
-    setSecCfg(updated)
-    notify('策略已保存并即时生效')
+    try {
+      const updated = await apiJSON<any>('/api/v1/security/settings', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      })
+      setSecCfg(updated)
+      notify('策略已保存并即时生效')
+    } catch (err: any) {
+      notify(`保存策略失败：${err?.message || '请检查权限'}`)
+    }
   }
 
   async function createCategory() {
     if (!catName.trim()) return
-    await apiJSON('/api/v1/skill-categories', {
-      method: 'POST',
-      body: JSON.stringify({
-        parent_source: 'custom',
-        name: catName.trim(),
-        description: catDesc.trim(),
-        position: catPos,
-        allowed_dept_ids: catDepts,
-      }),
-    })
-    setShowNewCat(false)
-    setCatName('')
-    setCatDesc('')
-    notify('二级技能分类已创建')
-    loadAll()
+    try {
+      await apiJSON('/api/v1/skill-categories', {
+        method: 'POST',
+        body: JSON.stringify({
+          parent_source: 'custom',
+          name: catName.trim(),
+          description: catDesc.trim(),
+          position: catPos,
+          allowed_dept_ids: catDepts,
+        }),
+      })
+      setShowNewCat(false)
+      setCatName('')
+      setCatDesc('')
+      notify('二级技能分类已创建')
+      loadAll()
+    } catch (err: any) {
+      notify(`创建分类失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function updateCategory(id: string, patch: any) {
-    await apiJSON(`/api/v1/skill-categories/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(patch),
-    })
-    loadAll()
+    try {
+      await apiJSON(`/api/v1/skill-categories/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      })
+      notify('技能分类已更新')
+      loadAll()
+    } catch (err: any) {
+      notify(`更新分类失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function deleteCategory(cat: SkillCategory) {
@@ -1630,10 +1656,14 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
                   size="small"
                   icon={<RefreshCw className="h-3.5 w-3.5" />}
                   onClick={async () => {
-                    await apiJSON(`/api/v1/skills/${scanModalSkill.id}/scan`, { method: 'POST' })
-                    await loadAll()
-                    setScanModalSkill(null)
-                    notify('已完成重新扫描')
+                    try {
+                      await apiJSON(`/api/v1/skills/${scanModalSkill.id}/scan`, { method: 'POST' })
+                      await loadAll()
+                      setScanModalSkill(null)
+                      notify('已完成重新扫描')
+                    } catch (err: any) {
+                      notify(`重新扫描失败：${err?.message || '请稍后重试'}`)
+                    }
                   }}
                 >
                   重新扫描

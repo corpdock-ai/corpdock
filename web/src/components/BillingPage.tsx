@@ -118,26 +118,34 @@ export default function BillingPage() {
   async function handleRecharge() {
     const amt = parseFloat(rechargeAmount)
     if (!amt || amt <= 0) return
-    await apiJSON('/api/v1/billing/recharge', {
-      method: 'POST',
-      body: JSON.stringify({ amount_credits: amt, note: rechargeNote }),
-    })
-    setShowRecharge(false)
-    notify(`成功充值 ${amt.toLocaleString()} 积分`)
-    load()
+    try {
+      await apiJSON('/api/v1/billing/recharge', {
+        method: 'POST',
+        body: JSON.stringify({ amount_credits: amt, note: rechargeNote }),
+      })
+      setShowRecharge(false)
+      notify(`成功充值 ${amt.toLocaleString()} 积分`)
+      load()
+    } catch (err: any) {
+      notify(err?.message || '充值失败')
+    }
   }
 
   async function handleSaveSettings() {
     const rate = parseFloat(rateInput)
     const alertVal = parseFloat(alertInput)
     if (!rate || rate <= 0) return
-    await apiJSON('/api/v1/billing/settings', {
-      method: 'PUT',
-      body: JSON.stringify({ credits_per_usd: rate, low_balance_alert: alertVal || 0 }),
-    })
-    setShowSettings(false)
-    notify('企业积分换算规则与预警阈值已更新')
-    load()
+    try {
+      await apiJSON('/api/v1/billing/settings', {
+        method: 'PUT',
+        body: JSON.stringify({ credits_per_usd: rate, low_balance_alert: alertVal || 0 }),
+      })
+      setShowSettings(false)
+      notify('企业积分换算规则与预警阈值已更新')
+      load()
+    } catch (err: any) {
+      notify(err?.message || '更新计费规则失败')
+    }
   }
 
   async function handleSaveDeptBudget(deptId: string, deptName: string) {
@@ -174,12 +182,16 @@ export default function BillingPage() {
   }
 
   async function handleResetMonthlyBudgets(uid?: string) {
-    await apiJSON('/api/v1/billing/reset-monthly-budgets', {
-      method: 'POST',
-      body: JSON.stringify(uid ? { user_id: uid } : {}),
-    })
-    notify(uid ? '该员工月度已用积分已清零' : '全员新账期月度已用积分已清零')
-    load()
+    try {
+      await apiJSON('/api/v1/billing/reset-monthly-budgets', {
+        method: 'POST',
+        body: JSON.stringify(uid ? { user_id: uid } : {}),
+      })
+      notify(uid ? '该员工月度已用积分已清零' : '全员新账期月度已用积分已清零')
+      load()
+    } catch (err: any) {
+      notify(err?.message || '清零月度已用积分失败')
+    }
   }
 
   function openMonthlyPDFStatement() {
