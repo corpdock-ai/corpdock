@@ -413,6 +413,7 @@ func (s *Server) handleDeleteConnectorV7(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门专属 MCP 连接器"})
 		return
 	}
+	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE approval_requests SET status='expired', tool_output='连接器已删除，审批单自动取消', resolved_at=NOW() WHERE connector_id=$1 AND status='pending'`, id)
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM connectors WHERE id=$1`, id)
 	s.audit(r.Context(), r, "delete_connector", "connector", id, nil)
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": id})

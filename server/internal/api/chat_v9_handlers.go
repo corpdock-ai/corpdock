@@ -124,6 +124,7 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	chatImgGC := s.gcStoragePrefix(r.Context(), fmt.Sprintf("chat-images/%s/", id))
+	_, _ = s.store.Pool.Exec(r.Context(), `UPDATE approval_requests SET status='expired', tool_output='会话已删除，审批单自动取消', resolved_at=NOW() WHERE session_id=$1 AND status='pending'`, id)
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM artifacts WHERE session_id=$1`, id)
 	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM sessions WHERE id=$1`, id)
 	s.audit(r.Context(), r, "delete_session", "session", id, map[string]any{"artifact_object_gc": gcCount, "chat_image_gc": chatImgGC})
@@ -183,6 +184,7 @@ func (s *Server) handleBatchDeleteSessions(w http.ResponseWriter, r *http.Reques
 			}
 		}
 		totalGC += s.gcStoragePrefix(ctx, fmt.Sprintf("chat-images/%s/", sid))
+		_, _ = s.store.Pool.Exec(ctx, `UPDATE approval_requests SET status='expired', tool_output='会话已删除，审批单自动取消', resolved_at=NOW() WHERE session_id=$1 AND status='pending'`, sid)
 		_, _ = s.store.Pool.Exec(ctx, `DELETE FROM artifacts WHERE session_id=$1`, sid)
 		if tag, err := s.store.Pool.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, sid); err == nil && tag.RowsAffected() > 0 {
 			deletedIDs = append(deletedIDs, sid)

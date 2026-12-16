@@ -16,6 +16,7 @@ import {
   Spin,
   Tag,
   Tooltip,
+  message,
 } from 'antd'
 import {
   BookOutlined,
@@ -419,30 +420,45 @@ export default function App() {
 
   async function togglePinSession(e: React.MouseEvent, s: SessionItem) {
     e.stopPropagation()
-    await apiJSON(`/api/v1/sessions/${s.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ pinned: !s.pinned }),
-    })
-    loadSessions()
+    try {
+      await apiJSON(`/api/v1/sessions/${s.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ pinned: !s.pinned }),
+      })
+      message.success(s.pinned ? '已取消置顶' : '已置顶会话')
+      loadSessions()
+    } catch (err: any) {
+      message.error(err?.message || '置顶状态更新失败')
+    }
   }
 
   async function saveSidebarRename(sid: string) {
     const next = renameDraft.trim()
     setRenamingSid('')
     if (!next) return
-    await apiJSON(`/api/v1/sessions/${sid}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ title: next }),
-    }).catch(() => {})
-    loadSessions()
+    try {
+      await apiJSON(`/api/v1/sessions/${sid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: next }),
+      })
+      message.success('已重命名会话')
+      loadSessions()
+    } catch (err: any) {
+      message.error(err?.message || '重命名会话失败')
+    }
   }
 
   async function deleteSidebarSession(e: React.MouseEvent, s: SessionItem) {
     e.stopPropagation()
     if (!confirm(`确认删除会话「${s.title || s.id}」？`)) return
-    await apiJSON(`/api/v1/sessions/${s.id}`, { method: 'DELETE' })
-    if (activeSidebarSessionId === s.id) startNewChat()
-    loadSessions()
+    try {
+      await apiJSON(`/api/v1/sessions/${s.id}`, { method: 'DELETE' })
+      if (activeSidebarSessionId === s.id) startNewChat()
+      message.success('已删除会话')
+      loadSessions()
+    } catch (err: any) {
+      message.error(err?.message || '删除会话失败')
+    }
   }
 
   const navMenuItems: MenuProps['items'] = useMemo(() => {
@@ -688,6 +704,7 @@ export default function App() {
                     if (!window.confirm(`确认批量删除已勾选的 ${selectedSessionIds.length} 组对话及其临时沙箱文件？`)) return
                     setBatchDeletingSessions(true)
                     try {
+                      const count = selectedSessionIds.length
                       await apiJSON('/api/v1/sessions/batch-delete', {
                         method: 'POST',
                         body: JSON.stringify({ session_ids: selectedSessionIds }),
@@ -698,8 +715,11 @@ export default function App() {
                       }
                       setSelectedSessionIds([])
                       setSidebarManageMode(false)
+                      message.success(`已批量删除 ${count} 组会话`)
                       loadSessions()
-                    } catch {} finally {
+                    } catch (err: any) {
+                      message.error(err?.message || '批量删除会话失败')
+                    } finally {
                       setBatchDeletingSessions(false)
                     }
                   }}
