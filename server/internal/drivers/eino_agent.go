@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -971,6 +972,13 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 
 	go func() {
 		defer close(ch)
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[eino-agent] recovered panic in Run (session=%s, user=%s): %v\n%s", req.SessionID, req.UserID, rec, string(debug.Stack()))
+				emit(core.EventError, fmt.Sprintf("智能体执行遇到内部异常，已安全隔离恢复：%v", rec), map[string]any{"panic_recovered": true})
+				emit(core.EventDone, "", nil)
+			}
+		}()
 
 		// 1. Real Pre-Flight Enterprise Governance Check (Offboarding Suspension + Budget Circuit Breaker + Credit Pool)
 		if e.billing != nil {
@@ -1880,6 +1888,11 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 
 				// Push real-time HITL warning card to all configured Feishu / DingTalk / WeCom group robots
 				go func(aid, uid, cname, tname, targs, sid string) {
+					defer func() {
+						if rec := recover(); rec != nil {
+							log.Printf("[eino-agent] recovered panic in approval IM push (appr=%s): %v", aid, rec)
+						}
+					}()
 					previewArgs := targs
 					if r := []rune(previewArgs); len(r) > 260 {
 						previewArgs = string(r[:260]) + "..."
@@ -3003,6 +3016,13 @@ func (e *EinoAgentEngine) Resume(ctx context.Context, checkpointID string, appro
 	ch := make(chan core.AgentEvent, 2)
 	go func() {
 		defer close(ch)
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[eino-agent] recovered panic in Resume (checkpoint=%s): %v", checkpointID, rec)
+				ch <- core.AgentEvent{Type: core.EventError, Content: fmt.Sprintf("审批续跑发生内部异常：%v", rec), Timestamp: time.Now()}
+				ch <- core.AgentEvent{Type: core.EventDone, Timestamp: time.Now()}
+			}
+		}()
 		res, err := e.ResolveApproval(ctx, checkpointID, approved, reviewerID)
 		if err != nil {
 			ch <- core.AgentEvent{Type: core.EventError, Content: err.Error(), Timestamp: time.Now()}

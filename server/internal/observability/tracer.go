@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -363,6 +364,11 @@ func (e *Exporter) ExportAsync(p TracePayload) {
 		return
 	}
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[observability] recovered panic in ExportAsync (trace=%s): %v", p.TraceID, rec)
+			}
+		}()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		cfg := e.LoadSettings(ctx)
