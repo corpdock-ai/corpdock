@@ -188,7 +188,7 @@ func searchTavily(ctx context.Context, endpoint, apiKey, query string, maxResult
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Timeout: 18 * time.Second}).Do(req)
+	resp, err := webSearchHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -226,7 +226,7 @@ func searchBocha(ctx context.Context, endpoint, apiKey, query string, maxResults
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
-	resp, err := (&http.Client{Timeout: 18 * time.Second}).Do(req)
+	resp, err := webSearchHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -271,7 +271,7 @@ func searchBrave(ctx context.Context, endpoint, apiKey, query string, maxResults
 	}
 	req.Header.Set("X-Subscription-Token", apiKey)
 	req.Header.Set("Accept", "application/json")
-	resp, err := (&http.Client{Timeout: 18 * time.Second}).Do(req)
+	resp, err := webSearchHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -317,7 +317,7 @@ func searchSearXNG(ctx context.Context, baseURL, query string, maxResults int) (
 		req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; CorpDock-Agent/2.1)")
 		req.Header.Set("X-Forwarded-For", "127.0.0.1")
 		req.Header.Set("X-Real-IP", "127.0.0.1")
-		resp, err := (&http.Client{Timeout: 18 * time.Second}).Do(req)
+		resp, err := webSearchHTTPClient.Do(req)
 		if err != nil {
 			return nil, err
 		}
@@ -372,7 +372,7 @@ func searchDuckDuckGoHTML(ctx context.Context, query string, maxResults int) ([]
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; CorpDock-Agent/2.0)")
-	resp, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
+	resp, err := webSearchHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

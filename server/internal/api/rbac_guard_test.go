@@ -43,12 +43,19 @@ func TestEvaluateRouteRBACMatrix(t *testing.T) {
 		{"DELETE", "/api/v1/knowledge-bases/kb-company", member, false},
 		{"POST", "/api/v1/datasources", member, false},
 		{"POST", "/api/v1/evals/suites/evals-1/run", member, false},
+		{"POST", "/api/v1/parser/test", member, false},
+		{"PUT", "/api/v1/parser/engines", member, false},
+		{"GET", "/api/v1/benchmarks/runs", member, false},
+		{"POST", "/api/v1/benchmarks/run-batch", member, false},
 
 		// Dept admin can manage operational items, view audit/billing, approve HITL, but CANNOT escalate users/models/vault/billing recharge
 		{"POST", "/api/v1/agents", deptAdmin, true},
 		{"POST", "/api/v1/approvals/appr-1/decision", deptAdmin, true},
 		{"GET", "/api/v1/audit/logs", deptAdmin, true},
 		{"POST", "/api/v1/evals/suites/evals-1/run", deptAdmin, true},
+		{"GET", "/api/v1/benchmarks/runs", deptAdmin, true},
+		{"POST", "/api/v1/benchmarks/run-batch", deptAdmin, true},
+		{"POST", "/api/v1/parser/test", deptAdmin, false},
 		{"PATCH", "/api/v1/users/user-admin", deptAdmin, false},
 		{"POST", "/api/v1/models", deptAdmin, false},
 		{"POST", "/api/v1/billing/recharge", deptAdmin, false},
@@ -59,6 +66,8 @@ func TestEvaluateRouteRBACMatrix(t *testing.T) {
 		{"POST", "/api/v1/models", superAdmin, true},
 		{"POST", "/api/v1/billing/recharge", superAdmin, true},
 		{"GET", "/api/v1/credentials", superAdmin, true},
+		{"POST", "/api/v1/parser/test", superAdmin, true},
+		{"POST", "/api/v1/benchmarks/run-batch", superAdmin, true},
 	}
 
 	for _, tc := range cases {

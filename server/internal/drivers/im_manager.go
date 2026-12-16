@@ -326,7 +326,13 @@ func (m *IMManager) TestPlatformCredentials(ctx context.Context, platform, appID
 	switch plat {
 	case "feishu":
 		payload, _ := json.Marshal(map[string]string{"app_id": appID, "app_secret": appSecret})
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		if reqErr != nil {
+			res.ErrorCode = "invalid_url"
+			res.Message = "飞书接口地址格式无效: " + reqErr.Error()
+			m.recordCheck(res)
+			return res
+		}
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 		resp, err := m.httpClient.Do(req)
 		res.LatencyMs = time.Since(start).Milliseconds()
@@ -360,7 +366,13 @@ func (m *IMManager) TestPlatformCredentials(ctx context.Context, platform, appID
 
 	case "dingtalk":
 		payload, _ := json.Marshal(map[string]string{"appKey": appID, "appSecret": appSecret})
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		if reqErr != nil {
+			res.ErrorCode = "invalid_url"
+			res.Message = "钉钉接口地址格式无效: " + reqErr.Error()
+			m.recordCheck(res)
+			return res
+		}
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 		resp, err := m.httpClient.Do(req)
 		res.LatencyMs = time.Since(start).Milliseconds()

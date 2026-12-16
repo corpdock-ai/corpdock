@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -825,7 +824,7 @@ func GenerateChunkQuestions(
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	resp, err := (&http.Client{Timeout: 40 * time.Second}).Do(req)
+	resp, err := multimodalHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

@@ -38,7 +38,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 			"/api/v1/graph/plugins",
 			"/api/v1/graph/lightrag/test",
 			"/api/v1/wiki/plugins",
-			"/api/v1/parser/engines",
+			"/api/v1/parser/",
 			"/api/v1/web-search/settings",
 			"/api/v1/observability/",
 			"/api/v1/enterprise/backup/",
@@ -95,6 +95,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 				"/api/v1/runtimes",
 				"/api/v1/datasources",
 				"/api/v1/evals/",
+				"/api/v1/benchmarks/",
 				"/api/v1/portal/starter-packs/",
 				"/api/v1/enterprise/",
 				"/api/v1/workspace/",
@@ -139,6 +140,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 			if strings.HasPrefix(path, "/api/v1/audit/") ||
 				strings.HasPrefix(path, "/api/v1/billing/") ||
 				strings.HasPrefix(path, "/api/v1/evals/") ||
+				strings.HasPrefix(path, "/api/v1/benchmarks/") ||
 				path == "/api/v1/skills/stats" ||
 				path == "/api/v1/connectors/stats" ||
 				path == "/api/v1/channels/bridge-status" ||

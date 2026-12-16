@@ -144,12 +144,13 @@ func BrowseWebPage(ctx context.Context, rawURL string, maxChars int, includeLink
 // browseViaCDPSidecar talks to a Browserless/Chrome headless endpoint when BROWSER_CDP_URL is configured.
 func browseViaCDPSidecar(ctx context.Context, cdpBase, targetURL string, maxChars int, includeLinks bool) (*BrowserBrowseResult, error) {
 	// Probe /json/version first with tight timeout so unreachable sidecars fall back immediately
-	probeReq, err := http.NewRequestWithContext(ctx, http.MethodGet, cdpBase+"/json/version", nil)
+	probeCtx, probeCancel := context.WithTimeout(ctx, 4*time.Second)
+	defer probeCancel()
+	probeReq, err := http.NewRequestWithContext(probeCtx, http.MethodGet, cdpBase+"/json/version", nil)
 	if err != nil {
 		return nil, err
 	}
-	hc := &http.Client{Timeout: 4 * time.Second}
-	pResp, err := hc.Do(probeReq)
+	pResp, err := webSearchHTTPClient.Do(probeReq)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +165,7 @@ func browseViaCDPSidecar(ctx context.Context, cdpBase, targetURL string, maxChar
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := (&http.Client{Timeout: 25 * time.Second}).Do(req)
+	resp, err := ragAuxHTTPClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

@@ -646,7 +646,10 @@ func (a *TriIMAdapter) SendText(ctx context.Context, chatID string, text string)
 			sig := url.QueryEscape(base64.StdEncoding.EncodeToString(mac.Sum(nil)))
 			u := a.AppID + "&timestamp=" + ts + "&sign=" + sig
 			payload, _ := json.Marshal(map[string]any{"msgtype": "text", "text": map[string]string{"content": text}})
-			req, _ := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(payload))
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(payload))
+			if err != nil {
+				return fmt.Errorf("invalid dingtalk webhook url: %w", err)
+			}
 			req.Header.Set("Content-Type", "application/json")
 			resp, err := a.Client.Do(req)
 			if err != nil {

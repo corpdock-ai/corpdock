@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
@@ -152,7 +151,7 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	resp, err := (&http.Client{Timeout: 120 * time.Second}).Do(req)
+	resp, err := multimodalHTTPClient.Do(req)
 	if err != nil {
 		return "", "", err
 	}
@@ -191,7 +190,7 @@ func (m *OpenAIMultimodalProcessor) DescribeImage(
 		if rReq, rErr := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(retryBody)); rErr == nil {
 			rReq.Header.Set("Content-Type", "application/json")
 			rReq.Header.Set("Authorization", "Bearer "+apiKey)
-			if rResp, dErr := (&http.Client{Timeout: 60 * time.Second}).Do(rReq); dErr == nil {
+			if rResp, dErr := multimodalHTTPClient.Do(rReq); dErr == nil {
 				rb, _ := io.ReadAll(io.LimitReader(rResp.Body, 1<<20))
 				rResp.Body.Close()
 				if rResp.StatusCode < 300 {
@@ -377,7 +376,7 @@ func (m *OpenAIMultimodalProcessor) TranscribeAudio(
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 
-	resp, err := (&http.Client{Timeout: 180 * time.Second}).Do(req)
+	resp, err := multimodalHTTPClient.Do(req)
 	if err != nil {
 		return "", err
 	}

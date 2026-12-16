@@ -72,6 +72,42 @@ var ragAuxHTTPClient = &http.Client{
 	},
 }
 
+// webSearchHTTPClient is shared across web search & CDP browser calls to prevent per-request socket leaks.
+var webSearchHTTPClient = &http.Client{
+	Timeout: 18 * time.Second,
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   5 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          32,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       45 * time.Second,
+		TLSHandshakeTimeout:   5 * time.Second,
+		ResponseHeaderTimeout: 15 * time.Second,
+	},
+}
+
+// multimodalHTTPClient is shared across VLM/ASR/question-gen requests with longer generation timeouts.
+var multimodalHTTPClient = &http.Client{
+	Timeout: 180 * time.Second,
+	Transport: &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   8 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          24,
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       60 * time.Second,
+		TLSHandshakeTimeout:   8 * time.Second,
+		ResponseHeaderTimeout: 160 * time.Second,
+	},
+}
+
 type embedCacheEntry struct {
 	vec       []float32
 	expiresAt time.Time

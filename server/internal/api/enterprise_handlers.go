@@ -19,6 +19,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// modelProbeHTTPClient is shared across model connectivity probes/tests to reuse TLS sockets.
+var modelProbeHTTPClient = &http.Client{Timeout: 20 * time.Second}
+
 func (s *Server) handleListModels(w http.ResponseWriter, r *http.Request) {
 	mType := strings.TrimSpace(r.URL.Query().Get("model_type"))
 	q := `
@@ -338,12 +341,15 @@ func probeModelEndpoint(ctx context.Context, baseURL, apiKey, modelID, modelType
 			endpoint += "/rerank"
 		}
 	case "audio", "image":
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/models", nil)
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(baseURL, "/")+"/models", nil)
+		if reqErr != nil {
+			return map[string]any{"ok": false, "error": "invalid endpoint url: " + reqErr.Error()}
+		}
 		if strings.TrimSpace(apiKey) != "" {
 			req.Header.Set("Authorization", "Bearer "+apiKey)
 		}
 		start := time.Now()
-		resp, err := (&http.Client{Timeout: 12 * time.Second}).Do(req)
+		resp, err := modelProbeHTTPClient.Do(req)
 		if err != nil {
 			return map[string]any{"ok": false, "error": err.Error()}
 		}
@@ -372,12 +378,15 @@ func probeModelEndpoint(ctx context.Context, baseURL, apiKey, modelID, modelType
 		endpoint = strings.TrimRight(baseURL, "/") + "/chat/completions"
 	}
 
-	client := &http.Client{Timeout: 20 * time.Second}
+	client := modelProbeHTTPClient
 	var lastStatus int
 	var lastErr string
 	var latency int64
 	for attempt := 1; attempt <= 2; attempt++ {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		if reqErr != nil {
+			return map[string]any{"ok": false, "error": "invalid endpoint url: " + reqErr.Error()}
+		}
 		req.Header.Set("Content-Type", "application/json")
 		if strings.TrimSpace(apiKey) != "" {
 			req.Header.Set("Authorization", "Bearer "+apiKey)
