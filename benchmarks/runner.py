@@ -705,7 +705,7 @@ def main():
     ap.add_argument("--username", default=os.environ.get("CORPDOCK_USER", "leo"))
     ap.add_argument("--password", default=os.environ.get("CORPDOCK_PASS", "CorpDock2026"))
     ap.add_argument("--list", action="store_true", help="列出所有已注册评测集")
-    ap.add_argument("--suite", default="cmrc2018_zh", help="评测集 ID，逗号分隔，或 'core' / 'all-text'")
+    ap.add_argument("--suite", default="cmrc2018_zh", help="评测集 ID，逗号分隔，或 'core' / 'xl' / 'all-text' / 'all-pdf'")
     ap.add_argument("--mode", choices=["retrieval", "e2e"], default="retrieval")
     ap.add_argument("--retrieval-mode", choices=["hybrid", "vector", "fulltext"], default="hybrid")
     ap.add_argument("--rerank-mode", choices=["auto", "off"], default="auto")
@@ -730,6 +730,8 @@ def main():
 
     if args.suite == "core":
         suites = [d["id"] for d in reg["datasets"] if d.get("bundled") and d.get("core") and d["category"] != "complex_pdf_multimodal"]
+    elif args.suite == "xl":
+        suites = [d["id"] for d in reg["datasets"] if d.get("bundled") and d["id"].endswith("_xl")]
     elif args.suite == "all-text":
         suites = [d["id"] for d in reg["datasets"] if d.get("bundled") and d["category"] != "complex_pdf_multimodal"]
     elif args.suite == "all-pdf":

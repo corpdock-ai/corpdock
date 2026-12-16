@@ -1,4 +1,4 @@
-.PHONY: up down restart rebuild ps logs test build-web backup doctor smoke eval-list eval-core eval-compare eval-download-pdfs
+.PHONY: up down restart rebuild ps logs test build-web backup doctor smoke eval-list eval-core eval-xl eval-compare eval-download-pdfs
 
 up:
 	docker compose up -d
@@ -39,6 +39,9 @@ eval-list:
 
 eval-core:
 	python3 benchmarks/runner.py --suite core --mode retrieval
+
+eval-xl:
+	python3 benchmarks/runner.py --suite xl --mode retrieval
 
 eval-compare:
 	python3 benchmarks/compare.py --summary
