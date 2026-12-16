@@ -202,6 +202,10 @@ func NewServer(
 	mux.HandleFunc("GET /api/v1/evals/suites/{id}/runs", s.handleListEvalRuns)
 
 	// Persistent RAG / Embedding / Parser Benchmark History & A/B Comparison (v0.1.214)
+	mux.HandleFunc("GET /api/v1/benchmarks/suites", s.handleListBenchmarkSuites)
+	mux.HandleFunc("POST /api/v1/benchmarks/run-batch", s.handleRunBenchmarkBatch)
+	mux.HandleFunc("GET /api/v1/benchmarks/batch-jobs", s.handleListBenchmarkBatchJobs)
+	mux.HandleFunc("POST /api/v1/benchmarks/batch-jobs/{id}/cancel", s.handleCancelBenchmarkBatchJob)
 	mux.HandleFunc("GET /api/v1/benchmarks/runs", s.handleListBenchmarkRuns)
 	mux.HandleFunc("POST /api/v1/benchmarks/runs", s.handleCreateBenchmarkRun)
 	mux.HandleFunc("GET /api/v1/benchmarks/runs/{id}", s.handleGetBenchmarkRun)

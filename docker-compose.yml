@@ -129,10 +129,12 @@ services:
       S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
       S3_CONSOLE_URL: ${S3_CONSOLE_URL:-http://127.0.0.1:9001}
       SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
+      CORPDOCK_BENCHMARKS_DIR: /app/benchmarks
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /tmp/corpdock-workspaces:/tmp/corpdock-workspaces
       - object_local:/tmp/corpdock-objects
+      - ./benchmarks:/app/benchmarks:ro
     ports:
       - "8080:8080"
     security_opt:

@@ -634,7 +634,7 @@ export default function EvalWorkbench() {
         onChange={(k) => setActiveTab(k as 'suites' | 'benchmarks')}
         items={[
           { key: 'suites', label: `智能体回归评测 (${suites.length})` },
-          { key: 'benchmarks', label: 'RAG / Embedding 基准对比历史 (DB)' },
+          { key: 'benchmarks', label: '系统基准评测管理与对比' },
         ]}
       />
 
