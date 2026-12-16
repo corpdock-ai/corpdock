@@ -285,31 +285,43 @@ export default function ChatWorkbench({
 
   async function togglePin(e: React.MouseEvent, s: SessionItem) {
     e.stopPropagation()
-    await apiJSON(`/api/v1/sessions/${s.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ pinned: !s.pinned }),
-    })
-    loadSessions()
+    try {
+      await apiJSON(`/api/v1/sessions/${s.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ pinned: !s.pinned }),
+      })
+      loadSessions()
+    } catch (err: any) {
+      message.error(`置顶操作失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function saveSessionRename(sid: string) {
     const next = renameDraft.trim()
     setRenamingSid('')
     if (!next) return
-    await apiJSON(`/api/v1/sessions/${sid}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ title: next }),
-    }).catch(() => {})
-    loadSessions()
-    onSessionsChanged?.()
+    try {
+      await apiJSON(`/api/v1/sessions/${sid}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: next }),
+      })
+      loadSessions()
+      onSessionsChanged?.()
+    } catch (err: any) {
+      message.error(`重命名失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function deleteSession(e: React.MouseEvent, s: SessionItem) {
     e.stopPropagation()
     if (!confirm(`确认删除会话「${s.title}」？`)) return
-    await apiJSON(`/api/v1/sessions/${s.id}`, { method: 'DELETE' })
-    if (activeSessionId === s.id) startNewSession()
-    loadSessions()
+    try {
+      await apiJSON(`/api/v1/sessions/${s.id}`, { method: 'DELETE' })
+      if (activeSessionId === s.id) startNewSession()
+      loadSessions()
+    } catch (err: any) {
+      message.error(`删除会话失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function exportSession(fmt: 'md' | 'json') {

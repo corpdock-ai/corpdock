@@ -406,11 +406,19 @@ func (s *Server) handleCancelBenchmarkBatchJob(w http.ResponseWriter, r *http.Re
 	if ok && cancelFn != nil {
 		cancelFn()
 	}
-	_, _ = s.store.Pool.Exec(r.Context(), `
+	tag, err := s.store.Pool.Exec(r.Context(), `
 		UPDATE async_jobs
 		SET status='failed', stage='cancelled', error='管理员已手动中止批量评测', message='已手动中止', finished_at=NOW(), updated_at=NOW()
 		WHERE id=$1 AND job_type='benchmark_batch' AND status IN ('queued','running')
 	`, jobID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if !ok && tag.RowsAffected() == 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "未找到运行中的批量评测任务"})
+		return
+	}
 	s.audit(r.Context(), r, "cancel_benchmark_batch", "async_job", jobID, nil)
 	writeJSON(w, http.StatusOK, map[string]any{"cancelled": jobID, "was_active": ok})
 }

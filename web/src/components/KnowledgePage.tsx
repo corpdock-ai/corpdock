@@ -1348,14 +1348,14 @@ export default function KnowledgePage({
                 placement="bottomRight"
                 content={infoPopoverContent}
               >
-                <Tooltip title="概览指标、体检与导入导出">
-                  <Button
-                    size="small"
-                    type={kbInfoOpen ? 'default' : 'text'}
-                    aria-label="知识库概览与运维操作"
-                    icon={<Info className="h-4 w-4" />}
-                  />
-                </Tooltip>
+                <Button
+                  size="small"
+                  type={kbInfoOpen ? 'default' : 'text'}
+                  aria-label="知识库概览与运维操作"
+                  title="概览指标、体检与导入导出"
+                  icon={<Info className="h-4 w-4" />}
+                  onClick={() => setKbInfoOpen((v) => !v)}
+                />
               </Popover>
               {isAdmin && (
                 <Tooltip title="知识库设置">

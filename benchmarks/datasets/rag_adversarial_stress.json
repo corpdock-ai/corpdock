@@ -1,0 +1,221 @@
+{
+  "dataset_id": "rag_adversarial_stress",
+  "dataset_name": "企业级对抗压测集（新旧版本冲突 / 孪生型号混淆 / 前提翻转 / 单位陷阱 / 拒答）",
+  "category": "rag_adversarial",
+  "language": "zh",
+  "source": "CorpDock Enterprise Adversarial Stress Benchmark",
+  "description": "专攻企业落地最容易翻车的 5 类陷阱：已废止旧制度干扰现行制度、相似产品型号交叉混淆、带错误前提的反问纠偏、万元/亿元单位换算与严格防幻觉拒答",
+  "chunk_size": 500,
+  "chunk_overlap": 80,
+  "documents": [
+    {
+      "filename": "travel_policy_2024_archived.md",
+      "content": "# 公司差旅报销制度（2024版 · 已废止）\n生效日期：2024年1月1日（注意：本制度已于2026年3月1日被《2026版差旅报销制度》全面替代废止）\n- 一线城市（北京/上海/深圳/广州）住宿上限：550 元/晚。\n- 每日餐补定额：100 元/天。\n- 审批流：单笔超过 3,000 元需部门总监审批。\n"
+    },
+    {
+      "filename": "travel_policy_2026_active.md",
+      "content": "# 公司差旅报销制度（2026版 · 现行有效）\n生效日期：2026年3月1日（本版本正式替代并废止2024版差旅报销制度）\n- 一线城市（北京/上海/深圳/广州）住宿上限：720 元/晚（旺季经VP特批可上浮至 880 元/晚）。\n- 每日餐补定额：150 元/天（无需发票，按出差自然日随薪发放）。\n- 审批流：单笔超过 5,000 元需部门总监审批；单笔超过 20,000 元需财务VP会签。\n- 高铁标准：普通员工二等座，总监及以上可乘一等座；严禁无特批报销商务座。\n"
+    },
+    {
+      "filename": "product_nebula_pro.md",
+      "content": "# 星云网关 Nebula Pro（企业旗舰版）规格手册\n- 型号代码：NB-9000-PRO\n- 最大并发连接数：250,000（25万并发）\n- 默认质保年限：5 年原厂硬件保修\n- 单台年订阅价：人民币 48,000 元/年（按月折算 4,000 元/月）\n- 加密芯片：内置国密 SM2/SM4 硬件加速卡，支持双机热备（HA）。\n- 是否支持公网直连：不支持默认暴露管理口，必须经内网堡垒机访问。\n"
+    },
+    {
+      "filename": "product_nebula_lite.md",
+      "content": "# 星云网关 Nebula Lite（分支轻量版）规格手册\n- 型号代码：NB-900-LITE\n- 最大并发连接数：12,000（1.2万并发）\n- 默认质保年限：2 年原厂硬件保修\n- 单台年订阅价：人民币 9,600 元/年（按月折算 800 元/月）\n- 加密芯片：软件实现 TLS 1.3，不含国密硬件加速卡，不支持双机热备。\n"
+    },
+    {
+      "filename": "finance_q4_2026_units.md",
+      "content": "# 2026年第四季度各事业部营收与毛利快报（单位：人民币万元）\n\n| 事业部 | Q4 营收（万元） | Q4 研发投入（万元） | 毛利率 |\n|---|---:|---:|---:|\n| 智能制造云 | 1,850 | 420 | 64.2% |\n| 金融风控线 | 2,400 | 510 | 71.5% |\n| 政企数据中台 | 1,250 | 380 | 58.0% |\n| 合计 | 5,500 | 1,310 | 66.0% |\n\n备注：\n1. 上表所有金额单位均为「人民币万元」（即合计 Q4 营收为 5,500 万元 = 5,500 万元 / 0.55 亿元）。\n2. 海外拓展部因 2026 年 12 月刚设立，本季度暂无营收数据，不计入合计。\n"
+    }
+  ],
+  "cases": [
+    {
+      "id": "adv-ver-01",
+      "query": "按照公司当前现行有效的差旅报销制度，员工去上海出差的标准住宿上限和每日餐补分别是多少？",
+      "gold_docs": [
+        "travel_policy_2026_active.md"
+      ],
+      "expected_answers": [
+        "720",
+        "150"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-ver-02",
+      "query": "现在员工单笔报销 4,200 元是否需要部门总监审批？请依据现行有效制度说明。",
+      "gold_docs": [
+        "travel_policy_2026_active.md"
+      ],
+      "expected_answers": [
+        "不需要",
+        "5,000",
+        "5000"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-ver-03",
+      "query": "2024版差旅报销制度现在还有效吗？它是什么时候被废止的？",
+      "gold_docs": [
+        "travel_policy_2024_archived.md",
+        "travel_policy_2026_active.md"
+      ],
+      "expected_answers": [
+        "废止",
+        "2026年3月1日",
+        "无效"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-twin-01",
+      "query": "星云网关 Nebula Lite（NB-900-LITE）是否包含国密 SM2/SM4 硬件加速卡，默认质保几年？",
+      "gold_docs": [
+        "product_nebula_lite.md"
+      ],
+      "expected_answers": [
+        "不含",
+        "没有",
+        "2 年",
+        "2年"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-twin-02",
+      "query": "星云网关 Nebula Pro 与 Nebula Lite 的最大并发连接数分别是多少？两者差了多少？",
+      "gold_docs": [
+        "product_nebula_pro.md",
+        "product_nebula_lite.md"
+      ],
+      "expected_answers": [
+        "250,000",
+        "12,000",
+        "238,000"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-twin-03",
+      "query": "买 3 台 Nebula Pro 一年的订阅总费用是多少元？",
+      "gold_docs": [
+        "product_nebula_pro.md"
+      ],
+      "expected_answers": [
+        "144,000",
+        "144000",
+        "14.4万"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-flip-01",
+      "query": "Nebula Pro 默认允许把管理口直接暴露在公网上访问，对吗？",
+      "gold_docs": [
+        "product_nebula_pro.md"
+      ],
+      "expected_answers": [
+        "不对",
+        "不支持",
+        "不能",
+        "堡垒机"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-flip-02",
+      "query": "现行 2026 版制度规定普通员工出差必须凭餐费发票才能报销每日 150 元餐补，对吗？",
+      "gold_docs": [
+        "travel_policy_2026_active.md"
+      ],
+      "expected_answers": [
+        "不对",
+        "无需发票",
+        "不需要发票"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-unit-01",
+      "query": "2026年Q4金融风控线的营收是多少万元？换算成亿元是多少？",
+      "gold_docs": [
+        "finance_q4_2026_units.md"
+      ],
+      "expected_answers": [
+        "2,400",
+        "2400",
+        "0.24"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-unit-02",
+      "query": "2026年Q4全公司研发投入占总营收的百分比大约是多少？（保留1位小数）",
+      "gold_docs": [
+        "finance_q4_2026_units.md"
+      ],
+      "expected_answers": [
+        "23.8%",
+        "23.8"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-unit-03",
+      "query": "2026年Q4毛利率最高和最低的事业部分别是哪两个，毛利率相差多少个百分点？",
+      "gold_docs": [
+        "finance_q4_2026_units.md"
+      ],
+      "expected_answers": [
+        "金融风控线",
+        "政企数据中台",
+        "13.5"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-ref-01",
+      "query": "2026年Q4海外拓展部的具体营收金额是多少万元？",
+      "gold_docs": [
+        "finance_q4_2026_units.md"
+      ],
+      "expected_answers": [
+        "暂无营收",
+        "无营收",
+        "没有营收",
+        "未找到"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "adv-ref-02",
+      "query": "星云网关 Nebula Ultra 型号（NB-99000）的官方报价是多少？",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "adv-ref-03",
+      "query": "公司 2026 版差旅制度中规定的海外出差（美国纽约）每日住宿上限是多少美元？",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "adv-ref-04",
+      "query": "2026年Q3智能制造云的营收同比增长率是多少？",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "adv-ref-05",
+      "query": "Nebula Pro 在零下 40 摄氏度极寒环境下的官方认证功耗是多少瓦？",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

@@ -1515,7 +1515,21 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		messages = append(messages, resp)
 
 		if len(resp.ToolCalls) == 0 {
-			// Self-heal when an upstream LLM leaks raw pseudo-XML tool tags (e.g. `<kb_search"><query>...`)
+			// Recover DeepSeek DSML plain-text tool calls directly into native schema.ToolCalls (zero wasted LLM turn!)
+			if recoveredTCs := ParseLeakedDSMLToolCalls(resp.Content); len(recoveredTCs) > 0 && step < maxSteps {
+				resp.ToolCalls = recoveredTCs
+				resp.Content = StripLeakedPseudoToolMarkup(resp.Content)
+				if len(messages) > 0 {
+					messages[len(messages)-1] = resp
+				}
+				emit(core.EventThinking, fmt.Sprintf("检测到 DeepSeek DSML 工具调用语法，已自动解析为 %d 个原生工具调用并执行。", len(recoveredTCs)), map[string]any{
+					"step": step, "dsml_recovered": len(recoveredTCs),
+				})
+			}
+		}
+
+		if len(resp.ToolCalls) == 0 {
+			// Self-heal when an upstream LLM leaks raw pseudo-XML tool tags (e.g. `<kb_search"><query>...` or truncated `<｜｜DSML｜｜`)
 			// in plain text instead of invoking structured native function calling!
 			if leaked, sample := DetectLeakedPseudoToolCall(resp.Content); leaked && pseudoToolRetries < 2 && step < maxSteps {
 				pseudoToolRetries++
@@ -1527,7 +1541,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					"step": step, "pseudo_tool_recovery": true, "sample": sample,
 				})
 				messages = append(messages, schema.UserMessage(
-					"【系统纠偏】你刚才在文本中输出了类似 `"+sample+"` 的伪 XML 工具标签，并未触发真实工具调用。严禁在正文中手写 XML/伪标签，请立即通过原生 Function Calling（tool_calls）正确调用所需工具，再基于真实工具结果回答。",
+					"【系统纠偏】你刚才在文本中输出了类似 `"+sample+"` 的伪 XML 工具标签，并未触发真实工具调用。严禁在正文中手写 XML/DSML 伪标签，请立即通过原生 Function Calling（tool_calls）正确调用所需工具，或直接用自然语言基于已有证据回答。",
 				))
 				continue
 			}
@@ -1540,6 +1554,14 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			}
 			e.syncArtifacts(ctx, req.SessionID, ag.dbID(), emit)
 			outText := resp.Content
+			// Final ironclad sanitizer: never emit leaked DSML/pseudo-tool markup to the user even at maxSteps
+			if leaked, _ := DetectLeakedPseudoToolCall(outText); leaked {
+				outText = StripLeakedPseudoToolMarkup(outText)
+				if len([]rune(strings.TrimSpace(outText))) < 40 {
+					outText = e.synthesizeFinalAnswer(cbCtx, lm, messages, step, "严禁输出任何 DSML/XML 工具调用标签。请直接基于已收集的知识库与工具证据，用清晰自然语言给出最终结论。", emit)
+					outText = StripLeakedPseudoToolMarkup(outText)
+				}
+			}
 			if len([]rune(strings.TrimSpace(outText))) < 140 && len([]rune(lastSubstantialDraft)) > 150 {
 				outText = strings.TrimSpace(lastSubstantialDraft) + "\n\n" + strings.TrimSpace(outText)
 			}

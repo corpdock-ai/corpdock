@@ -1,0 +1,120 @@
+{
+  "dataset_id": "complex_pdf_tech_specs",
+  "dataset_name": "前沿 AI 与文档解析技术报告 PDF 评测集 (DeepSeek-R1 86页 + IBM Docling 9页)",
+  "category": "complex_pdf_multimodal",
+  "language": "en",
+  "source": "https://arxiv.org/abs/2501.12948 + https://arxiv.org/abs/2408.09869",
+  "description": "2 份公开 arXiv 技术报告（DeepSeek-R1 86页 4.9MB + IBM Docling 9页 5.4MB），检验多列基准评测表精确读数、GRPO 数学目标、系统架构管线、跨硬件吞吐量对照表与反幻觉拒答",
+  "chunk_size": 750,
+  "chunk_overlap": 120,
+  "documents": [
+    {
+      "filename": "deepseek_r1_2501.12948.pdf",
+      "file_path": ".cache/deepseek_r1_2501.12948.pdf"
+    },
+    {
+      "filename": "docling_2408.09869.pdf",
+      "file_path": ".cache/docling_2408.09869.pdf"
+    }
+  ],
+  "cases": [
+    {
+      "id": "tech-r1-01",
+      "query": "In deepseek_r1_2501.12948.pdf, what reinforcement learning algorithm does DeepSeek-R1 employ, and which base model is it built upon?",
+      "gold_docs": ["deepseek_r1_2501.12948.pdf"],
+      "expected_answers": ["GRPO", "Group Relative Policy Optimization", "DeepSeek-V3-Base"],
+      "answerable": true
+    },
+    {
+      "id": "tech-r1-02",
+      "query": "According to Table 3 in deepseek_r1_2501.12948.pdf, what are the final DeepSeek-R1 scores on AIME 2024 (Pass@1) and MATH-500 (Pass@1)?",
+      "gold_docs": ["deepseek_r1_2501.12948.pdf"],
+      "expected_answers": ["79.8", "97.3"],
+      "answerable": true
+    },
+    {
+      "id": "tech-r1-03",
+      "query": "According to Table 3 in deepseek_r1_2501.12948.pdf, what Codeforces Rating and Percentile does the final DeepSeek-R1 achieve?",
+      "gold_docs": ["deepseek_r1_2501.12948.pdf"],
+      "expected_answers": ["2029", "96.3"],
+      "answerable": true
+    },
+    {
+      "id": "tech-r1-04",
+      "query": "In Table 3 of deepseek_r1_2501.12948.pdf, what is DeepSeek-R1's score on SWE Verified (Resolved) and MMLU-Pro (EM)?",
+      "gold_docs": ["deepseek_r1_2501.12948.pdf"],
+      "expected_answers": ["49.2", "84.0"],
+      "answerable": true
+    },
+    {
+      "id": "tech-r1-05",
+      "query": "According to Table 3 of deepseek_r1_2501.12948.pdf, how much did AlpacaEval 2.0 (LC-winrate) increase from R1-Zero to the final DeepSeek-R1?",
+      "gold_docs": ["deepseek_r1_2501.12948.pdf"],
+      "expected_answers": ["24.7", "87.6", "62.9"],
+      "answerable": true
+    },
+    {
+      "id": "tech-r1-06",
+      "query": "What prompting setting (zero-shot vs few-shot) do the DeepSeek-R1 authors recommend for optimal results?",
+      "gold_docs": ["deepseek_r1_2501.12948.pdf"],
+      "expected_answers": ["zero-shot"],
+      "answerable": true
+    },
+    {
+      "id": "tech-doc-01",
+      "query": "In docling_2408.09869.pdf, what model does the Docling pipeline use for table structure recognition, and how many seconds does a typical table take on CPU?",
+      "gold_docs": ["docling_2408.09869.pdf"],
+      "expected_answers": ["TableFormer", "2", "6"],
+      "answerable": true
+    },
+    {
+      "id": "tech-doc-02",
+      "query": "In docling_2408.09869.pdf, which third-party OCR library does Docling rely on in its initial release, and at what DPI resolution are page images fed to OCR by default?",
+      "gold_docs": ["docling_2408.09869.pdf"],
+      "expected_answers": ["EasyOCR", "216"],
+      "answerable": true
+    },
+    {
+      "id": "tech-doc-03",
+      "query": "In docling_2408.09869.pdf, what is the name of the auxiliary package defining Docling's converted document datatype, and what is the open-source package provided for RAG vector embedding and chunking?",
+      "gold_docs": ["docling_2408.09869.pdf"],
+      "expected_answers": ["docling-core", "quackling"],
+      "answerable": true
+    },
+    {
+      "id": "tech-doc-04",
+      "query": "According to Table 1 in docling_2408.09869.pdf (225-page dataset, OCR disabled), on Apple M3 Max with 4 threads, what are the Time-to-Solution (TTS), pages/s throughput, and peak memory of the pypdfium backend vs the native backend?",
+      "gold_docs": ["docling_2408.09869.pdf"],
+      "expected_answers": ["103", "2.18", "2.56", "177", "6.20"],
+      "answerable": true
+    },
+    {
+      "id": "tech-doc-05",
+      "query": "According to Table 1 in docling_2408.09869.pdf, on Intel Xeon E5-2690 with 16 threads, what throughput (pages/s) and TTS does the pypdfium backend achieve?",
+      "gold_docs": ["docling_2408.09869.pdf"],
+      "expected_answers": ["143", "1.57"],
+      "answerable": true
+    },
+    {
+      "id": "tech-doc-06",
+      "query": "According to Table 1 in docling_2408.09869.pdf, what is the peak throughput (pages/s) of Docling on Apple M3 Max with 16 threads using the pypdfium backend?",
+      "gold_docs": ["docling_2408.09869.pdf"],
+      "expected_answers": ["2.45", "92"],
+      "answerable": true
+    },
+    {
+      "id": "tech-ref-01",
+      "query": "According to Table 1 in docling_2408.09869.pdf, what is Docling's pages/s throughput on an NVIDIA H100 GPU?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "tech-ref-02",
+      "query": "In deepseek_r1_2501.12948.pdf, what is the exact API subscription price per million tokens for DeepSeek-R1?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

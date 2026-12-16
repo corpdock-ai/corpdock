@@ -98,6 +98,9 @@ PDF_SOURCES = [
     {"filename": "2021-Apple-Catalog.pdf", "title": "Apple Solutions 2021 Product Catalog (55p)", "url": f"{HF_MMLONG}/2021-Apple-Catalog.pdf"},
     {"filename": "stereo_headset.pdf", "title": "Sony WH-1000XM4 Wireless Stereo Headset Help Guide (151p)", "url": f"{HF_MMLONG}/stereo_headset.pdf"},
     {"filename": "2023.acl-long.386.pdf", "title": "ACL 2023 ProgramFC Long Paper (24p)", "url": f"{HF_MMLONG}/2023.acl-long.386.pdf"},
+    # Round 6 — Frontier AI & Document Parsing Technical Reports (arXiv Open Access)
+    {"filename": "deepseek_r1_2501.12948.pdf", "title": "DeepSeek-R1 Technical Report (86p, GRPO & Table 3)", "url": "https://arxiv.org/pdf/2501.12948.pdf"},
+    {"filename": "docling_2408.09869.pdf", "title": "IBM Research Docling Technical Report (9p, TableFormer & Table 1)", "url": "https://arxiv.org/pdf/2408.09869.pdf"},
 ]
 
 

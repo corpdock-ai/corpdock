@@ -3,6 +3,7 @@ package drivers
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -148,5 +149,20 @@ func TestDetectLeakedPseudoToolCall(t *testing.T) {
 	good2 := "示例配置如下：\n```xml\n<kb_search><query>demo</query></kb_search>\n```\n以上仅供参考。"
 	if ok, s := DetectLeakedPseudoToolCall(good2); ok {
 		t.Fatalf("fenced code block should not trigger pseudo-tool detector, got %q", s)
+	}
+	// Real DeepSeek V4.1 Flash DSML double-fullwidth-bar leak captured in vis-econ-03
+	dsmlLeak := "<｜｜DSML｜｜ calls>\n<｜｜DSML｜｜ invoke name=\"kb_read_doc\">\n<｜｜DSML｜｜ parameter name=\"doc_id\" string=\"true\">doc-d79ea14e</｜｜DSML｜｜ parameter>\n<｜｜DSML｜｜ parameter name=\"start_chunk\" string=\"false\">36</｜｜DSML｜｜ parameter>\n</｜｜DSML｜｜ invoke>\n</｜｜DSML｜｜ calls>"
+	if ok, sample := DetectLeakedPseudoToolCall(dsmlLeak); !ok || sample == "" {
+		t.Fatalf("expected DeepSeek DSML leak to be detected, got ok=%v sample=%q", ok, sample)
+	}
+	tcs := ParseLeakedDSMLToolCalls(dsmlLeak)
+	if len(tcs) != 1 || tcs[0].Function.Name != "kb_read_doc" {
+		t.Fatalf("expected 1 recovered kb_read_doc tool call, got %+v", tcs)
+	}
+	if !strings.Contains(tcs[0].Function.Arguments, `"doc_id":"doc-d79ea14e"`) || !strings.Contains(tcs[0].Function.Arguments, `"start_chunk":36`) {
+		t.Fatalf("unexpected recovered DSML args: %s", tcs[0].Function.Arguments)
+	}
+	if stripped := StripLeakedPseudoToolMarkup("结论：49%。\n" + dsmlLeak); stripped != "结论：49%。" {
+		t.Fatalf("expected DSML markup stripped cleanly, got %q", stripped)
 	}
 }

@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/cloudwego/eino/schema"
 )
 
 const DefaultToolOutputMaxRunes = 16000
@@ -418,8 +420,72 @@ func StripOrphanThinkTags(text string) (clean string, think string) {
 
 var (
 	fencedCodeBlockRe = regexp.MustCompile("(?s)```.*?```")
-	pseudoToolCallRe  = regexp.MustCompile(`(?i)(?:<\s*(?:tool_call|function_calls|invoke\s+name=|function=|kb_search|kb_read_doc|kb_list_docs|web_search|sandbox_bash|sandbox_write_file|sandbox_read_file|sandbox_ls|generate_image|wiki_search|wiki_read_page|mcp__[a-z0-9_]+)[\s>"'/]|<\|tool_calls_begin\|>)`)
+	pseudoToolCallRe  = regexp.MustCompile(`(?i)(?:<\s*/?\s*[|｜]+\s*DSML\s*[|｜]+|<\s*(?:tool_call|function_calls|invoke\s+name=|function=|kb_search|kb_read_doc|kb_list_docs|web_search|sandbox_bash|sandbox_write_file|sandbox_read_file|sandbox_ls|generate_image|wiki_search|wiki_read_page|mcp__[a-z0-9_]+)[\s>"'/]|<\|tool_calls_begin\|>)`)
+	dsmlInvokeRe      = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*invoke\s+name="([^"]+)"[^>]*>(.*?)</\s*[|｜]+\s*DSML\s*[|｜]+\s*invoke\s*>`)
+	dsmlParamRe       = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?[^>]*>(.*?)</\s*[|｜]+\s*DSML\s*[|｜]+\s*parameter\s*>`)
+	dsmlAnyBlockRe    = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*(?:function_)?calls\s*>.*?(?:</\s*[|｜]+\s*DSML\s*[|｜]+\s*(?:function_)?calls\s*>|$)`)
+	dsmlTagLineRe     = regexp.MustCompile(`(?is)</?\s*[|｜]+\s*DSML\s*[|｜]+[^>]*>`)
 )
+
+// ParseLeakedDSMLToolCalls recovers structured Eino schema.ToolCalls when DeepSeek-family models
+// occasionally emit native DSML XML blocks (e.g. `<｜｜DSML｜｜ calls><｜｜DSML｜｜ invoke name="kb_read_doc">...`)
+// inside plain text instead of OpenAI tool_calls JSON (standard vLLM/SGLang DeepSeek parser recovery).
+func ParseLeakedDSMLToolCalls(text string) []schema.ToolCall {
+	if !strings.Contains(strings.ToUpper(text), "DSML") {
+		return nil
+	}
+	outsideCode := fencedCodeBlockRe.ReplaceAllString(text, " ")
+	matches := dsmlInvokeRe.FindAllStringSubmatch(outsideCode, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	out := make([]schema.ToolCall, 0, len(matches))
+	for i, m := range matches {
+		name := strings.TrimSpace(m[1])
+		body := m[2]
+		if name == "" {
+			continue
+		}
+		args := map[string]any{}
+		for _, pm := range dsmlParamRe.FindAllStringSubmatch(body, -1) {
+			pName := strings.TrimSpace(pm[1])
+			pStrFlag := strings.ToLower(strings.TrimSpace(pm[2]))
+			pVal := strings.TrimSpace(pm[3])
+			if pName == "" {
+				continue
+			}
+			if pStrFlag == "false" {
+				var parsed any
+				if json.Unmarshal([]byte(pVal), &parsed) == nil {
+					args[pName] = parsed
+					continue
+				}
+			}
+			args[pName] = pVal
+		}
+		argBytes, _ := json.Marshal(args)
+		out = append(out, schema.ToolCall{
+			ID:   fmt.Sprintf("dsml-recovered-%d", i+1),
+			Type: "function",
+			Function: schema.FunctionCall{
+				Name:      name,
+				Arguments: string(argBytes),
+			},
+		})
+	}
+	return out
+}
+
+// StripLeakedPseudoToolMarkup removes raw DeepSeek DSML blocks and dangling DSML tags from
+// assistant prose so internal tool-calling markup never leaks into user-visible chat replies.
+func StripLeakedPseudoToolMarkup(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return text
+	}
+	cleaned := dsmlAnyBlockRe.ReplaceAllString(text, "")
+	cleaned = dsmlTagLineRe.ReplaceAllString(cleaned, "")
+	return strings.TrimSpace(cleaned)
+}
 
 // DetectLeakedPseudoToolCall catches malformed pseudo-XML tool call markup that some OpenAI-compatible
 // models occasionally emit in plain assistant text (e.g. `<kb_search"><query>...</query></kb_search>`)

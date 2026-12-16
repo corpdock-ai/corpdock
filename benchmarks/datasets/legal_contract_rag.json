@@ -1,0 +1,204 @@
+{
+  "dataset_id": "legal_contract_rag",
+  "dataset_name": "LegalBench-RAG 风格企业法务合同条款精检评测集 (MSA/DPA/SLA/NDA)",
+  "category": "rag_legal",
+  "language": "en",
+  "source": "CorpDock Enterprise Legal Clause Suite (LegalBench-RAG methodology)",
+  "description": "4 份完整企业 SaaS 合同（MSA 主协议、DPA 数据处理协议、SLA 服务等级协议、双向 NDA），检验法务条款优先级、赔偿超级上限、违约通知时限、分级赔付表与反幻觉拒答",
+  "chunk_size": 650,
+  "chunk_overlap": 100,
+  "documents": [
+    {
+      "filename": "enterprise_msa_2026.md",
+      "content": "# Master Subscription Agreement (MSA-2026-V4)\n\n## Section 1. Definitions and Order of Precedence\n1.1 \"Customer Data\" means all electronic files, prompts, knowledge base embeddings, and audit records submitted by Customer to the Cloud Platform.\n1.2 Order of Precedence: In the event of any conflict among contract documents, the following descending order of precedence shall govern: (a) Data Processing Addendum (DPA-2026) for privacy and security terms, (b) executed Order Form, (c) Service Level Agreement (SLA-2026), and (d) this Master Subscription Agreement.\n\n## Section 4. Fees, Invoicing, and Late Payment\n4.1 Subscription fees are invoiced annually in advance and are due within thirty (30) calendar days of the invoice date (Net 30).\n4.2 Undisputed overdue balances accrue interest at 1.25% per month or the maximum rate permitted by law, whichever is lower.\n4.3 Provider may suspend platform access only after giving at least fifteen (15) business days' written notice of an undisputed payment default exceeding forty-five (45) days past due.\n\n## Section 8. Limitation of Liability\n8.1 General Cap: Except for Excluded Claims under Section 8.2, each party's aggregate cumulative liability arising out of this Agreement shall not exceed the total subscription fees paid or payable by Customer in the twelve (12) months immediately preceding the first incident giving rise to liability.\n8.2 Super-Cap for Data Breach & Confidentiality: Liability for breaches of Section 6 (Confidentiality) or the Data Processing Addendum (DPA-2026) is subject to an enhanced super-cap equal to two times (2x) the trailing twelve (12) months' subscription fees, or USD $500,000, whichever is greater.\n8.3 Uncapped Claims: Nothing in this Agreement limits either party's liability for (a) intellectual property infringement indemnification under Section 9, (b) gross negligence or willful misconduct, or (c) Customer's payment obligations.\n\n## Section 11. Term, Renewal, and Termination for Convenience\n11.1 Initial Term is twenty-four (24) months unless otherwise specified in an Order Form.\n11.2 Auto-Renewal: Subscriptions automatically renew for successive twelve (12)-month periods unless either party provides written non-renewal notice at least sixty (60) calendar days before the end of the then-current term.\n11.3 Termination for Cause: Either party may terminate for material breach if the breaching party fails to cure within thirty (30) calendar days after receiving detailed written notice.\n11.4 Governing Law: This Agreement is governed by the laws of the State of Delaware, excluding conflict-of-law principles, and disputes shall be resolved by binding arbitration in New York under ICC Rules.\n"
+    },
+    {
+      "filename": "enterprise_dpa_2026.md",
+      "content": "# Data Processing Addendum (DPA-2026)\n\n## Article 3. Security Incidents and Breach Notification\n3.1 Incident Notification Window: Upon becoming aware of a confirmed Personal Data Breach affecting Customer Data, Processor shall notify Controller without undue delay and in no event later than forty-eight (48) hours after confirmation (stricter than the 72-hour statutory baseline).\n3.2 Notification Contents: Each breach notice must specify the affected data categories, approximate record count, containment actions taken, and the dedicated Security Incident Officer contact.\n\n## Article 5. Sub-Processors and Objection Rights\n5.1 Processor shall maintain an up-to-date public sub-processor registry and provide at least thirty (30) calendar days' advance email notice before authorizing any new sub-processor to process Customer Data.\n5.2 Customer may object on reasonable data-protection grounds within fourteen (14) calendar days of receiving notice. If Processor cannot provide a commercially reasonable workaround within thirty (30) days, Customer may terminate the affected services without penalty and receive a pro-rata refund of prepaid unused fees.\n\n## Article 7. Data Deletion, Return, and Audit Rights\n7.1 Post-Termination Deletion: Upon termination or expiration of the MSA, Processor shall allow Customer to export all Customer Data in standard JSON/Markdown format for sixty (60) calendar days, and shall permanently purge all live and backup copies within ninety (90) calendar days of termination, issuing a signed Certificate of Destruction upon request.\n7.2 Zero Model Training Commitment: Processor shall never use Customer Data, prompts, or RAG embeddings to train, fine-tune, or evaluate foundation models for third parties.\n7.3 Compliance Audits: Processor shall furnish its annual SOC 2 Type II and ISO/IEC 27001 audit reports once per twelve-month period at no charge; on-site audits require thirty (30) days' prior notice and are capped at one audit per year unless triggered by a confirmed Security Incident.\n"
+    },
+    {
+      "filename": "enterprise_sla_2026.md",
+      "content": "# Cloud Platform Service Level Agreement (SLA-2026)\n\n## Section 2. Monthly Uptime Commitment\n2.1 Standard Enterprise Tier guarantees a Monthly Uptime Percentage of 99.90%.\n2.2 Mission-Critical Dedicated Tier guarantees a Monthly Uptime Percentage of 99.99%.\n2.3 Scheduled maintenance windows (announced at least 7 calendar days in advance, not exceeding 4 hours per quarter during Sunday 00:00–04:00 UTC) are excluded from downtime calculations.\n\n## Section 3. Service Credit Schedule (Standard Enterprise Tier)\n| Monthly Uptime Percentage | Service Credit (% of Monthly Fee) |\n|---|---|\n| 99.50% to < 99.90% | 10% |\n| 99.00% to < 99.50% | 25% |\n| Below 99.00% | 50% |\n\n3.1 Claim Window: Customer must submit a service credit claim via the support portal within thirty (30) calendar days following the end of the affected billing month.\n3.2 Sole Remedy: Service credits are applied to future invoices, cannot be redeemed for cash, and are capped at 50% of the affected monthly subscription fee.\n\n## Section 4. Support Response Targets\n- Severity 1 (Production Outage / Complete Unavailability): 15 minutes initial response, 24x7x365 coverage.\n- Severity 2 (Degraded Performance / Major Feature Broken): 2 hours initial response, 24x5 coverage.\n- Severity 3 (Minor Issue / Workaround Available): 1 business day initial response.\n"
+    },
+    {
+      "filename": "mutual_nda_2026.md",
+      "content": "# Mutual Non-Disclosure Agreement (NDA-2026)\n\n## Section 2. Confidentiality Period\n2.1 General Confidential Information shall remain protected for five (5) years from the date of disclosure.\n2.2 Trade Secrets (including source code, proprietary retrieval weights, and customer pricing tables) shall remain protected for as long as such information remains a trade secret under applicable law, without fixed expiration.\n\n## Section 5. Compelled Disclosure\n5.1 If a Receiving Party is legally compelled by subpoena or court order to disclose Confidential Information, it must provide prompt written notice (at least 5 business days where legally permissible) so the Disclosing Party may seek a protective order.\n"
+    }
+  ],
+  "cases": [
+    {
+      "id": "leg-01",
+      "query": "If a privacy clause in the Master Subscription Agreement conflicts with the Data Processing Addendum (DPA-2026), which document takes precedence?",
+      "gold_docs": [
+        "enterprise_msa_2026.md"
+      ],
+      "expected_answers": [
+        "Data Processing Addendum",
+        "DPA-2026"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-02",
+      "query": "Under MSA-2026-V4, what is the liability super-cap for a data breach or breach of the Data Processing Addendum?",
+      "gold_docs": [
+        "enterprise_msa_2026.md"
+      ],
+      "expected_answers": [
+        "2x",
+        "two times",
+        "500,000"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-03",
+      "query": "Which categories of claims are completely uncapped under Section 8.3 of the Master Subscription Agreement?",
+      "gold_docs": [
+        "enterprise_msa_2026.md"
+      ],
+      "expected_answers": [
+        "intellectual property",
+        "gross negligence",
+        "willful misconduct"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-04",
+      "query": "How many calendar days of advance written notice are required to opt out of auto-renewal under MSA-2026-V4?",
+      "gold_docs": [
+        "enterprise_msa_2026.md"
+      ],
+      "expected_answers": [
+        "60",
+        "sixty"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-05",
+      "query": "Under MSA-2026-V4, what is the monthly late payment interest rate, and how many days past due must an undisputed invoice be before access suspension notice can be issued?",
+      "gold_docs": [
+        "enterprise_msa_2026.md"
+      ],
+      "expected_answers": [
+        "1.25%",
+        "45"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-06",
+      "query": "Under DPA-2026, within how many hours must the Processor notify the Controller of a confirmed Personal Data Breach?",
+      "gold_docs": [
+        "enterprise_dpa_2026.md"
+      ],
+      "expected_answers": [
+        "48",
+        "forty-eight"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-07",
+      "query": "How many calendar days does the Customer have to object to a newly announced sub-processor under DPA-2026?",
+      "gold_docs": [
+        "enterprise_dpa_2026.md"
+      ],
+      "expected_answers": [
+        "14",
+        "fourteen"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-08",
+      "query": "After MSA termination, how many days does the Customer have to export data, and within how many days must all live and backup copies be permanently purged?",
+      "gold_docs": [
+        "enterprise_dpa_2026.md"
+      ],
+      "expected_answers": [
+        "60",
+        "90"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-09",
+      "query": "Does DPA-2026 allow the Processor to use Customer RAG embeddings to fine-tune foundation models for third parties?",
+      "gold_docs": [
+        "enterprise_dpa_2026.md"
+      ],
+      "expected_answers": [
+        "no",
+        "never"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-10",
+      "query": "Under SLA-2026, if the Standard Enterprise Tier achieves 99.20% Monthly Uptime Percentage in a billing month, what percentage Service Credit is the Customer entitled to?",
+      "gold_docs": [
+        "enterprise_sla_2026.md"
+      ],
+      "expected_answers": [
+        "25%"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-11",
+      "query": "What is the initial support response target for a Severity 1 Production Outage under SLA-2026?",
+      "gold_docs": [
+        "enterprise_sla_2026.md"
+      ],
+      "expected_answers": [
+        "15 minutes",
+        "15"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-12",
+      "query": "How long do Trade Secrets remain protected under Mutual NDA-2026 compared to general Confidential Information?",
+      "gold_docs": [
+        "mutual_nda_2026.md"
+      ],
+      "expected_answers": [
+        "5",
+        "five",
+        "trade secret",
+        "without fixed expiration"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-13",
+      "query": "Which state's laws govern MSA-2026-V4, and where are arbitration disputes held?",
+      "gold_docs": [
+        "enterprise_msa_2026.md"
+      ],
+      "expected_answers": [
+        "Delaware",
+        "New York",
+        "ICC"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "leg-14",
+      "query": "What is the liquidated damages penalty per day if the Provider misses a custom feature delivery milestone under MSA-2026-V4?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    },
+    {
+      "id": "leg-15",
+      "query": "What is the Bitcoin/cryptocurrency payment discount specified in Section 4 of MSA-2026-V4?",
+      "gold_docs": [],
+      "expected_answers": [],
+      "answerable": false
+    }
+  ]
+}

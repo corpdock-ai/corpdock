@@ -1,0 +1,474 @@
+{
+  "dataset_id": "twowiki_multihop",
+  "dataset_name": "2WikiMultiHopQA 跨文档多跳桥接与对比评测集 (20 题)",
+  "category": "rag_multihop",
+  "language": "en",
+  "source": "https://huggingface.co/datasets/framolfese/2WikiMultihopQA (validation)",
+  "description": "20 道真实 2WikiMultiHopQA 跨文档桥接与实体对比推理题（每题必须跨 2 篇以上独立维基文档联合推导）",
+  "chunk_size": 600,
+  "chunk_overlap": 100,
+  "documents": [
+    {
+      "filename": "2wiki_Antiochus_X_Eusebes.md",
+      "content": "# Antiochus X Eusebes\n\nAntiochus X Eusebes Philopator (–92 or 88 BC) was a Hellenistic Seleucid monarch who reigned as the King of Syria between 95 BC and 92 BC or 89/88 BC (224 SE (Seleucid year)). He was the son of Antiochus IX and perhaps his Egyptian wife Cleopatra IV. He lived in a period during which there was a general disintegration of Seleucid Syria characterized by civil wars, foreign interference by Ptolemaic Egypt and incursions by the Parthians. Antiochus IX was killed in 95BC at the hands of Seleucus VI, the son of his half-brother and rival Antiochus VIII. Antiochus X then went to the city of Aradus where he declared himself king. He avenged his father by defeating Seleucus VI, who was eventually killed. Antiochus X did not enjoy a stable reign as he had to face three of Seleucus VI's brothers, Antiochus XI, Philip I and Demetrius III. Antiochus XI defeated AntiochusX and expelled him from the capital Antioch in 93 BC. A few months later, AntiochusX regained his position and killed Antiochus XI. This led to both Philip I and Demetrius III becoming involved. The civil war continued but its final outcome is uncertain due to the contradictions between different ancient historians' accounts. AntiochusX married his stepmother, Antiochus IX's widow Cleopatra Selene, and had several children with her, including a future king Antiochus XIII. The death of Antiochus X is shrouded in mystery. The year of his demise is traditionally given by modern scholars as 92 BC, but other dates are also possible including the year 224 SE (89/88BC). The most reliable account of his end is that of the first century historian Josephus, who wrote that AntiochusX marched east to fight off the Parthians who were attacking a queen called Laodice; the identity of this queen and who her people were continues to be debated. Other accounts exist: the ancient Greek historian Appian has AntiochusX defeated by the Armenian king Tigranes II and losing his kingdom; the third century historian Eusebius wrote that AntiochusX was defeated by his cousins and escaped to the Parthians before asking the Romans for help in having him reinstated on the throne. Modern scholars prefer the account of Josephus and question practically every aspect of the versions presented by other ancient historians. Numismatic evidence shows that AntiochusX was succeeded in Antioch by Demetrius III, who controlled the capital in SE (88/87 BC).\n"
+    },
+    {
+      "filename": "2wiki_Beat_Girl.md",
+      "content": "# Beat Girl\n\nBeat Girl is a 1960 British teen exploitation film directed by Edmond T. Gréville. The film was released in the United States under the title Wild for Kicks. The title character of \"Beat Girl\" was played by starlet Gillian Hills, who later went on to have numerous small roles in 1960s and 1970s films, such as \"Blowup\" and \"A Clockwork Orange\", and became a successful ye-ye singer in France. \"Beat Girl\" marked the first film roles of British pop idol Adam Faith and actor Peter McEnery, although it was not released until after other films featuring Faith (\"Never Let Go\") and McEnery (\"Tunes of Glory\") had already come out. The film also features Christopher Lee and Nigel Green as strip joint operators, and Oliver Reed in a small role as one of the \"beat\" youth. The original music was composer John Barry's first film commission, and was performed by the John Barry Seven and Orchestra, Adam Faith, and Shirley Anne Field. The \"Beat Girl\" soundtrack was the first British soundtrack album to be released on a vinyl LP, and it reached number 11 on the UK Albums Chart, paving the way for the release of other film soundtrack albums.\n"
+    },
+    {
+      "filename": "2wiki_Blind_Shaft.md",
+      "content": "# Blind Shaft\n\nBlind Shaft is a 2003 film about a pair of brutal con artists operating in the illegal coal mines of present- day northern China. The film was written and directed by Li Yang( 李杨), and is based on Chinese writer Liu Qingbang's short novel\" Shen MuSacred Wood\").\n"
+    },
+    {
+      "filename": "2wiki_Charles_Bretagne_Marie_de_La_Trémoille.md",
+      "content": "# Charles Bretagne Marie de La Trémoille\n\nPrince Charles Bretagne Marie de La Trémoille (24 March 1764 – 10 November 1839), 8th Duke of Thouars, 7th Duke of La Trémoïlle, 10th prince de Tarente, 14th prince de Talmond and 14th Count of Laval, was a French aristocrat and soldier; he was the son of Jean Bretagne Charles de La Trémoille and his wife Princess Marie-Maximilienne of Salm-Kyrburg.\n"
+    },
+    {
+      "filename": "2wiki_Charles_Saunders__director.md",
+      "content": "# Charles Saunders (director)\n\nCharles Joel Saunders (8 April 1904 – April 1997) was an English film director and screenwriter who started in the industry as a film editor, and who also contributed to television. He was the brother of the theatrical producer Sir Peter Saunders.\n"
+    },
+    {
+      "filename": "2wiki_Cleopatra_IV_of_Egypt.md",
+      "content": "# Cleopatra IV of Egypt\n\nCleopatra IV  was Queen of Egypt briefly from 116 to 115 BC, jointly with her husband Ptolemy IX Lathyros. She later became queen consort of Syria as the wife of Antiochus IX Cyzicenus.\n"
+    },
+    {
+      "filename": "2wiki_Crimen_a_las_tres.md",
+      "content": "# Crimen a las tres\n\nCrimen a las tres is a Argentine crime film directed and written by Luis Saslavsky.\n"
+    },
+    {
+      "filename": "2wiki_Dani_Kouyaté.md",
+      "content": "# Dani Kouyaté\n\nDani Kouyaté( born June 4, 1961) is a film director and griot from Burkina Faso, which the BBC describes as\" Africa's most important film- making country\".\n"
+    },
+    {
+      "filename": "2wiki_David_Lynch.md",
+      "content": "# David Lynch\n\nDavid Keith Lynch (born January 20, 1946) is an American filmmaker, painter, musician, actor, and photographer. He is best known for films such as \"Eraserhead\" (1977), \"Blue Velvet\" (1986) and \"Mulholland Drive\" (2001), often regarded by critics as among the best films of their respective decades, and for his successful 1990–91 television series \"Twin Peaks\", which led to him being labeled \"the first popular Surrealist\" by noted film critic Pauline Kael. A recipient of an Academy Honorary Award in 2019, he has received three Academy Award nominations for Best Director, and has won France's César Award for Best Foreign Film twice, as well as the Palme d'Or at the Cannes Film Festival and a Golden Lion award for lifetime achievement at the Venice Film Festival. He has been described by \"The Guardian\" as \"the most important director of this era\", while AllMovie called him \"the Renaissance man of modern American filmmaking\". Born to a middle-class family in Missoula, Montana, Lynch spent his childhood traveling around the United States before he studied painting at the Pennsylvania Academy of Fine Arts in Philadelphia, where he first made the transition to producing short films. He moved to Los Angeles, where he produced his first motion picture, the surrealist horror film \"Eraserhead\" (1977). After \"Eraserhead\" became a success on the midnight movie circuit, Lynch was employed to direct the biographical film \"The Elephant Man\" (1980), from which he gained mainstream success. He was then employed by the De Laurentiis Entertainment Group and proceeded to make two films: the science-fiction epic \"Dune\" (1984), which proved to be a critical and commercial failure, and then a neo-noir mystery film \"Blue Velvet\" (1986), which stirred controversy over its violence but later grew in critical reputation. Next, Lynch created his own television series with Mark Frost, the popular murder mystery entitled \"Twin Peaks\" (1990–1991). He also created a cinematic prequel,  (1992), a road film \"Wild at Heart\" (1990) and a family film \"The Straight Story\" (1999) in the same period. Turning further towards surrealist filmmaking, three of his subsequent films operated on dream logic non-linear narrative structures: \"Lost Highway\" (1997), \"Mulholland Drive\" (2001), and \"Inland Empire\" (2006). Meanwhile, Lynch embraced the Internet as a medium, producing several web-based shows, such as the animated \"DumbLand\" (2002) and the surreal sitcom \"Rabbits\" (2002). Lynch and Frost reunited for a third season of \"Twin Peaks\", airing in on Showtime in 2017. Lynch co-wrote and directed every episode, as well as reprising his role as Gordon Cole. Lynch's other artistic endeavours include: his work as a musician, encompassing three studio albums—\"BlueBOB\" (2001), \"Crazy Clown Time\" (2011) and \"The Big Dream\" ( 2013)—as well as music and sound design for a variety of his films; painting and photography; writing three books—\"Images\" (1994), \"Catching the Big Fish\" (2006), and \"Room to Dream\" (2018); and directing several music videos and advertisements, including the Dior promotional film \"Lady Blue Shanghai\" (2006). An avid practitioner of Transcendental Meditation (TM), Lynch founded the David Lynch Foundation in 2005, which sought to fund the teaching of TM in schools and has since widened its scope to other at-risk populations, including the homeless, veterans and refugees. In 2019, he received an Academy Honorary Award; his first Oscar win.\n"
+    },
+    {
+      "filename": "2wiki_Edmond_T__Gréville.md",
+      "content": "# Edmond T. Gréville\n\nEdmond T. Gréville (real name Edmond Gréville Thonger, 20 June 1906 Nice – 26 May 1966 , Nice) was a French film director and screenwriter. He was married to the actress Vanda Gréville.\n"
+    },
+    {
+      "filename": "2wiki_El_extraño_viaje.md",
+      "content": "# El extraño viaje\n\nEl extraño viaje is a 1964 Spanish black drama film directed by Fernando Fernán Gómez. Famous film director Jess Franco acts as the brother of the protagonist. The film was a huge flop on its limited release. It was voted seventh best Spanish film by professionals and critics in 1996 Spanish cinema centenary.\n"
+    },
+    {
+      "filename": "2wiki_Elio_Petri.md",
+      "content": "# Elio Petri\n\nElio Petri( 29 January 1929 – 10 November 1982) was an Italian political filmmaker best known for the 1970 Academy Award- winning film\" Investigation of a Citizen Above Suspicion\".\n"
+    },
+    {
+      "filename": "2wiki_Ernest_I__Prince_of_Anhalt_Dessau.md",
+      "content": "# Ernest I, Prince of Anhalt-Dessau\n\nErnest I, Prince of Anhalt-Dessau (died Dessau, 12 June 1516), was a German prince of the House of Ascania and ruler of the principality of Anhalt-Dessau. He was the second son of George I, Prince of Anhalt-Dessau, yet the first born by his fourth wife Anna, daughter of Albert VIII, Count of Lindow-Ruppin.\n"
+    },
+    {
+      "filename": "2wiki_Fernando_Fernán_Gómez.md",
+      "content": "# Fernando Fernán Gómez\n\nFernando Fernández Gómez (28 August 1921 – 21 November 2007) better known as Fernando Fernán-Gómez was a Spanish actor, screenwriter, film director, theater director and member of the Royal Spanish Academy for seven years. He was born in Argentina while his mother, Spanish actress Carola Fernán-Gómez, was making a tour in Latin America. He would later use her surname for his stage name when he moved to Spain in 1924. After the Spanish Civil War he began to study law but interrupted his studies to work in theater. In 1942 he began to act in movies but also continued working on plays. He formed his own theater company and received awards for directing and writing. In the 1950s he began to direct movies, including the film of his novel, \"El viaje a ninguna parte\". He received praise for his 1958 comedy \"La vida por delante\", which led to a sequel, \"La vida alrededor\". In 1977, he won the Silver Bear for Best Actor at the 27th Berlin International Film Festival for his role in \"The Anchorite\". He won the award again at the 35th Berlin International Film Festival in 1985 for his role in \"Stico\" and finally the Honorary Golden Bear at the 55th Berlin International Film Festival in 2005. Having been very much in demand during the 1970s and 1980s, the 1990s was a less active period for him, but towards the end of his life, he enjoyed something of a revival, featuring in three major projects: \"Todo sobre mi madrePlenilunio\", and a starring role in the hit \"La lengua de las mariposas\". He married María Dolores Pradera in 1945; they divorced in 1959. He married Emma Cohen in 2000. Fernando Fernán Gómez died in Madrid on 21 November 2007 from a heart failure. As he was a lifelong anarchist, his coffin was covered in a black and red anarchist flag.\n"
+    },
+    {
+      "filename": "2wiki_Fleetwood_Sheppard.md",
+      "content": "# Fleetwood Sheppard\n\nFleetwood Sheppard (sometimes spelled as \"Shepphard,Sheppheard,\" and \"Sheppeard\") (1 January 1634 – 25 August 1698) was a British courtier and literary wit who was instrumental in the courts of Charles II of England and William of Orange. He was an educated man known for his lively wit and honesty, and he was an important figure in the poetry of the 1680s and 1690s. He was born in Oxfordshire, attended Magdalen Hall and Christ Church, Oxford, gaining the Bachelor of Arts in 1654 and Master of Arts in 1657. When all persons attaining an M.A. were required to join the Church of England, King Charles intervened and said that Sheppard had a background in civil law (having studied at Gray's Inn) and was \"not prepared to take orders, he being a person of much ability\" (Ellis 255). Instead, Sheppard became a courtier. He was introduced to Nell Gwynn and became one of her favourite companions, along with Charles Sackville, Lord Buckhurst (later Earl of Dorset). He would remain one of Dorset's closest friends throughout his life. While satirists and gossips (such as Anthony á Wood) said that Sheppard spent his time as \"a debauchee and atheist, a grand companion,\" others suggested that he was a fundamentally honest man who was always interested in a good joke. He became one of Charles II's dining companions, and when Nell Gwynn gave birth to a male child, he was made the steward of Gwynn's household. This prompted a satirist to accuse him of being the best paid pimp in the land. There is little truth to this charge, however, as Sheppard was not paid by the crown for his services, except for two grants of £200. Dorset and Sheppard went to Paris together. Additionally, Dorset would travel out to meet Sheppard when the latter went out to the country. Whether he and Dorset got in trouble in Paris for some scandalous behaviour, as Wood suggests, or not, it is true that Sheppard lived a very active life. He was stabbed beneath the eye while separating Henry Bulkeley and George Etheridge in a quarrel in a tavern. Sheppard was not liked by James II, and Sheppard did not like James, either. When Charles II died, Sheppard went into retirement. However, when William came to the throne, Sheppard was back at court and back in favour. Dorset was made the chamberlain of the royal household, and that gave him a great many places to dispense in patronage. For this, he employed Sheppard. Sheppard received the proceeds from those wishing to purchase places, and he received the favours of those wishing a good word to be placed on their behalf. At the same time, Sheppard was a favourite of the new Queen's, and John Oldmixon said that he made the Queen \"very merry.\" In \"A New Way of Selling Places at Court\" in 1712, Jonathan Swift would say that Fleetwood Sheppard sold places that did not exist and named successors for posts that were not vacant, that he enriched himself greatly. In 1690 he was made a gentleman usher to the king. In 1694 he was knighted, became a gentleman usher to the black rod in the House of Lords, and was inducted as a knight of the garter. Sheppard was a patron of many poets and one of those who discovered others. He was one of the ones, for example, who \"discoveredParadise Lost\" when Buckhurst bought it from a small stall at a fair. He was also present when Matthew Prior was discovered reading Horace as a tap puller in a bar and sent to school to cultivate his talents. He was also one of the main supports of Robert Gould, as well as John Oldmixon. He may have embraced the Puritan cause around 1695, and some of his old friends were disaffected by this change. Charles Gildon, Thomas Rymer, and John Dennis dedicated volumes of literary criticism to Sheppard, and John Wilmot, 2nd Earl of Rochester regarded Sheppard as the only critic he needed for his verses. In his last years, Sheppard was reported dead several times before he died. In 1694, Lord Godolphin heard a report that Sheppard had died, but Sheppard himself responded, saying that he was alive, but that he had suffered from \"the stone\" for twelve to fourteen years. In December 1697, he was again reported as dead. In July 1698, he was \"again\" reported as dead. He did die shortly afterward, but in 1768 a joking \"Annual Register\" announced that Sheppard was still alive, in good health, and 120 years old.\n"
+    },
+    {
+      "filename": "2wiki_Franco_Rossi__director.md",
+      "content": "# Franco Rossi (director)\n\nFranco Rossi( 19 April 1919, Florence- 5 June 2000, Rome) was an Italian film screenwriter and director, mainly known for having directed the six- hour- long Italian- German- British- Swiss TV mini-series\" Quo Vadis?\" in 1985.\n"
+    },
+    {
+      "filename": "2wiki_Frank_R__Strayer.md",
+      "content": "# Frank R. Strayer\n\nFrank R. Strayer( September 21, 1891 – February 3, 1964) was an actor, film writer, director and producer. He was active from the mid-1920s until the early 1950s.\n"
+    },
+    {
+      "filename": "2wiki_George_William_Whitaker.md",
+      "content": "# George William Whitaker\n\nGeorge William Whitaker( September 25, 1840 – March 6, 1916) was a prominent Rhode Island landscape painter during the late 19th and early 20th century, known as the\" Dean of Providence painters\" or the\" Dean of Rhode Island Artists.\"\n"
+    },
+    {
+      "filename": "2wiki_Grand_Duke_Kirill_Vladimirovich_of_Russia.md",
+      "content": "# Grand Duke Kirill Vladimirovich of Russia\n\nGrand Duke Kirill Vladimirovich of Russia, (\"Kirill Vladimirovich Romanov\"; – 12 October 1938) was a son of Grand Duke Vladimir Alexandrovich of Russia, a grandson of Emperor Alexander II and a first cousin of Nicholas II, Russia’s last Tsar. Grand Duke Kirill followed a career in the Russian navy serving during twenty years in the Naval Guards. He took part in the Russo-Japanese War, barely surviving the sinking of the battleship at Port Arthur in April 1904. In 1905, he married his paternal first cousin, Princess Victoria Melita of Saxe-Coburg and Gotha. They wed in defiance of Tsar Nicholas II prohibition. In retaliation, the Tsar stripped Kirill of his offices and honors, also initially banishing the couple from Russia. They had two daughters and settled in Paris before being allowed to visit Russia in 1909. In 1910 they moved to Russia, where Nicholas II recognized their marriage. During World War I, Grand Duke Kirill was appointed Commander of the Naval Depot of the Guards in 1915 and in 1916, he achieved the rank of rear Admiral in the Imperial Navy. During the February Revolution of 1917, Kirill marched to the Tauride Palace at the head of the Naval Guards swearing allegiance to the Russian Provisional Government. During the rule of the provisional governmental in the summer 1917, Kirill escaped to Finland where his wife gave birth to the couple's only son. In exile they lived for some years among his wife's relatives in Germany, and from the late 1920s on an estate they bought in Saint-Briac. With the murder of his cousins Tsar Nicholas II and Grand Duke Michael, Kirill assumed the headship of the Imperial Family of Russia and, as next in line to the throne as the Guardian of the Throne in 1924. Kirill proclaimed himself emperor in exile in 1926. He worked for the restoration of the monarchy from exile for the rest of his life, but his claims were contested by some factions of the monarchy movement in a division that continues until today. He wrote a book of memoirs, \"My Life in Russia's Service\", published after his death. His granddaughter, Grand Duchess Maria Vladimirovna, is the current claimant to the headship of the House of Romanov.\n"
+    },
+    {
+      "filename": "2wiki_Il_seduttore.md",
+      "content": "# Il seduttore\n\nIl seduttore( translation:\" The Seducer\") is a 1954 Italian comedy film directed by Franco Rossi. It was adapted from the play by Diego Fabbri.\n"
+    },
+    {
+      "filename": "2wiki_Ioan_S__Nenițescu.md",
+      "content": "# Ioan S. Nenițescu\n\nIoan S. Nenițescu (April 11, 1854–February 23, 1901) was a Romanian poet and playwright. Born in Galați, his parents were Ștefan Vasiliu, a manual laborer, and his wife Elisabeta (\"née\" Zaharia). After completing the Alexandru Ioan I commercial school in his native town , he finished high school, passing the exit examination at Iași. He also audited courses at Iași University's literature faculty. Nenițescu attended an officers' school, volunteered in the Romanian War of Independence and was wounded at Grivitsa. He then studied at the philosophy faculty of Berlin University, taking a doctorate in 1887 at Leipzig University with a thesis on Baruch Spinoza. He worked as a schoolteacher and inspector in Bucharest. He traveled south of the Danube, a trip that resulted in an ample \"ethnic and statistical study of the AromaniansDe la românii din Turcia Europeană\", 1895). He sat in the Assembly of Deputies for his native Covurlui County, and also served as prefect of Tulcea County in the Dobruja region. Nenițescu's first work appeared in the Galați newspaper \"Gardistul civic\". A member of \"Junimea\", he published numerous poems in its organ \"Convorbiri Literare\". He also contributed to \"AlbinaAmicul copiilorRevista nouăRomânul literarȘezătoarea\" and \"Ziarul presei\". While in Bucharest from 1884 to 1888, he published \"Țara nouă\" magazine, mainly submitting articles on pedagogy, ethics and sociology. His first book was the 1880 poetry volume \"Flori de primăvară\", followed by \"Șoimii de la Războieni\" (1882) and \"Pui de lei\" (1891). Of the plays he wrote, the only one he published was \"Radu de la Afumați\" (1897). In 1896, Nenițescu was elected a corresponding member of the Romanian Academy. He died in Buzău. His son Ștefan also became a poet.\n"
+    },
+    {
+      "filename": "2wiki_James_Cruze.md",
+      "content": "# James Cruze\n\nJames Cruze( born Jens Vera Cruz Bosen, March 27, 1884 near Ogden, Utah – August 3, 1942 in Hollywood, California) was a silent film actor and film director.\n"
+    },
+    {
+      "filename": "2wiki_Jean_Bretagne_Charles_de_La_Trémoille.md",
+      "content": "# Jean Bretagne Charles de La Trémoille\n\nPrince Jean-Bretagne-Charles de La Trémoille (5 February 1737 – 19 May 1792), 7th Duke of Thouars, was a French soldier and the son of Charles Armand René de La Trémoille and his wife, Marie Hortense de La Tour d'Auvergne of Bouillon.\n"
+    },
+    {
+      "filename": "2wiki_Jean_Martin__singer.md",
+      "content": "# Jean Martin (singer)\n\nJean Martin (1919–2004) was an American singer and actor. Born in Texas, she moved to New York and worked in radio and television during the 1950s. She was married to William Black, who was the founder of the Chock full o'Nuts restaurant chain and coffee brand.\n"
+    },
+    {
+      "filename": "2wiki_John_Sturges.md",
+      "content": "# John Sturges\n\nJohn Eliot Sturges( January 3, 1910 – August 18, 1992) was an American film director. His movies include\" Bad Day at Black Rock\"( 1955),\" Gunfight at the O.K. Corral\"( 1957),\" The Magnificent Seven\"( 1960),\" The Great Escape\"( 1963), and\" Ice Station Zebra\"( 1968). In 2013,\" The Magnificent Seven\" was selected for preservation in the United States National Film Registry by the Library of Congress as being\" culturally, historically, or aesthetically significant\". He was not related to director Preston Sturges.\n"
+    },
+    {
+      "filename": "2wiki_John_V__Prince_of_Anhalt_Zerbst.md",
+      "content": "# John V, Prince of Anhalt-Zerbst\n\nJohn V of Anhalt-Zerbst (Dessau, 4 September 1504 – Zerbst, 4 February 1551), was a German prince of the House of Ascania and ruler of the principality of Anhalt-Dessau. From 1544, he assumed rule of the re-created principality of Anhalt-Zerbst. John was the second (but eldest surviving) son of Ernest I, Prince of Anhalt-Dessau, by his wife Margarete, daughter of Henry I, Duke of Münsterberg-Oels, and granddaughter of George of Poděbrady, King of Bohemia.\n"
+    },
+    {
+      "filename": "2wiki_Ken_Burns.md",
+      "content": "# Ken Burns\n\nKenneth Lauren Burns (born 1953) is an American filmmaker, known for his style of using archival footage and photographs in documentary films. His widely known documentary series include \"The Civil War\" (1990), \"Baseball\" (1994), \"Jazz\" (2001), \"The War\" (2007),  (2009), \"Prohibition\" (2011), \"The Roosevelts\" (2014), \"The Vietnam War\" (2017), and \"Country Music\" (2019). He was also executive producer of both \"The West\" (1996, directed by Stephen Ives), and \"Cancer: The Emperor of All Maladies\" (2015, directed by Barak Goodman). Burns' documentaries have earned two Academy Award nominations (for 1981's \"Brooklyn Bridge\" and 1985's \"The Statue of Liberty\") and have won several Emmy Awards, among other honors.\n"
+    },
+    {
+      "filename": "2wiki_Keïta__l_Héritage_du_griot.md",
+      "content": "# Keïta! l'Héritage du griot\n\nKeïta! l'Héritage du griot (English title: \"Keita! Voice of the Griot \") is a 1995 Burkinabé drama film directed by Dani Kouyaté and starring Sotigui Kouyaté.\n"
+    },
+    {
+      "filename": "2wiki_Love_in_Pawn.md",
+      "content": "# Love in Pawn\n\nLove in Pawn is a 1953 British comedy film directed by Charles Saunders and starring Bernard Braden and Barbara Kelly.\n"
+    },
+    {
+      "filename": "2wiki_Luis_Saslavsky.md",
+      "content": "# Luis Saslavsky\n\nLuis Saslavsky( April 21, 1903 – March 20, 1995) was an Argentine film director, screenwriter and film producer, and one of the influential directors in the Cinema of Argentina of the classic era. He was Jewish. Saskavsky was born in Rosario, Santa Fe, Argentina. He directed and wrote over 40 films between 1931 and 1979. He directed films such as Crimen a las tres in 1935 and wrote for films such as Allá en el Norte in 1973. He retired from the industry in 1979. He died in Buenos Aires, aged 91.\n"
+    },
+    {
+      "filename": "2wiki_Markku_Lehmuskallio.md",
+      "content": "# Markku Lehmuskallio\n\nMarkku Lehmuskallio( born 31 December 1938) is a Finnish film director, cinematographer and screenwriter. He has directed 26 films since 1973. His 1980 film\" The Raven's Dance\" was entered into the 30th Berlin International Film Festival, where it won an Honourable Mention.\n"
+    },
+    {
+      "filename": "2wiki_North_Marion_High_School__Oregon.md",
+      "content": "# North Marion High School (Oregon)\n\nNorth Marion High School is a public high school in Aurora, Oregon, United States. The school is part of the North Marion School District with all four schools being located on the same campus. The school draws students from the cities of Aurora, Hubbard, and Donald as well as the communities of Broadacres and Butteville.\n"
+    },
+    {
+      "filename": "2wiki_Once_a_Gentleman.md",
+      "content": "# Once a Gentleman\n\nOnce a Gentleman is a 1930 American comedy film directed by James Cruze and starring Edward Everett Horton, Lois Wilson and Francis X. Bushman. A butler goes on vacation, where he is wrongly supposed to be a wealthy man.\n"
+    },
+    {
+      "filename": "2wiki_Polish_Russian_War__film.md",
+      "content": "# Polish-Russian War (film)\n\nPolish-Russian War (Wojna polsko-ruska) is a 2009 Polish film directed by Xawery Żuławski based on the novel Polish-Russian War under the white-red flag by Dorota Masłowska.\n"
+    },
+    {
+      "filename": "2wiki_Princess_Victoria_Melita_of_Saxe_Coburg_and_Goth.md",
+      "content": "# Princess Victoria Melita of Saxe-Coburg and Gotha\n\nPrincess Victoria Melita of Saxe-Coburg and Gotha , later Grand Duchess Victoria Feodorovna of Russia (25 November 1876 – 2 March 1936) was the third child and second daughter of Alfred, Duke of Saxe-Coburg and Gotha, and Grand Duchess Maria Alexandrovna of Russia. She was a granddaughter of Queen Victoria of the United Kingdom and Emperor Alexander II of Russia. Born a British princess, Victoria spent her early life in England and lived in Malta for three years, where her father was serving in the Royal Navy. In 1889 the family moved to Coburg, where Victoria's father became the reigning duke in 1893. In her teens Victoria fell in love with her maternal first cousin Grand Duke Kirill Vladimirovich of Russia, but the disapprobation of marriage between first cousins of his faith, Orthodox Christianity, discouraged their romance. Bowing to family pressure, Victoria married her paternal first cousin, Ernest Louis, Grand Duke of Hesse and by Rhine in 1894, following the wishes of their grandmother, Queen Victoria. Their marriage was a failure. Victoria scandalized the royal families of Europe when she divorced her husband in 1901. The couple's only child, Princess Elisabeth of Hesse and by Rhine, died of typhoid fever in 1903. Victoria married Grand Duke Kirill Vladimirovich in 1905. They wed without the formal approval of Britain's King Edward VII, required by the Royal Marriages Act 1772, and in defiance of Tsar Nicholas II. In retaliation, the Tsar stripped Kirill of his offices and honours, also initially banishing the couple from Russia. They had two daughters and settled in Paris before being allowed to visit Russia in 1909. In 1910 they moved to Russia, where Nicholas recognized her as Grand Duchess Victoria Feodorovna. After the fall of the Russian monarchy in 1917, they escaped to Finland (then part of the Russian Empire) where she gave birth to her only son. In exile they lived for some years among her relatives in Germany, and from the late 1920s on an estate they bought in Saint-Briac. In 1926, Kirill proclaimed himself emperor in exile and Victoria supported her husband's claims. Victoria died after suffering a stroke while visiting her daughter Maria in Amorbach.\n"
+    },
+    {
+      "filename": "2wiki_Robert_Bresson.md",
+      "content": "# Robert Bresson\n\nRobert Bresson( 25 September 1901 – 18 December 1999) was a French film director. Known for his ascetic approach, Bresson contributed notably to the art of cinema; his non-professional actors, ellipses, and sparse use of scoring have led his works to be regarded as preeminent examples of minimalist film. Bresson is among the most highly regarded French filmmakers of all time. His works\" A Man Escaped\"( 1956),\" Pickpocket\"( 1959) and\" Au hasard Balthazar\"( 1966) were ranked among the 100 greatest films ever made in the 2012\" Sight& Sound\" critics' poll. Other films of his, such as\" Mouchette\"( 1967) and\" L' Argent\"( 1983), also received many votes. Jean- Luc Godard once wrote,\" He is the French cinema, as Dostoevsky is the Russian novel and Mozart is German[\" sic\"] music.\"\n"
+    },
+    {
+      "filename": "2wiki_Ronnie_Rocket.md",
+      "content": "# Ronnie Rocket\n\nRonnie Rocket is an unfinished film project written by David Lynch, who also intended to direct it. Begun after the success of Lynch's 1977 film \"EraserheadRonnie Rocket\" was shelved after Lynch felt he would be unable to find financial backing for the project. He instead sought out an existing script on which to base his next film, settling on what would become 1980's \"The Elephant Man\". \"Ronnie Rocket\" was to feature many of the elements which have since come to be seen as Lynch's hallmarks; including industrial art direction, 1950s popular culture and physical deformity. The script featured a three-foot tall man with control over electricity; Lynch first met Michael J. Anderson when tentatively casting for this role, and later cast him in \"Twin Peaks\" and \"Mulholland Drive\" as a result.\n"
+    },
+    {
+      "filename": "2wiki_Seoul_High_School.md",
+      "content": "# Seoul High School\n\nSeoul High School( Hangul: 서울고등학교) is a public high school located in the heart of Seoul, South Korea.\n"
+    },
+    {
+      "filename": "2wiki_Tangled_Destinies.md",
+      "content": "# Tangled Destinies\n\nTangled Destinies is a 1932 American film directed by Frank R. Strayer. The film is also known as Who Killed Harvey Forbes? in the United Kingdom.\n"
+    },
+    {
+      "filename": "2wiki_The_Daltons__Women.md",
+      "content": "# The Daltons' Women\n\nThe Daltons' Women is a 1950 American film directed by Thomas Carr starring Lash LaRue and Al \"Fuzzy\" St. John. It was the seventh of LaRue's films for Ron Ormond's Western Adventures Productions Inc.. The film was the first to be released by Howco, Ron Ormond's new film company composed of Ormond and drive-in movie owners Joy N. Houck and J. Francis White, and director Thomas Carr's first film in the Lash LaRue series. The film features appearances by several well known stars such as Jack Holt, Tom Tyler and Tom Neal and a lengthier running time of 77 minutes featuring a multitude of musical numbers, juggling, and a lengthy catfight. Though the Women of the title have little to do with the narrative of the film, \"the frontier's first dance hall belles\" were played up in the publicity with the original film trailer giving Lash LaRue last billing. The film was shot at the Iverson Movie Ranch.\n"
+    },
+    {
+      "filename": "2wiki_The_Girl_in_White.md",
+      "content": "# The Girl in White\n\nThe Girl in White is a 1952 film drama directed by John Sturges. It is based on the memoirs of the pioneering female surgeon Emily Dunning Barringer.\n"
+    },
+    {
+      "filename": "2wiki_The_Mask_of_Fu_Manchu.md",
+      "content": "# The Mask of Fu Manchu\n\nThe Mask of Fu Manchu is a 1932 pre-Code adventure film directed by Charles Brabin. It was written by Irene Kuhn, Edgar Allan Woolf and John Willard based on the 1932 novel of the same name by Sax Rohmer. Starring Boris Karloff as Fu Manchu, and featuring Myrna Loy as his depraved daughter, the movie revolves around Fu Manchu's quest for the golden sword and mask of Genghis Khan. Lewis Stone plays his nemesis. Dr. Petrie is absent from this film.\n"
+    },
+    {
+      "filename": "2wiki_The_Raven_s_Dance.md",
+      "content": "# The Raven's Dance\n\nThe Raven's Dance is a 1980 Finnish film directed by Markku Lehmuskallio. It was entered into the 30th Berlin International Film Festival, where it won an Honourable Mention.\n"
+    },
+    {
+      "filename": "2wiki_The_Trial_of_Joan_of_Arc.md",
+      "content": "# The Trial of Joan of Arc\n\nThe Trial of Joan of Arc is a 1962 French historical film directed by Robert Bresson. Joan of Arc is played by Florence Delay. As with Bresson's most renowned films,\" The Trial of Joan of Arc\" stars non-professional performers and is filmed in an extremely spare, restrained style. Bresson's screenplay is drawn from the transcriptions of Joan's trial and rehabilitation. Bresson's\" Joan of Arc\" is often compared with\" The Passion of Joan of Arc\"( 1928) by Carl Theodor Dreyer. Bresson compared that film unfavorably with his own, expressing his dislike of the actors'\" grotesque buffooneries\" in Dreyer's film.\n"
+    },
+    {
+      "filename": "2wiki_The_Working_Class_Goes_to_Heaven.md",
+      "content": "# The Working Class Goes to Heaven\n\nThe Working Class Goes to Heaven( released in the US as Lulu the Tool) is a 1971 political drama film directed by Elio Petri. It depicts a factory worker's realisation of his own condition as a simple\" tool\" in the process of production and, implicitly, his struggle with the trade unions. The film competed at the 1972 Cannes Film Festival, where it tied with\" The Mattei Affair\" for the Grand Prix International du Festival, the festival's highest honour. In Italy, it also won the David di Donatello for Best Film.\n"
+    },
+    {
+      "filename": "2wiki_Thomas_Carr__director.md",
+      "content": "# Thomas Carr (director)\n\nThomas Carr( July 4, 1907 – April 23, 1997) was an American actor and film director of Hollywood movies and television programs. Often billed as\" Tommy Carr\", he later adopted his more formal\" Thomas Carr\" birth name as his billing name.\n"
+    },
+    {
+      "filename": "2wiki_Thomas_Jefferson__film.md",
+      "content": "# Thomas Jefferson (film)\n\nThomas Jefferson is a 1997 two-part American documentary film directed and produced by Ken Burns. It covers the life and times of Thomas Jefferson, the 3rd President of the United States. In the film Jefferson is portrayed as renaissance man. Not only was he a dedicated public servant, but was also a writer, an inventor, and a noted architect. Burns captures both the public and private person.\n"
+    },
+    {
+      "filename": "2wiki_Wearing_Velvet_Slippers_under_a_Golden_Umbrella.md",
+      "content": "# Wearing Velvet Slippers under a Golden Umbrella\n\nWearing Velvet Slippers under a Golden Umbrella (Pronounced as Katipa phanat see shwe htee hsaung) is a 1970 Burmese film directed by Maung Wunna starring Myat Mon, Myat Lay and Thet Naung. The film was Maung Wunna's first feature as director and he also wrote the screenplay, based on the novel of the same name by Maung Thara.\n"
+    },
+    {
+      "filename": "2wiki_William_Black__businessman.md",
+      "content": "# William Black (businessman)\n\nWilliam Black (c. 1902 – March 7, 1983) was an American businessman and philanthropist who founded Chock full o'Nuts. He was known as a considerate employer who provided benefits, such as medical insurance, pension plans and bonuses, for his predominantly African-American employees. He also donated millions of dollars to medical research.\n"
+    },
+    {
+      "filename": "2wiki_Wunna.md",
+      "content": "# Wunna\n\nMaung Wunna  was a two-time Myanmar Motion Picture Academy Awards-winning Burmese director and writer. He came from a family heavily involved in the entertainment industry—his father Thadu was a director and his brother Thu Maung was a prominent singer and actor and Min Lu was a reputed satirist. Maung Wunna died of lung cancer in 2011.\n"
+    },
+    {
+      "filename": "2wiki_Xawery_Żuławski.md",
+      "content": "# Xawery Żuławski\n\nXawery Żuławski (born 22 December 1971 in Warsaw) is a Polish film director. In 1995 he graduated National Film School in Łódź. He is the son of actress Małgorzata Braunek and director Andrzej Żuławski. His second feature \"Wojna polsko-ruska\" (2009), adapted from the controversial best-selling novel by Dorota Masłowska, won First Prize in the New Polish Films competition at the 9th Era New Horizons Film Festival in Wrocław. In 2013, he stated he intends to direct a Polish novel \"Zły\" by Leopold Tyrmand. Żuławski and his wife Maria Strzelecka had 2 children together: son Kaj Żuławski (born 2002) and daughter Jagna Żuławska (born 2009).\n"
+    },
+    {
+      "filename": "2wiki_Ștefan_I__Nenițescu.md",
+      "content": "# Ștefan I. Nenițescu\n\nȘtefan I. Nenițescu (October 8, 1897–October 1979) was a Romanian poet and aesthetician. Born in Bucharest, his parents were the poet Ioan S. Nenițescu and his wife Elena (\"née\" Ștefan). He attended Sapienza University of Rome from 1920, as well as the literature and philosophy department of Bucharest University. At first an assistant professor of aesthetics, he later became an associate professor at Bucharest. He served as press secretary and later economic adviser to the Romanian legation in The Hague. Nenițescu's first publication was a 1915 article about William Shakespeare that appeared in \"Noua revistă română\". His first book of poetry, \"Denii\" (1919), was followed by \"Vrajă\" (1923) and \"Ode italice\" (1925). His single volume of theatre was \"Trei mistere\" (1922). From 1924, he wrote for \"Gândirea\", and was a founding member of Romania's PEN Club. He also contributed poetry and art criticism to \"Convorbiri LiterareIdeea europeanăVremeaUniversul literarViața RomâneascăAdevărul\" and \"Arta plastică\". In 1925, Nenițescu published a treatise, \"Istoria artei ca filosofie a istoriei\". He translated from Benedetto Croce (\"Aesthetic\", 1922) and Niccolò Machiavelli (\"The Mandrake\", 1926). Initially, Nenițescu's poetry was discursive and religious, in line with the \"Gândirist\" current. His verse became progressively more hermetic, as can be seen in the anthology volume \"Ani\" (1973). Including texts published in the 1940s and '50s, it reveals the intellectualized lyric verse of an eminently classical nature.\n"
+    }
+  ],
+  "cases": [
+    {
+      "id": "8813f87c0bdd11eba7f7acde48001122",
+      "query": "Who is the mother of the director of film Polish-Russian War (Film)?",
+      "gold_docs": [
+        "2wiki_Polish_Russian_War__film.md",
+        "2wiki_Xawery_Żuławski.md"
+      ],
+      "expected_answers": [
+        "Małgorzata Braunek"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "61a46987092f11ebbdaeac1f6bf848b6",
+      "query": "Which film came out first, Blind Shaft or The Mask Of Fu Manchu?",
+      "gold_docs": [
+        "2wiki_Blind_Shaft.md",
+        "2wiki_The_Mask_of_Fu_Manchu.md"
+      ],
+      "expected_answers": [
+        "The Mask Of Fu Manchu"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "e2a3bf2a0bdd11eba7f7acde48001122",
+      "query": "When did John V, Prince Of Anhalt-Zerbst's father die?",
+      "gold_docs": [
+        "2wiki_John_V__Prince_of_Anhalt_Zerbst.md",
+        "2wiki_Ernest_I__Prince_of_Anhalt_Dessau.md"
+      ],
+      "expected_answers": [
+        "12 June 1516"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "0cd3bdea0bde11eba7f7acde48001122",
+      "query": "What is the award that the director of film Wearing Velvet Slippers Under A Golden Umbrella won?",
+      "gold_docs": [
+        "2wiki_Wunna.md",
+        "2wiki_Wearing_Velvet_Slippers_under_a_Golden_Umbrella.md"
+      ],
+      "expected_answers": [
+        "Myanmar Motion Picture Academy Awards"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "f9dcb4a60bda11eba7f7acde48001122",
+      "query": "Where was the director of film Ronnie Rocket born?",
+      "gold_docs": [
+        "2wiki_David_Lynch.md",
+        "2wiki_Ronnie_Rocket.md"
+      ],
+      "expected_answers": [
+        "Missoula, Montana"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "8981e1ce0bb011ebab90acde48001122",
+      "query": "Who is Charles Bretagne Marie De La Trémoille's paternal grandfather?",
+      "gold_docs": [
+        "2wiki_Charles_Bretagne_Marie_de_La_Trémoille.md",
+        "2wiki_Jean_Bretagne_Charles_de_La_Trémoille.md"
+      ],
+      "expected_answers": [
+        "Charles Armand René de La Trémoille"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "019bed300bde11eba7f7acde48001122",
+      "query": "Where was the father of Ștefan I. Nenițescu born?",
+      "gold_docs": [
+        "2wiki_Ioan_S__Nenițescu.md",
+        "2wiki_Ștefan_I__Nenițescu.md"
+      ],
+      "expected_answers": [
+        "Galați"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "a7b9672009c311ebbdb0ac1f6bf848b6",
+      "query": "Are North Marion High School (Oregon) and Seoul High School both located in the same country?",
+      "gold_docs": [
+        "2wiki_Seoul_High_School.md",
+        "2wiki_North_Marion_High_School__Oregon.md"
+      ],
+      "expected_answers": [
+        "no"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "298f23b8088a11ebbd6eac1f6bf848b6",
+      "query": "Which film has the director who was born later, El Extraño Viaje or Love In Pawn?",
+      "gold_docs": [
+        "2wiki_El_extraño_viaje.md",
+        "2wiki_Love_in_Pawn.md",
+        "2wiki_Fernando_Fernán_Gómez.md",
+        "2wiki_Charles_Saunders__director.md"
+      ],
+      "expected_answers": [
+        "El Extraño Viaje"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "2ec440560bb011ebab90acde48001122",
+      "query": "Who is the maternal grandfather of Antiochus X Eusebes?",
+      "gold_docs": [
+        "2wiki_Antiochus_X_Eusebes.md",
+        "2wiki_Cleopatra_IV_of_Egypt.md"
+      ],
+      "expected_answers": [
+        "Ptolemy IX Lathyros"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "05f8a691087b11ebbd67ac1f6bf848b6",
+      "query": "Which film has the director died first, Crimen A Las Tres or The Working Class Goes To Heaven?",
+      "gold_docs": [
+        "2wiki_Crimen_a_las_tres.md",
+        "2wiki_Luis_Saslavsky.md",
+        "2wiki_The_Working_Class_Goes_to_Heaven.md",
+        "2wiki_Elio_Petri.md"
+      ],
+      "expected_answers": [
+        "The Working Class Goes To Heaven"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "645c9a5a08c311ebbd8dac1f6bf848b6",
+      "query": "Which film has the director born first, Once A Gentleman or The Girl In White?",
+      "gold_docs": [
+        "2wiki_Once_a_Gentleman.md",
+        "2wiki_James_Cruze.md",
+        "2wiki_John_Sturges.md",
+        "2wiki_The_Girl_in_White.md"
+      ],
+      "expected_answers": [
+        "Once A Gentleman"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "5bec3cd408a711ebbd7fac1f6bf848b6",
+      "query": "Which film has the director who died earlier, Il Seduttore or The Trial Of Joan Of Arc?",
+      "gold_docs": [
+        "2wiki_Franco_Rossi__director.md",
+        "2wiki_Il_seduttore.md",
+        "2wiki_The_Trial_of_Joan_of_Arc.md",
+        "2wiki_Robert_Bresson.md"
+      ],
+      "expected_answers": [
+        "The Trial Of Joan Of Arc"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "464cfa460bd911eba7f7acde48001122",
+      "query": "Where was the director of film Thomas Jefferson (Film) born?",
+      "gold_docs": [
+        "2wiki_Ken_Burns.md",
+        "2wiki_Thomas_Jefferson__film.md"
+      ],
+      "expected_answers": [
+        "Brooklyn"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "c05e16a40bdd11eba7f7acde48001122",
+      "query": "Why did Grand Duke Kirill Vladimirovich Of Russia's wife die?",
+      "gold_docs": [
+        "2wiki_Princess_Victoria_Melita_of_Saxe_Coburg_and_Goth.md",
+        "2wiki_Grand_Duke_Kirill_Vladimirovich_of_Russia.md"
+      ],
+      "expected_answers": [
+        "stroke"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "2935f1640bda11eba7f7acde48001122",
+      "query": "Where was the place of death of the director of film Beat Girl?",
+      "gold_docs": [
+        "2wiki_Beat_Girl.md",
+        "2wiki_Edmond_T__Gréville.md"
+      ],
+      "expected_answers": [
+        "Nice"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "ada1b358085211ebbd58ac1f6bf848b6",
+      "query": "Who died first, Fleetwood Sheppard or George William Whitaker?",
+      "gold_docs": [
+        "2wiki_George_William_Whitaker.md",
+        "2wiki_Fleetwood_Sheppard.md"
+      ],
+      "expected_answers": [
+        "Fleetwood Sheppard"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "3f857208086c11ebbd61ac1f6bf848b6",
+      "query": "Which film has the director born first, The Raven'S Dance or Keïta! L'Héritage Du Griot?",
+      "gold_docs": [
+        "2wiki_Dani_Kouyaté.md",
+        "2wiki_Markku_Lehmuskallio.md",
+        "2wiki_The_Raven_s_Dance.md",
+        "2wiki_Keïta__l_Héritage_du_griot.md"
+      ],
+      "expected_answers": [
+        "The Raven'S Dance"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "dfe93efe0bdd11eba7f7acde48001122",
+      "query": "When did Jean Martin (Singer)'s husband die?",
+      "gold_docs": [
+        "2wiki_William_Black__businessman.md",
+        "2wiki_Jean_Martin__singer.md"
+      ],
+      "expected_answers": [
+        "1983"
+      ],
+      "answerable": true
+    },
+    {
+      "id": "1d890623088711ebbd6dac1f6bf848b6",
+      "query": "Which film has the director who died earlier, Tangled Destinies or The Daltons' Women?",
+      "gold_docs": [
+        "2wiki_Frank_R__Strayer.md",
+        "2wiki_Tangled_Destinies.md",
+        "2wiki_Thomas_Carr__director.md",
+        "2wiki_The_Daltons__Women.md"
+      ],
+      "expected_answers": [
+        "Tangled Destinies"
+      ],
+      "answerable": true
+    }
+  ]
+}
