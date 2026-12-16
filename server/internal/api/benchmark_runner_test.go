@@ -21,6 +21,15 @@ func TestBenchmarkScorerParity(t *testing.T) {
 	if benchIsLeadingRefusal("That was not the case according to page 4.") {
 		t.Fatal("'was not the case' must not be misclassified as leading refusal")
 	}
+	if benchIsLeadingRefusal("**No** — the knowledge base does not support them being in the same neighborhood; they are in two different districts.") {
+		t.Fatal("valid factual 'No' answer must not be misclassified as leading refusal")
+	}
+	if !benchIsLeadingRefusal("The knowledge base does not support this premise: the survey did not record that figure.") {
+		t.Fatal("explicit premise-rejection must still be detected as leading refusal")
+	}
+	if !benchIsRefusalReply("The knowledge base does not support this premise.") {
+		t.Fatal("expected premise-rejection refusal reply detection")
+	}
 	if !benchIsRefusalReply("知识库中未找到相关信息，无法回答该问题。") {
 		t.Fatal("expected Chinese refusal reply detection")
 	}
