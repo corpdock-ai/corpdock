@@ -997,15 +997,15 @@ func (s *Server) runSingleBenchmarkSuite(
 	}
 
 	type evalCaseResult struct {
-		result          map[string]any
-		latency         int64
-		answerable      bool
-		rank            int
-		passed          bool
-		answerHit       bool
-		citationHit     bool
-		refusal         bool
-		refusalOK       bool
+		result      map[string]any
+		latency     int64
+		answerable  bool
+		rank        int
+		passed      bool
+		answerHit   bool
+		citationHit bool
+		refusal     bool
+		refusalOK   bool
 	}
 	evalOne := func(c benchmarkDatasetCase) evalCaseResult {
 		answerable := true
@@ -1418,8 +1418,8 @@ func benchStreamChat(ctx context.Context, client *http.Client, baseURL, authHead
 		reply := strings.TrimSpace(strings.Join(msgs, "\n"))
 		lat := time.Since(t0).Milliseconds()
 		errStr := strings.Join(errs, "; ")
-		if len(errStr) > 240 {
-			errStr = errStr[:240]
+		if rs := []rune(errStr); len(rs) > 240 {
+			errStr = string(rs[:240])
 		}
 		if reply != "" || attempt == 1 || ctx.Err() != nil {
 			return reply, citsCnt, errStr, lat

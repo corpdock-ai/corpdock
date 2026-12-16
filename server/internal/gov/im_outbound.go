@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -332,6 +333,11 @@ func DeliverIMWebhook(ctx context.Context, platform, webhookURL, signSecret stri
 // BroadcastIMNotification pushes a structured alert/approval card concurrently to every IM channel
 // (Feishu / DingTalk / WeCom) that has an encrypted outbound group robot webhook configured.
 func BroadcastIMNotification(ctx context.Context, store *db.Store, vault *crypto.Vault, msg IMOutboundMessage) []IMOutboundResult {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[im_outbound] panic recovered in BroadcastIMNotification: %v", r)
+		}
+	}()
 	if store == nil || store.Pool == nil {
 		return nil
 	}
@@ -383,6 +389,11 @@ func BroadcastIMNotification(ctx context.Context, store *db.Store, vault *crypto
 		wg.Add(1)
 		go func(idx int, tgt target) {
 			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("[im_outbound] panic recovered delivering to %s: %v", tgt.plat, r)
+				}
+			}()
 			results[idx] = DeliverIMWebhook(qCtx, tgt.plat, tgt.url, tgt.sign, msg, false)
 		}(i, t)
 	}
@@ -393,6 +404,11 @@ func BroadcastIMNotification(ctx context.Context, store *db.Store, vault *crypto
 // DeliverIMNotificationToPlatform sends an outbound card strictly to the single specified IM platform
 // (e.g. async replies for Feishu only go to Feishu, never leaking across DingTalk/WeCom groups).
 func DeliverIMNotificationToPlatform(ctx context.Context, store *db.Store, vault *crypto.Vault, platform string, msg IMOutboundMessage) *IMOutboundResult {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("[im_outbound] panic recovered in DeliverIMNotificationToPlatform(%s): %v", platform, r)
+		}
+	}()
 	if store == nil || store.Pool == nil {
 		return nil
 	}

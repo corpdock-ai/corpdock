@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -724,11 +725,21 @@ func (s *Server) handleOpenAIChatCompletions(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// Audit invocation asynchronously under the bound enterprise user
-	go s.audit(context.Background(), r.WithContext(context.WithValue(context.Background(), principalCtxKey{}, authKey.Principal)),
-		"openai_gateway_chat", "api_key", authKey.ID, map[string]any{
-			"key_prefix": authKey.KeyPrefix, "model": modelLabel, "stream": body.Stream, "session_id": sessionID,
-		})
+	// Audit invocation asynchronously under the bound enterprise user with a cloned request & bounded timeout
+	auditReq := r.Clone(context.WithValue(context.Background(), principalCtxKey{}, authKey.Principal))
+	go func(reqCopy *http.Request, keyID, keyPrefix, mLabel string, isStream bool, sid string) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[openai-gateway] panic recovered in async audit: %v", rec)
+			}
+		}()
+		auditCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		s.audit(auditCtx, reqCopy,
+			"openai_gateway_chat", "api_key", keyID, map[string]any{
+				"key_prefix": keyPrefix, "model": mLabel, "stream": isStream, "session_id": sid,
+			})
+	}(auditReq, authKey.ID, authKey.KeyPrefix, modelLabel, body.Stream, sessionID)
 
 	if body.Stream {
 		w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
