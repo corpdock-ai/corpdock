@@ -4,6 +4,7 @@ import { CheckCircleOutlined, ClockCircleOutlined } from '@ant-design/icons'
 import { Activity, Check, Copy, Cpu, Database, Download, Gauge, RefreshCw, ShieldCheck, Zap } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { apiJSON, downloadWithAuth } from '../lib/api'
+import { copyTextReliable } from '../lib/clipboard'
 import { evaluateTelemetryHealth, formatHitRatePct, formatUptimeZh } from '../lib/telemetryFormat'
 import {
   buildReadinessBriefMarkdown,
@@ -248,11 +249,13 @@ export default function SystemTelemetryPanel({ onNavigateSection, appVersion }: 
               <Button
                 size="small"
                 icon={copiedBrief ? <Check className="h-3.5 w-3.5 text-[#0D9468]" /> : <Copy className="h-3.5 w-3.5" />}
-                onClick={() => {
+                onClick={async () => {
                   const md = buildReadinessBriefMarkdown(readiness, appVersion || '0.1.214')
-                  navigator.clipboard?.writeText(md).catch(() => {})
-                  setCopiedBrief(true)
-                  setTimeout(() => setCopiedBrief(false), 1800)
+                  const ok = await copyTextReliable(md)
+                  if (ok) {
+                    setCopiedBrief(true)
+                    setTimeout(() => setCopiedBrief(false), 1800)
+                  }
                 }}
               >
                 {copiedBrief ? '已复制简报' : '复制就绪简报'}

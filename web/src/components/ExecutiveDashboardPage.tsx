@@ -233,7 +233,7 @@ export default function ExecutiveDashboardPage({
     }
   }
 
-  async function loadAll() {
+  async function loadAll(manual = false) {
     setLoading(true)
     try {
       const [sumRes, gapRes, chRes] = await Promise.all([
@@ -246,6 +246,7 @@ export default function ExecutiveDashboardPage({
       setChannelsConfigured(
         (chRes.items || []).filter((c: any) => c.enabled || c.configured || c.outbound_webhook_configured).length,
       )
+      if (manual) notify('已刷新最新经营与采用率数据')
     } catch (e: any) {
       notify('加载经营数据失败：' + (e?.message || '请检查管理员权限'), 'error')
     } finally {
@@ -341,6 +342,7 @@ export default function ExecutiveDashboardPage({
     a.download = `corpdock-dept-reconciliation-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(url)
+    message.success('已导出部门 AI 成本对账 CSV')
   }
 
   const sav = data?.savings
@@ -420,7 +422,7 @@ export default function ExecutiveDashboardPage({
             </Button>
             <Button
               icon={<ReloadOutlined spin={loading} />}
-              onClick={loadAll}
+              onClick={() => loadAll(true)}
             >
               刷新数据
             </Button>

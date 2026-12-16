@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { Alert, Button, Modal, Space, Spin, Tooltip } from 'antd'
 import { Check, Code2, Copy, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { copyTextReliable } from '../lib/clipboard'
 
 let mermaidPromise: Promise<typeof import('mermaid')['default']> | null = null
 
@@ -73,10 +74,12 @@ export default function MermaidDiagram({ chart }: Props) {
     }
   }, [chart, reactId])
 
-  function copyCode() {
-    navigator.clipboard?.writeText(chart).catch(() => {})
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
+  async function copyCode() {
+    const ok = await copyTextReliable(chart)
+    if (ok) {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    }
   }
 
   return (

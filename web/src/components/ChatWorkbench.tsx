@@ -347,6 +347,7 @@ export default function ChatWorkbench({
       a.download = `corpdock-${activeSessionId || 'chat'}.json`
       a.click()
       URL.revokeObjectURL(url)
+      message.success('已导出对话 JSON 文件')
       return
     }
     const lines: string[] = [
@@ -369,6 +370,7 @@ export default function ChatWorkbench({
     a.download = `corpdock-${activeSessionId || 'chat'}.md`
     a.click()
     URL.revokeObjectURL(url)
+    message.success('已导出对话 Markdown 文件')
   }
 
   function exportPrintableHTML() {
@@ -421,6 +423,7 @@ export default function ChatWorkbench({
     a.download = `corpdock-report-${activeSessionId || new Date().toISOString().slice(0, 10)}.html`
     a.click()
     URL.revokeObjectURL(url)
+    message.success('已导出可打印 HTML 对话报告')
   }
 
   const chatSearchResult = filterSessionEventsByQuery(events, showChatSearch ? chatSearchQuery : '')
@@ -435,6 +438,7 @@ export default function ChatWorkbench({
           <span className="text-xs font-semibold text-[#18181B]">历史对话</span>
           <div className="flex items-center gap-1">
             <button
+              type="button"
               onClick={() => loadSessions()}
               className="rounded-md p-1 text-[#8E95A2] hover:bg-black/[0.04] hover:text-[#18181B]"
               title="刷新"
@@ -442,6 +446,7 @@ export default function ChatWorkbench({
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
             <button
+              type="button"
               onClick={startNewSession}
               className="inline-flex items-center gap-1 rounded-lg bg-[#0D9468] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#0A7C57]"
             >
@@ -533,6 +538,7 @@ export default function ChatWorkbench({
                     {renamingSid !== s.id && (
                       <div className="hidden shrink-0 items-center gap-0.5 group-hover:flex">
                         <button
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation()
                             setRenamingSid(s.id)
@@ -544,6 +550,7 @@ export default function ChatWorkbench({
                           <Pencil className="h-3 w-3" />
                         </button>
                         <button
+                          type="button"
                           onClick={(e) => togglePin(e, s)}
                           title={s.pinned ? '取消置顶' : '置顶会话'}
                           className="rounded p-1 hover:bg-white/80"
@@ -551,6 +558,7 @@ export default function ChatWorkbench({
                           <Pin className={`h-3 w-3 ${s.pinned ? 'text-amber-500' : 'text-[#86909C]'}`} />
                         </button>
                         <button
+                          type="button"
                           onClick={(e) => deleteSession(e, s)}
                           title="删除会话"
                           className="rounded p-1 text-rose-500 hover:bg-white/80"

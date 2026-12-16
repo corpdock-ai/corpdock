@@ -628,6 +628,7 @@ export default function EnterprisePage({ section, agents, models, departments, o
     a.download = 'corpdock-roster-template.csv'
     a.click()
     URL.revokeObjectURL(url)
+    notify('已下载企业员工名册 CSV 模板')
   }
 
   async function submitRosterCSV() {

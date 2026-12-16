@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Input, Modal, Segmented, Select, Tag, Tooltip } from 'antd'
 import { Think, Welcome } from '@ant-design/x'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
+import { copyTextReliable } from '../lib/clipboard'
 import DocumentPreviewDrawer from './DocumentPreviewDrawer'
 import ArtifactFileIcon, {
   getFileCategoryLabel,
@@ -3864,9 +3865,13 @@ export default function AgentChatPanel({
                         <span className="text-[10.5px] text-[#8E95A2]">实时执行步骤清单</span>
                         <button
                           type="button"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(formatTodoPlanMarkdown(plan.items)).catch(() => {})
-                            showToast('已复制任务清单 Markdown（可直接粘贴到飞书/钉钉/团队文档）')
+                          onClick={async () => {
+                            const ok = await copyTextReliable(formatTodoPlanMarkdown(plan.items))
+                            showToast(
+                              ok
+                                ? '已复制任务清单 Markdown（可直接粘贴到飞书/钉钉/团队文档）'
+                                : '浏览器拒绝剪贴板写入，请手动选中复制',
+                            )
                           }}
                           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10.5px] font-medium text-[#0B7A56] hover:bg-[#EEF7F3]"
                         >
@@ -4128,7 +4133,9 @@ export default function AgentChatPanel({
                                             await apiJSON(`/api/v1/prompt-presets/${tp.id}`, { method: 'DELETE' })
                                             setTeamPresets((prev) => prev.filter((x) => x.id !== tp.id))
                                             showToast(`已删除模板「${tp.title}」`)
-                                          } catch {}
+                                          } catch (e: any) {
+                                            showToast(`删除模板失败：${e?.message || '请稍后重试'}`)
+                                          }
                                         }}
                                         className="rounded p-0.5 text-[#8E95A2] hover:bg-white hover:text-rose-600"
                                       >
@@ -4404,7 +4411,9 @@ export default function AgentChatPanel({
                         setActivePinnedRule('')
                         showToast('已清空本会话固定规则')
                         onCompleted?.()
-                      } catch {}
+                      } catch (e: any) {
+                        showToast(`清空固定规则失败：${e?.message || '请稍后重试'}`)
+                      }
                     }}
                     className="rounded px-1.5 py-0.5 text-[11px] text-[#71717A] hover:bg-black/[0.05] hover:text-rose-600"
                   >

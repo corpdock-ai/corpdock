@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   App,
@@ -973,7 +974,10 @@ export default function AssetsPage({
             <Button
               loading={loading}
               icon={<RefreshCw className="h-3.5 w-3.5" />}
-              onClick={() => refreshAll()}
+              onClick={async () => {
+                await refreshAll()
+                message.success('文件列表与沙箱状态已刷新')
+              }}
             >
               刷新
             </Button>
@@ -1972,10 +1976,14 @@ export default function AssetsPage({
                         <Copy className="h-3.5 w-3.5" />
                       )
                     }
-                    onClick={() => {
-                      navigator.clipboard?.writeText(previewHtmlContent).catch(() => {})
-                      setPreviewCopied(true)
-                      setTimeout(() => setPreviewCopied(false), 1800)
+                    onClick={async () => {
+                      const ok = await copyTextReliable(previewHtmlContent)
+                      if (ok) {
+                        setPreviewCopied(true)
+                        setTimeout(() => setPreviewCopied(false), 1800)
+                      } else {
+                        message.error('复制失败：浏览器限制了剪贴板权限')
+                      }
                     }}
                   >
                     {previewCopied ? '已复制' : '复制源码'}

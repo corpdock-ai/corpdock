@@ -237,6 +237,7 @@ export function BenchmarkHistoryPanel() {
     a.download = `corpdock-benchmark-compare-${Date.now()}.md`
     a.click()
     URL.revokeObjectURL(url)
+    message.success('已导出基准对比 Markdown 报告')
   }
 
   async function loadBatchJobs() {
@@ -258,7 +259,7 @@ export function BenchmarkHistoryPanel() {
     }
   }
 
-  async function loadAll() {
+  async function loadAll(manual = false) {
     setLoading(true)
     try {
       const [sumRes, runsRes, suitesRes, jobsRes] = await Promise.all([
@@ -296,8 +297,14 @@ export function BenchmarkHistoryPanel() {
           setTargetKey(uniqLabels[0])
         }
       }
+      if (manual) {
+        message.success(`已刷新 ${list.length} 条评测记录与 ${(suitesRes.suites || []).length} 套评测集`)
+      }
     } catch (e: any) {
       setSuitesWarning(e?.message || '加载系统基准评测数据失败，请确认管理员权限或稍后刷新重试')
+      if (manual) {
+        message.error(e?.message || '刷新评测数据失败')
+      }
     } finally {
       setLoading(false)
     }
@@ -733,7 +740,7 @@ export function BenchmarkHistoryPanel() {
         }
         extra={
           <Space size={8}>
-            <Button size="small" icon={<RefreshCw className="h-3.5 w-3.5" />} loading={loading} onClick={loadAll}>
+            <Button size="small" icon={<RefreshCw className="h-3.5 w-3.5" />} loading={loading} onClick={() => loadAll(true)}>
               刷新全部
             </Button>
             <Button

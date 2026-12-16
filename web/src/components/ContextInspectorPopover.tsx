@@ -17,6 +17,7 @@ import {
   UnlockOutlined,
 } from '@ant-design/icons'
 import { apiJSON } from '../lib/api'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   SessionContextStatsData,
   classifyContextHealth,
@@ -430,10 +431,12 @@ export default function ContextInspectorPopover({
             <Button
               size="small"
               icon={copiedSummary ? <CheckOutlined /> : <CopyOutlined />}
-              onClick={() => {
-                navigator.clipboard?.writeText(stats.latest_summary || '').catch(() => {})
-                setCopiedSummary(true)
-                setTimeout(() => setCopiedSummary(false), 1800)
+              onClick={async () => {
+                const ok = await copyTextReliable(stats.latest_summary || '')
+                if (ok) {
+                  setCopiedSummary(true)
+                  setTimeout(() => setCopiedSummary(false), 1800)
+                }
               }}
             >
               {copiedSummary ? '已复制' : '复制'}

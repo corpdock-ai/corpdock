@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Badge,
@@ -373,13 +374,20 @@ export default function TracesPage({
     a.download = `corpdock-traces-${new Date().toISOString().slice(0, 10)}.csv`
     a.click()
     URL.revokeObjectURL(url)
+    messageApi.success(`已导出 ${filteredTraces.length} 条对话追踪记录 CSV`)
   }
 
-  function copyText(key: string, text: string) {
-    navigator.clipboard.writeText(text)
+  async function copyText(key: string, text: string) {
+    const ok = await copyTextReliable(text)
+    if (!ok) {
+      messageApi.error('复制失败：浏览器限制了剪贴板权限')
+      return
+    }
     setCopiedKey(key)
     if (key === 'diag_json') {
       messageApi.success('已复制完整诊断 JSON 到剪贴板')
+    } else {
+      messageApi.success('已复制到剪贴板')
     }
     setTimeout(() => setCopiedKey(''), 1500)
   }
@@ -441,7 +449,10 @@ export default function TracesPage({
                   a.download = `corpdock-debug-${detail.session_id}.json`
                   a.click()
                   URL.revokeObjectURL(url)
-                } catch {}
+                  messageApi.success('已下载零密钥会话诊断包 (.json)')
+                } catch (e: any) {
+                  messageApi.error(`下载诊断包失败：${e?.message || '请稍后重试'}`)
+                }
               },
             },
           ]
@@ -458,6 +469,7 @@ export default function TracesPage({
           a.download = `corpdock-trace-${detail.id}.json`
           a.click()
           URL.revokeObjectURL(url)
+          messageApi.success('已导出 Trace 原始 JSON')
         },
       },
     ]

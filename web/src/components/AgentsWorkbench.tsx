@@ -2804,6 +2804,7 @@ export default function AgentsWorkbench({
                       a.download = `corpdock-agent-${selectedAgent.slug || selectedAgent.id}-${monitorRange}.csv`
                       a.click()
                       URL.revokeObjectURL(url)
+                      flash(`已导出「${selectedAgent.name}」监控明细 CSV`)
                     }}
                   >
                     导出 CSV

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Button,
@@ -169,11 +170,15 @@ export default function DocumentPreviewDrawer({
   const headings = Array.isArray(doc?.headings) ? doc!.headings : []
   const images = Array.isArray(doc?.images) ? doc!.images : []
 
-  function copyMarkdown() {
+  async function copyMarkdown() {
     if (!doc?.raw_markdown) return
-    navigator.clipboard?.writeText(doc.raw_markdown)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
+    const ok = await copyTextReliable(doc.raw_markdown)
+    if (ok) {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } else {
+      setEditNotice('复制失败：请检查浏览器剪贴板权限')
+    }
   }
 
   function exportMarkdown() {
@@ -186,6 +191,7 @@ export default function DocumentPreviewDrawer({
     a.download = `${base}.md`
     a.click()
     URL.revokeObjectURL(url)
+    setEditNotice(`已导出 ${base}.md`)
   }
 
   async function handleRefreshUrl() {

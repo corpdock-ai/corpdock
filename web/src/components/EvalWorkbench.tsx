@@ -337,6 +337,7 @@ export default function EvalWorkbench() {
     a.download = `corpdock-eval-${run.id}.json`
     a.click()
     URL.revokeObjectURL(u)
+    notify(`已导出评测报告 corpdock-eval-${run.id}.json`)
   }
 
   function exportRunCSV(run: EvalRun) {
@@ -370,6 +371,7 @@ export default function EvalWorkbench() {
     a.download = `corpdock-eval-${run.id}.csv`
     a.click()
     URL.revokeObjectURL(u)
+    notify(`已导出评测明细 CSV（${(run.results || []).length} 条用例）`)
   }
 
   function exportSuiteJSON(suite: EvalSuite) {

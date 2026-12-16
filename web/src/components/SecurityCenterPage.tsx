@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
   Button,
@@ -516,9 +517,13 @@ export default function SecurityCenterPage() {
                     <Button
                       size="small"
                       icon={<CopyOutlined />}
-                      onClick={() => {
-                        navigator.clipboard?.writeText(currentPolicyMarkdown()).catch(() => {})
-                        notify('企业 AI 使用管理制度（Markdown）已复制')
+                      onClick={async () => {
+                        const ok = await copyTextReliable(currentPolicyMarkdown())
+                        notify(
+                          ok
+                            ? '企业 AI 使用管理制度（Markdown）已复制'
+                            : '复制失败：请检查浏览器剪贴板权限或直接下载文件',
+                        )
                       }}
                     >
                       复制 Markdown
