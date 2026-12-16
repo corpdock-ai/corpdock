@@ -430,39 +430,47 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
 
   async function runBatch(action: 'enable' | 'disable' | 'scope') {
     if (selectedIds.length === 0) return
-    const res = await apiJSON<{ succeeded: string[]; failed: Array<{ id: string; name?: string; reason: string }> }>(
-      '/api/v1/skills/batch',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          action,
-          skill_ids: selectedIds,
-          allowed_dept_ids: action === 'scope' ? batchDepts : undefined,
-        }),
-      },
-    )
-    setShowBatchScope(false)
-    if (res.failed.length > 0) {
-      setSelectedIds(res.failed.map((f) => f.id))
-      notify(`成功 ${res.succeeded.length} 项，失败 ${res.failed.length} 项（已保留失败勾选）`)
-    } else {
-      setSelectedIds([])
-      notify(`批量操作完成（共 ${res.succeeded.length} 项）`)
+    try {
+      const res = await apiJSON<{ succeeded: string[]; failed: Array<{ id: string; name?: string; reason: string }> }>(
+        '/api/v1/skills/batch',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            action,
+            skill_ids: selectedIds,
+            allowed_dept_ids: action === 'scope' ? batchDepts : undefined,
+          }),
+        },
+      )
+      setShowBatchScope(false)
+      if (res.failed.length > 0) {
+        setSelectedIds(res.failed.map((f) => f.id))
+        notify(`成功 ${res.succeeded.length} 项，失败 ${res.failed.length} 项（已保留失败勾选）`)
+      } else {
+        setSelectedIds([])
+        notify(`批量操作完成（共 ${res.succeeded.length} 项）`)
+      }
+      await loadAll()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify(`批量操作失败：${e?.message || '请检查管理员权限'}`)
     }
-    await loadAll()
-    onReloadGlobal()
   }
 
   async function overrideRisk(sk: SkillItem) {
-    await apiJSON(`/api/v1/skills/${sk.id}/override-risk`, {
-      method: 'POST',
-      body: JSON.stringify({ reason: overrideReason.trim() || '超管复核确认业务必需，特批放行' }),
-    })
-    setScanModalSkill(null)
-    setOverrideReason('')
-    notify('已确认风险特批放行并写入企业安全审计日志')
-    await loadAll()
-    onReloadGlobal()
+    try {
+      await apiJSON(`/api/v1/skills/${sk.id}/override-risk`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: overrideReason.trim() || '超管复核确认业务必需，特批放行' }),
+      })
+      setScanModalSkill(null)
+      setOverrideReason('')
+      notify('已确认风险特批放行并写入企业安全审计日志')
+      await loadAll()
+      onReloadGlobal()
+    } catch (e: any) {
+      notify(`特批放行失败：${e?.message || '仅企业超管可执行'}`)
+    }
   }
 
   async function toggleFeatured(sk: SkillItem) {

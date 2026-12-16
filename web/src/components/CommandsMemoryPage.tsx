@@ -197,9 +197,13 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
 
   async function deleteCmd(cmd: CustomCommandItem) {
     if (!confirm(`确认删除指令 /${cmd.name}？`)) return
-    await apiJSON(`/api/v1/commands/${cmd.id}`, { method: 'DELETE' })
-    notify('指令已删除')
-    loadAll()
+    try {
+      await apiJSON(`/api/v1/commands/${cmd.id}`, { method: 'DELETE' })
+      notify('指令已删除')
+      loadAll()
+    } catch (e: any) {
+      notify(`删除指令失败：${e?.message || '请检查权限'}`)
+    }
   }
 
   // ---- Memory Actions ----
@@ -243,17 +247,26 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
   }
 
   async function updateMemStatus(m: UserMemoryItem, status: string) {
-    await apiJSON(`/api/v1/memories/${m.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ status }),
-    })
-    loadAll()
+    try {
+      await apiJSON(`/api/v1/memories/${m.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status }),
+      })
+      notify(status === 'active' ? '已启用该记忆条目' : '已停用该记忆条目')
+      loadAll()
+    } catch (e: any) {
+      notify(`更新记忆状态失败：${e?.message || '请稍后重试'}`)
+    }
   }
 
   async function deleteMem(m: UserMemoryItem) {
-    await apiJSON(`/api/v1/memories/${m.id}`, { method: 'DELETE' })
-    notify('记忆条目已移除')
-    loadAll()
+    try {
+      await apiJSON(`/api/v1/memories/${m.id}`, { method: 'DELETE' })
+      notify('记忆条目已移除')
+      loadAll()
+    } catch (e: any) {
+      notify(`删除记忆失败：${e?.message || '请稍后重试'}`)
+    }
   }
 
   async function handleImportMemories() {

@@ -352,31 +352,50 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
   }
 
   async function handleDeleteEntity(id: string) {
-    await apiJSON(`/api/v1/knowledge-bases/${kbId}/graph/entities/${id}`, { method: 'DELETE' })
-    setSelectedEntity('')
-    onNotify('已删除实体及关联边')
-    loadGraph()
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${kbId}/graph/entities/${id}`, { method: 'DELETE' })
+      setSelectedEntity('')
+      onNotify('已删除实体及关联边')
+      loadGraph()
+    } catch (e: any) {
+      onNotify(`删除实体失败：${e?.message || '请检查权限'}`)
+    }
   }
 
   async function handleDeleteRelation(id: string) {
-    await apiJSON(`/api/v1/knowledge-bases/${kbId}/graph/relations/${id}`, { method: 'DELETE' })
-    onNotify('已删除三元组关系')
-    loadGraph()
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${kbId}/graph/relations/${id}`, { method: 'DELETE' })
+      onNotify('已删除三元组关系')
+      loadGraph()
+    } catch (e: any) {
+      onNotify(`删除关系失败：${e?.message || '请检查权限'}`)
+    }
   }
 
   async function saveLightRAG() {
-    await apiJSON('/api/v1/graph/plugins', { method: 'PUT', body: JSON.stringify(lrCfg) })
-    onNotify('知识图谱与 LightRAG 插件配置已保存')
-    loadGraphPlugins()
+    try {
+      await apiJSON('/api/v1/graph/plugins', { method: 'PUT', body: JSON.stringify(lrCfg) })
+      onNotify('知识图谱与 LightRAG 插件配置已保存')
+      loadGraphPlugins()
+    } catch (e: any) {
+      onNotify(`保存图谱配置失败：${e?.message || '仅超管可修改'}`)
+    }
   }
 
   async function testLightRAG() {
     setLrTestMsg('探测中...')
-    const res = await apiJSON<{ ok: boolean; latency_ms?: number; error?: string }>('/api/v1/graph/lightrag/test', {
-      method: 'POST',
-      body: JSON.stringify({ base_url: lrCfg.lightrag_base_url, api_key: lrCfg.lightrag_api_key }),
-    })
-    setLrTestMsg(res.ok ? `连接成功 (${res.latency_ms}ms)` : `连接失败：${res.error}`)
+    try {
+      const res = await apiJSON<{ ok: boolean; latency_ms?: number; error?: string }>('/api/v1/graph/lightrag/test', {
+        method: 'POST',
+        body: JSON.stringify({ base_url: lrCfg.lightrag_base_url, api_key: lrCfg.lightrag_api_key }),
+      })
+      setLrTestMsg(res.ok ? `连接成功 (${res.latency_ms}ms)` : `连接失败：${res.error}`)
+      onNotify(res.ok ? `LightRAG 连接正常 (${res.latency_ms}ms)` : `LightRAG 连接失败：${res.error}`)
+    } catch (e: any) {
+      const msg = e?.message || '请求失败'
+      setLrTestMsg(`连接失败：${msg}`)
+      onNotify(`LightRAG 探测失败：${msg}`)
+    }
   }
 
   function exportGraphMermaid() {

@@ -185,9 +185,13 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
 
   async function handleDelete(item: SQLDataSourceItem) {
     if (!confirm(`确认删除只读数据源「${item.name}」？`)) return
-    await apiJSON(`/api/v1/datasources/${item.id}`, { method: 'DELETE' })
-    notify('已删除只读数据源')
-    load()
+    try {
+      await apiJSON(`/api/v1/datasources/${item.id}`, { method: 'DELETE' })
+      notify('已删除只读数据源')
+      load()
+    } catch (e: any) {
+      notify(`删除数据源失败：${e?.message || '请检查权限'}`)
+    }
   }
 
   async function openConsole(ds: SQLDataSourceItem) {
