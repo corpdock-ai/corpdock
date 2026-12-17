@@ -400,7 +400,14 @@ export default function KnowledgePage({
   const [previewDocName, setPreviewDocName] = useState<string>('示例制度文档.md')
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewChunks, setPreviewChunks] = useState<
-    Array<{ chunk_index: number; heading_path: string; content: string; char_count: number }>
+    Array<{
+      index?: number
+      chunk_index?: number
+      chunk_type?: string
+      heading_path?: string
+      content: string
+      char_count?: number
+    }>
   >([])
   const [previewHeadings, setPreviewHeadings] = useState<string[]>([])
 
@@ -2855,7 +2862,8 @@ export default function KnowledgePage({
                     <Tag variant="filled" color="success" className="m-0 font-mono text-[10px]">
                       {previewChunks.length} 片 · 均{' '}
                       {Math.round(
-                        previewChunks.reduce((acc, c) => acc + (c.char_count || 0), 0) / previewChunks.length,
+                        previewChunks.reduce((acc, c) => acc + (c.char_count || (c.content || '').length), 0) /
+                          previewChunks.length,
                       )}{' '}
                       字
                     </Tag>
@@ -2917,19 +2925,35 @@ export default function KnowledgePage({
                       description="调整左侧「切片大小 / 重叠窗口」滑块后点击上方预览按钮，立即查看真实切分效果。"
                     />
                   ) : (
-                    previewChunks.map((ch) => (
-                      <div key={ch.chunk_index} className="rounded-md border border-[#EAECEF] bg-[#F8F9FB] p-3">
-                        <div className="mb-1 flex items-center justify-between text-[11px]">
-                          <span className="font-semibold text-[#0B7A56]">
-                            Chunk #{ch.chunk_index} · {ch.heading_path || '正文'}
-                          </span>
-                          <span className="font-mono text-[#8F959E]">{ch.char_count} 字符</span>
+                    previewChunks.map((ch, idx) => {
+                      const num = (ch.chunk_index ?? ch.index ?? idx) + 1
+                      return (
+                        <div key={`preview-${num}-${idx}`} className="rounded-md border border-[#EAECEF] bg-[#F8F9FB] p-3">
+                          <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B7A56]">
+                              <span>
+                                Chunk #{num} · {ch.heading_path || '正文'}
+                              </span>
+                              {(ch.chunk_type === 'parent' || ch.chunk_type === 'child') && (
+                                <Tag
+                                  variant="filled"
+                                  color={ch.chunk_type === 'parent' ? 'blue' : 'cyan'}
+                                  className="m-0 text-[10px]"
+                                >
+                                  {ch.chunk_type === 'parent' ? '父块' : '子块'}
+                                </Tag>
+                              )}
+                            </span>
+                            <span className="shrink-0 font-mono text-[#8F959E]">
+                              {ch.char_count || (ch.content || '').length} 字符
+                            </span>
+                          </div>
+                          <pre className="m-0 whitespace-pre-wrap font-sans text-[11.5px] leading-relaxed text-[#4E5969]">
+                            {ch.content}
+                          </pre>
                         </div>
-                        <pre className="m-0 whitespace-pre-wrap font-sans text-[11.5px] leading-relaxed text-[#4E5969]">
-                          {ch.content}
-                        </pre>
-                      </div>
-                    ))
+                      )
+                    })
                   )}
                 </div>
               </div>
