@@ -260,7 +260,10 @@ export default function ExecutiveDashboardPage({
   }, [])
 
   async function submitFaqFromGap() {
-    if (!faqDraft || !faqDraft.kbId || !faqDraft.question.trim() || !faqDraft.answer.trim()) return
+    if (!faqDraft || !faqDraft.kbId || !faqDraft.question.trim() || !faqDraft.answer.trim()) {
+      notify('请选择目标知识库并填写标准问题与答案', 'error')
+      return
+    }
     setSavingFaq(true)
     try {
       await apiJSON(`/api/v1/knowledge-bases/${faqDraft.kbId}/faq/entries`, {

@@ -229,7 +229,10 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
   }
 
   async function saveMem() {
-    if (!mContent.trim()) return
+    if (!mContent.trim()) {
+      notify('请先填写长期记忆内容')
+      return
+    }
     try {
       if (editMemId) {
         await apiJSON(`/api/v1/memories/${editMemId}`, {
@@ -279,7 +282,10 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
   }
 
   async function handleImportMemories() {
-    if (!importRaw.trim()) return
+    if (!importRaw.trim()) {
+      notify('请先粘贴要导入的长期记忆文本或 JSON')
+      return
+    }
     let items: Array<{ category: string; content: string }> = []
     try {
       const parsed = JSON.parse(importRaw.trim())
@@ -301,14 +307,18 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
       notify('未解析出有效记忆条目')
       return
     }
-    const res = await apiJSON<{ imported: number }>('/api/v1/memories/import', {
-      method: 'POST',
-      body: JSON.stringify({ items }),
-    })
-    setImportModal(false)
-    setImportRaw('')
-    notify(`成功批量导入 ${res.imported} 条长期记忆`)
-    loadAll()
+    try {
+      const res = await apiJSON<{ imported: number }>('/api/v1/memories/import', {
+        method: 'POST',
+        body: JSON.stringify({ items }),
+      })
+      setImportModal(false)
+      setImportRaw('')
+      notify(`成功批量导入 ${res.imported} 条长期记忆`)
+      loadAll()
+    } catch (err: any) {
+      notify(`批量导入长期记忆失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function handleImportCommandPackFile(e: React.ChangeEvent<HTMLInputElement>) {

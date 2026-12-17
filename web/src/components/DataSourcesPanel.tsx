@@ -131,7 +131,10 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
-    if (!name.trim() || !dsn.trim()) return
+    if (!name.trim() || !dsn.trim()) {
+      notify('请填写数据源名称与只读连接串 (DSN)')
+      return
+    }
     setSaving(true)
     try {
       const allowedTables = tablesInput

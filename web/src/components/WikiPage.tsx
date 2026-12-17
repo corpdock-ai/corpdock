@@ -318,22 +318,29 @@ export default function WikiPage({
   }, [activeSpaceId, activePageId])
 
   async function handleCreateSpace() {
-    if (!newSpace.name.trim()) return
-    const res = await apiJSON<{ id: string }>('/api/v1/wikis', {
-      method: 'POST',
-      body: JSON.stringify(newSpace),
-    })
-    setShowCreateSpace(false)
-    setNewSpace({
-      name: '',
-      description: '',
-      source_type: 'kb',
-      kb_id: kbs[0]?.id || 'kb-company',
-      code_repo_name: '',
-      granularity: 'standard',
-    })
-    notify('已创建企业 Wiki 空间')
-    await loadSpaces(res.id)
+    if (!newSpace.name.trim()) {
+      notify('请先填写 Wiki 空间名称')
+      return
+    }
+    try {
+      const res = await apiJSON<{ id: string }>('/api/v1/wikis', {
+        method: 'POST',
+        body: JSON.stringify(newSpace),
+      })
+      setShowCreateSpace(false)
+      setNewSpace({
+        name: '',
+        description: '',
+        source_type: 'kb',
+        kb_id: kbs[0]?.id || 'kb-company',
+        code_repo_name: '',
+        granularity: 'standard',
+      })
+      notify('已创建企业 Wiki 空间')
+      await loadSpaces(res.id)
+    } catch (err: any) {
+      notify(`创建 Wiki 空间失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function handleDeleteSpace(id: string) {
@@ -408,21 +415,28 @@ export default function WikiPage({
   }
 
   async function handleCreateManualPage() {
-    if (!activeSpaceId || !newPageTitle.trim()) return
-    const res = await apiJSON<{ id: string }>(`/api/v1/wikis/${activeSpaceId}/pages`, {
-      method: 'POST',
-      body: JSON.stringify({
-        title: newPageTitle,
-        parent_slug: 'overview',
-        page_type: 'concept',
-        content_md: `# ${newPageTitle}\n\n请在此编写条目内容，可使用 \`[[其他页面标题]]\` 建立双向链接，或插入 \`\`\`mermaid 流程图。\n`,
-      }),
-    })
-    setShowCreatePage(false)
-    setNewPageTitle('')
-    await loadPages(activeSpaceId, res.id)
-    await runLint(activeSpaceId)
-    notify('已新建手工 Wiki 页面')
+    if (!activeSpaceId || !newPageTitle.trim()) {
+      notify('请先填写新建页面标题')
+      return
+    }
+    try {
+      const res = await apiJSON<{ id: string }>(`/api/v1/wikis/${activeSpaceId}/pages`, {
+        method: 'POST',
+        body: JSON.stringify({
+          title: newPageTitle,
+          parent_slug: 'overview',
+          page_type: 'concept',
+          content_md: `# ${newPageTitle}\n\n请在此编写条目内容，可使用 \`[[其他页面标题]]\` 建立双向链接，或插入 \`\`\`mermaid 流程图。\n`,
+        }),
+      })
+      setShowCreatePage(false)
+      setNewPageTitle('')
+      await loadPages(activeSpaceId, res.id)
+      await runLint(activeSpaceId)
+      notify('已新建手工 Wiki 页面')
+    } catch (err: any) {
+      notify(`新建页面失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   function startEdit() {

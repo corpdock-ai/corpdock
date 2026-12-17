@@ -397,26 +397,33 @@ export default function AgentsWorkbench({
   }
 
   async function handleCreateAgent() {
-    if (!newName.trim()) return
-    const res = await apiJSON<{ id: string }>('/api/v1/agents', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: newName.trim(),
-        description: newDesc.trim(),
-        model_provider_id: models[0]?.id || '',
-        system_prompt: `你是 ${newName.trim()}，负责高效解决团队业务问题，善用企业知识库与隔离沙箱交付可直接验收的成果。`,
-        welcome_message: `您好，我是 ${newName.trim()}，请问需要处理什么任务？`,
-        sandbox_enabled: true,
-        channels: ['web', 'feishu', 'dingtalk', 'wecom'],
-      }),
-    })
-    setShowCreateModal(false)
-    setNewName('')
-    setNewDesc('')
-    onReload()
-    setSelectedId(res.id)
-    setDetailTab('config')
-    flash('Agent 创建成功，已进入双栏配置台')
+    if (!newName.trim()) {
+      flash('请先填写助手名称')
+      return
+    }
+    try {
+      const res = await apiJSON<{ id: string }>('/api/v1/agents', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newName.trim(),
+          description: newDesc.trim(),
+          model_provider_id: models[0]?.id || '',
+          system_prompt: `你是 ${newName.trim()}，负责高效解决团队业务问题，善用企业知识库与隔离沙箱交付可直接验收的成果。`,
+          welcome_message: `您好，我是 ${newName.trim()}，请问需要处理什么任务？`,
+          sandbox_enabled: true,
+          channels: ['web', 'feishu', 'dingtalk', 'wecom'],
+        }),
+      })
+      setShowCreateModal(false)
+      setNewName('')
+      setNewDesc('')
+      onReload()
+      setSelectedId(res.id)
+      setDetailTab('config')
+      flash('Agent 创建成功，已进入双栏配置台')
+    } catch (e: any) {
+      flash('创建助手失败：' + (e?.message || '请稍后重试'))
+    }
   }
 
   async function handleSaveConfig() {

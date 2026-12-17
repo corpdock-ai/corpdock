@@ -257,23 +257,30 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
   }
 
   async function createIDEFile() {
-    if (!ideSkill || !newFilePath.trim()) return
+    if (!ideSkill || !newFilePath.trim()) {
+      notify('请先填写新建文件路径（如 scripts/helper.py）')
+      return
+    }
     const p = newFilePath.trim()
     const starter = p.endsWith('.py')
       ? '#!/usr/bin/env python3\nimport sys\nprint("CorpDock skill script ready")\n'
       : p.endsWith('.md')
         ? `# ${p}\n\n在此编写参考文档或规范。`
         : ''
-    await apiJSON(`/api/v1/skills/${ideSkill.id}/files`, {
-      method: 'PUT',
-      body: JSON.stringify({ path: p, content: starter }),
-    })
-    setNewFilePath('')
-    setShowNewFileInput(false)
-    await openSkillIDE(ideSkill)
-    setActiveFilePath(p)
-    setEditorText(starter)
-    notify(`已新增文件 ${p}`)
+    try {
+      await apiJSON(`/api/v1/skills/${ideSkill.id}/files`, {
+        method: 'PUT',
+        body: JSON.stringify({ path: p, content: starter }),
+      })
+      setNewFilePath('')
+      setShowNewFileInput(false)
+      await openSkillIDE(ideSkill)
+      setActiveFilePath(p)
+      setEditorText(starter)
+      notify(`已新增文件 ${p}`)
+    } catch (err: any) {
+      notify(`新增文件失败：${err?.message || '请检查路径或权限'}`)
+    }
   }
 
   async function deleteIDEFile(p: string) {
@@ -349,34 +356,41 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
   }
 
   async function createManualSkill() {
-    if (!newName.trim()) return
-    const res = await apiJSON<{ id: string; scan_report: ScanReport }>('/api/v1/skills', {
-      method: 'POST',
-      body: JSON.stringify({
-        slug: newSlug.trim(),
-        name: newName.trim(),
-        category_id: newCatId,
-        version: newVer.trim() || 'v1.0.0',
-        description: newDesc.trim(),
-        content_md: newMD,
-        save_and_enable: newSaveEnable,
-        require_approval: newRequireApproval,
-        approval_prompt: newApprovalPrompt.trim(),
-      }),
-    })
-    setShowCreate(false)
-    setNewName('')
-    setNewSlug('')
-    setNewDesc('')
-    setNewRequireApproval(false)
-    setNewApprovalPrompt('')
-    notify(
-      res.scan_report.status === 'blocked'
-        ? `技能已创建，但命中 ${res.scan_report.high_count} 项高危扫描规则，已自动阻断启用`
-        : '企业技能包已创建并通过安全扫描',
-    )
-    await loadAll()
-    onReloadGlobal()
+    if (!newName.trim()) {
+      notify('请先填写技能名称')
+      return
+    }
+    try {
+      const res = await apiJSON<{ id: string; scan_report: ScanReport }>('/api/v1/skills', {
+        method: 'POST',
+        body: JSON.stringify({
+          slug: newSlug.trim(),
+          name: newName.trim(),
+          category_id: newCatId,
+          version: newVer.trim() || 'v1.0.0',
+          description: newDesc.trim(),
+          content_md: newMD,
+          save_and_enable: newSaveEnable,
+          require_approval: newRequireApproval,
+          approval_prompt: newApprovalPrompt.trim(),
+        }),
+      })
+      setShowCreate(false)
+      setNewName('')
+      setNewSlug('')
+      setNewDesc('')
+      setNewRequireApproval(false)
+      setNewApprovalPrompt('')
+      notify(
+        res.scan_report.status === 'blocked'
+          ? `技能已创建，但命中 ${res.scan_report.high_count} 项高危扫描规则，已自动阻断启用`
+          : '企业技能包已创建并通过安全扫描',
+      )
+      await loadAll()
+      onReloadGlobal()
+    } catch (err: any) {
+      notify(`创建技能失败：${err?.message || '请稍后重试'}`)
+    }
   }
 
   async function handleZipUpload(file: File) {
@@ -508,7 +522,10 @@ export default function SkillsPage({ departments, currentUserRole, onReloadGloba
   }
 
   async function createCategory() {
-    if (!catName.trim()) return
+    if (!catName.trim()) {
+      notify('请先填写技能分类名称')
+      return
+    }
     try {
       await apiJSON('/api/v1/skill-categories', {
         method: 'POST',

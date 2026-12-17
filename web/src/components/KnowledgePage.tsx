@@ -571,40 +571,58 @@ export default function KnowledgePage({
   }
 
   async function uploadPasteDoc() {
-    if (!selectedKB || !docFilename.trim() || !docContent.trim()) return
-    await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents`, {
-      method: 'POST',
-      body: JSON.stringify({ filename: docFilename.trim(), content: docContent.trim() }),
-    })
-    setDocFilename('')
-    setDocContent('')
-    setShowPasteDoc(false)
-    notify('文档已完成智能切片与语义索引入库')
-    loadDocs(selectedKB.id)
-    refreshKBs()
+    if (!selectedKB || !docFilename.trim() || !docContent.trim()) {
+      notify('请完整填写文档标题与正文内容')
+      return
+    }
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents`, {
+        method: 'POST',
+        body: JSON.stringify({ filename: docFilename.trim(), content: docContent.trim() }),
+      })
+      setDocFilename('')
+      setDocContent('')
+      setShowPasteDoc(false)
+      notify('文档已完成智能切片与语义索引入库')
+      loadDocs(selectedKB.id)
+      refreshKBs()
+    } catch (e: any) {
+      notify('文档入库失败：' + (e?.message || '请稍后重试'))
+    }
   }
 
   async function importFAQ() {
-    if (!selectedKB || !faqRawText.trim()) return
-    const res = await apiJSON<{ count: number; message?: string }>(
-      `/api/v1/knowledge-bases/${selectedKB.id}/faq/import`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ filename: faqFilename.trim(), raw_text: faqRawText }),
-      },
-    )
-    setShowFAQModal(false)
-    notify(res.message || `已导入 ${res.count} 条 FAQ`)
-    loadDocs(selectedKB.id)
-    refreshKBs()
+    if (!selectedKB || !faqRawText.trim()) {
+      notify('请先粘贴或输入 FAQ 问答内容')
+      return
+    }
+    try {
+      const res = await apiJSON<{ count: number; message?: string }>(
+        `/api/v1/knowledge-bases/${selectedKB.id}/faq/import`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ filename: faqFilename.trim(), raw_text: faqRawText }),
+        },
+      )
+      setShowFAQModal(false)
+      notify(res.message || `已导入 ${res.count} 条 FAQ`)
+      loadDocs(selectedKB.id)
+      refreshKBs()
+    } catch (e: any) {
+      notify('导入 FAQ 失败：' + (e?.message || '请检查格式或权限'))
+    }
   }
 
   async function deleteDoc(docId: string) {
     if (!selectedKB) return
-    await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${docId}`, { method: 'DELETE' })
-    notify('文档及其切片与对象存储归档已删除')
-    loadDocs(selectedKB.id)
-    refreshKBs()
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${docId}`, { method: 'DELETE' })
+      notify('文档及其切片与对象存储归档已删除')
+      loadDocs(selectedKB.id)
+      refreshKBs()
+    } catch (e: any) {
+      notify('删除文档失败：' + (e?.message || '请稍后重试'))
+    }
   }
 
   async function reparseDoc(doc: KBDocItem) {

@@ -307,7 +307,10 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
   }
 
   async function runGraphQuery() {
-    if (!graphQuery.trim()) return
+    if (!graphQuery.trim()) {
+      onNotify('请先输入要查询的实体或关系问题')
+      return
+    }
     setQuerying(true)
     try {
       const res = await apiJSON<any>(`/api/v1/knowledge-bases/${kbId}/graph/query`, {
@@ -315,41 +318,57 @@ export default function KBGraphPanel({ kbId, onNotify }: Props) {
         body: JSON.stringify({ query: graphQuery, max_hops: maxHops }),
       })
       setQueryRes(res)
+    } catch (e: any) {
+      onNotify(`图谱路径查询失败：${e?.message || '请稍后重试'}`)
     } finally {
       setQuerying(false)
     }
   }
 
   async function handleAddEntity() {
-    if (!newEnt.name.trim()) return
-    await apiJSON(`/api/v1/knowledge-bases/${kbId}/graph/entities`, {
-      method: 'POST',
-      body: JSON.stringify({
-        name: newEnt.name,
-        entity_type: newEnt.entity_type,
-        description: newEnt.description,
-        aliases: newEnt.aliases
-          .split(/[,，]/)
-          .map((s) => s.trim())
-          .filter(Boolean),
-      }),
-    })
-    setShowAddEnt(false)
-    setNewEnt({ name: '', entity_type: 'concept', description: '', aliases: '' })
-    onNotify('已手动添加图谱实体')
-    loadGraph()
+    if (!newEnt.name.trim()) {
+      onNotify('请先填写实体名称')
+      return
+    }
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${kbId}/graph/entities`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newEnt.name,
+          entity_type: newEnt.entity_type,
+          description: newEnt.description,
+          aliases: newEnt.aliases
+            .split(/[,，]/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        }),
+      })
+      setShowAddEnt(false)
+      setNewEnt({ name: '', entity_type: 'concept', description: '', aliases: '' })
+      onNotify('已手动添加图谱实体')
+      loadGraph()
+    } catch (e: any) {
+      onNotify(`添加图谱实体失败：${e?.message || '请检查权限或参数'}`)
+    }
   }
 
   async function handleAddRelation() {
-    if (!newRel.source_entity.trim() || !newRel.relation.trim() || !newRel.target_entity.trim()) return
-    await apiJSON(`/api/v1/knowledge-bases/${kbId}/graph/relations`, {
-      method: 'POST',
-      body: JSON.stringify(newRel),
-    })
-    setShowAddRel(false)
-    setNewRel({ source_entity: '', relation: '', target_entity: '', evidence: '' })
-    onNotify('已手动添加三元组关系')
-    loadGraph()
+    if (!newRel.source_entity.trim() || !newRel.relation.trim() || !newRel.target_entity.trim()) {
+      onNotify('请完整填写起点实体、关系谓词与终点实体')
+      return
+    }
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${kbId}/graph/relations`, {
+        method: 'POST',
+        body: JSON.stringify(newRel),
+      })
+      setShowAddRel(false)
+      setNewRel({ source_entity: '', relation: '', target_entity: '', evidence: '' })
+      onNotify('已手动添加三元组关系')
+      loadGraph()
+    } catch (e: any) {
+      onNotify(`添加关系失败：${e?.message || '请检查权限或参数'}`)
+    }
   }
 
   async function handleDeleteEntity(id: string) {

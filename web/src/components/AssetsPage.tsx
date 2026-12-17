@@ -288,99 +288,134 @@ export default function AssetsPage({
   }, [section])
 
   async function addSkill() {
-    if (!skillName.trim()) return
-    await apiJSON('/api/v1/skills', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: skillName.trim(),
-        category: skillCat,
-        description: skillDesc.trim() || skillName.trim(),
-        content_md:
-          skillMD.trim() ||
-          `# ${skillName.trim()}\n\n## 执行步骤\n1. 读取输入上下文\n2. 调用沙箱生成标准结果\n`,
-      }),
-    })
-    setSkillName('')
-    setSkillDesc('')
-    setSkillMD('')
-    setShowCreateModal(false)
-    message.success('企业 Skill 已发布')
-    refreshAll()
-    onReloadGlobal?.()
+    if (!skillName.trim()) {
+      message.warning('请先填写技能名称')
+      return
+    }
+    try {
+      await apiJSON('/api/v1/skills', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: skillName.trim(),
+          category: skillCat,
+          description: skillDesc.trim() || skillName.trim(),
+          content_md:
+            skillMD.trim() ||
+            `# ${skillName.trim()}\n\n## 执行步骤\n1. 读取输入上下文\n2. 调用沙箱生成标准结果\n`,
+        }),
+      })
+      setSkillName('')
+      setSkillDesc('')
+      setSkillMD('')
+      setShowCreateModal(false)
+      message.success('企业 Skill 已发布')
+      refreshAll()
+      onReloadGlobal?.()
+    } catch (e: any) {
+      message.error(`发布技能失败：${e?.message || '请稍后重试'}`)
+    }
   }
 
   async function addConnector() {
-    if (!connName.trim()) return
+    if (!connName.trim()) {
+      message.warning('请先填写连接器名称')
+      return
+    }
     const approvalTools = connApproval
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-    await apiJSON('/api/v1/connectors', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: connName.trim(),
-        description: connDesc.trim() || '企业自定义 MCP 连接器',
-        endpoint_url: connURL.trim() || 'http://localhost:9090/mcp',
-        tool_allowlist: ['read_data', ...approvalTools],
-        require_approval_tools: approvalTools,
-      }),
-    })
-    setConnName('')
-    setConnDesc('')
-    setShowCreateModal(false)
-    message.success('MCP 连接器已注册')
-    refreshAll()
-    onReloadGlobal?.()
+    try {
+      await apiJSON('/api/v1/connectors', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: connName.trim(),
+          description: connDesc.trim() || '企业自定义 MCP 连接器',
+          endpoint_url: connURL.trim() || 'http://localhost:9090/mcp',
+          tool_allowlist: ['read_data', ...approvalTools],
+          require_approval_tools: approvalTools,
+        }),
+      })
+      setConnName('')
+      setConnDesc('')
+      setShowCreateModal(false)
+      message.success('MCP 连接器已注册')
+      refreshAll()
+      onReloadGlobal?.()
+    } catch (e: any) {
+      message.error(`注册连接器失败：${e?.message || '请稍后重试'}`)
+    }
   }
 
   async function addCredential() {
-    if (!credName.trim() || !credSecret.trim()) return
-    await apiJSON('/api/v1/credentials', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: credName.trim(),
-        cred_type: credType,
-        description: credDesc.trim() || '企业托管凭据',
-        secret_value: credSecret.trim(),
-      }),
-    })
-    setCredName('')
-    setCredDesc('')
-    setCredSecret('')
-    setShowCreateModal(false)
-    message.success('凭据已使用 AES-256-GCM 加密入库')
-    refreshAll()
+    if (!credName.trim() || !credSecret.trim()) {
+      message.warning('请完整填写凭据名称与密钥值')
+      return
+    }
+    try {
+      await apiJSON('/api/v1/credentials', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: credName.trim(),
+          cred_type: credType,
+          description: credDesc.trim() || '企业托管凭据',
+          secret_value: credSecret.trim(),
+        }),
+      })
+      setCredName('')
+      setCredDesc('')
+      setCredSecret('')
+      setShowCreateModal(false)
+      message.success('凭据已使用 AES-256-GCM 加密入库')
+      refreshAll()
+    } catch (e: any) {
+      message.error(`新增凭据失败：${e?.message || '请稍后重试'}`)
+    }
   }
 
   async function handleRotate() {
-    if (!rotateTarget || !rotateSecret.trim()) return
-    await apiJSON(`/api/v1/credentials/${rotateTarget.id}/rotate`, {
-      method: 'POST',
-      body: JSON.stringify({ secret_value: rotateSecret.trim() }),
-    })
-    setRotateTarget(null)
-    setRotateSecret('')
-    message.success('密钥轮换成功，旧密文已覆盖')
-    refreshAll()
+    if (!rotateTarget || !rotateSecret.trim()) {
+      message.warning('请先输入新的密钥内容')
+      return
+    }
+    try {
+      await apiJSON(`/api/v1/credentials/${rotateTarget.id}/rotate`, {
+        method: 'POST',
+        body: JSON.stringify({ secret_value: rotateSecret.trim() }),
+      })
+      setRotateTarget(null)
+      setRotateSecret('')
+      message.success('密钥轮换成功，旧密文已覆盖')
+      refreshAll()
+    } catch (e: any) {
+      message.error(`密钥轮换失败：${e?.message || '请稍后重试'}`)
+    }
   }
 
   async function addAutomation() {
-    if (!autoName.trim() || !autoPrompt.trim()) return
-    await apiJSON('/api/v1/automations', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: autoName.trim(),
-        agent_id: autoAgentId || agents[0]?.id || '',
-        cron_expr: autoCron,
-        prompt: autoPrompt.trim(),
-        push_channels: ['web', 'feishu', 'dingtalk', 'wecom'],
-      }),
-    })
-    setAutoName('')
-    setAutoPrompt('')
-    setShowCreateModal(false)
-    message.success('自动化定时任务已创建')
-    refreshAll()
+    if (!autoName.trim() || !autoPrompt.trim()) {
+      message.warning('请填写定时任务名称与执行提示词')
+      return
+    }
+    try {
+      await apiJSON('/api/v1/automations', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: autoName.trim(),
+          agent_id: autoAgentId || agents[0]?.id || '',
+          cron_expr: autoCron,
+          prompt: autoPrompt.trim(),
+          push_channels: ['web', 'feishu', 'dingtalk', 'wecom'],
+        }),
+      })
+      setAutoName('')
+      setAutoPrompt('')
+      setShowCreateModal(false)
+      message.success('自动化定时任务已创建')
+      refreshAll()
+    } catch (e: any) {
+      message.error(`创建定时任务失败：${e?.message || '请稍后重试'}`)
+    }
   }
 
   async function runAutomationNow(id: string) {

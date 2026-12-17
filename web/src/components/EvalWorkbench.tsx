@@ -264,7 +264,10 @@ export default function EvalWorkbench() {
   }
 
   async function createCustomSuite() {
-    if (!newName.trim() || !newPrompt.trim()) return
+    if (!newName.trim() || !newPrompt.trim()) {
+      notify('请填写评测集名称和首条测试提问')
+      return
+    }
     const split = (s: string) =>
       s
         .split(/[,，\n]+/)
@@ -415,7 +418,10 @@ export default function EvalWorkbench() {
   }
 
   async function appendCaseToSuite() {
-    if (!activeSuite || !acPrompt.trim()) return
+    if (!activeSuite || !acPrompt.trim()) {
+      notify('请先输入测试提问内容')
+      return
+    }
     setSavingCase(true)
     try {
       const split = (s: string) =>

@@ -181,7 +181,10 @@ export default function TracesPage({
   }
 
   async function submitPromoteToFaq() {
-    if (!faqKbId || !faqQuestion.trim() || !faqAnswer.trim()) return
+    if (!faqKbId || !faqQuestion.trim() || !faqAnswer.trim()) {
+      messageApi.warning('请选择目标知识库并填写标准问题与答案')
+      return
+    }
     setSavingFaq(true)
     try {
       await apiJSON(`/api/v1/knowledge-bases/${encodeURIComponent(faqKbId)}/faq/entries`, {
@@ -283,11 +286,15 @@ export default function TracesPage({
   }, [])
 
   async function openTraceDetail(id: string) {
-    const res = await apiJSON<TraceItem>(`/api/v1/traces/${id}`)
-    setDetail(res)
-    setSpanFilter('ALL')
-    setSelectedSpanId('__root__')
-    setInspectorTab('io')
+    try {
+      const res = await apiJSON<TraceItem>(`/api/v1/traces/${id}`)
+      setDetail(res)
+      setSpanFilter('ALL')
+      setSelectedSpanId('__root__')
+      setInspectorTab('io')
+    } catch (e: any) {
+      messageApi.error('加载对话追踪详情失败：' + (e?.message || '请稍后重试'))
+    }
   }
 
   function resetFilters() {
@@ -324,7 +331,10 @@ export default function TracesPage({
 
   async function submitPromoteToEval() {
     const target = evalSuites.find((s) => s.id === promoteSuiteId)
-    if (!target || !promotePrompt.trim()) return
+    if (!target || !promotePrompt.trim()) {
+      messageApi.warning('请选择目标评测集并填写测试提问')
+      return
+    }
     setPromoting(true)
     try {
       const splitTokens = (raw: string) =>

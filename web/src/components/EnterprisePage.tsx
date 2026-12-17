@@ -417,24 +417,31 @@ export default function EnterprisePage({ section, agents, models, departments, o
   }, [section, auditDays, auditSecurityOnly])
 
   async function addModel() {
-    if (!mName.trim() || !mBase.trim() || !mModelId.trim()) return
-    await apiJSON('/api/v1/models', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: mName.trim(),
-        base_url: mBase.trim(),
-        model_id: mModelId.trim(),
-        api_key: mKey.trim(),
-        input_price_per_1m: parseFloat(mInPrice) || 0.28,
-        output_price_per_1m: parseFloat(mOutPrice) || 0.42,
-        is_default: true,
-      }),
-    })
-    setMName('')
-    setMKey('')
-    notify('模型供应方已添加并设为默认')
-    onReloadGlobal()
-    loadEnterpriseData()
+    if (!mName.trim() || !mBase.trim() || !mModelId.trim()) {
+      notify('请完整填写模型名称、Base URL 与 Model ID', 'error')
+      return
+    }
+    try {
+      await apiJSON('/api/v1/models', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: mName.trim(),
+          base_url: mBase.trim(),
+          model_id: mModelId.trim(),
+          api_key: mKey.trim(),
+          input_price_per_1m: parseFloat(mInPrice) || 0.28,
+          output_price_per_1m: parseFloat(mOutPrice) || 0.42,
+          is_default: true,
+        }),
+      })
+      setMName('')
+      setMKey('')
+      notify('模型供应方已添加并设为默认')
+      onReloadGlobal()
+      loadEnterpriseData()
+    } catch (e: any) {
+      notify('添加模型失败：' + (e?.message || '请检查配置'), 'error')
+    }
   }
 
   async function testModel(id: string) {
@@ -505,24 +512,38 @@ export default function EnterprisePage({ section, agents, models, departments, o
   }
 
   async function addIMBinding() {
-    if (!bindExtId.trim()) return
-    await apiJSON(`/api/v1/users/${bindUser}/im-bindings`, {
-      method: 'POST',
-      body: JSON.stringify({ platform: bindPlat, external_user_id: bindExtId.trim() }),
-    })
-    setBindExtId('')
-    notify('三端 IM 身份映射已绑定')
-    loadEnterpriseData()
+    if (!bindExtId.trim()) {
+      notify('请先填写外部 IM 账号 ID（OpenID / UserID）', 'error')
+      return
+    }
+    try {
+      await apiJSON(`/api/v1/users/${bindUser}/im-bindings`, {
+        method: 'POST',
+        body: JSON.stringify({ platform: bindPlat, external_user_id: bindExtId.trim() }),
+      })
+      setBindExtId('')
+      notify('三端 IM 身份映射已绑定')
+      loadEnterpriseData()
+    } catch (e: any) {
+      notify('绑定 IM 账号失败：' + (e?.message || '请稍后重试'), 'error')
+    }
   }
 
   async function removeIMBinding(userId: string, bindId: string) {
-    await apiJSON(`/api/v1/users/${userId}/im-bindings/${bindId}`, { method: 'DELETE' })
-    notify('已解除该 IM 账号绑定')
-    loadEnterpriseData()
+    try {
+      await apiJSON(`/api/v1/users/${userId}/im-bindings/${bindId}`, { method: 'DELETE' })
+      notify('已解除该 IM 账号绑定')
+      loadEnterpriseData()
+    } catch (e: any) {
+      notify('解绑 IM 账号失败：' + (e?.message || '请稍后重试'), 'error')
+    }
   }
 
   async function createDepartment() {
-    if (!newDeptName.trim()) return
+    if (!newDeptName.trim()) {
+      notify('请先填写部门名称', 'error')
+      return
+    }
     try {
       await apiJSON('/api/v1/departments', {
         method: 'POST',
@@ -633,7 +654,10 @@ export default function EnterprisePage({ section, agents, models, departments, o
   }
 
   async function submitRosterCSV() {
-    if (!csvText.trim()) return
+    if (!csvText.trim()) {
+      notify('请先粘贴或上传花名册 CSV 内容', 'error')
+      return
+    }
     setCsvImporting(true)
     setCsvResult(null)
     try {
@@ -2330,7 +2354,11 @@ export default function EnterprisePage({ section, agents, models, departments, o
                                 block
                                 icon={<PlusOutlined />}
                                 onClick={async () => {
-                                  if (!embName.trim()) return
+                                  if (!embName.trim()) {
+                                    notify('请先填写网页嵌入渠道名称', 'error')
+                                    document.getElementById('embed-channel-name')?.focus()
+                                    return
+                                  }
                                   try {
                                     await apiJSON('/api/v1/embed-channels', {
                                       method: 'POST',

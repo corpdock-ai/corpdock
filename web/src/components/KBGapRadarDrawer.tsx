@@ -51,7 +51,10 @@ export default function KBGapRadarDrawer({ open, kbs, onClose, onFixed }: Props)
   const defaultKbId = kbs.find((k) => k.kb_type === 'faq')?.id || kbs[0]?.id || ''
 
   async function saveFaq() {
-    if (!draft || !draft.kbId || !draft.question.trim() || !draft.answer.trim()) return
+    if (!draft || !draft.kbId || !draft.question.trim() || !draft.answer.trim()) {
+      notify('请选择目标知识库并填写标准问题与答案')
+      return
+    }
     setSaving(true)
     try {
       await apiJSON(`/api/v1/knowledge-bases/${encodeURIComponent(draft.kbId)}/faq/entries`, {
