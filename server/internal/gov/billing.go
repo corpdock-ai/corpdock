@@ -51,6 +51,13 @@ func (b *BillingEngine) shouldFireAlert(key string, now time.Time, cooldown time
 	if b.alertSent == nil {
 		b.alertSent = make(map[string]time.Time)
 	}
+	if len(b.alertSent) >= 256 {
+		for k, ts := range b.alertSent {
+			if now.Sub(ts) >= cooldown {
+				delete(b.alertSent, k)
+			}
+		}
+	}
 	if prev, ok := b.alertSent[key]; ok && now.Sub(prev) < cooldown {
 		return false
 	}

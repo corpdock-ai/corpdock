@@ -1186,6 +1186,8 @@ var (
 	embedRateBuckets = map[string][]time.Time{}
 )
 
+const maxEmbedRateBuckets = 4096
+
 func allowEmbedRate(key string, limitPerMin int) bool {
 	if limitPerMin <= 0 {
 		limitPerMin = 30
@@ -1194,8 +1196,31 @@ func allowEmbedRate(key string, limitPerMin int) bool {
 	defer embedRateMu.Unlock()
 	now := time.Now()
 	cutoff := now.Add(-time.Minute)
-	var kept []time.Time
-	for _, ts := range embedRateBuckets[key] {
+	if len(embedRateBuckets) >= 256 {
+		for k, list := range embedRateBuckets {
+			active := false
+			for _, ts := range list {
+				if ts.After(cutoff) {
+					active = true
+					break
+				}
+			}
+			if !active {
+				delete(embedRateBuckets, k)
+			}
+		}
+		for len(embedRateBuckets) >= maxEmbedRateBuckets {
+			for k := range embedRateBuckets {
+				delete(embedRateBuckets, k)
+				if len(embedRateBuckets) < maxEmbedRateBuckets*3/4 {
+					break
+				}
+			}
+		}
+	}
+	prev := embedRateBuckets[key]
+	kept := prev[:0]
+	for _, ts := range prev {
 		if ts.After(cutoff) {
 			kept = append(kept, ts)
 		}

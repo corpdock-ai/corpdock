@@ -2,6 +2,7 @@ package drivers
 
 import (
 	"context"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -88,6 +89,22 @@ func (h *RunHub) Start(sessionID string, cancel context.CancelFunc, src <-chan c
 	h.mu.Unlock()
 
 	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				log.Printf("[RunHub] panic recovered in run broadcaster (session=%s): %v", sessionID, rec)
+			}
+			now := time.Now()
+			r.mu.Lock()
+			r.done = true
+			if r.finishedAt == nil {
+				r.finishedAt = &now
+			}
+			for id, sub := range r.subscribers {
+				close(sub.ch)
+				delete(r.subscribers, id)
+			}
+			r.mu.Unlock()
+		}()
 		for ev := range src {
 			r.mu.Lock()
 			r.seq++
@@ -109,15 +126,6 @@ func (h *RunHub) Start(sessionID string, cancel context.CancelFunc, src <-chan c
 			}
 			r.mu.Unlock()
 		}
-		now := time.Now()
-		r.mu.Lock()
-		r.done = true
-		r.finishedAt = &now
-		for id, sub := range r.subscribers {
-			close(sub.ch)
-			delete(r.subscribers, id)
-		}
-		r.mu.Unlock()
 	}()
 }
 
