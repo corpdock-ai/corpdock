@@ -419,35 +419,33 @@ func StripOrphanThinkTags(text string) (clean string, think string) {
 }
 
 var (
-	fencedCodeBlockRe = regexp.MustCompile("(?s)```.*?```")
-	pseudoToolCallRe  = regexp.MustCompile(`(?i)(?:<\s*/?\s*[|｜]+\s*DSML\s*[|｜]+|<\s*(?:tool_call|function_calls|invoke\s+name=|function=|kb_search|kb_read_doc|kb_list_docs|web_search|sandbox_bash|sandbox_write_file|sandbox_read_file|sandbox_ls|generate_image|wiki_search|wiki_read_page|mcp__[a-z0-9_]+)[\s>"'/]|<\|tool_calls_begin\|>)`)
-	dsmlInvokeRe      = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*invoke\s+name="([^"]+)"[^>]*>(.*?)</\s*[|｜]+\s*DSML\s*[|｜]+\s*invoke\s*>`)
-	dsmlParamRe       = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?[^>]*>(.*?)</\s*[|｜]+\s*DSML\s*[|｜]+\s*parameter\s*>`)
-	dsmlAnyBlockRe    = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*(?:function_)?calls\s*>.*?(?:</\s*[|｜]+\s*DSML\s*[|｜]+\s*(?:function_)?calls\s*>|$)`)
-	dsmlTagLineRe     = regexp.MustCompile(`(?is)</?\s*[|｜]+\s*DSML\s*[|｜]+[^>]*>`)
+	fencedCodeBlockRe   = regexp.MustCompile("(?s)```.*?```")
+	pseudoToolCallRe    = regexp.MustCompile(`(?i)(?:<\s*/?\s*[|｜]+\s*DSML\s*[|｜]+|<\s*(?:tool_call|function_calls|original_code_invoke|original_name|calls\s+will\s+be\s+here|invoke(?:\s+name=|\s*>)|function=|kb_search|kb_read_doc|kb_list_docs|web_search|sandbox_bash|sandbox_write_file|sandbox_read_file|sandbox_ls|generate_image|wiki_search|wiki_read_page|mcp__[a-z0-9_]+)[\s>"'/]|<\|tool_calls_begin\|>)`)
+	dsmlInvokeRe        = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*invoke\s+name="([^"]+)"[^>]*>(.*?)</\s*[|｜]+\s*DSML\s*[|｜]+\s*invoke\s*>`)
+	dsmlParamRe         = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?[^>]*>(.*?)</\s*[|｜]+\s*DSML\s*[|｜]+\s*parameter\s*>`)
+	xmlCodeInvokeRe     = regexp.MustCompile(`(?is)<\s*(?:original_code_invoke|invoke)(?:\s+name="([^"]+)")?[^>]*>(.*?)</\s*(?:original_code_invoke|invoke)\s*>`)
+	xmlNameTagRe        = regexp.MustCompile(`(?is)<\s*(?:name|original_name)\s*>([^<]+)</\s*(?:name|original_name)\s*>`)
+	xmlParamTagRe       = regexp.MustCompile(`(?is)<\s*parameter\s+name="([^"]+)"(?:\s+string="(true|false)")?[^>]*>(.*?)</\s*parameter\s*>`)
+	jsonToolCallBlockRe = regexp.MustCompile(`(?is)<\s*tool_call\s*>\s*(\{.*?\})\s*</\s*tool_call\s*>`)
+	dsmlAnyBlockRe      = regexp.MustCompile(`(?is)<\s*[|｜]+\s*DSML\s*[|｜]+\s*(?:function_)?calls\s*>.*?(?:</\s*[|｜]+\s*DSML\s*[|｜]+\s*(?:function_)?calls\s*>|$)`)
+	dsmlTagLineRe       = regexp.MustCompile(`(?is)</?\s*[|｜]+\s*DSML\s*[|｜]+[^>]*>`)
+	xmlPseudoBlockRe    = regexp.MustCompile(`(?is)<\s*(?:original_code_invoke|function_calls|tool_call)\b[^>]*>.*?(?:</\s*(?:original_code_invoke|invoke|function_calls|tool_call)\s*>|$)`)
+	xmlPseudoTagRe      = regexp.MustCompile(`(?is)<\s*(?:calls\s+will\s+be\s+here|/??\s*original_name|/??\s*original_code_invoke|/??\s*parameter\b|/??\s*invoke\b)[^>]*>`)
 )
 
-// ParseLeakedDSMLToolCalls recovers structured Eino schema.ToolCalls when DeepSeek-family models
-// occasionally emit native DSML XML blocks (e.g. `<｜｜DSML｜｜ calls><｜｜DSML｜｜ invoke name="kb_read_doc">...`)
-// inside plain text instead of OpenAI tool_calls JSON (standard vLLM/SGLang DeepSeek parser recovery).
+// ParseLeakedDSMLToolCalls recovers structured Eino schema.ToolCalls when upstream models/gateways
+// occasionally emit native DSML XML (`<｜｜DSML｜｜ invoke name="...">`), `<original_code_invoke>` XML,
+// or `<tool_call>{...}</tool_call>` JSON inside plain text instead of OpenAI tool_calls JSON.
 func ParseLeakedDSMLToolCalls(text string) []schema.ToolCall {
-	if !strings.Contains(strings.ToUpper(text), "DSML") {
+	if !strings.Contains(text, "<") {
 		return nil
 	}
 	outsideCode := fencedCodeBlockRe.ReplaceAllString(text, " ")
-	matches := dsmlInvokeRe.FindAllStringSubmatch(outsideCode, -1)
-	if len(matches) == 0 {
-		return nil
-	}
-	out := make([]schema.ToolCall, 0, len(matches))
-	for i, m := range matches {
-		name := strings.TrimSpace(m[1])
-		body := m[2]
-		if name == "" {
-			continue
-		}
+	var out []schema.ToolCall
+
+	parseParams := func(re *regexp.Regexp, body string) map[string]any {
 		args := map[string]any{}
-		for _, pm := range dsmlParamRe.FindAllStringSubmatch(body, -1) {
+		for _, pm := range re.FindAllStringSubmatch(body, -1) {
 			pName := strings.TrimSpace(pm[1])
 			pStrFlag := strings.ToLower(strings.TrimSpace(pm[2]))
 			pVal := strings.TrimSpace(pm[3])
@@ -463,27 +461,97 @@ func ParseLeakedDSMLToolCalls(text string) []schema.ToolCall {
 			}
 			args[pName] = pVal
 		}
-		argBytes, _ := json.Marshal(args)
-		out = append(out, schema.ToolCall{
-			ID:   fmt.Sprintf("dsml-recovered-%d", i+1),
-			Type: "function",
-			Function: schema.FunctionCall{
-				Name:      name,
-				Arguments: string(argBytes),
-			},
-		})
+		return args
 	}
+
+	// 1. DeepSeek native DSML invoke blocks
+	if strings.Contains(strings.ToUpper(outsideCode), "DSML") {
+		for _, m := range dsmlInvokeRe.FindAllStringSubmatch(outsideCode, -1) {
+			name := strings.TrimSpace(m[1])
+			if name == "" {
+				continue
+			}
+			argBytes, _ := json.Marshal(parseParams(dsmlParamRe, m[2]))
+			out = append(out, schema.ToolCall{
+				ID:   fmt.Sprintf("dsml-recovered-%d", len(out)+1),
+				Type: "function",
+				Function: schema.FunctionCall{
+					Name:      name,
+					Arguments: string(argBytes),
+				},
+			})
+		}
+	}
+
+	// 2. Gateway/model `<original_code_invoke><name>...</name><parameter name="...">...</parameter></invoke>` blocks
+	if len(out) == 0 {
+		for _, m := range xmlCodeInvokeRe.FindAllStringSubmatch(outsideCode, -1) {
+			name := strings.TrimSpace(m[1])
+			body := m[2]
+			if name == "" {
+				if nm := xmlNameTagRe.FindStringSubmatch(body); len(nm) > 1 {
+					name = strings.TrimSpace(nm[1])
+				}
+			}
+			if name == "" {
+				continue
+			}
+			argBytes, _ := json.Marshal(parseParams(xmlParamTagRe, body))
+			out = append(out, schema.ToolCall{
+				ID:   fmt.Sprintf("xml-recovered-%d", len(out)+1),
+				Type: "function",
+				Function: schema.FunctionCall{
+					Name:      name,
+					Arguments: string(argBytes),
+				},
+			})
+		}
+	}
+
+	// 3. Qwen/Hermes `<tool_call>{"name":"...", "arguments":{...}}</tool_call>` blocks
+	if len(out) == 0 {
+		for _, m := range jsonToolCallBlockRe.FindAllStringSubmatch(outsideCode, -1) {
+			var obj struct {
+				Name      string `json:"name"`
+				Arguments any    `json:"arguments"`
+			}
+			if json.Unmarshal([]byte(m[1]), &obj) == nil && strings.TrimSpace(obj.Name) != "" {
+				var argStr string
+				switch v := obj.Arguments.(type) {
+				case string:
+					argStr = v
+				default:
+					if b, err := json.Marshal(v); err == nil && string(b) != "null" {
+						argStr = string(b)
+					} else {
+						argStr = "{}"
+					}
+				}
+				out = append(out, schema.ToolCall{
+					ID:   fmt.Sprintf("tc-recovered-%d", len(out)+1),
+					Type: "function",
+					Function: schema.FunctionCall{
+						Name:      strings.TrimSpace(obj.Name),
+						Arguments: argStr,
+					},
+				})
+			}
+		}
+	}
+
 	return out
 }
 
-// StripLeakedPseudoToolMarkup removes raw DeepSeek DSML blocks and dangling DSML tags from
-// assistant prose so internal tool-calling markup never leaks into user-visible chat replies.
+// StripLeakedPseudoToolMarkup removes raw DeepSeek DSML blocks, `<original_code_invoke>`, `<tool_call>`,
+// and dangling pseudo-tool tags from assistant prose so internal markup never leaks to end users.
 func StripLeakedPseudoToolMarkup(text string) string {
 	if strings.TrimSpace(text) == "" {
 		return text
 	}
 	cleaned := dsmlAnyBlockRe.ReplaceAllString(text, "")
 	cleaned = dsmlTagLineRe.ReplaceAllString(cleaned, "")
+	cleaned = xmlPseudoBlockRe.ReplaceAllString(cleaned, "")
+	cleaned = xmlPseudoTagRe.ReplaceAllString(cleaned, "")
 	return strings.TrimSpace(cleaned)
 }
 
@@ -508,9 +576,12 @@ func ContainsStreamingPseudoToolMarker(accumulated string) bool {
 	if accumulated == "" {
 		return false
 	}
+	low := strings.ToLower(accumulated)
 	if strings.Contains(accumulated, "<｜") || strings.Contains(accumulated, "｜DSML｜") ||
 		strings.Contains(accumulated, "|DSML|") || strings.Contains(accumulated, "<|DSML") ||
-		strings.Contains(accumulated, "<function_calls") || strings.Contains(accumulated, "<tool_call") {
+		strings.Contains(low, "<function_calls") || strings.Contains(low, "<tool_call") ||
+		strings.Contains(low, "<original_code_invoke") || strings.Contains(low, "<original_name") ||
+		strings.Contains(low, "< calls will be here") {
 		return true
 	}
 	leaked, _ := DetectLeakedPseudoToolCall(accumulated)

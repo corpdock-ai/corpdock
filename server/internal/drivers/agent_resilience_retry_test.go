@@ -172,4 +172,27 @@ func TestDetectLeakedPseudoToolCall(t *testing.T) {
 	if ContainsStreamingPseudoToolMarker("正常自然语言回答，引用 [1] 且包含 3 < 5。") {
 		t.Fatalf("unexpected false positive in streaming pseudo-tool detector")
 	}
+
+	// Real upstream gateway leak captured in finzh-09: `< calls will be here >` + `<original_code_invoke>`
+	origCodeLeak := "< calls will be here >\n\n让我先在已关联的知识库中检索相关信息。\n\n<original_code_invoke>\n<name>kb_search</name>\n<parameter name=\"query\">华星智造 2025 年前五大客户 销售占比</parameter>\n</invoke>"
+	if ok, sample := DetectLeakedPseudoToolCall(origCodeLeak); !ok || sample == "" {
+		t.Fatalf("expected original_code_invoke leak to be detected, got ok=%v sample=%q", ok, sample)
+	}
+	if !ContainsStreamingPseudoToolMarker("< calls will be here >\n") {
+		t.Fatalf("expected '< calls will be here >' streaming marker to be suppressed")
+	}
+	tcs2 := ParseLeakedDSMLToolCalls(origCodeLeak)
+	if len(tcs2) != 1 || tcs2[0].Function.Name != "kb_search" || !strings.Contains(tcs2[0].Function.Arguments, "华星智造") {
+		t.Fatalf("expected recovered kb_search from original_code_invoke, got %+v", tcs2)
+	}
+	if stripped2 := StripLeakedPseudoToolMarkup(origCodeLeak); strings.Contains(stripped2, "original_code_invoke") || strings.Contains(stripped2, "calls will be here") {
+		t.Fatalf("expected original_code_invoke markup stripped cleanly, got %q", stripped2)
+	}
+
+	// Qwen/Hermes `<tool_call>{...}</tool_call>` leak recovery
+	qwenLeak := "<tool_call>{\"name\":\"kb_search\",\"arguments\":{\"query\":\"SLA 99.95%\"}}</tool_call>"
+	tcs3 := ParseLeakedDSMLToolCalls(qwenLeak)
+	if len(tcs3) != 1 || tcs3[0].Function.Name != "kb_search" || !strings.Contains(tcs3[0].Function.Arguments, "SLA 99.95%") {
+		t.Fatalf("expected recovered kb_search from <tool_call> JSON, got %+v", tcs3)
+	}
 }
