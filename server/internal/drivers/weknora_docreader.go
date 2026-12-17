@@ -769,23 +769,24 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		if limit <= 0 {
 			limit = 32
 		}
-		vlmConc := 6
+		vlmConc := 3
 		vlmPrompt := opts.VLMPrompt
 		isImageDominated := detectImageDominatedDocument(md, images, grpcMeta)
 		if isImageDominated {
 			if limit < 48 {
 				limit = 48
 			}
-			vlmConc = 6
+			vlmConc = 3
 			if strings.TrimSpace(vlmPrompt) == "" {
 				vlmPrompt = "这是扫描文档、演示文稿或整页图表图像。请忠实完整地提取该页全部可见文字：保留标题、子标题、正文要点、引文出处（如杂志/机构名）及关键专有名词；若含表格/矩阵（如合规清单、参数表、财报），必须逐行逐列完整输出每一行名称及单元格符号/数值（保留 X/O、化学符号 Pb/Hg/Cd 及中英文双语名称）；若含折线图/柱状图，须写明横纵坐标轴标签、刻度数值及图例；若含品牌 Logo/头像、图标或界面截图，请用简短括号补充关键视觉特征（如 Logo/图标/图例配色、彩色或黑白状态、导航标签），严禁编造或遗漏关键数据。"
 			}
 			log.Printf("[docreader] image-dominated/scanned PDF detected for %s (images=%d): raising VLM page budget to %d (conc=%d)", filename, len(images), limit, vlmConc)
 		}
-		// Bound VLM enrichment so a few stalled upstream vision calls never abort an entire multi-page PDF ingest.
-		vlmPhaseBudget := 120 * time.Second
+		// Bound VLM enrichment so stalled upstream vision calls never abort an entire multi-page PDF ingest,
+		// while giving paced 3-way concurrency + 1 automatic retry enough budget to complete slide decks reliably.
+		vlmPhaseBudget := 180 * time.Second
 		if isImageDominated {
-			vlmPhaseBudget = 210 * time.Second
+			vlmPhaseBudget = 270 * time.Second
 		}
 		vlmCtx, vlmCancel := context.WithTimeout(ctx, vlmPhaseBudget)
 		defer vlmCancel()
@@ -816,9 +817,26 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 					return
 				}
 				defer func() { <-sem }()
-				imgCtx, imgCancel := context.WithTimeout(vlmCtx, 45*time.Second)
-				capText, ocrText, vErr := w.Multimodal.DescribeImage(imgCtx, opts.VLMModelID, images[idx].MimeType, images[idx].Data, opts.VLMPipeline, vlmPrompt)
-				imgCancel()
+				var capText, ocrText string
+				var vErr error
+				for attempt := 0; attempt < 2; attempt++ {
+					if vlmCtx.Err() != nil {
+						vErr = vlmCtx.Err()
+						break
+					}
+					imgCtx, imgCancel := context.WithTimeout(vlmCtx, 55*time.Second)
+					capText, ocrText, vErr = w.Multimodal.DescribeImage(imgCtx, opts.VLMModelID, images[idx].MimeType, images[idx].Data, opts.VLMPipeline, vlmPrompt)
+					imgCancel()
+					if vErr == nil {
+						break
+					}
+					if attempt == 0 && vlmCtx.Err() == nil {
+						select {
+						case <-time.After(1500 * time.Millisecond):
+						case <-vlmCtx.Done():
+						}
+					}
+				}
 				resMu.Lock()
 				results[idx] = vlmRes{capText: capText, ocrText: ocrText, err: vErr}
 				resMu.Unlock()
