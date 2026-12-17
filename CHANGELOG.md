@@ -9,6 +9,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **内置部门 RBAC 企业级 CorpDock MCP Server（`POST/GET /api/v1/mcp`，对标 WeKnora / WorkBuddy）**：
+  - 新增 [`mcp_server_handlers.go`](./server/internal/api/mcp_server_handlers.go) 与单测 [`mcp_server_handlers_test.go`](./server/internal/api/mcp_server_handlers_test.go)，以标准 Streamable HTTP JSON-RPC 2.0（兼容 `2026-07-28` / `2025-11-25`）向 Cursor、Claude Desktop、WorkBuddy 等外部客户端暴露 5 个受部门权限硬隔离保护的工具（`corpdock_list_knowledge_bases`、`corpdock_kb_search`、`corpdock_kb_read_document`、`corpdock_wiki_search`、`corpdock_graph_query`），支持企业 API Key（`cd_sk_...`）与用户 JWT 双重鉴权。
+  - 在 [`ApiGatewayPanel.tsx`](./web/src/components/ApiGatewayPanel.tsx) 新增「MCP Server」接入配置页签与一键「测 MCP」连通探针，并在 [`SettingsModal.tsx`](./web/src/components/SettingsModal.tsx) 将入口更名为「API 与 MCP 服务」。
+- **WorkBuddy「纯问答只读模式（Ask）」、全局后台任务队列中心与对话附件免沙箱直读（`eino_agent.go` / `agent_tools_v2.go` / `AgentChatPanel.tsx` / `NotificationBell.tsx` / `EmbedWidgetView.tsx`）**：
+  - 在对话输入区与 `/` 斜杠指令新增 `ask`（问答模式：`问答 | 规划 | 确认 | 智能 | 全权`），后端对一切写操作、沙箱命令与外部 MCP 强制硬拦截（`ask_readonly_blocked`），并对齐 `/ask` 与 `/confirm` 全站菜单与快捷键提示。
+  - 上传至对话的 PDF/Word/Excel/PPT/CSV/Markdown/HTML/EPUB/XMind/EML 附件自动经 `DocReader` 解析落盘（`/workspace/uploads/*.parsed.md` + RustFS `chat-attachments/`），小文档自动注入本轮上下文、大文档暴露零沙箱只读工具 `read_chat_attachment`（内置右路工具集达 `36` 项），无 Docker 沙箱即可精准问答附件。
+  - 在顶栏 [`NotificationBell.tsx`](./web/src/components/NotificationBell.tsx) 内嵌「后台任务」实时队列标签（对接 `GET /api/v1/jobs`，运行中显示动态徽标），零额外顶栏占位；为 [`EmbedWidgetView.tsx`](./web/src/components/EmbedWidgetView.tsx) 补齐 `localStorage` 会话持久化、「新对话」重置与自动滚动。
+- **WeKnora 级 RAG 运营与调优闭环（`KnowledgePage.tsx` / `KBImageGalleryPanel.tsx` / `AgentChatPanel.tsx` / `rag_v4_handlers.go` / `rag_v8_handlers.go` / `enterprise_innovations_handlers.go`）**：
+  - **零停机原子重解析与图集纠偏重向量化**：[`rag_v2_pipeline.go`](./server/internal/drivers/rag_v2_pipeline.go) 重解析改为单事务原子替换切片（实测并发检索 0 掉底）；[`KBImageGalleryPanel.tsx`](./web/src/components/KBImageGalleryPanel.tsx) 新增按 `P.<N>` PDF 页码排序与管理员 Lightbox 内联「纠偏图注」编辑（保存立即重算 1024 维 `BAAI/bge-m3` 向量生效）。
+  - **对话一键沉淀 FAQ 飞轮 + 知识盲区自动消解 + 手动补增切片**：新增 `POST /api/v1/knowledge-bases/{id}/documents/{docId}/chunks`（`dept_admin`+，立即向量化）与切片浏览器「+ 补增切片」表单；对话「存至知识库」弹窗支持一键切换「沉淀为标准 FAQ（问答飞轮）」并自动带入上一轮提问；[`handleKnowledgeGaps`](./server/internal/api/enterprise_innovations_handlers.go) 自动排除本部门可见库已有启用 FAQ 的已修复盲区，补录后实时消解。
+  - **检索调试台全面升级**：新增多选「按指定文档限定 (`doc_ids`)」、单条命中「屏蔽此切片」、一键「对比无精排 A/B」Top-3 排名变化差异卡、一键「加入评测集」沉淀回归用例，以及「实时分段预览调试器」直接载入本库真实文档预览切片与父子块标识。
+- **WorkBuddy 模型绑定助手透视、展示排序与企业级交付导出（`ModelsPage.tsx` / `RichMarkdown.tsx` / `MermaidDiagram.tsx`）**：
+  - [`ModelsPage.tsx`](./web/src/components/ModelsPage.tsx) 卡片展示「绑定 N 助手」徽章（悬浮查看具体绑定助手名单，删除时精准预警影响范围），并接通 `PUT /api/v1/models/reorder` 支持卡片菜单「上移排序 / 下移排序」。
+  - [`RichMarkdown.tsx`](./web/src/components/RichMarkdown.tsx) Markdown 表格工具栏新增防公式注入的 UTF-8 BOM「导出 CSV」按钮，[`MermaidDiagram.tsx`](./web/src/components/MermaidDiagram.tsx) 新增一键「下载 SVG 图表」。
 - **纯 Go OOXML `.pptx` 容错降级解析器与精排 429 短熔断器（`markdown_normalize.go` / `weknora_docreader.go` / `rag_v2_pipeline.go`）**：
   - 新增零外部依赖的纯 Go `ParsePPTXToMarkdown`（按页序提取正文与演讲备注，内置 32 MiB 解压防炸弹保护），当 DocReader MarkItDown 遇非标准/WPS/Keynote `.pptx` 失败时自动无损降级并完整记录 `parser_trace` 回退原因。
   - 为远端 Cross-Encoder 精排增加按端点+模型粒度的 **8 秒 HTTP 429 冷却短熔断器**（`checkRerankCooldown` / `tripRerankCooldown`），高并发触发上游 TPM 限流时 0ms 快速切回 `local-composite` 避免连续撞墙，冷却后自动恢复远端精排。
@@ -34,6 +48,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - 新增前端「工具箱 → 效果评测 → RAG / Embedding 基准对比历史 (DB)」[`BenchmarkHistoryPanel.tsx`](./web/src/components/BenchmarkHistoryPanel.tsx)（KPI 卡片、按 Embedding/标签 + 同口径模式筛选的确定性排序对比表、数据集筛选、一键导出对比 Markdown 报告 [`benchmarkReport.ts`](./web/src/lib/benchmarkReport.ts)）。
 
 ### Changed
+- **RAG 引擎并发入库、精排算法与前端瘦身（`rag_v2_pipeline.go` / `pg_knowledge.go` / `AssetsPage.tsx` / `EnterprisePage.tsx` / `AgentChatPanel.tsx`）**：
+  - `embedBatchedSafe` 升级为有界 **4 路并发分批向量化**（`batchSize=32`），4,192 切片 SEC 10-K 年报入库耗时由 `159.8s → 121.2s–126.2s`（**`-21%`**）；本地兜底重排升级为 **Robertson/Lucene BM25-IDF 候选池加权 + 短字母缩写+数字家族词边界匹配**（如 `TET` 命中 `Tet1/Tet2` 且不误匹配 `state`），配合后置 **显式文件名亲和加权（`applyExplicitFilenameAffinity`）** 与纯字母连字符复合词拆词（严格保护下划线文件名/代码标识符）：`scifact_ir_xl` 检索 `89.0% → 91.5%`（MRR `+8.0pp`）、`convfinqa_xl` **`100.0% (200/200，MRR 99.4%)`**、`financebench_full_150_xl` 峰值 **`100.0% (150/150，MRR 95.1%)`**、`enterprise_haystack_500_xl` **`100.0% (200/200)`**。
+  - **大刀阔斧裁剪 `-1,049 行` 历史死代码**：清理 `AssetsPage.tsx`（`-724 行`，打包体积 **`49.63 kB → 32.88 kB`，`-33.8%`**）与 `EnterprisePage.tsx`（`-292 行`，**`85.10 kB → 78.03 kB`，`-8.3%`**）的废弃遗留代码；全站消除最后 3 处浏览器原生 `window.confirm` 弹窗统一改用 Ant Design `modal.confirm`。
+  - 对话区 `@ 资料` 选择器支持打开时实时拉取最新文档（`LIMIT 200`，自动排除 `doc_type='faq'` 虚拟容器）并展示所属知识库副标题；输入框未发送草稿自动按 `sessionStorage` 持久化，切换页面不丢稿。
 - **RAG 检索与批量入库全链路提速（`028_perf_indexes_cleanup.sql` / `pg_knowledge.go` / `rag_v2_pipeline.go` / `rag_reranker.go` / `agent_grounding_compaction.go`）**：
   - 解锁 PostgreSQL 17 `pgvector` HNSW 索引扫描（`ORDER BY c.embedding <=> $1::vector ASC` 配合 `hnsw.iterative_scan=strict_order`），新增局部索引 `idx_kb_chunks_kb_enabled` 并清理重复索引 `idx_sessions_user_pin_upd`；将混合检索 Leg 1（向量）+ Leg 2（全文/三元组）+ Leg 3（GraphRAG）改为真并发执行；新增文件名词干加权与高区分度词元优先抽取（上限 16 词），批量入库改用 `pgx.Batch` 管道化写入；在 10 套 XL 2,148 题严格 A/B 实测中，检索通过率 `97.35% → 98.88%`、宏平均 MRR `92.18% → 94.86%`、宏平均延迟 **`445.8ms → 309.5ms`（`-30.6%`）**（`cmrc2018_zh_xl` `-69.6%`、`hotpotqa_multihop_xl` `-66.5%`），500 文档 30 并发混合检索实测 **`38.4 QPS` / 0 错误**。
   - 在 `FormatGroundingGuidance` 细化是非核验直答、明确「暂无/无」事实引用、财务定量推演与跨文档多跳桥接第 2 跳强制追查规则，5 套核心/对抗/多跳 E2E 严格 A/B 净提分 **`+9.4%`**（`rag_adversarial_stress` 升至 **`100.0% (16/16)`**、`hotpotqa_multihop` 升至 **`90.0%`**、`financebench_full_150_xl` 升至 **`86.7%`**）。
@@ -49,6 +67,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - `ImportFAQ` 与 `UpdateChunkContent` 全面切至知识库专属 Embedding 与 24 条分批容错向量化，消除超 64 条 FAQ 批量导入触发上游 batch 上限的问题。
 
 ### Fixed
+- **Round 9 多模态 PDF 稳健性、防假性拒答、安全权限与前端细节修复（`weknora_docreader.go` / `agent_grounding_compaction.go` / `router.go` / `KnowledgePage.tsx` / `AgentChatPanel.tsx`）**：
+  - **多模态幻灯片 VLM 限流防丢页**：将 `weknora_docreader.go` VLM 并发由 `6` 路收窄至 `3` 路并加装单图 `55s` 超时 + 瞬时失败退避重试 1 次（文本型 `180s` / 图片扫描型 `270s` 阶段预算），B 站 27 页财报 PPT 切片由 `74 → 103` 片、`complex_pdf_formulas` 全链路 E2E 由 `87.5% → 95.8% (23/24)`（MRR `+10.2pp`，耗时腰斩 `-49.5%`）、112 页纯视觉 SlideShare PPT 检索 **`100.0% (15/15)`** / 端到端 **`93.3% (14/15)`**。
+  - **消除 Agent 假性拒答自问自答前缀**：移除 `FormatGroundingGuidance` 中引发“粉红大象效应”的英文拒答字面例句并改为纯正向直答约束，`complex_pdf_financebench_10k` 全链路 E2E 由 `92.9% → 100.0% (14/14，耗时 -29.6%)`、`complex_pdf_rag_surveys` 全链路 E2E 由 `92.9% → 100.0% (14/14，耗时 -22.1%)`。
+  - **安全与体验修复**：封堵聊天 `scoped_doc_ids` 跨部门 IDOR（返回 `403`）；修复附带文档空文本无法发送、`KnowledgePage` 实时切片预览 `indexed` 状态过滤与 `ChunkUnit.index`/字符数字段对齐、`extractKeywords` 误拆下划线文件名等缺陷。
 - **Round 8 全链路排雷：精排超长查询 400、上游 `<original_code_invoke>` 伪工具泄漏、多图 PDF VLM 超时预算、内存泄漏、僵尸文档与全站 13 页静默按钮清零（`rag_v2_pipeline.go` / `rag_reranker.go` / `agent_resilience.go` / `weknora_docreader.go` / `chunker_v2.go` / `export_diag_handlers.go` / `v3_handlers.go` / `workbuddy_v7_handlers.go` / `billing.go` / `run_hub.go` / `nginx.conf` / `web/src/components/*`）**：
   - **RAG 精排与重型 PDF 稳定性**：修复 `CompositeReranker` 与 `rag_reranker.go` 未对超长查询做 UTF-8 rune 安全截断导致 `BAAI/bge-reranker-v2-m3` 触发 `HTTP 400` 降级的问题；为 `weknora_docreader.go` 多图 VLM 描述增加单图 45s 超时与阶段总预算（文本型 PDF 120s / 扫描件 210s），彻底解决 16.4MB / 233 图重型论文因个别 VLM 挂起拖垮整份入库的问题（`complex_pdf_formulas` E2E 通过率 `75.0% → 87.5%`，入库耗时 `-47.7%`）；加固 `chunker_v2.go` 多级长标题（>140 runes）前不产生孤立空标题切片。
   - **伪 XML 工具标签全格式恢复**：扩展 `ParseLeakedDSMLToolCalls`、`ContainsStreamingPseudoToolMarker` 与 `StripLeakedPseudoToolMarkup` 覆盖上游中转偶发泄漏的 `<original_code_invoke><name>...</name><parameter ...>`、`< calls will be here >` 与 `<tool_call>{...}</tool_call>` JSON 格式（`finqa_zh_reports` E2E 即时由 `90.9% → 100.0% (11/11)`）。
