@@ -2110,8 +2110,15 @@ export default function KnowledgePage({
                     id="kbp-test-query"
                     name="kb_test_query"
                     rows={3}
+                    placeholder="输入要测试的业务问题（按 ⌘/Ctrl + Enter 快速检索）"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !searching) {
+                        e.preventDefault()
+                        runRetrievalTest()
+                      }
+                    }}
                   />
                 </div>
                 <div>

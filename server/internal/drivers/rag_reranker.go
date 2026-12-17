@@ -288,9 +288,17 @@ func (r *ExternalReranker) Rerank(ctx context.Context, query string, candidates 
 	if topN <= 0 || topN > len(candidates) {
 		topN = len(candidates)
 	}
+	safeQuery := truncateRerankRunes(strings.TrimSpace(query), 800)
+	if safeQuery == "" {
+		return candidates[:topN], nil
+	}
 	docs := make([]string, len(candidates))
 	for i, c := range candidates {
-		docs[i] = c.Content
+		d := truncateRerankRunes(strings.TrimSpace(c.Content), 2000)
+		if d == "" {
+			d = "(empty)"
+		}
+		docs[i] = d
 	}
 	modelName := r.Model
 	if modelName == "" {
@@ -298,7 +306,7 @@ func (r *ExternalReranker) Rerank(ctx context.Context, query string, candidates 
 	}
 	payload, _ := json.Marshal(map[string]any{
 		"model":            modelName,
-		"query":            query,
+		"query":            safeQuery,
 		"documents":        docs,
 		"top_n":            topN,
 		"return_documents": false,
@@ -427,4 +435,15 @@ func round4(v float64) float64 {
 		return 0
 	}
 	return math.Round(v*10000) / 10000
+}
+
+func truncateRerankRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 || len(s) <= maxRunes {
+		return s
+	}
+	rs := []rune(s)
+	if len(rs) <= maxRunes {
+		return s
+	}
+	return string(rs[:maxRunes])
 }

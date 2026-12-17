@@ -103,3 +103,18 @@ func TestExtractHeadingsAndSummaryStripsMarkdownImages(t *testing.T) {
 		t.Fatalf("chunker summary must not leak raw markdown image syntax, got: %q", chunkerSummary)
 	}
 }
+
+func TestTruncateRerankRunes_UTF8Safe(t *testing.T) {
+	zh := strings.Repeat("企坞检索精排超长测试句子", 100) // 1200 runes
+	got := truncateRerankRunes(zh, 800)
+	if len([]rune(got)) != 800 {
+		t.Fatalf("expected 800 runes, got %d", len([]rune(got)))
+	}
+	if !strings.HasPrefix(zh, got) {
+		t.Fatalf("truncated string should be an exact rune prefix")
+	}
+	short := "短查询"
+	if truncateRerankRunes(short, 800) != short {
+		t.Fatalf("short string should remain untouched")
+	}
+}
