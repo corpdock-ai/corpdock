@@ -1513,13 +1513,23 @@ func extractKeywords(q string) []string {
 			rawTok := strings.Trim(string(latin), "-_")
 			if len(rawTok) >= 2 {
 				add(rawTok)
-				// Lucene-style WordDelimiter sub-token expansion for hyphenated/underscored technical terms
-				// (e.g. "high-dose" -> "high", "dose"; "N-terminal" -> "terminal"; "cross-encoder" -> "cross", "encoder")
-				// so hyphenated queries match space-separated corpus passages cleanly.
-				if strings.ContainsAny(rawTok, "-_") {
-					for _, part := range strings.FieldsFunc(rawTok, func(r rune) bool { return r == '-' || r == '_' }) {
-						if len(part) >= 3 {
-							add(part)
+				// Expand ONLY hyphenated alphabetic prose compounds (e.g. "high-dose" -> "high", "dose";
+				// "N-terminal" -> "terminal"; "cross-encoder" -> "cross", "encoder").
+				// NEVER split underscored identifiers/filenames (e.g. "convfinqa_061" -> "convfinqa") or digit-bearing codes,
+				// which would pollute filenameTerms with shared corpus prefixes!
+				if strings.ContainsRune(rawTok, '-') && !strings.ContainsRune(rawTok, '_') {
+					hasDigit := false
+					for _, ch := range rawTok {
+						if ch >= '0' && ch <= '9' {
+							hasDigit = true
+							break
+						}
+					}
+					if !hasDigit {
+						for _, part := range strings.Split(rawTok, "-") {
+							if len(part) >= 3 {
+								add(part)
+							}
 						}
 					}
 				}

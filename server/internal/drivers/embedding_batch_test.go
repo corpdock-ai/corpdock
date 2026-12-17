@@ -103,7 +103,7 @@ func TestComputeLocalRerankScoresPrefersRareDomainEntityAndWordBoundary(t *testi
 		t.Fatalf("short ASCII acronym 'gpt' must match 'gpt4o'")
 	}
 
-	kws := extractKeywords("Find scientific evidence regarding high-dose N-terminal cross-encoder")
+	kws := extractKeywords("Find scientific evidence regarding convfinqa_061.md high-dose N-terminal cross-encoder")
 	kwSet := make(map[string]bool, len(kws))
 	for _, k := range kws {
 		kwSet[strings.ToLower(k)] = true
@@ -111,9 +111,12 @@ func TestComputeLocalRerankScoresPrefersRareDomainEntityAndWordBoundary(t *testi
 	if kwSet["find"] || kwSet["regarding"] {
 		t.Fatalf("conversational boilerplate stopwords should be filtered out, got %v", kws)
 	}
-	for _, want := range []string{"high-dose", "high", "dose", "n-terminal", "terminal", "cross-encoder", "cross", "encoder"} {
+	if kwSet["convfinqa"] {
+		t.Fatalf("underscored filename 'convfinqa_061' must NOT be split into generic prefix 'convfinqa', got %v", kws)
+	}
+	for _, want := range []string{"convfinqa_061", "high-dose", "high", "dose", "n-terminal", "terminal", "cross-encoder", "cross", "encoder"} {
 		if !kwSet[want] {
-			t.Fatalf("expected hyphenated compound expansion to include %q, got %v", want, kws)
+			t.Fatalf("expected keyword extraction to include %q, got %v", want, kws)
 		}
 	}
 
