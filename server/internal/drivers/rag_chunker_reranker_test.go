@@ -3,6 +3,7 @@ package drivers
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChunkMarkdownHeaderAwareAndOverlap(t *testing.T) {
@@ -116,5 +117,26 @@ func TestTruncateRerankRunes_UTF8Safe(t *testing.T) {
 	short := "短查询"
 	if truncateRerankRunes(short, 800) != short {
 		t.Fatalf("short string should remain untouched")
+	}
+}
+
+func TestRerankCooldown_TripsClearsAndExpires(t *testing.T) {
+	key := "https://rerank.example/v1/rerank|bge-reranker-v2-m3"
+	clearRerankCooldown(key)
+	if _, active := checkRerankCooldown(key); active {
+		t.Fatalf("cooldown should not be active initially")
+	}
+	tripRerankCooldown(key, 60*time.Millisecond)
+	if rem, active := checkRerankCooldown(key); !active || rem <= 0 {
+		t.Fatalf("cooldown should be active right after trip, got active=%v rem=%v", active, rem)
+	}
+	time.Sleep(75 * time.Millisecond)
+	if _, active := checkRerankCooldown(key); active {
+		t.Fatalf("cooldown should auto-expire after duration")
+	}
+	tripRerankCooldown(key, 5*time.Second)
+	clearRerankCooldown(key)
+	if _, active := checkRerankCooldown(key); active {
+		t.Fatalf("cooldown should be cleared immediately on clearRerankCooldown")
 	}
 }

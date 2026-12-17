@@ -11,7 +11,9 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -358,6 +360,46 @@ func cleanTextForRerank(content string) string {
 	return truncateRuneStr(s, 1200)
 }
 
+var (
+	rerankCooldownMu sync.Mutex
+	rerankCooldowns  = map[string]time.Time{}
+)
+
+func checkRerankCooldown(key string) (time.Duration, bool) {
+	rerankCooldownMu.Lock()
+	defer rerankCooldownMu.Unlock()
+	if until, ok := rerankCooldowns[key]; ok {
+		if rem := time.Until(until); rem > 0 {
+			return rem, true
+		}
+		delete(rerankCooldowns, key)
+	}
+	return 0, false
+}
+
+func tripRerankCooldown(key string, d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	now := time.Now()
+	rerankCooldownMu.Lock()
+	defer rerankCooldownMu.Unlock()
+	if len(rerankCooldowns) > 64 {
+		for k, exp := range rerankCooldowns {
+			if now.After(exp) {
+				delete(rerankCooldowns, k)
+			}
+		}
+	}
+	rerankCooldowns[key] = now.Add(d)
+}
+
+func clearRerankCooldown(key string) {
+	rerankCooldownMu.Lock()
+	delete(rerankCooldowns, key)
+	rerankCooldownMu.Unlock()
+}
+
 func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query string, candidates []core.RerankCandidate) (map[int]float64, error) {
 	if err := security.ValidateServiceEndpointURL(baseURL); err != nil {
 		return nil, err
@@ -366,6 +408,14 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 	if safeQuery == "" {
 		return nil, nil
 	}
+	endpoint := strings.TrimRight(baseURL, "/")
+	if !strings.HasSuffix(endpoint, "/rerank") {
+		endpoint += "/rerank"
+	}
+	cooldownKey := endpoint + "|" + modelID
+	if rem, active := checkRerankCooldown(cooldownKey); active {
+		return nil, fmt.Errorf("rerank HTTP 429 cooldown (%ds remaining)", int(rem.Seconds())+1)
+	}
 	docs := make([]string, len(candidates))
 	for i, c := range candidates {
 		d := cleanTextForRerank(c.Text)
@@ -373,10 +423,6 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 			d = "(empty)"
 		}
 		docs[i] = d
-	}
-	endpoint := strings.TrimRight(baseURL, "/")
-	if !strings.HasSuffix(endpoint, "/rerank") {
-		endpoint += "/rerank"
 	}
 	payload, _ := json.Marshal(map[string]any{
 		"model":            modelID,
@@ -413,6 +459,7 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 		statusCode := resp.StatusCode
 		resp.Body.Close()
 		if statusCode < 300 {
+			clearRerankCooldown(cooldownKey)
 			lastErr = nil
 			break
 		}
@@ -421,13 +468,34 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 		} else {
 			lastErr = fmt.Errorf("rerank HTTP %d", statusCode)
 		}
-		if attempt == 0 && (statusCode == 429 || statusCode >= 500) && ctx.Err() == nil {
-			backoff := 400 * time.Millisecond
-			if retryAfter == "1" {
-				backoff = 1 * time.Second
+		if statusCode == 429 {
+			coolDur := 8 * time.Second
+			if sec, err := strconv.Atoi(retryAfter); err == nil && sec > 0 {
+				if sec > 30 {
+					sec = 30
+				}
+				if time.Duration(sec)*time.Second > coolDur {
+					coolDur = time.Duration(sec) * time.Second
+				}
 			}
+			if attempt == 0 && ctx.Err() == nil && (retryAfter == "" || retryAfter == "1") {
+				backoff := 400 * time.Millisecond
+				if retryAfter == "1" {
+					backoff = 1 * time.Second
+				}
+				select {
+				case <-time.After(backoff):
+					continue
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
+			tripRerankCooldown(cooldownKey, coolDur)
+			return nil, lastErr
+		}
+		if attempt == 0 && statusCode >= 500 && ctx.Err() == nil {
 			select {
-			case <-time.After(backoff):
+			case <-time.After(400 * time.Millisecond):
 				continue
 			case <-ctx.Done():
 				return nil, ctx.Err()
