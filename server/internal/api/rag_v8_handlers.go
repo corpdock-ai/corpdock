@@ -60,8 +60,8 @@ func (s *Server) handleListFAQEntries(w http.ResponseWriter, r *http.Request) {
 		q += fmt.Sprintf(` AND COALESCE(c.tag_name,'未分类') = $%d`, len(args))
 	}
 	if kw != "" {
-		args = append(args, kw)
-		q += fmt.Sprintf(` AND c.content ILIKE '%%' || $%d || '%%'`, len(args))
+		args = append(args, escapeLikeLiteral(kw))
+		q += fmt.Sprintf(` AND c.content ILIKE '%%' || $%d || '%%' ESCAPE '\'`, len(args))
 	}
 	q += ` ORDER BY c.created_at DESC LIMIT 500`
 

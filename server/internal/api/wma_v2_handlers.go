@@ -803,22 +803,23 @@ func (s *Server) handleListTraces(w http.ResponseWriter, r *http.Request) {
 		idx++
 	}
 	if sid != "" {
-		q += fmt.Sprintf(" AND t.session_id ILIKE '%%' || $%d || '%%'", idx)
-		args = append(args, sid)
+		q += fmt.Sprintf(" AND t.session_id ILIKE '%%' || $%d || '%%' ESCAPE '\\'", idx)
+		args = append(args, escapeLikeLiteral(sid))
 		idx++
 	}
 	if tid != "" {
-		q += fmt.Sprintf(" AND t.id ILIKE '%%' || $%d || '%%'", idx)
-		args = append(args, tid)
+		q += fmt.Sprintf(" AND t.id ILIKE '%%' || $%d || '%%' ESCAPE '\\'", idx)
+		args = append(args, escapeLikeLiteral(tid))
 		idx++
 	}
 	if uid != "" {
 		if !p.IsSuperAdmin() {
 			q += fmt.Sprintf(" AND t.user_id=$%d", idx)
+			args = append(args, uid)
 		} else {
-			q += fmt.Sprintf(" AND t.user_id ILIKE '%%' || $%d || '%%'", idx)
+			q += fmt.Sprintf(" AND t.user_id ILIKE '%%' || $%d || '%%' ESCAPE '\\'", idx)
+			args = append(args, escapeLikeLiteral(uid))
 		}
-		args = append(args, uid)
 		idx++
 	}
 	q += " ORDER BY t.created_at DESC LIMIT 100"

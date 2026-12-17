@@ -66,9 +66,12 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
         },
         body: JSON.stringify({ session_id: sessionId, prompt }),
       })
-      const data = await res.json()
+      const data = await res.json().catch(() => ({} as Record<string, any>))
       if (!res.ok) {
-        setMessages((prev) => [...prev, { role: 'assistant', content: `请求失败：${data.error || '请稍后重试'}` }])
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', content: `请求失败：${data.error || `HTTP ${res.status}，请稍后重试`}` },
+        ])
         return
       }
       if (data.session_id) setSessionId(data.session_id)

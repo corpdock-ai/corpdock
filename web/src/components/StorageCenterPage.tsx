@@ -225,18 +225,23 @@ export default function StorageCenterPage() {
     const fd = new FormData()
     fd.append('file', file)
     fd.append('prefix', prefix ? prefix.replace(/\/$/, '') : 'uploads')
-    const res = await fetch('/api/v1/storage/upload', {
-      method: 'POST',
-      headers: apiHeaders(),
-      body: fd,
-    })
-    if (!res.ok) {
-      message.error('上传失败：' + (await res.text()))
-      return
+    try {
+      const res = await fetch('/api/v1/storage/upload', {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: fd,
+      })
+      if (!res.ok) {
+        const errObj = await res.json().catch(() => null)
+        message.error('上传失败：' + (errObj?.error || `HTTP ${res.status}`))
+        return
+      }
+      message.success(`已上传对象 ${file.name} 至当前对象存储`)
+      await loadAll()
+      await loadObjects(prefix)
+    } catch (e: any) {
+      message.error('上传失败：' + (e?.message || '网络异常，请稍后重试'))
     }
-    message.success(`已上传对象 ${file.name} 至当前对象存储`)
-    await loadAll()
-    await loadObjects(prefix)
   }
 
   async function handleDeleteObject(key: string) {

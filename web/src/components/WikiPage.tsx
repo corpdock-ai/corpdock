@@ -361,18 +361,23 @@ export default function WikiPage({
     if (!activeSpaceId) return
     const fd = new FormData()
     fd.append('file', file)
-    const res = await fetch(`/api/v1/wikis/${activeSpaceId}/upload-code`, {
-      method: 'POST',
-      headers: apiHeaders(),
-      body: fd,
-    })
-    if (!res.ok) {
-      notify('代码包上传失败：' + (await res.text()))
-      return
+    try {
+      const res = await fetch(`/api/v1/wikis/${activeSpaceId}/upload-code`, {
+        method: 'POST',
+        headers: apiHeaders(),
+        body: fd,
+      })
+      if (!res.ok) {
+        const errObj = await res.json().catch(() => null)
+        notify('代码包上传失败：' + (errObj?.error || `HTTP ${res.status}`))
+        return
+      }
+      const data = await res.json()
+      notify(`已上传并归档私有代码包到 ${data.storage_provider || '对象存储'}（扫描 ${data.source_files} 个源码文件）`)
+      await loadSpaces(activeSpaceId)
+    } catch (e: any) {
+      notify('代码包上传失败：' + (e?.message || '网络异常，请稍后重试'))
     }
-    const data = await res.json()
-    notify(`已上传并归档私有代码包到 ${data.storage_provider || '对象存储'}（扫描 ${data.source_files} 个源码文件）`)
-    await loadSpaces(activeSpaceId)
   }
 
   async function handleGenerateWiki() {
