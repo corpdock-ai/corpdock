@@ -392,6 +392,18 @@ export default function KnowledgePage({
   } | null>(null)
   const [searching, setSearching] = useState(false)
   const [diagCopied, setDiagCopied] = useState(false)
+  const [comparingBaseline, setComparingBaseline] = useState(false)
+  const [baselineResult, setBaselineResult] = useState<{
+    items: RankedHitItem[]
+    latency_ms: number
+  } | null>(null)
+  const [promoteEvalOpen, setPromoteEvalOpen] = useState(false)
+  const [evalSuites, setEvalSuites] = useState<Array<{ id: string; name: string; description?: string; agent_id?: string; model_provider_id?: string; cases?: any[] }>>([])
+  const [promoteSuiteId, setPromoteSuiteId] = useState('')
+  const [promoteCaseName, setPromoteCaseName] = useState('')
+  const [promotePrompt, setPromotePrompt] = useState('')
+  const [promoteMustContain, setPromoteMustContain] = useState('')
+  const [promotingEval, setPromotingEval] = useState(false)
 
   // Detail: Settings form + Live Chunk Debugger
   const [cfgForm, setCfgForm] = useState<Partial<KBItem>>({})
@@ -914,6 +926,7 @@ export default function KnowledgePage({
 
   async function runRetrievalTest() {
     setSearching(true)
+    setBaselineResult(null)
     try {
       const res = await apiJSON<{
         items: RankedHitItem[]
@@ -949,6 +962,95 @@ export default function KnowledgePage({
       setSearchResult(res)
     } finally {
       setSearching(false)
+    }
+  }
+
+  async function runBaselineCompare() {
+    if (!query.trim()) return
+    setComparingBaseline(true)
+    try {
+      const res = await apiJSON<{ items: RankedHitItem[]; latency_ms: number }>('/api/v1/knowledge-bases/search', {
+        method: 'POST',
+        body: JSON.stringify({
+          query,
+          user_dept_ids: [testDept],
+          kb_ids: testScopeOnlyCurrent && selectedKB ? [selectedKB.id] : [],
+          doc_ids: testDocIds,
+          retrieval_mode: testMode,
+          top_k: testTopK,
+          vector_weight: testVecW,
+          keyword_weight: Number((1 - testVecW).toFixed(2)),
+          similarity_threshold: testThreshold,
+          use_mmr: testMMR,
+          mmr_lambda: testMMRLambda,
+          use_rerank: false,
+          rerank_mode: 'off',
+          use_hyde: false,
+          enable_hyde: false,
+          tags: testTags
+            .split(/[,，\s]+/)
+            .map((x) => x.trim())
+            .filter(Boolean),
+          neighbor_window: testNeighborWindow ? 1 : 0,
+        }),
+      })
+      setBaselineResult({ items: res.items || [], latency_ms: res.latency_ms || 0 })
+    } finally {
+      setComparingBaseline(false)
+    }
+  }
+
+  async function openPromoteSearchToEval() {
+    setPromoteCaseName(`${selectedKB?.name || '知识库'} · ${query.trim().slice(0, 18)}`)
+    setPromotePrompt(query.trim())
+    setPromoteMustContain('')
+    setPromoteEvalOpen(true)
+    try {
+      const res = await apiJSON<{ items: any[] }>('/api/v1/evals/suites')
+      const list = res.items || []
+      setEvalSuites(list)
+      if (list.length > 0) setPromoteSuiteId(list[0].id)
+    } catch {
+      setEvalSuites([])
+    }
+  }
+
+  async function submitPromoteSearchToEval() {
+    const target = evalSuites.find((s) => s.id === promoteSuiteId)
+    if (!target || !promotePrompt.trim()) {
+      notify('请选择目标评测集并填写测试提问')
+      return
+    }
+    setPromotingEval(true)
+    try {
+      const tokens = promoteMustContain
+        .split(/[,，\n]/)
+        .map((x) => x.trim())
+        .filter(Boolean)
+      const nextCase = {
+        id: `case-kb-${Date.now().toString(36).slice(-4)}`,
+        name: promoteCaseName.trim() || '知识库召回回归用例',
+        prompt: promotePrompt.trim(),
+        must_contain: tokens,
+        must_not_contain: [],
+      }
+      const merged = [...(target.cases || []), nextCase]
+      await apiJSON(`/api/v1/evals/suites/${target.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: target.name,
+          description: target.description || '',
+          agent_id: target.agent_id || '',
+          model_provider_id: target.model_provider_id || '',
+          cases: merged,
+        }),
+      })
+      setPromoteEvalOpen(false)
+      notify(`已沉淀至评测集「${target.name}」（共 ${merged.length} 条回归用例）`)
+    } catch (e: any) {
+      notify(`沉淀失败：${e?.message || '请确认已创建评测集且拥有管理权限'}`)
+    } finally {
+      setPromotingEval(false)
     }
   }
 
@@ -2440,10 +2542,22 @@ export default function KnowledgePage({
                       </Tag>
                     )}
                   </Space>
-                  <Space size={8}>
+                  <Space size={6} wrap>
                     <span className="font-mono text-[#4E5969]">
                       命中 {searchResult.items.length} 条 · 耗时 {searchResult.latency_ms}ms
                     </span>
+                    {searchResult.rerank_driver && searchResult.rerank_driver !== 'off' && (
+                      <Button
+                        size="small"
+                        loading={comparingBaseline}
+                        onClick={runBaselineCompare}
+                      >
+                        对比无精排 A/B
+                      </Button>
+                    )}
+                    <Button size="small" onClick={openPromoteSearchToEval}>
+                      加入评测集
+                    </Button>
                     <Button
                       size="small"
                       icon={diagCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
@@ -2488,6 +2602,74 @@ export default function KnowledgePage({
                       {diagCopied ? '已复制诊断' : '复制诊断 JSON'}
                     </Button>
                   </Space>
+                </div>
+              )}
+
+              {searchResult && baselineResult && (
+                <div className="rounded-lg border border-[#D8E5FA] bg-[#F5F9FF] px-4 py-3 text-xs">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-[#1F2329]">
+                      Rerank 精排 A/B 对比（Top-3 排名变化 · 精排耗时差{' '}
+                      <span className="font-mono text-[#0B7A56]">
+                        {searchResult.latency_ms - baselineResult.latency_ms >= 0 ? '+' : ''}
+                        {searchResult.latency_ms - baselineResult.latency_ms}ms
+                      </span>
+                      ）
+                    </span>
+                    <Button size="small" type="text" onClick={() => setBaselineResult(null)}>
+                      收起对比
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    <div className="rounded border border-[#E5E7EB] bg-white p-2.5">
+                      <div className="mb-1.5 text-[11px] font-medium text-[#646A73]">
+                        无精排基线（纯 RRF · {baselineResult.latency_ms}ms）
+                      </div>
+                      {baselineResult.items.slice(0, 3).map((b, bi) => (
+                        <div key={`base-${b.chunk_id}-${bi}`} className="truncate py-0.5 text-[11.5px] text-[#4E5969]">
+                          <span className="mr-1.5 font-mono text-[#8F959E]">#{bi + 1}</span>
+                          {b.title}
+                          {b.heading_path ? ` · ${b.heading_path}` : ''}
+                        </div>
+                      ))}
+                      {baselineResult.items.length === 0 && <div className="text-[11px] text-[#8F959E]">无命中</div>}
+                    </div>
+                    <div className="rounded border border-[#C5E6D8] bg-white p-2.5">
+                      <div className="mb-1.5 text-[11px] font-medium text-[#0B7A56]">
+                        开启精排后（{searchResult.rerank_driver} · {searchResult.latency_ms}ms）
+                      </div>
+                      {searchResult.items.slice(0, 3).map((cur, ci) => {
+                        const prevIdx = baselineResult.items.findIndex((b) => b.chunk_id === cur.chunk_id)
+                        const delta = prevIdx >= 0 ? prevIdx - ci : null
+                        return (
+                          <div key={`cur-${cur.chunk_id}-${ci}`} className="flex items-center justify-between gap-2 py-0.5 text-[11.5px] text-[#1F2329]">
+                            <span className="truncate">
+                              <span className="mr-1.5 font-mono font-semibold text-[#0D9468]">#{ci + 1}</span>
+                              {cur.title}
+                              {cur.heading_path ? ` · ${cur.heading_path}` : ''}
+                            </span>
+                            {delta === null ? (
+                              <Tag color="success" variant="filled" className="m-0 shrink-0 text-[10px]">
+                                新进 Top3
+                              </Tag>
+                            ) : delta > 0 ? (
+                              <Tag color="success" variant="filled" className="m-0 shrink-0 font-mono text-[10px]">
+                                ↑+{delta}
+                              </Tag>
+                            ) : delta < 0 ? (
+                              <Tag color="warning" variant="filled" className="m-0 shrink-0 font-mono text-[10px]">
+                                ↓{delta}
+                              </Tag>
+                            ) : (
+                              <Tag variant="filled" className="m-0 shrink-0 font-mono text-[10px]">
+                                持平
+                              </Tag>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -3597,6 +3779,51 @@ export default function KnowledgePage({
               }}
             />
           </Suspense>
+        )}
+
+        {promoteEvalOpen && (
+          <Modal
+            open={promoteEvalOpen}
+            onCancel={() => setPromoteEvalOpen(false)}
+            title="沉淀检索测试题为回归评测用例"
+            okText="写入评测集"
+            cancelText="取消"
+            confirmLoading={promotingEval}
+            onOk={submitPromoteSearchToEval}
+            destroyOnHidden
+          >
+            <div className="space-y-3 text-xs">
+              <div>
+                <div className="mb-1 font-medium text-[#1F2329]">目标评测集</div>
+                <Select
+                  className="w-full"
+                  placeholder={evalSuites.length === 0 ? '暂无评测集，请先在「工具箱 -> 效果评测」创建' : '选择评测集'}
+                  value={promoteSuiteId || undefined}
+                  onChange={setPromoteSuiteId}
+                  options={evalSuites.map((s) => ({
+                    value: s.id,
+                    label: `${s.name}（现有 ${(s.cases || []).length} 条）`,
+                  }))}
+                />
+              </div>
+              <div>
+                <div className="mb-1 font-medium text-[#1F2329]">用例名称</div>
+                <Input value={promoteCaseName} onChange={(e) => setPromoteCaseName(e.target.value)} />
+              </div>
+              <div>
+                <div className="mb-1 font-medium text-[#1F2329]">测试提问</div>
+                <Input.TextArea rows={2} value={promotePrompt} onChange={(e) => setPromotePrompt(e.target.value)} />
+              </div>
+              <div>
+                <div className="mb-1 font-medium text-[#1F2329]">回答必含关键词（可选，逗号分隔）</div>
+                <Input
+                  placeholder="例如：450元, 一线城市, 财务审批"
+                  value={promoteMustContain}
+                  onChange={(e) => setPromoteMustContain(e.target.value)}
+                />
+              </div>
+            </div>
+          </Modal>
         )}
 
         {healthModalOpen && (
