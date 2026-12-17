@@ -803,7 +803,7 @@ function ToolInspectorCard({ block }: { block: ToolBlock }) {
   const argSummary = summarizeToolArgs(block.tool, block.args)
   const durLabel = formatDurationMs(Number(block.meta?.duration_ms || 0))
   const truncated = Boolean(block.meta?.meta?.output_truncated)
-  const planBlocked = Boolean(block.meta?.meta?.plan_only_blocked)
+  const planBlocked = Boolean(block.meta?.meta?.plan_only_blocked || block.meta?.meta?.ask_readonly_blocked)
   const personalAuthNeeded =
     Boolean(block.meta?.meta?.requires_personal_auth) || (block.result || '').includes('【需个人授权】')
   const personalConnName = String(block.meta?.meta?.connector || '个人授权 MCP')
@@ -1355,7 +1355,7 @@ export default function AgentChatPanel({
 
   // Permission Mode, Web Search, 3-Level Thinking Effort & Live Agent Loop Telemetry
   const canEnableFullAccess = currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
-  const [permMode, setPermMode] = useState<'plan_only' | 'confirm_writes' | 'default_safe' | 'full_access'>('default_safe')
+  const [permMode, setPermMode] = useState<'ask' | 'plan_only' | 'confirm_writes' | 'default_safe' | 'full_access'>('default_safe')
   const [confirmFullModal, setConfirmFullModal] = useState(false)
   const [thinkingEffort, setThinkingEffort] = useState<'low' | 'auto' | 'high'>('auto')
   const [webSearchEnabled, setWebSearchEnabled] = useState(true)
@@ -1814,6 +1814,13 @@ export default function AgentChatPanel({
         return
       }
       if (/^\/ask$/i.test(text)) {
+        setPrompt('')
+        setPickerMode('none')
+        setPermMode('ask')
+        showToast('已切换为「问答模式 · Ask」：纯只读查知识库、读文档与联网检索，零写操作零代码执行')
+        return
+      }
+      if (/^\/confirm$/i.test(text)) {
         setPrompt('')
         setPickerMode('none')
         setPermMode('confirm_writes')
@@ -4769,7 +4776,7 @@ export default function AgentChatPanel({
                       aria-label="助手执行确认模式"
                       value={permMode}
                       onChange={(val) => {
-                        const next = val as 'plan_only' | 'confirm_writes' | 'default_safe' | 'full_access'
+                        const next = val as 'ask' | 'plan_only' | 'confirm_writes' | 'default_safe' | 'full_access'
                         if (next === 'full_access') {
                           if (permMode === 'full_access') setPermMode('default_safe')
                           else setConfirmFullModal(true)
@@ -4778,6 +4785,7 @@ export default function AgentChatPanel({
                         }
                       }}
                       options={[
+                        { label: '问答', value: 'ask' },
                         { label: '规划', value: 'plan_only' },
                         { label: '确认', value: 'confirm_writes' },
                         { label: '智能', value: 'default_safe' },

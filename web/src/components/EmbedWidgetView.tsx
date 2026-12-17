@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { Alert, Button, Input, Tag } from 'antd'
-import { Bot, KeyRound, Send, Sparkles } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, Input, Tag, Tooltip } from 'antd'
+import { Bot, KeyRound, Loader2, RotateCcw, Send, Sparkles } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
@@ -24,6 +24,10 @@ interface ChatMsg {
   tools?: string[]
 }
 
+function embedStorageKey(channelId: string): string {
+  return `corpdock_embed_history_${channelId}`
+}
+
 export default function EmbedWidgetView({ channelId, initialToken = '' }: Props) {
   const [cfg, setCfg] = useState<EmbedConfig | null>(null)
   const [error, setError] = useState('')
@@ -32,6 +36,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
   const [messages, setMessages] = useState<ChatMsg[]>([])
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
+  const bottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     fetch(`/api/v1/embed/${channelId}/config`)
@@ -41,10 +46,49 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
       })
       .then((data: EmbedConfig) => {
         setCfg(data)
+        try {
+          const raw = localStorage.getItem(embedStorageKey(channelId))
+          if (raw) {
+            const parsed = JSON.parse(raw) as { sessionId?: string; messages?: ChatMsg[] }
+            if (Array.isArray(parsed.messages) && parsed.messages.length > 0) {
+              setMessages(parsed.messages.slice(-60))
+              if (parsed.sessionId) setSessionId(parsed.sessionId)
+              return
+            }
+          }
+        } catch {
+          // ignore corrupted storage
+        }
         setMessages([{ role: 'assistant', content: data.welcome_message || '你好！有什么可以帮你？' }])
       })
       .catch(() => setError('该网页嵌入渠道不存在或已被管理员关闭'))
   }, [channelId])
+
+  useEffect(() => {
+    if (!cfg || messages.length === 0) return
+    try {
+      localStorage.setItem(
+        embedStorageKey(channelId),
+        JSON.stringify({ sessionId, messages: messages.slice(-60) }),
+      )
+    } catch {
+      // ignore quota errors
+    }
+  }, [channelId, cfg, sessionId, messages])
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, sending])
+
+  function handleResetConversation() {
+    if (sending) return
+    try {
+      localStorage.removeItem(embedStorageKey(channelId))
+    } catch {}
+    setSessionId('')
+    setError('')
+    setMessages([{ role: 'assistant', content: cfg?.welcome_message || '你好！有什么可以帮你？' }])
+  }
 
   async function sendMessage(text?: string) {
     const prompt = (text ?? input).trim()
@@ -105,9 +149,23 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
             </div>
           </div>
         </div>
-        <span className="rounded-lg bg-[#F4F5F7] px-2 py-1 text-[11px] text-[#646A73]">
-          Powered by CorpDock
-        </span>
+        <div className="flex items-center gap-2">
+          {messages.length > 1 && (
+            <Tooltip title="清空当前记录并开始新对话">
+              <Button
+                size="small"
+                disabled={sending}
+                icon={<RotateCcw className="h-3 w-3" />}
+                onClick={handleResetConversation}
+              >
+                新对话
+              </Button>
+            </Tooltip>
+          )}
+          <span className="rounded-lg bg-[#F4F5F7] px-2 py-1 text-[11px] text-[#646A73]">
+            Powered by CorpDock
+          </span>
+        </div>
       </header>
 
       {/* Token Input Banner if missing */}
@@ -172,6 +230,15 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
           </div>
         ))}
 
+        {sending && (
+          <div className="flex justify-start">
+            <div className="inline-flex items-center gap-2 rounded-2xl border border-[#EAECEF] bg-white px-4 py-2.5 text-xs text-[#646A73]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" style={{ color: brand }} />
+              <span>助手正在检索知识库并整理回答...</span>
+            </div>
+          </div>
+        )}
+
         {messages.length <= 1 && cfg?.starter_prompts && cfg.starter_prompts.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-1">
             {cfg.starter_prompts.map((sp, i) => (
@@ -186,6 +253,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
             ))}
           </div>
         )}
+        <div ref={bottomRef} />
       </div>
 
       {/* Composer */}

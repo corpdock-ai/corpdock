@@ -1062,7 +1062,10 @@ export default function App() {
                   else if (targetNav === 'credentials') openSettings('credentials')
                   else if (targetNav === 'api_gateway') openSettings('api_gateway')
                   else if (targetNav === 'models') openSettings('models')
-                  else if (targetNav === 'automations' || targetNav === 'knowledge') {
+                  else if (targetNav === 'benchmarks') {
+                    setActiveSidebarSessionId('')
+                    setNav('toolbox')
+                  } else if (targetNav === 'automations' || targetNav === 'knowledge' || targetNav === 'wiki') {
                     setActiveSidebarSessionId('')
                     setNav(targetNav as DailyNavId)
                   }
@@ -1193,7 +1196,10 @@ export default function App() {
                         else if (targetNav === 'credentials') openSettings('credentials')
                         else if (targetNav === 'api_gateway') openSettings('api_gateway')
                         else if (targetNav === 'models') openSettings('models')
-                        else if (targetNav === 'automations' || targetNav === 'knowledge') {
+                        else if (targetNav === 'benchmarks') {
+                          setActiveSidebarSessionId('')
+                          setNav('toolbox')
+                        } else if (targetNav === 'automations' || targetNav === 'knowledge' || targetNav === 'wiki') {
                           setActiveSidebarSessionId('')
                           setNav(targetNav as DailyNavId)
                         }

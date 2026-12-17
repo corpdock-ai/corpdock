@@ -158,6 +158,7 @@ test('parseSlashPinCommand parses rule pinning and clearing cleanly', () => {
 
 test('getComposerPlaceholder reflects active permission mode and running state', () => {
   assert.match(getComposerPlaceholder('auto_safe', true), /回复中/)
+  assert.match(getComposerPlaceholder('ask', false), /纯只读问答模式/)
   assert.match(getComposerPlaceholder('plan_only', false), /只读规划模式/)
   assert.match(getComposerPlaceholder('confirm_writes', false), /写入确认模式/)
   assert.match(getComposerPlaceholder('full_access', false), /全权托管模式/)

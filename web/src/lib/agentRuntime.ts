@@ -307,6 +307,8 @@ export function getComposerPlaceholder(permMode: string, running: boolean): stri
     return '回复中，输入补充要求按回车可实时调整...'
   }
   switch (permMode) {
+    case 'ask':
+      return '[纯只读问答模式 · Ask] 仅查知识库、精读上传文档与联网检索，零写操作零代码执行（输入 /auto 切回智能）...'
     case 'plan_only':
       return '[只读规划模式] 描述目标，助手将输出可执行方案而不改动文件或数据（输入 /auto 切回默认）...'
     case 'confirm_writes':

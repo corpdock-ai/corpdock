@@ -1456,7 +1456,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	if compactTriggerTokens < 16000 {
 		compactTriggerTokens = 16000
 	}
-	if req.PermissionMode == "plan_only" {
+	if req.PermissionMode == "ask" {
+		messages[0] = schema.SystemMessage(messages[0].Content + "\n\n## 当前处于「问答模式 (Ask · 纯只读)」\n请仅使用只读检索、阅读附件、Wiki 查阅或联网搜索工具直接高效回答问题，**严禁调用任何写入、沙箱代码执行或外部变更类工具**；若用户需要动手生成文件或修改数据，请给出说明并建议切换至「智能」执行模式。")
+	} else if req.PermissionMode == "plan_only" {
 		messages[0] = schema.SystemMessage(messages[0].Content + "\n\n## 当前处于「只读规划模式 (Plan Mode)」\n请仅使用只读检索工具分析现状，然后输出清晰的分步执行计划与风险说明，**不要调用任何写入/沙箱执行/外部变更工具**；待用户确认后切换至执行模式再动手。")
 	}
 	injectSteers := func(stepNum int) bool {
@@ -1872,6 +1874,14 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			toolName := tc.Function.Name
 			argsJSON := tc.Function.Arguments
 			callID := tc.ID
+
+			// Ask Pure Read-Only Mode Guard: block mutating built-in tools & external MCP calls
+			if req.PermissionMode == "ask" && (IsMutatingBuiltinTool(toolName) || mcpTools[toolName].ToolName != "") {
+				askMsg := fmt.Sprintf("【问答模式只读拦截】当前处于「Ask 纯只读问答模式」，禁止执行写入/代码/外部变更工具 `%s`。请基于已读取的资料直接回答用户，或建议切换到「智能」模式执行操作。", toolName)
+				emit(core.EventToolResult, askMsg, map[string]any{"call_id": callID, "tool": toolName, "meta": map[string]any{"ok": false, "ask_readonly_blocked": true}})
+				messages = append(messages, schema.ToolMessage(askMsg, callID, schema.WithToolName(toolName)))
+				continue
+			}
 
 			// Plan-Only Mode Guard: prevent mutating tools and instruct LLM to output a plan instead
 			if req.PermissionMode == "plan_only" && (IsMutatingBuiltinTool(toolName) || mcpTools[toolName].ToolName != "") {
