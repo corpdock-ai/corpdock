@@ -277,6 +277,7 @@ func NewServer(
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents", s.handleUploadKBDoc)
 	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}/documents/{docId}", s.handleDeleteKBDoc)
 	mux.HandleFunc("GET /api/v1/knowledge-bases/{id}/documents/{docId}/chunks", s.handleListDocChunks)
+	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/documents/{docId}/chunks", s.handleCreateDocChunk)
 	mux.HandleFunc("PUT /api/v1/knowledge-bases/{id}/chunks/{chunkId}", s.handleUpdateChunk)
 	mux.HandleFunc("DELETE /api/v1/knowledge-bases/{id}/chunks/{chunkId}", s.handleDeleteChunk)
 	mux.HandleFunc("POST /api/v1/knowledge-bases/{id}/faq/import", s.handleImportFAQ)

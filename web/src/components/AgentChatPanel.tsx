@@ -1417,8 +1417,12 @@ export default function AgentChatPanel({
   const [feedbackMap, setFeedbackMap] = useState<Record<string, 'up' | 'down'>>({})
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
   const [saveKbContent, setSaveKbContent] = useState<string | null>(null)
+  const [saveKbMode, setSaveKbMode] = useState<'document' | 'faq'>('document')
   const [saveKbTargetId, setSaveKbTargetId] = useState('')
   const [saveKbFilename, setSaveKbFilename] = useState('')
+  const [saveKbQuestion, setSaveKbQuestion] = useState('')
+  const [saveKbSimilar, setSaveKbSimilar] = useState('')
+  const [savingKb, setSavingKb] = useState(false)
   const [saveWikiContent, setSaveWikiContent] = useState<string | null>(null)
   const [saveWikiSpaces, setSaveWikiSpaces] = useState<Array<{ id: string; name: string }>>([])
   const [saveWikiSpaceId, setSaveWikiSpaceId] = useState('')
@@ -2123,16 +2127,43 @@ export default function AgentChatPanel({
 
   async function saveAnswerToKB() {
     if (!saveKbContent || !saveKbTargetId) return
-    const fn = (saveKbFilename.trim() || `精选笔记-${new Date().toISOString().slice(0, 10)}`) + '.md'
+    setSavingKb(true)
     try {
-      await apiJSON(`/api/v1/knowledge-bases/${saveKbTargetId}/documents`, {
-        method: 'POST',
-        body: JSON.stringify({ filename: fn, content: saveKbContent }),
-      })
-      setSaveKbContent(null)
-      showToast(`已保存到知识库：${fn}`)
+      if (saveKbMode === 'faq') {
+        const q = saveKbQuestion.trim()
+        if (!q) {
+          showToast('请填写标准问题后再保存为 FAQ')
+          return
+        }
+        const simList = saveKbSimilar
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean)
+        await apiJSON(`/api/v1/knowledge-bases/${saveKbTargetId}/faq/entries`, {
+          method: 'POST',
+          body: JSON.stringify({
+            standard_question: q,
+            similar_questions: simList,
+            answers: [saveKbContent],
+            answer_strategy: 'all',
+            tag_name: '对话沉淀',
+          }),
+        })
+        setSaveKbContent(null)
+        showToast(`已沉淀为知识库标准 FAQ（自动向量化，后续提问高优直达）`)
+      } else {
+        const fn = (saveKbFilename.trim() || `精选笔记-${new Date().toISOString().slice(0, 10)}`) + '.md'
+        await apiJSON(`/api/v1/knowledge-bases/${saveKbTargetId}/documents`, {
+          method: 'POST',
+          body: JSON.stringify({ filename: fn, content: saveKbContent }),
+        })
+        setSaveKbContent(null)
+        showToast(`已保存到知识库：${fn}`)
+      }
     } catch (err: any) {
       showToast(err?.message || '保存到知识库失败')
+    } finally {
+      setSavingKb(false)
     }
   }
 
@@ -3602,7 +3633,18 @@ export default function AgentChatPanel({
                           <button
                             type="button"
                             onClick={() => {
+                              let prevQ = ''
+                              for (let u = idx - 1; u >= 0; u--) {
+                                const blk = blocks[u]
+                                if (blk.kind === 'user') {
+                                  prevQ = blk.content.replace(/\n\n\[已上传到沙箱[^\]]+\]\s*$/, '').trim()
+                                  break
+                                }
+                              }
                               setSaveKbContent(b.content)
+                              setSaveKbMode('document')
+                              setSaveKbQuestion(prevQ.slice(0, 200))
+                              setSaveKbSimilar('')
                               setSaveKbTargetId(allKBs[0]?.id || '')
                               setSaveKbFilename(`工作笔记-${new Date().toISOString().slice(0, 10)}`)
                             }}
@@ -4996,20 +5038,31 @@ export default function AgentChatPanel({
         </div>
       </Drawer>
 
-      {/* Save Answer to KB Modal */}
+      {/* Save Answer to KB / FAQ Modal */}
       <Modal
         open={saveKbContent !== null}
         onCancel={() => setSaveKbContent(null)}
-        title="保存到公司知识库"
-        okText="保存"
+        title="沉淀到公司知识库"
+        okText={savingKb ? '保存并向量化...' : saveKbMode === 'faq' ? '保存为标准 FAQ' : '保存为文档'}
         cancelText="取消"
+        confirmLoading={savingKb}
         onOk={saveAnswerToKB}
-        width={440}
+        width={500}
       >
         <div className="space-y-3 py-2 text-xs">
+          <Segmented
+            block
+            size="small"
+            value={saveKbMode}
+            onChange={(v) => setSaveKbMode(v as 'document' | 'faq')}
+            options={[
+              { value: 'document', label: '沉淀为文档 (.md)' },
+              { value: 'faq', label: '沉淀为标准 FAQ（问答飞轮）' },
+            ]}
+          />
           <div>
             <label htmlFor="save-kb-target" className="mb-1 block font-medium text-[#1F2329]">
-              选择知识库
+              选择目标知识库
             </label>
             <Select
               id="save-kb-target"
@@ -5019,16 +5072,55 @@ export default function AgentChatPanel({
               options={allKBs.map((k) => ({ value: k.id, label: k.name }))}
             />
           </div>
-          <div>
-            <label htmlFor="save-kb-filename" className="mb-1 block font-medium text-[#1F2329]">
-              文档名称
-            </label>
-            <Input
-              id="save-kb-filename"
-              value={saveKbFilename}
-              onChange={(e) => setSaveKbFilename(e.target.value)}
-            />
-          </div>
+          {saveKbMode === 'document' ? (
+            <div>
+              <label htmlFor="save-kb-filename" className="mb-1 block font-medium text-[#1F2329]">
+                文档名称
+              </label>
+              <Input
+                id="save-kb-filename"
+                value={saveKbFilename}
+                onChange={(e) => setSaveKbFilename(e.target.value)}
+              />
+            </div>
+          ) : (
+            <>
+              <div>
+                <label htmlFor="save-kb-faq-q" className="mb-1 block font-medium text-[#1F2329]">
+                  标准问题 (Question)
+                </label>
+                <Input
+                  id="save-kb-faq-q"
+                  value={saveKbQuestion}
+                  onChange={(e) => setSaveKbQuestion(e.target.value)}
+                  placeholder="输入员工常问的标准问题..."
+                />
+              </div>
+              <div>
+                <label htmlFor="save-kb-faq-sim" className="mb-1 block font-medium text-[#1F2329]">
+                  同类问法（可选，每行一条）
+                </label>
+                <Input.TextArea
+                  id="save-kb-faq-sim"
+                  rows={2}
+                  value={saveKbSimilar}
+                  onChange={(e) => setSaveKbSimilar(e.target.value)}
+                  placeholder="补充常见口语化问法，进一步提升召回命中率..."
+                />
+              </div>
+              <div>
+                <label htmlFor="save-kb-faq-a" className="mb-1 block font-medium text-[#1F2329]">
+                  标准答案预览（可精简修订）
+                </label>
+                <Input.TextArea
+                  id="save-kb-faq-a"
+                  rows={4}
+                  value={saveKbContent || ''}
+                  onChange={(e) => setSaveKbContent(e.target.value)}
+                />
+              </div>
+            </>
+          )}
         </div>
       </Modal>
 

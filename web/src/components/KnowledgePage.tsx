@@ -362,6 +362,10 @@ export default function KnowledgePage({
   const [editingChunkId, setEditingChunkId] = useState<string | null>(null)
   const [busyChunkId, setBusyChunkId] = useState<string | null>(null)
   const [editingChunkText, setEditingChunkText] = useState('')
+  const [showAddChunkForm, setShowAddChunkForm] = useState(false)
+  const [newChunkHeading, setNewChunkHeading] = useState('')
+  const [newChunkContent, setNewChunkContent] = useState('')
+  const [creatingChunk, setCreatingChunk] = useState(false)
   const [chunkSearch, setChunkSearch] = useState('')
   const [chunkStatusFilter, setChunkStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all')
   const [chunkTypeFilter, setChunkTypeFilter] = useState<string>('all')
@@ -746,6 +750,9 @@ export default function KnowledgePage({
   async function openChunkInspector(doc: KBDocItem) {
     setInspectDoc(doc)
     setEditingChunkId(null)
+    setShowAddChunkForm(false)
+    setNewChunkHeading('')
+    setNewChunkContent('')
     try {
       const res = await apiJSON<{ items: KBChunkItem[] }>(
         `/api/v1/knowledge-bases/${doc.kb_id}/documents/${doc.id}/chunks`,
@@ -753,6 +760,36 @@ export default function KnowledgePage({
       setChunks(res.items || [])
     } catch (e: any) {
       notify(`加载文档切片失败：${e?.message || '请稍后重试'}`)
+    }
+  }
+
+  async function createManualChunk() {
+    if (!inspectDoc) return
+    const text = newChunkContent.trim()
+    if (!text) {
+      notify('请输入补充切片正文')
+      return
+    }
+    setCreatingChunk(true)
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${inspectDoc.kb_id}/documents/${inspectDoc.id}/chunks`, {
+        method: 'POST',
+        body: JSON.stringify({
+          heading_path: newChunkHeading.trim(),
+          content: text,
+        }),
+      })
+      setNewChunkHeading('')
+      setNewChunkContent('')
+      setShowAddChunkForm(false)
+      notify('已手工补增切片并完成 1024 维向量索引')
+      await openChunkInspector(inspectDoc)
+      if (selectedKB) loadDocs(selectedKB.id)
+      refreshKBs()
+    } catch (e: any) {
+      notify(`补增切片失败：${e?.message || '需部门主管或超管权限'}`)
+    } finally {
+      setCreatingChunk(false)
     }
   }
 
@@ -2905,10 +2942,53 @@ export default function KnowledgePage({
                         ]}
                       />
                     </Space>
-                    <span className="text-[11px] text-[#646A73]">
-                      显示 <strong className="text-[#1F2329]">{filteredChunks.length}</strong> / {chunks.length} 个切片
-                    </span>
+                    <Space size={8}>
+                      <span className="text-[11px] text-[#646A73]">
+                        显示 <strong className="text-[#1F2329]">{filteredChunks.length}</strong> / {chunks.length} 个切片
+                      </span>
+                      <Button
+                        size="small"
+                        type={showAddChunkForm ? 'default' : 'primary'}
+                        icon={<Plus className="h-3.5 w-3.5" />}
+                        onClick={() => setShowAddChunkForm((v) => !v)}
+                      >
+                        {showAddChunkForm ? '收起补录' : '补增切片'}
+                      </Button>
+                    </Space>
                   </div>
+
+                  {showAddChunkForm && (
+                    <div className="space-y-2 rounded-lg border border-[#C5E6D8] bg-[#F6FBF9] p-3 text-xs">
+                      <div className="font-medium text-[#0B7A56]">手工补增补充切片（保存后立即计算 1024 维检索向量）</div>
+                      <Input
+                        id="kb-add-chunk-heading"
+                        size="small"
+                        value={newChunkHeading}
+                        onChange={(e) => setNewChunkHeading(e.target.value)}
+                        placeholder="章节标题 / 语境路径（可选，如：第三章 > 补充修订条款）"
+                      />
+                      <Input.TextArea
+                        id="kb-add-chunk-content"
+                        rows={3}
+                        value={newChunkContent}
+                        onChange={(e) => setNewChunkContent(e.target.value)}
+                        placeholder="输入需要补充的业务规则、指标口径或最新纠偏正文..."
+                      />
+                      <div className="flex justify-end gap-2">
+                        <Button size="small" onClick={() => setShowAddChunkForm(false)} disabled={creatingChunk}>
+                          取消
+                        </Button>
+                        <Button
+                          size="small"
+                          type="primary"
+                          loading={creatingChunk}
+                          onClick={() => void createManualChunk()}
+                        >
+                          保存并向量化
+                        </Button>
+                      </div>
+                    </div>
+                  )}
 
                   <div className="max-h-[60vh] space-y-2.5 overflow-y-auto rounded-lg bg-[#F5F6F8] p-3 text-xs">
                     {filteredChunks.length === 0 ? (

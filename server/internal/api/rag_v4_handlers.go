@@ -14,6 +14,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
+	"github.com/google/uuid"
 )
 
 var kbImageKeyPattern = regexp.MustCompile(`kb-images(?:/|%2[fF])[a-zA-Z0-9._%\-/]+`)
@@ -460,6 +461,82 @@ func (s *Server) handleListDocChunks(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+// handleCreateDocChunk lets KB admins manually append a supplementary chunk to an existing document
+// and immediately embeds it with the KB's active 1024d embedding model (WeKnora Chunk Studio).
+func (s *Server) handleCreateDocChunk(w http.ResponseWriter, r *http.Request) {
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(r.Context(), kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该知识库补充切片"})
+		return
+	}
+	docID := strings.TrimSpace(r.PathValue("docId"))
+	var docExists int
+	if err := s.store.Pool.QueryRow(r.Context(), `SELECT 1 FROM kb_documents WHERE id=$1 AND kb_id=$2`, docID, kbID).Scan(&docExists); err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "目标文档不存在或不属于当前知识库"})
+		return
+	}
+	var body struct {
+		HeadingPath string `json:"heading_path"`
+		Content     string `json:"content"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	content := strings.TrimSpace(body.Content)
+	if content == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "切片正文不能为空"})
+		return
+	}
+	if len([]rune(content)) > 8000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "单条补充切片不能超过 8000 字"})
+		return
+	}
+	heading := strings.TrimSpace(body.HeadingPath)
+	if len([]rune(heading)) > 200 {
+		heading = string([]rune(heading)[:200])
+	}
+	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "pgvector engine required"})
+		return
+	}
+	var nextIdx int
+	_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(MAX(chunk_index), -1) + 1 FROM kb_chunks WHERE doc_id=$1`, docID).Scan(&nextIdx)
+	chunkID := "chk-man-" + uuid.NewString()[:8]
+	if _, err := s.store.Pool.Exec(r.Context(), `
+		INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, content, metadata, enabled)
+		VALUES ($1,$2,$3,$4,$5,'text',$6,'{"manual":true}'::jsonb,TRUE)
+	`, chunkID, kbID, docID, nextIdx, heading, content); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "写入切片失败: " + err.Error()})
+		return
+	}
+	if err := pgk.UpdateChunkContent(r.Context(), chunkID, content, true); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "计算切片向量失败: " + err.Error()})
+		return
+	}
+	_, _ = s.store.Pool.Exec(r.Context(), `
+		UPDATE kb_documents
+		SET chunk_count=(SELECT COUNT(*) FROM kb_chunks WHERE doc_id=$1)
+		WHERE id=$1
+	`, docID)
+	s.audit(r.Context(), r, "create_kb_chunk", "kb_chunk", chunkID, map[string]any{
+		"kb_id": kbID, "doc_id": docID, "chunk_index": nextIdx, "chars": len([]rune(content)),
+	})
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"id":           chunkID,
+		"kb_id":        kbID,
+		"doc_id":       docID,
+		"chunk_index":  nextIdx,
+		"heading_path": heading,
+		"chunk_type":   "text",
+		"content":      content,
+		"char_count":   len([]rune(content)),
+		"has_vector":   true,
+		"enabled":      true,
+	})
 }
 
 func (s *Server) handleUpdateChunk(w http.ResponseWriter, r *http.Request) {
