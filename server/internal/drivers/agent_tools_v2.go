@@ -106,6 +106,16 @@ func appendRightPathToolsV2(tools []*schema.ToolInfo, ag loadedAgent) []*schema.
 			}),
 		},
 		&schema.ToolInfo{
+			Name: "read_chat_attachment",
+			Desc: "免沙箱只读精读当前会话上传并已自动解析为 Markdown 的文档附件（PDF/Word/Excel/PPT/CSV/HTML/EPUB/XMind 等），支持按关键词定位章节或分页续读长文档，在纯问答 Ask / 规划 Plan 模式下也可直接使用。",
+			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
+				"filename":     {Type: schema.String, Desc: "附件文件名或子串（留空则列出当前会话全部已解析附件清单）", Required: false},
+				"query":        {Type: schema.String, Desc: "可选关键词：在长附件中精准检索匹配段落与上下文", Required: false},
+				"offset_chars": {Type: schema.Integer, Desc: "起始字符偏移量（默认 0，用于分页续读）", Required: false},
+				"limit_chars":  {Type: schema.Integer, Desc: "每次读取最大字符数（默认 6000，上限 12000）", Required: false},
+			}),
+		},
+		&schema.ToolInfo{
 			Name: "database_query",
 			Desc: "安全查询管理员在「工具箱 → 只读数据库 (SQL)」登记的企业外部只读 PostgreSQL 业务库（强制部门 RBAC + 表白名单 + 数据库内核级 READ ONLY 事务，零密码泄露）。支持 list_sources（列出授权数据源）、schema（查看表与字段结构）和 query（执行只读 SELECT/WITH/EXPLAIN）。",
 			ParamsOneOf: schema.NewParamsOneOfByParams(map[string]*schema.ParameterInfo{
@@ -867,6 +877,87 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 				"start_line": startLine, "end_line": endLine,
 			}, true
 
+	case "read_chat_attachment":
+		filename, _ := args["filename"].(string)
+		query, _ := args["query"].(string)
+		filename = strings.TrimSpace(filename)
+		query = strings.TrimSpace(query)
+		offsetChars := intFromAny(args["offset_chars"], 0)
+		limitChars := intFromAny(args["limit_chars"], 6000)
+		if offsetChars < 0 {
+			offsetChars = 0
+		}
+		if limitChars <= 0 {
+			limitChars = 6000
+		}
+		if limitChars > 12000 {
+			limitChars = 12000
+		}
+		if e.objectStore == nil || strings.TrimSpace(req.SessionID) == "" {
+			return "当前会话暂无可用的已解析附件存储。", map[string]any{"ok": false}, true
+		}
+		prefix := "chat-attachments/" + strings.TrimSpace(req.SessionID) + "/"
+		objs, lErr := e.objectStore.List(ctx, prefix, 40)
+		if lErr != nil || len(objs) == 0 {
+			return "当前会话暂未上传可直读的文档附件。", map[string]any{"ok": true, "count": 0}, true
+		}
+		if filename == "" && len(objs) > 1 {
+			var sb strings.Builder
+			fmt.Fprintf(&sb, "当前会话共有 %d 份已解析文档附件：\n", len(objs))
+			for i, o := range objs {
+				fmt.Fprintf(&sb, "%d. %s (%d bytes)\n", i+1, displayParsedAttachmentName(o.Key), o.Size)
+			}
+			sb.WriteString("\n请传入 filename 调用 `read_chat_attachment` 精读具体附件，或加 `query` 按关键词跳转。")
+			return sb.String(), map[string]any{"ok": true, "count": len(objs)}, true
+		}
+		var picked *core.ObjectMeta
+		if filename == "" {
+			picked = &objs[len(objs)-1]
+		} else {
+			low := strings.ToLower(filename)
+			for i := len(objs) - 1; i >= 0; i-- {
+				dn := strings.ToLower(displayParsedAttachmentName(objs[i].Key))
+				if dn == low || strings.Contains(dn, low) {
+					picked = &objs[i]
+					break
+				}
+			}
+		}
+		if picked == nil {
+			return fmt.Sprintf("未在当前会话找到名为《%s》的已解析文档附件。", filename), map[string]any{"ok": false}, true
+		}
+		rc, _, gErr := e.objectStore.Get(ctx, picked.Key)
+		if gErr != nil {
+			return "读取已解析附件失败: " + gErr.Error(), map[string]any{"ok": false}, true
+		}
+		raw, rErr := io.ReadAll(io.LimitReader(rc, 4<<20))
+		_ = rc.Close()
+		if rErr != nil {
+			return "读取已解析附件内容失败: " + rErr.Error(), map[string]any{"ok": false}, true
+		}
+		fullText := string(raw)
+		dispName := displayParsedAttachmentName(picked.Key)
+		if query != "" {
+			snips := searchAttachmentSnippets(fullText, query, 5)
+			if len(snips) == 0 {
+				return fmt.Sprintf("在附件《%s》中未找到包含关键词「%s」的段落，可尝试换词或使用 offset_chars 分页浏览。", dispName, query), map[string]any{"ok": true, "filename": dispName, "matches": 0}, true
+			}
+			return fmt.Sprintf("【附件关键词定位】《%s》命中 %d 处「%s」：\n\n%s", dispName, len(snips), query, strings.Join(snips, "\n\n---\n\n")), map[string]any{"ok": true, "filename": dispName, "matches": len(snips)}, true
+		}
+		runes := []rune(fullText)
+		totalChars := len(runes)
+		if offsetChars >= totalChars {
+			return fmt.Sprintf("附件《%s》总长 %d 字，offset_chars=%d 已超出末尾。", dispName, totalChars, offsetChars), map[string]any{"ok": true, "filename": dispName, "total_chars": totalChars}, true
+		}
+		end := offsetChars + limitChars
+		if end > totalChars {
+			end = totalChars
+		}
+		window := string(runes[offsetChars:end])
+		return fmt.Sprintf("【会话附件精读】《%s》(第 %d~%d 字 / 共 %d 字)\n\n%s", dispName, offsetChars, end, totalChars, window), map[string]any{
+			"ok": true, "filename": dispName, "offset_chars": offsetChars, "end_chars": end, "total_chars": totalChars, "has_more": end < totalChars,
+		}, true
+
 	case "database_query":
 		action, _ := args["action"].(string)
 		sourceID, _ := args["source_id"].(string)
@@ -1514,6 +1605,7 @@ func RightPathToolsCatalog() []RightPathToolSpec {
 		{ID: "data_schema", Label: "表格数据免SQL快速体检", Category: "沙箱与代码分析", Risk: "read", Description: "快速透视 CSV(UTF-8/GBK)/多表 Excel/Parquet/JSON 的编码、列名、空值率、极值与样例行", RequiresSandbox: true},
 		{ID: "data_analysis", Label: "DuckDB SQL 数据分析", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网容器内用 DuckDB 对 CSV(UTF-8/GBK)/多表 Excel/Parquet/JSON 执行只读分析 SQL", RequiresSandbox: true},
 		{ID: "read_artifact", Label: "持久化产物分页精读", Category: "沙箱与代码分析", Risk: "read", Description: "跨容器生命周期直接从对象存储分页读取本会话 Markdown/HTML/CSV/JSON 交付产物"},
+		{ID: "read_chat_attachment", Label: "对话上传文档免沙箱直读", Category: "企业知识与记忆", Risk: "read", Description: "直接分页精读或关键词检索员工在对话中上传并自动解析的 PDF/Word/Excel/PPT 等附件文档"},
 		{ID: "sandbox_bash", Label: "隔离沙箱命令执行", Category: "沙箱与代码分析", Risk: "exec", Description: "在断网 Linux 容器内运行 Python/Shell 脚本生成含中文图表的 Excel/HTML/PDF 报告", RequiresSandbox: true},
 		{ID: "sandbox_write_file", Label: "沙箱文件写入", Category: "沙箱与代码分析", Risk: "write", Description: "向 /workspace/ 写入新分析脚本或交付产物文件", RequiresSandbox: true},
 		{ID: "sandbox_edit_file", Label: "沙箱精准局部编辑", Category: "沙箱与代码分析", Risk: "write", Description: "对已有沙箱脚本/报告执行精确搜索替换与唯一性校验（返回 Diff，省 Token 防截断）", RequiresSandbox: true},
@@ -1529,4 +1621,124 @@ func RightPathToolsCatalog() []RightPathToolSpec {
 		{ID: "generate_image", Label: "AI 图像与海报生成", Category: "内容生产", Risk: "write", Description: "调用已配置的生图模型（如 gpt-image-2.6-flare）生成课程封面、宣传海报与配图，自动归档并内联展示"},
 		{ID: "skill_read_file", Label: "企业技能包读取", Category: "规划与技能", Risk: "read", Description: "按需读取已授权 SKILL.md 技能包内的规范手册与脚本"},
 	}
+}
+
+// displayParsedAttachmentName strips the chat-attachments/<sid>/<uuid6>_ prefix and .parsed.md suffix.
+func displayParsedAttachmentName(key string) string {
+	base := filepath.Base(key)
+	if idx := strings.IndexByte(base, '_'); idx > 0 && idx <= 8 {
+		base = base[idx+1:]
+	}
+	return strings.TrimSuffix(base, ".parsed.md")
+}
+
+// searchAttachmentSnippets locates up to maxHits keyword windows inside a parsed chat attachment.
+func searchAttachmentSnippets(fullText, query string, maxHits int) []string {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" || maxHits <= 0 {
+		return nil
+	}
+	lines := strings.Split(fullText, "\n")
+	out := make([]string, 0, maxHits)
+	lastEnd := -1
+	for i, line := range lines {
+		if !strings.Contains(strings.ToLower(line), q) {
+			continue
+		}
+		if i <= lastEnd {
+			continue
+		}
+		start := i - 2
+		if start < 0 {
+			start = 0
+		}
+		end := i + 4
+		if end > len(lines) {
+			end = len(lines)
+		}
+		lastEnd = end - 1
+		block := strings.TrimSpace(strings.Join(lines[start:end], "\n"))
+		if block != "" {
+			out = append(out, fmt.Sprintf("[第 %d~%d 行]\n%s", start+1, end, block))
+			if len(out) >= maxHits {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// loadParsedAttachmentsContext loads auto-parsed chat attachment Markdown from object storage
+// so the Agent can answer PDF/Word/Excel/PPT attachment questions in 1 turn without spinning up Docker.
+func (e *EinoAgentEngine) loadParsedAttachmentsContext(
+	ctx context.Context,
+	sessionID string,
+	attachmentKeys []string,
+	emit func(core.EventType, string, map[string]any),
+) string {
+	if e == nil || e.objectStore == nil || strings.TrimSpace(sessionID) == "" || len(attachmentKeys) == 0 {
+		return ""
+	}
+	prefix := "chat-attachments/" + strings.TrimSpace(sessionID) + "/"
+	const totalInlineBudget = 14000
+	const longDocPreviewBudget = 5000
+	used := 0
+	loadedCount := 0
+	totalChars := 0
+	var sb strings.Builder
+
+	for _, key := range attachmentKeys {
+		k := strings.TrimSpace(key)
+		if k == "" || strings.Contains(k, "..") || !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		rc, _, err := e.objectStore.Get(ctx, k)
+		if err != nil {
+			continue
+		}
+		raw, rErr := io.ReadAll(io.LimitReader(rc, 4<<20))
+		_ = rc.Close()
+		if rErr != nil || len(raw) == 0 {
+			continue
+		}
+		text := strings.TrimSpace(string(raw))
+		if text == "" {
+			continue
+		}
+		rs := []rune(text)
+		n := len(rs)
+		disp := displayParsedAttachmentName(k)
+		if loadedCount == 0 {
+			sb.WriteString("\n\n## 本轮对话上传附件已自动解析内容（无需启动沙箱即可直接阅读作答）\n")
+		}
+		loadedCount++
+		totalChars += n
+		remaining := totalInlineBudget - used
+		if remaining <= 0 {
+			fmt.Fprintf(&sb, "\n### 附件 %d：%s（共 %d 字）\n（本轮内联预算已满，请调用只读工具 `read_chat_attachment(filename=%q)` 读取全文或按关键词定位）\n", loadedCount, disp, n, disp)
+			continue
+		}
+		if n <= remaining {
+			fmt.Fprintf(&sb, "\n### 附件 %d：%s（全文共 %d 字）\n%s\n", loadedCount, disp, n, text)
+			used += n
+		} else {
+			take := remaining
+			if take > longDocPreviewBudget {
+				take = longDocPreviewBudget
+			}
+			fmt.Fprintf(&sb, "\n### 附件 %d：%s（全文共 %d 字，以下展示前 %d 字预览）\n%s\n\n> 注：文档较长，如需查看后文或精准查找条款/数据，请调用只读工具 `read_chat_attachment(filename=%q, query=..., offset_chars=%d)`。\n",
+				loadedCount, disp, n, take, string(rs[:take]), disp, take)
+			used += take
+		}
+	}
+	if loadedCount == 0 {
+		return ""
+	}
+	if emit != nil {
+		emit(core.EventThinking, fmt.Sprintf("已直读 %d 份自动解析附件文档（共 %d 字），无需启动沙箱即可分析作答", loadedCount, totalChars), map[string]any{
+			"parsed_attachments": loadedCount,
+			"parsed_chars":       totalChars,
+		})
+	}
+	return sb.String()
 }

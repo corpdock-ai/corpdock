@@ -1336,6 +1336,9 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 	if len(req.PreferredSkillSlugs) > 0 {
 		fmt.Fprintf(&turnBlock, "\n\n## 本轮 @提及优先技能\n用户点名使用技能：%v，请优先查阅其 `SKILL.md` / `references/` / `scripts/` 并严格按技能规范交付。", req.PreferredSkillSlugs)
 	}
+	if attBlock := e.loadParsedAttachmentsContext(ctx, req.SessionID, req.Attachments, emit); attBlock != "" {
+		turnBlock.WriteString(attBlock)
+	}
 	if req.ThinkingEffort == "high" {
 		turnBlock.WriteString("\n\n> 当前已开启深度思考模式，请分步骤严谨推演并核对关键数字与出处。")
 	} else if req.ThinkingEffort == "low" {

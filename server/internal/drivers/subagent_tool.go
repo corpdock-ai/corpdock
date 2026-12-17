@@ -21,7 +21,7 @@ func IsSubagentSafeTool(name string) bool {
 		"wiki_list_spaces", "wiki_search", "wiki_read_page",
 		"web_search", "web_fetch",
 		"memory_search", "search_conversations",
-		"sandbox_read_file", "sandbox_ls", "read_artifact":
+		"sandbox_read_file", "sandbox_ls", "read_artifact", "read_chat_attachment":
 		return true
 	default:
 		return false

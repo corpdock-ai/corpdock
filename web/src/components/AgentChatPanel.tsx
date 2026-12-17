@@ -714,7 +714,8 @@ const TOOL_BADGE_MAP: Record<string, { label: string; icon: any }> = {
   database_query: { label: '查询业务数据', icon: Database },
   data_schema: { label: '查看表格结构', icon: Table2 },
   data_analysis: { label: '分析表格数据', icon: Table2 },
-  read_artifact: { label: '读取附件内容', icon: FileText },
+  read_artifact: { label: '读取产物内容', icon: FileText },
+  read_chat_attachment: { label: '精读上传附件', icon: FileText },
   todo_write: { label: '规划处理步骤', icon: ListTodo },
   ask_user: { label: '等待你的确认', icon: Sparkles },
   delegate_subagent: { label: '委派子专家调研', icon: Users },
@@ -1296,7 +1297,16 @@ export default function AgentChatPanel({
   const [streamingText, setStreamingText] = useState('')
   const [streamingThinking, setStreamingThinking] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [uploadedFiles, setUploadedFiles] = useState<string[]>([])
+  const [uploadedFiles, setUploadedFiles] = useState<
+    Array<{
+      filename: string
+      parsed?: boolean
+      parser_used?: string
+      parsed_chars?: number
+      parsed_key?: string
+      parsed_preview?: string
+    }>
+  >([])
   const [uploadedImages, setUploadedImages] = useState<Array<{ filename: string; object_key: string; image_url: string }>>([])
   const [previewUrl, setPreviewUrl] = useState<PreviewPayload | null>(null)
   const [previewMode, setPreviewMode] = useState<'split' | 'modal'>('split')
@@ -1678,8 +1688,34 @@ export default function AgentChatPanel({
           ])
           showToast(`已添加图片：${data.filename}`)
         } else {
-          setUploadedFiles((prev) => [...prev, data.filename])
+          setUploadedFiles((prev) => [
+            ...prev,
+            {
+              filename: data.filename,
+              parsed: Boolean(data.parsed),
+              parser_used: data.parser_used || '',
+              parsed_chars: Number(data.parsed_chars || 0),
+              parsed_key: data.parsed_key || '',
+              parsed_preview: data.parsed_preview || '',
+            },
+          ])
+          if (data.parsed && data.parsed_chars > 0) {
+            const charLabel =
+              data.parsed_chars >= 1000
+                ? `${(data.parsed_chars / 1000).toFixed(1)}K 字`
+                : `${data.parsed_chars} 字`
+            showToast(`已自动解析文档：${data.filename}（${charLabel}，可直接提问）`)
+          } else {
+            showToast(`已添加附件：${data.filename}`)
+          }
         }
+      } else {
+        let errMsg = `上传失败 (${res.status})`
+        try {
+          const j = await res.json()
+          if (j?.error) errMsg = String(j.error)
+        } catch {}
+        showToast(errMsg)
       }
     } finally {
       setUploading(false)
@@ -1706,7 +1742,7 @@ export default function AgentChatPanel({
 
   async function handleSend(overridePrompt?: string, overrideModelId?: string, maxStepsOverride?: number) {
     const text = (overridePrompt ?? prompt).trim()
-    if ((!text && uploadedImages.length === 0) || running) return
+    if ((!text && uploadedImages.length === 0 && uploadedFiles.length === 0) || running) return
 
     // Built-in client-side runtime slash commands (/compact, /plan, /ask, /auto)
     if (!overridePrompt && uploadedImages.length === 0 && uploadedFiles.length === 0) {
@@ -1841,7 +1877,11 @@ export default function AgentChatPanel({
       }
     }
 
-    const effectiveText = text || '请帮我解读这张图片里的关键信息。'
+    const effectiveText =
+      text ||
+      (uploadedImages.length > 0
+        ? '请帮我解读这张图片里的关键信息。'
+        : '请帮我总结并解读这份附件文档的核心内容。')
     setRunning(true)
     const runStartedAt = Date.now()
     setLiveStep({ step: 1, maxSteps: maxStepsOverride || agent?.max_iterations || 12, startedAt: runStartedAt })
@@ -1855,9 +1895,10 @@ export default function AgentChatPanel({
 
     const enrichedPrompt =
       uploadedFiles.length > 0
-        ? `${effectiveText}\n\n[已上传到沙箱 /workspace/uploads/ 的附件: ${uploadedFiles.join(', ')}]`
+        ? `${effectiveText}\n\n[已上传到沙箱 /workspace/uploads/ 的附件: ${uploadedFiles.map((f) => f.filename).join(', ')}]`
         : effectiveText
 
+    const sendAttachmentKeys = uploadedFiles.map((f) => f.parsed_key || '').filter(Boolean)
     const sendImageKeys = uploadedImages.map((im) => im.object_key)
     const sendImageURLs = uploadedImages.map((im) => im.image_url)
 
@@ -1886,6 +1927,7 @@ export default function AgentChatPanel({
           model_provider_id: overrideModelId !== undefined ? overrideModelId : (modelProviderId || ''),
           prompt: enrichedPrompt,
           channel: 'web',
+          attachment_keys: sendAttachmentKeys,
           image_keys: sendImageKeys,
           image_urls: sendImageURLs,
           scoped_kb_ids: scopedKBs.map((k) => k.id),
@@ -4331,7 +4373,10 @@ export default function AgentChatPanel({
                       <div className="mb-1 text-[11px] font-medium text-[#71717A]">知识库</div>
                       <div className="space-y-0.5">
                         {allKBs
-                          .filter((k) => !pickerFilter || k.name.toLowerCase().includes(pickerFilter))
+                          .filter((k) => {
+                            const kw = pickerFilter.trim().toLowerCase()
+                            return !kw || k.name.toLowerCase().includes(kw)
+                          })
                           .map((k) => (
                             <button
                               key={k.id}
@@ -4355,8 +4400,15 @@ export default function AgentChatPanel({
                       <div className="mb-1 text-[11px] font-medium text-[#71717A]">文档</div>
                       <div className="space-y-0.5">
                         {allDocs
-                          .filter((d) => !pickerFilter || d.filename.toLowerCase().includes(pickerFilter))
-                          .slice(0, 8)
+                          .filter((d) => {
+                            const kw = pickerFilter.trim().toLowerCase()
+                            return (
+                              !kw ||
+                              d.filename.toLowerCase().includes(kw) ||
+                              (d.kb_name || '').toLowerCase().includes(kw)
+                            )
+                          })
+                          .slice(0, 12)
                           .map((d) => (
                             <button
                               key={d.id}
@@ -4368,10 +4420,16 @@ export default function AgentChatPanel({
                                 setPrompt((p) => p.replace(/@$/, ''))
                                 setPickerMode('none')
                               }}
-                              className="flex w-full items-center gap-1.5 truncate rounded-lg px-2 py-1.5 text-left text-[#27272A] hover:bg-[#F4F5F7]"
+                              title={`${d.filename}${d.kb_name ? `（${d.kb_name}）` : ''}`}
+                              className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-[#27272A] hover:bg-[#F4F5F7]"
                             >
                               <FileText className="h-3 w-3 shrink-0 text-[#71717A]" />
-                              <span className="truncate">{d.filename}</span>
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate">{d.filename}</div>
+                                {d.kb_name && (
+                                  <div className="truncate text-[10px] text-[#8F959E]">{d.kb_name}</div>
+                                )}
+                              </div>
                             </button>
                           ))}
                       </div>
@@ -4504,16 +4562,29 @@ export default function AgentChatPanel({
                   ))}
                   {uploadedFiles.map((f, i) => (
                     <span
-                      key={i}
+                      key={`${f.filename}-${i}`}
+                      title={
+                        f.parsed
+                          ? `已自动解析 (${f.parser_used || 'auto'} · ${f.parsed_chars || 0} 字)：${f.parsed_preview || ''}`
+                          : f.filename
+                      }
                       className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-[#F8F9FA] px-2.5 py-1 text-[11.5px] text-[#27272A]"
                     >
-                      <ArtifactFileIcon filename={f} size="sm" />
-                      <span className="max-w-[160px] truncate">{f}</span>
+                      <ArtifactFileIcon filename={f.filename} size="sm" />
+                      <span className="max-w-[160px] truncate">{f.filename}</span>
+                      {f.parsed && (f.parsed_chars || 0) > 0 && (
+                        <span className="rounded bg-[#E6F7F0] px-1.5 py-0.5 text-[10px] font-medium text-[#0B7A56]">
+                          已解析 ·{' '}
+                          {(f.parsed_chars || 0) >= 1000
+                            ? `${((f.parsed_chars || 0) / 1000).toFixed(1)}K字`
+                            : `${f.parsed_chars}字`}
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => setUploadedFiles((p) => p.filter((_, idx) => idx !== i))}
-                        className="rounded p-0.5 text-[#8E95A2] hover:text-[#18181B]"
-                        aria-label={`移除 ${f}`}
+                        className="rounded p-0.5 text-[#8E95A2] hover:bg-black/[0.06] hover:text-[#18181B]"
+                        aria-label={`移除 ${f.filename}`}
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -4744,7 +4815,7 @@ export default function AgentChatPanel({
                       size="small"
                       type="primary"
                       icon={<Send className="h-3.5 w-3.5" />}
-                      disabled={!prompt.trim() && uploadedImages.length === 0}
+                      disabled={!prompt.trim() && uploadedImages.length === 0 && uploadedFiles.length === 0}
                       onClick={() => handleSend()}
                     >
                       发送

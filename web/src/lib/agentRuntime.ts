@@ -197,7 +197,8 @@ export function summarizeToolArgs(tool: string, rawArgs: string): string {
     case 'sandbox_read_file':
     case 'sandbox_edit_file':
     case 'read_artifact':
-      return clip(obj.path || obj.filename || obj.file_path, 50)
+    case 'read_chat_attachment':
+      return clip(obj.path || obj.filename || obj.query || obj.file_path, 50)
     case 'skill_read_file':
     case 'skill_read':
     case 'skill_run_script': {

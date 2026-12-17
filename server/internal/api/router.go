@@ -591,6 +591,7 @@ type chatStreamReq struct {
 	UserID              string   `json:"user_id"`
 	Prompt              string   `json:"prompt"`
 	Channel             string   `json:"channel"`
+	AttachmentKeys      []string `json:"attachment_keys"`
 	ImageKeys           []string `json:"image_keys"`
 	ImageURLs           []string `json:"image_urls"`
 	ScopedKBIDs         []string `json:"scoped_kb_ids"`
@@ -642,12 +643,32 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		}
 		req.ScopedKBIDs = safeKBs
 	}
+	if len(req.ScopedDocIDs) > 0 && !p.IsSuperAdmin() && s.store != nil && s.store.Pool != nil {
+		safeDocs := make([]string, 0, len(req.ScopedDocIDs))
+		for _, did := range req.ScopedDocIDs {
+			did = strings.TrimSpace(did)
+			if did == "" {
+				continue
+			}
+			var docKBID string
+			if err := s.store.Pool.QueryRow(r.Context(), `SELECT kb_id FROM kb_documents WHERE id=$1`, did).Scan(&docKBID); err == nil && s.canAccessKB(r.Context(), docKBID) {
+				safeDocs = append(safeDocs, did)
+			}
+		}
+		if len(safeDocs) == 0 {
+			s.audit(r.Context(), r, "rbac_denied", "kb_document", strings.Join(req.ScopedDocIDs, ","), map[string]any{"action": "chat_stream_doc"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权检索指定的专属文档"})
+			return
+		}
+		req.ScopedDocIDs = safeDocs
+	}
 	if req.PermissionMode == "full_access" && !p.IsDeptOrSuperAdmin() {
 		req.PermissionMode = "default_safe"
 	}
 	if req.SessionID == "" {
 		req.SessionID = "sess-" + uuid.NewString()[:8]
 	}
+	safeAttachmentKeys := filterSafeSessionAttachmentKeys(req.SessionID, req.AttachmentKeys)
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -671,6 +692,7 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		UserID:              req.UserID,
 		Channel:             req.Channel,
 		Prompt:              req.Prompt,
+		Attachments:         safeAttachmentKeys,
 		ImageKeys:           req.ImageKeys,
 		ImageURLs:           req.ImageURLs,
 		ScopedKBIDs:         req.ScopedKBIDs,
@@ -898,16 +920,147 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	s.audit(r.Context(), r, "upload_file", "session", sessionID, map[string]any{"filename": cleanName, "is_image": isImage, "object_key": objKey})
-	writeJSON(w, http.StatusOK, map[string]any{
-		"session_id":   sessionID,
+	parsed := false
+	parserUsed := ""
+	parsedChars := 0
+	parsedKey := ""
+	parsedPath := ""
+	parsedPreview := ""
+	if !isImage {
+		if md, eng, pErr := s.parseSessionAttachment(r.Context(), cleanName, ext, rawBytes); pErr == nil && strings.TrimSpace(md) != "" {
+			parsed = true
+			parserUsed = eng
+			mdRunes := []rune(md)
+			parsedChars = len(mdRunes)
+			if len(mdRunes) > 320 {
+				parsedPreview = string(mdRunes[:320]) + "…"
+			} else {
+				parsedPreview = md
+			}
+			parsedRel := filepath.Join("uploads", cleanName+".parsed.md")
+			parsedPath = "/workspace/" + parsedRel
+			if s.registry.Sandbox != nil {
+				_ = s.registry.Sandbox.UploadFile(r.Context(), sessionID, parsedRel, strings.NewReader(md))
+			}
+			if s.registry.Storage != nil {
+				pKey := fmt.Sprintf("chat-attachments/%s/%s_%s.parsed.md", sessionID, uuid.NewString()[:6], cleanName)
+				if meta, putErr := s.registry.Storage.Put(r.Context(), pKey, strings.NewReader(md), int64(len(md)), "text/markdown; charset=utf-8"); putErr == nil {
+					parsedKey = meta.Key
+				}
+			}
+		}
+	}
+
+	s.audit(r.Context(), r, "upload_file", "session", sessionID, map[string]any{
 		"filename":     cleanName,
-		"sandbox_path": "/workspace/" + relPath,
 		"is_image":     isImage,
-		"mime_type":    mt,
 		"object_key":   objKey,
-		"image_url":    imageURL,
+		"parsed":       parsed,
+		"parser_used":  parserUsed,
+		"parsed_chars": parsedChars,
 	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"session_id":     sessionID,
+		"filename":       cleanName,
+		"sandbox_path":   "/workspace/" + relPath,
+		"is_image":       isImage,
+		"mime_type":      mt,
+		"object_key":     objKey,
+		"image_url":      imageURL,
+		"parsed":         parsed,
+		"parser_used":    parserUsed,
+		"parsed_chars":   parsedChars,
+		"parsed_key":     parsedKey,
+		"parsed_path":    parsedPath,
+		"parsed_preview": parsedPreview,
+	})
+}
+
+func filterSafeSessionAttachmentKeys(sessionID string, keys []string) []string {
+	if strings.TrimSpace(sessionID) == "" || len(keys) == 0 {
+		return nil
+	}
+	prefix := "chat-attachments/" + strings.TrimSpace(sessionID) + "/"
+	out := make([]string, 0, len(keys))
+	seen := make(map[string]bool, len(keys))
+	for _, k := range keys {
+		k = strings.TrimSpace(k)
+		if k == "" || seen[k] || strings.Contains(k, "..") || !strings.HasPrefix(k, prefix) {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+		if len(out) >= 8 {
+			break
+		}
+	}
+	return out
+}
+
+func isPlainTextAttachmentExt(ext string) bool {
+	switch ext {
+	case "md", "markdown", "txt", "csv", "tsv", "json", "jsonl", "yaml", "yml", "xml",
+		"log", "sql", "py", "go", "ts", "tsx", "js", "jsx", "sh", "ini", "toml", "conf", "env":
+		return true
+	}
+	return false
+}
+
+func isRichDocAttachmentExt(ext string) bool {
+	switch ext {
+	case "pdf", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "html", "htm", "eml", "epub", "xmind":
+		return true
+	}
+	return false
+}
+
+func (s *Server) parseSessionAttachment(ctx context.Context, filename, ext string, rawBytes []byte) (string, string, error) {
+	if len(rawBytes) == 0 {
+		return "", "", fmt.Errorf("empty file")
+	}
+	const maxRunes = 250000
+	if isPlainTextAttachmentExt(ext) {
+		if len(rawBytes) > 4<<20 {
+			rawBytes = rawBytes[:4<<20]
+		}
+		txt := strings.TrimSpace(strings.ReplaceAll(string(rawBytes), "\x00", ""))
+		if rs := []rune(txt); len(rs) > maxRunes {
+			txt = string(rs[:maxRunes]) + "\n\n...（附件过长，后续内容已截断）"
+		}
+		return txt, "plain-text", nil
+	}
+	if !isRichDocAttachmentExt(ext) || s.registry.Parser == nil {
+		return "", "", fmt.Errorf("unsupported attachment parser ext: %s", ext)
+	}
+	parseCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	if wp, ok := s.registry.Parser.(*drivers.WeKnoraDocReaderParser); ok {
+		res, err := wp.ParseRich(parseCtx, filename, bytes.NewReader(rawBytes), drivers.DocParseOptions{
+			EnableVLM: false,
+			EnableASR: false,
+		})
+		if err != nil {
+			return "", "", err
+		}
+		txt := strings.TrimSpace(res.Markdown)
+		if rs := []rune(txt); len(rs) > maxRunes {
+			txt = string(rs[:maxRunes]) + "\n\n...（附件过长，后续内容已截断）"
+		}
+		eng := res.EngineUsed
+		if eng == "" {
+			eng = "docreader"
+		}
+		return txt, eng, nil
+	}
+	md, err := s.registry.Parser.ParseToMarkdown(parseCtx, filename, bytes.NewReader(rawBytes))
+	if err != nil {
+		return "", "", err
+	}
+	txt := strings.TrimSpace(md)
+	if rs := []rune(txt); len(rs) > maxRunes {
+		txt = string(rs[:maxRunes]) + "\n\n...（附件过长，后续内容已截断）"
+	}
+	return txt, s.registry.Parser.Name(), nil
 }
 
 func (s *Server) handleListArtifacts(w http.ResponseWriter, r *http.Request) {

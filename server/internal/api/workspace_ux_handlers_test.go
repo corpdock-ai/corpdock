@@ -41,3 +41,17 @@ func TestFormatUpdatedImageCaption(t *testing.T) {
 		t.Fatalf("unexpected plain caption: %q", gotPlain)
 	}
 }
+
+func TestFilterSafeSessionAttachmentKeys(t *testing.T) {
+	keys := []string{
+		"chat-attachments/sess-abc/123456_contract.pdf.parsed.md",
+		"chat-attachments/sess-abc/123456_contract.pdf.parsed.md",    // duplicate
+		"chat-attachments/sess-other/999999_secret.pdf.parsed.md",    // cross-session IDOR
+		"chat-attachments/sess-abc/../sess-other/leak.pdf.parsed.md", // path traversal
+		"",
+	}
+	got := filterSafeSessionAttachmentKeys("sess-abc", keys)
+	if len(got) != 1 || got[0] != "chat-attachments/sess-abc/123456_contract.pdf.parsed.md" {
+		t.Fatalf("unexpected filtered attachment keys: %+v", got)
+	}
+}

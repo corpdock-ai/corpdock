@@ -82,3 +82,24 @@ func TestRightPathToolsCatalogAndWhitelist(t *testing.T) {
 		t.Fatalf("expected policy block on disabled tool, got meta=%+v out=%s", meta, out)
 	}
 }
+
+func TestChatAttachmentHelpersAndToolCatalog(t *testing.T) {
+	if got := displayParsedAttachmentName("chat-attachments/sess-1/a1b2c3_2026_Q4_Budget.xlsx.parsed.md"); got != "2026_Q4_Budget.xlsx" {
+		t.Fatalf("unexpected display name: %q", got)
+	}
+	doc := "第一行标题\n第二行简介\n第三行关键指标：违约金比例为 15.5%\n第四行补充说明\n第五行结束"
+	snips := searchAttachmentSnippets(doc, "违约金", 3)
+	if len(snips) != 1 || !strings.Contains(snips[0], "15.5%") {
+		t.Fatalf("unexpected snippets: %+v", snips)
+	}
+	found := false
+	for _, item := range RightPathToolsCatalog() {
+		if item.ID == "read_chat_attachment" && item.Risk == "read" {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("read_chat_attachment missing from RightPathToolsCatalog")
+	}
+}
