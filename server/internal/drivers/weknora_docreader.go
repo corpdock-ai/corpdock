@@ -771,7 +771,8 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 		}
 		vlmConc := 6
 		vlmPrompt := opts.VLMPrompt
-		if detectImageDominatedDocument(md, images, grpcMeta) {
+		isImageDominated := detectImageDominatedDocument(md, images, grpcMeta)
+		if isImageDominated {
 			if limit < 48 {
 				limit = 48
 			}
@@ -781,6 +782,14 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			}
 			log.Printf("[docreader] image-dominated/scanned PDF detected for %s (images=%d): raising VLM page budget to %d (conc=%d)", filename, len(images), limit, vlmConc)
 		}
+		// Bound VLM enrichment so a few stalled upstream vision calls never abort an entire multi-page PDF ingest.
+		vlmPhaseBudget := 120 * time.Second
+		if isImageDominated {
+			vlmPhaseBudget = 210 * time.Second
+		}
+		vlmCtx, vlmCancel := context.WithTimeout(ctx, vlmPhaseBudget)
+		defer vlmCancel()
+
 		selectedIdxs := selectTopImagesForVLM(md, images, limit)
 		type vlmRes struct {
 			capText string
@@ -798,9 +807,18 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			wg.Add(1)
 			go func(idx int) {
 				defer wg.Done()
-				sem <- struct{}{}
+				select {
+				case sem <- struct{}{}:
+				case <-vlmCtx.Done():
+					resMu.Lock()
+					results[idx] = vlmRes{err: vlmCtx.Err()}
+					resMu.Unlock()
+					return
+				}
 				defer func() { <-sem }()
-				capText, ocrText, vErr := w.Multimodal.DescribeImage(ctx, opts.VLMModelID, images[idx].MimeType, images[idx].Data, opts.VLMPipeline, vlmPrompt)
+				imgCtx, imgCancel := context.WithTimeout(vlmCtx, 45*time.Second)
+				capText, ocrText, vErr := w.Multimodal.DescribeImage(imgCtx, opts.VLMModelID, images[idx].MimeType, images[idx].Data, opts.VLMPipeline, vlmPrompt)
+				imgCancel()
 				resMu.Lock()
 				results[idx] = vlmRes{capText: capText, ocrText: ocrText, err: vErr}
 				resMu.Unlock()
