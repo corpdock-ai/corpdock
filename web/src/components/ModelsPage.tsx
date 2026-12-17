@@ -565,6 +565,29 @@ export default function ModelsPage({ models, agents = [], departments, onReloadG
     }
   }
 
+  const [reorderingId, setReorderingId] = useState('')
+
+  async function moveModelOrder(target: ModelItem, dir: -1 | 1) {
+    const idx = models.findIndex((x) => x.id === target.id)
+    const swapIdx = idx + dir
+    if (idx < 0 || swapIdx < 0 || swapIdx >= models.length) return
+    const nextOrder = models.map((x) => x.id)
+    ;[nextOrder[idx], nextOrder[swapIdx]] = [nextOrder[swapIdx], nextOrder[idx]]
+    setReorderingId(target.id)
+    try {
+      await apiJSON('/api/v1/models/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ ordered_ids: nextOrder }),
+      })
+      message.success(`已调整「${target.name}」展示顺序`)
+      onReloadGlobal()
+    } catch (err: any) {
+      message.error(err?.message || '调整排序失败')
+    } finally {
+      setReorderingId('')
+    }
+  }
+
   function deleteModel(m: ModelItem) {
     const bound = boundAgentsByModel.get(m.id) || []
     const boundPreview =
@@ -889,6 +912,26 @@ export default function ModelsPage({ models, agents = [], departments, onReloadG
                                 icon: <Edit3 className="h-3.5 w-3.5" />,
                                 onClick: () => openEdit(m),
                               },
+                              ...(models.findIndex((x) => x.id === m.id) > 0
+                                ? [
+                                    {
+                                      label: '上移排序',
+                                      icon: <ArrowUp className="h-3.5 w-3.5" />,
+                                      disabled: reorderingId === m.id,
+                                      onClick: () => moveModelOrder(m, -1),
+                                    },
+                                  ]
+                                : []),
+                              ...(models.findIndex((x) => x.id === m.id) < models.length - 1
+                                ? [
+                                    {
+                                      label: '下移排序',
+                                      icon: <ArrowDown className="h-3.5 w-3.5" />,
+                                      disabled: reorderingId === m.id,
+                                      onClick: () => moveModelOrder(m, 1),
+                                    },
+                                  ]
+                                : []),
                               {
                                 label: '删除模型',
                                 icon: <Trash2 className="h-3.5 w-3.5" />,
