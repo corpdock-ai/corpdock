@@ -351,6 +351,8 @@ export default function KnowledgePage({
 
   // Retrieval controls
   const [testTags, setTestTags] = useState('')
+  const [testDocIds, setTestDocIds] = useState<string[]>([])
+  const [disablingHitId, setDisablingHitId] = useState('')
   const [testNeighborWindow, setTestNeighborWindow] = useState(true)
 
   // Chunk Inspector Modal & Document Preview Drawer
@@ -452,6 +454,7 @@ export default function KnowledgePage({
   useEffect(() => {
     if (selectedKB) {
       setCfgForm({ ...selectedKB })
+      setTestDocIds([])
       loadDocs(selectedKB.id).catch(() => {})
       setTestMode((selectedKB.retrieval_mode as any) || 'hybrid')
       setTestVecW(selectedKB.vector_weight ?? 0.65)
@@ -876,6 +879,7 @@ export default function KnowledgePage({
           query,
           user_dept_ids: [testDept],
           kb_ids: testScopeOnlyCurrent && selectedKB ? [selectedKB.id] : [],
+          doc_ids: testDocIds,
           retrieval_mode: testMode,
           top_k: testTopK,
           vector_weight: testVecW,
@@ -2232,6 +2236,26 @@ export default function KnowledgePage({
                     仅检索当前知识库（取消则跨所有授权库）
                   </Checkbox>
                   <div className="pt-1">
+                    <label htmlFor="kbp-test-docs" className="mb-1 block font-medium text-[#1F2329]">
+                      按指定文档限定（多选，可选）
+                    </label>
+                    <Select
+                      id="kbp-test-docs"
+                      mode="multiple"
+                      allowClear
+                      size="small"
+                      maxTagCount="responsive"
+                      className="w-full"
+                      value={testDocIds}
+                      onChange={(vals) => setTestDocIds(vals)}
+                      placeholder="默认检索全部已索引文档..."
+                      optionFilterProp="label"
+                      options={docs
+                        .filter((d) => d.doc_type !== 'faq')
+                        .map((d) => ({ value: d.id, label: d.filename }))}
+                    />
+                  </div>
+                  <div className="pt-1">
                     <label htmlFor="kbp-test-tags" className="mb-1 block font-medium text-[#1F2329]">
                       按标签过滤（逗号分隔，可选）
                     </label>
@@ -2467,28 +2491,69 @@ export default function KnowledgePage({
                           <span>
                             知识库：{h.kb_name} · doc_id: {h.document_id}
                           </span>
-                          {h.document_id && (
-                            <Button
-                              size="small"
-                              icon={<Eye className="h-3 w-3" />}
-                              onClick={() =>
-                                setPreviewDoc({
-                                  id: h.document_id,
-                                  kb_id: h.kb_id || selectedKB.id,
-                                  filename: h.title,
-                                  doc_type: 'document',
-                                  parser_used: '',
-                                  chunk_count: 0,
-                                  vector_count: 0,
-                                  char_count: 0,
-                                  status: 'indexed',
-                                  created_at: '',
-                                } as KBDocItem)
-                              }
-                            >
-                              阅读原文
-                            </Button>
-                          )}
+                          <Space size={6}>
+                            {h.chunk_id && (h.kb_id || selectedKB?.id) && (
+                              <Popconfirm
+                                title="屏蔽此干扰切片？"
+                                description="屏蔽后该切片不再参与检索召回，可随时在「查看文本切片」中重新启用。"
+                                okText="屏蔽"
+                                cancelText="取消"
+                                onConfirm={async () => {
+                                  const targetKBId = h.kb_id || selectedKB?.id
+                                  if (!targetKBId || !h.chunk_id) return
+                                  setDisablingHitId(h.chunk_id)
+                                  try {
+                                    await apiJSON(
+                                      `/api/v1/knowledge-bases/${targetKBId}/chunks/${encodeURIComponent(h.chunk_id)}`,
+                                      {
+                                        method: 'PUT',
+                                        body: JSON.stringify({ content: '', enabled: false }),
+                                      },
+                                    )
+                                    setSearchResult((prev) =>
+                                      prev
+                                        ? { ...prev, items: prev.items.filter((x) => x.chunk_id !== h.chunk_id) }
+                                        : prev,
+                                    )
+                                    notify('已屏蔽该干扰切片，后续检索将自动跳过')
+                                  } catch (e: any) {
+                                    notify(e?.message || '屏蔽切片失败')
+                                  } finally {
+                                    setDisablingHitId('')
+                                  }
+                                }}
+                              >
+                                <Button
+                                  size="small"
+                                  loading={disablingHitId === h.chunk_id}
+                                >
+                                  屏蔽此切片
+                                </Button>
+                              </Popconfirm>
+                            )}
+                            {h.document_id && (
+                              <Button
+                                size="small"
+                                icon={<Eye className="h-3 w-3" />}
+                                onClick={() =>
+                                  setPreviewDoc({
+                                    id: h.document_id,
+                                    kb_id: h.kb_id || selectedKB.id,
+                                    filename: h.title,
+                                    doc_type: 'document',
+                                    parser_used: '',
+                                    chunk_count: 0,
+                                    vector_count: 0,
+                                    char_count: 0,
+                                    status: 'indexed',
+                                    created_at: '',
+                                  } as KBDocItem)
+                                }
+                              >
+                                阅读原文
+                              </Button>
+                            )}
+                          </Space>
                         </div>
                       </div>
                     </div>

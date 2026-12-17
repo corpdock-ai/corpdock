@@ -25,19 +25,15 @@ import {
   BookMarked,
   Box,
   Check,
-  Clock,
   Code2,
   Copy,
   Download,
   Eye,
   KeyRound,
   MessageSquare,
-  Play,
-  Plug,
   Plus,
   RefreshCw,
   RotateCw,
-  ShieldAlert,
   Sparkles,
   Trash2,
 } from 'lucide-react'
@@ -58,12 +54,9 @@ import { ActionMenu, FilterToolbar, PageHeader, Pagination, SearchableSelect, us
 import {
   AgentItem,
   ArtifactItem,
-  AutomationItem,
-  ConnectorItem,
   CredentialItem,
   KBItem,
   RuntimeItem,
-  SkillItem,
   XLSXSheetPreview,
   apiHeaders,
   apiJSON,
@@ -73,7 +66,7 @@ import {
   formatBytes,
 } from '../lib/api'
 
-export type AssetsSection = 'skills' | 'connectors' | 'credentials' | 'artifacts' | 'automations' | 'runtimes'
+export type AssetsSection = 'credentials' | 'artifacts' | 'runtimes'
 
 interface Props {
   section: AssetsSection
@@ -140,8 +133,6 @@ export default function AssetsPage({
   onReloadGlobal,
 }: Props) {
   const { message, modal } = App.useApp()
-  const [skills, setSkills] = useState<SkillItem[]>([])
-  const [connectors, setConnectors] = useState<ConnectorItem[]>([])
   const [availableKBs, setAvailableKBs] = useState<KBItem[]>([])
   const [archiveTarget, setArchiveTarget] = useState<ArtifactItem | null>(null)
   const [archiveKBId, setArchiveKBId] = useState('')
@@ -149,7 +140,6 @@ export default function AssetsPage({
   const [archiving, setArchiving] = useState(false)
   const [credentials, setCredentials] = useState<CredentialItem[]>([])
   const [artifacts, setArtifacts] = useState<ArtifactItem[]>([])
-  const [automations, setAutomations] = useState<AutomationItem[]>([])
   const [runtimes, setRuntimes] = useState<RuntimeItem[]>([])
   const [loading, setLoading] = useState(false)
 
@@ -159,7 +149,6 @@ export default function AssetsPage({
 
   // Modals & Preview Drawer
   const [showCreateModal, setShowCreateModal] = useState(false)
-  const [previewSkill, setPreviewSkill] = useState<SkillItem | null>(null)
   const [previewArtifact, setPreviewArtifact] = useState<ArtifactItem | null>(null)
   const [previewTextData, setPreviewTextData] = useState<{
     previewable: boolean
@@ -184,34 +173,12 @@ export default function AssetsPage({
   const [artViewMode, setArtViewMode] = useState<'grid' | 'list'>('grid')
   const [rotateTarget, setRotateTarget] = useState<CredentialItem | null>(null)
   const [rotateSecret, setRotateSecret] = useState('')
-  const [runningAutoId, setRunningAutoId] = useState('')
-  const [syncingConnId, setSyncingConnId] = useState('')
-  const [testConn, setTestConn] = useState<ConnectorItem | null>(null)
-  const [testToolName, setTestToolName] = useState('')
-  const [testToolArgs, setTestToolArgs] = useState('{}')
-  const [testToolOut, setTestToolOut] = useState('')
-  const [callingTool, setCallingTool] = useState(false)
 
-  // Form fields
-  const [skillName, setSkillName] = useState('')
-  const [skillCat, setSkillCat] = useState('办公效率')
-  const [skillDesc, setSkillDesc] = useState('')
-  const [skillMD, setSkillMD] = useState('')
-
-  const [connName, setConnName] = useState('')
-  const [connURL, setConnURL] = useState('http://localhost:9090/mcp')
-  const [connDesc, setConnDesc] = useState('')
-  const [connApproval, setConnApproval] = useState('write_data,delete_record')
-
+  // Credential creation form fields
   const [credName, setCredName] = useState('')
   const [credType, setCredType] = useState('api_key')
   const [credDesc, setCredDesc] = useState('')
   const [credSecret, setCredSecret] = useState('')
-
-  const [autoName, setAutoName] = useState('')
-  const [autoAgentId, setAutoAgentId] = useState(agents[0]?.id || 'agent-analyst')
-  const [autoCron, setAutoCron] = useState('0 9 * * 1-5')
-  const [autoPrompt, setAutoPrompt] = useState('')
 
   function closePreviewArtifact() {
     if (previewBlobUrl) {
@@ -253,13 +220,7 @@ export default function AssetsPage({
   async function refreshAll() {
     setLoading(true)
     try {
-      if (section === 'skills') {
-        const sk = await apiJSON<{ items: SkillItem[] }>('/api/v1/skills')
-        setSkills(sk.items || [])
-      } else if (section === 'connectors') {
-        const co = await apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors')
-        setConnectors(co.items || [])
-      } else if (section === 'credentials') {
+      if (section === 'credentials') {
         const cr = await apiJSON<{ items: CredentialItem[] }>('/api/v1/credentials')
         setCredentials(cr.items || [])
       } else if (section === 'artifacts') {
@@ -269,9 +230,6 @@ export default function AssetsPage({
         ])
         setArtifacts(ar.items || [])
         setAvailableKBs(kbRes.items || [])
-      } else if (section === 'automations') {
-        const au = await apiJSON<{ items: AutomationItem[] }>('/api/v1/automations')
-        setAutomations(au.items || [])
       } else if (section === 'runtimes') {
         const rt = await apiJSON<{ items: RuntimeItem[] }>('/api/v1/runtimes')
         setRuntimes(rt.items || [])
@@ -286,66 +244,6 @@ export default function AssetsPage({
     setKeyword('')
     setShowCreateModal(false)
   }, [section])
-
-  async function addSkill() {
-    if (!skillName.trim()) {
-      message.warning('请先填写技能名称')
-      return
-    }
-    try {
-      await apiJSON('/api/v1/skills', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: skillName.trim(),
-          category: skillCat,
-          description: skillDesc.trim() || skillName.trim(),
-          content_md:
-            skillMD.trim() ||
-            `# ${skillName.trim()}\n\n## 执行步骤\n1. 读取输入上下文\n2. 调用沙箱生成标准结果\n`,
-        }),
-      })
-      setSkillName('')
-      setSkillDesc('')
-      setSkillMD('')
-      setShowCreateModal(false)
-      message.success('企业 Skill 已发布')
-      refreshAll()
-      onReloadGlobal?.()
-    } catch (e: any) {
-      message.error(`发布技能失败：${e?.message || '请稍后重试'}`)
-    }
-  }
-
-  async function addConnector() {
-    if (!connName.trim()) {
-      message.warning('请先填写连接器名称')
-      return
-    }
-    const approvalTools = connApproval
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-    try {
-      await apiJSON('/api/v1/connectors', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: connName.trim(),
-          description: connDesc.trim() || '企业自定义 MCP 连接器',
-          endpoint_url: connURL.trim() || 'http://localhost:9090/mcp',
-          tool_allowlist: ['read_data', ...approvalTools],
-          require_approval_tools: approvalTools,
-        }),
-      })
-      setConnName('')
-      setConnDesc('')
-      setShowCreateModal(false)
-      message.success('MCP 连接器已注册')
-      refreshAll()
-      onReloadGlobal?.()
-    } catch (e: any) {
-      message.error(`注册连接器失败：${e?.message || '请稍后重试'}`)
-    }
-  }
 
   async function addCredential() {
     if (!credName.trim() || !credSecret.trim()) {
@@ -392,90 +290,6 @@ export default function AssetsPage({
     }
   }
 
-  async function addAutomation() {
-    if (!autoName.trim() || !autoPrompt.trim()) {
-      message.warning('请填写定时任务名称与执行提示词')
-      return
-    }
-    try {
-      await apiJSON('/api/v1/automations', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: autoName.trim(),
-          agent_id: autoAgentId || agents[0]?.id || '',
-          cron_expr: autoCron,
-          prompt: autoPrompt.trim(),
-          push_channels: ['web', 'feishu', 'dingtalk', 'wecom'],
-        }),
-      })
-      setAutoName('')
-      setAutoPrompt('')
-      setShowCreateModal(false)
-      message.success('自动化定时任务已创建')
-      refreshAll()
-    } catch (e: any) {
-      message.error(`创建定时任务失败：${e?.message || '请稍后重试'}`)
-    }
-  }
-
-  async function runAutomationNow(id: string) {
-    setRunningAutoId(id)
-    try {
-      const res = await apiJSON<{ status: string; trace_id?: string }>(`/api/v1/automations/${id}/run`, {
-        method: 'POST',
-      })
-      message.success(`试跑完成（状态: ${res.status}${res.trace_id ? ` · Trace: ${res.trace_id}` : ''}）`)
-      refreshAll()
-    } catch (e: any) {
-      message.error(`试跑失败：${e.message}`)
-    } finally {
-      setRunningAutoId('')
-    }
-  }
-
-  async function syncConnector(c: ConnectorItem) {
-    setSyncingConnId(c.id)
-    try {
-      const res = await apiJSON<{ ok: boolean; count?: number; server?: string; error?: string }>(
-        `/api/v1/connectors/${c.id}/sync`,
-        { method: 'POST' },
-      )
-      if (res.ok) {
-        message.success(`已同步 ${res.server || c.name}：发现 ${res.count ?? 0} 个实时 MCP 工具`)
-      } else {
-        message.error(`同步失败：${res.error}`)
-      }
-      refreshAll()
-    } finally {
-      setSyncingConnId('')
-    }
-  }
-
-  async function callConnectorTool() {
-    if (!testConn || !testToolName) return
-    setCallingTool(true)
-    setTestToolOut('')
-    try {
-      let parsedArgs: Record<string, any> = {}
-      try {
-        parsedArgs = JSON.parse(testToolArgs || '{}')
-      } catch {
-        setTestToolOut('参数 JSON 格式不正确')
-        return
-      }
-      const res = await apiJSON<{ ok: boolean; output?: string; error?: string }>(
-        `/api/v1/connectors/${testConn.id}/call`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ tool_name: testToolName, arguments: parsedArgs }),
-        },
-      )
-      setTestToolOut(res.ok ? res.output || '(无输出)' : `调用失败: ${res.error || ''}\n${res.output || ''}`)
-    } finally {
-      setCallingTool(false)
-    }
-  }
-
   async function destroyRuntime(id: string) {
     try {
       await apiJSON(`/api/v1/runtimes/${id}`, { method: 'DELETE' })
@@ -499,16 +313,6 @@ export default function AssetsPage({
   }
 
   const metaMap: Record<AssetsSection, { title: string; subtitle: string; createLabel?: string }> = {
-    skills: {
-      title: '技能管理 (Skills)',
-      subtitle: '沉淀企业私有 SKILL.md 标准作业流程，一键挂载到多个数字员工，支持标准 Markdown 技能包导入导出。',
-      createLabel: '新建 Skill',
-    },
-    connectors: {
-      title: '连接器 (MCP Connectors)',
-      subtitle: '通过标准 Model Context Protocol 接入企业 ERP/CRM/数据库，支持读写分级与高危写入人工审批拦截。',
-      createLabel: '新建连接器',
-    },
     credentials: {
       title: '凭证管理 (AES-256-GCM 保险库)',
       subtitle: '统一加密托管外部 API Key / OAuth Token，沙箱容器永不可见明文，支持一键无感轮换密钥。',
@@ -517,11 +321,6 @@ export default function AssetsPage({
     artifacts: {
       title: '文件中心',
       subtitle: '集中查看、预览与下载助手生成的表格、文档、报告与图片。',
-    },
-    automations: {
-      title: '自动化任务 (Cron 定时推送)',
-      subtitle: '按 Cron 计划周期唤醒指定智能体产出报表并自动推送到飞书、钉钉、企业微信群，支持随时手动试跑。',
-      createLabel: '新建定时任务',
     },
     runtimes: {
       title: '沙箱运行时监控 (Sandbox Runtime)',
@@ -532,12 +331,6 @@ export default function AssetsPage({
   const currentMeta = metaMap[section]
   const kw = keyword.trim().toLowerCase()
 
-  const filteredSkills = skills.filter(
-    (s) => !kw || s.name.toLowerCase().includes(kw) || s.category.toLowerCase().includes(kw),
-  )
-  const filteredConnectors = connectors.filter(
-    (c) => !kw || c.name.toLowerCase().includes(kw) || c.endpoint_url.toLowerCase().includes(kw),
-  )
   const filteredCredentials = credentials.filter(
     (c) => !kw || c.name.toLowerCase().includes(kw) || c.cred_type.toLowerCase().includes(kw),
   )
@@ -555,12 +348,8 @@ export default function AssetsPage({
   })
 
   const artifactsPager = usePagination(visibleArtifacts, 12)
-  const connectorsPager = usePagination(filteredConnectors, 10)
   const credentialsPager = usePagination(filteredCredentials, 10)
   const runtimesPager = usePagination(runtimes, 10)
-  const filteredAutomations = automations.filter(
-    (a) => !kw || a.name.toLowerCase().includes(kw) || a.prompt.toLowerCase().includes(kw),
-  )
 
   async function openArtifactPreview(a: ArtifactItem) {
     const isImg = isPreviewableImage(a.filename) || Boolean(a.mime_type?.startsWith('image/'))
@@ -666,119 +455,6 @@ export default function AssetsPage({
       },
     ]
   }
-
-  const connectorColumns: ColumnsType<ConnectorItem> = [
-    {
-      title: '连接器名称',
-      key: 'name',
-      render: (_, c) => (
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-[#0B7A56]">
-            <Plug className="h-4 w-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="font-semibold text-[#1F2329]">{c.name}</div>
-            <div className="truncate text-[11px] text-[#8F959E]">{c.description}</div>
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: '协议 / 端点地址',
-      key: 'endpoint',
-      render: (_, c) => (
-        <div>
-          <Tag variant="filled" className="m-0 font-mono text-[10px] uppercase">
-            {c.transport || 'streamable_http'}
-          </Tag>
-          <div className="mt-1 font-mono text-[11px] text-[#0B7A56]">{c.endpoint_url}</div>
-        </div>
-      ),
-    },
-    {
-      title: '已发现 / 白名单工具',
-      key: 'tools',
-      render: (_, c) => {
-        const discTools = c.discovered_tools || []
-        const displayTools = discTools.length > 0 ? discTools.map((t) => t.name) : c.tool_allowlist || []
-        return (
-          <div>
-            <div className="flex flex-wrap gap-1">
-              {displayTools.map((t) => (
-                <Tag key={t} variant="filled" className="m-0 font-mono text-[10px]">
-                  {t}
-                </Tag>
-              ))}
-            </div>
-            {discTools.length > 0 && (
-              <div className="mt-1 text-[10.5px] text-[#0B7A56]">
-                已通过 tools/list 实测发现 {discTools.length} 个工具
-              </div>
-            )}
-          </div>
-        )
-      },
-    },
-    {
-      title: '高危审批拦截',
-      key: 'approval',
-      render: (_, c) =>
-        (c.require_approval_tools || []).length === 0 ? (
-          <span className="text-xs text-[#8F959E]">无需人工审批</span>
-        ) : (
-          <div className="flex flex-wrap gap-1">
-            {c.require_approval_tools.map((t) => (
-              <Tag key={t} variant="filled" color="warning" className="m-0 inline-flex items-center gap-1 font-mono text-[10px]">
-                <ShieldAlert className="h-3 w-3" />
-                {t}
-              </Tag>
-            ))}
-          </div>
-        ),
-    },
-    {
-      title: '状态与操作',
-      key: 'actions',
-      align: 'right',
-      width: 240,
-      render: (_, c) => {
-        const discTools = c.discovered_tools || []
-        const displayTools = discTools.length > 0 ? discTools.map((t) => t.name) : c.tool_allowlist || []
-        return (
-          <div className="inline-flex items-center gap-2">
-            <Badge
-              status={c.last_status === 'online' ? 'success' : c.last_status === 'offline' ? 'error' : 'default'}
-              text={
-                <span className="text-xs">
-                  {c.last_status === 'online' ? '在线' : c.last_status === 'offline' ? '离线' : '未同步'}
-                </span>
-              }
-            />
-            <Button
-              size="small"
-              loading={syncingConnId === c.id}
-              icon={<RefreshCw className="h-3 w-3" />}
-              onClick={() => syncConnector(c)}
-            >
-              同步工具
-            </Button>
-            <Button
-              size="small"
-              type="primary"
-              onClick={() => {
-                setTestConn(c)
-                setTestToolName(displayTools[0] || '')
-                setTestToolArgs(displayTools[0] === 'read_wiki_structure' ? '{"repoName":"cloudwego/eino"}' : '{}')
-                setTestToolOut('')
-              }}
-            >
-              试调
-            </Button>
-          </div>
-        )
-      },
-    },
-  ]
 
   const credentialColumns: ColumnsType<CredentialItem> = [
     {
@@ -1063,87 +739,6 @@ export default function AssetsPage({
             />
           }
         />
-      )}
-
-      {/* ==================== SKILLS ==================== */}
-      {section === 'skills' && (
-        filteredSkills.length === 0 ? (
-          <Card variant="outlined" className="border-[#EAECEF] shadow-none">
-            <Empty description="暂无企业 Skill，点击右上角「新建 Skill」创建标准作业流程。" />
-          </Card>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {filteredSkills.map((s) => (
-              <Card
-                key={s.id}
-                size="small"
-                variant="outlined"
-                className="flex flex-col border-[#EAECEF] shadow-none"
-                styles={{ body: { display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'space-between', padding: 16 } }}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#EEF7F3] text-[#0B7A56]">
-                        <Sparkles className="h-4 w-4" />
-                      </div>
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-semibold text-[#1F2329]">{s.name}</div>
-                        <div className="truncate font-mono text-[11px] text-[#8F959E]">
-                          {s.slug} · {s.version || 'v1.0.0'}
-                        </div>
-                      </div>
-                    </div>
-                    <Tag variant="filled" className="m-0 shrink-0 text-[11px]">
-                      {s.category}
-                    </Tag>
-                  </div>
-                  <p className="mt-3 mb-0 line-clamp-2 text-xs leading-relaxed text-[#4E5969]">{s.description}</p>
-                  <pre className="mt-3 mb-0 max-h-24 overflow-hidden rounded-md bg-[#F8F9FB] p-2.5 font-mono text-[11px] text-[#4E5969]">
-                    {s.content_md}
-                  </pre>
-                </div>
-                <div className="mt-4 flex items-center justify-between border-t border-[#EFEFF2] pt-3">
-                  <Tag variant="filled" color="success" className="m-0 text-[11px]">
-                    策略: {s.policy_mode || 'auto'}
-                  </Tag>
-                  <Button
-                    type="link"
-                    size="small"
-                    className="p-0"
-                    icon={<Eye className="h-3.5 w-3.5" />}
-                    onClick={() => setPreviewSkill(s)}
-                  >
-                    查看 SKILL.md
-                  </Button>
-                </div>
-              </Card>
-            ))}
-          </div>
-        )
-      )}
-
-      {/* ==================== CONNECTORS ==================== */}
-      {section === 'connectors' && (
-        <Card variant="outlined" className="border-[#EAECEF] shadow-none" styles={{ body: { padding: 0 } }}>
-          <Table<ConnectorItem>
-            size="small"
-            rowKey="id"
-            loading={loading}
-            columns={connectorColumns}
-            dataSource={connectorsPager.items}
-            pagination={false}
-            scroll={{ x: 860 }}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无已注册 MCP 连接器" /> }}
-          />
-          <Pagination
-            total={connectorsPager.total}
-            page={connectorsPager.page}
-            pageSize={connectorsPager.pageSize}
-            onPageChange={connectorsPager.setPage}
-            onPageSizeChange={connectorsPager.setPageSize}
-          />
-        </Card>
       )}
 
       {/* ==================== CREDENTIALS ==================== */}
@@ -1515,73 +1110,6 @@ export default function AssetsPage({
         </div>
       )}
 
-      {/* ==================== AUTOMATIONS ==================== */}
-      {section === 'automations' && (
-        filteredAutomations.length === 0 ? (
-          <Card variant="outlined" className="border-[#EAECEF] shadow-none">
-            <Empty description="暂无自动化定时任务，点击右上角「新建定时任务」配置周期执行计划。" />
-          </Card>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2">
-            {filteredAutomations.map((au) => {
-              const agentName = agents.find((a) => a.id === au.agent_id)?.name || au.agent_id
-              return (
-                <Card
-                  key={au.id}
-                  size="small"
-                  variant="outlined"
-                  className="border-[#EAECEF] shadow-none"
-                  styles={{ body: { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', height: '100%', padding: 16 } }}
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-violet-50 text-violet-600">
-                          <Clock className="h-4 w-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-semibold text-[#1F2329]">{au.name}</div>
-                          <div className="text-[11px] text-[#8F959E]">绑定智能体：{agentName}</div>
-                        </div>
-                      </div>
-                      <Tag variant="filled" color="success" className="m-0 shrink-0 font-mono text-[11px]">
-                        {au.cron_expr}
-                      </Tag>
-                    </div>
-                    <p className="mt-3 mb-0 rounded-md bg-[#F8F9FB] p-3 text-xs leading-relaxed text-[#4E5969]">
-                      {au.prompt}
-                    </p>
-                  </div>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEFF2] pt-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(au.push_channels || []).map((c) => (
-                        <Tag key={c} variant="filled" color="success" className="m-0 text-[10.5px] uppercase">
-                          {c}
-                        </Tag>
-                      ))}
-                      {au.last_status && (
-                        <Tag variant="filled" color="processing" className="m-0 text-[10.5px]">
-                          最近: {au.last_status}
-                        </Tag>
-                      )}
-                    </div>
-                    <Button
-                      type="primary"
-                      size="small"
-                      loading={runningAutoId === au.id}
-                      icon={<Play className="h-3 w-3" />}
-                      onClick={() => runAutomationNow(au.id)}
-                    >
-                      {runningAutoId === au.id ? '执行中...' : '立即试跑'}
-                    </Button>
-                  </div>
-                </Card>
-              )
-            })}
-          </div>
-        )
-      )}
-
       {/* ==================== RUNTIMES ==================== */}
       {section === 'runtimes' && (
         <Card variant="outlined" className="border-[#EAECEF] shadow-none" styles={{ body: { padding: 0 } }}>
@@ -1612,7 +1140,7 @@ export default function AssetsPage({
         </Card>
       )}
 
-      {/* ==================== CREATE MODAL ==================== */}
+      {/* ==================== CREATE CREDENTIAL MODAL ==================== */}
       <Modal
         open={showCreateModal}
         onCancel={() => setShowCreateModal(false)}
@@ -1622,122 +1150,10 @@ export default function AssetsPage({
         okText="确认保存"
         cancelText="取消"
         onOk={() => {
-          if (section === 'skills') addSkill()
-          else if (section === 'connectors') addConnector()
-          else if (section === 'credentials') addCredential()
-          else if (section === 'automations') addAutomation()
+          if (section === 'credentials') addCredential()
         }}
       >
         <div className="space-y-3.5 pt-2 text-xs">
-          {section === 'skills' && (
-            <>
-              <div>
-                <label htmlFor="assets-skill-name" className="mb-1.5 block font-medium text-[#1F2329]">
-                  Skill 名称
-                </label>
-                <Input
-                  id="assets-skill-name"
-                  name="skill_name"
-                  value={skillName}
-                  onChange={(e) => setSkillName(e.target.value)}
-                  placeholder="例如：合同风控审查 SOP"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="assets-skill-cat" className="mb-1.5 block font-medium text-[#1F2329]">
-                    分类
-                  </label>
-                  <Input
-                    id="assets-skill-cat"
-                    name="skill_category"
-                    value={skillCat}
-                    onChange={(e) => setSkillCat(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="assets-skill-desc" className="mb-1.5 block font-medium text-[#1F2329]">
-                    简介
-                  </label>
-                  <Input
-                    id="assets-skill-desc"
-                    name="skill_description"
-                    value={skillDesc}
-                    onChange={(e) => setSkillDesc(e.target.value)}
-                    placeholder="一句话描述适用场景"
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="assets-skill-md" className="mb-1.5 block font-medium text-[#1F2329]">
-                  SKILL.md 指令内容
-                </label>
-                <Input.TextArea
-                  id="assets-skill-md"
-                  name="skill_content_md"
-                  rows={5}
-                  value={skillMD}
-                  onChange={(e) => setSkillMD(e.target.value)}
-                  placeholder="# Skill 指令内容 (Markdown)..."
-                  className="font-mono text-xs"
-                />
-              </div>
-            </>
-          )}
-
-          {section === 'connectors' && (
-            <>
-              <div>
-                <label htmlFor="assets-conn-name" className="mb-1.5 block font-medium text-[#1F2329]">
-                  连接器名称
-                </label>
-                <Input
-                  id="assets-conn-name"
-                  name="connector_name"
-                  value={connName}
-                  onChange={(e) => setConnName(e.target.value)}
-                  placeholder="例如：金蝶云星空 ERP MCP"
-                />
-              </div>
-              <div>
-                <label htmlFor="assets-conn-url" className="mb-1.5 block font-medium text-[#1F2329]">
-                  MCP Server Endpoint URL
-                </label>
-                <Input
-                  id="assets-conn-url"
-                  name="connector_endpoint_url"
-                  value={connURL}
-                  onChange={(e) => setConnURL(e.target.value)}
-                  className="font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label htmlFor="assets-conn-approval" className="mb-1.5 block font-medium text-[#1F2329]">
-                  需人工审批的高危工具（逗号分隔）
-                </label>
-                <Input
-                  id="assets-conn-approval"
-                  name="connector_approval_tools"
-                  value={connApproval}
-                  onChange={(e) => setConnApproval(e.target.value)}
-                  className="font-mono text-xs"
-                />
-              </div>
-              <div>
-                <label htmlFor="assets-conn-desc" className="mb-1.5 block font-medium text-[#1F2329]">
-                  说明
-                </label>
-                <Input
-                  id="assets-conn-desc"
-                  name="connector_description"
-                  value={connDesc}
-                  onChange={(e) => setConnDesc(e.target.value)}
-                  placeholder="连接器用途说明"
-                />
-              </div>
-            </>
-          )}
-
           {section === 'credentials' && (
             <>
               <div>
@@ -1795,62 +1211,6 @@ export default function AssetsPage({
               </div>
             </>
           )}
-
-          {section === 'automations' && (
-            <>
-              <div>
-                <label htmlFor="assets-auto-name" className="mb-1.5 block font-medium text-[#1F2329]">
-                  任务名称
-                </label>
-                <Input
-                  id="assets-auto-name"
-                  name="automation_name"
-                  value={autoName}
-                  onChange={(e) => setAutoName(e.target.value)}
-                  placeholder="例如：每日 9 点经营早报"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="assets-auto-agent" className="mb-1.5 block font-medium text-[#1F2329]">
-                    执行智能体
-                  </label>
-                  <Select
-                    id="assets-auto-agent"
-                    className="w-full"
-                    value={autoAgentId}
-                    onChange={(v) => setAutoAgentId(v)}
-                    options={agents.map((a) => ({ value: a.id, label: a.name }))}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="assets-auto-cron" className="mb-1.5 block font-medium text-[#1F2329]">
-                    Cron 表达式
-                  </label>
-                  <Input
-                    id="assets-auto-cron"
-                    name="automation_cron"
-                    value={autoCron}
-                    onChange={(e) => setAutoCron(e.target.value)}
-                    className="font-mono text-xs"
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="assets-auto-prompt" className="mb-1.5 block font-medium text-[#1F2329]">
-                  自动执行提示词
-                </label>
-                <Input.TextArea
-                  id="assets-auto-prompt"
-                  name="automation_prompt"
-                  rows={3}
-                  value={autoPrompt}
-                  onChange={(e) => setAutoPrompt(e.target.value)}
-                  placeholder="请汇总昨日核心业务数据并生成简报推送到管理群..."
-                />
-              </div>
-            </>
-          )}
         </div>
       </Modal>
 
@@ -1884,90 +1244,6 @@ export default function AssetsPage({
                 className="font-mono text-xs"
               />
             </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* ==================== SKILL PREVIEW MODAL ==================== */}
-      <Modal
-        open={Boolean(previewSkill)}
-        onCancel={() => setPreviewSkill(null)}
-        destroyOnHidden
-        width={720}
-        footer={null}
-        title={
-          previewSkill ? (
-            <div>
-              <div className="text-sm font-semibold text-[#1F2329]">{previewSkill.name}</div>
-              <div className="text-[11px] font-normal text-[#8F959E]">SKILL.md 定义全文</div>
-            </div>
-          ) : null
-        }
-      >
-        {previewSkill && (
-          <pre className="m-0 max-h-[65vh] overflow-auto whitespace-pre-wrap rounded-md bg-[#F8F9FB] p-4 font-mono text-xs leading-relaxed text-[#1F2329]">
-            {previewSkill.content_md}
-          </pre>
-        )}
-      </Modal>
-
-      {/* ==================== MCP TOOL TEST MODAL ==================== */}
-      <Modal
-        open={Boolean(testConn)}
-        onCancel={() => setTestConn(null)}
-        destroyOnHidden
-        width={680}
-        footer={null}
-        title={
-          testConn ? (
-            <div>
-              <div className="text-sm font-semibold text-[#1F2329]">在线试调 MCP 工具 · {testConn.name}</div>
-              <div className="font-mono text-[11px] font-normal text-[#8F959E]">{testConn.endpoint_url}</div>
-            </div>
-          ) : null
-        }
-      >
-        {testConn && (
-          <div className="space-y-3.5 pt-2 text-xs">
-            <div>
-              <label htmlFor="assets-mcp-tool-name" className="mb-1.5 block font-medium text-[#1F2329]">
-                选择工具
-              </label>
-              <Input
-                id="assets-mcp-tool-name"
-                name="mcp_tool_name"
-                value={testToolName}
-                onChange={(e) => setTestToolName(e.target.value)}
-                placeholder="例如：read_wiki_structure"
-                className="font-mono text-xs"
-              />
-            </div>
-            <div>
-              <label htmlFor="assets-mcp-tool-args" className="mb-1.5 block font-medium text-[#1F2329]">
-                JSON 参数 (arguments)
-              </label>
-              <Input.TextArea
-                id="assets-mcp-tool-args"
-                name="mcp_tool_args"
-                rows={3}
-                value={testToolArgs}
-                onChange={(e) => setTestToolArgs(e.target.value)}
-                className="font-mono text-xs"
-              />
-            </div>
-            <Button
-              type="primary"
-              loading={callingTool}
-              icon={<Play className="h-3.5 w-3.5" />}
-              onClick={callConnectorTool}
-            >
-              {callingTool ? '正在调用远端 MCP...' : '立即发送 JSON-RPC tools/call'}
-            </Button>
-            {testToolOut && (
-              <pre className="m-0 max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-[#F8F9FB] p-3 font-mono text-[11.5px] text-[#1F2329]">
-                {testToolOut}
-              </pre>
-            )}
           </div>
         )}
       </Modal>

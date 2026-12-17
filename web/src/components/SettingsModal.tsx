@@ -159,7 +159,7 @@ const SETTINGS_GROUPS: Array<{
     title: '发布与集成',
     items: [
       { id: 'channels', label: 'IM 与网页嵌入', icon: <ApiOutlined />, minRole: 'dept_admin' },
-      { id: 'api_gateway', label: 'API 集成 (OpenAI)', icon: <CodeOutlined />, minRole: 'super_admin' },
+      { id: 'api_gateway', label: 'API 与 MCP 服务', icon: <CodeOutlined />, minRole: 'super_admin' },
     ],
   },
   {
@@ -995,7 +995,7 @@ export default function SettingsModal({
               />
             )}
             {section === 'org' && (
-              <EnterprisePage section="org" agents={agents} models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
+              <EnterprisePage section="org" agents={agents} departments={departments} onReloadGlobal={onReloadGlobal} />
             )}
             {section === 'billing' && <BillingPage />}
             {section === 'security' && <SecurityCenterPage />}
@@ -1022,7 +1022,7 @@ export default function SettingsModal({
                       }}
                     />
                   ) : (
-                    <EnterprisePage section="audit" agents={agents} models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
+                    <EnterprisePage section="audit" agents={agents} departments={departments} onReloadGlobal={onReloadGlobal} />
                   )}
                 </div>
               </div>
@@ -1033,7 +1033,7 @@ export default function SettingsModal({
               <ModelsPage models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
             )}
             {section === 'channels' && (
-              <EnterprisePage section="channels" agents={agents} models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
+              <EnterprisePage section="channels" agents={agents} departments={departments} onReloadGlobal={onReloadGlobal} />
             )}
             {section === 'api_gateway' && <ApiGatewayPanel agents={agents} />}
 

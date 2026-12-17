@@ -16,7 +16,6 @@ import {
   Modal,
   Popconfirm,
   Progress,
-  Radio,
   Row,
   Segmented,
   Select,
@@ -29,8 +28,6 @@ import {
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import {
-  ApiOutlined,
-  AppstoreOutlined,
   CheckCircleOutlined,
   CodeOutlined,
   CopyOutlined,
@@ -60,7 +57,6 @@ import {
   ChannelConfigItem,
   DepartmentItem,
   EmbedChannelItem,
-  ModelItem,
   UserItem,
   apiJSON,
   downloadWithAuth,
@@ -81,12 +77,11 @@ import {
   detectChannelBrand,
 } from './ui'
 
-export type EnterpriseSection = 'models' | 'modules' | 'channels' | 'org' | 'audit'
+export type EnterpriseSection = 'channels' | 'org' | 'audit'
 
 interface Props {
   section: EnterpriseSection
   agents: AgentItem[]
-  models: ModelItem[]
   departments: DepartmentItem[]
   onReloadGlobal: () => void
 }
@@ -183,7 +178,7 @@ const ACTION_LABELS: Record<string, string> = {
   batch_delete_sessions: '批量清理历史对话会话',
 }
 
-export default function EnterprisePage({ section, agents, models, departments, onReloadGlobal }: Props) {
+export default function EnterprisePage({ section, agents, departments, onReloadGlobal }: Props) {
   const [messageApi, contextHolder] = message.useMessage()
   const [users, setUsers] = useState<UserItem[]>([])
   const [pwUserId, setPwUserId] = useState('')
@@ -191,7 +186,6 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [channels, setChannels] = useState<ChannelConfigItem[]>([])
   const [embedChannels, setEmbedChannels] = useState<EmbedChannelItem[]>([])
   const [audits, setAudits] = useState<AuditLogItem[]>([])
-  const [modules, setModules] = useState<Record<string, any>>({})
   const [auditKeyword, setAuditKeyword] = useState('')
   const [auditDays, setAuditDays] = useState<0 | 1 | 7 | 30>(0)
   const [auditSecurityOnly, setAuditSecurityOnly] = useState(false)
@@ -217,15 +211,6 @@ export default function EnterprisePage({ section, agents, models, departments, o
   const [embWelcome, setEmbWelcome] = useState('你好！我是企业智能助手，请问有什么可以帮您？')
   const [embRate, setEmbRate] = useState(30)
   const [codePreviewChannel, setCodePreviewChannel] = useState<EmbedChannelItem | null>(null)
-
-  // Model form
-  const [mName, setMName] = useState('')
-  const [mBase, setMBase] = useState('https://api.ephone.ai/v1')
-  const [mModelId, setMModelId] = useState('deepseek-v4.1-flash')
-  const [mKey, setMKey] = useState('')
-  const [mInPrice, setMInPrice] = useState('0.14')
-  const [mOutPrice, setMOutPrice] = useState('0.28')
-  const [testResult, setTestResult] = useState<Record<string, string>>({})
 
   // IM binding form
   const [bindUser, setBindUser] = useState('user-sales1')
@@ -402,71 +387,12 @@ export default function EnterprisePage({ section, agents, models, departments, o
           .catch(() => setAuditRetention(null)),
       )
     }
-    if (section === 'modules') {
-      tasks.push(
-        apiJSON<{ modules: Record<string, any> }>('/api/v1/system/modules')
-          .then((mod) => setModules(mod.modules || {}))
-          .catch(() => {}),
-      )
-    }
     await Promise.all(tasks)
   }
 
   useEffect(() => {
     loadEnterpriseData().catch(() => {})
   }, [section, auditDays, auditSecurityOnly])
-
-  async function addModel() {
-    if (!mName.trim() || !mBase.trim() || !mModelId.trim()) {
-      notify('请完整填写模型名称、Base URL 与 Model ID', 'error')
-      return
-    }
-    try {
-      await apiJSON('/api/v1/models', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: mName.trim(),
-          base_url: mBase.trim(),
-          model_id: mModelId.trim(),
-          api_key: mKey.trim(),
-          input_price_per_1m: parseFloat(mInPrice) || 0.28,
-          output_price_per_1m: parseFloat(mOutPrice) || 0.42,
-          is_default: true,
-        }),
-      })
-      setMName('')
-      setMKey('')
-      notify('模型供应方已添加并设为默认')
-      onReloadGlobal()
-      loadEnterpriseData()
-    } catch (e: any) {
-      notify('添加模型失败：' + (e?.message || '请检查配置'), 'error')
-    }
-  }
-
-  async function testModel(id: string) {
-    setTestResult((p) => ({ ...p, [id]: '连通测试中...' }))
-    try {
-      const res = await apiJSON<{ ok: boolean; latency_ms?: number; error?: string }>(`/api/v1/models/${id}/test`, {
-        method: 'POST',
-      })
-      setTestResult((p) => ({
-        ...p,
-        [id]: res.ok ? `连通成功 (${res.latency_ms}ms)` : `失败: ${res.error}`,
-      }))
-    } catch (e: any) {
-      setTestResult((p) => ({ ...p, [id]: `错误: ${e.message}` }))
-    }
-  }
-
-  async function saveModules() {
-    await apiJSON('/api/v1/system/modules', {
-      method: 'PUT',
-      body: JSON.stringify(modules),
-    })
-    notify('6 大可插拔模块配置已持久化到 PostgreSQL')
-    loadEnterpriseData()
-  }
 
   async function saveUserPassword(uid: string) {
     const check = validatePasswordStrength(pwInput)
@@ -792,14 +718,6 @@ export default function EnterprisePage({ section, agents, models, departments, o
   }
 
   const headerMap: Record<EnterpriseSection, { title: string; subtitle: string }> = {
-    models: {
-      title: '模型管理',
-      subtitle: '企业集中配置 DeepSeek / 通义千问 / 混元 / OpenAI / 本地 Ollama，API Key 使用 AES-256-GCM 加密托管。',
-    },
-    modules: {
-      title: '模块空间 (6 大核心能力可插拔)',
-      subtitle: '不锁死底层厂商：Agent 引擎、隔离沙箱、知识库、文档解析与向量模型均抽象为标准 Go 接口，可按需热切换。',
-    },
     channels: {
       title: '渠道接入 (飞书 / 钉钉 / 企业微信三端融合)',
       subtitle: '免公网 IP 长连接接入企业 IM，支持为每条通道指定默认智能体及版本路由策略（跟随最新 / 固定版本）。',
@@ -1141,216 +1059,6 @@ export default function EnterprisePage({ section, agents, models, departments, o
       {contextHolder}
 
       <PageHeader title={meta.title} subtitle={meta.subtitle} />
-
-      {/* ==================== MODELS ==================== */}
-      {section === 'models' && (
-        <div className="space-y-4">
-          <SurfaceCard title={<span className="text-sm font-semibold text-[#1F2329]">添加模型供应方</span>}>
-            <Row gutter={[10, 10]} align="middle">
-              <Col xs={24} sm={8} lg={4}>
-                <Input
-                  id="ent-model-name"
-                  name="model_name"
-                  aria-label="模型名称"
-                  value={mName}
-                  onChange={(e) => setMName(e.target.value)}
-                  placeholder="名称（如 DeepSeek V4）"
-                />
-              </Col>
-              <Col xs={24} sm={8} lg={5}>
-                <Input
-                  id="ent-model-base-url"
-                  name="model_base_url"
-                  aria-label="模型 Base URL"
-                  className="font-mono text-xs"
-                  value={mBase}
-                  onChange={(e) => setMBase(e.target.value)}
-                  placeholder="Base URL"
-                />
-              </Col>
-              <Col xs={24} sm={8} lg={4}>
-                <Input
-                  id="ent-model-id"
-                  name="model_id"
-                  aria-label="Model ID"
-                  className="font-mono text-xs"
-                  value={mModelId}
-                  onChange={(e) => setMModelId(e.target.value)}
-                  placeholder="Model ID"
-                />
-              </Col>
-              <Col xs={24} sm={8} lg={4}>
-                <Input.Password
-                  id="ent-model-api-key"
-                  name="model_api_key"
-                  aria-label="模型 API Key"
-                  autoComplete="new-password"
-                  value={mKey}
-                  onChange={(e) => setMKey(e.target.value)}
-                  placeholder="API Key (AES加密)"
-                />
-              </Col>
-              <Col xs={12} sm={4} lg={2}>
-                <InputNumber
-                  id="ent-model-in-price"
-                  className="w-full font-mono"
-                  step={0.01}
-                  min={0}
-                  value={parseFloat(mInPrice) || 0}
-                  onChange={(v) => setMInPrice(String(v ?? 0))}
-                  placeholder="输入$/1M"
-                />
-              </Col>
-              <Col xs={12} sm={4} lg={2}>
-                <InputNumber
-                  id="ent-model-out-price"
-                  className="w-full font-mono"
-                  step={0.01}
-                  min={0}
-                  value={parseFloat(mOutPrice) || 0}
-                  onChange={(v) => setMOutPrice(String(v ?? 0))}
-                  placeholder="输出$/1M"
-                />
-              </Col>
-              <Col xs={24} sm={8} lg={3}>
-                <Button type="primary" block icon={<PlusOutlined />} onClick={addModel}>
-                  添加模型
-                </Button>
-              </Col>
-            </Row>
-          </SurfaceCard>
-
-          <Row gutter={[16, 16]}>
-            {models.map((m) => (
-              <Col key={m.id} xs={24} md={12}>
-                <Card size="small" variant="outlined" className="h-full border-[#EAECEF] shadow-none" styles={{ body: { padding: 16 } }}>
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <Space size={10}>
-                        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[#F3FAF7] text-[#0B7A56]">
-                          <ApiOutlined />
-                        </div>
-                        <div>
-                          <Space size={6}>
-                            <span className="text-sm font-semibold text-[#1F2329]">{m.name}</span>
-                            {m.is_default && (
-                              <Tag color="success" variant="filled" className="m-0">
-                                默认
-                              </Tag>
-                            )}
-                          </Space>
-                          <div className="font-mono text-xs text-[#8F959E]">{m.model_id}</div>
-                        </div>
-                      </Space>
-                      <Button size="small" icon={<ThunderboltOutlined />} onClick={() => testModel(m.id)}>
-                        连通测试
-                      </Button>
-                    </div>
-
-                    <div className="flex items-center justify-between rounded-md bg-[#F8F9FB] px-3 py-2 font-mono text-xs text-[#4E5969]">
-                      <span className="truncate">{m.base_url}</span>
-                      <span className="ml-2 shrink-0 text-[#0B7A56]">
-                        ${(m.input_price_per_1m ?? 0.28).toFixed(2)} / ${(m.output_price_per_1m ?? 0.42).toFixed(2)} per 1M
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className={m.has_api_key ? 'text-[#0B7A56]' : 'text-[#D97706]'}>
-                        {m.has_api_key
-                          ? `API Key 已加密托管 (${m.masked_api_key})`
-                          : '尚未填入 API Key（当前自动走本地沙箱演示模式）'}
-                      </span>
-                      {testResult[m.id] && <Tag color="processing" variant="filled" className="m-0">{testResult[m.id]}</Tag>}
-                    </div>
-                  </div>
-                </Card>
-              </Col>
-            ))}
-          </Row>
-        </div>
-      )}
-
-      {/* ==================== MODULES ==================== */}
-      {section === 'modules' && (
-        <div className="space-y-4">
-          <Row gutter={[16, 16]}>
-            {[
-              {
-                key: 'agent_engine',
-                title: '1. AgentEngine（自主规划循环引擎）',
-                desc: '默认内置 CloudWeGo Eino（Go 原生低内存），可扩展对接 Google ADK-Go 或 ACP 外挂容器。',
-              },
-              {
-                key: 'sandbox_runtime',
-                title: '2. SandboxRuntime（隔离执行沙箱）',
-                desc: '默认轻量 Docker SDK（2C4G 单机可跑），大客户可一键切 OpenSandbox / E2B 云沙箱。',
-              },
-              {
-                key: 'knowledge_engine',
-                title: '3. KnowledgeEngine（企业 RAG 引擎）',
-                desc: '默认内置 PostgreSQL 17 语义向量与中文关键词混合检索（部门权限硬隔离），支持按需一键热切外部检索引擎。',
-              },
-              {
-                key: 'doc_parser',
-                title: '4. DocParser（文档解析引擎）',
-                desc: '内置多格式文档解析服务，支持 PDF/Word/Excel/PPT/图片识别，可按需接入其他解析引擎。',
-              },
-              {
-                key: 'embedding_provider',
-                title: '5. EmbeddingProvider（向量化模型）',
-                desc: '支持 BGE-M3 / Qwen / OpenAI / 本地 Ollama 一键热切换，按知识库独立记录维度。',
-              },
-              {
-                key: 'channel_adapter',
-                title: '6. ChannelAdapter（三端 IM 连接器）',
-                desc: '统一抽象飞书长连接、钉钉 Stream、企业微信回调与独立 Web 工作台，一套大脑多端触达。',
-              },
-            ].map((item) => {
-              const cfg = modules[item.key] || {
-                active: item.key === 'channel_adapter' ? 'unified-im-hub' : '',
-                options: item.key === 'channel_adapter' ? ['unified-im-hub', 'web-only'] : [],
-              }
-              return (
-                <Col key={item.key} xs={24} md={12}>
-                  <SurfaceCard
-                    title={
-                      <Space size={6}>
-                        <AppstoreOutlined className="text-[#0D9468]" />
-                        <span className="text-sm font-semibold text-[#1F2329]">{item.title}</span>
-                      </Space>
-                    }
-                    className="h-full"
-                  >
-                    <p className="mb-3 text-xs leading-relaxed text-[#646A73]">{item.desc}</p>
-                    <Radio.Group
-                      optionType="button"
-                      buttonStyle="solid"
-                      size="small"
-                      value={cfg.active}
-                      onChange={(e) =>
-                        setModules((prev) => ({
-                          ...prev,
-                          [item.key]: { ...cfg, active: e.target.value },
-                        }))
-                      }
-                      options={(cfg.options || []).map((opt: string) => ({
-                        value: opt,
-                        label: <span className="font-mono text-xs">{opt}</span>,
-                      }))}
-                    />
-                  </SurfaceCard>
-                </Col>
-              )
-            })}
-          </Row>
-
-          <div>
-            <Button type="primary" icon={<SaveOutlined />} onClick={saveModules}>
-              保存模块空间热插拔配置
-            </Button>
-          </div>
-        </div>
-      )}
 
       {/* ==================== CHANNELS (MaxKB Clean Tabbed Studio) ==================== */}
       {section === 'channels' &&
