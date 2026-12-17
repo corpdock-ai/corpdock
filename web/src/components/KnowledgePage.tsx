@@ -73,6 +73,7 @@ import {
 import {
   DepartmentItem,
   KBChunkItem,
+  KBDocDetailItem,
   KBDocItem,
   KBItem,
   ModelItem,
@@ -395,6 +396,9 @@ export default function KnowledgePage({
   // Detail: Settings form + Live Chunk Debugger
   const [cfgForm, setCfgForm] = useState<Partial<KBItem>>({})
   const [previewSample, setPreviewSample] = useState(SAMPLE_CHUNK_MD)
+  const [previewDocId, setPreviewDocId] = useState<string>('')
+  const [previewDocName, setPreviewDocName] = useState<string>('示例制度文档.md')
+  const [previewLoading, setPreviewLoading] = useState(false)
   const [previewChunks, setPreviewChunks] = useState<
     Array<{ chunk_index: number; heading_path: string; content: string; char_count: number }>
   >([])
@@ -941,18 +945,64 @@ export default function KnowledgePage({
     }
   }
 
-  async function runChunkPreview() {
-    const res = await apiJSON<{ chunks: any[]; headings: string[] }>('/api/v1/rag/chunk-preview', {
-      method: 'POST',
-      body: JSON.stringify({
-        filename: '示例制度文档.md',
-        content: previewSample,
-        chunk_size: cfgForm.chunk_size || 600,
-        chunk_overlap: cfgForm.chunk_overlap || 100,
-      }),
-    })
-    setPreviewChunks(res.chunks || [])
-    setPreviewHeadings(res.headings || [])
+  async function runChunkPreview(sampleOverride?: string, filenameOverride?: string) {
+    const content = (sampleOverride ?? previewSample).trim()
+    if (!content) return
+    setPreviewLoading(true)
+    try {
+      const cc = (cfgForm as any)?.chunking_config || {}
+      const res = await apiJSON<{ chunks: any[]; headings: string[] }>('/api/v1/rag/chunk-preview', {
+        method: 'POST',
+        body: JSON.stringify({
+          filename: filenameOverride || previewDocName || '示例制度文档.md',
+          content,
+          strategy: cc.strategy || '',
+          chunk_size: cfgForm.chunk_size || cc.chunk_size || 600,
+          chunk_overlap: cfgForm.chunk_overlap ?? cc.chunk_overlap ?? 100,
+          separators: Array.isArray(cc.separators) ? cc.separators : undefined,
+          enable_parent_child: Boolean(cc.enable_parent_child),
+          parent_chunk_size: cc.parent_chunk_size || 0,
+          child_chunk_size: cc.child_chunk_size || 0,
+          preserve_tables: typeof cc.preserve_tables === 'boolean' ? cc.preserve_tables : true,
+          enable_context_prefix: typeof cc.enable_context_prefix === 'boolean' ? cc.enable_context_prefix : true,
+        }),
+      })
+      setPreviewChunks(res.chunks || [])
+      setPreviewHeadings(res.headings || [])
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  async function loadDocForChunkPreview(docId: string) {
+    setPreviewDocId(docId)
+    if (!docId || !selectedKB) {
+      setPreviewDocName('示例制度文档.md')
+      setPreviewSample(SAMPLE_CHUNK_MD)
+      return
+    }
+    setPreviewLoading(true)
+    try {
+      const detail = await apiJSON<KBDocDetailItem>(
+        `/api/v1/knowledge-bases/${selectedKB.id}/documents/${docId}`,
+      )
+      const fullText = (detail.raw_markdown || '').trim()
+      if (!fullText) {
+        notify('该文档暂无可预览的解析正文')
+        return
+      }
+      const truncated = fullText.length > 24000 ? fullText.slice(0, 24000) : fullText
+      setPreviewDocName(detail.filename || '知识库文档.md')
+      setPreviewSample(truncated)
+      await runChunkPreview(truncated, detail.filename || '知识库文档.md')
+      if (fullText.length > 24000) {
+        notify(`已载入「${detail.filename}」前 24,000 字进行实时切片预览`)
+      }
+    } catch (e: any) {
+      notify('载入文档原文失败：' + (e?.message || '请稍后重试'))
+    } finally {
+      setPreviewLoading(false)
+    }
   }
 
   async function savePlugins() {
@@ -2801,15 +2851,46 @@ export default function KnowledgePage({
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1F2329]">
                   <Scissors className="h-3.5 w-3.5 text-[#0D9468]" />
                   实时分段预览调试器
+                  {previewChunks.length > 0 && (
+                    <Tag variant="filled" color="success" className="m-0 font-mono text-[10px]">
+                      {previewChunks.length} 片 · 均{' '}
+                      {Math.round(
+                        previewChunks.reduce((acc, c) => acc + (c.char_count || 0), 0) / previewChunks.length,
+                      )}{' '}
+                      字
+                    </Tag>
+                  )}
                 </span>
               }
               extra={
-                <Button size="small" onClick={runChunkPreview}>
+                <Button size="small" loading={previewLoading} onClick={() => runChunkPreview()}>
                   预览当前滑块切分效果
                 </Button>
               }
             >
               <div className="space-y-3 text-xs">
+                {docs.filter((d) => d.status === 'ready').length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-medium text-[#646A73]">载入本库真实文档：</span>
+                    <Select
+                      size="small"
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      className="min-w-[220px] flex-1"
+                      placeholder="默认使用内置示例文本，或选择本库真实文档预览切片"
+                      value={previewDocId || undefined}
+                      onChange={(val) => loadDocForChunkPreview(val || '')}
+                      options={docs
+                        .filter((d) => d.status === 'ready')
+                        .slice(0, 60)
+                        .map((d) => ({
+                          value: d.id,
+                          label: `${d.filename} (${d.chunk_count} 片)`,
+                        }))}
+                    />
+                  </div>
+                )}
                 <Input.TextArea
                   id="kbp-chunk-preview-sample"
                   name="kb_chunk_preview_sample"

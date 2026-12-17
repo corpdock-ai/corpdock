@@ -1030,7 +1030,7 @@ export default function SettingsModal({
 
             {/* 4. MODELS & CHANNELS */}
             {section === 'models' && (
-              <ModelsPage models={models} departments={departments} onReloadGlobal={onReloadGlobal} />
+              <ModelsPage models={models} agents={agents} departments={departments} onReloadGlobal={onReloadGlobal} />
             )}
             {section === 'channels' && (
               <EnterprisePage section="channels" agents={agents} departments={departments} onReloadGlobal={onReloadGlobal} />

@@ -53,7 +53,7 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react'
-import { DepartmentItem, KBItem, ModelFailoverChannel, ModelItem, UserItem, apiJSON } from '../lib/api'
+import { AgentItem, DepartmentItem, KBItem, ModelFailoverChannel, ModelItem, UserItem, apiJSON } from '../lib/api'
 import { formatArenaMarkdownReport, resolveArenaCredits } from '../lib/arenaReport'
 import { formatCredits } from '../lib/credits'
 import { paginateItems } from '../lib/pagination'
@@ -64,6 +64,7 @@ import RichMarkdown from './RichMarkdown'
 
 interface Props {
   models: ModelItem[]
+  agents?: AgentItem[]
   departments: DepartmentItem[]
   onReloadGlobal: () => void
 }
@@ -100,7 +101,7 @@ function formatContextK(tokens?: number): string {
   return String(tokens)
 }
 
-export default function ModelsPage({ models, departments, onReloadGlobal }: Props) {
+export default function ModelsPage({ models, agents = [], departments, onReloadGlobal }: Props) {
   const { message, modal } = App.useApp()
   const [viewMode, setViewMode] = useState<'models' | 'policies'>('models')
   const [catFilter, setCatFilter] = useState<ModelCategory>('all')
@@ -565,9 +566,17 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
   }
 
   function deleteModel(m: ModelItem) {
+    const bound = boundAgentsByModel.get(m.id) || []
+    const boundPreview =
+      bound.length > 0
+        ? `该模型当前已被「${bound
+            .slice(0, 3)
+            .map((a) => a.name)
+            .join('、')}${bound.length > 3 ? ` 等 ${bound.length} 个` : ''}」助手绑定，删除后这些助手将自动回退至默认模型。`
+        : '删除后引用该模型的智能体将回退至默认模型。'
     modal.confirm({
       title: `确定删除模型「${m.name}」吗？`,
-      content: '删除后引用该模型的智能体将回退至默认模型。',
+      content: boundPreview,
       okText: '删除',
       cancelText: '取消',
       okButtonProps: { danger: true },
@@ -603,6 +612,18 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
       onClick: () => setShowCostCalc((v) => !v),
     },
   ]
+
+  const boundAgentsByModel = useMemo(() => {
+    const map = new Map<string, AgentItem[]>()
+    for (const ag of agents) {
+      const mid = ag.model_provider_id
+      if (!mid) continue
+      const list = map.get(mid) || []
+      list.push(ag)
+      map.set(mid, list)
+    }
+    return map
+  }, [agents])
 
   const pagedModels = paginateItems(filteredModels, modelPage, modelPageSize)
 
@@ -905,6 +926,15 @@ export default function ModelsPage({ models, departments, onReloadGlobal }: Prop
                           <Tag variant="filled" color="warning" className="m-0 text-[10px]">
                             未填 Key
                           </Tag>
+                        )}
+                        {(boundAgentsByModel.get(m.id)?.length || 0) > 0 && (
+                          <Tooltip
+                            title={`已绑定助手：${(boundAgentsByModel.get(m.id) || []).map((a) => a.name).join('、')}`}
+                          >
+                            <Tag variant="filled" color="geekblue" className="m-0 text-[10px]">
+                              绑定 {boundAgentsByModel.get(m.id)!.length} 助手
+                            </Tag>
+                          </Tooltip>
                         )}
                         {m.failover_config?.enabled && (m.failover_config.channels || []).some((c) => c.enabled) && (
                           <Tooltip
