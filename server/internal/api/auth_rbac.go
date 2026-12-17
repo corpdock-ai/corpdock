@@ -341,8 +341,8 @@ func isPublicAuthExemptPath(path string) bool {
 	if strings.HasPrefix(path, "/api/v1/channels/") && strings.HasSuffix(path, "/webhook") {
 		return true
 	}
-	// OpenAI-compatible gateway uses dedicated scoped Bearer cd_sk_... key auth
-	if strings.HasPrefix(path, "/v1/") {
+	// OpenAI-compatible gateway and built-in MCP Server use dedicated scoped Bearer cd_sk_... or JWT auth
+	if strings.HasPrefix(path, "/v1/") || path == "/api/v1/mcp" {
 		return true
 	}
 	return false

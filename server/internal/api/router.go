@@ -414,6 +414,9 @@ func NewServer(
 	mux.HandleFunc("DELETE /api/v1/api-keys/{id}", s.handleDeleteAPIKey)
 	mux.HandleFunc("GET /v1/models", s.handleOpenAIListModels)
 	mux.HandleFunc("POST /v1/chat/completions", s.handleOpenAIChatCompletions)
+	// Built-in CorpDock MCP Server (Streamable HTTP JSON-RPC 2.0 for Cursor / Claude / WorkBuddy)
+	mux.HandleFunc("GET /api/v1/mcp", s.handleBuiltInMCPInfo)
+	mux.HandleFunc("POST /api/v1/mcp", s.handleBuiltInMCPPost)
 
 	// Automations 2.0 (Visual Schedule + Run Logs + Signed Webhooks)
 	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomationsV7)

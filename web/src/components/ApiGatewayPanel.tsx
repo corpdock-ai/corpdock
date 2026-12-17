@@ -32,7 +32,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react'
-import { AgentItem, UserItem, apiJSON } from '../lib/api'
+import { AgentItem, UserItem, apiHeaders, apiJSON } from '../lib/api'
 import { buildAPIKeysLedgerCSV } from '../lib/apiKeysExport'
 import { PageHeader, Pagination, SearchableSelect, usePagination } from './ui'
 
@@ -79,14 +79,16 @@ export default function ApiGatewayPanel({ agents }: Props) {
   // Shown ONCE immediately after creation
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<{ name: string; api_key: string; key_prefix: string } | null>(null)
   const [customTestKey, setCustomTestKey] = useState('')
-  const [snippetTab, setSnippetTab] = useState<'curl' | 'stream' | 'python' | 'node' | 'tools'>('curl')
+  const [snippetTab, setSnippetTab] = useState<'curl' | 'stream' | 'python' | 'node' | 'mcp' | 'tools'>('curl')
 
   // Live playground test
   const [testPrompt, setTestPrompt] = useState('用一句话说明企业报销或当前可用知识范围')
   const [testing, setTesting] = useState(false)
+  const [testingMCP, setTestingMCP] = useState(false)
   const [testOutput, setTestOutput] = useState<string>('')
 
   const baseURL = `${window.location.origin}/v1`
+  const mcpURL = `${window.location.origin}/api/v1/mcp`
   const effectiveTestKey = customTestKey.trim() || newlyCreatedKey?.api_key || ''
   const sampleKey = effectiveTestKey || 'cd_sk_your_enterprise_api_key'
   const activeKeyCount = keys.filter((k) => !k.revoked && k.user_status !== 'disabled').length
@@ -207,7 +209,49 @@ export default function ApiGatewayPanel({ agents }: Props) {
     }
   }
 
-  const snippets: Record<'curl' | 'stream' | 'python' | 'node' | 'tools', string> = {
+  async function runLiveMCPTest() {
+    setTestingMCP(true)
+    setTestOutput('正在握手 /api/v1/mcp (JSON-RPC 2.0 initialize + tools/list)...')
+    try {
+      const t0 = performance.now()
+      const authHeaders: Record<string, string> = effectiveTestKey
+        ? { 'Content-Type': 'application/json', Authorization: `Bearer ${effectiveTestKey}` }
+        : { 'Content-Type': 'application/json', ...apiHeaders() }
+      const initRes = await fetch('/api/v1/mcp', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: { protocolVersion: '2026-07-28', clientInfo: { name: 'corpdock-web-probe', version: '1.0' } },
+        }),
+      })
+      const initData = await initRes.json().catch(() => ({}))
+      if (!initRes.ok || initData.error) {
+        setTestOutput(`MCP 握手失败 (HTTP ${initRes.status})：\n${JSON.stringify(initData, null, 2)}`)
+        return
+      }
+      const listRes = await fetch('/api/v1/mcp', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+      })
+      const listData = await listRes.json().catch(() => ({}))
+      const ms = Math.round(performance.now() - t0)
+      const tools: Array<{ name: string; description: string }> = listData?.result?.tools || []
+      const lines = tools.map((t, i) => `  ${i + 1}. ${t.name} — ${t.description}`)
+      setTestOutput(
+        `[MCP 200 OK] 协议版本 ${initData?.result?.protocolVersion || '-'} · 耗时 ${ms}ms · 已暴露 ${tools.length} 个企业只读工具（受当前部门 RBAC 隔离）：\n\n${lines.join('\n')}`,
+      )
+    } catch (e: any) {
+      setTestOutput(`MCP 测试异常: ${e?.message || e}`)
+    } finally {
+      setTestingMCP(false)
+    }
+  }
+
+  const snippets: Record<'curl' | 'stream' | 'python' | 'node' | 'mcp' | 'tools', string> = {
     curl: `curl ${baseURL}/chat/completions \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer ${sampleKey}" \\
@@ -252,6 +296,24 @@ const stream = await client.chat.completions.create({
 for await (const chunk of stream) {
   process.stdout.write(chunk.choices[0]?.delta?.content ?? '')
 }`,
+    mcp: `// Cursor / Claude Desktop / WorkBuddy / Antigravity 标准 Streamable HTTP MCP 接入配置 (mcp.json)
+{
+  "mcpServers": {
+    "corpdock-knowledge": {
+      "url": "${mcpURL}",
+      "headers": {
+        "Authorization": "Bearer ${sampleKey}"
+      }
+    }
+  }
+}
+
+// 暴露的 5 个企业只读工具（自动继承该 API Key 绑定员工的部门知识库/Wiki/图谱 RBAC 权限）：
+// 1. corpdock_list_knowledge_bases  — 列出授权知识库
+// 2. corpdock_kb_search             — 混合检索 + 精排 + GraphRAG（支持 kb_ids / doc_ids / tags）
+// 3. corpdock_kb_read_document      — 按 doc_id 顺序精读文档切片
+// 4. corpdock_wiki_search           — 检索团队 Living Wiki 文档
+// 5. corpdock_graph_query           — 1~2 跳知识图谱实体关系查询`,
     tools: `# Cursor / Dify / n8n / LangChain / Cherry Studio 统一接入参数
 Base URL : ${baseURL}
 API Key  : ${sampleKey}
@@ -563,6 +625,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
               { value: 'stream', label: 'SSE 流式' },
               { value: 'python', label: 'Python' },
               { value: 'node', label: 'Node.js / TS' },
+              { value: 'mcp', label: 'MCP Server' },
               { value: 'tools', label: 'Cursor / Dify' },
             ]}
           />
@@ -609,7 +672,7 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
               placeholder="输入问题，实弹测试 /v1/chat/completions..."
             />
           </div>
-          <div className="md:col-span-3">
+          <div className="md:col-span-3 flex gap-1.5">
             <Button
               block
               loading={testing}
@@ -617,8 +680,17 @@ print(llm.invoke("总结当前部门知识库里的核心制度").content)`,
               icon={<Play className="h-3.5 w-3.5 text-[#0D9468]" />}
               onClick={runLiveGatewayTest}
             >
-              {testing ? '实弹调用中...' : '实弹验证网关'}
+              {testing ? '调用中...' : '测网关'}
             </Button>
+            <Tooltip title="测试内置 MCP Server (/api/v1/mcp) 握手与工具目录">
+              <Button
+                loading={testingMCP}
+                icon={<Code2 className="h-3.5 w-3.5 text-[#0D9468]" />}
+                onClick={runLiveMCPTest}
+              >
+                测 MCP
+              </Button>
+            </Tooltip>
           </div>
         </div>
 
