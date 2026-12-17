@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { Alert, Button, Modal, Space, Spin, Tooltip } from 'antd'
-import { Check, Code2, Copy, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { Check, Code2, Copy, Download, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
 import { copyTextReliable } from '../lib/clipboard'
 
 let mermaidPromise: Promise<typeof import('mermaid')['default']> | null = null
@@ -69,7 +69,20 @@ export default function MermaidDiagram({ chart }: Props) {
       }
     }
     renderChart()
-    return () => {
+    function downloadSVG() {
+    if (!svg) return
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-diagram-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.svg`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  return () => {
       cancelled = true
     }
   }, [chart, reactId])
@@ -80,6 +93,19 @@ export default function MermaidDiagram({ chart }: Props) {
       setCopied(true)
       setTimeout(() => setCopied(false), 1500)
     }
+  }
+
+  function downloadSVG() {
+    if (!svg) return
+    const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-diagram-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.svg`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   return (
@@ -121,6 +147,15 @@ export default function MermaidDiagram({ chart }: Props) {
                     aria-label="重置图表缩放"
                     icon={<RotateCcw className="h-3 w-3" />}
                     onClick={() => setScale(1)}
+                  />
+                </Tooltip>
+                <Tooltip title="下载矢量 SVG 图表">
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-label="下载 SVG 图表"
+                    icon={<Download className="h-3 w-3" />}
+                    onClick={downloadSVG}
                   />
                 </Tooltip>
                 <Tooltip title="全屏查看">

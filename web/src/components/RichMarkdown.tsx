@@ -25,7 +25,8 @@ import sql from 'highlight.js/lib/languages/sql'
 import typescript from 'highlight.js/lib/languages/typescript'
 import xml from 'highlight.js/lib/languages/xml'
 import yaml from 'highlight.js/lib/languages/yaml'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Download } from 'lucide-react'
+import { neutralizeCSVFormulaCell } from '../lib/traceAnalytics'
 import ImageLightbox from './ImageLightbox'
 
 const MermaidDiagram = lazy(() => import('./MermaidDiagram'))
@@ -137,9 +138,30 @@ function CopyableMarkdownTable({ children }: { children?: ReactNode }) {
     }
   }
 
+  const handleDownloadCSV = () => {
+    const el = tableRef.current
+    if (!el) return
+    const rows = Array.from(el.querySelectorAll('tr')).map((tr) =>
+      Array.from(tr.querySelectorAll('th, td'))
+        .map((cell) => neutralizeCSVFormulaCell((cell.textContent || '').replace(/\s+/g, ' ').trim()))
+        .join(','),
+    )
+    if (rows.length === 0) return
+    const csv = '\uFEFF' + rows.join('\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `corpdock-table-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   return (
     <div className="group/tbl relative my-3 overflow-hidden rounded-lg border border-[#EAECEF] bg-white">
-      <div className="flex items-center justify-end border-b border-[#F2F3F5] bg-[#F8F9FB] px-2.5 py-1">
+      <div className="flex items-center justify-end gap-1 border-b border-[#F2F3F5] bg-[#F8F9FB] px-2.5 py-1">
         <Tooltip title="复制为表格数据（可直接粘贴至 Excel / 飞书表格）">
           <Button
             type="text"
@@ -149,6 +171,17 @@ function CopyableMarkdownTable({ children }: { children?: ReactNode }) {
             className="h-6 px-2 text-[11px] text-[#4E5969]"
           >
             {copied ? '已复制表格' : '复制表格'}
+          </Button>
+        </Tooltip>
+        <Tooltip title="导出为 UTF-8 CSV（已防公式注入，Excel 直接打开不乱码）">
+          <Button
+            type="text"
+            size="small"
+            icon={<Download className="h-3 w-3" />}
+            onClick={handleDownloadCSV}
+            className="h-6 px-2 text-[11px] text-[#4E5969]"
+          >
+            导出 CSV
           </Button>
         </Tooltip>
       </div>
