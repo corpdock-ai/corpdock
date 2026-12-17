@@ -16,6 +16,7 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/corpdock-ai/corpdock/server/internal/core"
@@ -1051,4 +1052,117 @@ func ParseEMLToMarkdown(data []byte) (string, bool) {
 	sb.WriteString("\n")
 	sb.WriteString(bodyMD)
 	return strings.TrimSpace(sb.String()), true
+}
+
+// ParsePPTXToMarkdown extracts slide text and speaker notes directly from OOXML .pptx ZIP archives
+// in numeric slide order. Used as a resilient fallback when python-pptx/MarkItDown rejects
+// non-standard WPS/Keynote/minimal .pptx packages.
+func ParsePPTXToMarkdown(data []byte) (string, bool) {
+	if len(data) < 4 || !bytes.HasPrefix(data, []byte("PK")) {
+		return "", false
+	}
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return "", false
+	}
+	type numberedEntry struct {
+		num  int
+		file *zip.File
+	}
+	var slides []numberedEntry
+	notesByNum := make(map[int]*zip.File)
+	for _, f := range zr.File {
+		clean := strings.TrimPrefix(path.Clean(f.Name), "/")
+		if strings.HasPrefix(clean, "ppt/slides/slide") && strings.HasSuffix(clean, ".xml") {
+			numStr := strings.TrimSuffix(strings.TrimPrefix(clean, "ppt/slides/slide"), ".xml")
+			if n, err := strconv.Atoi(numStr); err == nil && n > 0 {
+				slides = append(slides, numberedEntry{num: n, file: f})
+			}
+		} else if strings.HasPrefix(clean, "ppt/notesSlides/notesSlide") && strings.HasSuffix(clean, ".xml") {
+			numStr := strings.TrimSuffix(strings.TrimPrefix(clean, "ppt/notesSlides/notesSlide"), ".xml")
+			if n, err := strconv.Atoi(numStr); err == nil && n > 0 {
+				notesByNum[n] = f
+			}
+		}
+	}
+	if len(slides) == 0 {
+		return "", false
+	}
+	sort.Slice(slides, func(i, j int) bool { return slides[i].num < slides[j].num })
+
+	const maxTotalBytes int64 = 32 << 20
+	var readBytes int64
+	extractSlideParagraphs := func(f *zip.File) []string {
+		if f == nil || readBytes >= maxTotalBytes {
+			return nil
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil
+		}
+		defer rc.Close()
+		raw, err := io.ReadAll(io.LimitReader(rc, min(4<<20, maxTotalBytes-readBytes)))
+		if err != nil {
+			return nil
+		}
+		readBytes += int64(len(raw))
+		dec := xml.NewDecoder(bytes.NewReader(raw))
+		var paras []string
+		var cur strings.Builder
+		inText := false
+		for {
+			tok, err := dec.Token()
+			if err != nil {
+				break
+			}
+			switch t := tok.(type) {
+			case xml.StartElement:
+				switch t.Name.Local {
+				case "p":
+					cur.Reset()
+				case "t":
+					inText = true
+				case "br", "tab":
+					cur.WriteByte(' ')
+				}
+			case xml.EndElement:
+				switch t.Name.Local {
+				case "t":
+					inText = false
+				case "p":
+					if line := strings.TrimSpace(cur.String()); line != "" {
+						paras = append(paras, line)
+					}
+					cur.Reset()
+				}
+			case xml.CharData:
+				if inText {
+					cur.Write(t)
+				}
+			}
+		}
+		return paras
+	}
+
+	var sb strings.Builder
+	for _, sl := range slides {
+		paras := extractSlideParagraphs(sl.file)
+		noteParas := extractSlideParagraphs(notesByNum[sl.num])
+		if len(paras) == 0 && len(noteParas) == 0 {
+			continue
+		}
+		fmt.Fprintf(&sb, "## Slide %d\n\n", sl.num)
+		for _, p := range paras {
+			sb.WriteString(p)
+			sb.WriteString("\n\n")
+		}
+		if len(noteParas) > 0 {
+			fmt.Fprintf(&sb, "> 演讲备注：%s\n\n", strings.Join(noteParas, " "))
+		}
+	}
+	out := strings.TrimSpace(sb.String())
+	if out == "" {
+		return "", false
+	}
+	return out, true
 }

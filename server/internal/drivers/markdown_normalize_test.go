@@ -390,3 +390,36 @@ func TestParseMHTMLAndEMLAndHeadingAnchors(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePPTXToMarkdown_OrderedSlidesAndNotes(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	addFile := func(name, content string) {
+		f, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.Write([]byte(content))
+	}
+	// Deliberately add slide10 before slide2 to verify numeric slide sorting
+	addFile("ppt/slides/slide10.xml", `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Summary Slide Ten</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`)
+	addFile("ppt/slides/slide2.xml", `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Architecture Overview</a:t></a:r></a:p><a:p><a:r><a:t>BGE-M3 + HNSW</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`)
+	addFile("ppt/notesSlides/notesSlide2.xml", `<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Emphasize 30 percent speedup</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>`)
+	_ = zw.Close()
+
+	md, ok := ParsePPTXToMarkdown(buf.Bytes())
+	if !ok {
+		t.Fatalf("expected ParsePPTXToMarkdown to succeed")
+	}
+	idx2 := strings.Index(md, "## Slide 2")
+	idx10 := strings.Index(md, "## Slide 10")
+	if idx2 < 0 || idx10 < 0 || idx2 >= idx10 {
+		t.Fatalf("expected Slide 2 before Slide 10, got:\n%s", md)
+	}
+	if !strings.Contains(md, "Architecture Overview") || !strings.Contains(md, "Emphasize 30 percent speedup") {
+		t.Fatalf("expected slide text and speaker notes in output:\n%s", md)
+	}
+	if _, okBad := ParsePPTXToMarkdown([]byte("not a zip")); okBad {
+		t.Fatalf("expected corrupt bytes to fail ParsePPTXToMarkdown")
+	}
+}

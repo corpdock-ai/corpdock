@@ -719,8 +719,23 @@ func (w *WeKnoraDocReaderParser) ParseRich(ctx context.Context, filename string,
 			}
 		}
 		if grpcErr != nil {
-			// Plain-text UTF-8 fallback ONLY when gRPC service is unreachable in unit tests / dev
+			// Resilient pure-Go fallbacks when gRPC docreader rejects non-standard OOXML or is unreachable in unit tests
 			switch ext {
+			case "pptx":
+				if pptMD, ok := ParsePPTXToMarkdown(data); ok {
+					return &ParseRichResult{
+						Markdown:   pptMD,
+						EngineUsed: fmt.Sprintf("corpdock:pptx-ooxml (fallback<-%s)", grpcEngine),
+						Trace: ParseTrace{
+							RequestedEngine: grpcEngine,
+							ActualEngine:    "corpdock:pptx-ooxml",
+							Fallback:        true,
+							FallbackFrom:    grpcEngine,
+							FallbackReason:  grpcErr.Error(),
+							DurationMs:      time.Since(started).Milliseconds(),
+						},
+					}, nil
+				}
 			case "md", "markdown", "txt", "csv", "json", "yaml", "yml", "log", "go", "py", "ts", "tsx", "js", "sql":
 				return &ParseRichResult{
 					Markdown:   string(data),
