@@ -1,5 +1,5 @@
 import { ReactNode, useEffect, useState } from 'react'
-import { Button, Drawer, Dropdown, Input, type MenuProps, Modal, Select, Tag, Tooltip, message } from 'antd'
+import { App as AntApp, Button, Drawer, Dropdown, Input, type MenuProps, Modal, Select, Tag, Tooltip, message } from 'antd'
 import {
   DatabaseOutlined,
   DownloadOutlined,
@@ -146,25 +146,34 @@ export default function ChatWorkbench({
     }
   }
 
-  const handleCleanSandbox = async () => {
+  const { modal } = AntApp.useApp()
+  const handleCleanSandbox = () => {
     if (!activeSessionId || sandboxCleaning) return
-    if (!window.confirm('确认清空当前会话沙箱中的临时文件与上传副本？（已保存的产件历史不受影响）')) return
-    setSandboxCleaning(true)
-    try {
-      const res = await apiJSON<{ removed_files: number; freed_bytes: number }>(
-        `/api/v1/sessions/${encodeURIComponent(activeSessionId)}/sandbox/files`,
-        { method: 'DELETE' }
-      )
-      setSandboxFiles([])
-      setSandboxTotalBytes(0)
-      setArchiveToast(`已清理沙箱 ${res.removed_files || 0} 个文件`)
-      setTimeout(() => setArchiveToast(''), 3000)
-    } catch (e: any) {
-      setArchiveToast(`清理失败：${e?.message || '未知错误'}`)
-      setTimeout(() => setArchiveToast(''), 3000)
-    } finally {
-      setSandboxCleaning(false)
-    }
+    modal.confirm({
+      title: '确认清空当前会话沙箱临时文件？',
+      content: '仅清理当前会话工作目录中的临时文件与上传副本，已保存的产件历史不受影响。',
+      okText: '确认清理',
+      cancelText: '取消',
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setSandboxCleaning(true)
+        try {
+          const res = await apiJSON<{ removed_files: number; freed_bytes: number }>(
+            `/api/v1/sessions/${encodeURIComponent(activeSessionId)}/sandbox/files`,
+            { method: 'DELETE' }
+          )
+          setSandboxFiles([])
+          setSandboxTotalBytes(0)
+          setArchiveToast(`已清理沙箱 ${res.removed_files || 0} 个文件`)
+          setTimeout(() => setArchiveToast(''), 3000)
+        } catch (e: any) {
+          setArchiveToast(`清理失败：${e?.message || '未知错误'}`)
+          setTimeout(() => setArchiveToast(''), 3000)
+        } finally {
+          setSandboxCleaning(false)
+        }
+      },
+    })
   }
 
   const formatBytes = (b: number) => {

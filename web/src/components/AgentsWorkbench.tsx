@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
+  App as AntApp,
   Badge,
   Button,
   Card,
@@ -141,6 +142,7 @@ export default function AgentsWorkbench({
   onStartChatWithAgent,
   onReload,
 }: Props) {
+  const { modal } = AntApp.useApp()
   const canManageAgents = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [agentViewMode, setAgentViewMode] = useState<'grid' | 'list'>('grid')
@@ -485,23 +487,30 @@ export default function AgentsWorkbench({
     flash('新版本已发布并自动切换为 100% 主流版本')
   }
 
-  async function handleRollbackVersion(ver: AgentVersionItem) {
+  function handleRollbackVersion(ver: AgentVersionItem) {
     if (!selectedAgent) return
-    if (!window.confirm(`确认将智能体回滚到版本 ${ver.version_tag} 并自动切换 100% 流量？`)) return
-    setRollingBackVer(true)
-    try {
-      await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions/${ver.id}/rollback`, {
-        method: 'POST',
-      })
-      setDiffVersion(null)
-      onReload()
-      await loadDetailData(selectedAgent.id)
-      flash(`已回滚至版本 ${ver.version_tag} 并切流 100%`)
-    } catch (e: any) {
-      flash(`回滚失败: ${e?.message || '未知错误'}`)
-    } finally {
-      setRollingBackVer(false)
-    }
+    modal.confirm({
+      title: `确认回滚至版本 ${ver.version_tag}？`,
+      content: '回滚后将自动切换 100% 线上流量到该版本。',
+      okText: '确认回滚',
+      cancelText: '取消',
+      onOk: async () => {
+        setRollingBackVer(true)
+        try {
+          await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions/${ver.id}/rollback`, {
+            method: 'POST',
+          })
+          setDiffVersion(null)
+          onReload()
+          await loadDetailData(selectedAgent.id)
+          flash(`已回滚至版本 ${ver.version_tag} 并切流 100%`)
+        } catch (e: any) {
+          flash(`回滚失败: ${e?.message || '未知错误'}`)
+        } finally {
+          setRollingBackVer(false)
+        }
+      },
+    })
   }
 
   async function handleSaveTraffic() {
@@ -1452,15 +1461,23 @@ export default function AgentsWorkbench({
               type="link"
               danger
               className="px-1"
-              onClick={async () => {
-                if (!window.confirm(`确认删除历史版本「${v.version_tag || v.id}」？`)) return
-                try {
-                  await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions/${v.id}`, { method: 'DELETE' })
-                  flash(`已删除版本 ${v.version_tag || v.id}`)
-                  loadDetailData(selectedAgent.id)
-                } catch (err: any) {
-                  flash(err?.message || '删除版本失败')
-                }
+              onClick={() => {
+                modal.confirm({
+                  title: `确认删除历史版本「${v.version_tag || v.id}」？`,
+                  content: '删除后该历史快照不可恢复。',
+                  okText: '删除',
+                  cancelText: '取消',
+                  okButtonProps: { danger: true },
+                  onOk: async () => {
+                    try {
+                      await apiJSON(`/api/v1/agents/${selectedAgent.id}/versions/${v.id}`, { method: 'DELETE' })
+                      flash(`已删除版本 ${v.version_tag || v.id}`)
+                      loadDetailData(selectedAgent.id)
+                    } catch (err: any) {
+                      flash(err?.message || '删除版本失败')
+                    }
+                  },
+                })
               }}
             >
               删除
