@@ -303,7 +303,7 @@ func (s *Server) handleImportKBZip(w http.ResponseWriter, r *http.Request) {
 		}
 		cnt, iErr := pgk.IndexDocumentV2(r.Context(), kbID, docID, fn, mdText, nil)
 		if iErr != nil {
-			_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM kb_documents WHERE id=$1`, docID)
+			s.cleanupFailedKBDoc(r.Context(), docID, "")
 			errs = append(errs, fn+": "+iErr.Error())
 			continue
 		}

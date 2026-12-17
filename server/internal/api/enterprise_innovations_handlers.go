@@ -2783,6 +2783,7 @@ func (s *Server) handleArchiveArtifactToKB(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if err := s.registry.Knowledge.IndexMarkdown(ctx, kbID, docID, md, nil); err != nil {
+		s.cleanupFailedKBDoc(ctx, docID, "")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "切片与向量索引失败: " + err.Error()})
 		return
 	}

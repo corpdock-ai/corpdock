@@ -193,3 +193,29 @@ Prepaid expenses and other consist of the following (in thousands).`
 		}
 	}
 }
+
+func TestAdaptiveChunker_LongNestedHeadingsNotOrphaned(t *testing.T) {
+	// Nested heading stack totaling >160 runes followed immediately by a full-size paragraph
+	// must stay attached to the first body chunk instead of emitting an empty heading-only stub.
+	longHeadings := strings.Join([]string{
+		"# Enterprise Global Architecture Specification and Multi-Region Compliance Handbook (2026 Edition)",
+		"## Chapter 3: Cross-Departmental Knowledge Retrieval, Vector Indexing & Reranker Governance Rules",
+		"### Section 3.1: Detailed Production SLA Latency Budgets",
+		"",
+		strings.Repeat("The hybrid retrieval pipeline combines HNSW dense vector recall with BM25 lexical matching and cross-encoder reranking. ", 5),
+	}, "\n")
+	units := NewAdaptiveChunker().Split(longHeadings, core.ChunkingOptions{
+		Strategy:       "auto",
+		ChunkSize:      500,
+		ChunkOverlap:   60,
+		PreserveTables: true,
+	})
+	if len(units) == 0 {
+		t.Fatalf("expected non-empty chunks")
+	}
+	for i, u := range units {
+		if isHeadingOnlyBlock(u.Content) {
+			t.Fatalf("chunk %d should never be an orphan heading-only block:\n%s", i, u.Content)
+		}
+	}
+}

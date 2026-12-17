@@ -552,6 +552,7 @@ func (s *Server) handleImportKBURL(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.registry.Knowledge.IndexMarkdown(r.Context(), kbID, docID, md, nil); err != nil {
+		s.cleanupFailedKBDoc(r.Context(), docID, "")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1249,6 +1250,7 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 	if isPG {
 		cnt, iErr := pgk.IndexDocumentV2(r.Context(), kbID, docID, filename, md, parsedImages)
 		if iErr != nil {
+			s.markKBDocFailed(r.Context(), docID)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": iErr.Error()})
 			return
 		}

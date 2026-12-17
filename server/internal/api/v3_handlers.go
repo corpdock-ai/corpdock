@@ -892,6 +892,33 @@ func (s *Server) handleTestObservability(w http.ResponseWriter, r *http.Request)
 
 // ==================== 5. REAL KB BINARY FILE UPLOAD & PGVECTOR REINDEX ====================
 
+// cleanupFailedKBDoc removes a freshly inserted kb_documents row (plus partial chunks and object-store blob)
+// using a detached timeout context so client cancellation or indexing errors never leave zombie 'indexing' docs.
+func (s *Server) cleanupFailedKBDoc(ctx context.Context, docID, objKey string) {
+	if docID == "" {
+		return
+	}
+	cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if s.store != nil && s.store.Pool != nil {
+		_, _ = s.store.Pool.Exec(cleanCtx, `DELETE FROM kb_chunks WHERE doc_id=$1`, docID)
+		_, _ = s.store.Pool.Exec(cleanCtx, `DELETE FROM kb_documents WHERE id=$1`, docID)
+	}
+	if objKey != "" && s.registry != nil && s.registry.Storage != nil {
+		_ = s.registry.Storage.Delete(cleanCtx, objKey)
+	}
+}
+
+// markKBDocFailed marks an existing kb_documents row as 'failed' after an in-place reparse failure.
+func (s *Server) markKBDocFailed(ctx context.Context, docID string) {
+	if docID == "" || s.store == nil || s.store.Pool == nil {
+		return
+	}
+	cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	_, _ = s.store.Pool.Exec(cleanCtx, `UPDATE kb_documents SET status='failed' WHERE id=$1`, docID)
+}
+
 func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	kbID := r.PathValue("id")
 	if !s.canAccessKB(r.Context(), kbID) {
@@ -1015,6 +1042,7 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	chunkCount := 0
 	if isPG {
 		if cnt, iErr := pgk.IndexDocumentV2(r.Context(), kbID, docID, cleanName, md, parsedImages); iErr != nil {
+			s.cleanupFailedKBDoc(r.Context(), docID, objKey)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": iErr.Error()})
 			return
 		} else {
@@ -1024,6 +1052,7 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		var depts []string
 		_ = s.store.Pool.QueryRow(r.Context(), `SELECT allowed_dept_ids FROM knowledge_bases WHERE id=$1`, kbID).Scan(&depts)
 		if err := s.registry.Knowledge.IndexMarkdown(r.Context(), kbID, docID, md, depts); err != nil {
+			s.cleanupFailedKBDoc(r.Context(), docID, objKey)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 			return
 		}

@@ -586,7 +586,7 @@ func splitAtomicBlocks(text, heading string, maxChars, overlap int, seps []strin
 		}
 		headingSlack := 0
 		if isHeadingOnlyBlock(cur) {
-			headingSlack = 140
+			headingSlack = min(400, max(140, utf8.RuneCountInString(cur)+4))
 		}
 		if utf8.RuneCountInString(cur)+2+utf8.RuneCountInString(p) <= maxChars+headingSlack {
 			cur = cur + "\n\n" + p

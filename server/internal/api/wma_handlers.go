@@ -983,6 +983,7 @@ func (s *Server) handleUploadKBDoc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.registry.Knowledge.IndexMarkdown(r.Context(), kbID, docID, md, nil); err != nil {
+		s.cleanupFailedKBDoc(r.Context(), docID, "")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}

@@ -159,3 +159,18 @@ func TestEvaluateRouteRBAC_HardenedSecurityMatrix(t *testing.T) {
 		}
 	}
 }
+
+func TestEscapeLikeLiteral(t *testing.T) {
+	cases := map[string]string{
+		"plain":           "plain",
+		"100%":            `100\%`,
+		"ERR_QUOTA_429":   `ERR\_QUOTA\_429`,
+		`a\b%c_d`:         `a\\b\%c\_d`,
+		"2026年销售预算 100%_": `2026年销售预算 100\%\_`,
+	}
+	for in, want := range cases {
+		if got := escapeLikeLiteral(in); got != want {
+			t.Errorf("escapeLikeLiteral(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

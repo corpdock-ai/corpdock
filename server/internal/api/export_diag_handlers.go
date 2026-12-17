@@ -459,6 +459,11 @@ func (s *Server) handleSystemDiagnostics(w http.ResponseWriter, r *http.Request)
 
 // ==================== GLOBAL ⌘K LIVE ENTERPRISE SEARCH (RBAC-ENFORCED) ====================
 
+func escapeLikeLiteral(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
 func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 	t0 := time.Now()
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -466,6 +471,7 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"query": "", "items": []any{}, "elapsed_ms": 0})
 		return
 	}
+	qLike := escapeLikeLiteral(q)
 	p := PrincipalFromContext(r.Context())
 	ctx := r.Context()
 	var buckets [7][]map[string]any
@@ -479,9 +485,9 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 			SELECT DISTINCT s.id, COALESCE(s.title,''), COALESCE(s.agent_id,''), COALESCE(s.channel,'web'), s.updated_at
 			FROM sessions s
 			LEFT JOIN session_events e ON e.session_id = s.id
-			WHERE (s.title ILIKE '%' || $1 || '%' OR e.content ILIKE '%' || $1 || '%')
+			WHERE (s.title ILIKE '%' || $1 || '%' ESCAPE '\' OR e.content ILIKE '%' || $1 || '%' ESCAPE '\')
 		`
-		sessArgs := []any{q}
+		sessArgs := []any{qLike}
 		if !p.IsSuperAdmin() {
 			sessSQL += ` AND s.user_id = $2`
 			sessArgs = append(sessArgs, p.UserID)
@@ -512,14 +518,14 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 			FROM kb_documents d
 			JOIN knowledge_bases kb ON kb.id = d.kb_id
 			WHERE (
-				d.filename ILIKE '%' || $1 || '%'
-				OR COALESCE(d.summary,'') ILIKE '%' || $1 || '%'
-				OR kb.name ILIKE '%' || $1 || '%'
-				OR COALESCE(d.owner_name,'') ILIKE '%' || $1 || '%'
-				OR EXISTS (SELECT 1 FROM unnest(COALESCE(d.tags,'{}')) t WHERE t ILIKE '%' || $1 || '%')
+				d.filename ILIKE '%' || $1 || '%' ESCAPE '\'
+				OR COALESCE(d.summary,'') ILIKE '%' || $1 || '%' ESCAPE '\'
+				OR kb.name ILIKE '%' || $1 || '%' ESCAPE '\'
+				OR COALESCE(d.owner_name,'') ILIKE '%' || $1 || '%' ESCAPE '\'
+				OR EXISTS (SELECT 1 FROM unnest(COALESCE(d.tags,'{}')) t WHERE t ILIKE '%' || $1 || '%' ESCAPE '\')
 			)
 		`
-		docArgs := []any{q}
+		docArgs := []any{qLike}
 		if !p.IsSuperAdmin() {
 			docSQL += ` AND kb.allowed_dept_ids && $2::text[]`
 			docArgs = append(docArgs, p.DeptChain)
@@ -548,9 +554,9 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 			SELECT wp.id, wp.space_id, ws.name, wp.slug, wp.title, wp.revision
 			FROM wiki_pages wp
 			JOIN wiki_spaces ws ON ws.id = wp.space_id
-			WHERE (wp.title ILIKE '%' || $1 || '%' OR wp.content_md ILIKE '%' || $1 || '%' OR wp.slug ILIKE '%' || $1 || '%')
+			WHERE (wp.title ILIKE '%' || $1 || '%' ESCAPE '\' OR wp.content_md ILIKE '%' || $1 || '%' ESCAPE '\' OR wp.slug ILIKE '%' || $1 || '%' ESCAPE '\')
 		`
-		wikiArgs := []any{q}
+		wikiArgs := []any{qLike}
 		if !p.IsSuperAdmin() {
 			wikiSQL += ` AND ws.allowed_dept_ids && $2::text[]`
 			wikiArgs = append(wikiArgs, p.DeptChain)
@@ -576,8 +582,8 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 	// 4. Agents
 	go func() {
 		defer wg.Done()
-		agSQL := `SELECT id, name, COALESCE(description,''), version FROM agents WHERE (name ILIKE '%' || $1 || '%' OR slug ILIKE '%' || $1 || '%' OR description ILIKE '%' || $1 || '%')`
-		agArgs := []any{q}
+		agSQL := `SELECT id, name, COALESCE(description,''), version FROM agents WHERE (name ILIKE '%' || $1 || '%' ESCAPE '\' OR slug ILIKE '%' || $1 || '%' ESCAPE '\' OR description ILIKE '%' || $1 || '%' ESCAPE '\')`
+		agArgs := []any{qLike}
 		if !p.IsSuperAdmin() {
 			agSQL += ` AND enabled=TRUE AND (publish_scope='all' OR allowed_dept_ids && $2::text[])`
 			agArgs = append(agArgs, p.DeptChain)
@@ -605,9 +611,9 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 		if rows, err := s.store.Pool.Query(ctx, `
 			SELECT id, slug, name, COALESCE(category,'通用'), COALESCE(description,'')
 			FROM skills
-			WHERE enabled=TRUE AND (name ILIKE '%' || $1 || '%' OR slug ILIKE '%' || $1 || '%' OR description ILIKE '%' || $1 || '%')
+			WHERE enabled=TRUE AND (name ILIKE '%' || $1 || '%' ESCAPE '\' OR slug ILIKE '%' || $1 || '%' ESCAPE '\' OR description ILIKE '%' || $1 || '%' ESCAPE '\')
 			LIMIT 4
-		`, q); err == nil {
+		`, qLike); err == nil {
 			for rows.Next() {
 				var id, slug, name, cat, desc string
 				if rows.Scan(&id, &slug, &name, &cat, &desc) == nil {
@@ -630,10 +636,10 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 			SELECT a.id, a.filename, a.session_id, a.mime_type
 			FROM artifacts a
 			LEFT JOIN sessions s ON s.id = a.session_id
-			WHERE a.filename ILIKE '%' || $1 || '%'
-			  AND ($2::boolean OR COALESCE(s.user_id,'') = '' OR s.user_id = $3)
+			WHERE a.filename ILIKE '%' || $1 || '%' ESCAPE '\'
+			  AND ($2::boolean OR COALESCE(s.user_id,'') = $3)
 			ORDER BY a.created_at DESC LIMIT 4
-		`, q, p.IsSuperAdmin(), p.UserID); err == nil {
+		`, qLike, p.IsSuperAdmin(), p.UserID); err == nil {
 			for rows.Next() {
 				var id, fn, sid, mt string
 				if rows.Scan(&id, &fn, &sid, &mt) == nil {
@@ -655,9 +661,9 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 		prSQL := `
 			SELECT id, title, COALESCE(category,'常用'), prompt, scope, COALESCE(department_id,'')
 			FROM team_prompt_presets
-			WHERE (title ILIKE '%' || $1 || '%' OR prompt ILIKE '%' || $1 || '%' OR COALESCE(category,'') ILIKE '%' || $1 || '%')
+			WHERE (title ILIKE '%' || $1 || '%' ESCAPE '\' OR prompt ILIKE '%' || $1 || '%' ESCAPE '\' OR COALESCE(category,'') ILIKE '%' || $1 || '%' ESCAPE '\')
 		`
-		prArgs := []any{q}
+		prArgs := []any{qLike}
 		if !p.IsSuperAdmin() {
 			prSQL += ` AND (scope = 'all' OR department_id = ANY($2::text[]) OR created_by = $3)`
 			prArgs = append(prArgs, p.DeptChain, p.UserID)
