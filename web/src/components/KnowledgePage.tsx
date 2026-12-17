@@ -2869,7 +2869,7 @@ export default function KnowledgePage({
               }
             >
               <div className="space-y-3 text-xs">
-                {docs.filter((d) => d.status === 'ready').length > 0 && (
+                {docs.filter((d) => (d.status === 'indexed' || d.status === 'ready') && d.doc_type !== 'faq').length > 0 && (
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="shrink-0 text-[11px] font-medium text-[#646A73]">载入本库真实文档：</span>
                     <Select
@@ -2882,7 +2882,7 @@ export default function KnowledgePage({
                       value={previewDocId || undefined}
                       onChange={(val) => loadDocForChunkPreview(val || '')}
                       options={docs
-                        .filter((d) => d.status === 'ready')
+                        .filter((d) => (d.status === 'indexed' || d.status === 'ready') && d.doc_type !== 'faq')
                         .slice(0, 60)
                         .map((d) => ({
                           value: d.id,
