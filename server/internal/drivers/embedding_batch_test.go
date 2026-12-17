@@ -4,18 +4,21 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/corpdock-ai/corpdock/server/internal/core"
 )
 
 type stubEmbedder struct {
 	failIdx map[string]bool
-	calls   int
+	calls   atomic.Int64
 }
 
 func (s *stubEmbedder) Name() string    { return "stub-bge-m3" }
 func (s *stubEmbedder) Dimensions() int { return 1024 }
 func (s *stubEmbedder) Embed(_ context.Context, texts []string) ([][]float32, error) {
-	s.calls++
+	s.calls.Add(1)
 	for _, t := range texts {
 		if s.failIdx[t] {
 			return nil, fmt.Errorf("simulated upstream 400 on %s", t)
@@ -64,5 +67,56 @@ func TestEmbedBatchedSafeBisectsOnSingleBadChunk(t *testing.T) {
 		if len(vecs[okIdx]) != 1024 {
 			t.Fatalf("chunk %d missing 1024d vector", okIdx)
 		}
+	}
+}
+
+func TestEmbedBatchedSafeConcurrentMultiBatch(t *testing.T) {
+	texts := make([]string, 100)
+	for i := range texts {
+		texts[i] = fmt.Sprintf("chunk-%d", i)
+	}
+	texts[47] = "BAD_CHUNK"
+	emb := &stubEmbedder{failIdx: map[string]bool{"BAD_CHUNK": true}}
+	vecs, err := embedBatchedSafe(context.Background(), emb, texts, 16)
+	if err == nil {
+		t.Fatalf("expected error from injected bad chunk")
+	}
+	if len(vecs) != 99 {
+		t.Fatalf("expected 99 embedded vectors across concurrent batches, got %d", len(vecs))
+	}
+	if _, ok := vecs[47]; ok {
+		t.Fatalf("bad chunk 47 should not have vector")
+	}
+}
+
+func TestComputeLocalRerankScoresPrefersRareDomainEntityAndWordBoundary(t *testing.T) {
+	if matchesQueryToken("the strategy state detects error", "tet") {
+		t.Fatalf("short ASCII token 'tet' must not falsely match inside 'state' or 'strategy'")
+	}
+	if !matchesQueryToken(strings.ToLower("loss of TET protein function"), "tet") {
+		t.Fatalf("short ASCII token 'tet' must match whole word 'TET'")
+	}
+
+	query := "Find scientific evidence regarding the claim: The loss of TET protein functions affects hematopoiesis"
+	cands := []core.RerankCandidate{
+		{ID: "noise-1", Text: "This scientific evidence study regarding the claim shows state strategy effects on cells.", RetrievalScore: 0.70},
+		{ID: "noise-2", Text: "Another scientific evidence paper regarding the claim discusses state protein models.", RetrievalScore: 0.70},
+		{ID: "noise-3", Text: "General scientific evidence regarding protein claim in biology.", RetrievalScore: 0.70},
+		{ID: "gold", Text: "TET protein loss of function disrupts hematopoiesis and myeloid differentiation.", RetrievalScore: 0.70},
+	}
+	scores := computeLocalRerankScores(query, cands)
+	if scores[3] <= scores[0] || scores[3] <= scores[1] {
+		t.Fatalf("expected rare-entity gold doc (TET + hematopoiesis) to outscore boilerplate docs: %+v", scores)
+	}
+}
+
+func TestApplyExplicitFilenameAffinityBoostsNamedDocument(t *testing.T) {
+	hits := []RankedHit{
+		{ChunkID: "c1", Title: "convfinqa_152.md", Score: 0.77},
+		{ChunkID: "c2", Title: "convfinqa_061.md", Score: 0.68},
+	}
+	applyExplicitFilenameAffinity("Based on convfinqa_061.md, what portion of long-term debt is current?", hits)
+	if hits[0].Title != "convfinqa_061.md" {
+		t.Fatalf("expected explicitly named convfinqa_061.md to rank #1, got %+v", hits)
 	}
 }

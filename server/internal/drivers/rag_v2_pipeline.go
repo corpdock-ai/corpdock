@@ -263,9 +263,9 @@ func (r *CompositeReranker) RerankWithMode(
 		}
 	}
 
-	// 3. Always-available Zero-Latency Local Composite Reranker (Chinese bigram + exact-match + BM25-like lexical precision)
+	// 3. Always-available Zero-Latency Local Composite Reranker (IDF-weighted lexical + Chinese bigram + word-boundary precision)
 	localScores := computeLocalRerankScores(query, candidates)
-	return blendCompositeScores(candidates, localScores, 0.45), "local-composite", nil
+	return blendCompositeScores(candidates, localScores, 0.35), "local-composite", nil
 }
 
 func (r *CompositeReranker) resolveRemoteRerankModel(ctx context.Context, explicitID string) (baseURL, apiKey, modelID string, ok bool) {
@@ -601,14 +601,107 @@ func callLLMListwiseRerank(ctx context.Context, baseURL, apiKey, modelID, query 
 }
 
 // computeLocalRerankScores scores passages locally via Chinese character-bigram Dice + keyword coverage + exact phrase match.
+// matchesQueryToken performs boundary-aware matching for short ASCII tokens (<=4 chars like "TET", "DNA", "AMD")
+// so short acronyms never falsely match inside unrelated words (e.g. "tet" inside "state" or "strategy"),
+// while CJK and longer tokens use fast substring matching.
+func matchesQueryToken(textLower, tokLower string) bool {
+	if tokLower == "" {
+		return false
+	}
+	asciiOnly := true
+	for i := 0; i < len(tokLower); i++ {
+		if tokLower[i] >= 0x80 {
+			asciiOnly = false
+			break
+		}
+	}
+	if !asciiOnly || len(tokLower) > 4 {
+		return strings.Contains(textLower, tokLower)
+	}
+	isWordChar := func(b byte) bool {
+		return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+	}
+	start := 0
+	for {
+		idx := strings.Index(textLower[start:], tokLower)
+		if idx < 0 {
+			return false
+		}
+		abs := start + idx
+		leftOK := abs == 0 || !isWordChar(textLower[abs-1])
+		end := abs + len(tokLower)
+		rightOK := end >= len(textLower) || !isWordChar(textLower[end])
+		if leftOK && rightOK {
+			return true
+		}
+		start = abs + 1
+		if start >= len(textLower) {
+			return false
+		}
+	}
+}
+
 func computeLocalRerankScores(query string, candidates []core.RerankCandidate) map[int]float64 {
 	qLower := strings.ToLower(strings.TrimSpace(query))
 	qTokens := extractBigramsAndWords(qLower)
-	qTerms := extractKeywords(qLower)
+	qTermsRaw := extractKeywords(qLower)
+	qTerms := make([]string, 0, len(qTermsRaw))
+	for _, t := range qTermsRaw {
+		if tl := strings.ToLower(strings.TrimSpace(t)); tl != "" {
+			qTerms = append(qTerms, tl)
+		}
+	}
 	scores := make(map[int]float64, len(candidates))
+	nDocs := len(candidates)
+	if nDocs == 0 {
+		return scores
+	}
+
+	candLower := make([]string, nDocs)
+	for i, c := range candidates {
+		candLower[i] = strings.ToLower(c.Text)
+	}
+
+	// Compute corpus-local Robertson/Lucene IDF weights across the candidate pool
+	// so rare domain entities (e.g. MDA5, colchicine, SLA codes, model numbers) dominate over generic boilerplate words.
+	termIDF := make([]float64, len(qTerms))
+	totalTermIDF := 0.0
+	for ti, term := range qTerms {
+		df := 0
+		for _, txt := range candLower {
+			if matchesQueryToken(txt, term) {
+				df++
+			}
+		}
+		idf := math.Log(1.0 + (float64(nDocs-df)+0.5)/(float64(df)+0.5))
+		if idf < 0.05 {
+			idf = 0.05
+		}
+		termIDF[ti] = idf
+		totalTermIDF += idf
+	}
+
+	tokList := make([]string, 0, len(qTokens))
+	tokIDF := make([]float64, 0, len(qTokens))
+	totalTokIDF := 0.0
+	for tok := range qTokens {
+		df := 0
+		for _, txt := range candLower {
+			if matchesQueryToken(txt, tok) {
+				df++
+			}
+		}
+		idf := math.Log(1.0 + (float64(nDocs-df)+0.5)/(float64(df)+0.5))
+		if idf < 0.05 {
+			idf = 0.05
+		}
+		tokList = append(tokList, tok)
+		tokIDF = append(tokIDF, idf)
+		totalTokIDF += idf
+	}
 
 	for i, c := range candidates {
-		tLower := strings.ToLower(c.Text)
+		tLower := candLower[i]
 		if qLower == "" || tLower == "" {
 			scores[i] = c.RetrievalScore
 			continue
@@ -617,29 +710,27 @@ func computeLocalRerankScores(query string, candidates []core.RerankCandidate) m
 		if strings.Contains(tLower, qLower) {
 			exactBonus = 0.35
 		}
-		// Term coverage ratio
 		termCov := 0.0
-		if len(qTerms) > 0 {
-			hits := 0
-			for _, term := range qTerms {
-				if strings.Contains(tLower, strings.ToLower(term)) {
-					hits++
+		if totalTermIDF > 0 {
+			hitW := 0.0
+			for ti, term := range qTerms {
+				if matchesQueryToken(tLower, term) {
+					hitW += termIDF[ti]
 				}
 			}
-			termCov = float64(hits) / float64(len(qTerms))
+			termCov = hitW / totalTermIDF
 		}
-		// Bigram precision overlap
 		bigramSim := 0.0
-		if len(qTokens) > 0 {
-			hits := 0
-			for tok := range qTokens {
-				if strings.Contains(tLower, tok) {
-					hits++
+		if totalTokIDF > 0 {
+			hitW := 0.0
+			for ti, tok := range tokList {
+				if matchesQueryToken(tLower, tok) {
+					hitW += tokIDF[ti]
 				}
 			}
-			bigramSim = float64(hits) / float64(len(qTokens))
+			bigramSim = hitW / totalTokIDF
 		}
-		sc := clamp01(0.45*termCov + 0.40*bigramSim + exactBonus)
+		sc := clamp01(0.50*termCov + 0.35*bigramSim + exactBonus)
 		scores[i] = sc
 	}
 	return scores
@@ -1012,7 +1103,7 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 	vecByUnit := map[int][]float32{}
 	emb := p.resolveEmbeddingForKB(ctx, kbCfg)
 	if emb != nil && len(embedTexts) > 0 {
-		vecsMap, embedErr := embedBatchedSafe(ctx, emb, embedTexts, 24)
+		vecsMap, embedErr := embedBatchedSafe(ctx, emb, embedTexts, 32)
 		for idx, vec := range vecsMap {
 			vecByUnit[embedIndices[idx]] = vec
 		}

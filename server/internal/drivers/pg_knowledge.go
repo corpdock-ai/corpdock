@@ -954,6 +954,11 @@ func (p *PGKnowledgeEngine) AdvancedSearch(ctx context.Context, req AdvancedSear
 		}
 	}
 
+	// 4.5 Explicit Filename Affinity Preservation:
+	// When a user explicitly cites a specific document filename/stem in the query (e.g. "根据《2026差旅规范.pdf》" or "Based on convfinqa_061.md"),
+	// preserve a crisp post-rerank affinity bonus so cross-encoders never let a lookalike doc outrank the explicitly named file.
+	applyExplicitFilenameAffinity(q, fused)
+
 	// 5. Threshold Filtering with WeKnora-style graceful degradation
 	filtered := FilterWithDegradation(fused, req.SimilarityThreshold)
 
@@ -1147,16 +1152,54 @@ func sanitizeEmbeddingTexts(texts []string, maxRunes int) []string {
 	return clean
 }
 
-// embedBatchedSafe embeds texts in batches and bisects any failing batch so one oversized or anomalous chunk
-// never causes neighboring chunks in the same batch to lose their vectors silently.
+// applyExplicitFilenameAffinity rewards hits whose exact filename or filename stem
+// is explicitly referenced in the user's query (e.g. "Based on convfinqa_061.md" or "依据 2026差旅制度.pdf").
+func applyExplicitFilenameAffinity(query string, hits []RankedHit) {
+	qLow := strings.ToLower(strings.TrimSpace(query))
+	if qLow == "" || len(hits) <= 1 {
+		return
+	}
+	boosted := false
+	for i := range hits {
+		title := strings.ToLower(strings.TrimSpace(hits[i].Title))
+		if title == "" {
+			continue
+		}
+		stem := title
+		if dot := strings.LastIndexByte(title, '.'); dot > 0 {
+			stem = title[:dot]
+		}
+		stemRunes := []rune(stem)
+		if len(stemRunes) < 5 {
+			continue
+		}
+		exactFile := strings.Contains(qLow, title)
+		exactStem := !exactFile && isSpecificFilenameToken(stem) && strings.Contains(qLow, stem)
+		if exactFile || exactStem {
+			bonus := 0.16
+			if exactFile {
+				bonus = 0.22
+			}
+			hits[i].Score = math.Min(1.0, hits[i].Score+bonus)
+			boosted = true
+		}
+	}
+	if boosted {
+		sort.SliceStable(hits, func(i, j int) bool { return hits[i].Score > hits[j].Score })
+	}
+}
+
+// embedBatchedSafe embeds texts in bounded concurrent batches (up to 4 parallel workers) and bisects any failing batch
+// so one oversized or anomalous chunk never causes neighboring chunks in the same batch to lose their vectors silently.
 func embedBatchedSafe(ctx context.Context, emb core.EmbeddingProvider, texts []string, batchSize int) (map[int][]float32, error) {
 	out := make(map[int][]float32, len(texts))
 	if emb == nil || len(texts) == 0 {
 		return out, nil
 	}
 	if batchSize <= 0 {
-		batchSize = 24
+		batchSize = 32
 	}
+	var mu sync.Mutex
 	var lastErr error
 	var embedRange func(start, end int)
 	embedRange = func(start, end int) {
@@ -1166,22 +1209,28 @@ func embedBatchedSafe(ctx context.Context, emb core.EmbeddingProvider, texts []s
 		sub := texts[start:end]
 		vecs, err := emb.Embed(ctx, sub)
 		if err == nil && len(vecs) == len(sub) {
+			mu.Lock()
 			for j, v := range vecs {
 				if len(v) == 1024 {
 					out[start+j] = v
 				}
 			}
+			mu.Unlock()
 			return
 		}
 		if err != nil {
+			mu.Lock()
 			lastErr = err
+			mu.Unlock()
 		}
 		if len(sub) == 1 {
 			// Final retry with tighter truncation (2400 runes) for ultra-dense formula/table chunks
 			r := []rune(strings.TrimSpace(sub[0]))
 			if len(r) > 2400 {
 				if vecs2, err2 := emb.Embed(ctx, []string{string(r[:2400])}); err2 == nil && len(vecs2) == 1 && len(vecs2[0]) == 1024 {
+					mu.Lock()
 					out[start] = vecs2[0]
+					mu.Unlock()
 					return
 				}
 			}
@@ -1192,10 +1241,36 @@ func embedBatchedSafe(ctx context.Context, emb core.EmbeddingProvider, texts []s
 		embedRange(start, mid)
 		embedRange(mid, end)
 	}
+
+	type batchJob struct{ start, end int }
+	jobs := make([]batchJob, 0, (len(texts)+batchSize-1)/batchSize)
 	for start := 0; start < len(texts); start += batchSize {
-		end := min(len(texts), start+batchSize)
-		embedRange(start, end)
+		jobs = append(jobs, batchJob{start: start, end: min(len(texts), start+batchSize)})
 	}
+	if len(jobs) == 1 {
+		embedRange(jobs[0].start, jobs[0].end)
+		return out, lastErr
+	}
+	workers := 4
+	if len(jobs) < workers {
+		workers = len(jobs)
+	}
+	ch := make(chan batchJob, len(jobs))
+	for _, jb := range jobs {
+		ch <- jb
+	}
+	close(ch)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := 0; w < workers; w++ {
+		go func() {
+			defer wg.Done()
+			for jb := range ch {
+				embedRange(jb.start, jb.end)
+			}
+		}()
+	}
+	wg.Wait()
 	return out, lastErr
 }
 
