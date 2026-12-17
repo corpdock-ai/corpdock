@@ -1237,24 +1237,23 @@ func (s *Server) handleReparseKBDoc(w http.ResponseWriter, r *http.Request) {
 		traceBytes = []byte("{}")
 	}
 
-	_, _ = s.store.Pool.Exec(r.Context(), `DELETE FROM kb_chunks WHERE doc_id=$1`, docID)
-	_, err = s.store.Pool.Exec(r.Context(), `
-		UPDATE kb_documents SET raw_markdown=$3, parser_used=$4, parser_trace=$5::jsonb, status='indexing' WHERE id=$1 AND kb_id=$2
-	`, docID, kbID, md, parserUsed, string(traceBytes))
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-
+	// Zero-Downtime Reparse (WeKnora v0.9.1 #5024): keep existing chunks 100% live & searchable
+	// until IndexDocumentV2 finishes embedding and atomically swaps chunks inside a PG transaction.
 	chunkCount := 0
 	if isPG {
 		cnt, iErr := pgk.IndexDocumentV2(r.Context(), kbID, docID, filename, md, parsedImages)
 		if iErr != nil {
-			s.markKBDocFailed(r.Context(), docID)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": iErr.Error()})
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "重新索引失败（已自动保留原有切片，不影响检索）: " + iErr.Error()})
 			return
 		}
 		chunkCount = cnt
+	}
+	_, err = s.store.Pool.Exec(r.Context(), `
+		UPDATE kb_documents SET raw_markdown=$3, parser_used=$4, parser_trace=$5::jsonb, status='indexed' WHERE id=$1 AND kb_id=$2
+	`, docID, kbID, md, parserUsed, string(traceBytes))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
 	}
 	s.audit(r.Context(), r, "reparse_kb_doc", "kb_document", docID, map[string]any{
 		"kb_id": kbID, "filename": filename, "parser": parserUsed, "parser_trace": parseTrace, "chunks": chunkCount, "images": len(parsedImages),

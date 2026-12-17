@@ -1021,46 +1021,10 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 		}
 	}
 
-	inserted := 0
-	chunkBatch := &pgx.Batch{}
-	for i, u := range units {
-		parentID := ""
-		if u.ParentIndex >= 0 && u.ParentIndex < len(ids) {
-			parentID = ids[u.ParentIndex]
-		}
-		metaJSON, _ := json.Marshal(u.Metadata)
-		if len(metaJSON) == 0 || string(metaJSON) == "null" {
-			metaJSON = []byte("{}")
-		}
-		vec, hasVec := vecByUnit[i]
-		if hasVec {
-			chunkBatch.Queue(`
-				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, parent_chunk_id, content, embedding, metadata, enabled)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::vector,$11::jsonb,TRUE)
-			`, ids[i], kbID, docID, i, u.HeadingPath, u.ContextHeader, u.ChunkType, parentID, u.Content, formatVector(vec), string(metaJSON))
-		} else {
-			chunkBatch.Queue(`
-				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, parent_chunk_id, content, metadata, enabled)
-				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,TRUE)
-			`, ids[i], kbID, docID, i, u.HeadingPath, u.ContextHeader, u.ChunkType, parentID, u.Content, string(metaJSON))
-		}
-	}
-	br := p.store.Pool.SendBatch(ctx, chunkBatch)
-	for range units {
-		if _, err := br.Exec(); err != nil {
-			_ = br.Close()
-			return inserted, err
-		}
-		inserted++
-	}
-	if err := br.Close(); err != nil {
-		return inserted, err
-	}
-
-	// Store dedicated Multimodal Image Chunks when images have VLM captions / OCR or archived RustFS URLs
-	// Batch-embed ONLY images that have real VLM captions or OCR text (1 batch call instead of N serial HTTP calls);
-	// uncaptioned archived images are still stored as chunk_type='image' for the Multimodal Gallery without
-	// wasting embedding calls or polluting semantic vector search with identical placeholder text.
+	// Store dedicated Multimodal Image Chunks when images have VLM captions / OCR or archived RustFS URLs.
+	// Prepare ALL text, image, and optional synthetic-question embeddings BEFORE opening the write transaction
+	// so Zero-Downtime Reparse keeps existing chunks 100% live & searchable during slow embedding calls
+	// and preserves old chunks untouched if embedding or commit fails (WeKnora v0.9.1 #5024 pattern).
 	type preparedImgChunk struct {
 		img        core.ParsedImageAsset
 		content    string
@@ -1112,32 +1076,15 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 			imgVecByIdx[meaningfulIdxs[k]] = vec
 		}
 	}
-	if len(prepImgs) > 0 {
-		imgBatch := &pgx.Batch{}
-		for imgIdx, pi := range prepImgs {
-			imgChunkID := "chk-img-" + uuid.NewString()[:12]
-			vec := imgVecByIdx[imgIdx]
-			if len(vec) == 1024 {
-				imgBatch.Queue(`
-					INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, embedding, metadata, enabled)
-					VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::vector,$10::jsonb,TRUE)
-				`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, formatVector(vec), pi.metaJSON)
-			} else {
-				imgBatch.Queue(`
-					INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, metadata, enabled)
-					VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::jsonb,TRUE)
-				`, imgChunkID, kbID, docID, inserted+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, pi.metaJSON)
-			}
-		}
-		imgBR := p.store.Pool.SendBatch(ctx, imgBatch)
-		for range prepImgs {
-			_, _ = imgBR.Exec()
-			inserted++
-		}
-		_ = imgBR.Close()
-	}
 
-	// Optional Synthetic Question Generation (WeKnora KBAdvancedSettings pattern; capped at first 6 chunks for fast upload latency)
+	// Optional Synthetic Question Generation (prepared before transactional swap)
+	type preparedQChunk struct {
+		headingPath string
+		parentID    string
+		qText       string
+		vec         []float32
+	}
+	var prepQs []preparedQChunk
 	if kbCfg.Advanced.EnableQuestionGen {
 		baseURL, apiKey, modelID, ok := p.resolveActiveChatModel(ctx)
 		if ok {
@@ -1155,34 +1102,110 @@ func (p *PGKnowledgeEngine) IndexDocumentV2(ctx context.Context, kbID, docID, fi
 				}
 				genLimit++
 				for _, qText := range qs {
-					qChunkID := "chk-q-" + uuid.NewString()[:12]
 					var vec []float32
 					if emb != nil {
 						if vs, eErr := emb.Embed(ctx, []string{qText}); eErr == nil && len(vs) == 1 && len(vs[0]) == 1024 {
 							vec = vs[0]
 						}
 					}
-					if len(vec) == 1024 {
-						_, _ = p.store.Pool.Exec(ctx, `
-							INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, parent_chunk_id, content, embedding, metadata, enabled)
-							VALUES ($1,$2,$3,$4,$5,'question',$6,$7,$8::vector,'{"generated":true}'::jsonb,TRUE)
-						`, qChunkID, kbID, docID, inserted, u.HeadingPath, ids[i], qText, formatVector(vec))
-					} else {
-						_, _ = p.store.Pool.Exec(ctx, `
-							INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, parent_chunk_id, content, metadata, enabled)
-							VALUES ($1,$2,$3,$4,$5,'question',$6,$7,'{"generated":true}'::jsonb,TRUE)
-						`, qChunkID, kbID, docID, inserted, u.HeadingPath, ids[i], qText)
-					}
-					inserted++
+					prepQs = append(prepQs, preparedQChunk{
+						headingPath: u.HeadingPath,
+						parentID:    ids[i],
+						qText:       qText,
+						vec:         vec,
+					})
 				}
 			}
 		}
 	}
 
+	// Atomic transactional swap: delete any previous chunks of this doc and write all new chunks together.
+	tx, err := p.store.Pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `DELETE FROM kb_chunks WHERE doc_id=$1`, docID); err != nil {
+		return 0, err
+	}
+
+	inserted := 0
+	chunkBatch := &pgx.Batch{}
+	for i, u := range units {
+		parentID := ""
+		if u.ParentIndex >= 0 && u.ParentIndex < len(ids) {
+			parentID = ids[u.ParentIndex]
+		}
+		metaJSON, _ := json.Marshal(u.Metadata)
+		if len(metaJSON) == 0 || string(metaJSON) == "null" {
+			metaJSON = []byte("{}")
+		}
+		vec, hasVec := vecByUnit[i]
+		if hasVec {
+			chunkBatch.Queue(`
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, parent_chunk_id, content, embedding, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::vector,$11::jsonb,TRUE)
+			`, ids[i], kbID, docID, i, u.HeadingPath, u.ContextHeader, u.ChunkType, parentID, u.Content, formatVector(vec), string(metaJSON))
+		} else {
+			chunkBatch.Queue(`
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, context_header, chunk_type, parent_chunk_id, content, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,TRUE)
+			`, ids[i], kbID, docID, i, u.HeadingPath, u.ContextHeader, u.ChunkType, parentID, u.Content, string(metaJSON))
+		}
+	}
+	for imgIdx, pi := range prepImgs {
+		imgChunkID := "chk-img-" + uuid.NewString()[:12]
+		vec := imgVecByIdx[imgIdx]
+		if len(vec) == 1024 {
+			chunkBatch.Queue(`
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, embedding, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::vector,$10::jsonb,TRUE)
+			`, imgChunkID, kbID, docID, len(units)+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, formatVector(vec), pi.metaJSON)
+		} else {
+			chunkBatch.Queue(`
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, image_object_key, image_url, content, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9::jsonb,TRUE)
+			`, imgChunkID, kbID, docID, len(units)+imgIdx, "插图: "+pi.img.Filename, pi.img.ObjectKey, pi.img.PublicURL, pi.content, pi.metaJSON)
+		}
+	}
+	for qIdx, pq := range prepQs {
+		qChunkID := "chk-q-" + uuid.NewString()[:12]
+		if len(pq.vec) == 1024 {
+			chunkBatch.Queue(`
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, parent_chunk_id, content, embedding, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,'question',$6,$7,$8::vector,'{"generated":true}'::jsonb,TRUE)
+			`, qChunkID, kbID, docID, len(units)+len(prepImgs)+qIdx, pq.headingPath, pq.parentID, pq.qText, formatVector(pq.vec))
+		} else {
+			chunkBatch.Queue(`
+				INSERT INTO kb_chunks (id, kb_id, doc_id, chunk_index, heading_path, chunk_type, parent_chunk_id, content, metadata, enabled)
+				VALUES ($1,$2,$3,$4,$5,'question',$6,$7,'{"generated":true}'::jsonb,TRUE)
+			`, qChunkID, kbID, docID, len(units)+len(prepImgs)+qIdx, pq.headingPath, pq.parentID, pq.qText)
+		}
+	}
+
+	totalQueued := len(units) + len(prepImgs) + len(prepQs)
+	br := tx.SendBatch(ctx, chunkBatch)
+	for i := 0; i < totalQueued; i++ {
+		if _, err := br.Exec(); err != nil {
+			_ = br.Close()
+			return 0, err
+		}
+		inserted++
+	}
+	if err := br.Close(); err != nil {
+		return 0, err
+	}
+
 	headingsJSON, _ := json.Marshal(headings)
-	_, _ = p.store.Pool.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		UPDATE kb_documents SET chunk_count=$2, char_count=$3, summary=$4, headings=$5::jsonb, status='indexed' WHERE id=$1
-	`, docID, inserted, len([]rune(markdown)), summary, string(headingsJSON))
+	`, docID, inserted, len([]rune(markdown)), summary, string(headingsJSON)); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return 0, err
+	}
 
 	// Auto Knowledge Graph extraction when configured on KB
 	if kbCfg.Graph.Enabled && kbCfg.Graph.AutoExtractOnUpload {

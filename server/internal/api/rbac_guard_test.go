@@ -41,6 +41,7 @@ func TestEvaluateRouteRBACMatrix(t *testing.T) {
 		{"POST", "/api/v1/approvals/appr-1/decision", member, false},
 		{"POST", "/api/v1/agents", member, false},
 		{"DELETE", "/api/v1/knowledge-bases/kb-company", member, false},
+		{"PUT", "/api/v1/knowledge-bases/kb-company/images/chk-1", member, false},
 		{"POST", "/api/v1/datasources", member, false},
 		{"POST", "/api/v1/evals/suites/evals-1/run", member, false},
 		{"POST", "/api/v1/parser/test", member, false},
@@ -50,6 +51,7 @@ func TestEvaluateRouteRBACMatrix(t *testing.T) {
 
 		// Dept admin can manage operational items, view audit/billing, approve HITL, but CANNOT escalate users/models/vault/billing recharge
 		{"POST", "/api/v1/agents", deptAdmin, true},
+		{"PUT", "/api/v1/knowledge-bases/kb-sales/images/chk-1", deptAdmin, true},
 		{"POST", "/api/v1/approvals/appr-1/decision", deptAdmin, true},
 		{"GET", "/api/v1/audit/logs", deptAdmin, true},
 		{"POST", "/api/v1/evals/suites/evals-1/run", deptAdmin, true},

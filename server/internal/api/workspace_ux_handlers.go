@@ -9,8 +9,11 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 )
 
 // ==================== 1. UNIFIED WORKSPACE NOTIFICATION CENTER ====================
@@ -741,7 +744,59 @@ func extractJSONObject(raw string) string {
 
 // ==================== 3. KNOWLEDGE BASE IMAGE GALLERY ====================
 
-var mdImageRe = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)\)`)
+var (
+	mdImageRe       = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)\)`)
+	imgPageTokenRe  = regexp.MustCompile(`(?i)(?:^|[/_-])p(?:age)?[_-]?(\d{1,4})(?:[/_.-]|$)`)
+	zhPageTokenRe   = regexp.MustCompile(`第\s*(\d{1,4})\s*页`)
+	imgHeaderLineRe = regexp.MustCompile(`^(【文档插图[:：][^】]*】)`)
+)
+
+func extractPageNumFromImageMeta(metaJSON, imageURL, headingPath string) int {
+	if trimmed := strings.TrimSpace(metaJSON); trimmed != "" && trimmed != "{}" {
+		var m map[string]any
+		if json.Unmarshal([]byte(trimmed), &m) == nil {
+			for _, k := range []string{"page_num", "page", "page_index"} {
+				switch v := m[k].(type) {
+				case float64:
+					if int(v) > 0 {
+						return int(v)
+					}
+				case string:
+					if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+						return n
+					}
+				}
+			}
+		}
+	}
+	for _, candidate := range []string{headingPath, imageURL} {
+		if m := zhPageTokenRe.FindStringSubmatch(candidate); len(m) == 2 {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > 0 {
+				return n
+			}
+		}
+		if m := imgPageTokenRe.FindStringSubmatch(candidate); len(m) == 2 {
+			if n, err := strconv.Atoi(m[1]); err == nil && n > 0 {
+				return n
+			}
+		}
+	}
+	return 0
+}
+
+func formatUpdatedImageCaption(existingContent, newCaption string) string {
+	clean := strings.TrimSpace(newCaption)
+	if clean == "" {
+		return ""
+	}
+	if imgHeaderLineRe.MatchString(clean) {
+		return clean
+	}
+	if m := imgHeaderLineRe.FindStringSubmatch(strings.TrimSpace(existingContent)); len(m) == 2 {
+		return m[1] + "\n" + clean
+	}
+	return clean
+}
 
 func (s *Server) handleListKBImages(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -752,32 +807,40 @@ func (s *Server) handleListKBImages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type galleryItem struct {
-		ID          string    `json:"id"`
-		DocumentID  string    `json:"document_id"`
-		Filename    string    `json:"filename"`
-		HeadingPath string    `json:"heading_path"`
-		ImageURL    string    `json:"image_url"`
-		Caption     string    `json:"caption"`
-		CreatedAt   time.Time `json:"created_at"`
+		ID           string    `json:"id"`
+		DocumentID   string    `json:"document_id"`
+		Filename     string    `json:"filename"`
+		HeadingPath  string    `json:"heading_path"`
+		ImageURL     string    `json:"image_url"`
+		Caption      string    `json:"caption"`
+		PageNum      int       `json:"page_num,omitempty"`
+		ChunkIndex   int       `json:"chunk_index,omitempty"`
+		Editable     bool      `json:"editable"`
+		CreatedAt    time.Time `json:"created_at"`
+		docCreatedAt time.Time
 	}
 
 	items := make([]galleryItem, 0)
 	seen := map[string]bool{}
 
 	if s.store != nil && s.store.Pool != nil {
-		// 1. Direct multimodal image_url stored on chunks
+		// 1. Direct multimodal image_url stored on chunks (sorted by document then PDF page order)
 		if rows, err := s.store.Pool.Query(ctx, `
-			SELECT c.id, c.doc_id, COALESCE(d.filename,'未命名文档'), COALESCE(c.heading_path,''), c.image_url, c.content, c.created_at
+			SELECT c.id, c.doc_id, COALESCE(d.filename,'未命名文档'), COALESCE(c.heading_path,''), c.image_url, c.content,
+			       COALESCE(c.metadata::text,'{}'), COALESCE(c.chunk_index,0), c.created_at, d.created_at
 			FROM kb_chunks c
 			JOIN kb_documents d ON d.id = c.doc_id
 			WHERE c.kb_id = $1 AND COALESCE(c.image_url,'') <> ''
-			ORDER BY c.created_at DESC LIMIT 120
+			ORDER BY d.created_at DESC, c.chunk_index ASC LIMIT 240
 		`, kbID); err == nil {
 			for rows.Next() {
 				var it galleryItem
-				if rows.Scan(&it.ID, &it.DocumentID, &it.Filename, &it.HeadingPath, &it.ImageURL, &it.Caption, &it.CreatedAt) == nil {
+				var metaJSON string
+				if rows.Scan(&it.ID, &it.DocumentID, &it.Filename, &it.HeadingPath, &it.ImageURL, &it.Caption, &metaJSON, &it.ChunkIndex, &it.CreatedAt, &it.docCreatedAt) == nil {
 					if !seen[it.ImageURL] {
 						seen[it.ImageURL] = true
+						it.Editable = true
+						it.PageNum = extractPageNumFromImageMeta(metaJSON, it.ImageURL, it.HeadingPath)
 						if len([]rune(it.Caption)) > 2000 {
 							it.Caption = string([]rune(it.Caption)[:2000]) + "…"
 						}
@@ -812,12 +875,16 @@ func (s *Server) handleListKBImages(w http.ResponseWriter, r *http.Request) {
 							alt = fn
 						}
 						items = append(items, galleryItem{
-							ID:         fmt.Sprintf("mdimg-%s-%d", docID, idx),
-							DocumentID: docID,
-							Filename:   fn,
-							ImageURL:   url,
-							Caption:    alt,
-							CreatedAt:  ts,
+							ID:           fmt.Sprintf("mdimg-%s-%d", docID, idx),
+							DocumentID:   docID,
+							Filename:     fn,
+							ImageURL:     url,
+							Caption:      alt,
+							PageNum:      extractPageNumFromImageMeta("", url, alt),
+							ChunkIndex:   idx + 1,
+							Editable:     false,
+							CreatedAt:    ts,
+							docCreatedAt: ts,
 						})
 					}
 				}
@@ -826,8 +893,90 @@ func (s *Server) handleListKBImages(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	sort.SliceStable(items, func(i, j int) bool {
+		if items[i].DocumentID != items[j].DocumentID {
+			if !items[i].docCreatedAt.Equal(items[j].docCreatedAt) {
+				return items[i].docCreatedAt.After(items[j].docCreatedAt)
+			}
+			return items[i].DocumentID < items[j].DocumentID
+		}
+		if items[i].PageNum != items[j].PageNum {
+			if items[i].PageNum == 0 {
+				return false
+			}
+			if items[j].PageNum == 0 {
+				return true
+			}
+			return items[i].PageNum < items[j].PageNum
+		}
+		if items[i].ChunkIndex != items[j].ChunkIndex {
+			return items[i].ChunkIndex < items[j].ChunkIndex
+		}
+		return items[i].CreatedAt.Before(items[j].CreatedAt)
+	})
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"total": len(items),
 		"items": items,
+	})
+}
+
+// handleUpdateKBImageCaption lets KB admins correct OCR/VLM figure captions right inside the
+// Image Gallery and immediately recomputes the chunk's pgvector embedding so search picks it up.
+func (s *Server) handleUpdateKBImageCaption(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	kbID := r.PathValue("id")
+	if !s.canAccessKB(ctx, kbID) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改该知识库的图片说明"})
+		return
+	}
+	chunkID := strings.TrimSpace(r.PathValue("chunkId"))
+	if chunkID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "缺少图片切片 ID"})
+		return
+	}
+	var body struct {
+		Caption string `json:"caption"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	caption := strings.TrimSpace(body.Caption)
+	if caption == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "图片说明不能为空"})
+		return
+	}
+	if len([]rune(caption)) > 8000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "图片说明不能超过 8000 字"})
+		return
+	}
+	var existingContent, imageURL string
+	if err := s.store.Pool.QueryRow(ctx, `
+		SELECT content, COALESCE(image_url,'')
+		FROM kb_chunks
+		WHERE id=$1 AND kb_id=$2
+	`, chunkID, kbID).Scan(&existingContent, &imageURL); err != nil || strings.TrimSpace(imageURL) == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "图片切片不存在或不支持在线编辑"})
+		return
+	}
+	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
+	if !ok {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "pgvector engine required"})
+		return
+	}
+	nextContent := formatUpdatedImageCaption(existingContent, caption)
+	if err := pgk.UpdateChunkContent(ctx, chunkID, nextContent, true); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	s.audit(ctx, r, "update_kb_image_caption", "kb_chunk", chunkID, map[string]any{
+		"kb_id":         kbID,
+		"caption_chars": len([]rune(caption)),
+	})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"id":      chunkID,
+		"caption": nextContent,
 	})
 }

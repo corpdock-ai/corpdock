@@ -1,17 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
-import { Button, Empty, Input, Modal, Space, Spin, Tag, Tooltip } from 'antd'
+import { App as AntdApp, Button, Empty, Input, Modal, Select, Space, Spin, Tag, Tooltip } from 'antd'
 import {
   ArrowUpRight,
+  Check,
   ChevronLeft,
   ChevronRight,
   Copy,
   Download,
   Eye,
   FileText,
+  Pencil,
   RefreshCw,
   Search,
   Sparkles,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -26,6 +29,8 @@ interface GalleryItem {
   heading_path?: string
   image_url: string
   caption: string
+  page_num?: number
+  editable?: boolean
   created_at: string
 }
 
@@ -43,14 +48,19 @@ function cleanGalleryCaption(raw?: string): string {
 }
 
 export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
+  const { message } = AntdApp.useApp()
   const [items, setItems] = useState<GalleryItem[]>([])
   const [loading, setLoading] = useState(false)
   const [keyword, setKeyword] = useState('')
+  const [selectedDocId, setSelectedDocId] = useState<string>('all')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(12)
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
   const [copiedId, setCopiedId] = useState('')
+  const [editingCaption, setEditingCaption] = useState(false)
+  const [captionDraft, setCaptionDraft] = useState('')
+  const [savingCaption, setSavingCaption] = useState(false)
 
   async function loadImages() {
     if (!kbId) return
@@ -67,23 +77,83 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
 
   useEffect(() => {
     setPage(1)
+    setSelectedDocId('all')
+    setEditingCaption(false)
     loadImages()
   }, [kbId])
 
+  const docOptions = useMemo(() => {
+    const counts = new Map<string, { id: string; filename: string; count: number }>()
+    for (const it of items) {
+      const key = it.document_id || it.filename
+      const prev = counts.get(key)
+      if (prev) {
+        prev.count += 1
+      } else {
+        counts.set(key, { id: key, filename: it.filename, count: 1 })
+      }
+    }
+    return [
+      { value: 'all', label: `全部文档 (${items.length})` },
+      ...Array.from(counts.values()).map((d) => ({
+        value: d.id,
+        label: `${d.filename} (${d.count})`,
+      })),
+    ]
+  }, [items])
+
   const q = keyword.trim().toLowerCase()
-  const filtered = items.filter(
-    (it) =>
-      !q ||
+  const filtered = items.filter((it) => {
+    if (selectedDocId !== 'all' && (it.document_id || it.filename) !== selectedDocId) return false
+    if (!q) return true
+    return (
       it.filename.toLowerCase().includes(q) ||
       (it.caption || '').toLowerCase().includes(q) ||
-      (it.heading_path || '').toLowerCase().includes(q),
-  )
+      (it.heading_path || '').toLowerCase().includes(q)
+    )
+  })
   const paged = paginateItems(filtered, page, pageSize)
   const activeItem = lightboxIdx !== null ? filtered[lightboxIdx] || null : null
 
   useEffect(() => {
+    setEditingCaption(false)
+    setCaptionDraft('')
+  }, [lightboxIdx, activeItem?.id])
+
+  async function saveCaption() {
+    if (!activeItem || !activeItem.editable) return
+    const trimmed = captionDraft.trim()
+    if (!trimmed) {
+      message.warning('图注说明不能为空')
+      return
+    }
+    setSavingCaption(true)
+    try {
+      const res = await apiJSON<{ ok: boolean; id: string; caption: string }>(
+        `/api/v1/knowledge-bases/${kbId}/images/${encodeURIComponent(activeItem.id)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ caption: trimmed }),
+        },
+      )
+      setItems((prev) =>
+        prev.map((it) => (it.id === activeItem.id ? { ...it, caption: res.caption || trimmed } : it)),
+      )
+      setEditingCaption(false)
+      message.success('图注已更新并重算 1024 维检索向量')
+    } catch (e: unknown) {
+      message.error(e instanceof Error ? e.message : '保存图注失败')
+    } finally {
+      setSavingCaption(false)
+    }
+  }
+
+  useEffect(() => {
     if (lightboxIdx === null) return
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null
+      if (editingCaption || target?.tagName === 'TEXTAREA' || target?.tagName === 'INPUT') return
       if (e.key === 'ArrowLeft') {
         setLightboxIdx((i) => (i !== null && i > 0 ? i - 1 : i))
         setZoom(1)
@@ -94,7 +164,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [lightboxIdx, filtered.length])
+  }, [lightboxIdx, filtered.length, editingCaption])
 
   return (
     <div className="space-y-3">
@@ -110,6 +180,20 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
         }
         right={
           <>
+            {docOptions.length > 2 && (
+              <Select
+                aria-label="按来源文档筛选图片"
+                value={selectedDocId}
+                onChange={(v) => {
+                  setSelectedDocId(v)
+                  setPage(1)
+                }}
+                options={docOptions}
+                className="w-52"
+                showSearch
+                optionFilterProp="label"
+              />
+            )}
             <Input
               id="kb-gallery-search"
               name="kb_gallery_search"
@@ -183,6 +267,11 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                       loading="lazy"
                       className="max-h-full max-w-full cursor-zoom-in rounded-md object-contain transition-transform duration-200 group-hover:scale-[1.03]"
                     />
+                    {it.page_num ? (
+                      <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white">
+                        P.{it.page_num}
+                      </span>
+                    ) : null}
                     <span className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-md bg-black/65 px-2 py-0.5 text-[10.5px] font-medium text-white opacity-0 transition group-hover:opacity-100">
                       <Eye className="h-3 w-3" />
                       图文详情
@@ -332,6 +421,11 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                     <span className="truncate" title={activeItem.filename}>
                       {activeItem.filename}
                     </span>
+                    {activeItem.page_num ? (
+                      <Tag variant="filled" color="cyan" className="m-0 shrink-0 font-mono text-[10.5px]">
+                        P.{activeItem.page_num}
+                      </Tag>
+                    ) : null}
                   </div>
                   {activeItem.heading_path && (
                     <div className="mt-1 truncate text-[11px] text-[#646A73]">{activeItem.heading_path}</div>
@@ -339,32 +433,78 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                 </div>
 
                 <div className="mt-3 flex min-h-0 flex-1 flex-col">
-                  <div className="mb-2 flex items-center justify-between">
+                  <div className="mb-2 flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B7A56]">
                       <Sparkles className="h-3.5 w-3.5" />
                       多模态视觉语义说明 (VLM / OCR)
                     </span>
-                    {cleanGalleryCaption(activeItem.caption) && (
-                      <Button
-                        size="small"
-                        icon={<Copy className="h-3 w-3" />}
-                        onClick={() => {
-                          void copyTextReliable(cleanGalleryCaption(activeItem.caption)).then((ok) => {
-                            if (ok) {
-                              setCopiedId(activeItem.id)
-                              setTimeout(() => setCopiedId(''), 1800)
-                            }
-                          })
-                        }}
-                      >
-                        {copiedId === activeItem.id ? '已复制' : '复制说明'}
-                      </Button>
-                    )}
+                    <Space size={6}>
+                      {activeItem.editable && !editingCaption && (
+                        <Button
+                          size="small"
+                          icon={<Pencil className="h-3 w-3" />}
+                          onClick={() => {
+                            setCaptionDraft(cleanGalleryCaption(activeItem.caption))
+                            setEditingCaption(true)
+                          }}
+                        >
+                          纠偏图注
+                        </Button>
+                      )}
+                      {!editingCaption && cleanGalleryCaption(activeItem.caption) && (
+                        <Button
+                          size="small"
+                          icon={<Copy className="h-3 w-3" />}
+                          onClick={() => {
+                            void copyTextReliable(cleanGalleryCaption(activeItem.caption)).then((ok) => {
+                              if (ok) {
+                                setCopiedId(activeItem.id)
+                                setTimeout(() => setCopiedId(''), 1800)
+                              }
+                            })
+                          }}
+                        >
+                          {copiedId === activeItem.id ? '已复制' : '复制说明'}
+                        </Button>
+                      )}
+                    </Space>
                   </div>
-                  <div className="flex-1 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#EAECEF] bg-[#F8F9FB] p-3.5 text-xs leading-relaxed text-[#1F2329]">
-                    {cleanGalleryCaption(activeItem.caption) ||
-                      '（该图片尚未生成视觉说明；在知识库设置中启用图像处理 VLM 模型并重新解析即可自动补充图注。）'}
-                  </div>
+                  {editingCaption ? (
+                    <div className="flex flex-1 flex-col gap-2">
+                      <Input.TextArea
+                        aria-label="编辑图片视觉说明与 OCR 文本"
+                        value={captionDraft}
+                        onChange={(e) => setCaptionDraft(e.target.value)}
+                        rows={10}
+                        placeholder="输入修正后的图表数值、公式或 OCR 文字，保存后将立刻重算检索向量..."
+                        className="flex-1 text-xs leading-relaxed"
+                      />
+                      <div className="flex items-center justify-end gap-2">
+                        <Button
+                          size="small"
+                          icon={<X className="h-3 w-3" />}
+                          disabled={savingCaption}
+                          onClick={() => setEditingCaption(false)}
+                        >
+                          取消
+                        </Button>
+                        <Button
+                          type="primary"
+                          size="small"
+                          loading={savingCaption}
+                          icon={<Check className="h-3 w-3" />}
+                          onClick={() => void saveCaption()}
+                        >
+                          保存并重算向量
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex-1 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#EAECEF] bg-[#F8F9FB] p-3.5 text-xs leading-relaxed text-[#1F2329]">
+                      {cleanGalleryCaption(activeItem.caption) ||
+                        '（该图片尚未生成视觉说明；在知识库设置中启用图像处理 VLM 模型并重新解析，或点击「纠偏图注」手动补充。）'}
+                    </div>
+                  )}
                 </div>
               </div>
 

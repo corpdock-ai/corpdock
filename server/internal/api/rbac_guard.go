@@ -121,6 +121,7 @@ func EvaluateRouteRBAC(method, path string, p RequestPrincipal) (allowed bool, r
 					strings.Contains(path, "/graph/extract") ||
 					strings.Contains(path, "/graph/entities") ||
 					strings.Contains(path, "/graph/relations") ||
+					strings.Contains(path, "/images/") ||
 					(method == http.MethodPut && strings.Count(strings.TrimPrefix(path, "/api/v1/knowledge-bases/"), "/") == 0))) {
 				return false, "dept_admin", "知识库配置修改、切片/FAQ/图谱写入、正文编辑、版本回滚、重切分、重解析、删除与全库向量重索引仅限部门主管或企业超级管理员执行"
 			}
