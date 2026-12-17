@@ -362,9 +362,17 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 	if err := security.ValidateServiceEndpointURL(baseURL); err != nil {
 		return nil, err
 	}
+	safeQuery := truncateRuneStr(strings.TrimSpace(query), 800)
+	if safeQuery == "" {
+		return nil, nil
+	}
 	docs := make([]string, len(candidates))
 	for i, c := range candidates {
-		docs[i] = cleanTextForRerank(c.Text)
+		d := cleanTextForRerank(c.Text)
+		if d == "" {
+			d = "(empty)"
+		}
+		docs[i] = d
 	}
 	endpoint := strings.TrimRight(baseURL, "/")
 	if !strings.HasSuffix(endpoint, "/rerank") {
@@ -372,7 +380,7 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 	}
 	payload, _ := json.Marshal(map[string]any{
 		"model":            modelID,
-		"query":            query,
+		"query":            safeQuery,
 		"documents":        docs,
 		"top_n":            len(docs),
 		"return_documents": false,
@@ -408,7 +416,11 @@ func callRemoteRerankScores(ctx context.Context, baseURL, apiKey, modelID, query
 			lastErr = nil
 			break
 		}
-		lastErr = fmt.Errorf("rerank HTTP %d", statusCode)
+		if bodySnip := truncateRuneStr(strings.TrimSpace(string(raw)), 160); bodySnip != "" {
+			lastErr = fmt.Errorf("rerank HTTP %d: %s", statusCode, bodySnip)
+		} else {
+			lastErr = fmt.Errorf("rerank HTTP %d", statusCode)
+		}
 		if attempt == 0 && (statusCode == 429 || statusCode >= 500) && ctx.Err() == nil {
 			backoff := 400 * time.Millisecond
 			if retryAfter == "1" {
