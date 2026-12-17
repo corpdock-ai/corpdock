@@ -429,9 +429,11 @@ func (s *Server) handleKnowledgeGaps(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userWhere := "1=1"
+	faqScopeWhere := "1=1"
 	var args []any
 	if !p.IsSuperAdmin() {
 		userWhere = "u.department_id = ANY($1::text[])"
+		faqScopeWhere = "kb.allowed_dept_ids && $1::text[]"
 		args = []any{p.DeptChain}
 	}
 
@@ -444,6 +446,16 @@ func (s *Server) handleKnowledgeGaps(w http.ResponseWriter, r *http.Request) {
 		  AND t.channel <> 'eval'
 		  AND LENGTH(TRIM(t.input_text)) >= 4
 		  AND (%s)
+		  AND NOT EXISTS (
+		    SELECT 1 FROM kb_chunks c
+		    JOIN knowledge_bases kb ON kb.id = c.kb_id
+		    WHERE c.enabled = TRUE
+		      AND (%s)
+		      AND LOWER(TRIM(COALESCE(c.metadata->>'standard_question', ''))) IN (
+		        LOWER(TRIM(t.input_text)),
+		        LOWER(LEFT(TRIM(t.input_text), 240) || '…')
+		      )
+		  )
 		  AND (
 		    t.feedback_rating = 'down'
 		    OR t.status = 'error'
@@ -455,7 +467,7 @@ func (s *Server) handleKnowledgeGaps(w http.ResponseWriter, r *http.Request) {
 		  )
 		ORDER BY (CASE WHEN t.feedback_rating = 'down' THEN 0 ELSE 1 END), t.created_at DESC
 		LIMIT 20
-	`, userWhere), args...)
+	`, userWhere, faqScopeWhere), args...)
 	if err == nil {
 		seenQ := map[string]bool{}
 		for rows.Next() {
@@ -480,8 +492,8 @@ func (s *Server) handleKnowledgeGaps(w http.ResponseWriter, r *http.Request) {
 				if len([]rune(snip)) > 140 {
 					snip = string([]rune(snip)[:140]) + "…"
 				}
-				if len([]rune(normQ)) > 120 {
-					normQ = string([]rune(normQ)[:120]) + "…"
+				if len([]rune(normQ)) > 240 {
+					normQ = string([]rune(normQ)[:240]) + "…"
 				}
 				items = append(items, gapItem{
 					TraceID:       id,

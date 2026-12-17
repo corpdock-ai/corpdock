@@ -67,7 +67,8 @@ export default function KBGapRadarDrawer({ open, kbs, onClose, onFixed }: Props)
         }),
       })
       setDraft(null)
-      notify('已补录为标准问答，员工再次提问将直接命中！')
+      notify('已补录为标准问答并消除该知识盲区，员工再次提问将直接命中！')
+      await loadGaps()
       onFixed?.()
     } catch (e: any) {
       notify('补录失败：' + (e?.message || '请稍后重试'))
