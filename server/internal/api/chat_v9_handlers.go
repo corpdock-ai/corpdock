@@ -497,8 +497,8 @@ func (s *Server) handlePortalOverview(w http.ResponseWriter, r *http.Request) {
 		SELECT d.id, d.kb_id, kb.name, d.filename, COALESCE(d.doc_type,'document')
 		FROM kb_documents d
 		JOIN knowledge_bases kb ON kb.id = d.kb_id
-		WHERE kb.allowed_dept_ids && $1::text[]
-		ORDER BY d.created_at DESC LIMIT 80
+		WHERE kb.allowed_dept_ids && $1::text[] AND COALESCE(d.doc_type,'document') <> 'faq'
+		ORDER BY d.created_at DESC LIMIT 200
 	`, depts); err == nil {
 		for rows.Next() {
 			var id, kbID, kbName, fn, dt string

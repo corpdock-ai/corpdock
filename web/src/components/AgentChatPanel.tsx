@@ -1292,7 +1292,36 @@ export default function AgentChatPanel({
   onConsumedPrefill,
   currentUserRole,
 }: Props) {
-  const [prompt, setPrompt] = useState('')
+  const draftStorageKey = `corpdock_draft_${compact ? 'copilot_' : ''}${sessionId || 'new'}`
+  const [prompt, setPrompt] = useState(() => {
+    try {
+      return sessionStorage.getItem(draftStorageKey) || ''
+    } catch {
+      return ''
+    }
+  })
+
+  useEffect(() => {
+    if (prefillPrompt) return
+    try {
+      const saved = sessionStorage.getItem(draftStorageKey) || ''
+      setPrompt(saved)
+    } catch {
+      // ignore storage errors
+    }
+  }, [draftStorageKey])
+
+  useEffect(() => {
+    try {
+      if (prompt) {
+        sessionStorage.setItem(draftStorageKey, prompt)
+      } else {
+        sessionStorage.removeItem(draftStorageKey)
+      }
+    } catch {
+      // ignore quota errors
+    }
+  }, [draftStorageKey, prompt])
   const [running, setRunning] = useState(false)
   const [streamingText, setStreamingText] = useState('')
   const [streamingThinking, setStreamingThinking] = useState('')
@@ -1649,6 +1678,17 @@ export default function AgentChatPanel({
         .catch(() => {})
     }
   }, [])
+
+  // Refresh mentionable docs/commands whenever user opens @ or / picker so newly uploaded KB docs appear immediately
+  useEffect(() => {
+    if (pickerMode !== 'mention' && pickerMode !== 'command') return
+    apiJSON<{ docs: any[]; commands: CustomCommandItem[] }>('/api/v1/portal/overview')
+      .then((res) => {
+        setAllDocs(res.docs || [])
+        setAllCommands(res.commands || [])
+      })
+      .catch(() => {})
+  }, [pickerMode])
 
   useEffect(() => {
     if (prefillPrompt || prefillSkillSlug || (prefillKbIds && prefillKbIds.length > 0)) {
