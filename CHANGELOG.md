@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **纯 Go OOXML `.pptx` 容错降级解析器与精排 429 短熔断器（`markdown_normalize.go` / `weknora_docreader.go` / `rag_v2_pipeline.go`）**：
+  - 新增零外部依赖的纯 Go `ParsePPTXToMarkdown`（按页序提取正文与演讲备注，内置 32 MiB 解压防炸弹保护），当 DocReader MarkItDown 遇非标准/WPS/Keynote `.pptx` 失败时自动无损降级并完整记录 `parser_trace` 回退原因。
+  - 为远端 Cross-Encoder 精排增加按端点+模型粒度的 **8 秒 HTTP 429 冷却短熔断器**（`checkRerankCooldown` / `tripRerankCooldown`），高并发触发上游 TPM 限流时 0ms 快速切回 `local-composite` 避免连续撞墙，冷却后自动恢复远端精排。
 - **评测体系 10 倍量级扩容：40 套内置基准（3,212 篇文档 / 2,641 道 QA 用例）与 `make eval-xl`（`benchmarks/build_xl_datasets.py` / `benchmarks/datasets/*_xl.json` / `benchmarks/registry.json` / `Makefile`）**：
   - 新增 10 套大规模 XL 权威基准并纳入 Web 控制台「`xl_scale` 超大规模压测」分组及 BEIR/MTEB SciFact 竞品对照：`cmrc2018_zh_xl`（248 题）、`squad_v2_refusal_xl`（250 题）、`pubmedqa_bio_xl`（200 题）、`scifact_ir_xl`（200 题 / 337 篇，实测检索 91.5% 领先开源基线 72%–82%）、`financebench_full_150_xl`（150 题 / 84 份美股 10-K）、`convfinqa_xl`（200 题 / 200 份 S&P 500 独立可解年报）、`hotpotqa_multihop_xl`（200 题 / 499 篇）、`twowiki_multihop_xl`（200 题 / 468 篇）、`enterprise_haystack_500_xl`（500 篇大海捞针）、`bilingual_mixed_300_xl`（300 篇中英混排）；内置评测集由 30 套扩容至 **40 套**，文档总量 `374 → 3,212`（`8.6x`），用例总量 `493 → 2,641`（核心集 `10x–15x`）。
   - 新增 `make eval-xl` 快捷指令，并在 CLI (`runner.py`) 与纯 Go 控制台引擎 (`benchmark_runner.go`) 落地 6 并发入库与 4 并发用例执行，显著压缩千级用例压测耗时。
@@ -46,6 +49,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - `ImportFAQ` 与 `UpdateChunkContent` 全面切至知识库专属 Embedding 与 24 条分批容错向量化，消除超 64 条 FAQ 批量导入触发上游 batch 上限的问题。
 
 ### Fixed
+- **Round 8 全链路排雷：精排超长查询 400、上游 `<original_code_invoke>` 伪工具泄漏、多图 PDF VLM 超时预算、内存泄漏、僵尸文档与全站 13 页静默按钮清零（`rag_v2_pipeline.go` / `rag_reranker.go` / `agent_resilience.go` / `weknora_docreader.go` / `chunker_v2.go` / `export_diag_handlers.go` / `v3_handlers.go` / `workbuddy_v7_handlers.go` / `billing.go` / `run_hub.go` / `nginx.conf` / `web/src/components/*`）**：
+  - **RAG 精排与重型 PDF 稳定性**：修复 `CompositeReranker` 与 `rag_reranker.go` 未对超长查询做 UTF-8 rune 安全截断导致 `BAAI/bge-reranker-v2-m3` 触发 `HTTP 400` 降级的问题；为 `weknora_docreader.go` 多图 VLM 描述增加单图 45s 超时与阶段总预算（文本型 PDF 120s / 扫描件 210s），彻底解决 16.4MB / 233 图重型论文因个别 VLM 挂起拖垮整份入库的问题（`complex_pdf_formulas` E2E 通过率 `75.0% → 87.5%`，入库耗时 `-47.7%`）；加固 `chunker_v2.go` 多级长标题（>140 runes）前不产生孤立空标题切片。
+  - **伪 XML 工具标签全格式恢复**：扩展 `ParseLeakedDSMLToolCalls`、`ContainsStreamingPseudoToolMarker` 与 `StripLeakedPseudoToolMarkup` 覆盖上游中转偶发泄漏的 `<original_code_invoke><name>...</name><parameter ...>`、`< calls will be here >` 与 `<tool_call>{...}</tool_call>` JSON 格式（`finqa_zh_reports` E2E 即时由 `90.9% → 100.0% (11/11)`）。
+  - **后端安全、内存有界与僵尸记录清零**：为 `embedRateBuckets` 补齐 4,096 桶上限防公网 IP 内存泄漏，为 `BillingEngine.alertSent` 清理过期冷却键，为 `RunHub.Start` 广播协程加装 `recover()`；收紧 `⌘K` 全局搜索产物越权条件并统一对 `handleGlobalSearch` / Traces / FAQ 全部 `ILIKE` 查询做 `%`/`_`/`\` 转义；为 6 处知识库文档入库/重解析路径加装基于 `context.WithoutCancel` 的失败自动回滚/标记 `failed` 机制，彻底杜绝僵尸 `status='indexing'` 记录与孤儿对象存储文件；消除 `nginx.conf` 与 Go 网关重复输出 `X-Content-Type-Options` / `Referrer-Policy` / `Permissions-Policy` 安全响应头。
+  - **全前端 13 大核心页面 28 处静默按钮与 `fetch` 容错补全**：统一为 `EnterprisePage`（含「新建嵌入渠道」自动聚焦提示）、`KBGraphPanel`、`EvalWorkbench`、`DataSourcesPanel`、`SkillsPage`、`WikiPage`、`KnowledgePage`、`TracesPage`、`AgentsWorkbench`、`CommandsMemoryPage`、`AssetsPage`、`ExecutiveDashboardPage`、`KBGapRadarDrawer`、`EmbedWidgetView`、`StorageCenterPage` 补齐空值校验提示、异常 `try/catch` 反馈及 `⌘/Ctrl + Enter` 检索快捷键。
 - **安全 RBAC、后端稳定性、并发防崩溃、UTF-8 截断与幽灵审批单全量加固（`server/internal/`）**：
   - **RBAC 与连接池**：收紧 `POST /api/v1/parser/test` 为 `super_admin` 专属，为 `/api/v1/benchmarks/` 补齐中央 `dept_admin` 路由鉴权规则并新增 `rbac_guard_test.go` 回归单测；消除 13 处热路径每请求新建 `&http.Client{}` 与 MCP 客户端连接池泄漏，补齐 `http.NewRequestWithContext` 空指针判空。
   - **防崩溃、防 OOM 与瞬时限流重试**：为全部后台独立协程（`async_jobs.go`、`eino_agent.go`、`observability/tracer.go`、`gov/im_outbound.go`、`scheduler.go`、`openai_gateway_handlers.go` 等）补齐 `recover()` 防进程崩毁与失败态落库；为 docreader HTTP（32MB）与 Wiki 代码 ZIP（64MB）加装读取上限防 OOM；补齐 Rerank HTTP 429 与硅基流动短文本瞬时 `code 20015` 单次退避重试。
