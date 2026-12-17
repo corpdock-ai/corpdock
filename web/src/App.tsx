@@ -1491,7 +1491,7 @@ export default function App() {
                 { keys: '/uncompact', desc: '无损撤销最近一次压缩，恢复完整原文' },
                 { keys: '/pin 规则', desc: '固定本会话长期规则（压缩永不丢失）' },
                 { keys: '/max 20', desc: '单轮临时放宽自主最大执行步数' },
-                { keys: '/plan · /ask', desc: '切换只读规划模式或写入前必确认' },
+                { keys: '/ask · /plan · /confirm', desc: '切换纯问答只读、规划模式或写入前必确认' },
                 { keys: 'Esc', desc: '随时中断正在流式执行的任务' },
               ].map((item) => (
                 <div
