@@ -1455,9 +1455,13 @@ var ragStopwords = map[string]bool{
 	"what": true, "when": true, "where": true, "which": true, "who": true, "whom": true, "whose": true,
 	"why": true, "how": true, "can": true, "could": true, "would": true, "should": true, "will": true,
 	"there": true, "their": true, "they": true, "them": true, "you": true, "your": true, "we": true, "our": true,
-	// Chinese high-frequency question stopwords
+	// Conversational query-framing boilerplate (prevents meta-wrapper words from diluting BM25/FTS precision)
+	"find": true, "regarding": true, "please": true, "explain": true, "describe": true, "tell": true,
+	"give": true, "show": true, "based": true, "according": true, "lookup": true, "search": true, "summarize": true,
+	// Chinese high-frequency question & framing stopwords
 	"什么": true, "哪些": true, "多少": true, "怎么": true, "如何": true, "为什么": true, "哪里": true, "哪个": true,
 	"请问": true, "一下": true, "帮我": true, "告诉": true, "查询": true, "根据": true, "知识库": true, "有关": true, "关于": true,
+	"查找": true, "检索": true, "说明": true, "介绍": true, "总结": true, "列出": true, "查看": true, "相关": true, "依据": true, "资料": true,
 }
 
 // extractKeywords extracts high-signal bilingual keywords (Latin/numeric tokens + meaningful Chinese phrases)
@@ -1506,7 +1510,20 @@ func extractKeywords(q string) []string {
 	var cjk []rune
 	flushLatin := func() {
 		if len(latin) >= 2 {
-			add(string(latin))
+			rawTok := strings.Trim(string(latin), "-_")
+			if len(rawTok) >= 2 {
+				add(rawTok)
+				// Lucene-style WordDelimiter sub-token expansion for hyphenated/underscored technical terms
+				// (e.g. "high-dose" -> "high", "dose"; "N-terminal" -> "terminal"; "cross-encoder" -> "cross", "encoder")
+				// so hyphenated queries match space-separated corpus passages cleanly.
+				if strings.ContainsAny(rawTok, "-_") {
+					for _, part := range strings.FieldsFunc(rawTok, func(r rune) bool { return r == '-' || r == '_' }) {
+						if len(part) >= 3 {
+							add(part)
+						}
+					}
+				}
+			}
 		}
 		latin = latin[:0]
 	}

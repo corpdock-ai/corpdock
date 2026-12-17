@@ -603,16 +603,21 @@ func callLLMListwiseRerank(ctx context.Context, baseURL, apiKey, modelID, query 
 // computeLocalRerankScores scores passages locally via Chinese character-bigram Dice + keyword coverage + exact phrase match.
 // matchesQueryToken performs boundary-aware matching for short ASCII tokens (<=4 chars like "TET", "DNA", "AMD")
 // so short acronyms never falsely match inside unrelated words (e.g. "tet" inside "state" or "strategy"),
-// while CJK and longer tokens use fast substring matching.
+// while still matching numbered gene/model/standard families (e.g. "tet" -> "tet1"/"tet2", "gpt" -> "gpt4", "iso" -> "iso9001").
 func matchesQueryToken(textLower, tokLower string) bool {
 	if tokLower == "" {
 		return false
 	}
 	asciiOnly := true
+	allLetters := len(tokLower) >= 2
 	for i := 0; i < len(tokLower); i++ {
-		if tokLower[i] >= 0x80 {
+		b := tokLower[i]
+		if b >= 0x80 {
 			asciiOnly = false
 			break
+		}
+		if b < 'a' || b > 'z' {
+			allLetters = false
 		}
 	}
 	if !asciiOnly || len(tokLower) > 4 {
@@ -620,6 +625,9 @@ func matchesQueryToken(textLower, tokLower string) bool {
 	}
 	isWordChar := func(b byte) bool {
 		return (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+	}
+	isDigit := func(b byte) bool {
+		return b >= '0' && b <= '9'
 	}
 	start := 0
 	for {
@@ -630,7 +638,7 @@ func matchesQueryToken(textLower, tokLower string) bool {
 		abs := start + idx
 		leftOK := abs == 0 || !isWordChar(textLower[abs-1])
 		end := abs + len(tokLower)
-		rightOK := end >= len(textLower) || !isWordChar(textLower[end])
+		rightOK := end >= len(textLower) || !isWordChar(textLower[end]) || (allLetters && isDigit(textLower[end]))
 		if leftOK && rightOK {
 			return true
 		}

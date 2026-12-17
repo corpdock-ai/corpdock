@@ -96,6 +96,26 @@ func TestComputeLocalRerankScoresPrefersRareDomainEntityAndWordBoundary(t *testi
 	if !matchesQueryToken(strings.ToLower("loss of TET protein function"), "tet") {
 		t.Fatalf("short ASCII token 'tet' must match whole word 'TET'")
 	}
+	if !matchesQueryToken(strings.ToLower("Tet1 and Tet2 regulate 5-hmC"), "tet") {
+		t.Fatalf("short ASCII acronym 'tet' must match numbered family 'Tet1'/'Tet2'")
+	}
+	if !matchesQueryToken("gpt4o benchmark", "gpt") {
+		t.Fatalf("short ASCII acronym 'gpt' must match 'gpt4o'")
+	}
+
+	kws := extractKeywords("Find scientific evidence regarding high-dose N-terminal cross-encoder")
+	kwSet := make(map[string]bool, len(kws))
+	for _, k := range kws {
+		kwSet[strings.ToLower(k)] = true
+	}
+	if kwSet["find"] || kwSet["regarding"] {
+		t.Fatalf("conversational boilerplate stopwords should be filtered out, got %v", kws)
+	}
+	for _, want := range []string{"high-dose", "high", "dose", "n-terminal", "terminal", "cross-encoder", "cross", "encoder"} {
+		if !kwSet[want] {
+			t.Fatalf("expected hyphenated compound expansion to include %q, got %v", want, kws)
+		}
+	}
 
 	query := "Find scientific evidence regarding the claim: The loss of TET protein functions affects hematopoiesis"
 	cands := []core.RerankCandidate{
