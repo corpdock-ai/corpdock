@@ -1385,6 +1385,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 
 	var turnCitations []map[string]any
 	var lastSubstantialDraft string
+	var lastDraftTools []string
 	loopGuard := NewToolLoopGuard(ag.EnableLoopGuard)
 	sessionTrusted := e.loadSessionTrustedTools(ctx, req.SessionID)
 	// Merge workspace-level enterprise approval policy switches (system_settings.approval_policy)
@@ -1739,9 +1740,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 					outText = StripLeakedPseudoToolMarkup(outText)
 				}
 			}
-			if len([]rune(strings.TrimSpace(outText))) < 140 && len([]rune(lastSubstantialDraft)) > 150 {
-				outText = strings.TrimSpace(lastSubstantialDraft) + "\n\n" + strings.TrimSpace(outText)
-			}
+			outText = MergeSubstantialDraftIfNeeded(lastSubstantialDraft, outText, lastDraftTools)
 			// Guard against completely empty final model reply (WeKnora finalize_empty protection)
 			if strings.TrimSpace(outText) == "" {
 				outText = e.synthesizeFinalAnswer(cbCtx, lm, messages, step, "模型上一轮未返回正文，请基于已收集的上下文和工具证据完整回答用户问题。", emit)
@@ -1772,16 +1771,17 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 			return
 		}
 
-		if strings.TrimSpace(resp.Content) != "" {
-			if len([]rune(strings.TrimSpace(resp.Content))) > 150 {
-				lastSubstantialDraft = strings.TrimSpace(resp.Content)
-			}
-			emit(core.EventThinking, resp.Content, map[string]any{"step": step})
-		}
-
 		tcNames := make([]string, 0, len(resp.ToolCalls))
 		for _, tc := range resp.ToolCalls {
 			tcNames = append(tcNames, tc.Function.Name)
+		}
+		if strings.TrimSpace(resp.Content) != "" {
+			cleanDraft := strings.TrimSpace(StripLeakedPseudoToolMarkup(resp.Content))
+			if len([]rune(cleanDraft)) > 150 {
+				lastSubstantialDraft = cleanDraft
+				lastDraftTools = append([]string(nil), tcNames...)
+			}
+			emit(core.EventThinking, resp.Content, map[string]any{"step": step})
 		}
 		batchNeedsConfirm := false
 		for _, tc := range resp.ToolCalls {

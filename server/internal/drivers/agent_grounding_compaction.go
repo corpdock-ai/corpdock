@@ -450,3 +450,62 @@ func CompactUsedCitations(text string, citations []map[string]any) (string, []ma
 	}
 	return strings.Join(fencedParts, "```"), compacted
 }
+
+// isBookkeepingTailTool returns true for side-effect/persistence tools that models frequently invoke
+// alongside or right after drafting a complete final report, causing the subsequent turn to emit
+// only a brief confirmation ("Saved to memory / Wiki") instead of repeating the full deliverable.
+func isBookkeepingTailTool(name string) bool {
+	switch strings.TrimSpace(strings.ToLower(name)) {
+	case "memory_save", "memory_delete", "todo_write", "wiki_create_page", "wiki_update_page", "file_write":
+		return true
+	default:
+		return false
+	}
+}
+
+// MergeSubstantialDraftIfNeeded prevents a multi-step agent from silently dropping a full report
+// drafted alongside a tail tool call (e.g., memory_save / todo_write) when the final post-tool turn
+// only returns a brief confirmation wrap-up.
+func MergeSubstantialDraftIfNeeded(lastSubstantialDraft, finalOut string, lastDraftTools []string) string {
+	draft := strings.TrimSpace(lastSubstantialDraft)
+	out := strings.TrimSpace(finalOut)
+	draftRunes := []rune(draft)
+	outRunes := []rune(out)
+	if len(draftRunes) <= 150 {
+		return finalOut
+	}
+	if len(outRunes) == 0 {
+		return draft
+	}
+	// Never duplicate if finalOut already starts with or embeds the draft's opening snippet.
+	probeLen := 40
+	if len(draftRunes) < probeLen {
+		probeLen = len(draftRunes)
+	}
+	probe := strings.TrimSpace(string(draftRunes[:probeLen]))
+	if probe != "" && strings.Contains(out, probe) {
+		return finalOut
+	}
+
+	allBookkeeping := len(lastDraftTools) > 0
+	for _, tn := range lastDraftTools {
+		if !isBookkeepingTailTool(tn) {
+			allBookkeeping = false
+			break
+		}
+	}
+
+	shouldPrepend := false
+	switch {
+	case len(outRunes) < 140:
+		shouldPrepend = true
+	case allBookkeeping && len(outRunes) < 480 && len(draftRunes) >= len(outRunes)*2:
+		shouldPrepend = true
+	case len(draftRunes) >= 400 && len(outRunes) < 320 && len(draftRunes) >= len(outRunes)*3:
+		shouldPrepend = true
+	}
+	if !shouldPrepend {
+		return finalOut
+	}
+	return draft + "\n\n" + out
+}

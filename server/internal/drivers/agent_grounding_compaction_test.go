@@ -142,3 +142,34 @@ func TestCompactUsedCitations_FallbackWhenUncited(t *testing.T) {
 		t.Fatalf("expected uncited fallback to preserve all citations, got %q (%d)", out, len(kept))
 	}
 }
+
+func TestMergeSubstantialDraftIfNeeded(t *testing.T) {
+	longReport := strings.Repeat("这是完整的 2026 年度培训升级与预算分析报告正文内容，包含详细数据与来源引用。", 12) // ~450+ runes
+	wrap149 := "已将本轮升级要点存入长期记忆（id=mem-98c10910），下次会话会自动带入。如需我进一步① 生成 2026 升级立项方案（含预算分录与 8 周排期）、② 把本调研写入企业 Wiki 活文档留档，或 ③ 对研发实战营做一版「可验证任务集」评分门控设计，告诉我即可继续。"
+
+	// Case 1: memory_save tail tool followed by 149-rune confirmation -> MUST rescue full report!
+	merged := MergeSubstantialDraftIfNeeded(longReport, wrap149, []string{"memory_save"})
+	if !strings.Contains(merged, longReport) || !strings.Contains(merged, wrap149) {
+		t.Fatalf("expected substantial draft to be rescued before memory_save wrap-up, got len=%d", len([]rune(merged)))
+	}
+
+	// Case 2: non-bookkeeping tool followed by huge ratio drop (>=3x, <320 runes) -> rescues draft
+	merged2 := MergeSubstantialDraftIfNeeded(strings.Repeat(longReport, 2), wrap149, []string{"kb_search"})
+	if !strings.Contains(merged2, "2026 年度培训升级与预算分析报告") {
+		t.Fatalf("expected ratio guard to rescue long draft before short wrap-up")
+	}
+
+	// Case 3: finalOut already repeats the full report -> MUST NOT duplicate
+	alreadyFull := longReport + "\n\n补充完毕。"
+	notDup := MergeSubstantialDraftIfNeeded(longReport, alreadyFull, []string{"memory_save"})
+	if notDup != alreadyFull {
+		t.Fatalf("should NOT duplicate report when finalOut already contains it")
+	}
+
+	// Case 4: finalOut is a full independent rewrite (>=480 runes) -> MUST NOT prepend stale draft
+	fullRewrite := strings.Repeat("这是经过补充检索后重新撰写的全新完整报告，包含所有最新核验数据与财务指标。", 15)
+	keptRewrite := MergeSubstantialDraftIfNeeded(longReport, fullRewrite, []string{"memory_save"})
+	if keptRewrite != fullRewrite {
+		t.Fatalf("should preserve full rewrite without prepending old draft")
+	}
+}
