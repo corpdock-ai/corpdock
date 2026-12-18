@@ -166,7 +166,13 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [copilotOpen, setCopilotOpen] = useState(false)
-  const [jumpTarget, setJumpTarget] = useState<{ kbId?: string; agentId?: string; wikiPageId?: string } | null>(null)
+  const [jumpTarget, setJumpTarget] = useState<{
+    kbId?: string
+    docId?: string
+    highlightQuery?: string
+    agentId?: string
+    wikiPageId?: string
+  } | null>(null)
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0)
 
   const [agents, setAgents] = useState<AgentItem[]>([])
@@ -1277,6 +1283,8 @@ export default function App() {
                 departments={departments}
                 currentUserRole={currentUser?.role}
                 initialKbId={jumpTarget?.kbId}
+                initialDocId={jumpTarget?.docId}
+                initialHighlightQuery={jumpTarget?.highlightQuery}
                 onConsumedInitial={() => setJumpTarget(null)}
                 onReloadGlobal={loadGlobal}
               />
@@ -1547,7 +1555,9 @@ export default function App() {
               setActiveSidebarSessionId('')
               if (hit.kind === 'kb_doc') {
                 const kbId = String(hit.meta?.kb_id || '')
-                setJumpTarget(kbId ? { kbId } : null)
+                const docId = String(hit.meta?.doc_id || hit.id || '')
+                const highlightQuery = String(hit.meta?.query || '')
+                setJumpTarget(kbId ? { kbId, docId: docId || undefined, highlightQuery: highlightQuery || undefined } : null)
                 setNav('knowledge')
               } else if (hit.kind === 'agent') {
                 setJumpTarget({ agentId: hit.id })

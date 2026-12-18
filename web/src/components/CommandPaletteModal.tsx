@@ -206,7 +206,11 @@ export default function CommandPaletteModal({
               updated_at: '',
             })
           } else if (onJumpResource) {
-            onJumpResource({ kind: h.kind, id: h.id, meta: h.meta })
+            onJumpResource({
+              kind: h.kind,
+              id: h.id,
+              meta: { ...(h.meta || {}), query: kw, hint: h.hint },
+            })
           } else if (h.kind === 'kb_doc') {
             onNavigateDaily('knowledge')
           } else if (h.kind === 'wiki_page') {

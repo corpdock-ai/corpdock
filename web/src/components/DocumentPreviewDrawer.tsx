@@ -51,6 +51,7 @@ import RichMarkdown from './RichMarkdown'
 interface Props {
   kbId: string
   docId: string | null
+  highlightQuery?: string
   canManageDocs?: boolean
   onClose: () => void
   onOpenChunks?: () => void
@@ -61,6 +62,7 @@ interface Props {
 export default function DocumentPreviewDrawer({
   kbId,
   docId,
+  highlightQuery,
   canManageDocs = true,
   onClose,
   onOpenChunks,
@@ -95,7 +97,56 @@ export default function DocumentPreviewDrawer({
   const [autoTagging, setAutoTagging] = useState(false)
   const [refreshingUrl, setRefreshingUrl] = useState(false)
   const [activeHeadingIdx, setActiveHeadingIdx] = useState<number | null>(null)
+  const [activeHighlight, setActiveHighlight] = useState('')
+  const [highlightFound, setHighlightFound] = useState(false)
   const readerScrollRef = useRef<HTMLDivElement>(null)
+
+  const locateHighlightPassage = (queryText: string) => {
+    const container = readerScrollRef.current
+    const needleRaw = queryText.trim()
+    if (!container || !needleRaw) {
+      setHighlightFound(false)
+      return
+    }
+    container.querySelectorAll('[data-jump-highlight="true"]').forEach((el) => {
+      el.removeAttribute('data-jump-highlight')
+      el.classList.remove('bg-amber-100/80', 'ring-2', 'ring-amber-400/70', 'rounded-md', 'px-2', 'py-1')
+    })
+    const needle = needleRaw.toLowerCase()
+    const tokens = needle.split(/\s+/).filter((t) => t.length >= 2)
+    const blocks = Array.from(container.querySelectorAll('p, li, h1, h2, h3, h4, td, blockquote, pre'))
+    let matched: Element | null =
+      blocks.find((el) => (el.textContent || '').toLowerCase().includes(needle)) || null
+    if (!matched && tokens.length > 0) {
+      let bestScore = 0
+      for (const el of blocks) {
+        const txt = (el.textContent || '').toLowerCase()
+        const score = tokens.reduce((acc, tok) => (txt.includes(tok) ? acc + tok.length : acc), 0)
+        if (score > bestScore) {
+          bestScore = score
+          matched = el
+        }
+      }
+    }
+    if (matched) {
+      matched.setAttribute('data-jump-highlight', 'true')
+      matched.classList.add('bg-amber-100/80', 'ring-2', 'ring-amber-400/70', 'rounded-md', 'px-2', 'py-1')
+      matched.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      setHighlightFound(true)
+    } else {
+      setHighlightFound(false)
+    }
+  }
+
+  useEffect(() => {
+    setActiveHighlight((highlightQuery || '').trim())
+  }, [highlightQuery, docId])
+
+  useEffect(() => {
+    if (!doc || tab !== 'markdown' || !activeHighlight) return
+    const timer = window.setTimeout(() => locateHighlightPassage(activeHighlight), 120)
+    return () => window.clearTimeout(timer)
+  }, [doc, tab, activeHighlight])
 
   useEffect(() => {
     if (!docId) {
@@ -1148,6 +1199,22 @@ export default function DocumentPreviewDrawer({
 
             {/* Right Rendered Markdown / Inline Quick Editor */}
             <div ref={readerScrollRef} className="flex-1 overflow-y-auto p-6">
+              {activeHighlight && (
+                <div className="mb-4 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/90 px-3.5 py-2 text-xs text-amber-900">
+                  <span className="truncate">
+                    {highlightFound ? '已定位并高亮匹配段落：' : '正在匹配关键词：'}
+                    <strong data-i18n-ignore="true">「{activeHighlight}」</strong>
+                  </span>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button size="small" onClick={() => locateHighlightPassage(activeHighlight)}>
+                      重新定位
+                    </Button>
+                    <Button size="small" type="text" onClick={() => setActiveHighlight('')}>
+                      清除
+                    </Button>
+                  </div>
+                </div>
+              )}
               {editNotice && (
                 <Alert
                   type="success"

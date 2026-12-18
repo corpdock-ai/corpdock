@@ -107,6 +107,8 @@ interface Props {
   departments: DepartmentItem[]
   currentUserRole?: string
   initialKbId?: string
+  initialDocId?: string
+  initialHighlightQuery?: string
   onConsumedInitial?: () => void
   onReloadGlobal?: () => void
 }
@@ -127,6 +129,8 @@ export default function KnowledgePage({
   departments,
   currentUserRole,
   initialKbId,
+  initialDocId,
+  initialHighlightQuery,
   onConsumedInitial,
   onReloadGlobal,
 }: Props) {
@@ -176,12 +180,18 @@ export default function KnowledgePage({
   const [gapCount, setGapCount] = useState(0)
   const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
 
+  const [pendingJumpDoc, setPendingJumpDoc] = useState<{ kbId: string; docId: string; query?: string } | null>(null)
+  const [previewHighlightQuery, setPreviewHighlightQuery] = useState<string>('')
+
   useEffect(() => {
     if (initialKbId && kbs.some((k) => k.id === initialKbId)) {
       setSelectedKbId(initialKbId)
+      if (initialDocId) {
+        setPendingJumpDoc({ kbId: initialKbId, docId: initialDocId, query: initialHighlightQuery })
+      }
       onConsumedInitial?.()
     }
-  }, [initialKbId, kbs])
+  }, [initialKbId, initialDocId, initialHighlightQuery, kbs])
 
   useEffect(() => {
     if (!isAdmin) return
@@ -222,6 +232,16 @@ export default function KnowledgePage({
 
   // Detail: Documents, Batch Upload Queue, Drag-Drop, Filters & Batch Ops
   const [docs, setDocs] = useState<KBDocItem[]>([])
+
+  useEffect(() => {
+    if (!pendingJumpDoc || selectedKbId !== pendingJumpDoc.kbId) return
+    const targetDoc = docs.find((d) => d.id === pendingJumpDoc.docId)
+    if (targetDoc) {
+      setPreviewHighlightQuery(pendingJumpDoc.query || '')
+      setPreviewDoc(targetDoc)
+      setPendingJumpDoc(null)
+    }
+  }, [pendingJumpDoc, selectedKbId, docs])
   const [uploadingFile, setUploadingFile] = useState(false)
   const [dragOverDocs, setDragOverDocs] = useState(false)
   const [docSearch, setDocSearch] = useState('')
@@ -3774,8 +3794,12 @@ export default function KnowledgePage({
             <DocumentPreviewDrawer
               kbId={previewDoc.kb_id || selectedKB.id}
               docId={previewDoc.id}
+              highlightQuery={previewHighlightQuery}
               canManageDocs={isAdmin}
-              onClose={() => setPreviewDoc(null)}
+              onClose={() => {
+                setPreviewDoc(null)
+                setPreviewHighlightQuery('')
+              }}
               onUpdated={() => {
                 loadDocs(selectedKB.id)
                 refreshKBs()

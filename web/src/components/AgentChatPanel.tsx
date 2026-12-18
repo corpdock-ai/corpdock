@@ -47,6 +47,8 @@ import {
   ListTodo,
   Loader2,
   Maximize2,
+  Mic,
+  MicOff,
   Pin,
   Network,
   PanelRight,
@@ -108,6 +110,13 @@ import {
 } from '../lib/agentRuntime'
 import { compactUsedCitations, groupCitationsByDocument } from '../lib/citations'
 import { confirmAction } from '../lib/confirmDialog'
+import {
+  VoiceRecognitionInstance,
+  appendDictatedText,
+  getSpeechRecognitionCtor,
+  isVoiceDictationSupported,
+  resolveSpeechLang,
+} from '../lib/voiceInput'
 
 interface Props {
   agent?: AgentItem
@@ -1433,7 +1442,81 @@ export default function AgentChatPanel({
   // Citation Drawer, Feedback, Save-to-KB modal
   const [activeCitations, setActiveCitations] = useState<{ list: CitationItem[]; selectedIdx: number } | null>(null)
   const citationCardRefs = useRef<Record<number, HTMLDivElement | null>>({})
-  const [citationDocReader, setCitationDocReader] = useState<{ kbId: string; docId: string } | null>(null)
+  const [citationDocReader, setCitationDocReader] = useState<{ kbId: string; docId: string; highlight?: string } | null>(null)
+  const [voiceListening, setVoiceListening] = useState(false)
+  const [voiceInterim, setVoiceInterim] = useState('')
+  const voiceRecRef = useRef<VoiceRecognitionInstance | null>(null)
+  const voicePressStartRef = useRef<number>(0)
+  const voiceSupported = isVoiceDictationSupported()
+
+  const stopVoiceDictation = () => {
+    try {
+      voiceRecRef.current?.stop()
+    } catch {
+      // ignore
+    }
+    voiceRecRef.current = null
+    setVoiceListening(false)
+    setVoiceInterim('')
+  }
+
+  const startVoiceDictation = () => {
+    const Ctor = getSpeechRecognitionCtor()
+    if (!Ctor) {
+      showToast('当前浏览器不支持原生语音听写（建议使用 Chrome / Edge）')
+      return
+    }
+    stopVoiceDictation()
+    try {
+      const rec = new Ctor()
+      rec.lang = resolveSpeechLang(document.documentElement.lang)
+      rec.continuous = true
+      rec.interimResults = true
+      rec.onresult = (ev: any) => {
+        let finalSeg = ''
+        let interimSeg = ''
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          const transcript = String(ev.results[i]?.[0]?.transcript || '')
+          if (ev.results[i]?.isFinal) {
+            finalSeg += transcript
+          } else {
+            interimSeg += transcript
+          }
+        }
+        if (finalSeg.trim()) {
+          setPrompt((prev) => appendDictatedText(prev, finalSeg))
+        }
+        setVoiceInterim(interimSeg)
+      }
+      rec.onerror = (ev: any) => {
+        const code = String(ev?.error || '')
+        if (code === 'not-allowed' || code === 'service-not-allowed') {
+          showToast('麦克风权限被拒绝，请在浏览器地址栏允许麦克风访问')
+        }
+        setVoiceListening(false)
+        setVoiceInterim('')
+      }
+      rec.onend = () => {
+        setVoiceListening(false)
+        setVoiceInterim('')
+        voiceRecRef.current = null
+      }
+      voiceRecRef.current = rec
+      setVoiceListening(true)
+      rec.start()
+    } catch {
+      setVoiceListening(false)
+      showToast('无法启动语音听写，请检查麦克风设备')
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      try {
+        voiceRecRef.current?.abort()
+      } catch {}
+    }
+  }, [])
 
   // Smooth-scroll the right-side reference drawer straight to the clicked citation card
   useEffect(() => {
@@ -3468,11 +3551,12 @@ export default function AgentChatPanel({
                             const headings = Array.from(
                               new Set(g.items.map((it) => it.heading_path?.trim()).filter(Boolean) as string[]),
                             )
+                            const sourceKbName = g.items.find((it) => it.kb_name?.trim())?.kb_name?.trim() || ''
                             const tooltipText = singleItem
                               ? singleItem.content
-                                ? `${singleItem.title}${singleItem.heading_path ? ` · ${singleItem.heading_path}` : ''}\n${singleItem.content.replace(/\s+/g, ' ').slice(0, 110)}${singleItem.content.length > 110 ? '…' : ''}`
-                                : `查看原文：${singleItem.title}`
-                              : `${g.title}（${g.indices.map((n) => `[${n}]`).join(' ')}）${headings.length > 0 ? `\n${headings.slice(0, 3).join(' · ')}` : ''}`
+                                ? `${singleItem.title}${sourceKbName ? ` · 知识库：${sourceKbName}` : ''}${singleItem.heading_path ? ` · ${singleItem.heading_path}` : ''}\n${singleItem.content.replace(/\s+/g, ' ').slice(0, 110)}${singleItem.content.length > 110 ? '…' : ''}`
+                                : `查看原文：${singleItem.title}${sourceKbName ? `（${sourceKbName}）` : ''}`
+                              : `${g.title}${sourceKbName ? ` · 知识库：${sourceKbName}` : ''}（${g.indices.map((n) => `[${n}]`).join(' ')}）${headings.length > 0 ? `\n${headings.slice(0, 3).join(' · ')}` : ''}`
                             return (
                               <button
                                 key={g.key}
@@ -3496,7 +3580,15 @@ export default function AgentChatPanel({
                                     className={`h-3 w-3 shrink-0 ${isGroupActive ? 'text-[#0B7A56]' : 'text-[#71717A]'}`}
                                   />
                                 )}
-                                <span className="max-w-[180px] truncate">{g.title}</span>
+                                <span data-i18n-ignore="true" className="max-w-[160px] truncate">{g.title}</span>
+                                {sourceKbName && (
+                                  <span
+                                    data-i18n-ignore="true"
+                                    className="max-w-[96px] truncate rounded bg-white/80 px-1.5 py-0 text-[10px] font-medium text-[#0B7A56]"
+                                  >
+                                    {sourceKbName}
+                                  </span>
+                                )}
                                 {g.items.length > 1 && (
                                   <span
                                     className={`rounded-full px-1.5 py-0 text-[10px] font-medium ${
@@ -4850,6 +4942,34 @@ export default function AgentChatPanel({
                           {thinkingEffort === 'high' ? '深度思考' : thinkingEffort === 'low' ? '快速作答' : '自动思考'}
                         </span>
                       </button>
+                      {voiceSupported && (
+                        <button
+                          type="button"
+                          onPointerDown={() => {
+                            if (!voiceListening) {
+                              voicePressStartRef.current = Date.now()
+                              startVoiceDictation()
+                            } else {
+                              voicePressStartRef.current = 0
+                              stopVoiceDictation()
+                            }
+                          }}
+                          onPointerUp={() => {
+                            if (voiceListening && voicePressStartRef.current > 0 && Date.now() - voicePressStartRef.current >= 400) {
+                              stopVoiceDictation()
+                            }
+                          }}
+                          title={voiceListening ? '正在听写（松开或点击停止，文字将保留在输入框供编辑）' : '语音输入（点击切换或长按说话，转文字后可编辑再发送）'}
+                          className={`inline-flex h-7 items-center gap-1 rounded-lg px-2 transition ${
+                            voiceListening
+                              ? 'bg-red-50 font-medium text-red-600 ring-1 ring-red-200'
+                              : 'text-[#52525B] hover:bg-black/[0.04] hover:text-[#18181B]'
+                          }`}
+                        >
+                          {voiceListening ? <MicOff className="h-3.5 w-3.5 animate-pulse" /> : <Mic className="h-3.5 w-3.5" />}
+                          <span>{voiceListening ? (voiceInterim ? `听写中: ${voiceInterim.slice(0, 12)}` : '停止听写') : '语音'}</span>
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -5073,7 +5193,11 @@ export default function AgentChatPanel({
                       icon={<Eye className="h-3 w-3" />}
                       onClick={(e) => {
                         e.stopPropagation()
-                        setCitationDocReader({ kbId: c.kb_id, docId: c.document_id })
+                        setCitationDocReader({
+                          kbId: c.kb_id,
+                          docId: c.document_id,
+                          highlight: (c.heading_path || c.content || '').replace(/\s+/g, ' ').trim().slice(0, 36),
+                        })
                       }}
                     >
                       查看原文
@@ -5318,6 +5442,7 @@ export default function AgentChatPanel({
       <DocumentPreviewDrawer
         kbId={citationDocReader?.kbId || ''}
         docId={citationDocReader?.docId || null}
+        highlightQuery={citationDocReader?.highlight}
         onClose={() => setCitationDocReader(null)}
       />
     </div>
