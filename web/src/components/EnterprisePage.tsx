@@ -2127,7 +2127,15 @@ export default function EnterprisePage({ section, agents, departments, onReloadG
                                       </div>
 
                                       <div className="flex flex-wrap items-center gap-2 pt-1">
-                                        <Button size="small" type="primary" ghost icon={<ExportOutlined />} href={previewUrl} target="_blank">
+                                        <Button
+                                          size="small"
+                                          type="primary"
+                                          ghost
+                                          icon={<ExportOutlined />}
+                                          href={previewUrl}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                        >
                                           独立窗口实测
                                         </Button>
                                         <Button size="small" icon={<CodeOutlined />} onClick={() => setCodePreviewChannel(ec)}>

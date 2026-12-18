@@ -1659,9 +1659,15 @@ export default function AgentsWorkbench({
                       rows={6}
                       value={editPrompt}
                       onChange={(e) => setEditPrompt(e.target.value)}
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                          e.preventDefault()
+                          handleSaveConfig()
+                        }
+                      }}
                     />
                     <div className="mt-1 text-[11px] text-[#8F959E]">
-                      定义 Agent 的角色、行为规范、引用约束与产物输出路径（<code>/workspace/outputs/</code>）
+                      定义 Agent 的角色、行为规范、引用约束与产物输出路径（<code>/workspace/outputs/</code> · 支持 <code>⌘S</code> 快捷保存）
                     </div>
                   </div>
                   <div>

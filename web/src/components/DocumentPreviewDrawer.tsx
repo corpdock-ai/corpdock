@@ -1316,6 +1316,13 @@ export default function DocumentPreviewDrawer({
                     aria-label="在线编辑文档 Markdown 正文"
                     value={editDraft}
                     onChange={(e) => setEditDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                        e.preventDefault()
+                        const saveBtn = readerScrollRef.current?.querySelector('button.ant-btn-primary') as HTMLButtonElement | null
+                        if (saveBtn && !saveBtn.disabled) saveBtn.click()
+                      }
+                    }}
                     rows={22}
                     className="flex-1 font-mono text-xs leading-relaxed"
                   />
