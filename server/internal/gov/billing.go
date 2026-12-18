@@ -13,6 +13,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/crypto"
 	"github.com/corpdock-ai/corpdock/server/internal/db"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 var (
@@ -240,23 +241,27 @@ func (b *BillingEngine) SettleUsage(ctx context.Context, u UsageSettlement) (Set
 	defer tx.Rollback(ctx)
 
 	var balanceAfter, lowAlert float64
-	_ = tx.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		UPDATE enterprise_wallets
 		SET balance_credits = GREATEST(0, balance_credits - $1),
 		    total_consumed_credits = total_consumed_credits + $1,
 		    updated_at = NOW()
 		WHERE id = 'wallet-default'
 		RETURNING balance_credits, low_balance_alert
-	`, credits).Scan(&balanceAfter, &lowAlert)
+	`, credits).Scan(&balanceAfter, &lowAlert); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return SettledCost{CostUSD: costUSD, CostCredits: credits}, fmt.Errorf("update enterprise wallet: %w", err)
+	}
 
 	var userName string
 	var userMonthly, userNewUsed float64
-	if u.UserID != "" {
-		_ = tx.QueryRow(ctx, `
+	if u.UserID != "" && !strings.HasPrefix(strings.TrimSpace(u.UserID), "embed-guest:") {
+		if err := tx.QueryRow(ctx, `
 			UPDATE users SET used_budget_usd = used_budget_usd + $2
 			WHERE id=$1
 			RETURNING display_name, monthly_budget_usd, used_budget_usd
-		`, u.UserID, costUSD).Scan(&userName, &userMonthly, &userNewUsed)
+		`, u.UserID, costUSD).Scan(&userName, &userMonthly, &userNewUsed); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return SettledCost{CostUSD: costUSD, CostCredits: credits}, fmt.Errorf("update user budget: %w", err)
+		}
 	}
 
 	note := fmt.Sprintf("模型 %s 消耗 (%d in / %d out tokens)", u.ModelID, u.PromptTokens, u.CompletionTokens)

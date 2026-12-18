@@ -45,22 +45,35 @@ func (s *AutomationScheduler) Start(ctx context.Context) {
 		return
 	}
 	_ = s.Reload(ctx)
-	s.c.Start()
 }
 
 func (s *AutomationScheduler) Stop() {
-	if s != nil && s.c != nil {
-		s.c.Stop()
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	c := s.c
+	s.c = nil
+	s.mu.Unlock()
+	if c != nil {
+		c.Stop()
 	}
 }
 
 func (s *AutomationScheduler) Reload(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.c != nil {
-		s.c.Stop()
+	if s == nil {
+		return nil
 	}
-	s.c = cron.New()
+	if s.store == nil || s.store.Pool == nil {
+		s.mu.Lock()
+		if s.c != nil {
+			s.c.Stop()
+		}
+		s.c = cron.New()
+		s.c.Start()
+		s.mu.Unlock()
+		return nil
+	}
 
 	rows, err := s.store.Pool.Query(ctx, `
 		SELECT id, COALESCE(agent_id,'agent-analyst'), cron_expr, prompt
@@ -71,28 +84,62 @@ func (s *AutomationScheduler) Reload(ctx context.Context) error {
 	}
 	defer rows.Close()
 
-	count := 0
-	for rows.Next() {
-		var id, aid, expr, prompt string
-		if rows.Scan(&id, &aid, &expr, &prompt) != nil {
-			continue
-		}
-		taskID, agentID, taskPrompt := id, aid, prompt
-		if entryID, err := s.c.AddFunc(expr, func() {
-			s.RunTaskBackgroundWithTrigger(taskID, agentID, taskPrompt, "cron")
-		}); err != nil {
-			log.Printf("[Scheduler] invalid cron %q for task %s: %v", expr, taskID, err)
-			continue
-		} else {
-			entry := s.c.Entry(entryID)
-			if !entry.Next.IsZero() {
-				_, _ = s.store.Pool.Exec(ctx, `UPDATE automation_tasks SET next_run_at=$2 WHERE id=$1`, taskID, entry.Next)
-			}
-		}
-		count++
+	type taskSpec struct {
+		id, agentID, expr, prompt string
 	}
-	s.c.Start()
-	log.Printf("[Scheduler] loaded %d enabled cron automation tasks", count)
+	var specs []taskSpec
+	for rows.Next() {
+		var sp taskSpec
+		if rows.Scan(&sp.id, &sp.agentID, &sp.expr, &sp.prompt) == nil {
+			specs = append(specs, sp)
+		}
+	}
+
+	nextCron := cron.New()
+	type scheduledEntry struct {
+		taskID  string
+		entryID cron.EntryID
+	}
+	var added []scheduledEntry
+	for _, sp := range specs {
+		taskID, agentID, taskPrompt := sp.id, sp.agentID, sp.prompt
+		entryID, addErr := nextCron.AddFunc(sp.expr, func() {
+			s.RunTaskBackgroundWithTrigger(taskID, agentID, taskPrompt, "cron")
+		})
+		if addErr != nil {
+			log.Printf("[Scheduler] invalid cron %q for task %s: %v", sp.expr, taskID, addErr)
+			continue
+		}
+		added = append(added, scheduledEntry{taskID: taskID, entryID: entryID})
+	}
+
+	// Start the cron instance BEFORE reading entry.Next so robfig/cron computes valid next-run timestamps,
+	// and swap s.c under s.mu to eliminate all data races with Start/Stop/Reload.
+	nextCron.Start()
+	type nextUpdate struct {
+		taskID  string
+		nextRun time.Time
+	}
+	updates := make([]nextUpdate, 0, len(added))
+	for _, item := range added {
+		entry := nextCron.Entry(item.entryID)
+		if !entry.Next.IsZero() {
+			updates = append(updates, nextUpdate{taskID: item.taskID, nextRun: entry.Next})
+		}
+	}
+
+	s.mu.Lock()
+	oldCron := s.c
+	s.c = nextCron
+	s.mu.Unlock()
+	if oldCron != nil {
+		oldCron.Stop()
+	}
+
+	for _, u := range updates {
+		_, _ = s.store.Pool.Exec(ctx, `UPDATE automation_tasks SET next_run_at=$2 WHERE id=$1`, u.taskID, u.nextRun)
+	}
+	log.Printf("[Scheduler] loaded %d enabled cron automation tasks", len(added))
 	return nil
 }
 

@@ -242,12 +242,14 @@ func (d *DockerSandbox) Exec(ctx context.Context, runtimeID string, cmd []string
 	}
 	defer attach.Close()
 
-	// Unblock stdcopy.StdCopy immediately if execCtx times out or is canceled so no goroutine leaks.
+	// Unblock stdcopy.StdCopy immediately if execCtx times out or is canceled so no goroutine leaks,
+	// AND terminate the timed-out process inside the container so runaway jobs do not leak CPU/RAM.
 	copyDone := make(chan struct{})
 	go func() {
 		select {
 		case <-execCtx.Done():
 			attach.Close()
+			d.killExecProcess(runtimeID, execResp.ID)
 		case <-copyDone:
 		}
 	}()
@@ -258,6 +260,7 @@ func (d *DockerSandbox) Exec(ctx context.Context, runtimeID string, cmd []string
 	close(copyDone)
 	if copyErr != nil {
 		if execCtx.Err() != nil {
+			d.killExecProcess(runtimeID, execResp.ID)
 			return core.ExecResult{
 				ExitCode: -1,
 				Stdout:   stdout.String(),
@@ -277,6 +280,44 @@ func (d *DockerSandbox) Exec(ctx context.Context, runtimeID string, cmd []string
 		Stdout:   stdout.String(),
 		Stderr:   stderr.String(),
 	}, nil
+}
+
+// buildSandboxKillCmd constructs a POSIX shell command that terminates the target process and its
+// process group inside the container (TERM first, then KILL), avoiding PID 1 (container init).
+func buildSandboxKillCmd(pid int) []string {
+	if pid <= 1 {
+		return nil
+	}
+	script := fmt.Sprintf(
+		"kill -TERM -%d %d 2>/dev/null || kill -TERM %d 2>/dev/null || true; sleep 0.2; kill -KILL -%d %d 2>/dev/null || kill -KILL %d 2>/dev/null || true",
+		pid, pid, pid, pid, pid, pid,
+	)
+	return []string{"sh", "-c", script}
+}
+
+// killExecProcess inspects a timed-out/canceled exec instance and terminates its running process
+// inside the sandbox container using a fresh short-lived context.
+func (d *DockerSandbox) killExecProcess(runtimeID, execID string) {
+	if d == nil || d.cli == nil || runtimeID == "" || execID == "" {
+		return
+	}
+	killCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	insp, err := d.cli.ContainerExecInspect(killCtx, execID)
+	if err != nil || !insp.Running || insp.Pid <= 1 {
+		return
+	}
+	killCmd := buildSandboxKillCmd(insp.Pid)
+	if len(killCmd) == 0 {
+		return
+	}
+	kResp, err := d.cli.ContainerExecCreate(killCtx, runtimeID, container.ExecOptions{
+		Cmd: killCmd,
+	})
+	if err != nil {
+		return
+	}
+	_ = d.cli.ContainerExecStart(killCtx, kResp.ID, container.ExecStartOptions{})
 }
 
 // SweepIdle removes managed sandbox containers that have been idle longer than maxIdle
