@@ -126,10 +126,15 @@ func parseFeishuWebhook(raw []byte) (*IMIncomingMessage, error) {
 				approved = true
 			}
 			extUID := firstNonEmptyStr(body.Event.Operator.OpenID, body.Event.Operator.UserID, body.OpenID)
+			msgID := firstNonEmptyStr(body.Header.EventID, body.Event.Message.MessageID)
+			if msgID == "" {
+				msgID = fmt.Sprintf("card:feishu:%s:%t:%s", aid, approved, extUID)
+			}
 			return &IMIncomingMessage{
 				Platform:       "feishu",
 				EventType:      "card.action.trigger",
 				ExternalUserID: extUID,
+				MessageID:      msgID,
 				IsCardAction:   true,
 				ApprovalID:     aid,
 				Approved:       approved,
@@ -181,11 +186,16 @@ func parseDingTalkWebhook(raw []byte) (*IMIncomingMessage, error) {
 	extUID := firstNonEmptyStr(body.SenderStaffID, body.SenderID)
 	if body.ApprovalID != "" {
 		approved := body.Approved || strings.EqualFold(body.ActionKey, "approve")
+		msgID := strings.TrimSpace(body.MsgID)
+		if msgID == "" {
+			msgID = fmt.Sprintf("card:dingtalk:%s:%t:%s", body.ApprovalID, approved, extUID)
+		}
 		return &IMIncomingMessage{
 			Platform:       "dingtalk",
 			EventType:      "card.callback",
 			ExternalUserID: extUID,
 			ChatID:         firstNonEmptyStr(body.ConversationID, "cid_dingtalk"),
+			MessageID:      msgID,
 			IsCardAction:   true,
 			ApprovalID:     body.ApprovalID,
 			Approved:       approved,
@@ -225,10 +235,15 @@ func parseWeComWebhook(raw []byte) (*IMIncomingMessage, error) {
 		if x.Event == "template_card_event" && (strings.HasPrefix(x.EventKey, "approve:") || strings.HasPrefix(x.EventKey, "reject:")) {
 			approved := strings.HasPrefix(x.EventKey, "approve:")
 			aid := strings.TrimPrefix(strings.TrimPrefix(x.EventKey, "approve:"), "reject:")
+			msgID := firstNonEmptyStr(x.MsgID, x.TaskID)
+			if msgID == "" {
+				msgID = fmt.Sprintf("card:wecom:%s:%t:%s", aid, approved, x.FromUserName)
+			}
 			return &IMIncomingMessage{
 				Platform:       "wecom",
 				EventType:      "template_card_event",
 				ExternalUserID: x.FromUserName,
+				MessageID:      msgID,
 				IsCardAction:   true,
 				ApprovalID:     aid,
 				Approved:       approved,
@@ -277,10 +292,15 @@ func parseWeComWebhook(raw []byte) (*IMIncomingMessage, error) {
 			approved = strings.HasPrefix(body.EventKey, "approve:")
 			aid = strings.TrimPrefix(strings.TrimPrefix(body.EventKey, "approve:"), "reject:")
 		}
+		msgID := strings.TrimSpace(body.MsgID)
+		if msgID == "" {
+			msgID = fmt.Sprintf("card:wecom:%s:%t:%s", aid, approved, extUID)
+		}
 		return &IMIncomingMessage{
 			Platform:       "wecom",
 			EventType:      "template_card_event",
 			ExternalUserID: extUID,
+			MessageID:      msgID,
 			IsCardAction:   true,
 			ApprovalID:     aid,
 			Approved:       approved,

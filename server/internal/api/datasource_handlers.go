@@ -11,32 +11,129 @@ import (
 
 	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+func isCloudMetadataHost(host string) bool {
+	switch host {
+	case "169.254.169.254", "100.100.100.200", "fd00:ec2::254", "metadata.google.internal", "metadata.azure.internal":
+		return true
+	}
+	return false
+}
+
+func isPlatformInternalHost(host string) bool {
+	if strings.HasPrefix(host, "/") {
+		return true
+	}
+	switch host {
+	case "postgres", "corpdock-postgres", "rustfs", "corpdock-rustfs",
+		"docreader", "corpdock-docreader", "searxng", "corpdock-searxng",
+		"localhost", "127.0.0.1", "::1", "0.0.0.0", "host.docker.internal":
+		return true
+	}
+	return false
+}
+
+func extractAllDSNHosts(trimmed string) ([]string, error) {
+	seen := map[string]bool{}
+	var hosts []string
+	addHost := func(raw string) {
+		for _, part := range strings.Split(raw, ",") {
+			h := strings.TrimRight(strings.ToLower(strings.Trim(strings.TrimSpace(part), "'\"[]")), ".")
+			if h != "" && !seen[h] {
+				seen[h] = true
+				hosts = append(hosts, h)
+			}
+		}
+	}
+	// Primary authoritative parse using the exact pgconn parser that pgx.Connect executes!
+	// This catches ?host=, ?hostaddr=, comma-separated multi-host URLs, and keyword=value DSNs.
+	cfg, err := pgconn.ParseConfig(trimmed)
+	if err != nil {
+		return nil, fmt.Errorf("无效的 PostgreSQL DSN 格式: %w", err)
+	}
+	if cfg.Host != "" {
+		addHost(cfg.Host)
+	}
+	for _, fb := range cfg.Fallbacks {
+		if fb != nil && fb.Host != "" {
+			addHost(fb.Host)
+		}
+	}
+	// Defense-in-depth: also inspect URL query params & host authority directly.
+	if u, uErr := url.Parse(trimmed); uErr == nil {
+		if u.Hostname() != "" {
+			addHost(u.Hostname())
+		}
+		q := u.Query()
+		for _, k := range []string{"host", "hostaddr"} {
+			for _, v := range q[k] {
+				addHost(v)
+			}
+		}
+	}
+	return hosts, nil
+}
 
 func validateDataSourceDSN(rawDSN string, isSuperAdmin bool) error {
 	trimmed := strings.TrimSpace(rawDSN)
 	if trimmed == "" {
 		return fmt.Errorf("DSN 不能为空")
 	}
-	host := ""
-	if u, err := url.Parse(trimmed); err == nil && u.Hostname() != "" {
-		host = strings.TrimRight(strings.ToLower(strings.TrimSpace(u.Hostname())), ".")
-	} else {
-		// Keyword/value Postgres DSN (e.g. "host=postgres port=5432 ...")
-		for _, tok := range strings.Fields(trimmed) {
-			if strings.HasPrefix(strings.ToLower(tok), "host=") {
-				host = strings.TrimRight(strings.ToLower(strings.Trim(tok[5:], "'\"")), ".")
-				break
-			}
+	hosts, err := extractAllDSNHosts(trimmed)
+	if err != nil {
+		return err
+	}
+	for _, host := range hosts {
+		if isCloudMetadataHost(host) {
+			return fmt.Errorf("安全拦截：数据源 DSN 禁止指向云厂商元数据地址 %q", host)
+		}
+		if !isSuperAdmin && isPlatformInternalHost(host) {
+			return fmt.Errorf("安全拦截：仅企业超级管理员可连接平台内部或本机数据库主机 %q，部门主管请连接外部业务数据库", host)
 		}
 	}
-	if host == "169.254.169.254" || host == "100.100.100.200" || host == "metadata.google.internal" || host == "metadata.azure.internal" {
-		return fmt.Errorf("安全拦截：数据源 DSN 禁止指向云厂商元数据地址 %q", host)
-	}
-	if !isSuperAdmin && (host == "postgres" || host == "corpdock-postgres" || host == "rustfs" || host == "corpdock-rustfs") {
-		return fmt.Errorf("安全拦截：仅企业超级管理员可连接平台内部数据库主机 %q，部门主管请连接外部业务数据库", host)
-	}
 	return nil
+}
+
+func sanitizeDataSourceDeptScope(p RequestPrincipal, requested []string, allowEmptyPreserve bool) ([]string, error) {
+	cleaned := make([]string, 0, len(requested))
+	seen := map[string]bool{}
+	for _, d := range requested {
+		d = strings.TrimSpace(d)
+		if d != "" && !seen[d] {
+			seen[d] = true
+			cleaned = append(cleaned, d)
+		}
+	}
+	if p.IsSuperAdmin() {
+		if len(cleaned) == 0 {
+			if allowEmptyPreserve {
+				return nil, nil
+			}
+			return []string{"dept-root"}, nil
+		}
+		return cleaned, nil
+	}
+	ownDept := strings.TrimSpace(p.DepartmentID)
+	if ownDept == "" {
+		return nil, fmt.Errorf("当前账号未归属部门，无法创建或修改部门级数据源")
+	}
+	if len(cleaned) == 0 {
+		if allowEmptyPreserve {
+			return nil, nil
+		}
+		return []string{ownDept}, nil
+	}
+	for _, d := range cleaned {
+		if d == "dept-root" && ownDept != "dept-root" {
+			return nil, fmt.Errorf("权限拦截：部门主管不可将数据源公开至全公司（dept-root），仅限归属本部门 %q", ownDept)
+		}
+		if d != ownDept {
+			return nil, fmt.Errorf("权限拦截：部门主管仅可配置本部门 %q 的数据源权限，无权授权给 %q", ownDept, d)
+		}
+	}
+	return cleaned, nil
 }
 
 func (s *Server) canAccessDataSource(ctx context.Context, dsID string) (exists bool, allowed bool) {
@@ -49,6 +146,27 @@ func (s *Server) canAccessDataSource(ctx context.Context, dsID string) (exists b
 		return true, true
 	}
 	return true, canAccessSkillPrincipal(p, depts, nil)
+}
+
+func (s *Server) canManageDataSource(ctx context.Context, dsID string) (exists bool, allowed bool) {
+	p := PrincipalFromContext(ctx)
+	var depts []string
+	if err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(allowed_dept_ids,'{}') FROM sql_datasources WHERE id=$1`, dsID).Scan(&depts); err != nil {
+		return false, false
+	}
+	if p.IsSuperAdmin() {
+		return true, true
+	}
+	ownDept := strings.TrimSpace(p.DepartmentID)
+	if ownDept == "" || len(depts) == 0 {
+		return true, false
+	}
+	for _, d := range depts {
+		if d != ownDept {
+			return true, false
+		}
+	}
+	return true, true
 }
 
 func (s *Server) handleListDataSources(w http.ResponseWriter, r *http.Request) {
@@ -140,15 +258,18 @@ func (s *Server) handleCreateDataSource(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	scopedDepts, scopeErr := sanitizeDataSourceDeptScope(p, body.AllowedDeptIDs, false)
+	if scopeErr != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+		return
+	}
+	body.AllowedDeptIDs = scopedDepts
 	encDSN, err := s.vault.Encrypt(body.DSN)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "加密 DSN 失败: " + err.Error()})
 		return
 	}
 	masked := drivers.MaskDSN(body.DSN)
-	if len(body.AllowedDeptIDs) == 0 {
-		body.AllowedDeptIDs = []string{"dept-root"}
-	}
 	if body.MaxRows <= 0 || body.MaxRows > 200 {
 		body.MaxRows = 100
 	}
@@ -186,13 +307,13 @@ func (s *Server) handleUpdateDataSource(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := r.PathValue("id")
-	exists, allowed := s.canAccessDataSource(r.Context(), id)
+	exists, allowed := s.canManageDataSource(r.Context(), id)
 	if !exists {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
 		return
 	}
 	if !allowed {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改其他部门专属数据源"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权修改全公司或其他部门数据源"})
 		return
 	}
 	var body struct {
@@ -209,6 +330,12 @@ func (s *Server) handleUpdateDataSource(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
+	scopedDepts, scopeErr := sanitizeDataSourceDeptScope(p, body.AllowedDeptIDs, true)
+	if scopeErr != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": scopeErr.Error()})
+		return
+	}
+	body.AllowedDeptIDs = scopedDepts
 	var encDSN, masked string
 	if strings.TrimSpace(body.DSN) != "" {
 		if err := validateDataSourceDSN(body.DSN, p.IsSuperAdmin()); err != nil {
@@ -259,13 +386,13 @@ func (s *Server) handleDeleteDataSource(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := r.PathValue("id")
-	exists, allowed := s.canAccessDataSource(r.Context(), id)
+	exists, allowed := s.canManageDataSource(r.Context(), id)
 	if !exists {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "datasource not found"})
 		return
 	}
 	if !allowed {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除其他部门专属数据源"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权删除全公司或其他部门数据源"})
 		return
 	}
 	if _, err := s.store.Pool.Exec(r.Context(), `DELETE FROM sql_datasources WHERE id=$1`, id); err != nil {

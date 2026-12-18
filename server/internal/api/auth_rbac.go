@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -159,18 +160,68 @@ func (l *loginRateLimiter) Allow(clientIP string, maxAttempts int, window time.D
 	return true
 }
 
+func isTrustedProxyIP(ipStr string) bool {
+	ip := net.ParseIP(strings.TrimSpace(ipStr))
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
+		return true
+	}
+	if extra := strings.TrimSpace(os.Getenv("CORPDOCK_TRUSTED_PROXIES")); extra != "" {
+		for _, item := range strings.Split(extra, ",") {
+			item = strings.TrimSpace(item)
+			if item == "" {
+				continue
+			}
+			if strings.Contains(item, "/") {
+				if _, cidr, err := net.ParseCIDR(item); err == nil && cidr.Contains(ip) {
+					return true
+				}
+			} else if p := net.ParseIP(item); p != nil && p.Equal(ip) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func extractClientIP(r *http.Request) string {
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		return strings.TrimSpace(strings.Split(xff, ",")[0])
+	remoteRaw := strings.TrimSpace(r.RemoteAddr)
+	remoteHost := remoteRaw
+	if host, _, err := net.SplitHostPort(remoteRaw); err == nil && host != "" {
+		remoteHost = host
 	}
-	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-		return xri
+	// Only trust X-Forwarded-For / X-Real-IP when the immediate peer is a trusted reverse proxy
+	// (loopback / private Docker/LAN network / CORPDOCK_TRUSTED_PROXIES). Otherwise ignore spoofable headers.
+	if isTrustedProxyIP(remoteHost) {
+		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+			parts := strings.Split(xff, ",")
+			// Walk right-to-left and pick the first untrusted client IP so a client cannot spoof the leftmost entry.
+			for i := len(parts) - 1; i >= 0; i-- {
+				cand := strings.TrimSpace(parts[i])
+				if cand == "" {
+					continue
+				}
+				if ip := net.ParseIP(cand); ip != nil && !isTrustedProxyIP(cand) {
+					return cand
+				}
+			}
+			// All entries were private/trusted IPs: fall back to the leftmost valid IP.
+			for _, part := range parts {
+				cand := strings.TrimSpace(part)
+				if net.ParseIP(cand) != nil {
+					return cand
+				}
+			}
+		}
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+			if net.ParseIP(xri) != nil {
+				return xri
+			}
+		}
 	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
-		return host
-	}
-	return strings.TrimSpace(r.RemoteAddr)
+	return remoteHost
 }
 
 type principalCtxKey struct{}

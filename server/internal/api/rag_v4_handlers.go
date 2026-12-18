@@ -809,7 +809,7 @@ func (s *Server) handleTestRerank(w http.ResponseWriter, r *http.Request) {
 	}
 	key := strings.TrimSpace(body.APIKey)
 	// Never send saved enterprise secret to a different caller-supplied BaseURL (prevents credential exfiltration).
-	if key == "" && (reqURL == "" || strings.TrimRight(reqURL, "/") == strings.TrimRight(savedURL, "/")) {
+	if key == "" && sameServiceBaseURL(reqURL, savedURL) {
 		key, _ = s.vault.Decrypt(cfg.RerankAPIKeyEncrypted)
 	}
 	if key == "" {
@@ -830,10 +830,37 @@ func (s *Server) handleTestRerank(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
+	if len(res) == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok": false, "latency_ms": time.Since(start).Milliseconds(),
+			"error": "Rerank 服务返回空结果列表，请检查模型名称与接口协议是否兼容",
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": true, "latency_ms": time.Since(start).Milliseconds(),
 		"top_score": res[0].RerankScore, "message": fmt.Sprintf("Rerank 连通成功，首条相关分 %.3f", res[0].RerankScore),
 	})
+}
+
+func sameServiceBaseURL(reqURL, savedURL string) bool {
+	reqTrim := strings.TrimSpace(reqURL)
+	savedTrim := strings.TrimSpace(savedURL)
+	if savedTrim == "" {
+		return false
+	}
+	if reqTrim == "" {
+		return true
+	}
+	ru, err1 := url.Parse(reqTrim)
+	su, err2 := url.Parse(savedTrim)
+	if err1 != nil || err2 != nil {
+		return strings.TrimRight(reqTrim, "/") == strings.TrimRight(savedTrim, "/")
+	}
+	return strings.EqualFold(ru.Scheme, su.Scheme) &&
+		strings.EqualFold(ru.Host, su.Host) &&
+		strings.TrimRight(ru.Path, "/") == strings.TrimRight(su.Path, "/") &&
+		ru.RawQuery == su.RawQuery
 }
 
 func (s *Server) handleTestRAGFlow(w http.ResponseWriter, r *http.Request) {
@@ -853,7 +880,7 @@ func (s *Server) handleTestRAGFlow(w http.ResponseWriter, r *http.Request) {
 	}
 	key := strings.TrimSpace(body.APIKey)
 	// Never send saved enterprise secret to a different caller-supplied BaseURL.
-	if key == "" && (reqURL == "" || strings.TrimRight(reqURL, "/") == strings.TrimRight(savedURL, "/")) {
+	if key == "" && sameServiceBaseURL(reqURL, savedURL) {
 		key, _ = s.vault.Decrypt(cfg.RAGFlowAPIKeyEncrypted)
 	}
 	if key == "" {

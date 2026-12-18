@@ -48,10 +48,34 @@ func TestValidateReadOnlySQLSecurity(t *testing.T) {
 		{"copy_out", "COPY orders TO PROGRAM 'id'", nil},
 		{"table_not_whitelisted", "SELECT * FROM payroll_secrets", []string{"orders", "customers"}},
 		{"join_not_whitelisted", "SELECT * FROM orders o JOIN credentials c ON true", []string{"orders"}},
+		{"quoted_table_bypass", `SELECT * FROM "payroll_secrets"`, []string{"orders"}},
+		{"schema_quoted_table_bypass", `SELECT * FROM "public"."payroll_secrets"`, []string{"orders"}},
+		{"comma_join_bypass", "SELECT * FROM orders o, payroll_secrets p WHERE o.id = p.id", []string{"orders"}},
+		{"comma_join_quoted_bypass", `SELECT * FROM orders AS o, "payroll_secrets" AS p`, []string{"orders"}},
+		{"inline_comment_in_string_stacked", "SELECT '--'; DROP TABLE users", []string{"orders"}},
+		{"block_comment_in_string_stacked", "SELECT '/*'; DELETE FROM orders", []string{"orders"}},
+		{"unclosed_single_quote", "SELECT * FROM orders WHERE note = 'oops", []string{"orders"}},
+		{"unclosed_block_comment", "SELECT * FROM orders /* oops", []string{"orders"}},
+		{"quoted_pg_read_file", `SELECT "pg_read_file"('/etc/passwd') FROM orders`, []string{"orders"}},
 	}
 	for _, tc := range blockedCases {
 		if _, err := ValidateReadOnlySQL(tc.sql, tc.tables); err == nil {
 			t.Fatalf("expected case %q to be BLOCKED, but passed: %s", tc.name, tc.sql)
+		}
+	}
+
+	// 3. Legitimate SQL containing comment markers inside string literals or quoted whitelisted tables must PASS
+	edgeSafe := []struct {
+		sql    string
+		tables []string
+	}{
+		{"SELECT * FROM orders WHERE url = 'https://example.com/--test' AND note = 'a /* b */ c'", []string{"orders"}},
+		{`SELECT * FROM "public"."orders" o, "customers" c WHERE o.cid = c.id`, []string{"orders", "customers"}},
+		{"SELECT $$hello -- world; DROP TABLE x$$ AS msg FROM orders", []string{"orders"}},
+	}
+	for _, tc := range edgeSafe {
+		if _, err := ValidateReadOnlySQL(tc.sql, tc.tables); err != nil {
+			t.Fatalf("expected edge safe SQL to pass: %s\nerr=%v", tc.sql, err)
 		}
 	}
 }

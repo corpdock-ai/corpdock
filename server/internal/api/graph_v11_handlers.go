@@ -402,7 +402,7 @@ func (s *Server) handleTestLightRAG(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apiKey := strings.TrimSpace(body.APIKey)
-	if apiKey == "" && prev.LightRAGAPIKeyEnc != "" && (reqURL == "" || strings.TrimRight(reqURL, "/") == strings.TrimRight(savedURL, "/")) {
+	if apiKey == "" && prev.LightRAGAPIKeyEnc != "" && sameServiceBaseURL(reqURL, savedURL) {
 		apiKey, _ = s.vault.Decrypt(prev.LightRAGAPIKeyEnc)
 	}
 	start := time.Now()

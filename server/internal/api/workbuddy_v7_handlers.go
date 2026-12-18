@@ -1530,11 +1530,12 @@ func (s *Server) handleEmbedPublicChat(w http.ResponseWriter, r *http.Request) {
 		_, _ = s.store.Pool.Exec(r.Context(), `UPDATE embed_channels SET total_messages=total_messages+1 WHERE id=$1`, id)
 	}
 
-	// Strictly bound to channel's locked Agent — client cannot override agent_id, model, or kb_ids!
+	// Strictly bound to channel's locked Agent with a dedicated least-privilege anonymous principal
+	// (NEVER user-admin / super_admin; cannot access private dept KBs, personal MCP creds, or admin memories).
 	ch, err := s.registry.Agent.Run(r.Context(), core.RunRequest{
 		SessionID: body.SessionID,
 		AgentID:   agentID,
-		UserID:    "user-admin",
+		UserID:    "embed-guest:" + id,
 		Channel:   "embed:" + id,
 		Prompt:    body.Prompt,
 	})

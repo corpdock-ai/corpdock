@@ -1,8 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -15,6 +18,7 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/gov"
 	"github.com/corpdock-ai/corpdock/server/internal/security"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 type resolvedIMUser struct {
@@ -451,14 +455,74 @@ func verifyIMWebhookSignature(plat, secret string, r *http.Request, raw []byte) 
 			return false, "missing wecom msg_signature query parameter"
 		}
 		ts := r.URL.Query().Get("timestamp")
-		if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) ||
-			!drivers.VerifyWeComSignature(secret, ts, r.URL.Query().Get("nonce"), "", sig) {
-			return false, "invalid or expired wecom signature"
+		if !drivers.VerifyTimestampSkew(ts, 5*time.Minute) {
+			return false, "invalid or expired wecom timestamp"
+		}
+		msgEncrypt := extractWeComMsgEncrypt(raw)
+		if !drivers.VerifyWeComSignature(secret, ts, r.URL.Query().Get("nonce"), msgEncrypt, sig) {
+			return false, "invalid wecom signature"
 		}
 		return true, ""
 	default:
 		return false, "unsupported platform"
 	}
+}
+
+// extractWeComMsgEncrypt extracts the encrypted envelope from WeCom XML (<Encrypt>) or JSON ("encrypt"/"Encrypt").
+// If the POST payload is unencrypted plaintext, it binds the signature to the exact raw POST body so a valid
+// timestamp/nonce signature can never be replayed with a forged payload or approval action.
+func extractWeComMsgEncrypt(raw []byte) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return ""
+	}
+	if bytes.HasPrefix(trimmed, []byte("<")) {
+		var env struct {
+			Encrypt string `xml:"Encrypt"`
+		}
+		if xml.Unmarshal(trimmed, &env) == nil && strings.TrimSpace(env.Encrypt) != "" {
+			return strings.TrimSpace(env.Encrypt)
+		}
+		return string(raw)
+	}
+	var obj struct {
+		EncryptLower string `json:"encrypt"`
+		EncryptUpper string `json:"Encrypt"`
+	}
+	if json.Unmarshal(trimmed, &obj) == nil {
+		if s := strings.TrimSpace(obj.EncryptLower); s != "" {
+			return s
+		}
+		if s := strings.TrimSpace(obj.EncryptUpper); s != "" {
+			return s
+		}
+	}
+	return string(raw)
+}
+
+// loadChannelWebhookSecret loads and decrypts the configured webhook secret in strict fail-closed mode.
+// Returns (secret, configured, err). Any DB error (other than ErrNoRows) or Vault decryption error on a
+// configured secret returns a non-nil error so callers MUST reject the webhook instead of failing open.
+func (s *Server) loadChannelWebhookSecret(ctx context.Context, plat string) (string, bool, error) {
+	if s.store == nil || s.vault == nil {
+		return "", false, nil
+	}
+	var encSecret string
+	err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encSecret)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", false, nil
+		}
+		return "", true, fmt.Errorf("channel secret lookup failed: %w", err)
+	}
+	if strings.TrimSpace(encSecret) == "" {
+		return "", false, nil
+	}
+	secret, err := s.vault.Decrypt(encSecret)
+	if err != nil || strings.TrimSpace(secret) == "" {
+		return "", true, fmt.Errorf("channel secret vault decrypt failed")
+	}
+	return strings.TrimSpace(secret), true, nil
 }
 
 func (s *Server) handleChannelWebhookGet(w http.ResponseWriter, r *http.Request) {
@@ -467,19 +531,22 @@ func (s *Server) handleChannelWebhookGet(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "platform must be feishu, dingtalk, or wecom"})
 		return
 	}
-	// WeCom URL verification echostr (mandatory msg_signature check whenever channel secret is configured)
+	// WeCom URL verification echostr (mandatory fail-closed msg_signature check whenever channel secret is configured)
 	if echostr := r.URL.Query().Get("echostr"); echostr != "" {
-		if s.store != nil && s.vault != nil {
-			var encSecret string
-			_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encSecret)
-			if secret, _ := s.vault.Decrypt(encSecret); strings.TrimSpace(secret) != "" {
-				sig := strings.TrimSpace(r.URL.Query().Get("msg_signature"))
-				if sig == "" || !drivers.VerifyWeComSignature(strings.TrimSpace(secret), r.URL.Query().Get("timestamp"), r.URL.Query().Get("nonce"), echostr, sig) {
-					s.imManager.RecordSignatureRejected(plat)
-					s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"stage": "url_verify"})
-					writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or missing wecom echostr signature"})
-					return
-				}
+		secret, configured, secErr := s.loadChannelWebhookSecret(r.Context(), plat)
+		if secErr != nil {
+			s.imManager.RecordSignatureRejected(plat)
+			s.audit(r.Context(), r, "im_webhook_secret_unavailable", "channel", plat, map[string]any{"stage": "url_verify", "error": secErr.Error()})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "channel signature verification unavailable"})
+			return
+		}
+		if configured {
+			sig := strings.TrimSpace(r.URL.Query().Get("msg_signature"))
+			if sig == "" || !drivers.VerifyWeComSignature(secret, r.URL.Query().Get("timestamp"), r.URL.Query().Get("nonce"), echostr, sig) {
+				s.imManager.RecordSignatureRejected(plat)
+				s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"stage": "url_verify"})
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or missing wecom echostr signature"})
+				return
 			}
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -506,17 +573,20 @@ func (s *Server) handleChannelWebhookPost(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	// Mandatory cryptographic signature & replay-window verification whenever channel secret is configured
-	if s.store != nil && s.vault != nil {
-		var encSecret string
-		_ = s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(encrypted_secret,'') FROM channel_configs WHERE platform=$1`, plat).Scan(&encSecret)
-		if secret, _ := s.vault.Decrypt(encSecret); strings.TrimSpace(secret) != "" {
-			if ok, reason := verifyIMWebhookSignature(plat, secret, r, raw); !ok {
-				s.imManager.RecordSignatureRejected(plat)
-				s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"reason": reason})
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": reason})
-				return
-			}
+	// Mandatory fail-closed cryptographic signature & replay-window verification whenever channel secret is configured
+	secret, configured, secErr := s.loadChannelWebhookSecret(r.Context(), plat)
+	if secErr != nil {
+		s.imManager.RecordSignatureRejected(plat)
+		s.audit(r.Context(), r, "im_webhook_secret_unavailable", "channel", plat, map[string]any{"error": secErr.Error()})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "channel signature verification unavailable"})
+		return
+	}
+	if configured {
+		if ok, reason := verifyIMWebhookSignature(plat, secret, r, raw); !ok {
+			s.imManager.RecordSignatureRejected(plat)
+			s.audit(r.Context(), r, "im_webhook_invalid_signature", "channel", plat, map[string]any{"reason": reason})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": reason})
+			return
 		}
 	}
 

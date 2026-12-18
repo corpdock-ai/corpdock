@@ -14,11 +14,7 @@ import (
 )
 
 var (
-	reLineComment  = regexp.MustCompile(`--[^\n]*`)
-	reBlockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	reKVPassword   = regexp.MustCompile(`(?i)(password\s*=\s*)(\S+)`)
-	reCTEDef       = regexp.MustCompile(`(?i)(?:WITH|,)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+AS\s*\(`)
-	reTableRef     = regexp.MustCompile(`(?i)\b(?:FROM|JOIN)\s+([a-zA-Z_][a-zA-Z0-9_".]*)`)
+	reKVPassword = regexp.MustCompile(`(?i)(password\s*=\s*)(\S+)`)
 )
 
 // MaskDSN redacts database credentials from PostgreSQL URL or key=value DSNs for safe UI display.
@@ -42,51 +38,428 @@ func MaskDSN(dsn string) string {
 	return reKVPassword.ReplaceAllString(s, "${1}****")
 }
 
-// stripSQLCommentsAndStrings removes SQL comments and replaces single-quoted string literals
-// with ” so keyword & table checks never false-positive on user filter values like WHERE status='deleted'.
-func stripSQLCommentsAndStrings(raw string) string {
-	noBlock := reBlockComment.ReplaceAllString(raw, " ")
-	noLine := reLineComment.ReplaceAllString(noBlock, " ")
+// matchDollarQuoteTag checks whether s[pos:] begins a valid PostgreSQL dollar-quote tag ($tag$ or $$).
+func matchDollarQuoteTag(s string, pos int) (string, bool) {
+	if pos >= len(s) || s[pos] != '$' {
+		return "", false
+	}
+	j := pos + 1
+	if j < len(s) && s[j] == '$' {
+		return "$$", true
+	}
+	if j < len(s) && (s[j] == '_' || (s[j] >= 'a' && s[j] <= 'z') || (s[j] >= 'A' && s[j] <= 'Z')) {
+		j++
+		for j < len(s) && (s[j] == '_' || (s[j] >= 'a' && s[j] <= 'z') || (s[j] >= 'A' && s[j] <= 'Z') || (s[j] >= '0' && s[j] <= '9')) {
+			j++
+		}
+		if j < len(s) && s[j] == '$' {
+			return s[pos : j+1], true
+		}
+	}
+	return "", false
+}
 
+// stripSQLCommentsAndStrings performs a single-pass lexical scan of SQL so that:
+//   - String literals ('...' with '' escapes, and PostgreSQL $tag$...$tag$ dollar-quoted strings) are parsed
+//     BEFORE comments, preventing `'--'; DROP TABLE ...` or `'/*'` from tricking regex-based stripping.
+//   - Comments (-- ... and nested /* ... */) outside strings are replaced by spaces.
+//   - Double-quoted identifiers ("users") are preserved intact so table-whitelist enforcement inspects them.
+func stripSQLCommentsAndStrings(raw string) (string, error) {
 	var b strings.Builder
-	b.Grow(len(noLine))
-	inSingle := false
-	for i := 0; i < len(noLine); i++ {
-		ch := noLine[i]
+	b.Grow(len(raw))
+	n := len(raw)
+	for i := 0; i < n; {
+		ch := raw[i]
+		// 1. Single-quoted string literal
 		if ch == '\'' {
-			if inSingle {
-				// Escaped single quote '' inside string literal
-				if i+1 < len(noLine) && noLine[i+1] == '\'' {
+			b.WriteString("''")
+			i++
+			closed := false
+			for i < n {
+				if raw[i] == '\'' {
+					if i+1 < n && raw[i+1] == '\'' {
+						i += 2
+						continue
+					}
 					i++
-					continue
+					closed = true
+					break
 				}
-				inSingle = false
-				b.WriteByte('\'')
-			} else {
-				inSingle = true
-				b.WriteByte('\'')
+				i++
+			}
+			if !closed {
+				return "", errors.New("SQL 语法错误：存在未闭合的单引号字符串")
 			}
 			continue
 		}
-		if !inSingle {
-			b.WriteByte(ch)
+		// 2. Double-quoted identifier (preserve intact so quoted table names are validated!)
+		if ch == '"' {
+			start := i
+			i++
+			closed := false
+			for i < n {
+				if raw[i] == '"' {
+					if i+1 < n && raw[i+1] == '"' {
+						i += 2
+						continue
+					}
+					i++
+					closed = true
+					break
+				}
+				i++
+			}
+			if !closed {
+				return "", errors.New("SQL 语法错误：存在未闭合的双引号标识符")
+			}
+			b.WriteString(raw[start:i])
+			continue
+		}
+		// 3. PostgreSQL dollar-quoted string literal ($tag$...$tag$)
+		if ch == '$' {
+			if tag, ok := matchDollarQuoteTag(raw, i); ok {
+				b.WriteString("''")
+				i += len(tag)
+				endIdx := strings.Index(raw[i:], tag)
+				if endIdx < 0 {
+					return "", errors.New("SQL 语法错误：存在未闭合的 Dollar-Quoted 字符串")
+				}
+				i += endIdx + len(tag)
+				continue
+			}
+		}
+		// 4. Line comment (-- ...)
+		if ch == '-' && i+1 < n && raw[i+1] == '-' {
+			b.WriteByte(' ')
+			i += 2
+			for i < n && raw[i] != '\n' {
+				i++
+			}
+			continue
+		}
+		// 5. Block comment (/* ... */, supporting PostgreSQL nested comments)
+		if ch == '/' && i+1 < n && raw[i+1] == '*' {
+			b.WriteByte(' ')
+			i += 2
+			depth := 1
+			for i < n && depth > 0 {
+				if raw[i] == '/' && i+1 < n && raw[i+1] == '*' {
+					depth++
+					i += 2
+				} else if raw[i] == '*' && i+1 < n && raw[i+1] == '/' {
+					depth--
+					i += 2
+				} else {
+					i++
+				}
+			}
+			if depth > 0 {
+				return "", errors.New("SQL 语法错误：存在未闭合的块注释 /*")
+			}
+			continue
+		}
+		b.WriteByte(ch)
+		i++
+	}
+	return strings.TrimSpace(b.String()), nil
+}
+
+type sqlLexKind int
+
+const (
+	sqlTokWord sqlLexKind = iota
+	sqlTokQuotedIdent
+	sqlTokPunct
+)
+
+type sqlLexTok struct {
+	kind  sqlLexKind
+	raw   string
+	upper string
+}
+
+func lexSanitizedSQL(s string) []sqlLexTok {
+	var out []sqlLexTok
+	n := len(s)
+	for i := 0; i < n; {
+		ch := s[i]
+		if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' {
+			i++
+			continue
+		}
+		if ch == '\'' {
+			// Skip neutralized '' literal
+			i += 2
+			continue
+		}
+		if ch == '"' {
+			i++
+			var sb strings.Builder
+			for i < n {
+				if s[i] == '"' {
+					if i+1 < n && s[i+1] == '"' {
+						sb.WriteByte('"')
+						i += 2
+						continue
+					}
+					i++
+					break
+				}
+				sb.WriteByte(s[i])
+				i++
+			}
+			val := sb.String()
+			out = append(out, sqlLexTok{kind: sqlTokQuotedIdent, raw: val, upper: strings.ToUpper(val)})
+			continue
+		}
+		if unicode.IsLetter(rune(ch)) || ch == '_' || ch >= 0x80 {
+			start := i
+			for i < n {
+				r := rune(s[i])
+				if unicode.IsLetter(r) || unicode.IsDigit(r) || s[i] == '_' || s[i] == '$' || s[i] >= 0x80 {
+					i++
+				} else {
+					break
+				}
+			}
+			val := s[start:i]
+			out = append(out, sqlLexTok{kind: sqlTokWord, raw: val, upper: strings.ToUpper(val)})
+			continue
+		}
+		if ch >= '0' && ch <= '9' {
+			for i < n && ((s[i] >= '0' && s[i] <= '9') || s[i] == '.') {
+				i++
+			}
+			continue
+		}
+		out = append(out, sqlLexTok{kind: sqlTokPunct, raw: string(ch), upper: string(ch)})
+		i++
+	}
+	return out
+}
+
+func isSQLClauseStopWord(upper string) bool {
+	switch upper {
+	case "WHERE", "GROUP", "HAVING", "ORDER", "LIMIT", "OFFSET", "FETCH",
+		"UNION", "INTERSECT", "EXCEPT", "WINDOW", "FOR", "SET", "VALUES",
+		"SELECT", "RETURNING", "ON", "USING", "JOIN", "INNER", "LEFT",
+		"RIGHT", "FULL", "CROSS", "NATURAL", "OUTER", "INTO":
+		return true
+	}
+	return false
+}
+
+func isSQLIdentTok(t sqlLexTok) bool {
+	return t.kind == sqlTokWord || t.kind == sqlTokQuotedIdent
+}
+
+func extractSQLCTENames(toks []sqlLexTok) map[string]bool {
+	ctes := map[string]bool{}
+	depth := 0
+	for i := 0; i < len(toks); i++ {
+		if toks[i].kind == sqlTokPunct {
+			if toks[i].raw == "(" {
+				depth++
+			} else if toks[i].raw == ")" && depth > 0 {
+				depth--
+			}
+			continue
+		}
+		if toks[i].kind == sqlTokWord && toks[i].upper == "WITH" {
+			j := i + 1
+			if j < len(toks) && toks[j].kind == sqlTokWord && toks[j].upper == "RECURSIVE" {
+				j++
+			}
+			cteDepth := depth
+			for j < len(toks) {
+				if !isSQLIdentTok(toks[j]) {
+					break
+				}
+				name := strings.ToLower(toks[j].raw)
+				j++
+				// Optional column list: cte_name(a, b)
+				if j < len(toks) && toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+					d := 1
+					j++
+					for j < len(toks) && d > 0 {
+						if toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+							d++
+						} else if toks[j].kind == sqlTokPunct && toks[j].raw == ")" {
+							d--
+						}
+						j++
+					}
+				}
+				if j >= len(toks) || toks[j].kind != sqlTokWord || toks[j].upper != "AS" {
+					break
+				}
+				j++
+				// Optional [NOT] MATERIALIZED
+				if j < len(toks) && toks[j].kind == sqlTokWord && toks[j].upper == "NOT" {
+					j++
+				}
+				if j < len(toks) && toks[j].kind == sqlTokWord && toks[j].upper == "MATERIALIZED" {
+					j++
+				}
+				if j >= len(toks) || toks[j].kind != sqlTokPunct || toks[j].raw != "(" {
+					break
+				}
+				ctes[name] = true
+				// Skip CTE body (...) to look for another comma-separated CTE
+				d := 1
+				j++
+				for j < len(toks) && d > 0 {
+					if toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+						d++
+					} else if toks[j].kind == sqlTokPunct && toks[j].raw == ")" {
+						d--
+					}
+					j++
+				}
+				_ = cteDepth
+				if j < len(toks) && toks[j].kind == sqlTokPunct && toks[j].raw == "," {
+					j++
+					continue
+				}
+				break
+			}
 		}
 	}
-	return strings.TrimSpace(b.String())
+	return ctes
+}
+
+// extractSQLTableRefs extracts all referenced table names from FROM (including comma-joins) and JOIN clauses,
+// accurately supporting quoted identifiers ("users", "public"."orders"), schema prefixes, and subqueries.
+func extractSQLTableRefs(toks []sqlLexTok) []string {
+	var refs []string
+	parseOneTable := func(idx int) (ref string, nextIdx int, ok bool) {
+		j := idx
+		for j < len(toks) && toks[j].kind == sqlTokWord && (toks[j].upper == "ONLY" || toks[j].upper == "LATERAL") {
+			j++
+		}
+		if j >= len(toks) {
+			return "", j, false
+		}
+		// Subquery / parenthesized join expression: skip outer parens here; outer loop inspects inner FROM/JOIN.
+		if toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+			d := 1
+			j++
+			for j < len(toks) && d > 0 {
+				if toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+					d++
+				} else if toks[j].kind == sqlTokPunct && toks[j].raw == ")" {
+					d--
+				}
+				j++
+			}
+			return "", j, false
+		}
+		if !isSQLIdentTok(toks[j]) || (toks[j].kind == sqlTokWord && isSQLClauseStopWord(toks[j].upper)) {
+			return "", j, false
+		}
+		parts := []string{toks[j].raw}
+		j++
+		for j+1 < len(toks) && toks[j].kind == sqlTokPunct && toks[j].raw == "." && isSQLIdentTok(toks[j+1]) {
+			parts = append(parts, toks[j+1].raw)
+			j += 2
+		}
+		// Table-valued function call like unnest(...) or generate_series(...): skip args, not a table name
+		if j < len(toks) && toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+			d := 1
+			j++
+			for j < len(toks) && d > 0 {
+				if toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+					d++
+				} else if toks[j].kind == sqlTokPunct && toks[j].raw == ")" {
+					d--
+				}
+				j++
+			}
+			return "", j, false
+		}
+		return strings.ToLower(strings.Join(parts, ".")), j, true
+	}
+
+	skipAlias := func(j int) int {
+		if j < len(toks) && toks[j].kind == sqlTokWord && toks[j].upper == "AS" {
+			j++
+		}
+		if j < len(toks) && isSQLIdentTok(toks[j]) && !(toks[j].kind == sqlTokWord && isSQLClauseStopWord(toks[j].upper)) {
+			j++
+			// Optional column alias list: AS t(c1, c2)
+			if j < len(toks) && toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+				d := 1
+				j++
+				for j < len(toks) && d > 0 {
+					if toks[j].kind == sqlTokPunct && toks[j].raw == "(" {
+						d++
+					} else if toks[j].kind == sqlTokPunct && toks[j].raw == ")" {
+						d--
+					}
+					j++
+				}
+			}
+		}
+		return j
+	}
+
+	for i := 0; i < len(toks); i++ {
+		if toks[i].kind != sqlTokWord {
+			continue
+		}
+		if toks[i].upper == "JOIN" {
+			if ref, next, ok := parseOneTable(i + 1); ok && ref != "" {
+				refs = append(refs, ref)
+				_ = next
+			}
+			continue
+		}
+		if toks[i].upper == "FROM" {
+			// Skip EXTRACT(field FROM expr) / TRIM(... FROM ...) / SUBSTRING(... FROM ...) false positives?
+			// Actually if preceding token inside a function isn't a query clause, we still check safely:
+			// only treat FROM as table clause when not immediately inside EXTRACT(...) / TRIM(...) / POSITION(...)
+			j := i + 1
+			for j < len(toks) {
+				if toks[j].kind == sqlTokPunct && toks[j].raw == ")" {
+					break
+				}
+				if toks[j].kind == sqlTokWord && isSQLClauseStopWord(toks[j].upper) {
+					break
+				}
+				ref, next, ok := parseOneTable(j)
+				if ok && ref != "" {
+					refs = append(refs, ref)
+				}
+				if next == j {
+					break
+				}
+				j = skipAlias(next)
+				if j < len(toks) && toks[j].kind == sqlTokPunct && toks[j].raw == "," {
+					j++
+					continue
+				}
+				break
+			}
+		}
+	}
+	return refs
 }
 
 // ValidateReadOnlySQL enforces strict read-only SQL governance:
 // 1. Single statement only (rejects stacked queries like `SELECT 1; DROP TABLE ...`)
 // 2. Leading verb must be SELECT / WITH / EXPLAIN / SHOW
 // 3. Blocks all DDL, DML, privilege changes, and dangerous PG file/sleep/network functions outside string literals
-// 4. Enforces optional allowedTables whitelist (excluding CTE aliases)
+// 4. Enforces optional allowedTables whitelist (including quoted identifiers, schema.table, and comma joins, excluding CTE aliases)
 func ValidateReadOnlySQL(rawSQL string, allowedTables []string) (string, error) {
 	trimmed := strings.TrimSpace(rawSQL)
 	if trimmed == "" {
 		return "", errors.New("SQL 查询语句不能为空")
 	}
 
-	sanitized := stripSQLCommentsAndStrings(trimmed)
+	sanitized, err := stripSQLCommentsAndStrings(trimmed)
+	if err != nil {
+		return "", err
+	}
 	if sanitized == "" {
 		return "", errors.New("SQL 查询语句不能为空")
 	}
@@ -97,8 +470,13 @@ func ValidateReadOnlySQL(rawSQL string, allowedTables []string) (string, error) 
 		return "", errors.New("安全拦截：禁止执行多语句拼接 SQL（仅允许单条只读查询）")
 	}
 
-	// Tokenize words outside string literals
-	upperTokens := tokenizeSQLWords(noTrail)
+	toks := lexSanitizedSQL(noTrail)
+	var upperTokens []string
+	for _, t := range toks {
+		if t.kind == sqlTokWord || t.kind == sqlTokQuotedIdent {
+			upperTokens = append(upperTokens, t.upper)
+		}
+	}
 	if len(upperTokens) == 0 {
 		return "", errors.New("无法解析 SQL 关键字")
 	}
@@ -117,9 +495,13 @@ func ValidateReadOnlySQL(rawSQL string, allowedTables []string) (string, error) 
 		"PG_CANCEL_BACKEND": true, "DBLINK": true, "DBLINK_EXEC": true,
 		"LO_IMPORT": true, "LO_EXPORT": true, "INTO": true,
 	}
-	for _, tok := range upperTokens {
-		if forbidden[tok] {
-			return "", fmt.Errorf("安全拦截：只读数据源禁止包含高危或写入关键字 `%s`", tok)
+	for _, tok := range toks {
+		if tok.kind == sqlTokWord && forbidden[tok.upper] {
+			return "", fmt.Errorf("安全拦截：只读数据源禁止包含高危或写入关键字 `%s`", tok.upper)
+		}
+		// Also block quoted function names like "pg_read_file"(...) or "pg_sleep"(...)
+		if tok.kind == sqlTokQuotedIdent && strings.HasPrefix(tok.upper, "PG_") && forbidden[tok.upper] {
+			return "", fmt.Errorf("安全拦截：只读数据源禁止调用高危系统函数 `%s`", tok.raw)
 		}
 	}
 
@@ -132,18 +514,9 @@ func ValidateReadOnlySQL(rawSQL string, allowedTables []string) (string, error) 
 			}
 		}
 		if len(allowSet) > 0 {
-			cteNames := map[string]bool{}
-			for _, m := range reCTEDef.FindAllStringSubmatch(noTrail, -1) {
-				if len(m) > 1 {
-					cteNames[strings.ToLower(strings.TrimSpace(m[1]))] = true
-				}
-			}
-			for _, m := range reTableRef.FindAllStringSubmatch(noTrail, -1) {
-				if len(m) < 2 {
-					continue
-				}
-				ref := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(m[1]), `"`, ""))
-				if ref == "" || cteNames[ref] || strings.HasPrefix(ref, "(") {
+			cteNames := extractSQLCTENames(toks)
+			for _, ref := range extractSQLTableRefs(toks) {
+				if ref == "" || cteNames[ref] {
 					continue
 				}
 				base := ref

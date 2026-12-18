@@ -805,16 +805,20 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 	// Load prior turns (with auto-compaction if long) BEFORE inserting current user prompt!
 	priorHistory, compactionNotice := e.loadRecentHistory(ctx, req.SessionID, ag, lm)
 
-	// Ensure session exists in PostgreSQL
+	// Ensure session exists in PostgreSQL (store NULL user_id for anonymous embed guests to respect FK & isolate sessions)
 	title := req.Prompt
 	if r := []rune(title); len(r) > 28 {
 		title = string(r[:28]) + "..."
+	}
+	var sessionUserID any = req.UserID
+	if isAnonymousGuestUser(req.UserID) {
+		sessionUserID = nil
 	}
 	if _, sErr := e.store.Pool.Exec(ctx, `
 		INSERT INTO sessions (id, agent_id, user_id, channel, title, status)
 		VALUES ($1, $2, $3, $4, $5, 'active')
 		ON CONFLICT (id) DO UPDATE SET updated_at = NOW()
-	`, req.SessionID, ag.dbID(), req.UserID, req.Channel, title); sErr != nil {
+	`, req.SessionID, ag.dbID(), sessionUserID, req.Channel, title); sErr != nil {
 		log.Printf("[eino] upsert session %s warning: %v", req.SessionID, sErr)
 	}
 
@@ -1022,8 +1026,15 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 	return ch, nil
 }
 
+func isAnonymousGuestUser(userID string) bool {
+	return strings.HasPrefix(strings.TrimSpace(userID), "embed-guest:")
+}
+
 func (e *EinoAgentEngine) loadUserDepartments(ctx context.Context, userID string) []string {
 	depts := []string{"dept-root"}
+	if isAnonymousGuestUser(userID) {
+		return depts
+	}
 	seen := map[string]bool{"dept-root": true}
 	var deptID *string
 	var role string
@@ -1315,7 +1326,7 @@ func (e *EinoAgentEngine) runRealEinoLoop(
 		skillsBlock = sb.String()
 	}
 	var userMemBlock string
-	if e.isMemoryEnabled(ctx) {
+	if !isAnonymousGuestUser(req.UserID) && e.isMemoryEnabled(ctx) {
 		if memText := e.loadActiveUserMemories(ctx, req.UserID); memText != "" {
 			userMemBlock = "\n\n## 员工长期记忆（跨会话个性化上下文，回答时自然参考）\n" + memText + "\n> 若用户在对话中明确透露了长期有效的岗位、偏好、规则或待办，可调用 `memory_save` 持久化记忆。"
 		}
@@ -2862,6 +2873,9 @@ func (e *EinoAgentEngine) executeTool(
 		return "产物文件列表: " + strings.Join(files, ", "), map[string]any{"ok": true, "files": files}
 
 	case "memory_save":
+		if isAnonymousGuestUser(req.UserID) {
+			return "外部嵌入访客会话不支持写入企业员工长期记忆", map[string]any{"ok": false}
+		}
 		cat, _ := args["category"].(string)
 		content, _ := args["content"].(string)
 		content = strings.TrimSpace(content)

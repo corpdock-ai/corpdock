@@ -84,16 +84,20 @@ func (b *BillingEngine) CheckAllowed(ctx context.Context, userID string) (*Quota
 	}
 	var status, deptID string
 	var monthly, used float64
-	err := b.store.Pool.QueryRow(ctx, `
-		SELECT status, COALESCE(department_id,'dept-root'), monthly_budget_usd, used_budget_usd
-		FROM users WHERE id=$1
-	`, userID).Scan(&status, &deptID, &monthly, &used)
-	if err == nil {
-		if status != "active" {
-			return nil, ErrUserDisabled
-		}
-	} else {
+	if strings.HasPrefix(strings.TrimSpace(userID), "embed-guest:") {
 		deptID = "dept-root"
+	} else {
+		err := b.store.Pool.QueryRow(ctx, `
+			SELECT status, COALESCE(department_id,'dept-root'), monthly_budget_usd, used_budget_usd
+			FROM users WHERE id=$1
+		`, userID).Scan(&status, &deptID, &monthly, &used)
+		if err == nil {
+			if status != "active" {
+				return nil, ErrUserDisabled
+			}
+		} else {
+			deptID = "dept-root"
+		}
 	}
 
 	var balance, creditsPerUSD float64

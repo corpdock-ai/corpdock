@@ -72,12 +72,12 @@ func TestVerifyIMWebhookSignatureEnforcesHeadersWhenSecretSet(t *testing.T) {
 		t.Fatalf("expected valid dingtalk signature to pass, got %s", reason)
 	}
 
-	// 5. WeCom: missing msg_signature rejected; valid SHA-1 passes
+	// 5. WeCom: missing msg_signature rejected; valid body-bound SHA-1 passes
 	reqWCNoSig := httptest.NewRequest(http.MethodPost, "/api/v1/channels/wecom/webhook", bytes.NewReader(rawMsg))
 	if ok, _ := verifyIMWebhookSignature("wecom", secret, reqWCNoSig, rawMsg); ok {
 		t.Fatalf("expected wecom missing msg_signature to be rejected")
 	}
-	parts := []string{secret, nowSec, nonce}
+	parts := []string{secret, nowSec, nonce, string(rawMsg)}
 	sort.Strings(parts)
 	wcSum := sha1.Sum([]byte(strings.Join(parts, "")))
 	goodWCSig := hex.EncodeToString(wcSum[:])
