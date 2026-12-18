@@ -434,40 +434,44 @@ export default function AgentsWorkbench({
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean)
-    await apiJSON(`/api/v1/agents/${selectedAgent.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        name: selectedAgent.name,
-        description: selectedAgent.description,
-        welcome_message: editWelcome,
-        starter_prompts: starters,
-        system_prompt: editPrompt,
-        model_provider_id: editModelId,
-        sandbox_enabled: editSandbox,
-        network_policy: editNetPolicy,
-        enabled: true,
-        skill_ids: editSkills,
-        connector_ids: editConns,
-        kb_ids: editKBs,
-        channels: editChannels,
-        enabled_tools: editEnabledTools,
-        max_iterations: editMaxIter,
-        approval_policy: editApprovalPolicy,
-        require_approval_tools: editRequireApprovalTools,
-        compaction_threshold_pct: editCompactionThreshold,
-        keep_recent_turns: editKeepRecentTurns,
-        tool_output_max_chars: editToolOutputMaxChars,
-        tool_timeout_sec: editToolTimeoutSec,
-        enable_loop_guard: editEnableLoopGuard,
-        temperature: editTemperature,
-        max_output_tokens: editMaxOutputTokens,
-        rag_top_k: editRAGTopK,
-        rerank_mode: editRerankMode,
-        enable_hyde: editEnableHyDE,
-      }),
-    })
-    onReload()
-    flash('助手配置、运行与人工确认策略及上下文参数已保存并实时生效')
+    try {
+      await apiJSON(`/api/v1/agents/${selectedAgent.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: selectedAgent.name,
+          description: selectedAgent.description,
+          welcome_message: editWelcome,
+          starter_prompts: starters,
+          system_prompt: editPrompt,
+          model_provider_id: editModelId,
+          sandbox_enabled: editSandbox,
+          network_policy: editNetPolicy,
+          enabled: true,
+          skill_ids: editSkills,
+          connector_ids: editConns,
+          kb_ids: editKBs,
+          channels: editChannels,
+          enabled_tools: editEnabledTools,
+          max_iterations: editMaxIter,
+          approval_policy: editApprovalPolicy,
+          require_approval_tools: editRequireApprovalTools,
+          compaction_threshold_pct: editCompactionThreshold,
+          keep_recent_turns: editKeepRecentTurns,
+          tool_output_max_chars: editToolOutputMaxChars,
+          tool_timeout_sec: editToolTimeoutSec,
+          enable_loop_guard: editEnableLoopGuard,
+          temperature: editTemperature,
+          max_output_tokens: editMaxOutputTokens,
+          rag_top_k: editRAGTopK,
+          rerank_mode: editRerankMode,
+          enable_hyde: editEnableHyDE,
+        }),
+      })
+      onReload()
+      flash('助手配置、运行与人工确认策略及上下文参数已保存并实时生效')
+    } catch (err: any) {
+      flash('保存助手配置失败：' + (err?.message || '请检查字段或权限后重试'))
+    }
   }
 
   async function handlePublishVersion() {

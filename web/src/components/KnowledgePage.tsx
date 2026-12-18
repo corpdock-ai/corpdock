@@ -533,26 +533,30 @@ export default function KnowledgePage({
   async function saveKBSettings() {
     if (!selectedKB) return
     const kbId = selectedKB.id
-    await apiJSON(`/api/v1/knowledge-bases/${kbId}`, {
-      method: 'PUT',
-      body: JSON.stringify(cfgForm),
-    })
-    notify('知识库切片、检索与权限配置已保存')
-    const updatedList = await refreshKBs()
-    const freshKB = updatedList.find((k) => k.id === kbId)
-    if (freshKB) {
-      setCfgForm({ ...freshKB })
-      setTestMode((freshKB.retrieval_mode as any) || 'hybrid')
-      setTestVecW(freshKB.vector_weight ?? 0.65)
-      setTestThreshold(freshKB.similarity_threshold ?? 0.18)
-      setTestMMR(freshKB.mmr_enabled ?? true)
-      setTestMMRLambda(freshKB.mmr_lambda ?? 0.7)
-      setTestRerankMode(
-        (freshKB.advanced_config?.rerank_mode as any) || (freshKB.rerank_enabled ? 'auto' : 'local'),
-      )
-      setTestHyDE(!!freshKB.advanced_config?.enable_hyde)
+    try {
+      await apiJSON(`/api/v1/knowledge-bases/${kbId}`, {
+        method: 'PUT',
+        body: JSON.stringify(cfgForm),
+      })
+      notify('知识库切片、检索与权限配置已保存')
+      const updatedList = await refreshKBs()
+      const freshKB = updatedList.find((k) => k.id === kbId)
+      if (freshKB) {
+        setCfgForm({ ...freshKB })
+        setTestMode((freshKB.retrieval_mode as any) || 'hybrid')
+        setTestVecW(freshKB.vector_weight ?? 0.65)
+        setTestThreshold(freshKB.similarity_threshold ?? 0.18)
+        setTestMMR(freshKB.mmr_enabled ?? true)
+        setTestMMRLambda(freshKB.mmr_lambda ?? 0.7)
+        setTestRerankMode(
+          (freshKB.advanced_config?.rerank_mode as any) || (freshKB.rerank_enabled ? 'auto' : 'local'),
+        )
+        setTestHyDE(!!freshKB.advanced_config?.enable_hyde)
+      }
+      onReloadGlobal?.()
+    } catch (err: any) {
+      notify('保存知识库配置失败：' + (err?.message || '请检查权限或参数'))
     }
-    onReloadGlobal?.()
   }
 
   async function deleteKB(id: string) {
@@ -1188,52 +1192,65 @@ export default function KnowledgePage({
   }
 
   async function savePlugins() {
-    await apiJSON('/api/v1/rag/plugins', {
-      method: 'PUT',
-      body: JSON.stringify({
-        rerank_enabled: plugins.rerank_enabled,
-        rerank_base_url: plugins.rerank_base_url,
-        rerank_model: plugins.rerank_model,
-        rerank_api_key: rerankKeyInput,
-        ragflow_enabled: plugins.ragflow_enabled,
-        ragflow_base_url: plugins.ragflow_base_url,
-        ragflow_api_key: ragflowKeyInput,
-        ragflow_default_dataset_id: plugins.ragflow_default_dataset_id,
-      }),
-    })
-    setRerankKeyInput('')
-    setRagflowKeyInput('')
-    notify('Rerank 精排与 RAGFlow 外接插件配置已加密保存')
-    loadPlugins()
+    try {
+      await apiJSON('/api/v1/rag/plugins', {
+        method: 'PUT',
+        body: JSON.stringify({
+          rerank_enabled: plugins.rerank_enabled,
+          rerank_base_url: plugins.rerank_base_url,
+          rerank_model: plugins.rerank_model,
+          rerank_api_key: rerankKeyInput,
+          ragflow_enabled: plugins.ragflow_enabled,
+          ragflow_base_url: plugins.ragflow_base_url,
+          ragflow_api_key: ragflowKeyInput,
+          ragflow_default_dataset_id: plugins.ragflow_default_dataset_id,
+        }),
+      })
+      setRerankKeyInput('')
+      setRagflowKeyInput('')
+      notify('Rerank 精排与 RAGFlow 外接插件配置已加密保存')
+      loadPlugins()
+    } catch (err: any) {
+      notify('保存插件配置失败：' + (err?.message || '仅超管可保存，请检查服务地址合规性'))
+    }
   }
 
   async function runTestRerank() {
     setRerankTestMsg('测试中...')
-    const res = await apiJSON<{ ok: boolean; message?: string; error?: string }>('/api/v1/rag/rerank/test', {
-      method: 'POST',
-      body: JSON.stringify({
-        rerank_base_url: plugins.rerank_base_url,
-        rerank_model: plugins.rerank_model,
-        rerank_api_key: rerankKeyInput,
-      }),
-    })
-    setRerankTestMsg(res.ok ? res.message || '连通成功' : `失败: ${res.error}`)
+    try {
+      const res = await apiJSON<{ ok: boolean; message?: string; error?: string }>('/api/v1/rag/rerank/test', {
+        method: 'POST',
+        body: JSON.stringify({
+          rerank_base_url: plugins.rerank_base_url,
+          rerank_model: plugins.rerank_model,
+          rerank_api_key: rerankKeyInput,
+        }),
+      })
+      setRerankTestMsg(res.ok ? res.message || '连通成功' : `失败: ${res.error}`)
+    } catch (err: any) {
+      setRerankTestMsg(`失败: ${err?.message || '请求被拒绝或网络异常'}`)
+    }
   }
 
   async function testRAGFlow() {
     setRagflowTestMsg('连接 RAGFlow 中...')
-    const res = await apiJSON<{ ok: boolean; datasets?: any[]; message?: string; error?: string }>(
-      '/api/v1/rag/ragflow/test',
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          ragflow_base_url: plugins.ragflow_base_url,
-          ragflow_api_key: ragflowKeyInput,
-        }),
-      },
-    )
-    setRagflowTestMsg(res.ok ? res.message || '连通成功' : `失败: ${res.error}`)
-    setRagflowDatasets(res.datasets || [])
+    try {
+      const res = await apiJSON<{ ok: boolean; datasets?: any[]; message?: string; error?: string }>(
+        '/api/v1/rag/ragflow/test',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            ragflow_base_url: plugins.ragflow_base_url,
+            ragflow_api_key: ragflowKeyInput,
+          }),
+        },
+      )
+      setRagflowTestMsg(res.ok ? res.message || '连通成功' : `失败: ${res.error}`)
+      setRagflowDatasets(res.datasets || [])
+    } catch (err: any) {
+      setRagflowTestMsg(`失败: ${err?.message || '请求被拒绝或网络异常'}`)
+      setRagflowDatasets([])
+    }
   }
 
   function renderPluginsPanel() {

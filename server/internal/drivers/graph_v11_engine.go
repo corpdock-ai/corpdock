@@ -675,8 +675,12 @@ func (p *PGKnowledgeEngine) replaceKBGraph(ctx context.Context, kbID string, ent
 	}
 	defer tx.Rollback(ctx)
 
-	_, _ = tx.Exec(ctx, `DELETE FROM kb_relations WHERE kb_id=$1`, kbID)
-	_, _ = tx.Exec(ctx, `DELETE FROM kb_entities WHERE kb_id=$1`, kbID)
+	if _, err := tx.Exec(ctx, `DELETE FROM kb_relations WHERE kb_id=$1`, kbID); err != nil {
+		return 0, 0, fmt.Errorf("clear kb_relations: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM kb_entities WHERE kb_id=$1`, kbID); err != nil {
+		return 0, 0, fmt.Errorf("clear kb_entities: %w", err)
+	}
 
 	for _, e := range ents {
 		var docPtr any = e.DocID

@@ -73,7 +73,7 @@
 ```bash
 # Reproduce any of the 40 built-in open-source suites (3,212 docs · 2,641 cases) locally:
 python3 benchmarks/runner.py --list
-python3 benchmarks/runner.py --suites complex_pdf_financebench_10k,enterprise_haystack_500_xl --mode e2e
+python3 benchmarks/runner.py --suite complex_pdf_financebench_10k,enterprise_haystack_500_xl --mode e2e --label my-baseline
 ```
 
 ---

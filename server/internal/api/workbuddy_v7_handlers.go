@@ -652,13 +652,16 @@ func (s *Server) handleCreateAutomationV7(w http.ResponseWriter, r *http.Request
 	}
 	id := "auto-" + uuid.NewString()[:8]
 	var agentPtr any
-	if aid := strings.TrimSpace(body.AgentID); aid != "" {
-		if p := PrincipalFromContext(r.Context()); !p.IsSuperAdmin() && s.store != nil {
-			if exists, allowed := s.canAccessAgent(r.Context(), aid); exists && !allowed {
-				s.audit(r.Context(), r, "rbac_denied", "automation", id, map[string]any{"agent_id": aid})
-				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到定时任务"})
-				return
-			}
+	if aid := strings.TrimSpace(body.AgentID); aid != "" && s.store != nil {
+		exists, allowed := s.canAccessAgent(r.Context(), aid)
+		if !exists {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "指定的智能体不存在，请重新选择"})
+			return
+		}
+		if p := PrincipalFromContext(r.Context()); !p.IsSuperAdmin() && !allowed {
+			s.audit(r.Context(), r, "rbac_denied", "automation", id, map[string]any{"agent_id": aid})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到定时任务"})
+			return
 		}
 		agentPtr = aid
 	}

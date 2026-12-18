@@ -146,14 +146,17 @@ func (s *Server) handleCreateEvalSuite(w http.ResponseWriter, r *http.Request) {
 	}
 	casesB, _ := json.Marshal(body.Cases)
 	var agentPtr *string
-	if strings.TrimSpace(body.AgentID) != "" {
+	if strings.TrimSpace(body.AgentID) != "" && s.store != nil {
 		a := strings.TrimSpace(body.AgentID)
-		if !p.IsSuperAdmin() {
-			if agExists, agAllowed := s.canAccessAgent(r.Context(), a); agExists && !agAllowed {
-				s.audit(r.Context(), r, "rbac_denied", "eval_suite", a, map[string]any{"action": "create_eval_suite"})
-				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到回归评测集"})
-				return
-			}
+		agExists, agAllowed := s.canAccessAgent(r.Context(), a)
+		if !agExists {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "指定的智能体不存在，请重新选择"})
+			return
+		}
+		if !p.IsSuperAdmin() && !agAllowed {
+			s.audit(r.Context(), r, "rbac_denied", "eval_suite", a, map[string]any{"action": "create_eval_suite"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到回归评测集"})
+			return
 		}
 		agentPtr = &a
 	}

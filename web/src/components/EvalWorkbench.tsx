@@ -327,10 +327,14 @@ export default function EvalWorkbench() {
 
   async function deleteSuite(s: EvalSuite) {
     if (!(await confirmAction({ title: `确认删除评测集「${s.name}」及其历史评测报告？` }))) return
-    await apiJSON(`/api/v1/evals/suites/${s.id}`, { method: 'DELETE' })
-    if (selectedId === s.id) setSelectedId('')
-    notify('已删除评测集')
-    loadSuites()
+    try {
+      await apiJSON(`/api/v1/evals/suites/${s.id}`, { method: 'DELETE' })
+      if (selectedId === s.id) setSelectedId('')
+      notify('已删除评测集')
+      loadSuites()
+    } catch (err: any) {
+      notify('删除评测集失败：' + (err?.message || '请检查权限'))
+    }
   }
 
   function exportRunJSON(run: EvalRun) {
@@ -469,12 +473,16 @@ export default function EvalWorkbench() {
       return
     }
     const nextCases = list.filter((_, i) => i !== caseIdx)
-    await apiJSON(`/api/v1/evals/suites/${activeSuite.id}`, {
-      method: 'PUT',
-      body: JSON.stringify({ name: activeSuite.name, description: activeSuite.description, cases: nextCases }),
-    })
-    notify('已删除该评测用例')
-    await loadSuites()
+    try {
+      await apiJSON(`/api/v1/evals/suites/${activeSuite.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: activeSuite.name, description: activeSuite.description, cases: nextCases }),
+      })
+      notify('已删除该评测用例')
+      await loadSuites()
+    } catch (err: any) {
+      notify('删除用例失败：' + (err?.message || '请稍后重试'))
+    }
   }
 
   const activeSuite = suites.find((s) => s.id === selectedId) || null

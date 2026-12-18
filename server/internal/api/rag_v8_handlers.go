@@ -1386,8 +1386,14 @@ func (s *Server) handleMoveKBDocs(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			chunksTransferred += cTag.RowsAffected()
-			_, _ = tx.Exec(r.Context(), `UPDATE kb_entities SET kb_id=$1 WHERE doc_id=$2 AND kb_id=$3`, targetKBID, docID, srcKBID)
-			_, _ = tx.Exec(r.Context(), `UPDATE kb_relations SET kb_id=$1 WHERE doc_id=$2 AND kb_id=$3`, targetKBID, docID, srcKBID)
+			if _, err := tx.Exec(r.Context(), `UPDATE kb_entities SET kb_id=$1 WHERE doc_id=$2 AND kb_id=$3`, targetKBID, docID, srcKBID); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "同步图谱实体归属失败: " + err.Error()})
+				return
+			}
+			if _, err := tx.Exec(r.Context(), `UPDATE kb_relations SET kb_id=$1 WHERE doc_id=$2 AND kb_id=$3`, targetKBID, docID, srcKBID); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "同步图谱关系归属失败: " + err.Error()})
+				return
+			}
 			processedIDs = append(processedIDs, docID)
 		} else {
 			// Copy mode: clone document & chunks with intact pgvector embeddings and remapped parent_chunk_id

@@ -327,22 +327,26 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
       allowed_dept_ids: fAllowedDepts,
       enabled: fEnabled,
     }
-    if (editingId) {
-      await apiJSON(`/api/v1/connectors/${editingId}`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      })
-      notify('连接器配置已更新')
-    } else {
-      await apiJSON('/api/v1/connectors', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      })
-      notify('企业连接器已创建并注册网关路由')
+    try {
+      if (editingId) {
+        await apiJSON(`/api/v1/connectors/${editingId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        })
+        notify('连接器配置已更新')
+      } else {
+        await apiJSON('/api/v1/connectors', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+        notify('企业连接器已创建并注册网关路由')
+      }
+      setWizardOpen(false)
+      loadAll()
+      onReloadGlobal()
+    } catch (err: any) {
+      notify('保存连接器失败：' + (err?.message || '请检查端点地址与权限'))
     }
-    setWizardOpen(false)
-    loadAll()
-    onReloadGlobal()
   }
 
   async function deleteConnector(c: ConnectorItem) {

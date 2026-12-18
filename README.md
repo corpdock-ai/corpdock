@@ -129,7 +129,7 @@ CorpDock 内置 **40 套公开基准评测集（3,212 篇文档 · 2,641 道用�
 python3 benchmarks/runner.py --list
 
 # 跑通复杂 PDF 端到端评测（自动入库、切片、VLM 识图、Agent 问答并写入 PostgreSQL 评测历史）
-python3 benchmarks/runner.py --suites complex_pdf_financebench_10k,enterprise_haystack_500_xl --mode e2e --tag my-baseline
+python3 benchmarks/runner.py --suite complex_pdf_financebench_10k,enterprise_haystack_500_xl --mode e2e --label my-baseline
 ```
 
 </details>
