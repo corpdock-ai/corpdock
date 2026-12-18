@@ -60,7 +60,7 @@ func matchDollarQuoteTag(s string, pos int) (string, bool) {
 }
 
 // stripSQLCommentsAndStrings performs a single-pass lexical scan of SQL so that:
-//   - String literals ('...' with '' escapes, and PostgreSQL $tag$...$tag$ dollar-quoted strings) are parsed
+//   - String literals ('...' with ” escapes, and PostgreSQL $tag$...$tag$ dollar-quoted strings) are parsed
 //     BEFORE comments, preventing `'--'; DROP TABLE ...` or `'/*'` from tricking regex-based stripping.
 //   - Comments (-- ... and nested /* ... */) outside strings are replaced by spaces.
 //   - Double-quoted identifiers ("users") are preserved intact so table-whitelist enforcement inspects them.
