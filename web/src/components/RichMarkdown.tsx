@@ -252,6 +252,7 @@ export default function RichMarkdown({
               [{tok.index}] {meta.title}
               {meta.heading_path ? ` · ${meta.heading_path}` : ''}
             </div>
+            {meta.kb_name && <div className="text-[10.5px] opacity-75">知识库：{meta.kb_name}</div>}
             {snippet && (
               <div className="opacity-85">
                 {snippet}

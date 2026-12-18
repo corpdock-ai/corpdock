@@ -483,6 +483,7 @@ export default function ChatWorkbench({
                           onChange={(e) => setRenameDraft(e.target.value)}
                           onBlur={() => saveSessionRename(s.id)}
                           onKeyDown={(e) => {
+                            if (e.nativeEvent.isComposing || e.keyCode === 229) return
                             if (e.key === 'Enter') {
                               e.preventDefault()
                               saveSessionRename(s.id)

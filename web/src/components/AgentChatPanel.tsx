@@ -2836,6 +2836,7 @@ export default function AgentChatPanel({
                         setInChatHitCursor(0)
                       }}
                       onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing || e.keyCode === 229) return
                         if (e.key === 'Enter') {
                           e.preventDefault()
                           jumpHit(inChatHitCursor + (e.shiftKey ? -1 : 1))
@@ -3466,6 +3467,7 @@ export default function AgentChatPanel({
                                 setAskCustomDrafts((prev) => ({ ...prev, [idx]: e.target.value }))
                               }
                               onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || e.keyCode === 229) return
                                 if (e.key === 'Enter' && (askCustomDrafts[idx] || '').trim()) {
                                   e.preventDefault()
                                   const reply = (askCustomDrafts[idx] || '').trim()
@@ -4181,6 +4183,13 @@ export default function AgentChatPanel({
                       aria-label="筛选指令或资料"
                       value={pickerFilter}
                       onChange={(e) => setPickerFilter(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Escape') {
+                          e.preventDefault()
+                          setPickerMode('none')
+                          promptTextareaRef.current?.focus()
+                        }
+                      }}
                       placeholder="搜索..."
                       className="h-6 w-32 rounded-lg border border-black/[0.1] px-2 text-[11px] outline-none focus:border-[#0D9468]"
                     />
@@ -4847,6 +4856,11 @@ export default function AgentChatPanel({
                   onChange={(e) => handlePromptChange(e.target.value)}
                   onPaste={handlePaste}
                   onKeyDown={(e) => {
+                    if (e.key === 'Escape' && pickerMode !== 'none') {
+                      e.preventDefault()
+                      setPickerMode('none')
+                      return
+                    }
                     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                       e.preventDefault()
                       if (running) handleSteer()
@@ -5083,6 +5097,7 @@ export default function AgentChatPanel({
                   value={canvasRefineDraft}
                   onChange={(e) => setCanvasRefineDraft(e.target.value)}
                   onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return
                     if (e.key === 'Enter' && canvasRefineDraft.trim()) {
                       e.preventDefault()
                       const inst = canvasRefineDraft.trim()
