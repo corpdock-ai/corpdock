@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import { confirmAction } from '../lib/confirmDialog'
 import { buildPrintableChatHTML } from '../lib/exportChat'
 import { App as AntApp, Button, Drawer, Dropdown, Input, type MenuProps, Modal, Select, Tag, Tooltip, message } from 'antd'
@@ -239,16 +239,28 @@ export default function ChatWorkbench({
     }
   }, [agents, selectedAgentId])
 
+  const sessionSearchTimerRef = useRef<number | null>(null)
+  const sessionSearchReqRef = useRef(0)
+
   async function loadSessions(q?: string) {
+    const reqId = ++sessionSearchReqRef.current
     try {
       const kw = (q ?? sessionSearch).trim()
       const url = kw ? `/api/v1/sessions/search?q=${encodeURIComponent(kw)}` : '/api/v1/sessions'
       const data = await apiJSON<{ items: SessionItem[] }>(url)
-      setSessions(data.items || [])
+      if (reqId === sessionSearchReqRef.current) {
+        setSessions(data.items || [])
+      }
     } catch {
       // ignore
     }
   }
+
+  useEffect(() => {
+    return () => {
+      if (sessionSearchTimerRef.current) window.clearTimeout(sessionSearchTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (!hideSidebar) {
@@ -437,12 +449,30 @@ export default function ChatWorkbench({
               aria-label="搜索历史对话"
               value={sessionSearch}
               onChange={(e) => {
-                setSessionSearch(e.target.value)
-                loadSessions(e.target.value)
+                const next = e.target.value
+                setSessionSearch(next)
+                if (sessionSearchTimerRef.current) window.clearTimeout(sessionSearchTimerRef.current)
+                sessionSearchTimerRef.current = window.setTimeout(() => {
+                  loadSessions(next)
+                }, 220)
               }}
               placeholder="搜索历史对话..."
-              className="h-8 w-full rounded-lg border border-black/[0.08] bg-white pl-8 pr-2.5 text-xs focus:border-[#0D9468] focus:outline-none"
+              className="h-8 w-full rounded-lg border border-black/[0.08] bg-white pl-8 pr-7 text-xs focus:border-[#0D9468] focus:outline-none"
             />
+            {sessionSearch && (
+              <button
+                type="button"
+                aria-label="清空搜索"
+                onClick={() => {
+                  if (sessionSearchTimerRef.current) window.clearTimeout(sessionSearchTimerRef.current)
+                  setSessionSearch('')
+                  loadSessions('')
+                }}
+                className="absolute right-2 top-2 rounded text-[#A1A1AA] hover:text-[#18181B]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
 

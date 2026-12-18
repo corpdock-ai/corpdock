@@ -1,7 +1,7 @@
 import { WorkspaceMark } from './components/ui/WorkspaceMark'
 import { confirmAction } from './lib/confirmDialog'
 import { LayoutGrid, BookOpenText, Library, FolderClosed, Bot, CalendarClock, Blocks, ChevronRight } from 'lucide-react'
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Avatar,
@@ -449,10 +449,13 @@ export default function App() {
     }
   }
 
+  const savingSidebarRenameRef = useRef(false)
   async function saveSidebarRename(sid: string) {
+    if (savingSidebarRenameRef.current) return
     const next = renameDraft.trim()
     setRenamingSid('')
     if (!next) return
+    savingSidebarRenameRef.current = true
     try {
       await apiJSON(`/api/v1/sessions/${sid}`, {
         method: 'PATCH',
@@ -462,6 +465,8 @@ export default function App() {
       loadSessions()
     } catch (err: any) {
       message.error(err?.message || '重命名会话失败')
+    } finally {
+      savingSidebarRenameRef.current = false
     }
   }
 
@@ -860,9 +865,14 @@ export default function App() {
                                         onClick={(e) => e.stopPropagation()}
                                         onChange={(e) => setRenameDraft(e.target.value)}
                                         onBlur={() => saveSidebarRename(s.id)}
-                                        onPressEnter={() => saveSidebarRename(s.id)}
                                         onKeyDown={(e) => {
-                                          if (e.key === 'Escape') setRenamingSid('')
+                                          if (e.nativeEvent.isComposing || e.keyCode === 229) return
+                                          if (e.key === 'Enter') {
+                                            e.preventDefault()
+                                            saveSidebarRename(s.id)
+                                          } else if (e.key === 'Escape') {
+                                            setRenamingSid('')
+                                          }
                                         }}
                                         className="h-5 text-xs"
                                       />
