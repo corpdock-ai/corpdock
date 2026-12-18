@@ -103,6 +103,7 @@ export interface KBDocDetailItem {
   headings: string[]
   tags: string[]
   source_url?: string
+  source_path?: string
   object_key?: string
   object_size?: number
   storage_provider?: string
@@ -654,6 +655,7 @@ export interface KBDocItem {
   headings: string[]
   tags?: string[]
   source_url?: string
+  source_path?: string
   custom_separator?: string
   object_key?: string
   object_size?: number

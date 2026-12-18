@@ -74,23 +74,27 @@ func (s *Server) handleExportKBZip(w http.ResponseWriter, r *http.Request) {
 	docCount := 0
 	usedNames := map[string]int{}
 	if rows, err := s.store.Pool.Query(r.Context(), `
-		SELECT id, filename, COALESCE(raw_markdown,''), COALESCE(doc_type,'document')
+		SELECT id, filename, source_path, COALESCE(raw_markdown,''), COALESCE(doc_type,'document')
 		FROM kb_documents WHERE kb_id=$1 ORDER BY created_at ASC
 	`, kbID); err == nil {
 		for rows.Next() {
-			var did, fn, md, dt string
-			if rows.Scan(&did, &fn, &md, &dt) != nil || dt == "faq" || strings.TrimSpace(md) == "" {
+			var did, fn, sourcePath, md, dt string
+			if rows.Scan(&did, &fn, &sourcePath, &md, &dt) != nil || dt == "faq" || strings.TrimSpace(md) == "" {
 				continue
 			}
 			clean := safeArchiveName(fn)
+			if normalized, err := normalizeKBSourcePath(sourcePath, fn); err == nil && normalized != "" {
+				clean = normalized
+			}
 			if !strings.HasSuffix(strings.ToLower(clean), ".md") && !strings.HasSuffix(strings.ToLower(clean), ".txt") {
 				clean += ".md"
 			}
-			usedNames[clean]++
-			if usedNames[clean] > 1 {
-				ext := filepath.Ext(clean)
-				clean = fmt.Sprintf("%s_%d%s", strings.TrimSuffix(clean, ext), usedNames[clean], ext)
+			base := clean
+			for suffix := 2; usedNames[clean] > 0; suffix++ {
+				ext := path.Ext(base)
+				clean = fmt.Sprintf("%s_%d%s", strings.TrimSuffix(base, ext), suffix, ext)
 			}
+			usedNames[clean]++
 			if f, err := zw.Create("documents/" + clean); err == nil {
 				_, _ = f.Write([]byte(md))
 				docCount++
@@ -242,6 +246,15 @@ func (s *Server) handleImportKBZip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	archiveExport := false
+	if manifest, openErr := zr.Open("manifest.json"); openErr == nil {
+		var metadata struct {
+			Format string `json:"format"`
+		}
+		archiveExport = json.NewDecoder(io.LimitReader(manifest, 64<<10)).Decode(&metadata) == nil && metadata.Format == "corpdock-kb-archive/v1"
+		_ = manifest.Close()
+	}
+
 	importedDocs := 0
 	totalChunks := 0
 	skipped := 0
@@ -257,11 +270,13 @@ func (s *Server) handleImportKBZip(w http.ResponseWriter, r *http.Request) {
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		normName := strings.ReplaceAll(strings.TrimSpace(f.Name), "\\", "/")
-		cleanPath := path.Clean(normName)
-		if strings.HasPrefix(normName, "/") || strings.HasPrefix(cleanPath, "/") ||
-			cleanPath == "." || cleanPath == ".." || strings.HasPrefix(cleanPath, "../") || strings.Contains(cleanPath, "/../") ||
-			strings.Contains(cleanPath, "__MACOSX") || strings.HasPrefix(path.Base(cleanPath), ".") {
+		cleanPath := strings.ReplaceAll(f.Name, "\\", "/")
+		if archiveExport && strings.HasPrefix(cleanPath, "documents/") {
+			cleanPath = strings.TrimPrefix(cleanPath, "documents/")
+		}
+		fn := path.Base(cleanPath)
+		sourcePath, pathErr := normalizeKBSourcePath(cleanPath, fn)
+		if pathErr != nil || strings.Contains(cleanPath, "__MACOSX") || strings.HasPrefix(fn, ".") {
 			skipped++
 			continue
 		}
@@ -291,13 +306,12 @@ func (s *Server) handleImportKBZip(w http.ResponseWriter, r *http.Request) {
 			skipped++
 			continue
 		}
-		fn := safeArchiveName(cleanPath)
 		docID := "doc-" + uuid.NewString()[:8]
 		mdText := string(data)
 		if _, dErr := s.store.Pool.Exec(r.Context(), `
-			INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, chunk_count, char_count, status, doc_type)
-			VALUES ($1,$2,$3,$4,'zip-import',0,$5,'indexing','document')
-		`, docID, kbID, fn, mdText, len([]rune(mdText))); dErr != nil {
+			INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, chunk_count, char_count, status, doc_type, source_path)
+			VALUES ($1,$2,$3,$4,'zip-import',0,$5,'indexing','document',$6)
+		`, docID, kbID, fn, mdText, len([]rune(mdText)), sourcePath); dErr != nil {
 			errs = append(errs, fn+": "+dErr.Error())
 			continue
 		}

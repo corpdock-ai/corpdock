@@ -420,6 +420,11 @@ export default function DocumentPreviewDrawer({
                   )
                 })()}
               </div>
+              {doc?.source_path && (
+                <div data-i18n-ignore="true" title={doc.source_path} className="mt-0.5 truncate text-[11px] font-normal text-[#8F959E]">
+                  {doc.source_path}
+                </div>
+              )}
               {doc && (
                 <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] font-normal text-[#646A73]">
                   <span>{doc.char_count} 字符</span>

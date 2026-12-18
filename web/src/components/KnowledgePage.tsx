@@ -1,5 +1,8 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
+import { droppedKnowledgeFiles, selectedKnowledgeFiles, type KnowledgeUploadFile } from '../lib/knowledgeUpload'
+import { useI18n } from '../i18n/I18nProvider'
+import KBChunkHistoryModal from './KBChunkHistoryModal'
 import {
   Alert,
   Badge,
@@ -48,7 +51,9 @@ import {
   FileText,
   FileUp,
   Globe,
+  FolderOpen,
   HelpCircle,
+  History,
   Image as ImageIcon,
   Info,
   Layers,
@@ -178,6 +183,7 @@ export default function KnowledgePage({
 
   const [healthModalOpen, setHealthModalOpen] = useState(false)
   const [gapCount, setGapCount] = useState(0)
+  const { t } = useI18n()
   const isAdmin = !currentUserRole || currentUserRole === 'super_admin' || currentUserRole === 'dept_admin'
 
   const [pendingJumpDoc, setPendingJumpDoc] = useState<{ kbId: string; docId: string; query?: string } | null>(null)
@@ -343,6 +349,8 @@ export default function KnowledgePage({
     }>
   >([])
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const folderInputRef = useRef<HTMLInputElement>(null)
+  const uploadInFlight = useRef(false)
   const zipImportInputRef = useRef<HTMLInputElement>(null)
   const [importingZip, setImportingZip] = useState(false)
   const [showPasteDoc, setShowPasteDoc] = useState(false)
@@ -381,6 +389,7 @@ export default function KnowledgePage({
   const [inspectDoc, setInspectDoc] = useState<KBDocItem | null>(null)
   const [previewDoc, setPreviewDoc] = useState<KBDocItem | null>(null)
   const [chunks, setChunks] = useState<KBChunkItem[]>([])
+  const [historyChunk, setHistoryChunk] = useState<KBChunkItem | null>(null)
   const [editingChunkId, setEditingChunkId] = useState<string | null>(null)
   const [busyChunkId, setBusyChunkId] = useState<string | null>(null)
   const [editingChunkText, setEditingChunkText] = useState('')
@@ -571,16 +580,15 @@ export default function KnowledgePage({
     }
   }
 
-  async function uploadFiles(files: FileList | File[]) {
-    if (!selectedKB) return
-    const list = Array.from(files)
-    if (list.length === 0) return
+  async function uploadFiles(list: KnowledgeUploadFile[]) {
+    if (!selectedKB || uploadInFlight.current || list.length === 0) return
+    uploadInFlight.current = true
     setUploadingFile(true)
-    setUploadQueue(list.map((f) => ({ name: f.name, status: 'pending' })))
+    setUploadQueue(list.map(({ file, sourcePath }) => ({ name: sourcePath || file.name, status: 'pending' })))
     let successCount = 0
     try {
       for (let idx = 0; idx < list.length; idx++) {
-        const file = list[idx]
+        const { file, sourcePath } = list[idx]
         const expectedChannel = pickExpectedEngineLabel(file.name, selectedKB.parser_engine_rules)
         setUploadQueue((prev) =>
           prev.map((it, i) =>
@@ -590,6 +598,7 @@ export default function KnowledgePage({
         try {
           const fd = new FormData()
           fd.append('file', file)
+          if (sourcePath) fd.append('source_path', sourcePath)
           const res = await fetch(`/api/v1/knowledge-bases/${selectedKB.id}/upload`, {
             method: 'POST',
             headers: apiHeaders(),
@@ -636,8 +645,10 @@ export default function KnowledgePage({
         notify('文件解析失败，请查看队列中的错误提示')
       }
     } finally {
+      uploadInFlight.current = false
       setUploadingFile(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
+      if (folderInputRef.current) folderInputRef.current.value = ''
     }
   }
 
@@ -898,10 +909,10 @@ export default function KnowledgePage({
     try {
       await apiJSON(`/api/v1/knowledge-bases/${ch.kb_id}/chunks/${ch.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ content: newText, enabled }),
+        body: JSON.stringify({ content: newText, enabled, expected_content: ch.content, expected_enabled: ch.enabled }),
       })
       setEditingChunkId(null)
-      notify('切片已更新并自动重新计算 1024 维向量')
+      notify(newText !== ch.content && ch.chunk_type !== 'parent' ? '切片已更新并自动重新计算 1024 维向量' : '切片已更新')
       if (inspectDoc) await openChunkInspector(inspectDoc)
     } catch (e: any) {
       notify(`更新切片失败：${e?.message || '需部门主管或超管权限'}`)
@@ -1407,6 +1418,17 @@ export default function KnowledgePage({
         onClick: () => fileInputRef.current?.click(),
       },
       {
+        key: 'folder',
+        icon: <FolderOpen className="h-3.5 w-3.5 text-[#0D9468]" />,
+        label: (
+          <div>
+            <div className="text-xs font-medium text-[#1F2329]">{t('kbFolder.upload')}</div>
+            <div className="text-[10.5px] text-[#8F959E]">{t('kbFolder.desc')}</div>
+          </div>
+        ),
+        onClick: () => folderInputRef.current?.click(),
+      },
+      {
         key: 'paste',
         icon: <FileText className="h-3.5 w-3.5 text-[#4E5969]" />,
         label: (
@@ -1596,7 +1618,20 @@ export default function KnowledgePage({
           className="hidden"
           onChange={(e) => {
             const files = e.target.files
-            if (files && files.length > 0) uploadFiles(files)
+            if (files && files.length > 0) void uploadFiles(selectedKnowledgeFiles(files))
+          }}
+        />
+
+        <input
+          id="kbp-folder-upload"
+          ref={folderInputRef}
+          type="file"
+          multiple
+          {...{ webkitdirectory: '' }}
+          aria-label={t('kbFolder.upload')}
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files?.length) void uploadFiles(selectedKnowledgeFiles(e.target.files))
           }}
         />
 
@@ -1784,7 +1819,7 @@ export default function KnowledgePage({
               }
               if (docTagFilter && !(d.tags || []).includes(docTagFilter)) return false
               if (q) {
-                const hay = `${d.filename} ${d.summary || ''} ${d.parser_used || ''} ${(d.tags || []).join(' ')}`.toLowerCase()
+                const hay = `${d.filename} ${d.source_path || ''} ${d.summary || ''} ${d.parser_used || ''} ${(d.tags || []).join(' ')}`.toLowerCase()
                 if (!hay.includes(q)) return false
               }
               return true
@@ -1805,8 +1840,8 @@ export default function KnowledgePage({
                 onDrop={(e) => {
                   e.preventDefault()
                   setDragOverDocs(false)
-                  const dropped = e.dataTransfer?.files
-                  if (dropped && dropped.length > 0) uploadFiles(dropped)
+                  if (uploadInFlight.current) return
+                  void droppedKnowledgeFiles(e.dataTransfer).then(uploadFiles).catch(() => notify(t('kbFolder.readFailed')))
                 }}
               >
                 {dragOverDocs && (
@@ -1814,7 +1849,7 @@ export default function KnowledgePage({
                     <FileUp className="h-8 w-8 text-[#0D9468]" />
                     <div className="mt-2 text-sm font-semibold text-[#0B7A56]">松手即可批量解析入库</div>
                     <div className="mt-1 text-xs text-[#0D9468]">
-                      支持 PDF / Word / Excel / PPT / 图片 / 音频 / Markdown 多文件并发入库
+                      {t('kbFolder.dropHint')}
                     </div>
                   </div>
                 )}
@@ -1990,7 +2025,7 @@ export default function KnowledgePage({
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate font-medium text-[#1F2329]">{item.name}</span>
+                            <span data-i18n-ignore="true" title={item.name} className="truncate font-medium text-[#1F2329]">{item.name}</span>
                             <Tag
                               color={
                                 item.status === 'done'
@@ -2099,9 +2134,14 @@ export default function KnowledgePage({
                                   >
                                     <ArtifactFileIcon filename={d.filename} className="h-9 w-9 shrink-0" />
                                     <div className="min-w-0">
-                                      <div className="truncate text-[13px] font-semibold text-[#1F2329] group-hover:text-[#0B7A56]">
+                                      <div data-i18n-ignore="true" className="truncate text-[13px] font-semibold text-[#1F2329] group-hover:text-[#0B7A56]">
                                         {d.filename}
                                       </div>
+                                      {d.source_path && (
+                                        <div data-i18n-ignore="true" title={d.source_path} className="mt-0.5 truncate text-[11px] text-[#8F959E]">
+                                          {d.source_path.slice(0, d.source_path.lastIndexOf('/'))}
+                                        </div>
+                                      )}
                                       <div className="mt-0.5 text-[11px] text-[#8F959E]">
                                         {d.chunk_count} 切片 · {new Date(d.created_at).toLocaleDateString()}
                                       </div>
@@ -2247,9 +2287,14 @@ export default function KnowledgePage({
                             >
                               <ArtifactFileIcon filename={d.filename} className="h-8 w-8 shrink-0" />
                               <div className="min-w-0">
-                                <div className="truncate text-[13px] font-medium text-[#1F2329] group-hover:text-[#0B7A56]">
+                                <div data-i18n-ignore="true" className="truncate text-[13px] font-medium text-[#1F2329] group-hover:text-[#0B7A56]">
                                   {d.filename}
                                 </div>
+                                {d.source_path && (
+                                  <div data-i18n-ignore="true" title={d.source_path} className="mt-0.5 truncate text-[11px] text-[#8F959E]">
+                                    {d.source_path.slice(0, d.source_path.lastIndexOf('/'))}
+                                  </div>
+                                )}
                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[#8F959E]">
                                   <span>
                                     {d.doc_type === 'wiki_sync'
@@ -3510,16 +3555,12 @@ export default function KnowledgePage({
                                 >
                                   编辑
                                 </Button>
-                                <Button
-                                  size="small"
-                                  type="text"
-                                  danger
-                                  loading={busyChunkId === ch.id}
-                                  icon={<Trash2 className="h-3 w-3" />}
-                                  onClick={() => deleteChunk(ch)}
-                                >
-                                  删除
-                                </Button>
+                                {isAdmin && (
+                                  <ActionMenu items={[
+                                    { label: t('chunkHistory.title'), icon: <History className="h-3.5 w-3.5" />, onClick: () => setHistoryChunk(ch), disabled: busyChunkId === ch.id },
+                                    { label: t('common.delete'), icon: <Trash2 className="h-3.5 w-3.5" />, danger: true, onClick: () => deleteChunk(ch), disabled: busyChunkId === ch.id },
+                                  ]} />
+                                )}
                               </Space>
                             </div>
 
@@ -3541,6 +3582,7 @@ export default function KnowledgePage({
                                     size="small"
                                     type="primary"
                                     loading={busyChunkId === ch.id}
+                                    disabled={!editingChunkText.trim() || editingChunkText === ch.content}
                                     onClick={() => saveChunkEdit(ch, editingChunkText, ch.enabled)}
                                   >
                                     保存并重算向量
@@ -3563,7 +3605,7 @@ export default function KnowledgePage({
                                     />
                                   </a>
                                 )}
-                                <div className="whitespace-pre-wrap leading-relaxed text-[#4E5969]">{ch.content}</div>
+                                <div data-i18n-ignore="true" className="whitespace-pre-wrap leading-relaxed text-[#4E5969]">{ch.content}</div>
                               </div>
                             )}
                           </div>
@@ -3575,6 +3617,15 @@ export default function KnowledgePage({
               )
             })()}
         </Modal>
+
+        {historyChunk && (
+          <KBChunkHistoryModal
+            key={historyChunk.id}
+            chunk={historyChunk}
+            onClose={() => setHistoryChunk(null)}
+            onChanged={() => { if (inspectDoc) void openChunkInspector(inspectDoc) }}
+          />
+        )}
 
         {/* ==================== PASTE DOC MODAL ==================== */}
         <Modal

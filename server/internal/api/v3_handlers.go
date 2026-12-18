@@ -942,6 +942,11 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cleanName := filepath.Base(header.Filename)
+	sourcePath, err := normalizeKBSourcePath(r.FormValue("source_path"), cleanName)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	rawBytes, err := io.ReadAll(io.LimitReader(file, maxKBUploadBytes+1))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
@@ -1032,9 +1037,9 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, err = s.store.Pool.Exec(r.Context(), `
-		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, parser_trace, status, object_key, object_size, storage_provider)
-		VALUES ($1,$2,$3,$4,$5,$6::jsonb,'indexing',$7,$8,$9)
-	`, docID, kbID, cleanName, md, parserUsed, string(traceBytes), objKey, objSize, objProv)
+		INSERT INTO kb_documents (id, kb_id, filename, raw_markdown, parser_used, parser_trace, status, object_key, object_size, storage_provider, source_path)
+		VALUES ($1,$2,$3,$4,$5,$6::jsonb,'indexing',$7,$8,$9,$10)
+	`, docID, kbID, cleanName, md, parserUsed, string(traceBytes), objKey, objSize, objProv, sourcePath)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
@@ -1059,12 +1064,12 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 	}
 	charCount := len([]rune(md))
 	s.audit(r.Context(), r, "upload_kb_file", "kb_document", docID, map[string]any{
-		"kb_id": kbID, "filename": cleanName, "chars": charCount, "chunks": chunkCount,
+		"kb_id": kbID, "filename": cleanName, "source_path": sourcePath, "chars": charCount, "chunks": chunkCount,
 		"images": len(parsedImages), "parser": parserUsed, "parser_trace": parseTrace,
 		"object_key": objKey, "storage_provider": objProv,
 	})
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"id": docID, "kb_id": kbID, "filename": cleanName, "parser": parserUsed, "parser_used": parserUsed,
+		"id": docID, "kb_id": kbID, "filename": cleanName, "source_path": sourcePath, "parser": parserUsed, "parser_used": parserUsed,
 		"parser_trace": parseTrace,
 		"chars":        charCount, "chunks": chunkCount, "chunk_count": chunkCount,
 		"images": len(parsedImages), "images_count": len(parsedImages),

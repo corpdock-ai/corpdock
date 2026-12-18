@@ -277,7 +277,7 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND COALESCE(c.chunk_type,'text') = 'parent') AS parent_cnt,
 		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
-		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), COALESCE(d.custom_separator,''),
+		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), d.source_path, COALESCE(d.custom_separator,''),
 		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
 		       COALESCE(d.owner_name,''), d.review_due_at, d.last_reviewed_at,
 		       d.status, d.created_at
@@ -293,19 +293,19 @@ func (s *Server) handleListKBDocs(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id, kID, fn, dt, parser, sum, srcURL, customSep, objKey, objProv, ownerName, st string
+		var id, kID, fn, dt, parser, sum, srcURL, sourcePath, customSep, objKey, objProv, ownerName, st string
 		var cCnt, vCnt, pCnt, chars int
 		var objSize int64
 		var traceRaw, hRaw json.RawMessage
 		var tags []string
 		var reviewDue, lastRev *time.Time
 		var ts time.Time
-		if rows.Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &cCnt, &vCnt, &pCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
+		if rows.Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &cCnt, &vCnt, &pCnt, &chars, &sum, &hRaw, &tags, &srcURL, &sourcePath, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts) == nil {
 			item := map[string]any{
 				"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser, "parser_trace": traceRaw,
 				"chunk_count": cCnt, "vector_count": vCnt, "parent_chunk_count": pCnt, "char_count": chars,
 				"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
-				"source_url": srcURL, "custom_separator": customSep,
+				"source_url": srcURL, "source_path": sourcePath, "custom_separator": customSep,
 				"object_key": objKey, "object_size": objSize, "storage_provider": objProv,
 				"owner_name": ownerName, "status": st, "created_at": ts,
 			}
@@ -328,7 +328,7 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权查看该知识库文档"})
 		return
 	}
-	var id, kID, fn, dt, parser, rawMD, sum, srcURL, customSep, objKey, objProv, ownerName, st string
+	var id, kID, fn, dt, parser, rawMD, sum, srcURL, sourcePath, customSep, objKey, objProv, ownerName, st string
 	var cCnt, vCnt, pCnt, chars int
 	var objSize int64
 	var traceRaw, hRaw json.RawMessage
@@ -343,13 +343,13 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND c.embedding IS NOT NULL) AS vec_cnt,
 		       (SELECT COUNT(*) FROM kb_chunks c WHERE c.doc_id = d.id AND COALESCE(c.chunk_type,'text') = 'parent') AS parent_cnt,
 		       COALESCE(d.char_count, length(d.raw_markdown)), COALESCE(d.summary,''), COALESCE(d.headings,'[]'::jsonb),
-		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), COALESCE(d.custom_separator,''),
+		       COALESCE(d.tags,'{}'), COALESCE(d.source_url,''), d.source_path, COALESCE(d.custom_separator,''),
 		       COALESCE(d.object_key,''), COALESCE(d.object_size,0), COALESCE(d.storage_provider,''),
 		       COALESCE(d.owner_name,''), d.review_due_at, d.last_reviewed_at,
 		       d.status, d.created_at
 		FROM kb_documents d
 		WHERE d.id=$1 AND d.kb_id=$2
-	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &rawMD, &cCnt, &vCnt, &pCnt, &chars, &sum, &hRaw, &tags, &srcURL, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts)
+	`, docID, kbID).Scan(&id, &kID, &fn, &dt, &parser, &traceRaw, &rawMD, &cCnt, &vCnt, &pCnt, &chars, &sum, &hRaw, &tags, &srcURL, &sourcePath, &customSep, &objKey, &objSize, &objProv, &ownerName, &reviewDue, &lastRev, &st, &ts)
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "document not found"})
 		return
@@ -380,7 +380,7 @@ func (s *Server) handleGetKBDocument(w http.ResponseWriter, r *http.Request) {
 		"id": id, "kb_id": kID, "filename": fn, "doc_type": dt, "parser_used": parser, "parser_trace": traceRaw,
 		"raw_markdown": rawMD, "chunk_count": cCnt, "vector_count": vCnt, "parent_chunk_count": pCnt, "char_count": chars,
 		"summary": sum, "headings": hRaw, "tags": nonNilSlice(tags),
-		"source_url": srcURL, "custom_separator": customSep,
+		"source_url": srcURL, "source_path": sourcePath, "custom_separator": customSep,
 		"object_key": objKey, "object_size": objSize, "storage_provider": objProv,
 		"owner_name": ownerName, "status": st, "created_at": ts, "images": images,
 	}
@@ -537,43 +537,6 @@ func (s *Server) handleCreateDocChunk(w http.ResponseWriter, r *http.Request) {
 		"has_vector":   true,
 		"enabled":      true,
 	})
-}
-
-func (s *Server) handleUpdateChunk(w http.ResponseWriter, r *http.Request) {
-	kbID := r.PathValue("id")
-	if !s.canAccessKB(r.Context(), kbID) {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权修改该知识库切片"})
-		return
-	}
-	chunkID := r.PathValue("chunkId")
-	var exists int
-	if err := s.store.Pool.QueryRow(r.Context(), `SELECT 1 FROM kb_chunks WHERE id=$1 AND kb_id=$2`, chunkID, kbID).Scan(&exists); err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "切片不存在或不属于当前知识库"})
-		return
-	}
-	var body struct {
-		Content string `json:"content"`
-		Enabled *bool  `json:"enabled"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
-		return
-	}
-	en := true
-	if body.Enabled != nil {
-		en = *body.Enabled
-	}
-	pgk, ok := s.registry.Knowledge.(*drivers.PGKnowledgeEngine)
-	if !ok {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "pgvector engine required"})
-		return
-	}
-	if err := pgk.UpdateChunkContent(r.Context(), chunkID, body.Content, en); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
-		return
-	}
-	s.audit(r.Context(), r, "update_kb_chunk", "kb_chunk", chunkID, map[string]any{"kb_id": kbID, "enabled": en})
-	writeJSON(w, http.StatusOK, map[string]any{"id": chunkID, "status": "updated"})
 }
 
 func (s *Server) handleDeleteChunk(w http.ResponseWriter, r *http.Request) {

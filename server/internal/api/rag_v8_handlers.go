@@ -1401,12 +1401,12 @@ func (s *Server) handleMoveKBDocs(w http.ResponseWriter, r *http.Request) {
 			tag, err := tx.Exec(r.Context(), `
 				INSERT INTO kb_documents (
 					id, kb_id, filename, raw_markdown, parser_used, chunk_count, status,
-					summary, headings, doc_type, char_count, tags, source_url, custom_separator,
+					summary, headings, doc_type, char_count, tags, source_url, source_path, custom_separator,
 					object_key, object_size, storage_provider
 				)
 				SELECT
 					$1, $2, filename, raw_markdown, parser_used, chunk_count, status,
-					summary, headings, doc_type, char_count, tags, source_url, custom_separator,
+					summary, headings, doc_type, char_count, tags, source_url, source_path, custom_separator,
 					object_key, object_size, storage_provider
 				FROM kb_documents
 				WHERE id=$3 AND kb_id=$4

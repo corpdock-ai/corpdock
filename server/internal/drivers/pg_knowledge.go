@@ -385,7 +385,7 @@ func (p *PGKnowledgeEngine) ReindexKB(ctx context.Context, kbID string) (int, er
 	updated := 0
 	for i, id := range ids {
 		if vec, ok := vecMap[i]; ok && len(vec) == 1024 {
-			if _, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET embedding=$2::vector WHERE id=$1`, id, formatVector(vec)); err == nil {
+			if tag, err := p.store.Pool.Exec(ctx, `UPDATE kb_chunks SET embedding=$2::vector WHERE id=$1 AND content=$3`, id, formatVector(vec), texts[i]); err == nil && tag.RowsAffected() == 1 {
 				updated++
 			}
 		}
