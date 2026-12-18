@@ -549,15 +549,16 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 			rows.Close()
 		}
 
-		// Also search inside active kb_chunks.content so ⌘K finds passages inside PDF/DOCX/MD bodies!
+		// Also search inside active kb_chunks.content (stripping markdown image URLs so hex hashes never false-match)
 		if len(buckets[1]) < 8 {
 			chunkSQL := `
-				SELECT DISTINCT ON (d.id) d.id, d.kb_id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content
+				SELECT DISTINCT ON (d.id) d.id, d.kb_id, kb.name, d.filename, COALESCE(c.heading_path,''),
+				       regexp_replace(c.content, '!\[[^\]]*\]\([^)]*\)', '', 'g') AS clean_content
 				FROM kb_chunks c
 				JOIN kb_documents d ON d.id = c.doc_id
 				JOIN knowledge_bases kb ON kb.id = d.kb_id
 				WHERE c.enabled = TRUE
-				  AND c.content ILIKE '%' || $1 || '%' ESCAPE '\'
+				  AND regexp_replace(c.content, '!\[[^\]]*\]\([^)]*\)', '', 'g') ILIKE '%' || $1 || '%' ESCAPE '\'
 			`
 			chunkArgs := []any{qLike}
 			if !p.IsSuperAdmin() {

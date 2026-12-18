@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
 import {
   Alert,
@@ -137,6 +137,11 @@ export default function DocumentPreviewDrawer({
       setHighlightFound(false)
     }
   }
+
+  const renderedMarkdownBody = useMemo(
+    () => <RichMarkdown content={doc?.raw_markdown || '*（该文档暂无文本正文）*'} />,
+    [doc?.raw_markdown],
+  )
 
   useEffect(() => {
     setActiveHighlight((highlightQuery || '').trim())
@@ -1209,7 +1214,18 @@ export default function DocumentPreviewDrawer({
                     <Button size="small" onClick={() => locateHighlightPassage(activeHighlight)}>
                       重新定位
                     </Button>
-                    <Button size="small" type="text" onClick={() => setActiveHighlight('')}>
+                    <Button
+                      size="small"
+                      type="text"
+                      onClick={() => {
+                        setActiveHighlight('')
+                        setHighlightFound(false)
+                        readerScrollRef.current?.querySelectorAll('[data-jump-highlight="true"]').forEach((el) => {
+                          el.removeAttribute('data-jump-highlight')
+                          el.classList.remove('bg-amber-100/80', 'ring-2', 'ring-amber-400/70', 'rounded-md', 'px-2', 'py-1')
+                        })
+                      }}
+                    >
                       清除
                     </Button>
                   </div>
@@ -1327,7 +1343,7 @@ export default function DocumentPreviewDrawer({
                       />
                     )
                   })()}
-                  <RichMarkdown content={doc.raw_markdown || '*（该文档暂无文本正文）*'} />
+                  {renderedMarkdownBody}
                 </>
               )}
             </div>
