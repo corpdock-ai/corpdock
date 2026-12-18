@@ -36,7 +36,7 @@ interface GalleryItem {
 
 interface Props {
   kbId: string
-  onOpenDocument?: (docId: string) => void
+  onOpenDocument?: (docId: string, highlightHint?: string) => void
 }
 
 function cleanGalleryCaption(raw?: string): string {
@@ -298,7 +298,7 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                           type="link"
                           size="small"
                           className="h-auto px-0 text-[11px]"
-                          onClick={() => onOpenDocument(it.document_id)}
+                          onClick={() => onOpenDocument(it.document_id, caption.slice(0, 90) || undefined)}
                         >
                           查看原文
                           <ArrowUpRight className="ml-0.5 inline h-3 w-3" />
@@ -516,8 +516,9 @@ export default function KBImageGalleryPanel({ kbId, onOpenDocument }: Props) {
                     size="small"
                     onClick={() => {
                       const docId = activeItem.document_id
+                      const hint = cleanGalleryCaption(activeItem.caption).slice(0, 90) || undefined
                       setLightboxIdx(null)
-                      onOpenDocument(docId)
+                      onOpenDocument(docId, hint)
                     }}
                   >
                     打开原文预览

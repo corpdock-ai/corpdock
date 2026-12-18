@@ -1763,8 +1763,9 @@ export default function KnowledgePage({
           <Suspense fallback={<KBPanelLoader />}>
             <KBImageGalleryPanel
               kbId={selectedKB.id}
-              onOpenDocument={(docId) => {
+              onOpenDocument={(docId, highlightHint) => {
                 const found = docs.find((d) => d.id === docId)
+                setPreviewHighlightQuery(highlightHint || '')
                 setPreviewDoc(found || ({ id: docId, kb_id: selectedKB.id, filename: '' } as any))
               }}
             />
@@ -2090,7 +2091,10 @@ export default function KnowledgePage({
                                 <div className="flex items-start justify-between gap-2">
                                   <button
                                     type="button"
-                                    onClick={() => setPreviewDoc(d)}
+                                    onClick={() => {
+                                      setPreviewHighlightQuery('')
+                                      setPreviewDoc(d)
+                                    }}
                                     className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                                   >
                                     <ArtifactFileIcon filename={d.filename} className="h-9 w-9 shrink-0" />
@@ -2109,7 +2113,10 @@ export default function KnowledgePage({
                                       {
                                         label: '在线阅读原文',
                                         icon: <BookOpen className="h-3.5 w-3.5" />,
-                                        onClick: () => setPreviewDoc(d),
+                                        onClick: () => {
+                                          setPreviewHighlightQuery('')
+                                          setPreviewDoc(d)
+                                        },
                                       },
                                       {
                                         label: '查看文本切片',
@@ -2231,7 +2238,10 @@ export default function KnowledgePage({
                           render: (_: any, d) => (
                             <button
                               type="button"
-                              onClick={() => setPreviewDoc(d)}
+                              onClick={() => {
+                                setPreviewHighlightQuery('')
+                                setPreviewDoc(d)
+                              }}
                               className="group flex max-w-md items-center gap-3 text-left"
                               title="点击在线阅读全文与多模态归档图集"
                             >
@@ -2343,7 +2353,13 @@ export default function KnowledgePage({
                             const isReparsing = reparsingDocId === d.id
                             return (
                               <Space size={4}>
-                                <Button size="small" onClick={() => setPreviewDoc(d)}>
+                                <Button
+                                  size="small"
+                                  onClick={() => {
+                                    setPreviewHighlightQuery('')
+                                    setPreviewDoc(d)
+                                  }}
+                                >
                                   阅读
                                 </Button>
                                 <ActionMenu
@@ -2941,7 +2957,8 @@ export default function KnowledgePage({
                               <Button
                                 size="small"
                                 icon={<Eye className="h-3 w-3" />}
-                                onClick={() =>
+                                onClick={() => {
+                                  setPreviewHighlightQuery(h.content?.slice(0, 140) || query || '')
                                   setPreviewDoc({
                                     id: h.document_id,
                                     kb_id: h.kb_id || selectedKB.id,
@@ -2954,7 +2971,7 @@ export default function KnowledgePage({
                                     status: 'indexed',
                                     created_at: '',
                                   } as KBDocItem)
-                                }
+                                }}
                               >
                                 阅读原文
                               </Button>
@@ -3901,11 +3918,13 @@ export default function KnowledgePage({
               onOpenChunks={() => {
                 const target = previewDoc
                 setPreviewDoc(null)
+                setPreviewHighlightQuery('')
                 openChunkInspector(target)
               }}
               onOpenRechunk={() => {
                 const target = previewDoc
                 setPreviewDoc(null)
+                setPreviewHighlightQuery('')
                 setRechunkDoc(target)
                 setRechunkSize(selectedKB.chunk_size || 600)
                 setRechunkOverlap(selectedKB.chunk_overlap || 100)

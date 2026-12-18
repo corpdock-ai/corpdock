@@ -45,6 +45,7 @@ import {
 } from 'lucide-react'
 import { KBChunkItem, KBDocDetailItem, KBDocRevisionItem, apiJSON } from '../lib/api'
 import { describeParserChannel } from '../lib/parserLabel'
+import { findBestHighlightBlockIndex } from '../lib/highlightPassage'
 import { computeLineDiff } from '../lib/textDiff'
 import RichMarkdown from './RichMarkdown'
 
@@ -112,22 +113,12 @@ export default function DocumentPreviewDrawer({
       el.removeAttribute('data-jump-highlight')
       el.classList.remove('bg-amber-100/80', 'ring-2', 'ring-amber-400/70', 'rounded-md', 'px-2', 'py-1')
     })
-    const needle = needleRaw.toLowerCase()
-    const tokens = needle.split(/\s+/).filter((t) => t.length >= 2)
     const blocks = Array.from(container.querySelectorAll('p, li, h1, h2, h3, h4, td, blockquote, pre'))
-    let matched: Element | null =
-      blocks.find((el) => (el.textContent || '').toLowerCase().includes(needle)) || null
-    if (!matched && tokens.length > 0) {
-      let bestScore = 0
-      for (const el of blocks) {
-        const txt = (el.textContent || '').toLowerCase()
-        const score = tokens.reduce((acc, tok) => (txt.includes(tok) ? acc + tok.length : acc), 0)
-        if (score > bestScore) {
-          bestScore = score
-          matched = el
-        }
-      }
-    }
+    const bestIdx = findBestHighlightBlockIndex(
+      blocks.map((el) => el.textContent || ''),
+      needleRaw,
+    )
+    const matched = bestIdx >= 0 ? blocks[bestIdx] : null
     if (matched) {
       matched.setAttribute('data-jump-highlight', 'true')
       matched.classList.add('bg-amber-100/80', 'ring-2', 'ring-amber-400/70', 'rounded-md', 'px-2', 'py-1')
