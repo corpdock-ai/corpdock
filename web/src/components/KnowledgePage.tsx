@@ -249,6 +249,7 @@ export default function KnowledgePage({
   const [docTagFilter, setDocTagFilter] = useState('')
   const [selectedDocIds, setSelectedDocIds] = useState<string[]>([])
   const [reparsingDocId, setReparsingDocId] = useState<string | null>(null)
+  const [retryingFailedDocs, setRetryingFailedDocs] = useState(false)
   const [showBatchTagModal, setShowBatchTagModal] = useState(false)
   const [batchTagInput, setBatchTagInput] = useState('')
   const [batchTagMode, setBatchTagMode] = useState<'append' | 'replace'>('append')
@@ -688,6 +689,42 @@ export default function KnowledgePage({
       refreshKBs()
     } catch (e: any) {
       notify('删除文档失败：' + (e?.message || '请稍后重试'))
+    }
+  }
+
+  // Auto-poll document list while any document in the active KB is indexing/pending so progress updates live
+  useEffect(() => {
+    if (!selectedKbId) return
+    const hasIndexing = docs.some((d) => d.status === 'indexing' || d.status === 'pending')
+    if (!hasIndexing) return
+    const timer = window.setInterval(() => {
+      loadDocs(selectedKbId).catch(() => {})
+    }, 4000)
+    return () => window.clearInterval(timer)
+  }, [selectedKbId, docs])
+
+  async function retryAllFailedDocs() {
+    if (!selectedKB || retryingFailedDocs) return
+    const failed = docs.filter((d) => d.status === 'error' || d.status === 'failed')
+    if (failed.length === 0) return
+    setRetryingFailedDocs(true)
+    let okCount = 0
+    try {
+      for (const d of failed) {
+        setReparsingDocId(d.id)
+        try {
+          await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}/documents/${d.id}/reparse`, { method: 'POST' })
+          okCount++
+        } catch {
+          // continue remaining failed docs
+        }
+      }
+      notify(`已完成失败文档重试：成功恢复 ${okCount} / ${failed.length} 篇`)
+      await loadDocs(selectedKB.id)
+      refreshKBs()
+    } finally {
+      setReparsingDocId(null)
+      setRetryingFailedDocs(false)
     }
   }
 
@@ -1966,6 +2003,46 @@ export default function KnowledgePage({
                       ))}
                     </div>
                   </Card>
+                )}
+
+                {/* Failed Docs Recovery Banner (RAGFlow / WeKnora style one-click batch retry) */}
+                {isAdmin && docs.some((d) => d.status === 'error' || d.status === 'failed') && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    title={
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span>
+                          当前知识库有{' '}
+                          <strong>{docs.filter((d) => d.status === 'error' || d.status === 'failed').length}</strong>{' '}
+                          篇文档解析失败，可一键重新解析恢复检索。
+                        </span>
+                        <Button
+                          size="small"
+                          type="primary"
+                          loading={retryingFailedDocs}
+                          onClick={retryAllFailedDocs}
+                        >
+                          {retryingFailedDocs ? '正在重试...' : '一键重试失败文档'}
+                        </Button>
+                      </div>
+                    }
+                  />
+                )}
+
+                {/* Live Indexing Auto-Refresh Indicator */}
+                {docs.some((d) => d.status === 'indexing' || d.status === 'pending') && (
+                  <Alert
+                    type="info"
+                    showIcon
+                    title={
+                      <span className="text-xs">
+                        正在后台解析并向量化{' '}
+                        <strong>{docs.filter((d) => d.status === 'indexing' || d.status === 'pending').length}</strong>{' '}
+                        篇文档，列表将每 4 秒自动刷新（旧版检索不中断）...
+                      </span>
+                    }
+                  />
                 )}
 
                 {/* DOCUMENT VIEW: GRID OR ANTD TABLE */}

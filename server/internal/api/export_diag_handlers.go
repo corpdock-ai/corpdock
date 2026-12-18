@@ -478,14 +478,15 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 	var wg sync.WaitGroup
 	wg.Add(7)
 
-	// 1. Sessions (strict user isolation for non-admins)
+	// 1. Sessions (strict user isolation for non-admins; hide internal eval/benchmark runs)
 	go func() {
 		defer wg.Done()
 		sessSQL := `
 			SELECT DISTINCT s.id, COALESCE(s.title,''), COALESCE(s.agent_id,''), COALESCE(s.channel,'web'), s.updated_at
 			FROM sessions s
 			LEFT JOIN session_events e ON e.session_id = s.id
-			WHERE (s.title ILIKE '%' || $1 || '%' ESCAPE '\' OR e.content ILIKE '%' || $1 || '%' ESCAPE '\')
+			WHERE COALESCE(s.channel,'web') NOT IN ('eval', 'benchmark')
+			  AND (s.title ILIKE '%' || $1 || '%' ESCAPE '\' OR e.content ILIKE '%' || $1 || '%' ESCAPE '\')
 		`
 		sessArgs := []any{qLike}
 		if !p.IsSuperAdmin() {
@@ -510,9 +511,10 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	// 2. Knowledge Base Documents (strict dept RBAC)
+	// 2. Knowledge Base Documents + Full-Text Chunk Passage Search (strict dept RBAC)
 	go func() {
 		defer wg.Done()
+		seenDoc := map[string]bool{}
 		docSQL := `
 			SELECT d.id, d.kb_id, kb.name, d.filename, COALESCE(d.summary,'')
 			FROM kb_documents d
@@ -535,6 +537,7 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 			for rows.Next() {
 				var did, kbid, kbname, fn, sum string
 				if rows.Scan(&did, &kbid, &kbname, &fn, &sum) == nil {
+					seenDoc[did] = true
 					buckets[1] = append(buckets[1], map[string]any{
 						"kind": "kb_doc", "group": "知识库文档", "id": did,
 						"label": fn,
@@ -544,6 +547,47 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			rows.Close()
+		}
+
+		// Also search inside active kb_chunks.content so ⌘K finds passages inside PDF/DOCX/MD bodies!
+		if len(buckets[1]) < 8 {
+			chunkSQL := `
+				SELECT DISTINCT ON (d.id) d.id, d.kb_id, kb.name, d.filename, COALESCE(c.heading_path,''), c.content
+				FROM kb_chunks c
+				JOIN kb_documents d ON d.id = c.doc_id
+				JOIN knowledge_bases kb ON kb.id = d.kb_id
+				WHERE c.enabled = TRUE
+				  AND c.content ILIKE '%' || $1 || '%' ESCAPE '\'
+			`
+			chunkArgs := []any{qLike}
+			if !p.IsSuperAdmin() {
+				chunkSQL += ` AND kb.allowed_dept_ids && $2::text[]`
+				chunkArgs = append(chunkArgs, p.DeptChain)
+			}
+			chunkSQL += ` ORDER BY d.id, c.chunk_index ASC LIMIT 8`
+			if rows, err := s.store.Pool.Query(ctx, chunkSQL, chunkArgs...); err == nil {
+				for rows.Next() {
+					var did, kbid, kbname, fn, heading, content string
+					if rows.Scan(&did, &kbid, &kbname, &fn, &heading, &content) == nil {
+						if seenDoc[did] || len(buckets[1]) >= 8 {
+							continue
+						}
+						seenDoc[did] = true
+						snip := extractSearchSnippet(content, q, 56)
+						hint := fmt.Sprintf("所属知识库：%s", kbname)
+						if snip != "" {
+							hint = fmt.Sprintf("%s · 「%s」", hint, snip)
+						}
+						buckets[1] = append(buckets[1], map[string]any{
+							"kind": "kb_doc", "group": "知识库文档", "id": did,
+							"label": fn,
+							"hint":  hint,
+							"meta":  map[string]any{"doc_id": did, "kb_id": kbid, "kb_name": kbname, "heading_path": heading, "snippet": snip},
+						})
+					}
+				}
+				rows.Close()
+			}
 		}
 	}()
 
@@ -702,4 +746,59 @@ func (s *Server) handleGlobalSearch(w http.ResponseWriter, r *http.Request) {
 		"items":         items,
 		"elapsed_ms":    time.Since(t0).Milliseconds(),
 	})
+}
+
+// extractSearchSnippet extracts a clean, single-line context window centered around the first
+// case-insensitive match of query inside content for instant ⌘K passage preview.
+func extractSearchSnippet(content, query string, maxRunes int) string {
+	clean := strings.Join(strings.Fields(strings.TrimSpace(content)), " ")
+	if clean == "" {
+		return ""
+	}
+	if maxRunes <= 12 {
+		maxRunes = 56
+	}
+	runes := []rune(clean)
+	if len(runes) <= maxRunes {
+		return clean
+	}
+	lowRunes := []rune(strings.ToLower(clean))
+	qRunes := []rune(strings.ToLower(strings.TrimSpace(query)))
+	matchIdx := -1
+	if len(qRunes) > 0 && len(qRunes) <= len(lowRunes) {
+		for i := 0; i <= len(lowRunes)-len(qRunes); i++ {
+			ok := true
+			for j := range qRunes {
+				if lowRunes[i+j] != qRunes[j] {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				matchIdx = i
+				break
+			}
+		}
+	}
+	start := 0
+	if matchIdx > 12 {
+		start = matchIdx - 12
+	}
+	end := start + maxRunes
+	if end > len(runes) {
+		end = len(runes)
+		start = end - maxRunes
+		if start < 0 {
+			start = 0
+		}
+	}
+	prefix := ""
+	suffix := ""
+	if start > 0 {
+		prefix = "…"
+	}
+	if end < len(runes) {
+		suffix = "…"
+	}
+	return prefix + string(runes[start:end]) + suffix
 }

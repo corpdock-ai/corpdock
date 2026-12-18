@@ -1348,13 +1348,16 @@ func (s *Server) handleCreateEmbedChannel(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "部门管理员创建网页嵌入渠道必须绑定本部门可见的专属智能体 (agent_id)"})
 		return
 	}
-	if aid != "" {
-		if !p.IsSuperAdmin() && s.store != nil {
-			if exists, allowed := s.canAccessAgent(r.Context(), aid); exists && !allowed {
-				s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"agent_id": aid})
-				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体发布为网页嵌入渠道"})
-				return
-			}
+	if aid != "" && s.store != nil {
+		exists, allowed := s.canAccessAgent(r.Context(), aid)
+		if !exists {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "指定的智能体不存在，请重新选择"})
+			return
+		}
+		if !p.IsSuperAdmin() && !allowed {
+			s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"agent_id": aid})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体发布为网页嵌入渠道"})
+			return
 		}
 		agentPtr = aid
 	}
@@ -1392,13 +1395,16 @@ func (s *Server) handleUpdateEmbedChannel(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
 		return
 	}
-	if aid := strings.TrimSpace(body.AgentID); aid != "" {
-		if p := PrincipalFromContext(r.Context()); !p.IsSuperAdmin() && s.store != nil {
-			if exists, allowed := s.canAccessAgent(r.Context(), aid); exists && !allowed {
-				s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"agent_id": aid})
-				writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到网页嵌入渠道"})
-				return
-			}
+	if aid := strings.TrimSpace(body.AgentID); aid != "" && s.store != nil {
+		exists, allowed := s.canAccessAgent(r.Context(), aid)
+		if !exists {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "指定的智能体不存在，请重新选择"})
+			return
+		}
+		if p := PrincipalFromContext(r.Context()); !p.IsSuperAdmin() && !allowed {
+			s.audit(r.Context(), r, "rbac_denied", "embed_channel", id, map[string]any{"agent_id": aid})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权将其他部门专属智能体绑定到网页嵌入渠道"})
+			return
 		}
 	}
 	var origPtr *string
