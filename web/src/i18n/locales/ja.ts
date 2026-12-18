@@ -962,7 +962,22 @@ const jaBundle: LocaleBundle = {
     { regex: /^向量维度\s*(\d+)$/, replace: '次元数 $1' },
     { regex: /^更新于\s*(.+)$/, replace: '更新日時 $1' },
     { regex: /^每周一至周五\s*(.+?)\s*执行$/, replace: '月〜金 $1 実行' },
-    { regex: /^每周([一二三四五六日])\s*(.+?)\s*执行$/, replace: '毎週 $2 実行' },
+    {
+      regex: /^每周([一二三四五六日天])\s*(.+?)\s*执行$/,
+      replace: (_m: string, day: string, time: string) => {
+        const dayMap: Record<string, string> = {
+          一: '月',
+          二: '火',
+          三: '水',
+          四: '木',
+          五: '金',
+          六: '土',
+          日: '日',
+          天: '日',
+        }
+        return `毎週${dayMap[day] || day}曜 ${time} 実行`
+      },
+    },
     { regex: /^每月\s*(\d+)\s*日\s*(.+?)\s*执行$/, replace: '毎月 $1 日 $2 実行' },
     { regex: /^每页\s*(\d+)\s*条$/, replace: '$1 件/頁' },
     { regex: /^(\d+)\s*条$/, replace: '$1 件' },

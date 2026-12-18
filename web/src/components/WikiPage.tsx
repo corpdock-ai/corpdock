@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { confirmAction } from '../lib/confirmDialog'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import {
@@ -344,7 +345,7 @@ export default function WikiPage({
   }
 
   async function handleDeleteSpace(id: string) {
-    if (!confirm('确认删除该 Wiki 空间及其所有页面和历史版本？')) return
+    if (!(await confirmAction({ title: '确认删除该 Wiki 空间及其所有页面和历史版本？' }))) return
     try {
       await apiJSON(`/api/v1/wikis/${id}`, { method: 'DELETE' })
       setActiveSpaceId('')

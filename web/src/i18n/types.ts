@@ -36,7 +36,7 @@ export function normalizeLocale(input?: string | null): Locale {
   return 'zh-CN'
 }
 
-export function detectInitialLocale(): Locale {
+export function detectInitialLocale(navLang?: string | null): Locale {
   try {
     const saved = localStorage.getItem(LOCALE_STORAGE_KEY)
     if (saved === 'zh-CN' || saved === 'en' || saved === 'ja') {
@@ -44,6 +44,12 @@ export function detectInitialLocale(): Locale {
     }
   } catch {
     // ignore storage errors in restricted environments
+  }
+  const browserLang =
+    navLang ??
+    (typeof navigator !== 'undefined' ? navigator.language || navigator.languages?.[0] || '' : '')
+  if (browserLang) {
+    return normalizeLocale(browserLang)
   }
   return 'zh-CN'
 }

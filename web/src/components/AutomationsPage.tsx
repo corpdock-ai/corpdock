@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
+import { confirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Badge,
@@ -307,7 +308,7 @@ export default function AutomationsPage({ agents, currentUserRole, onJumpToSessi
   }
 
   async function removeAutomation(a: AutomationItem) {
-    if (!confirm(`确认删除自动化任务「${a.name}」？`)) return
+    if (!(await confirmAction({ title: `确认删除自动化任务「${a.name}」？` }))) return
     try {
       await apiJSON(`/api/v1/automations/${a.id}`, { method: 'DELETE' })
       notify('定时任务已删除')

@@ -452,9 +452,11 @@ export default function KnowledgePage({
     setTimeout(() => setToast(''), 3200)
   }
 
-  async function refreshKBs() {
+  async function refreshKBs(): Promise<KBItem[]> {
     const res = await apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases')
-    setKbs(res.items || [])
+    const items = res.items || []
+    setKbs(items)
+    return items
   }
 
   async function loadPlugins() {
@@ -509,12 +511,26 @@ export default function KnowledgePage({
 
   async function saveKBSettings() {
     if (!selectedKB) return
-    await apiJSON(`/api/v1/knowledge-bases/${selectedKB.id}`, {
+    const kbId = selectedKB.id
+    await apiJSON(`/api/v1/knowledge-bases/${kbId}`, {
       method: 'PUT',
       body: JSON.stringify(cfgForm),
     })
     notify('知识库切片、检索与权限配置已保存')
-    refreshKBs()
+    const updatedList = await refreshKBs()
+    const freshKB = updatedList.find((k) => k.id === kbId)
+    if (freshKB) {
+      setCfgForm({ ...freshKB })
+      setTestMode((freshKB.retrieval_mode as any) || 'hybrid')
+      setTestVecW(freshKB.vector_weight ?? 0.65)
+      setTestThreshold(freshKB.similarity_threshold ?? 0.18)
+      setTestMMR(freshKB.mmr_enabled ?? true)
+      setTestMMRLambda(freshKB.mmr_lambda ?? 0.7)
+      setTestRerankMode(
+        (freshKB.advanced_config?.rerank_mode as any) || (freshKB.rerank_enabled ? 'auto' : 'local'),
+      )
+      setTestHyDE(!!freshKB.advanced_config?.enable_hyde)
+    }
     onReloadGlobal?.()
   }
 

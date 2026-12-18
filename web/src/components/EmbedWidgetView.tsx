@@ -267,7 +267,7 @@ export default function EmbedWidgetView({ channelId, initialToken = '' }: Props)
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onPressEnter={(e) => {
-              if (!e.shiftKey) {
+              if (!e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                 e.preventDefault()
                 sendMessage()
               }

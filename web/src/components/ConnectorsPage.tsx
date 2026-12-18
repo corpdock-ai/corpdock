@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { confirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Badge,
@@ -345,7 +346,7 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
   }
 
   async function deleteConnector(c: ConnectorItem) {
-    if (!confirm(`确认删除连接器「${c.name}」？`)) return
+    if (!(await confirmAction({ title: `确认删除连接器「${c.name}」？` }))) return
     try {
       await apiJSON(`/api/v1/connectors/${c.id}`, { method: 'DELETE' })
       notify('连接器已删除')
@@ -453,7 +454,13 @@ export default function ConnectorsPage({ departments, currentUserRole, onReloadG
   }
 
   async function removePersonalBinding(c: ConnectorItem) {
-    if (!confirm(`确认解绑「${c.name}」的个人授权凭证？解绑后您的智能体将无法以您的身份调用该服务。`)) return
+    if (
+      !(await confirmAction({
+        title: `确认解绑「${c.name}」的个人授权凭证？`,
+        content: '解绑后您的智能体将无法以您的身份调用该服务。',
+      }))
+    )
+      return
     setSavingBind(true)
     try {
       await apiJSON(`/api/v1/connectors/${c.id}/personal-credential`, { method: 'DELETE' })

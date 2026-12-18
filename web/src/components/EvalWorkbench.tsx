@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { confirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Button,
@@ -325,7 +326,7 @@ export default function EvalWorkbench() {
   }
 
   async function deleteSuite(s: EvalSuite) {
-    if (!confirm(`确认删除评测集「${s.name}」及其历史评测报告？`)) return
+    if (!(await confirmAction({ title: `确认删除评测集「${s.name}」及其历史评测报告？` }))) return
     await apiJSON(`/api/v1/evals/suites/${s.id}`, { method: 'DELETE' })
     if (selectedId === s.id) setSelectedId('')
     notify('已删除评测集')

@@ -962,7 +962,22 @@ const enBundle: LocaleBundle = {
     { regex: /^向量维度\s*(\d+)$/, replace: 'Dims $1' },
     { regex: /^更新于\s*(.+)$/, replace: 'Updated $1' },
     { regex: /^每周一至周五\s*(.+?)\s*执行$/, replace: 'Mon-Fri $1' },
-    { regex: /^每周([一二三四五六日])\s*(.+?)\s*执行$/, replace: 'Weekly $2' },
+    {
+      regex: /^每周([一二三四五六日天])\s*(.+?)\s*执行$/,
+      replace: (_m: string, day: string, time: string) => {
+        const dayMap: Record<string, string> = {
+          一: 'Mon',
+          二: 'Tue',
+          三: 'Wed',
+          四: 'Thu',
+          五: 'Fri',
+          六: 'Sat',
+          日: 'Sun',
+          天: 'Sun',
+        }
+        return `Every ${dayMap[day] || day} ${time}`
+      },
+    },
     { regex: /^每月\s*(\d+)\s*日\s*(.+?)\s*执行$/, replace: 'Monthly Day $1 $2' },
     { regex: /^每页\s*(\d+)\s*条$/, replace: '$1 / page' },
     { regex: /^(\d+)\s*条$/, replace: '$1' },

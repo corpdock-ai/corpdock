@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
+import { confirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Badge,
@@ -553,7 +554,7 @@ export default function EnterprisePage({ section, agents, departments, onReloadG
   }
 
   async function deleteUser(u: UserItem) {
-    if (!confirm(`确认彻底删除员工「${u.display_name} (${u.username})」？`)) return
+    if (!(await confirmAction({ title: `确认彻底删除员工「${u.display_name} (${u.username})」？` }))) return
     try {
       await apiJSON(`/api/v1/users/${u.id}`, { method: 'DELETE' })
       notify(`已删除员工「${u.display_name}」`)

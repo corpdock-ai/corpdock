@@ -107,6 +107,7 @@ import {
   summarizeToolArgs,
 } from '../lib/agentRuntime'
 import { compactUsedCitations, groupCitationsByDocument } from '../lib/citations'
+import { confirmAction } from '../lib/confirmDialog'
 
 interface Props {
   agent?: AgentItem
@@ -687,7 +688,7 @@ function CompactionDividerCard({
 function ThinkingCard({ content }: { content: string }) {
   return (
     <Think title="思考过程" defaultExpanded={false} className="text-xs">
-      <div className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-[#646A73]">{content}</div>
+      <div data-i18n-ignore="true" className="whitespace-pre-wrap text-[12.5px] leading-relaxed text-[#646A73]">{content}</div>
     </Think>
   )
 }
@@ -2128,7 +2129,8 @@ export default function AgentChatPanel({
 
   async function rewindToSeq(seq?: number) {
     if (!sessionId || !seq) return
-    if (!confirm('确认回到这一轮对话？后续回复将被清除。')) return
+    const ok = await confirmAction({ title: '确认回到这一轮对话？后续回复将被清除。' })
+    if (!ok) return
     try {
       await apiJSON(`/api/v1/sessions/${sessionId}/rewind`, {
         method: 'POST',
@@ -3092,12 +3094,12 @@ export default function AgentChatPanel({
                                     className="inline-flex items-center gap-1.5 rounded-lg border border-black/[0.08] bg-white px-2.5 py-1 text-xs text-[#27272A]"
                                   >
                                     <ArtifactFileIcon filename={fn} size="sm" />
-                                    <span className="max-w-[180px] truncate">{fn}</span>
+                                    <span data-i18n-ignore="true" className="max-w-[180px] truncate">{fn}</span>
                                   </span>
                                 ))}
                               </div>
                             )}
-                            {parsed.text && <div>{parsed.text}</div>}
+                            {parsed.text && <div data-i18n-ignore="true">{parsed.text}</div>}
                           </div>
                           {!compact && !running && !b.steered && parsed.text && (
                             <button
@@ -5024,14 +5026,14 @@ export default function AgentChatPanel({
                     <Tag color={selected ? 'success' : 'default'} variant="filled" className="m-0 font-mono text-[11px]">
                       {c.index}
                     </Tag>
-                    <span className="min-w-0 break-all font-semibold text-[#1F2329]">{c.title}</span>
+                    <span data-i18n-ignore="true" className="min-w-0 break-all font-semibold text-[#1F2329]">{c.title}</span>
                   </div>
                   <Tag variant="filled" className="m-0 shrink-0 text-[10.5px]">
                     相关度 {Math.min(99, Math.round(c.score * 100))}%
                   </Tag>
                 </div>
                 {c.heading_path && (
-                  <Tag variant="filled" className="m-0 max-w-full truncate text-[11px]">
+                  <Tag data-i18n-ignore="true" variant="filled" className="m-0 max-w-full truncate text-[11px]">
                     章节：{c.heading_path}
                   </Tag>
                 )}
@@ -5051,15 +5053,20 @@ export default function AgentChatPanel({
                     />
                   </button>
                 )}
-                <div className="whitespace-pre-wrap leading-relaxed text-[#4E5969]">{c.content}</div>
+                <div data-i18n-ignore="true" className="whitespace-pre-wrap leading-relaxed text-[#4E5969]">{c.content}</div>
                 {c.neighbor && (
                   <div className="rounded-md bg-[#F5F6F8] p-2.5 text-[11px] whitespace-pre-wrap text-[#646A73]">
                     <div className="mb-0.5 font-medium text-[#8F959E]">相邻上下文</div>
-                    {c.neighbor}
+                    <div data-i18n-ignore="true">{c.neighbor}</div>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#8F959E]">
-                  <span className="truncate">来自：{c.kb_name}</span>
+                  <span className="inline-flex min-w-0 items-center gap-1.5 truncate">
+                    <span className="shrink-0">来自：</span>
+                    <Tag data-i18n-ignore="true" color="cyan" variant="filled" className="m-0 max-w-[180px] truncate text-[10.5px]">
+                      {c.kb_name || '企业知识库'}
+                    </Tag>
+                  </span>
                   {c.kb_id && c.document_id && (
                     <Button
                       size="small"

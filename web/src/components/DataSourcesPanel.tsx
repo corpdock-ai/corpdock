@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { confirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Button,
@@ -187,7 +188,7 @@ export default function DataSourcesPanel({ departments, currentUserRole }: Props
   }
 
   async function handleDelete(item: SQLDataSourceItem) {
-    if (!confirm(`确认删除只读数据源「${item.name}」？`)) return
+    if (!(await confirmAction({ title: `确认删除只读数据源「${item.name}」？` }))) return
     try {
       await apiJSON(`/api/v1/datasources/${item.id}`, { method: 'DELETE' })
       notify('已删除只读数据源')

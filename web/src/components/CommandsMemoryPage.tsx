@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { copyTextReliable } from '../lib/clipboard'
+import { confirmAction } from '../lib/confirmDialog'
 import {
   Alert,
   Button,
@@ -201,7 +202,7 @@ export default function CommandsMemoryPage({ kbs, initialTab = 'commands', hideT
   }
 
   async function deleteCmd(cmd: CustomCommandItem) {
-    if (!confirm(`确认删除指令 /${cmd.name}？`)) return
+    if (!(await confirmAction({ title: `确认删除指令 /${cmd.name}？` }))) return
     try {
       await apiJSON(`/api/v1/commands/${cmd.id}`, { method: 'DELETE' })
       notify('指令已删除')

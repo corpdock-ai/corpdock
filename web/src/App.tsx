@@ -1,4 +1,5 @@
 import { WorkspaceMark } from './components/ui/WorkspaceMark'
+import { confirmAction } from './lib/confirmDialog'
 import { LayoutGrid, BookOpenText, Library, FolderClosed, Bot, CalendarClock, Blocks, ChevronRight } from 'lucide-react'
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
@@ -301,32 +302,42 @@ export default function App() {
           return
         }
       }
-      const [h, ag, mo, sk, co, kb, ch, dp, ss, ap, ann, br] = await Promise.all([
-        apiJSON<any>('/api/v1/health'),
-        apiJSON<{ items: AgentItem[] }>('/api/v1/agents'),
-        apiJSON<{ items: ModelItem[] }>('/api/v1/models'),
-        apiJSON<{ items: SkillItem[] }>('/api/v1/skills'),
-        apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
-        apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases'),
-        apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels'),
-        apiJSON<{ items: DepartmentItem[] }>('/api/v1/departments'),
-        apiJSON<{ items: SessionItem[] }>('/api/v1/sessions'),
-        apiJSON<{ items: any[]; pending_count?: number }>('/api/v1/approvals?status=pending').catch(() => ({ items: [], pending_count: 0 })),
-        apiJSON<any>('/api/v1/workspace/announcement').catch(() => null),
-        apiJSON<WorkspaceBranding>('/api/v1/workspace/branding').catch(() => null),
-      ])
-      setHealth(h)
-      setAgents(ag.items || [])
-      setModels(mo.items || [])
-      setSkills(sk.items || [])
-      setConnectors(co.items || [])
-      setKbs(kb.items || [])
-      setChannels(ch.items || [])
-      setDepartments(dp.items || [])
-      setSessions(ss.items || [])
-      setPendingApprovalsCount(typeof ap.pending_count === 'number' ? ap.pending_count : (ap.items || []).length)
-      if (ann) setAnnouncement(ann)
-      if (br) {
+      const [hRes, agRes, moRes, skRes, coRes, kbRes, chRes, dpRes, ssRes, apRes, annRes, brRes] =
+        await Promise.allSettled([
+          apiJSON<any>('/api/v1/health'),
+          apiJSON<{ items: AgentItem[] }>('/api/v1/agents'),
+          apiJSON<{ items: ModelItem[] }>('/api/v1/models'),
+          apiJSON<{ items: SkillItem[] }>('/api/v1/skills'),
+          apiJSON<{ items: ConnectorItem[] }>('/api/v1/connectors'),
+          apiJSON<{ items: KBItem[] }>('/api/v1/knowledge-bases'),
+          apiJSON<{ items: ChannelConfigItem[] }>('/api/v1/channels'),
+          apiJSON<{ items: DepartmentItem[] }>('/api/v1/departments'),
+          apiJSON<{ items: SessionItem[] }>('/api/v1/sessions'),
+          apiJSON<{ items: any[]; pending_count?: number }>('/api/v1/approvals?status=pending'),
+          apiJSON<any>('/api/v1/workspace/announcement'),
+          apiJSON<WorkspaceBranding>('/api/v1/workspace/branding'),
+        ])
+      // Only mark offline if /api/v1/health itself failed; secondary APIs degrade gracefully without locking the UI!
+      if (hRes.status === 'fulfilled') {
+        setHealth(hRes.value)
+      } else {
+        setHealth({ status: 'offline' })
+      }
+      if (agRes.status === 'fulfilled') setAgents(agRes.value.items || [])
+      if (moRes.status === 'fulfilled') setModels(moRes.value.items || [])
+      if (skRes.status === 'fulfilled') setSkills(skRes.value.items || [])
+      if (coRes.status === 'fulfilled') setConnectors(coRes.value.items || [])
+      if (kbRes.status === 'fulfilled') setKbs(kbRes.value.items || [])
+      if (chRes.status === 'fulfilled') setChannels(chRes.value.items || [])
+      if (dpRes.status === 'fulfilled') setDepartments(dpRes.value.items || [])
+      if (ssRes.status === 'fulfilled') setSessions(ssRes.value.items || [])
+      if (apRes.status === 'fulfilled') {
+        const ap = apRes.value
+        setPendingApprovalsCount(typeof ap.pending_count === 'number' ? ap.pending_count : (ap.items || []).length)
+      }
+      if (annRes.status === 'fulfilled' && annRes.value) setAnnouncement(annRes.value)
+      if (brRes.status === 'fulfilled' && brRes.value) {
+        const br = brRes.value
         setBranding({ ...DEFAULT_WORKSPACE_BRANDING, ...br })
         document.title = buildWorkspacePageTitle(br)
       }
@@ -450,7 +461,8 @@ export default function App() {
 
   async function deleteSidebarSession(e: React.MouseEvent, s: SessionItem) {
     e.stopPropagation()
-    if (!confirm(`确认删除会话「${s.title || s.id}」？`)) return
+    const ok = await confirmAction({ title: `确认删除会话「${s.title || s.id}」？` })
+    if (!ok) return
     try {
       await apiJSON(`/api/v1/sessions/${s.id}`, { method: 'DELETE' })
       if (activeSidebarSessionId === s.id) startNewChat()
@@ -701,7 +713,10 @@ export default function App() {
                   disabled={selectedSessionIds.length === 0}
                   className="h-5 px-2 text-[11px]"
                   onClick={async () => {
-                    if (!window.confirm(`确认批量删除已勾选的 ${selectedSessionIds.length} 组对话及其临时沙箱文件？`)) return
+                    const ok = await confirmAction({
+                      title: `确认批量删除已勾选的 ${selectedSessionIds.length} 组对话及其临时沙箱文件？`,
+                    })
+                    if (!ok) return
                     setBatchDeletingSessions(true)
                     try {
                       const count = selectedSessionIds.length

@@ -133,12 +133,13 @@ function translateCore(text: string, locale: Locale, bundle: LocaleBundle, depth
   }
 
   // 4. Clean zero-Frankenstein glossary pass: ONLY apply if the phrase is short & translates cleanly
-  // without producing half-translated Chinese+English mixed sentences (user prose stays pure!).
+  // without producing spaceless English words (e.g. "RolePermission") or mixed Chinese+English labels.
   if (CJK_RE.test(current) && bundle.glossary.length > 0 && current.length <= 16) {
     let out = current
     for (const [zhTerm, translated] of bundle.glossary) {
       if (out.includes(zhTerm)) {
-        out = out.split(zhTerm).join(translated)
+        const replacement = locale === 'en' ? ` ${translated} ` : translated
+        out = out.split(zhTerm).join(replacement)
       }
     }
     if (locale === 'en' && !CJK_RE.test(out)) {
@@ -149,11 +150,14 @@ function translateCore(text: string, locale: Locale, bundle: LocaleBundle, depth
         .replace(/。/g, '.')
         .replace(/、/g, ', ')
         .replace(/：/g, ': ')
+        .replace(/\s+([,.:;!?)\]])/g, '$1')
+        .replace(/([(\[])\s+/g, '$1')
         .replace(/\s{2,}/g, ' ')
         .trim()
     }
-    if (locale === 'ja' && out !== current && current.length <= 10) {
-      return out
+    // For ja, reject partially translated outputs that still mix unmapped Simplified Chinese characters with katakana/English
+    if (locale === 'ja' && out !== current && current.length <= 10 && !/[与为从仅于让把将给对并将已未暂无请点选]/.test(out)) {
+      return out.replace(/\s{2,}/g, ' ').trim()
     }
   }
 

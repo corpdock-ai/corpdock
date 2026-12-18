@@ -174,14 +174,16 @@ function sweepSubtree(root: Node, locale: Locale, bundle: LocaleBundle | null) {
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() => detectInitialLocale())
-  const [bundle, setBundle] = useState<LocaleBundle | null>(null)
+  // Pair the loaded bundle tightly with its target locale so switching en -> ja NEVER sweeps the DOM with a stale en bundle!
+  const [loadedBundle, setLoadedBundle] = useState<{ locale: Locale; bundle: LocaleBundle } | null>(null)
   const [loadingLocale, setLoadingLocale] = useState(false)
   const applyingRef = useRef(false)
+  const activeBundle = loadedBundle && loadedBundle.locale === locale ? loadedBundle.bundle : null
   const localeRef = useRef<Locale>(locale)
-  const bundleRef = useRef<LocaleBundle | null>(bundle)
+  const bundleRef = useRef<LocaleBundle | null>(activeBundle)
 
   localeRef.current = locale
-  bundleRef.current = bundle
+  bundleRef.current = activeBundle
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next)
@@ -203,7 +205,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     let cancelled = false
 
     if (locale === 'zh-CN') {
-      setBundle(null)
+      setLoadedBundle(null)
       setLoadingLocale(false)
       if (origDocTitleRef.current) {
         document.title = origDocTitleRef.current
@@ -223,7 +225,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     loadLocaleBundle(locale)
       .then((loaded) => {
         if (cancelled) return
-        setBundle(loaded)
+        setLoadedBundle(loaded ? { locale, bundle: loaded } : null)
         setLoadingLocale(false)
         if (origDocTitleRef.current) {
           document.title = translateText(origDocTitleRef.current, locale, loaded)
@@ -248,7 +250,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   // Live MutationObserver keeps dynamically mounted modals/drawers/tables 100% localized
   useEffect(() => {
-    if (locale === 'zh-CN' || !bundle || !document.body) return
+    if (locale === 'zh-CN' || !activeBundle || !document.body) return
     let rafId = 0
     const pendingRoots = new Set<Node>()
 
@@ -301,7 +303,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     // Run one immediate sweep to catch anything mounted before observer attached
     applyingRef.current = true
     try {
-      sweepSubtree(document.body, locale, bundle)
+      sweepSubtree(document.body, locale, activeBundle)
     } finally {
       applyingRef.current = false
     }
@@ -310,7 +312,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       observer.disconnect()
       if (rafId) cancelAnimationFrame(rafId)
     }
-  }, [locale, bundle])
+  }, [locale, activeBundle])
 
   const t = useCallback(
     (key: CoreMessageKey, params?: Record<string, string | number>) => formatCoreMessage(locale, key, params),
@@ -318,8 +320,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   )
 
   const tx = useCallback(
-    (zhText: string) => translateText(zhText, locale, bundle),
-    [locale, bundle],
+    (zhText: string) => translateText(zhText, locale, activeBundle),
+    [locale, activeBundle],
   )
 
   return (
