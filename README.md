@@ -78,16 +78,36 @@
 
 点击评测集名称查看原项目，点击题数查看 CorpDock 实际使用的文档、问题和参考答案。
 
-| 评测集 | 评测内容 | 通过题数 / 总题数 | 问答通过率 |
-| --- | --- | ---: | ---: |
-| [CMRC 2018](https://github.com/ymcui/cmrc2018) | 中文阅读理解 | [235/248](./benchmarks/datasets/cmrc2018_zh_xl.json) | **94.8%** |
-| [HotpotQA](https://hotpotqa.github.io/) | 跨文档多跳问答 | [192/200](./benchmarks/datasets/hotpotqa_multihop_xl.json) | **96.0%** |
-| [2WikiMultiHopQA](https://github.com/Alab-NII/2wikimultihop) | 跨文档比较与推理 | [175/200](./benchmarks/datasets/twowiki_multihop_xl.json) | **87.5%** |
-| [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) | 阅读理解与无答案拒答 | [218/250](./benchmarks/datasets/squad_v2_refusal_xl.json) | **87.2%** |
-| [PubMedQA](https://pubmedqa.github.io/) | 生物医学文献问答 | [172/200](./benchmarks/datasets/pubmedqa_bio_xl.json) | **86.0%** |
-| [ConvFinQA](https://github.com/czyssrs/ConvFinQA) | 财报数值推理 | [131/200](./benchmarks/datasets/convfinqa_xl.json) | **65.5%** |
+| 评测集 | 评测内容 | 通过 / 总题数 | 问答通过率 | 较均值（百分点） |
+| --- | --- | ---: | ---: | ---: |
+| [CMRC 2018](https://github.com/ymcui/cmrc2018) | 中文阅读理解 | [235/248](./benchmarks/datasets/cmrc2018_zh_xl.json) | **94.8%** | +8.6 |
+| [HotpotQA](https://hotpotqa.github.io/) | 跨文档多跳问答 | [192/200](./benchmarks/datasets/hotpotqa_multihop_xl.json) | **96.0%** | +9.8 |
+| [2WikiMultiHopQA](https://github.com/Alab-NII/2wikimultihop) | 跨文档比较与推理 | [175/200](./benchmarks/datasets/twowiki_multihop_xl.json) | **87.5%** | +1.3 |
+| [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) | 阅读理解与无答案拒答 | [218/250](./benchmarks/datasets/squad_v2_refusal_xl.json) | **87.2%** | +1.0 |
+| [PubMedQA](https://pubmedqa.github.io/) | 生物医学文献问答 | [172/200](./benchmarks/datasets/pubmedqa_bio_xl.json) | **86.0%** | -0.2 |
+| [ConvFinQA](https://github.com/czyssrs/ConvFinQA) | 财报数值推理 | [131/200](./benchmarks/datasets/convfinqa_xl.json) | **65.5%** | -20.7 |
+| **六套均值** | 每套权重相同 | — | **86.2%** | — |
+| **总体通过率** | 每题权重相同 | 1,123/1,298 | **86.5%** | — |
 
-以上为 CorpDock 开发版在所选样本上的端到端问答结果，采用项目的 v4 评分规则，与官方榜单的评分口径不同。测试使用 `deepseek-v4.1-flash`、`BAAI/bge-m3` 和 `BAAI/bge-reranker-v2-m3`。
+最后一列用各套通过率减去 CorpDock 的六套均值，结果四舍五入到小数点后一位。
+
+以上为 CorpDock 开发版在所选样本上的端到端问答结果，采用项目的 v4 评分规则。测试使用 `deepseek-v4.1-flash`、`BAAI/bge-m3` 和 `BAAI/bge-reranker-v2-m3`。
+
+<details>
+<summary>查看六篇原论文的模型、指标和成绩</summary>
+
+以下为原论文报告的测试成绩。样本和评分规则与 CorpDock 不同，不能直接比较高低。点击成绩查看原表。
+
+| 评测集 | 模型或设置 | 评分指标 | 论文成绩 |
+| --- | --- | --- | ---: |
+| CMRC 2018 | BERT-base 中文版 | 答案完全匹配率 | [67.8%](https://aclanthology.org/D19-1600.pdf#page=4 "表 2") |
+| HotpotQA | 基线模型（含干扰段落） | 答案完全匹配率 | [45.46%](https://aclanthology.org/D18-1259.pdf#page=8 "表 4") |
+| 2WikiMultiHopQA | 原论文基线模型 | 答案完全匹配率 | [36.53%](https://aclanthology.org/2020.coling-main.580.pdf#page=8 "表 5") |
+| SQuAD 2.0 | DocQA + ELMo | 答案完全匹配率 | [63.4%](https://aclanthology.org/P18-2124.pdf#page=5 "表 3") |
+| PubMedQA | BioBERT（多阶段微调） | 分类准确率（PQA-L） | [68.08%](https://aclanthology.org/D19-1259.pdf#page=8 "表 5") |
+| ConvFinQA | FinQANet (RoBERTa-large) | 执行准确率 | [68.90%](https://aclanthology.org/2022.emnlp-main.421.pdf#page=6 "表 3") |
+
+</details>
 
 [全部 40 套评测集与运行方法](./benchmarks/README.md)
 

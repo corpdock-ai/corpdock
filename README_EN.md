@@ -48,16 +48,36 @@
 
 Select a benchmark to visit its original project or a case count to see the documents, questions and reference answers used by CorpDock.
 
-| Benchmark | Task | Passed / total | QA pass rate |
-| --- | --- | ---: | ---: |
-| [CMRC 2018](https://github.com/ymcui/cmrc2018) | Chinese reading comprehension | [235/248](./benchmarks/datasets/cmrc2018_zh_xl.json) | **94.8%** |
-| [HotpotQA](https://hotpotqa.github.io/) | Multi-hop question answering | [192/200](./benchmarks/datasets/hotpotqa_multihop_xl.json) | **96.0%** |
-| [2WikiMultiHopQA](https://github.com/Alab-NII/2wikimultihop) | Cross-document comparisons | [175/200](./benchmarks/datasets/twowiki_multihop_xl.json) | **87.5%** |
-| [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) | Answerable and unanswerable questions | [218/250](./benchmarks/datasets/squad_v2_refusal_xl.json) | **87.2%** |
-| [PubMedQA](https://pubmedqa.github.io/) | Biomedical literature QA | [172/200](./benchmarks/datasets/pubmedqa_bio_xl.json) | **86.0%** |
-| [ConvFinQA](https://github.com/czyssrs/ConvFinQA) | Numerical reasoning over financial reports | [131/200](./benchmarks/datasets/convfinqa_xl.json) | **65.5%** |
+| Benchmark | Task | Passed / total | QA pass rate | vs. mean (pp) |
+| --- | --- | ---: | ---: | ---: |
+| [CMRC 2018](https://github.com/ymcui/cmrc2018) | Chinese reading comprehension | [235/248](./benchmarks/datasets/cmrc2018_zh_xl.json) | **94.8%** | +8.6 |
+| [HotpotQA](https://hotpotqa.github.io/) | Multi-hop question answering | [192/200](./benchmarks/datasets/hotpotqa_multihop_xl.json) | **96.0%** | +9.8 |
+| [2WikiMultiHopQA](https://github.com/Alab-NII/2wikimultihop) | Cross-document comparisons | [175/200](./benchmarks/datasets/twowiki_multihop_xl.json) | **87.5%** | +1.3 |
+| [SQuAD 2.0](https://rajpurkar.github.io/SQuAD-explorer/) | Answerable and unanswerable questions | [218/250](./benchmarks/datasets/squad_v2_refusal_xl.json) | **87.2%** | +1.0 |
+| [PubMedQA](https://pubmedqa.github.io/) | Biomedical literature QA | [172/200](./benchmarks/datasets/pubmedqa_bio_xl.json) | **86.0%** | -0.2 |
+| [ConvFinQA](https://github.com/czyssrs/ConvFinQA) | Numerical reasoning over financial reports | [131/200](./benchmarks/datasets/convfinqa_xl.json) | **65.5%** | -20.7 |
+| **Mean** | Equal weight per benchmark | — | **86.2%** | — |
+| **Overall** | Equal weight per question | 1,123/1,298 | **86.5%** | — |
 
-These end-to-end QA results come from a development build of CorpDock using selected samples and the project's v4 scoring rules. Official leaderboard metrics differ. The runs used `deepseek-v4.1-flash`, `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`.
+The last column shows the difference from CorpDock’s six-benchmark mean in percentage points (pp). We round only after calculating the rates and differences.
+
+These end-to-end QA results come from a development build of CorpDock using selected samples and the project's v4 scoring rules. The runs used `deepseek-v4.1-flash`, `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3`.
+
+<details>
+<summary>Original papers · Models, metrics and scores</summary>
+
+The papers use different samples and scoring rules. These historical results cannot be compared directly with CorpDock’s pass rates. Select a score to open the paper.
+
+| Benchmark | Model / setting | Metric | Published score |
+| --- | --- | --- | ---: |
+| CMRC 2018 | Chinese BERT-base | Answer exact match | [67.8%](https://aclanthology.org/D19-1600.pdf#page=4 "Table 2") |
+| HotpotQA | Baseline (distractor) | Answer exact match | [45.46%](https://aclanthology.org/D18-1259.pdf#page=8 "Table 4") |
+| 2WikiMultiHopQA | Original baseline | Answer exact match | [36.53%](https://aclanthology.org/2020.coling-main.580.pdf#page=8 "Table 5") |
+| SQuAD 2.0 | DocQA + ELMo | Answer exact match | [63.4%](https://aclanthology.org/P18-2124.pdf#page=5 "Table 3") |
+| PubMedQA | BioBERT (multi-phase) | Accuracy (PQA-L) | [68.08%](https://aclanthology.org/D19-1259.pdf#page=8 "Table 5") |
+| ConvFinQA | FinQANet (RoBERTa-large) | Execution accuracy | [68.90%](https://aclanthology.org/2022.emnlp-main.421.pdf#page=6 "Table 3") |
+
+</details>
 
 [All 40 suites and how to run them](./benchmarks/README.md)
 
