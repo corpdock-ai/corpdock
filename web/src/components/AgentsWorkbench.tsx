@@ -113,6 +113,7 @@ interface Props {
   connectors: ConnectorItem[]
   kbs: KBItem[]
   channels: ChannelConfigItem[]
+  currentUserId: string
   currentUserRole?: string
   initialAgentId?: string
   onConsumedInitial?: () => void
@@ -136,6 +137,7 @@ export default function AgentsWorkbench({
   connectors,
   kbs,
   channels,
+  currentUserId,
   currentUserRole,
   initialAgentId,
   onConsumedInitial,
@@ -2477,6 +2479,7 @@ export default function AgentsWorkbench({
             <AgentChatPanel
               agent={selectedAgent}
               modelProviderId={editModelId}
+              currentUserId={currentUserId}
               currentUserRole={currentUserRole}
               sessionId={debugSessionId}
               onSessionChange={setDebugSessionId}

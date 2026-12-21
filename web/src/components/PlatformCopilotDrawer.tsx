@@ -9,6 +9,7 @@ interface Props {
   currentNav: string
   kbs: KBItem[]
   skills: SkillItem[]
+  currentUserId: string
   currentUserRole?: string
   onClose: () => void
   onNavigateDaily: (nav: string) => void
@@ -96,6 +97,7 @@ export default function PlatformCopilotDrawer({
   currentNav,
   kbs,
   skills,
+  currentUserId,
   currentUserRole,
   onClose,
   onNavigateDaily,
@@ -178,6 +180,7 @@ export default function PlatformCopilotDrawer({
           onEventsChange={setEvents}
           kbs={kbs}
           skills={skills}
+          currentUserId={currentUserId}
           currentUserRole={currentUserRole}
           prefillPrompt={prefill}
           onConsumedPrefill={() => setPrefill('')}

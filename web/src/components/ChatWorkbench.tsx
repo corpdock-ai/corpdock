@@ -82,6 +82,7 @@ interface Props {
   onSessionsChanged?: () => void
   hideSidebar?: boolean
   newSessionNonce?: number
+  currentUserId: string
   currentUserRole?: string
   headerLeading?: ReactNode
   headerTrailing?: ReactNode
@@ -102,6 +103,7 @@ export default function ChatWorkbench({
   onSessionsChanged,
   hideSidebar = false,
   newSessionNonce = 0,
+  currentUserId,
   currentUserRole,
   headerLeading,
   headerTrailing,
@@ -892,6 +894,7 @@ export default function ChatWorkbench({
               onEventsChange={setEvents}
               kbs={kbs}
               skills={skills}
+              currentUserId={currentUserId}
               currentUserRole={currentUserRole}
               prefillPrompt={prefill.prompt}
               prefillSkillSlug={prefill.skillSlug}

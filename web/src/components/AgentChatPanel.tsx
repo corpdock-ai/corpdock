@@ -3,7 +3,7 @@ import { Alert, Button, Drawer, Input, Modal, Segmented, Select, Tag, Tooltip } 
 import { Think, Welcome } from '@ant-design/x'
 import RichMarkdown, { HighlightedCodeBlock } from './RichMarkdown'
 import { copyTextReliable } from '../lib/clipboard'
-import { newClientSessionId } from '../lib/clientSession'
+import { newClientSessionId, chatDraftKey } from '../lib/clientSession'
 import DocumentPreviewDrawer from './DocumentPreviewDrawer'
 import ArtifactFileIcon, {
   getFileCategoryLabel,
@@ -139,6 +139,7 @@ interface Props {
   prefillSkillSlug?: string
   prefillKbIds?: string[]
   onConsumedPrefill?: () => void
+  currentUserId: string
   currentUserRole?: string
 }
 
@@ -1281,6 +1282,14 @@ type PreviewPayload = {
   downloadUrl: string
 }
 
+function readChatDraft(key: string) {
+  try {
+    return { key, value: key ? sessionStorage.getItem(key) || '' : '' }
+  } catch {
+    return { key, value: '' }
+  }
+}
+
 export default function AgentChatPanel({
   agent,
   modelProviderId,
@@ -1301,38 +1310,30 @@ export default function AgentChatPanel({
   prefillSkillSlug,
   prefillKbIds,
   onConsumedPrefill,
+  currentUserId,
   currentUserRole,
 }: Props) {
-  const draftStorageKey = `corpdock_draft_${compact ? 'copilot_' : ''}${sessionId || 'new'}`
-  const [prompt, setPrompt] = useState(() => {
-    try {
-      return sessionStorage.getItem(draftStorageKey) || ''
-    } catch {
-      return ''
-    }
-  })
+  const draftStorageKey = chatDraftKey(currentUserId, compact, sessionId, agent?.id)
+  const [draft, setDraft] = useState(() => readChatDraft(draftStorageKey))
+  if (draft.key !== draftStorageKey) setDraft(readChatDraft(draftStorageKey))
+  const prompt = draft.key === draftStorageKey ? draft.value : ''
+
+  function setPrompt(value: React.SetStateAction<string>) {
+    setDraft((prev) => {
+      if (prev.key !== draftStorageKey) return prev
+      return { key: prev.key, value: typeof value === 'function' ? value(prev.value) : value }
+    })
+  }
 
   useEffect(() => {
-    if (prefillPrompt) return
+    if (!draft.key) return
     try {
-      const saved = sessionStorage.getItem(draftStorageKey) || ''
-      setPrompt(saved)
+      if (draft.value) sessionStorage.setItem(draft.key, draft.value)
+      else sessionStorage.removeItem(draft.key)
     } catch {
       // ignore storage errors
     }
-  }, [draftStorageKey])
-
-  useEffect(() => {
-    try {
-      if (prompt) {
-        sessionStorage.setItem(draftStorageKey, prompt)
-      } else {
-        sessionStorage.removeItem(draftStorageKey)
-      }
-    } catch {
-      // ignore quota errors
-    }
-  }, [draftStorageKey, prompt])
+  }, [draft])
   const [running, setRunning] = useState(false)
   const [streamingText, setStreamingText] = useState('')
   const [streamingThinking, setStreamingThinking] = useState('')
@@ -1824,7 +1825,18 @@ export default function AgentChatPanel({
   async function handleFileUpload(file: File) {
     const sid = sessionId || uploadSessionRef.current || newClientSessionId()
     uploadSessionRef.current = sid
-    if (!sessionId) onSessionChange(sid)
+    if (!sessionId) {
+      const nextKey = chatDraftKey(currentUserId, compact, sid, agent?.id)
+      try {
+        if (draftStorageKey && nextKey && prompt) {
+          sessionStorage.setItem(nextKey, prompt)
+          sessionStorage.removeItem(draftStorageKey)
+        }
+      } catch {
+        // ignore storage errors
+      }
+      onSessionChange(sid)
+    }
     const controller = new AbortController()
     uploadControllersRef.current.add(controller)
     setUploading(true)
@@ -2057,7 +2069,12 @@ export default function AgentChatPanel({
     setLiveStep({ step: 1, maxSteps: maxStepsOverride || agent?.max_iterations || 12, startedAt: runStartedAt })
     setPickerMode('none')
     setRetryModelIdx(null)
-    if (!overridePrompt) setPrompt('')
+    if (!overridePrompt) {
+      setPrompt('')
+      if (!sessionId && draftStorageKey) {
+        try { sessionStorage.removeItem(draftStorageKey) } catch { /* Storage disabled. */ }
+      }
+    }
 
     const sid = sessionId || uploadSessionRef.current || newClientSessionId()
     streamingSessionRef.current = sid

@@ -1199,6 +1199,7 @@ export default function App() {
                 models={models}
                 kbs={kbs}
                 skills={skills}
+                currentUserId={currentUser?.user_id || ''}
                 currentUserRole={currentUser?.role}
                 hideSidebar
                 newSessionNonce={newChatNonce}
@@ -1322,6 +1323,7 @@ export default function App() {
                 connectors={connectors}
                 kbs={kbs}
                 channels={channels}
+                currentUserId={currentUser?.user_id || ''}
                 currentUserRole={currentUser?.role}
                 initialAgentId={jumpTarget?.agentId}
                 onConsumedInitial={() => setJumpTarget(null)}
@@ -1404,6 +1406,7 @@ export default function App() {
             currentNav={nav}
             kbs={kbs}
             skills={skills}
+            currentUserId={currentUser?.user_id || ''}
             currentUserRole={currentUser?.role}
             onClose={() => setCopilotOpen(false)}
             onNavigateDaily={(target) => {

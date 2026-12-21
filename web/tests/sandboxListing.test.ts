@@ -7,7 +7,7 @@ import {
   emptySandboxListing,
   visibleSandboxListing,
 } from '../src/lib/sandboxListing.ts'
-import { newClientSessionId } from '../src/lib/clientSession.ts'
+import { newClientSessionId, chatDraftKey } from '../src/lib/clientSession.ts'
 
 const file = (name: string) => ({ path: name, name, group: 'outputs', size_bytes: 1, modified_at: '' })
 
@@ -35,4 +35,18 @@ test('browser session identifiers use independent random values instead of times
   const ids = Array.from({ length: 100 }, () => newClientSessionId())
   assert.equal(new Set(ids).size, ids.length)
   assert.ok(ids.every((id) => /^sess-[0-9a-f]{32}$/.test(id)))
+})
+
+test('draft storage keys isolate users, sessions and compact agent previews', () => {
+  const keys = [
+    chatDraftKey('finance', false),
+    chatDraftKey('sales', false),
+    chatDraftKey('finance', false, 'session-a'),
+    chatDraftKey('finance', false, 'session-b'),
+    chatDraftKey('finance', true, 'session-a', 'agent-a'),
+    chatDraftKey('finance', true, 'session-a', 'agent-b'),
+  ]
+  assert.equal(new Set(keys).size, keys.length)
+  assert.equal(chatDraftKey('finance', false, 'session-a', 'agent-b'), keys[2])
+  assert.equal(chatDraftKey('', false), '')
 })
