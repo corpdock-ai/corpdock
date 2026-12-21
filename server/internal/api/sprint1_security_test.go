@@ -113,6 +113,7 @@ func TestIssue12_WeComBodySignatureAndCardIdempotency(t *testing.T) {
 }
 
 func TestIssue15_ClientIPAntiSpoofing(t *testing.T) {
+	t.Setenv("CORPDOCK_TRUSTED_PROXIES", "172.18.0.0/24")
 	// Direct untrusted public client attempting to rotate X-Forwarded-For MUST be pinned to RemoteAddr
 	direct := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
 	direct.RemoteAddr = "198.51.100.77:54321"

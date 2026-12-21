@@ -52,12 +52,13 @@ make smoke
    - 先在 **「系统设置 → 组织与三端账号」** 为 `user-admin` 设置强密码（服务端采用 120,000 次迭代加盐 PBKDF2-HMAC-SHA256 存库，并自动开启单 IP 15 次 / 5 分钟防暴力破解限流）；
    - 将 `.env` 中 `CORPDOCK_AUTH_MODE=required` 后重启 `server`：所有业务接口强制校验 HS256 Bearer JWT，未登录返回 `401`，离职 `disabled` 员工三端瞬间返回 `403`。
 2. **外层 Nginx / Caddy HTTPS 反向代理（SSE & OpenAI 网关关键配置）**：
+   登录和公开聊天默认按直连地址限流。使用代理时，在服务端环境变量 `CORPDOCK_TRUSTED_PROXIES` 中只列出可信代理 IP 或专用 CIDR，多个地址用逗号分隔。使用内置 Web 也需设置，否则所有用户共享代理的限流额度。容器重建后应核对地址。不要信任普通客户端所在网段。以下示例假设代理直接面向客户端。
    ```nginx
    location /api/ {
        proxy_pass http://127.0.0.1:8080;
        proxy_http_version 1.1;
        proxy_set_header Host $host;
-       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-For $remote_addr;
        proxy_buffering off;
        proxy_cache off;
        gzip off;
@@ -67,7 +68,7 @@ make smoke
        proxy_pass http://127.0.0.1:8080;
        proxy_http_version 1.1;
        proxy_set_header Host $host;
-       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-For $remote_addr;
        proxy_buffering off;
        proxy_cache off;
        gzip off;

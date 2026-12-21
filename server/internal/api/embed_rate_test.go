@@ -18,6 +18,7 @@ func TestExtractClientIP_AndEmbedRateLimiterAcrossPorts(t *testing.T) {
 		t.Fatalf("expected clean IP without port: r1=%q r2=%q", extractClientIP(r1), extractClientIP(r2))
 	}
 
+	t.Setenv("CORPDOCK_TRUSTED_PROXIES", "172.18.0.0/24")
 	// X-Forwarded-For takes priority behind reverse proxy
 	r3 := httptest.NewRequest(http.MethodPost, "/api/v1/embed/em-1/chat", nil)
 	r3.RemoteAddr = "172.18.0.5:42000"
@@ -52,5 +53,27 @@ func TestHandleUpdateEvalSuite_Guards(t *testing.T) {
 	srv.handleUpdateEvalSuite(recEmpty, reqEmpty)
 	if recEmpty.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for empty cases array, got %d", recEmpty.Code)
+	}
+}
+
+func TestExtractClientIPProxyBoundary(t *testing.T) {
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", nil)
+	r.RemoteAddr = "10.0.0.2:4000"
+	r.Header.Set("X-Real-IP", "192.0.2.8")
+	r.Header.Set("X-Forwarded-For", "192.0.2.7")
+	t.Setenv("CORPDOCK_TRUSTED_PROXIES", "")
+	if got := extractClientIP(r); got != "10.0.0.2" {
+		t.Fatal(got)
+	}
+	t.Setenv("CORPDOCK_TRUSTED_PROXIES", "10.0.0.2")
+	r.Header.Add("X-Forwarded-For", "10.0.0.3")
+	if got := extractClientIP(r); got != "10.0.0.3" {
+		t.Fatal(got)
+	}
+	for _, chain := range []string{"192.0.2.7, invalid", "10.0.0.2", "192.0.2.7, "} {
+		r.Header.Set("X-Forwarded-For", chain)
+		if got := extractClientIP(r); got != "10.0.0.2" {
+			t.Fatalf("%q: got %s", chain, got)
+		}
 	}
 }

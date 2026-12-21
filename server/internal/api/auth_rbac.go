@@ -165,9 +165,6 @@ func isTrustedProxyIP(ipStr string) bool {
 	if ip == nil {
 		return false
 	}
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
-		return true
-	}
 	if extra := strings.TrimSpace(os.Getenv("CORPDOCK_TRUSTED_PROXIES")); extra != "" {
 		for _, item := range strings.Split(extra, ",") {
 			item = strings.TrimSpace(item)
@@ -192,36 +189,31 @@ func extractClientIP(r *http.Request) string {
 	if host, _, err := net.SplitHostPort(remoteRaw); err == nil && host != "" {
 		remoteHost = host
 	}
-	// Only trust X-Forwarded-For / X-Real-IP when the immediate peer is a trusted reverse proxy
-	// (loopback / private Docker/LAN network / CORPDOCK_TRUSTED_PROXIES). Otherwise ignore spoofable headers.
-	if isTrustedProxyIP(remoteHost) {
-		if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-			parts := strings.Split(xff, ",")
-			// Walk right-to-left and pick the first untrusted client IP so a client cannot spoof the leftmost entry.
-			for i := len(parts) - 1; i >= 0; i-- {
-				cand := strings.TrimSpace(parts[i])
-				if cand == "" {
-					continue
-				}
-				if ip := net.ParseIP(cand); ip != nil && !isTrustedProxyIP(cand) {
-					return cand
-				}
-			}
-			// All entries were private/trusted IPs: fall back to the leftmost valid IP.
-			for _, part := range parts {
-				cand := strings.TrimSpace(part)
-				if net.ParseIP(cand) != nil {
-					return cand
-				}
-			}
+	// Private networks also contain clients. Trust only configured proxy hops.
+	peer := net.ParseIP(remoteHost)
+	if peer == nil || !isTrustedProxyIP(remoteHost) {
+		if peer != nil {
+			return peer.String()
 		}
-		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-			if net.ParseIP(xri) != nil {
-				return xri
-			}
-		}
+		return remoteHost
 	}
-	return remoteHost
+	if values := r.Header.Values("X-Forwarded-For"); len(values) > 0 {
+		parts := strings.Split(strings.Join(values, ","), ",")
+		for i := len(parts) - 1; i >= 0; i-- {
+			ip := net.ParseIP(strings.TrimSpace(parts[i]))
+			if ip == nil {
+				return peer.String()
+			}
+			if !isTrustedProxyIP(ip.String()) {
+				return ip.String()
+			}
+		}
+		return peer.String()
+	}
+	if ip := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); ip != nil {
+		return ip.String()
+	}
+	return peer.String()
 }
 
 type principalCtxKey struct{}
