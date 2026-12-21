@@ -26,7 +26,10 @@ func resolveSandboxArtifactIdentity(ctx context.Context, pool *pgxpool.Pool, ses
 		legacyID, sessionID, relPath).Scan(&existingID)
 	if err == nil {
 		// Keep historical artifact links and their existing storage layout.
-		return existingID, fmt.Sprintf("artifacts/%s/%s", sanitizeID(sessionID), name), nil
+		if sandboxSessionKey(sessionID) == sessionID {
+			return existingID, fmt.Sprintf("artifacts/%s/%s", sessionID, name), nil
+		}
+		return existingID, fmt.Sprintf("artifacts/%s/%s", sandboxArtifactID(sessionID, relPath), name), nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", "", err

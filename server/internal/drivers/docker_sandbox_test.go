@@ -250,3 +250,37 @@ func TestDockerSandboxListAndCleanWorkspaceFiles(t *testing.T) {
 		t.Fatalf("post-clean ListWorkspaceFiles = (%v, %d, %v)", after, afterBytes, err)
 	}
 }
+
+func TestSandboxSessionPathsDoNotAlias(t *testing.T) {
+	ctx := context.Background()
+	sb := &DockerSandbox{workspaceRoot: t.TempDir(), lastActiveAt: make(map[string]time.Time)}
+	session := "sess-private"
+	if err := sb.UploadFile(ctx, session, "outputs/secret.txt", strings.NewReader("private fixture")); err != nil {
+		t.Fatal(err)
+	}
+	for _, alias := range []string{session + ".", strings.ToUpper(session), "/" + session} {
+		if sb.WorkspaceDir(alias) == sb.WorkspaceDir(session) || sb.containerName(alias) == sb.containerName(session) {
+			t.Fatalf("distinct session %q aliases %q", alias, session)
+		}
+		if rc, err := sb.DownloadFile(ctx, alias, "outputs/secret.txt"); err == nil {
+			rc.Close()
+			t.Fatalf("session %q accessed another workspace", alias)
+		}
+		if _, _, err := sb.CleanWorkspaceDir(ctx, alias); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rc, err := sb.DownloadFile(ctx, session, "outputs/secret.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rc.Close()
+	raw, err := io.ReadAll(rc)
+	if err != nil || string(raw) != "private fixture" {
+		t.Fatalf("original workspace changed: %s %v", raw, err)
+	}
+	long := strings.Repeat("a", 48)
+	if sb.WorkspaceDir(long+"1") == sb.WorkspaceDir(long+"2") {
+		t.Fatal("long session IDs alias after truncation")
+	}
+}

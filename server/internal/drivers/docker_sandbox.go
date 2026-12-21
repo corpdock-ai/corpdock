@@ -140,8 +140,7 @@ func (d *DockerSandbox) touchByContainerName(cname string) {
 }
 
 func (d *DockerSandbox) WorkspaceDir(sessionID string) string {
-	clean := sanitizeID(sessionID)
-	return filepath.Join(d.workspaceRoot, clean)
+	return filepath.Join(d.workspaceRoot, sandboxSessionKey(sessionID))
 }
 
 func (d *DockerSandbox) ensureWorkspace(sessionID string) (string, error) {
@@ -157,7 +156,7 @@ func (d *DockerSandbox) ensureWorkspace(sessionID string) (string, error) {
 }
 
 func (d *DockerSandbox) containerName(sessionID string) string {
-	return "corpdock-sb-" + sanitizeID(sessionID)
+	return "corpdock-sb-" + sandboxSessionKey(sessionID)
 }
 
 func (d *DockerSandbox) Create(ctx context.Context, sessionID string, image string) (string, error) {

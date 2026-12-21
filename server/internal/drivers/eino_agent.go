@@ -1163,7 +1163,7 @@ func (e *EinoAgentEngine) ensureSandbox(ctx context.Context, req core.RunRequest
 		INSERT INTO runtimes (id, agent_id, session_id, driver, container_id, workspace_path, status, last_active_at)
 		VALUES ($1, $2, $3, $4, $5, $6, 'running', NOW())
 		ON CONFLICT (id) DO UPDATE SET status='running', container_id=$5, last_active_at=NOW()
-	`, "rt-"+sanitizeID(req.SessionID), ag.dbID(), req.SessionID, e.cfg.SandboxDriver, rtID, wsPath)
+	`, "rt-"+sandboxSessionKey(req.SessionID), ag.dbID(), req.SessionID, e.cfg.SandboxDriver, rtID, wsPath)
 	return rtID, nil
 }
 
