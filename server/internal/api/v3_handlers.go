@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"path/filepath"
@@ -925,35 +924,14 @@ func (s *Server) handleUploadKBFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "当前部门无权向该知识库上传文档"})
 		return
 	}
-	const maxKBUploadBytes = 64 << 20
-	if err := r.ParseMultipartForm(maxKBUploadBytes); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid multipart form"})
+	rawBytes, header, ok := readDocumentUpload(w, r, 64<<20)
+	if !ok {
 		return
 	}
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "file field is required"})
-		return
-	}
-	defer file.Close()
-	if header.Size > maxKBUploadBytes {
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "单文件体积超过 64MB 上限，请拆分后上传"})
-		return
-	}
-
 	cleanName := filepath.Base(header.Filename)
 	sourcePath, err := normalizeKBSourcePath(r.FormValue("source_path"), cleanName)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
-	rawBytes, err := io.ReadAll(io.LimitReader(file, maxKBUploadBytes+1))
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
-		return
-	}
-	if len(rawBytes) > maxKBUploadBytes {
-		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "单文件体积超过 64MB 上限，请拆分后上传"})
 		return
 	}
 	if len(rawBytes) == 0 {

@@ -757,14 +757,34 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 	if req.SessionID == "" {
 		req.SessionID = "sess-" + uuid.NewString()[:8]
 	}
-	if req.UserID == "" {
-		req.UserID = "user-admin"
+	if strings.TrimSpace(req.UserID) == "" {
+		return nil, errors.New("执行对话需要有效的用户身份")
 	}
 	if req.Channel == "" {
 		req.Channel = "web"
 	}
 
 	ag, lm := e.loadAgentAndModel(ctx, req.AgentID, req.ModelProviderID, req.UserID)
+
+	// Claim the session before reading prior turns or creating sandbox files.
+	title := req.Prompt
+	if r := []rune(title); len(r) > 28 {
+		title = string(r[:28]) + "..."
+	}
+	ownerID := &req.UserID
+	if isAnonymousGuestUser(req.UserID) {
+		if req.UserID != "embed-guest:"+strings.TrimPrefix(req.Channel, "embed:") || !strings.HasPrefix(req.Channel, "embed:") {
+			return nil, db.ErrSessionAccessDenied
+		}
+		ownerID = nil
+	}
+	if err := e.store.ClaimSession(ctx, db.SessionClaim{
+		ID: req.SessionID, AgentID: ag.dbID(), UserID: ownerID, Channel: req.Channel, Title: title,
+	}, func() error {
+		return CheckNewSandboxWorkspace(e.sandbox, req.SessionID)
+	}); err != nil {
+		return nil, err
+	}
 
 	// If user @mentioned specific skills in chat, also evaluate and load them via WorkBuddy Policy Engine!
 	if len(req.PreferredSkillSlugs) > 0 && e.store != nil {
@@ -804,23 +824,6 @@ func (e *EinoAgentEngine) Run(ctx context.Context, req core.RunRequest) (<-chan 
 
 	// Load prior turns (with auto-compaction if long) BEFORE inserting current user prompt!
 	priorHistory, compactionNotice := e.loadRecentHistory(ctx, req.SessionID, ag, lm)
-
-	// Ensure session exists in PostgreSQL (store NULL user_id for anonymous embed guests to respect FK & isolate sessions)
-	title := req.Prompt
-	if r := []rune(title); len(r) > 28 {
-		title = string(r[:28]) + "..."
-	}
-	var sessionUserID any = req.UserID
-	if isAnonymousGuestUser(req.UserID) {
-		sessionUserID = nil
-	}
-	if _, sErr := e.store.Pool.Exec(ctx, `
-		INSERT INTO sessions (id, agent_id, user_id, channel, title, status)
-		VALUES ($1, $2, $3, $4, $5, 'active')
-		ON CONFLICT (id) DO UPDATE SET updated_at = NOW()
-	`, req.SessionID, ag.dbID(), sessionUserID, req.Channel, title); sErr != nil {
-		log.Printf("[eino] upsert session %s warning: %v", req.SessionID, sErr)
-	}
 
 	var seq int
 	_ = e.store.Pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq), 0) FROM session_events WHERE session_id=$1`, req.SessionID).Scan(&seq)

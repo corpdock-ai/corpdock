@@ -20,12 +20,12 @@ type sandboxWorkspaceInspector interface {
 }
 
 func (s *Server) handleListSessionSandboxFiles(w http.ResponseWriter, r *http.Request) {
-	sessionID := strings.TrimSpace(r.PathValue("id"))
-	if sessionID == "" {
+	sessionID := r.PathValue("id")
+	if strings.TrimSpace(sessionID) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing session id"})
 		return
 	}
-	if !s.canAccessSession(r.Context(), sessionID) {
+	if !s.canAccessExistingSession(r.Context(), sessionID) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权访问该会话的沙箱文件"})
 		return
 	}
@@ -68,9 +68,9 @@ func (s *Server) handleListSessionSandboxFiles(w http.ResponseWriter, r *http.Re
 }
 
 func (s *Server) handleDownloadSessionSandboxFile(w http.ResponseWriter, r *http.Request) {
-	sessionID := strings.TrimSpace(r.PathValue("id"))
+	sessionID := r.PathValue("id")
 	relPath := r.URL.Query().Get("path")
-	if sessionID == "" || relPath == "" {
+	if strings.TrimSpace(sessionID) == "" || relPath == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "session id and path are required"})
 		return
 	}
@@ -78,7 +78,7 @@ func (s *Server) handleDownloadSessionSandboxFile(w http.ResponseWriter, r *http
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid sandbox path"})
 		return
 	}
-	if !s.canAccessSession(r.Context(), sessionID) {
+	if !s.canAccessExistingSession(r.Context(), sessionID) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权下载该会话的沙箱文件"})
 		return
 	}
@@ -112,12 +112,12 @@ func (s *Server) handleDownloadSessionSandboxFile(w http.ResponseWriter, r *http
 }
 
 func (s *Server) handleCleanSessionSandboxFiles(w http.ResponseWriter, r *http.Request) {
-	sessionID := strings.TrimSpace(r.PathValue("id"))
-	if sessionID == "" {
+	sessionID := r.PathValue("id")
+	if strings.TrimSpace(sessionID) == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing session id"})
 		return
 	}
-	if !s.canAccessSession(r.Context(), sessionID) {
+	if !s.canAccessExistingSession(r.Context(), sessionID) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权清理该会话的沙箱文件"})
 		return
 	}

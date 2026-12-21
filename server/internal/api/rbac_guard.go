@@ -218,6 +218,20 @@ func (s *Server) canAccessSession(ctx context.Context, sessionID string) bool {
 	return ownerID != "" && ownerID == p.UserID
 }
 
+// canAccessExistingSession never treats a missing session as proof of ownership.
+func (s *Server) canAccessExistingSession(ctx context.Context, sessionID string) bool {
+	p := PrincipalFromContext(ctx)
+	if p.IsSuperAdmin() {
+		return true
+	}
+	if p.UserID == "" || s.store == nil || s.store.Pool == nil || strings.TrimSpace(sessionID) == "" {
+		return false
+	}
+	var ownerID string
+	err := s.store.Pool.QueryRow(ctx, `SELECT COALESCE(user_id,'') FROM sessions WHERE id=$1`, sessionID).Scan(&ownerID)
+	return err == nil && ownerID == p.UserID
+}
+
 // canAccessWikiSpace verifies department-scoped RBAC before any single-space Wiki read/edit/export.
 func (s *Server) canAccessWikiSpace(ctx context.Context, spaceID string) bool {
 	p := PrincipalFromContext(ctx)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -708,7 +709,11 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		runCancel()
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		if errors.Is(err, db.ErrSessionAccessDenied) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		} else {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		}
 		return
 	}
 
@@ -875,26 +880,27 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权向其他员工的会话上传文件"})
 		return
 	}
-	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid multipart form"})
+	rawBytes, header, ok := readDocumentUpload(w, r, 32<<20)
+	if !ok {
 		return
 	}
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "file field is required"})
-		return
-	}
-	defer file.Close()
-
 	cleanName := filepath.Base(header.Filename)
-	rawBytes, err := io.ReadAll(io.LimitReader(file, 32<<20))
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "读取上传文件失败: " + err.Error()})
-		return
-	}
 	if err := security.ValidateUploadedFile(cleanName, rawBytes); err != nil {
 		s.audit(r.Context(), r, "upload_blocked_executable", "session", sessionID, map[string]any{"filename": cleanName, "reason": err.Error()})
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	p := PrincipalFromContext(r.Context())
+	if err := s.store.ClaimSession(r.Context(), db.SessionClaim{
+		ID: sessionID, UserID: &p.UserID, Channel: "web", Title: "新会话", Draft: true,
+	}, func() error {
+		return drivers.CheckNewSandboxWorkspace(s.registry.Sandbox, sessionID)
+	}); err != nil {
+		if errors.Is(err, db.ErrSessionAccessDenied) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		} else {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "无法确认会话归属，请稍后重试"})
+		}
 		return
 	}
 	relPath := filepath.Join("uploads", cleanName)
