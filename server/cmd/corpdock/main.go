@@ -38,6 +38,9 @@ func main() {
 	}
 
 	vault := crypto.NewVault(cfg.MasterKey)
+	if err := gov.EncryptLegacyAutomationTargets(ctx, store, vault); err != nil {
+		log.Fatal("could not encrypt legacy automation webhooks; check database access and vault configuration")
+	}
 
 	var sb core.SandboxRuntime
 	dockerSB, err := drivers.NewDockerSandbox(cfg.WorkspaceRoot, cfg.SandboxImage)

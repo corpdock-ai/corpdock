@@ -11,31 +11,37 @@ func classifySchedulerStatus(failed7d, total7d, failedTasks int) string {
 	return "healthy"
 }
 
-// handleAutomationHealth returns scheduler operational health across all automation tasks
-// and 7-day execution history (success rate, avg latency, failing task count).
+// handleAutomationHealth summarizes only tasks the current manager can see.
 func (s *Server) handleAutomationHealth(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var totalTasks, enabledTasks, pausedTasks, failedTasks int
 	var runs7d, success7d, failed7d int
 	var avgDur7d float64
 
-	if s.store != nil && s.store.Pool != nil {
-		_ = s.store.Pool.QueryRow(ctx, `
-			SELECT COUNT(*),
-			       COUNT(*) FILTER (WHERE enabled = TRUE),
-			       COUNT(*) FILTER (WHERE enabled = FALSE),
-			       COUNT(*) FILTER (WHERE enabled = TRUE AND last_status = 'failed')
-			FROM automation_tasks
-		`).Scan(&totalTasks, &enabledTasks, &pausedTasks, &failedTasks)
-
-		_ = s.store.Pool.QueryRow(ctx, `
-			SELECT COUNT(*),
-			       COUNT(*) FILTER (WHERE status = 'success'),
-			       COUNT(*) FILTER (WHERE status = 'failed'),
-			       COALESCE(AVG(duration_ms), 0)
-			FROM automation_runs
-			WHERE created_at >= NOW() - INTERVAL '7 days'
-		`).Scan(&runs7d, &success7d, &failed7d, &avgDur7d)
+	p := PrincipalFromContext(ctx)
+	if p.IsDeptOrSuperAdmin() && s.store != nil && s.store.Pool != nil {
+		err := s.store.Pool.QueryRow(ctx, `
+			WITH visible AS (
+				SELECT t.id,t.enabled,t.last_status,t.schedule_error
+				FROM automation_tasks t LEFT JOIN agents a ON a.id=t.agent_id WHERE `+automationScopeSQL+`
+			), counts AS (
+				SELECT count(*) AS total,count(*) FILTER(WHERE enabled) AS enabled,
+				       count(*) FILTER(WHERE NOT enabled) AS paused,
+				       count(*) FILTER(WHERE enabled AND (last_status IN ('failed','timeout') OR schedule_error<>'')) AS failed
+				FROM visible
+			), recent AS (
+				SELECT count(*) AS total,count(*) FILTER(WHERE r.status='success') AS successes,
+				       count(*) FILTER(WHERE r.status IN ('failed','timeout')) AS failures,
+				       COALESCE(avg(r.duration_ms) FILTER(WHERE r.finished_at IS NOT NULL),0) AS average
+				FROM automation_runs r JOIN visible v ON v.id=r.automation_id
+				WHERE r.created_at>=NOW()-INTERVAL '7 days'
+			)
+			SELECT c.total,c.enabled,c.paused,c.failed,r.total,r.successes,r.failures,r.average FROM counts c CROSS JOIN recent r
+		`, automationScopeArgs(p)...).Scan(&totalTasks, &enabledTasks, &pausedTasks, &failedTasks, &runs7d, &success7d, &failed7d, &avgDur7d)
+		if err != nil {
+			writeAutomationError(w, err)
+			return
+		}
 	}
 
 	completed7d := success7d + failed7d

@@ -931,25 +931,3 @@ func (s *Server) handleRotateCredential(w http.ResponseWriter, r *http.Request) 
 	s.audit(r.Context(), r, "rotate_credential", "credential", id, nil)
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "masked_secret": crypto.Mask(body.SecretValue), "status": "rotated"})
 }
-
-func (s *Server) handleRunAutomationNow(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	if exists, allowed := s.canAccessAutomationTask(r.Context(), id); exists && !allowed {
-		s.audit(r.Context(), r, "rbac_denied", "automation", id, map[string]any{"action": "run_automation"})
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "无权触发其他部门或超管专属的定时任务"})
-		return
-	}
-	var aid, prompt string
-	if err := s.store.Pool.QueryRow(r.Context(), `SELECT COALESCE(agent_id,''), prompt FROM automation_tasks WHERE id=$1`, id).Scan(&aid, &prompt); err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "automation task not found"})
-		return
-	}
-	var sid string
-	if s.scheduler != nil {
-		sid = s.scheduler.RunTaskBackground(id, aid, prompt)
-	} else {
-		sid = "sess-auto-" + uuid.NewString()[:6]
-	}
-	s.audit(r.Context(), r, "run_automation", "automation", id, map[string]any{"session_id": sid})
-	writeJSON(w, http.StatusOK, map[string]any{"automation_id": id, "session_id": sid, "status": "running"})
-}

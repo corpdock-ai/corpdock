@@ -9,6 +9,33 @@ import (
 	"github.com/corpdock-ai/corpdock/server/internal/core"
 )
 
+func TestAutomationEventsRequireCompletedOutput(t *testing.T) {
+	stream := func(events ...core.AgentEvent) <-chan core.AgentEvent {
+		ch := make(chan core.AgentEvent, len(events))
+		for _, event := range events {
+			ch <- event
+		}
+		close(ch)
+		return ch
+	}
+	for _, ch := range []<-chan core.AgentEvent{
+		nil, stream(), stream(core.AgentEvent{Type: core.EventMessage, Content: "unfinished"}),
+		stream(core.AgentEvent{Type: core.EventDone}),
+		stream(core.AgentEvent{Type: core.EventMessage, Content: "Canceled", Metadata: map[string]any{"canceled": true}}, core.AgentEvent{Type: core.EventDone}),
+		stream(core.AgentEvent{Type: core.EventMessage, Content: " "}, core.AgentEvent{Type: core.EventDone}),
+	} {
+		status, _, reason, _ := collectAutomationRunEvents(ch, t.Context())
+		if status != "failed" || reason == "" {
+			t.Fatalf("incomplete run: %s %s", status, reason)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if status, _, _, _ := collectAutomationRunEvents(make(chan core.AgentEvent), ctx); status != "timeout" {
+		t.Fatalf("stalled stream: %s", status)
+	}
+}
+
 func TestCollectAutomationRunEvents_AwaitingApproval(t *testing.T) {
 	ch := make(chan core.AgentEvent, 3)
 	ch <- core.AgentEvent{

@@ -425,6 +425,7 @@ func NewServer(
 
 	// Automations 2.0 (Visual Schedule + Run Logs + Signed Webhooks)
 	mux.HandleFunc("GET /api/v1/automations", s.handleListAutomationsV7)
+	mux.HandleFunc("GET /api/v1/automations/preview", s.handleAutomationPreview)
 	mux.HandleFunc("GET /api/v1/automations/health", s.handleAutomationHealth)
 	mux.HandleFunc("POST /api/v1/automations", s.handleCreateAutomationV7)
 	mux.HandleFunc("PUT /api/v1/automations/{id}", s.handleUpdateAutomationV7)
