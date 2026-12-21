@@ -674,6 +674,11 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		req.SessionID = "sess-" + uuid.NewString()[:8]
 	}
 	safeAttachmentKeys := filterSafeSessionAttachmentKeys(req.SessionID, req.AttachmentKeys)
+	safeImageKeys := filterSessionObjectKeys("chat-images", req.SessionID, req.ImageKeys, 4)
+	safeImageURLs := make([]string, 0, len(safeImageKeys))
+	for _, key := range safeImageKeys {
+		safeImageURLs = append(safeImageURLs, "/api/v1/storage/download?key="+url.QueryEscape(key)+"&inline=1")
+	}
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -698,8 +703,8 @@ func (s *Server) handleChatStream(w http.ResponseWriter, r *http.Request) {
 		Channel:             req.Channel,
 		Prompt:              req.Prompt,
 		Attachments:         safeAttachmentKeys,
-		ImageKeys:           req.ImageKeys,
-		ImageURLs:           req.ImageURLs,
+		ImageKeys:           safeImageKeys,
+		ImageURLs:           safeImageURLs,
 		ScopedKBIDs:         req.ScopedKBIDs,
 		ScopedDocIDs:        req.ScopedDocIDs,
 		PreferredSkillSlugs: req.PreferredSkillSlugs,
@@ -885,7 +890,7 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	cleanName := filepath.Base(header.Filename)
+	cleanName := filepath.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
 	if err := security.ValidateUploadedFile(cleanName, rawBytes); err != nil {
 		s.audit(r.Context(), r, "upload_blocked_executable", "session", sessionID, map[string]any{"filename": cleanName, "reason": err.Error()})
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -923,7 +928,7 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 	objKey := ""
 	imageURL := ""
 	if isImage && s.registry.Storage != nil {
-		key := fmt.Sprintf("chat-images/%s/%s_%s", sessionID, uuid.NewString()[:6], cleanName)
+		key := drivers.SessionObjectPrefix("chat-images", sessionID) + uuid.NewString()[:6] + "_" + cleanName
 		if meta, putErr := s.registry.Storage.Put(r.Context(), key, bytes.NewReader(rawBytes), int64(len(rawBytes)), mt); putErr == nil {
 			objKey = meta.Key
 			imageURL = "/api/v1/storage/download?key=" + url.QueryEscape(meta.Key) + "&inline=1"
@@ -953,7 +958,7 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 				_ = s.registry.Sandbox.UploadFile(r.Context(), sessionID, parsedRel, strings.NewReader(md))
 			}
 			if s.registry.Storage != nil {
-				pKey := fmt.Sprintf("chat-attachments/%s/%s_%s.parsed.md", sessionID, uuid.NewString()[:6], cleanName)
+				pKey := drivers.SessionObjectPrefix("chat-attachments", sessionID) + uuid.NewString()[:6] + "_" + cleanName + ".parsed.md"
 				if meta, putErr := s.registry.Storage.Put(r.Context(), pKey, strings.NewReader(md), int64(len(md)), "text/markdown; charset=utf-8"); putErr == nil {
 					parsedKey = meta.Key
 				}
@@ -987,20 +992,22 @@ func (s *Server) handleSessionUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func filterSafeSessionAttachmentKeys(sessionID string, keys []string) []string {
-	if strings.TrimSpace(sessionID) == "" || len(keys) == 0 {
+	return filterSessionObjectKeys("chat-attachments", sessionID, keys, 8)
+}
+
+func filterSessionObjectKeys(namespace, sessionID string, keys []string, limit int) []string {
+	if sessionID == "" || len(keys) == 0 {
 		return nil
 	}
-	prefix := "chat-attachments/" + strings.TrimSpace(sessionID) + "/"
 	out := make([]string, 0, len(keys))
 	seen := make(map[string]bool, len(keys))
 	for _, k := range keys {
-		k = strings.TrimSpace(k)
-		if k == "" || seen[k] || strings.Contains(k, "..") || !strings.HasPrefix(k, prefix) {
+		if seen[k] || !drivers.IsSessionObjectKey(namespace, sessionID, k) {
 			continue
 		}
 		seen[k] = true
 		out = append(out, k)
-		if len(out) >= 8 {
+		if len(out) >= limit {
 			break
 		}
 	}

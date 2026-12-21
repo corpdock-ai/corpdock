@@ -48,10 +48,21 @@ func TestFilterSafeSessionAttachmentKeys(t *testing.T) {
 		"chat-attachments/sess-abc/123456_contract.pdf.parsed.md",    // duplicate
 		"chat-attachments/sess-other/999999_secret.pdf.parsed.md",    // cross-session IDOR
 		"chat-attachments/sess-abc/../sess-other/leak.pdf.parsed.md", // path traversal
+		"chat-attachments/sess-abc/child/private.pdf.parsed.md",
+		"chat-attachments/sess-abc/child\\private.pdf.parsed.md",
 		"",
 	}
 	got := filterSafeSessionAttachmentKeys("sess-abc", keys)
 	if len(got) != 1 || got[0] != "chat-attachments/sess-abc/123456_contract.pdf.parsed.md" {
 		t.Fatalf("unexpected filtered attachment keys: %+v", got)
+	}
+}
+
+func TestFilterSessionImageKeys(t *testing.T) {
+	own := "chat-images/sess-abc/photo.png"
+	keys := []string{"artifacts/private/report.png", "chat-images/sess-other/photo.png", "chat-images/sess-abc/child/photo.png", own, own}
+	got := filterSessionObjectKeys("chat-images", "sess-abc", keys, 4)
+	if len(got) != 1 || got[0] != own {
+		t.Fatalf("unexpected filtered image keys: %v", got)
 	}
 }

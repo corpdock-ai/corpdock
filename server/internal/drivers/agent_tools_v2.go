@@ -896,8 +896,15 @@ func (e *EinoAgentEngine) executeRightPathToolV2(
 		if e.objectStore == nil || strings.TrimSpace(req.SessionID) == "" {
 			return "当前会话暂无可用的已解析附件存储。", map[string]any{"ok": false}, true
 		}
-		prefix := "chat-attachments/" + strings.TrimSpace(req.SessionID) + "/"
+		prefix := SessionObjectPrefix("chat-attachments", req.SessionID)
 		objs, lErr := e.objectStore.List(ctx, prefix, 40)
+		owned := objs[:0]
+		for _, obj := range objs {
+			if IsSessionObjectKey("chat-attachments", req.SessionID, obj.Key) {
+				owned = append(owned, obj)
+			}
+		}
+		objs = owned
 		if lErr != nil || len(objs) == 0 {
 			return "当前会话暂未上传可直读的文档附件。", map[string]any{"ok": true, "count": 0}, true
 		}
@@ -1679,7 +1686,6 @@ func (e *EinoAgentEngine) loadParsedAttachmentsContext(
 	if e == nil || e.objectStore == nil || strings.TrimSpace(sessionID) == "" || len(attachmentKeys) == 0 {
 		return ""
 	}
-	prefix := "chat-attachments/" + strings.TrimSpace(sessionID) + "/"
 	const totalInlineBudget = 14000
 	const longDocPreviewBudget = 5000
 	used := 0
@@ -1688,8 +1694,8 @@ func (e *EinoAgentEngine) loadParsedAttachmentsContext(
 	var sb strings.Builder
 
 	for _, key := range attachmentKeys {
-		k := strings.TrimSpace(key)
-		if k == "" || strings.Contains(k, "..") || !strings.HasPrefix(k, prefix) {
+		k := key
+		if !IsSessionObjectKey("chat-attachments", sessionID, k) {
 			continue
 		}
 		rc, _, err := e.objectStore.Get(ctx, k)

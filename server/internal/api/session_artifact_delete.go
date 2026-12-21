@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
+	"github.com/corpdock-ai/corpdock/server/internal/drivers"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -146,7 +146,8 @@ func (s *Server) cleanDeletedArtifactObjects(ctx context.Context, keys []string)
 
 // Only reclaim direct session objects. A historical client can have put a
 // slash in its session ID, so deleting an ancestor's whole prefix is unsafe.
-func (s *Server) cleanSessionObjectPrefix(ctx context.Context, prefix string) objectCleanup {
+func (s *Server) cleanSessionObjectPrefix(ctx context.Context, namespace, sessionID string) objectCleanup {
+	prefix := drivers.SessionObjectPrefix(namespace, sessionID)
 	var result objectCleanup
 	if s.registry == nil || s.registry.Storage == nil {
 		return result
@@ -157,7 +158,7 @@ func (s *Server) cleanSessionObjectPrefix(ctx context.Context, prefix string) ob
 		return result
 	}
 	for _, item := range items {
-		if !strings.HasPrefix(item.Key, prefix) || strings.Contains(strings.TrimPrefix(item.Key, prefix), "/") {
+		if !drivers.IsSessionObjectKey(namespace, sessionID, item.Key) {
 			continue
 		}
 		one := s.cleanDeletedArtifactObjects(ctx, []string{item.Key})

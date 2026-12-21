@@ -49,6 +49,7 @@ func TestBuildUserMessageWithImages_NativeVision(t *testing.T) {
 	eng := &EinoAgentEngine{objectStore: os}
 
 	req := core.RunRequest{
+		SessionID: "s1",
 		Prompt:    "请分析这张图表",
 		ImageKeys: []string{"chat-images/s1/chart.png"},
 	}

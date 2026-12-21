@@ -109,8 +109,8 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := deletionCleanupContext(r.Context())
 	defer cancel()
 	art := s.cleanDeletedArtifactObjects(ctx, keys)
-	img := s.cleanSessionObjectPrefix(ctx, "chat-images/"+id+"/")
-	attachments := s.cleanSessionObjectPrefix(ctx, "chat-attachments/"+id+"/")
+	img := s.cleanSessionObjectPrefix(ctx, "chat-images", id)
+	attachments := s.cleanSessionObjectPrefix(ctx, "chat-attachments", id)
 	failed := append(append(art.Failed, img.Failed...), attachments.Failed...)
 	s.audit(ctx, r, "delete_session", "session", id, map[string]any{
 		"artifact_object_gc": art.Deleted, "chat_image_gc": img.Deleted, "chat_attachment_gc": attachments.Deleted,
@@ -162,8 +162,8 @@ func (s *Server) handleBatchDeleteSessions(w http.ResponseWriter, r *http.Reques
 		deletedIDs = append(deletedIDs, sid)
 		cleanupCtx, cancel := deletionCleanupContext(ctx)
 		art := s.cleanDeletedArtifactObjects(cleanupCtx, keys)
-		img := s.cleanSessionObjectPrefix(cleanupCtx, "chat-images/"+sid+"/")
-		attachments := s.cleanSessionObjectPrefix(cleanupCtx, "chat-attachments/"+sid+"/")
+		img := s.cleanSessionObjectPrefix(cleanupCtx, "chat-images", sid)
+		attachments := s.cleanSessionObjectPrefix(cleanupCtx, "chat-attachments", sid)
 		cancel()
 		totalGC += art.Deleted + img.Deleted + attachments.Deleted
 		failedKeys = append(failedKeys, art.Failed...)

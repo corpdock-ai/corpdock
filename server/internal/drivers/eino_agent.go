@@ -2283,11 +2283,14 @@ func (e *EinoAgentEngine) buildUserMessageWithImages(
 		data     []byte
 	}
 	var imgs []loadedImg
-	for i, key := range req.ImageKeys {
-		if i >= 4 || strings.TrimSpace(key) == "" {
+	for _, key := range req.ImageKeys {
+		if len(imgs) >= 4 {
 			break
 		}
-		rc, meta, err := e.objectStore.Get(ctx, strings.TrimSpace(key))
+		if !IsSessionObjectKey("chat-images", req.SessionID, key) {
+			continue
+		}
+		rc, meta, err := e.objectStore.Get(ctx, key)
 		if err != nil {
 			continue
 		}
